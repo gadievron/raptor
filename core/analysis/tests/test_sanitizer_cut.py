@@ -547,3 +547,49 @@ class TestLegacySinkInCutNotTrivial:
             source_symbols={"x"}, sink_arg="y",
         )
         _assert_unverified_html_candidate(result, value_bound=True)
+
+
+class TestLegacySuppressReasonCounts:
+    def test_reason_counts_proof_nodes_not_all_matched(self, monkeypatch):
+        """The legacy suppress verdict is proved over the ELIGIBLE
+        (contract-free) bindings' nodes; the reason prose must quote
+        that same count, not the larger all-matched-bindings set —
+        a reviewer reads the number as the size of the proof."""
+        import core.analysis.sanitizer_cut as sc
+        import core.dataflow.sanitizer_catalog as cat
+
+        real = cat.source_contracts_for_callable
+
+        def fake(callable_name, cwe, language):
+            # html.escape verifies (contract-free); markupsafe.escape
+            # stays contract-bearing so matched > eligible. Patched in
+            # BOTH modules: binding creation reads the catalog module,
+            # the recheck union reads sanitizer_cut's imported name.
+            if callable_name == "html.escape":
+                return frozenset()
+            return real(callable_name, cwe, language)
+
+        monkeypatch.setattr(cat, "source_contracts_for_callable", fake)
+        monkeypatch.setattr(sc, "source_contracts_for_callable", fake)
+        src = (
+            "import html\n"
+            "import markupsafe\n"
+            "def handle(x):\n"
+            "    y = html.escape(x)\n"
+            "    z = markupsafe.escape(y)\n"
+            "    render(z)\n"
+        )
+        cfg = _cfg(src)
+        sink = _node_with_call(cfg, "render")
+        result = evaluate_finding(
+            cfg, [cfg.entry_node], sink,
+            cwe="CWE-79", language="python",
+        )
+        assert result.suppress is True
+        # Both sanitizers matched (candidate set), but only the
+        # contract-free one is proof-eligible — the cut set is the
+        # smaller, and the prose must quote ITS size.
+        assert {"html.escape", "markupsafe.escape"} \
+            <= set(result.candidate_callables)
+        assert len(result.cut_set) == 1
+        assert f"{len(result.cut_set)} sanitizer node(s)" in result.reason

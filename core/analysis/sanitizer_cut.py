@@ -1943,7 +1943,7 @@ def evaluate_finding(
                 reason=(
                     f"vertex-cut: sink unreachable from "
                     f"{len(sources_set)} source(s) after removing "
-                    f"{len(full_cf_nodes)} sanitizer node(s)"
+                    f"{len(proof_nodes)} sanitizer node(s)"
                 ),
                 cut_set=frozenset(proof_nodes),
                 candidate_callables=frozenset(candidate_callables),
