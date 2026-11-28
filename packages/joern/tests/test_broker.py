@@ -620,3 +620,29 @@ def test_native_macos_controller_checks_real_socket_peer(tmp_path):
             assert not owner._peer_allowed(first)
     finally:
         owner.listener.close()
+
+
+def test_exceptional_serve_exit_sets_stopping_before_closing_services(tmp_path):
+    # The idle exit requires active == 0, but an accept-loop exception
+    # reaches the finally with live handlers. The stopping interlock
+    # must be SET before services.close() so the lease-hold loops and
+    # query cancel checks wind down instead of issuing new work into
+    # closing services.
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    seen = {}
+    services = Mock()
+    owner = broker.Controller(tmp_path, "token", services=services)
+    services.close.side_effect = (
+        lambda: seen.setdefault("stopping_at_close", owner.stopping.is_set()))
+    owner.listener.close()  # replace the constructor's real socket
+    owner.listener = SimpleNamespace(
+        accept=Mock(side_effect=RuntimeError("accept crashed")),
+        close=lambda: None,
+    )
+    owner.start = lambda: None
+    with pytest.raises(RuntimeError, match="accept crashed"):
+        owner.serve()
+    assert seen["stopping_at_close"] is True
+    services.close.assert_called_once_with()

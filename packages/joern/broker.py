@@ -194,6 +194,13 @@ class Controller:
         self.clock = clock or time.monotonic
         self.last_activity = self.clock()
         self.listener = socket.socket(socket.AF_UNIX)
+        # Shutdown interlock CONSUMED by the handler loops (the lease
+        # hold and the query cancel_check): once set, handlers wind
+        # down instead of issuing new work into closing services. It
+        # has no operator-facing setter; serve()'s finally sets it —
+        # and any future shutdown path must likewise .set() BEFORE
+        # services.close(), in that order, or a live handler can race
+        # the close.
         self.stopping = threading.Event()
         self.owner_pid = owner_pid or os.getpid()
         self.owner_birth = owner_birth if owner_birth is not None else _pid_starttime(self.owner_pid)
@@ -258,6 +265,11 @@ class Controller:
                     self.last_activity = self.clock()
                 threading.Thread(target=self._handle, args=(connection,), daemon=True).start()
         finally:
+            # The idle exit above requires active == 0, but an
+            # accept-loop exception can reach here with live handlers.
+            # Setting the interlock BEFORE the close points their loops
+            # at the exit instead of letting them race services.close().
+            self.stopping.set()
             self.listener.close()
             self.services.close()
             (self.root / "rpc.sock").unlink(missing_ok=True)
