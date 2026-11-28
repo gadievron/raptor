@@ -29,6 +29,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 from enum import Enum
+from pathlib import Path
 from typing import Any
 
 from core.analysis.taint_approx import function_key
@@ -743,6 +744,29 @@ def strongest_evidence_tier(
 # Evidence index builder
 # ---------------------------------------------------------------------------
 
+def _proven_root_alias(root: Path, base: str) -> bool:
+    """Mirror of ``core.audit.gaps._proven_root_alias`` (see
+    ``_normalise_scope`` for why mirrored, not imported): True only
+    when the tree PROVES a root-basename scope entry cannot name a
+    real child of the target root.
+
+    Unverifiable (missing root, stat errors) counts as not proven:
+    dropping a scope entry that actually names a real subdirectory
+    excludes that subdirectory's functions from the evidence index
+    whenever other entries remain, so ambiguity fails toward keeping
+    the entry (toward indexing more, never less).
+    """
+    try:
+        if not root.is_dir():
+            return False
+        (root / base).lstat()
+    except FileNotFoundError:
+        return True  # root exists, no such child — proven alias
+    except OSError:
+        return False
+    return False  # a real child spells the same name — keep the entry
+
+
 def _normalise_scope(
     scope: str | list[str] | None,
     target_path: str,
@@ -790,10 +814,17 @@ def _normalise_scope(
     if any(s.rstrip("/") in ("", ".") for s in scope_list):
         return None
     if normalised:
+        # An entry spelling the target root's basename usually means
+        # the root itself (which the prefix matcher can never match),
+        # but the same spelling can name a REAL subdirectory
+        # (pkg/pkg/ nesting is common) — drop only proven aliases,
+        # exactly like the gaps authority.
+        root = Path(target_path)
         scope_list = [
             s for s in scope_list
-            if not (normalised.endswith("/" + s.rstrip("/"))
-                    or normalised == s.rstrip("/"))
+            if not ((normalised.endswith("/" + s.rstrip("/"))
+                     or normalised == s.rstrip("/"))
+                    and _proven_root_alias(root, s.rstrip("/")))
         ]
         if not scope_list:
             return None

@@ -245,12 +245,41 @@ class TestEvidenceIndexScopeNormalisation:
     def test_absolute_scope_equal_to_target_root_means_whole_tree(self):
         assert len(self._keys("/repo")) == 3
 
-    def test_scope_naming_target_root_component_means_whole_tree(self):
+    def test_scope_naming_target_root_component_means_whole_tree(
+        self, tmp_path,
+    ):
         # Scope "proj" against target ".../proj" names the target root
         # itself, not a subdirectory — it must widen to the whole tree
-        # rather than silently matching zero checklist paths.
+        # rather than silently matching zero checklist paths. The root
+        # must really exist with no child spelling "proj": the alias
+        # is dropped only when PROVEN (a real proj/proj/ subdirectory
+        # keeps its entry, and an unverifiable root keeps it too).
         from core.evidence import build_evidence_index
+        root = tmp_path / "proj"
+        (root / "ipc").mkdir(parents=True)
         checklist = self._checklist()
-        checklist["target_path"] = "/repo/proj"
+        checklist["target_path"] = str(root)
         keys = set(build_evidence_index(checklist=checklist, scope="proj"))
         assert len(keys) == 3
+
+    def test_scope_naming_real_root_basename_subdir_scopes_it(
+        self, tmp_path,
+    ):
+        # The same spelling naming a REAL subdirectory (proj/proj/
+        # nesting) is not an alias: the entry is kept and scopes that
+        # subdirectory instead of widening to the whole tree.
+        from core.evidence import build_evidence_index
+        root = tmp_path / "proj"
+        (root / "proj").mkdir(parents=True)
+        checklist = self._checklist()
+        checklist["target_path"] = str(root)
+        checklist["files"].append(
+            {"path": "proj/nested.c",
+             "items": [{"name": "nested_fn", "line_start": 1,
+                        "line_end": 9}]})
+        keys = set(build_evidence_index(
+            checklist=checklist, scope=["proj", "ipc"]))
+        # "ipc" admits ipc/... and the file ipc.c (separator-aware
+        # rule pinned above); "proj" admits the nested subdirectory.
+        assert keys == {"proj/nested.c:nested_fn",
+                        "ipc/channel.c:recv_msg", "ipc.c:ipc_main"}

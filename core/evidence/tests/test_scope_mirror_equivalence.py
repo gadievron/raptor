@@ -8,10 +8,10 @@ which files a scoped run covers. This table drives BOTH
 implementations over the same scope spellings and asserts they admit
 the same files, so any one-sided change goes red here.
 
-The table deliberately excludes the multi-entry shape where one entry
-equals the target root's basename: the two sides' root-alias handling
-is under active repair and must be re-pinned here once the authority's
-semantics settle.
+Root-alias handling is pinned too: both sides drop an entry spelling
+the target root's basename only when the tree PROVES it is an alias
+(the root has no real child of that name) — a real pkg/pkg/ nested
+subdirectory keeps its scope entry on both sides.
 """
 
 from __future__ import annotations
@@ -86,9 +86,12 @@ _CASES: list[tuple[object, set[str]]] = [
     ("ipc/", {"ipc/a.c", "ipc.c"}),
     (["ipc", "src"], {"ipc/a.c", "ipc.c", "src/sub/c.c"}),
     ("src/sub", {"src/sub/c.c"}),
-    # Single entry naming the target root's basename degrades to
-    # whole-tree on both sides.
+    # Single entry naming the target root's basename (no real child
+    # spells it, so the alias is PROVEN) degrades to whole-tree on
+    # both sides.
     ("target", set(_FILES)),
+    # Proven root alias among other entries: dropped, the rest scope.
+    (["target", "ipc"], {"ipc/a.c", "ipc.c"}),
 ]
 
 
@@ -102,6 +105,61 @@ def test_mirror_admits_the_same_files(
     gaps_files = _gaps_side(tmp_path, scope)
     evidence_files = _evidence_side(tmp_path, scope)
     assert gaps_files == evidence_files == expected
+
+
+def test_root_basename_naming_real_subdir_scopes_it_on_both_sides(
+    tmp_path: Path,
+) -> None:
+    """A scope entry spelling the root's basename but naming a REAL
+    subdirectory (pkg/pkg/ nesting) scopes that subdirectory on both
+    sides — dropping it as a root alias would silently exclude the
+    subdirectory's gaps and evidence whenever other entries remain."""
+    files = ("target/d.c", "src/b.c")
+    target = tmp_path / "target"
+    for rel in files:
+        p = target / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(_SOURCE, encoding="utf-8")
+    checklist = {
+        "target_path": str(target),
+        "files": [
+            {
+                "path": rel,
+                "language": "c",
+                "items": [{
+                    "name": "f", "kind": "function",
+                    "line_start": 1, "line_end": 3,
+                }],
+            }
+            for rel in files
+        ],
+    }
+    for scope, expected in (
+        (["target", "src"], {"target/d.c", "src/b.c"}),
+        ("target", {"target/d.c"}),
+    ):
+        gaps_files = {
+            g["file"] for g in compute_gaps(checklist, [], scope=scope)
+        }
+        scope_list = _normalise_scope(scope, str(target))
+        assert scope_list is not None, scope
+        evidence_files = {
+            f for f in files if _path_in_scope(f, scope_list)
+        }
+        assert gaps_files == evidence_files == expected, scope
+
+
+def test_unverifiable_root_alias_keeps_the_entry_on_both_sides(
+    tmp_path: Path,
+) -> None:
+    """When the target root cannot be inspected, the alias is not
+    proven and both sides keep the entry (fail toward scoping less
+    out, never more)."""
+    from core.audit.gaps import _proven_root_alias as gaps_proven
+    from core.evidence import _proven_root_alias as evidence_proven
+    missing = tmp_path / "missing-root"
+    assert gaps_proven(missing, "pkg") is False
+    assert evidence_proven(missing, "pkg") is False
 
 
 def test_absolute_scope_under_target_rebases_on_both_sides(
