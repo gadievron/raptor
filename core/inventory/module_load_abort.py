@@ -58,8 +58,8 @@ Per-language detection currently handled:
   * Go: ``func init() { panic(...) }`` where the panic is at the
     init body's top scope (not inside a conditional / loop).
   * Rust: ``compile_error!(...)`` at module scope.
-  * PHP: file-scope ``throw new <Class>`` / ``die`` / ``exit`` at
-    brace-depth zero, statement-initial (conditional forms skipped),
+  * PHP: file-scope ``die`` / ``exit`` at brace-depth zero, outside
+    any ``(...)``, statement-initial (conditional forms skipped),
     AND with no call-shaped top-level code before it. PHP hoists
     top-level function declarations at compile time — they bind
     before ANY statement runs — so a late file-scope abort proves
@@ -68,7 +68,8 @@ Per-language detection currently handled:
     dispatch chain ends in ``exit()`` is the canonical shape). The
     witness is therefore only earned when nothing call-shaped
     (``name(...)``, ``new``, include/require, ``goto``) precedes the
-    abort outside function bodies.
+    abort outside function bodies. ``throw`` is not a gate: hoisted
+    declarations stay callable by a try/catch-wrapping includer.
   * Ruby: unconditional column-0 ``raise`` / ``abort`` / ``exit`` /
     ``fail`` at nesting depth zero (modifier forms skipped).
 
@@ -626,8 +627,9 @@ def _detect_rust(content: str) -> ModuleLoadAbort | None:
 
 # ---------------------------------------------------------------------------
 # PHP — ``<?php`` files execute top-level code on include/require. An
-# unconditional file-scope ``throw new <Class>``, ``die`` or ``exit``
-# aborts the load before any declaration below it binds. Brace-depth
+# unconditional file-scope ``die`` or ``exit`` terminates the engine
+# mid-load — nothing in the file (or its includer) runs afterwards.
+# ``throw`` is deliberately NOT a gate here: see _PHP_ABORT. Brace-depth
 # tracking (mirrors the JS detector) + a statement-initial gate so a
 # CONDITIONAL abort (``if (x) die();`` — the abort follows ``)``) is
 # never flagged (a false positive would wrongly hard-suppress live code).
@@ -644,7 +646,14 @@ def _detect_rust(content: str) -> ModuleLoadAbort | None:
 
 _PHP_TAG = re.compile(r"<\?php|<\?=|<\?|\?>")
 
-_PHP_ABORT = re.compile(r"throw\s+new\s+([A-Za-z_\\][\w\\]*)|die\b|exit\b")
+# Only the TERMINATING aborts: ``die``/``exit`` end the engine, so no
+# includer can run code afterwards. A file-scope ``throw`` is NOT a
+# whole-file gate in PHP: top-level function/class declarations are
+# hoisted at compile time, so an includer that wraps the ``include`` in
+# try/catch observes them defined and callable even though the include
+# threw — gating them would suppress live code. Dropping ``throw`` only
+# forgoes a witness (fail-toward-reporting).
+_PHP_ABORT = re.compile(r"die\b|exit\b")
 # A statement-initial abort is preceded (ignoring whitespace) by one of
 # these — i.e. it begins a statement, so it is not a branch/modifier body.
 # (Open/close tags are stripped to whitespace first, so the first statement
@@ -757,6 +766,7 @@ def _detect_php(content: str) -> ModuleLoadAbort | None:
         return None
     depth = 0
     fn_depth = 0
+    paren = 0   # unclosed ``(...)`` nesting — control headers included
     brace_is_fn: list[bool] = []
     last_significant = None  # last non-whitespace char seen
     # A namespace declaration makes unqualified function names resolve
@@ -783,7 +793,14 @@ def _detect_php(content: str) -> ModuleLoadAbort | None:
             depth = max(0, depth - 1)
             if brace_is_fn and brace_is_fn.pop():
                 fn_depth -= 1
-        elif c == "(" and fn_depth == 0:
+        elif c == ")":
+            paren = max(0, paren - 1)
+        elif c == "(":
+            paren += 1
+            if fn_depth != 0:
+                last_significant = c
+                i += 1
+                continue
             # Call-shaped top-level code disqualifies any later abort.
             # PHP hoists top-level declarations at compile time: every
             # function in the file is bound before the first statement
@@ -880,16 +897,17 @@ def _detect_php(content: str) -> ModuleLoadAbort | None:
                 return None
             if c in "nN" and _PHP_NAMESPACE.match(stripped, i):
                 namespace_seen = True
-        elif depth == 0 and (c in "tde") and (
+        elif depth == 0 and paren == 0 and (c in "de") and (
                 last_significant is None or last_significant in _PHP_STMT_BOUNDARY):
             # Only attempt a match at a statement boundary at file scope.
+            # ``paren == 0`` keeps control-header expressions out: in
+            # ``for ($i = 0; $cond; exit)`` the ``exit`` follows a ``;``
+            # but sits inside the header's parens — it runs only after a
+            # true condition, never unconditionally at load.
             m = _PHP_ABORT.match(stripped, i)  # type: ignore[assignment]
             if m:
-                tok = m.group(0).split()[0]  # type: ignore[attr-defined]
-                summary = (f"throw new {m.group(1).split(chr(92))[-1]}"  # type: ignore[attr-defined]
-                           if m.group(1) else tok)  # type: ignore[attr-defined]
                 line_no = stripped.count("\n", 0, i) + 1
-                return ModuleLoadAbort(line=line_no, summary=summary)
+                return ModuleLoadAbort(line=line_no, summary=m.group(0))
         if not c.isspace():
             last_significant = c
         i += 1
@@ -919,6 +937,14 @@ _RB_ONELINER = re.compile(r"\bend\s*$")
 # would otherwise always take the ``exit\b`` prefix match, leaving the
 # ``exit!`` alternative dead.
 _RB_ABORT = re.compile(r"^(raise\s+\S|abort\b|exit!|exit\b|fail\s+\S|Kernel\.(abort|exit))")
+# The abort tokens are ordinary method NAMES in Ruby, so a bare-name
+# assignment (``abort = false``, ``exit ||= compute``) creates a local
+# variable and calls nothing — the file loads. Plain and compound
+# assignment sequels are rejected; ``==`` (and ``=~``) still call the
+# receiver first and therefore still abort, so they stay flagged.
+_RB_ABORT_ASSIGN = re.compile(
+    r"^(?:raise|abort|exit|fail)\s*"
+    r"(?:\*\*|<<|>>|\|\||&&|[|&^+\-*/%])?=(?![=~])")
 # Modifier forms that make the abort conditional or CAUGHT on the same
 # line. ``rescue`` matters as much as the conditionals: an inline
 # ``raise "boom" rescue nil`` is caught immediately — execution
@@ -980,7 +1006,8 @@ def _detect_ruby(content: str) -> ModuleLoadAbort | None:
                 return None
         if is_col0 and depth == 0:
             abort = _RB_ABORT.match(stripped)
-            if abort and not _RB_MODIFIER.search(stripped[len(abort.group(0)):]):
+            if abort and not _RB_ABORT_ASSIGN.match(stripped) \
+                    and not _RB_MODIFIER.search(stripped[len(abort.group(0)):]):
                 # Exclude conditional modifier forms (``raise X if cond``).
                 return ModuleLoadAbort(
                     line=idx + 1,

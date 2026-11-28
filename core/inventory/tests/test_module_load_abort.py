@@ -438,11 +438,31 @@ def test_php_top_level_die_fires():
     assert r is not None and r.line == 2 and r.summary == "die"
 
 
-def test_php_top_level_throw_new_fires():
+def test_php_top_level_throw_does_not_gate_hoisted_declarations():
+    _requires_lexical_grammar("php")
+    # PHP hoists top-level function/class declarations at compile time:
+    # an includer wrapping the include in try/catch observes them
+    # defined and callable even though the include threw. A throw-based
+    # whole-file gate would therefore suppress live code — only the
+    # terminating aborts (die/exit) earn the witness.
+    assert detect_module_load_abort(
+        "php", "<?php\nthrow new \\App\\DisabledException();\nclass C{}\n") is None
+
+
+def test_php_exit_inside_for_header_does_not_fire():
+    _requires_lexical_grammar("php")
+    # The ``exit`` follows a ``;`` but sits inside the for-header's
+    # parens: it is the increment expression, which runs only after a
+    # true condition — never unconditionally at load.
+    assert detect_module_load_abort(
+        "php", "<?php\nfor ($i = 9; $i < 5; exit) {}\nfunction f(){ echo 1; }\n") is None
+
+
+def test_php_exit_after_balanced_control_header_still_fires():
     _requires_lexical_grammar("php")
     r = detect_module_load_abort(
-        "php", "<?php\nthrow new \\App\\DisabledException();\nclass C{}\n")
-    assert r is not None and r.summary == "throw new DisabledException"
+        "php", "<?php\nfor ($i = 0; $i < 5; $i++) {}\nexit;\n")
+    assert r is not None and r.line == 3 and r.summary == "exit"
 
 
 def test_php_exit_after_function_fires():
@@ -1637,6 +1657,27 @@ def test_ruby_setter_def_still_counts_as_opener():
     _requires_lexical_grammar("ruby")
     src = "def foo=(v)\nraise 'inside setter'\nend\n"
     assert detect_module_load_abort("ruby", src) is None
+
+
+def test_ruby_assignment_to_abort_named_local_does_not_fire():
+    # ``abort = false`` / ``exit = compute`` bind a LOCAL VARIABLE and
+    # call nothing — the file loads; every function below would have
+    # been wrongly demoted behind a whole-file abort gate.
+    _requires_lexical_grammar("ruby")
+    for src in (
+        "abort = false\ndef f\n  1\nend\n",
+        "exit = compute\ndef f\n  1\nend\n",
+        "exit ||= compute\ndef f\n  1\nend\n",
+        "raise = 5\ndef f\n  1\nend\n",
+    ):
+        assert detect_module_load_abort("ruby", src) is None, src
+
+
+def test_ruby_abort_in_comparison_still_fires():
+    # ``abort == false`` CALLS abort() before comparing — it aborts.
+    _requires_lexical_grammar("ruby")
+    r = detect_module_load_abort("ruby", "abort == false\ndef f\nend\n")
+    assert r is not None and r.line == 1
 
 
 def test_ruby_indented_body_inside_col0_opener_still_fires_below():
