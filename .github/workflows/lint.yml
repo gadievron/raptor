@@ -274,6 +274,9 @@ jobs:
       - name: Run scripts-dir isolation closure against baseline
         run: python3 .github/scripts/check_scripts_isolation.py
 
+      - name: Run reporting-flag closure against baseline
+        run: python3 .github/scripts/check_reporting_commands.py
+
       # The ReDoS idiom census rides this job rather than keeping its
       # own single-step job in tests.yml: same whole-repo-invariant
       # shape (its universe is the runtime tree), same checkout, and

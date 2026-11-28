@@ -170,3 +170,9 @@ jobs:
         timeout-minutes: 10
         run: |
           python3 .github/scripts/check_scripts_isolation.py
+
+      - name: Run reporting-flag closure against baseline
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          python3 .github/scripts/check_reporting_commands.py
