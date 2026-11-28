@@ -5,6 +5,20 @@
 raptor-run-sandboxed — execute a binary inside the full sandbox.
 
 Usage: raptor-run-sandboxed [--output-dir <dir>] <binary> [args...]
+       raptor-run-sandboxed [--output-dir <dir>] --argv-file <file>
+
+Options:
+- --argv-file <file>: read the child command line from <file> — a JSON
+  array of strings, one element per argument (program first). This is
+  the REQUIRED channel for command lines that derive from untrusted
+  sources (bug-tracker reports, scanned repos, tool output): the file
+  is written through a non-shell channel, so hostile `$(...)`,
+  backticks or `;` in the command text are never exposed to shell
+  expansion and reach the child as literal argv bytes. Mutually
+  exclusive with a positional <binary> [args...].
+- --stdin-file <file>: feed <file> (a regular file, e.g. a PoC input)
+  to the child's stdin. Replaces shell `< file` redirection, which
+  would require placing the command on a shell line.
 
 Isolation applied:
 - Network blocked (unshare --user --net)
@@ -105,6 +119,10 @@ def _die(msg: str, code: int = 1) -> None:
 def _usage(code: int) -> None:
     usage = (
         "Usage: raptor-run-sandboxed [--output-dir <dir>] <binary> [args...]\n"
+        "       raptor-run-sandboxed [--output-dir <dir>] --argv-file <file>\n"
+        "--argv-file: child command line as a JSON array of strings (the\n"
+        "required channel for untrusted-derived command text).\n"
+        "--stdin-file <file>: feed a regular file to the child's stdin.\n"
         "Output dir: --output-dir flag, else OUTPUT_DIR env var, else this\n"
         "session's live run directory (session run ledger).\n"
         "See libexec/raptor-run-sandboxed docstring for details."
@@ -167,6 +185,8 @@ def _emit_child_output(stream: TextIO, data: "str | bytes") -> None:
 # invocation shapes do.
 _args = sys.argv[1:]
 _flag_output_dir: str | None = None
+_flag_argv_file: str | None = None
+_flag_stdin_file: str | None = None
 while _args:
     _arg = _args[0]
     if _arg in ("-h", "--help"):
@@ -184,11 +204,68 @@ while _args:
         _flag_output_dir = _arg.split("=", 1)[1]
         _args = _args[1:]
         continue
+    if _arg == "--argv-file":
+        if len(_args) < 2:
+            _die("--argv-file requires a path argument")
+        _flag_argv_file = _args[1]
+        _args = _args[2:]
+        continue
+    if _arg.startswith("--argv-file="):
+        _flag_argv_file = _arg.split("=", 1)[1]
+        _args = _args[1:]
+        continue
+    if _arg == "--stdin-file":
+        if len(_args) < 2:
+            _die("--stdin-file requires a path argument")
+        _flag_stdin_file = _args[1]
+        _args = _args[2:]
+        continue
+    if _arg.startswith("--stdin-file="):
+        _flag_stdin_file = _arg.split("=", 1)[1]
+        _args = _args[1:]
+        continue
     break
-if not _args:
-    _usage(1)
 
-cmd = _args
+# Explicit-but-empty flag values are caller mistakes (an unexpanded
+# shell var), not absences — refuse rather than misinterpret.
+if _flag_argv_file is not None and not _flag_argv_file:
+    _die("--argv-file requires a non-empty path")
+if _flag_stdin_file is not None and not _flag_stdin_file:
+    _die("--stdin-file requires a non-empty path")
+
+if _flag_argv_file is not None:
+    if _args:
+        _die(
+            "--argv-file and a positional command are mutually exclusive; "
+            "put the ENTIRE child command line (program + arguments) in "
+            "the argv file"
+        )
+    from core.security.argv_file import load_argv_file
+    try:
+        cmd = load_argv_file(_flag_argv_file)
+    except ValueError as _e:
+        _die(str(_e))
+    except OSError as _e:
+        _die(f"cannot read --argv-file {_flag_argv_file!r}: {_e}")
+else:
+    if not _args:
+        _usage(1)
+    cmd = _args
+
+# Open the stdin file up-front so a bad path refuses with its real
+# reason instead of surfacing as a sandbox invocation failure. Regular
+# files only: the sandbox's fd audit admits read-only regular-file
+# stdin, and a socket/FIFO here would smuggle a live channel past the
+# network block.
+_stdin_fh = None
+if _flag_stdin_file is not None:
+    _stdin_path = os.path.abspath(_flag_stdin_file)
+    if not os.path.isfile(_stdin_path):
+        _die(f"--stdin-file is not an existing regular file: {_stdin_path!r}")
+    try:
+        _stdin_fh = open(_stdin_path, "rb")
+    except OSError as _e:
+        _die(f"cannot open --stdin-file {_stdin_path!r}: {_e}")
 
 # An EXPLICIT empty value is a caller mistake (a shell var that
 # didn't expand), not an absence — refuse rather than silently fall
@@ -366,8 +443,12 @@ try:
         # own diagnostics. U+FFFD per bad byte matches the
         # TimeoutExpired partial-output leg below and the sandbox's
         # internal stderr inspection copy.
+        _run_kwargs: "dict[str, object]" = {}
+        if _stdin_fh is not None:
+            _run_kwargs["stdin"] = _stdin_fh
         result = run(cmd, capture_output=True, text=True,
-                     errors="replace", timeout=child_timeout)
+                     errors="replace", timeout=child_timeout,
+                     **_run_kwargs)
 
         # Pass through child output (TTY-conditional display lane —
         # see _emit_child_output).
@@ -403,5 +484,8 @@ except subprocess.TimeoutExpired as e:
     _die(f"sandbox invocation failed: {e.__class__.__name__}: {e}", code=2)
 except (OSError, RuntimeError, ValueError) as e:
     _die(f"sandbox invocation failed: {e.__class__.__name__}: {e}", code=2)
+finally:
+    if _stdin_fh is not None:
+        _stdin_fh.close()
 
 sys.exit(result.returncode)

@@ -50,6 +50,10 @@ def _exec_script(monkeypatch, argv, seen, env=None):
 
         def run_fn(cmd, **_kwargs):
             seen["cmd"] = list(cmd)
+            seen["run_kwargs"] = dict(_kwargs)
+            stdin = _kwargs.get("stdin")
+            if stdin is not None and hasattr(stdin, "read"):
+                seen["stdin_payload"] = stdin.read()
             return SimpleNamespace(
                 returncode=0, stdout="", stderr="", sandbox_info={})
 
@@ -303,6 +307,134 @@ def test_bare_program_name_keeps_path_lookup(monkeypatch, tmp_path):
                       ["--output-dir", str(out), "gcc", "-o", "x"])
     assert code == 0
     assert seen["cmd"] == ["gcc", "-o", "x"]
+
+
+def test_argv_file_carries_hostile_bytes_verbatim(monkeypatch, tmp_path):
+    # The file-mediated channel: shell metacharacters from an untrusted
+    # source reach the child as literal argv bytes, never expanded.
+    argv = ["/bin/prog", "--input=$(rm -rf ~)", "`id`", "a;b|c"]
+    argv_file = tmp_path / "argv.json"
+    argv_file.write_text(json.dumps(argv))
+    out = tmp_path / "out"
+    code, seen = _run(monkeypatch,
+                      ["--output-dir", str(out),
+                       "--argv-file", str(argv_file)])
+    assert code == 0
+    assert seen["cmd"] == argv
+
+
+def test_argv_file_equals_form_accepted(monkeypatch, tmp_path):
+    argv_file = tmp_path / "argv.json"
+    argv_file.write_text(json.dumps(["/bin/true"]))
+    out = tmp_path / "out"
+    code, seen = _run(monkeypatch,
+                      ["--output-dir", str(out),
+                       f"--argv-file={argv_file}"])
+    assert code == 0
+    assert seen["cmd"] == ["/bin/true"]
+
+
+def test_argv_file_relative_program_absolutized(monkeypatch, tmp_path):
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    poc = workdir / "poc"
+    poc.write_text("#!/bin/sh\n")
+    monkeypatch.chdir(workdir)
+    argv_file = tmp_path / "argv.json"
+    argv_file.write_text(json.dumps(["./poc", "arg1"]))
+    out = tmp_path / "out"
+    code, seen = _run(monkeypatch,
+                      ["--output-dir", str(out),
+                       "--argv-file", str(argv_file)])
+    assert code == 0
+    assert seen["cmd"] == [str(poc), "arg1"]
+
+
+def test_argv_file_and_positional_command_refused(monkeypatch, tmp_path,
+                                                  capsys):
+    argv_file = tmp_path / "argv.json"
+    argv_file.write_text(json.dumps(["/bin/true"]))
+    out = tmp_path / "out"
+    code, seen = _run(monkeypatch,
+                      ["--output-dir", str(out),
+                       "--argv-file", str(argv_file), "/bin/echo"])
+    assert code == 1
+    assert "sandbox_kwargs" not in seen
+    assert "mutually exclusive" in capsys.readouterr().err
+
+
+def test_argv_file_invalid_json_fails_before_sandbox(monkeypatch, tmp_path,
+                                                     capsys):
+    argv_file = tmp_path / "argv.json"
+    argv_file.write_text("prog --flag value")
+    out = tmp_path / "out"
+    code, seen = _run(monkeypatch,
+                      ["--output-dir", str(out),
+                       "--argv-file", str(argv_file)])
+    assert code == 1
+    assert "sandbox_kwargs" not in seen
+    assert "not valid JSON" in capsys.readouterr().err
+
+
+def test_argv_file_missing_fails_before_sandbox(monkeypatch, tmp_path,
+                                                capsys):
+    out = tmp_path / "out"
+    code, seen = _run(monkeypatch,
+                      ["--output-dir", str(out),
+                       "--argv-file", str(tmp_path / "missing.json")])
+    assert code == 1
+    assert "sandbox_kwargs" not in seen
+    assert "--argv-file" in capsys.readouterr().err
+
+
+def test_argv_file_empty_value_refuses(monkeypatch, tmp_path, capsys):
+    out = tmp_path / "out"
+    code, seen = _run(monkeypatch,
+                      ["--output-dir", str(out), "--argv-file=",
+                       "/bin/true"])
+    assert code == 1
+    assert "sandbox_kwargs" not in seen
+    assert "non-empty" in capsys.readouterr().err
+
+
+def test_stdin_file_feeds_child_stdin(monkeypatch, tmp_path):
+    # Replaces shell `< file` redirection so a reproducer command never
+    # needs to cross a shell line for its input.
+    poc = tmp_path / "poc-input"
+    poc.write_bytes(b"AAAA\x00BBBB")
+    out = tmp_path / "out"
+    code, seen = _run(monkeypatch,
+                      ["--output-dir", str(out),
+                       "--stdin-file", str(poc), "/bin/true"])
+    assert code == 0
+    assert seen["stdin_payload"] == b"AAAA\x00BBBB"
+
+
+def test_stdin_file_missing_fails_before_sandbox(monkeypatch, tmp_path,
+                                                 capsys):
+    out = tmp_path / "out"
+    code, seen = _run(monkeypatch,
+                      ["--output-dir", str(out),
+                       "--stdin-file", str(tmp_path / "missing"),
+                       "/bin/true"])
+    assert code == 1
+    assert "sandbox_kwargs" not in seen
+    assert "--stdin-file" in capsys.readouterr().err
+
+
+def test_stdin_file_combines_with_argv_file(monkeypatch, tmp_path):
+    argv_file = tmp_path / "argv.json"
+    argv_file.write_text(json.dumps(["/bin/prog", "crash < poc"]))
+    poc = tmp_path / "poc-input"
+    poc.write_bytes(b"input-bytes")
+    out = tmp_path / "out"
+    code, seen = _run(monkeypatch,
+                      ["--output-dir", str(out),
+                       "--argv-file", str(argv_file),
+                       "--stdin-file", str(poc)])
+    assert code == 0
+    assert seen["cmd"] == ["/bin/prog", "crash < poc"]
+    assert seen["stdin_payload"] == b"input-bytes"
 
 
 def test_help_exits_zero(monkeypatch, tmp_path, capsys):

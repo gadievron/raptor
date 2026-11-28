@@ -1,5 +1,6 @@
 """Record and pack must scope writes and never follow trace-derived host roots."""
 
+import json
 from pathlib import Path
 import subprocess
 
@@ -180,6 +181,77 @@ def test_cli_setup_refusal_is_three(setup, monkeypatch):
         raise SandboxSetupError('namespace unavailable')
     monkeypatch.setattr(rr_cli, 'record', refuse)
     assert rr_cli.main(['record', '--workspace', str(root), '--trace', 'trace', '--', str(binary)]) == 3
+
+
+def test_cli_argv_file_carries_hostile_bytes_verbatim(setup, tmp_path, monkeypatch):
+    # The file-mediated channel for untrusted command lines: shell
+    # metacharacters from a bug-tracker command reach the target as
+    # literal argv bytes, never a shell line.
+    _, root, binary = setup
+    hostile = [str(binary), '--input=$(rm -rf ~)', '`id`', 'a;b|c']
+    argv_file = tmp_path/'argv.json'
+    argv_file.write_text(json.dumps(hostile))
+    seen = {}
+    def dispatch(workspace, command, **kwargs):
+        seen['command'] = list(command)
+        return subprocess.CompletedProcess([], 0, b'', b'')
+    monkeypatch.setattr(rr_cli, 'run_target', dispatch)
+    assert rr_cli.main(['run', '--workspace', str(root), '--argv-file', str(argv_file)]) == 0
+    assert seen['command'] == hostile
+
+
+def test_cli_argv_file_record_dispatches_loaded_command(setup, tmp_path, monkeypatch):
+    _, root, binary = setup
+    argv_file = tmp_path/'argv.json'
+    argv_file.write_text(json.dumps([str(binary), 'crash-arg']))
+    seen = {}
+    def dispatch(workspace, trace, command, **kwargs):
+        seen['command'] = list(command)
+        result = subprocess.CompletedProcess([], 0, b'', b'')
+        result.recording_verified = True
+        return result
+    monkeypatch.setattr(rr_cli, 'record', dispatch)
+    assert rr_cli.main(['record', '--workspace', str(root), '--trace', 'trace',
+                        '--argv-file', str(argv_file)]) == 0
+    assert seen['command'] == [str(binary), 'crash-arg']
+
+
+def test_cli_argv_file_and_positional_command_refused(setup, tmp_path, capsys):
+    _, root, binary = setup
+    argv_file = tmp_path/'argv.json'
+    argv_file.write_text('["prog"]')
+    with pytest.raises(SystemExit) as exit_info:
+        rr_cli.main(['run', '--workspace', str(root), '--argv-file', str(argv_file),
+                     '--', str(binary)])
+    assert exit_info.value.code == 2
+    assert 'mutually exclusive' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('content', ['not json', '[]', '{"a": 1}', '["prog", 7]'])
+def test_cli_argv_file_malformed_refused_before_dispatch(setup, tmp_path, monkeypatch,
+                                                         capsys, content):
+    _, root, _ = setup
+    argv_file = tmp_path/'argv.json'
+    argv_file.write_text(content)
+    def never(*args, **kwargs):
+        raise AssertionError('target must not run from a malformed argv file')
+    monkeypatch.setattr(rr_cli, 'run_target', never)
+    with pytest.raises(SystemExit) as exit_info:
+        rr_cli.main(['run', '--workspace', str(root), '--argv-file', str(argv_file)])
+    assert exit_info.value.code == 2
+    assert '--argv-file' in capsys.readouterr().err
+
+
+def test_cli_argv_file_missing_refused_before_dispatch(setup, tmp_path, monkeypatch, capsys):
+    _, root, _ = setup
+    def never(*args, **kwargs):
+        raise AssertionError('target must not run without a command')
+    monkeypatch.setattr(rr_cli, 'run_target', never)
+    with pytest.raises(SystemExit) as exit_info:
+        rr_cli.main(['run', '--workspace', str(root),
+                     '--argv-file', str(tmp_path/'missing.json')])
+    assert exit_info.value.code == 2
+    assert '--argv-file' in capsys.readouterr().err
 
 
 def test_plain_reproduction_is_confined_and_does_not_need_rr(setup, monkeypatch):

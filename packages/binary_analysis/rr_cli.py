@@ -4,6 +4,7 @@ import math
 import subprocess
 import sys
 
+from core.security.argv_file import load_argv_file
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.sandbox import SandboxSetupError
 from packages.binary_analysis.rr_record import record, pack, run_target
@@ -29,7 +30,7 @@ def _seconds(value):
     return seconds
 
 
-def main(argv=None):
+def main(argv: "list[str] | None" = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest='action', required=True)
     for name, description in (
@@ -45,6 +46,10 @@ def main(argv=None):
         target.add_argument('--cwd', help='Working directory beneath workspace; default is workspace')
         target.add_argument('--stdin', help='Regular input file beneath workspace; default is /dev/null')
         target.add_argument('--timeout', type=_seconds, default=120)
+        target.add_argument('--argv-file',
+                            help='Command line as a JSON array of strings (program first); '
+                                 'the required channel for untrusted-derived command text, '
+                                 'mutually exclusive with a positional command')
         target.add_argument('command', nargs=argparse.REMAINDER, help='Executable and arguments after --')
     packer = actions.add_parser('pack', help='Pack a trace with writes confined to that trace')
     packer.add_argument('--workspace', required=True)
@@ -57,6 +62,15 @@ def main(argv=None):
     try:
         if args.action in ('run', 'record'):
             command = args.command[1:] if args.command[:1] == ['--'] else args.command
+            if args.argv_file is not None:
+                if command:
+                    parser.error('--argv-file and a positional command are mutually '
+                                 'exclusive; put the entire command line in the argv file')
+                try:
+                    command = load_argv_file(args.argv_file)
+                except (OSError, ValueError) as error:
+                    parser.error('--argv-file: '
+                                 + sanitise_for_terminal(str(error), max_len=4096))
             if not command:
                 parser.error(args.action+' requires an executable after --')
             options = dict(input_file=args.stdin, cwd=args.cwd, timeout=args.timeout)
