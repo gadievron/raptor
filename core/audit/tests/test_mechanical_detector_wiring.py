@@ -170,3 +170,61 @@ class TestDispatchCompletenessWiring:
             for entries in findings.values()
             for e in entries
         )
+
+
+class TestSharedSourceTexts:
+    """The battery reads through the shared prep source-text map
+    instead of rebuilding a second whole-repo text map; findings are
+    identical either way (golden equivalence)."""
+
+    _GAPS = [{
+        "file": "router.py",
+        "name": "route_request",
+        "line_start": 1,
+        "line_end": 15,
+    }]
+
+    def _setup(self, tmp_path: Path):
+        from core.audit.orchestrator import OrchestratorConfig
+
+        target = tmp_path / "target"
+        target.mkdir(parents=True)
+        (target / "router.py").write_text(_BLOCK_SIBLING_SRC)
+        out = tmp_path / "out"
+        out.mkdir()
+        return OrchestratorConfig(target_path=target, out_dir=out)
+
+    def test_covering_shared_map_skips_disk_reads(self, tmp_path):
+        from core.audit.orchestrator import _run_mechanical_detectors
+
+        baseline_config = self._setup(tmp_path / "baseline")
+        baseline, _ = _run_mechanical_detectors(
+            self._GAPS, baseline_config,
+        )
+        steps = baseline_config.prep_profile.snapshot()["steps"]
+        assert steps["mechanical.source_reads"]["calls"] == 1
+
+        shared_config = self._setup(tmp_path / "shared")
+        shared = {"router.py": _BLOCK_SIBLING_SRC}
+        findings, _ = _run_mechanical_detectors(
+            self._GAPS, shared_config, shared_source_texts=shared,
+        )
+        shared_steps = shared_config.prep_profile.snapshot()["steps"]
+        assert "mechanical.source_reads" not in shared_steps
+        # Golden: same findings whether the texts come from the shared
+        # map or from the battery's own disk reads.
+        assert findings == baseline
+
+    def test_miss_reads_once_and_tops_up_the_shared_map(self, tmp_path):
+        from core.audit.orchestrator import _run_mechanical_detectors
+
+        config = self._setup(tmp_path)
+        shared: dict[str, str] = {}
+        _run_mechanical_detectors(
+            self._GAPS, config, shared_source_texts=shared,
+        )
+        steps = config.prep_profile.snapshot()["steps"]
+        assert steps["mechanical.source_reads"]["calls"] == 1
+        # Read-through contract: the miss is written back so later prep
+        # channels reuse this read.
+        assert shared == {"router.py": _BLOCK_SIBLING_SRC}

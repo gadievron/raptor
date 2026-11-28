@@ -7400,6 +7400,10 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
             evidence_index=evidence_index,
             joern_server=joern_server,
             checklist=checklist,
+            # Shared prep source-text map: the battery reads through it
+            # instead of rebuilding a second whole-repo text map (the
+            # same consolidation the map's five other prep channels got).
+            shared_source_texts=_prep_source_texts,
         )
     except Exception:
         logger.debug("mechanical detectors phase failed", exc_info=True)
@@ -13614,6 +13618,7 @@ def _run_mechanical_detectors(
     evidence_index: dict[str, EvidenceRecord] | None = None,
     joern_server: Any = None,
     checklist: dict[str, Any] | None = None,
+    shared_source_texts: dict[str, str] | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], set[str]]:
     """Run pre-loop mechanical detectors over all source files.
 
@@ -13643,11 +13648,21 @@ def _run_mechanical_detectors(
     for gap in gaps:
         fp = gap.get("file", "")
         if fp and fp not in source_texts:
+            if shared_source_texts is not None and fp in shared_source_texts:
+                # Reuse the shared prep read-through map: same text
+                # object, no second disk read, no second resident copy
+                # of the repo for this lane's lifetime.
+                source_texts[fp] = shared_source_texts[fp]
+                continue
             _md_text = _profile_call(
                 config, "mechanical.source_reads", _contained_source_text, config.target_path, fp
             )
             if _md_text is not None:
                 source_texts[fp] = _md_text
+                if shared_source_texts is not None:
+                    # Top up the shared map (its read-through contract)
+                    # so later prep channels reuse this read too.
+                    shared_source_texts[fp] = _md_text
 
     if not source_texts:
         return mechanical_findings, guard_clean_keys
