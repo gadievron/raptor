@@ -3235,7 +3235,12 @@ def rehome_legacy_keys(index: dict[str, Any]) -> int:
     compaction) — the walk was previously duplicated verbatim and the
     copies had already begun to drift.
     """
-    rehomed = 0
+    # Two phases: collect every move (popping the movers) BEFORE any
+    # placement. Placing inside the walk destroyed a not-yet-visited
+    # mover squatting on another row's destination key — the squatter
+    # was overwritten by latest-wins before its own re-home ran, so a
+    # row whose proper new home was free vanished from the index.
+    moves: list[tuple[str, str, dict[str, Any]]] = []
     for old_key in list(index.keys()):
         row = index[old_key]
         if not isinstance(row, dict):
@@ -3253,12 +3258,14 @@ def rehome_legacy_keys(index: dict[str, Any]) -> int:
         new_key = entry.index_key
         if new_key == old_key:
             continue
-        existing = index.get(new_key)
-        if existing is None or entry.ts > _row_ts(existing):
-            index[new_key] = row
+        moves.append((new_key, entry.ts, row))
         del index[old_key]
-        rehomed += 1
-    return rehomed
+    for new_key, ts, row in moves:
+        existing = index.get(new_key)
+        if existing is None or _ts_order_key(ts) > _ts_order_key(
+                _row_ts(existing)):
+            index[new_key] = row
+    return len(moves)
 
 
 def _verdict_tally(entries: Iterable[ReviewJournalEntry]) -> dict[str, int]:
