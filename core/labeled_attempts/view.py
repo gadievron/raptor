@@ -824,6 +824,35 @@ def _render_one(scored: ScoredOutcome) -> str:
     )
 
 
+def _cap_block_bytes(block: str, *, max_bytes: int) -> str:
+    """Hard byte-cap for a rendered exemplar block.
+
+    The entry-dropping loops stop at one entry, so a single oversized
+    entry (a ~2000-char code fence plus summaries can near-quadruple
+    the default 4096-byte budget) used to escape ``max_bytes``
+    entirely. Truncate on the byte budget with an explicit elision
+    marker; if the cut lands inside a code fence, close the fence
+    first so the marker is not swallowed by it.
+    """
+    if len(block.encode("utf-8")) <= max_bytes:
+        return block
+    marker = "\n… (exemplar block truncated to byte budget)\n"
+    fence_close = "\n" + _CODE_FENCE
+    reserve = len(marker.encode("utf-8")) + len(fence_close.encode("utf-8"))
+    budget = max(max_bytes - reserve, 0)
+    text = block.encode("utf-8")[:budget].decode("utf-8", errors="ignore")
+    if text.count(_CODE_FENCE) % 2 == 1:
+        text += fence_close
+    capped = text + marker
+    # Only reachable when max_bytes is smaller than the marker itself;
+    # honour the contract even then.
+    if len(capped.encode("utf-8")) > max_bytes:
+        capped = capped.encode("utf-8")[:max_bytes].decode(
+            "utf-8", errors="ignore",
+        )
+    return capped
+
+
 def render_verified_exemplars(
     finding: dict[str, Any],
     outcomes: Iterable[VerifiedOutcome],
@@ -850,8 +879,11 @@ def render_verified_exemplars(
         block = "\n\n".join(
             ["\n".join(header).rstrip()] + entries
         ).rstrip() + "\n"
-        if len(block.encode("utf-8")) <= max_bytes or len(entries) == 1:
+        if len(block.encode("utf-8")) <= max_bytes:
             return block
+        if len(entries) == 1:
+            # Nothing left to drop; hard-cap the bytes instead.
+            return _cap_block_bytes(block, max_bytes=max_bytes)
         entries.pop()
 
 
@@ -999,8 +1031,11 @@ def render_retrieved_exemplars(
         block = "\n\n".join(
             ["\n".join(header).rstrip()] + entries
         ).rstrip() + "\n"
-        if len(block.encode("utf-8")) <= max_bytes or len(entries) == 1:
+        if len(block.encode("utf-8")) <= max_bytes:
             return block
+        if len(entries) == 1:
+            # Nothing left to drop; hard-cap the bytes instead.
+            return _cap_block_bytes(block, max_bytes=max_bytes)
         entries.pop()
 
 
