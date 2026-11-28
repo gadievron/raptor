@@ -207,8 +207,13 @@ class TestSkillIntegration:
     def test_stage_b_references_shim(self):
         text = STAGE_B.read_text(encoding="utf-8")
         assert "libexec/raptor-pick-strategies" in text
-        # Stage B has a CWE id at hand from Stage A's verdict.
-        assert "--cwe" in text
+        # Stage B has finding fields at hand, but they are scanned-repo
+        # derived (attacker-chosen names) — the skill must route them
+        # file-mediated via the finding ID, never retyped onto the
+        # shell line as --cwe/--file/--function flag values.
+        assert "--finding-id" in text
+        assert "--findings-json" in text
+        assert "--cwe" not in text
 
     def test_stage_a_documents_no_cwe_yet(self):
         text = STAGE_A.read_text(encoding="utf-8")

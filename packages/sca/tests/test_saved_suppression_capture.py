@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
@@ -67,7 +68,11 @@ def test_saved_malformed_suppression_is_unavailable_without_replacing_report(tmp
     remaining = {str(p.relative_to(tmp_path)): p.read_bytes() for p in tmp_path.rglob("*")
                  if p.is_file() and p.name not in {"findings.json", "summary.json", "summary.md"}}
     if not prior:
-        assert remaining.pop(".reporting/.lock") == b""
+        # The bounded publication lock stamps the holder pid into the
+        # lock file as an advisory diagnostic (core.atomic_fs.fs_lock
+        # stamp_lock_holder); the residual lock from this process
+        # carries our own stamp.
+        assert remaining.pop(".reporting/.lock") == b"%d\n" % os.getpid()
     assert remaining == protected
     if prior:
         assert load_committed_report(tmp_path) == previous

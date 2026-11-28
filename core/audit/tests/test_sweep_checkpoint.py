@@ -562,9 +562,16 @@ def test_concurrent_writers_all_records_line_atomic(
             t.start()
         for t in threads:
             t.join()
-    lines = (
-        (tmp_path / CHECKPOINT_FILENAME).read_text().strip().splitlines()
-    )
+    # Concurrent appenders may each terminate what they probe as a
+    # torn tail (core.json.jsonl._append_jsonl_bytes repairs before
+    # appending, and a mid-write size can probe as torn), so a
+    # spurious BLANK line is legal — readers skip blanks. Every
+    # non-blank line must still be exactly one whole record.
+    lines = [
+        line
+        for line in (tmp_path / CHECKPOINT_FILENAME).read_text().splitlines()
+        if line
+    ]
     assert len(lines) == n
     for line in lines:
         json.loads(line)  # every line parses whole
