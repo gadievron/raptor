@@ -1439,8 +1439,16 @@ def _classify_call_site_grade(file_path: str, call_line: int) -> str:
     does it dominate the function from entry?"
 
     Heuristic:
-      * Walk forwards from line 0 to ``call_line``.
+      * Walk forwards from line 0 to the line BEFORE ``call_line``;
+        the call line's own braces are never consumed (a single-line
+        conditional ``if (err) { BUG(); }`` nets zero braces, so a
+        full-line walk sampled the branch-local call at function-body
+        depth and minted DOMINATES).
       * Track brace depth (function body = depth 1).
+      * If the call line is lexically controlled by a condition —
+        same-line control header, or a preceding braceless
+        ``if``/``else``/``for``/``while`` left open — grade =
+        SAME_PATH (never DOMINATES: the call runs on one branch).
       * If call is at depth 1 AND no `return` / `goto` precedes it
         at depth 1: grade = DOMINATES (call runs on every path from
         function entry to the call line; nothing has returned
@@ -1481,7 +1489,7 @@ def _classify_call_site_grade(file_path: str, call_line: int) -> str:
     saw_early_exit_at_depth_1 = False
     bypass_re = re.compile(r"\b(?:return\b|goto\b)")
 
-    for i in range(call_idx + 1):
+    for i in range(call_idx):
         stripped = lines[i]
         # Comment / string content is already blanked by the
         # sanitized view. Preprocessor directives take no part in
@@ -1492,7 +1500,7 @@ def _classify_call_site_grade(file_path: str, call_line: int) -> str:
         # Look for `return` / `goto` BEFORE the call line at depth 1
         # (function body), which would mean a normal exit path
         # precedes the call — call no longer dominates.
-        if i < call_idx and depth == 1 and bypass_re.search(stripped):
+        if depth == 1 and bypass_re.search(stripped):
             saw_early_exit_at_depth_1 = True
 
         for ch in stripped:
@@ -1510,12 +1518,49 @@ def _classify_call_site_grade(file_path: str, call_line: int) -> str:
     if function_open_at is None:
         return GRADE_SAME_FUNCTION
 
+    # Depth sampled BEFORE the call line's own braces are consumed.
     call_depth = depth
+
+    if _call_site_is_conditional(lines, call_idx):
+        # Branch-local call (`if (err) { BUG(); }`, braceless
+        # `if (err)\n    panic();`): on at least one path, never
+        # provably on all — DOMINATES would hand the adapter its
+        # strongest no-proximity-gate suppression lever for an abort
+        # that only runs on the error branch.
+        return GRADE_SAME_PATH if call_depth >= 1 else GRADE_SAME_FUNCTION
+
     if call_depth == 1 and not saw_early_exit_at_depth_1:
         return GRADE_DOMINATES
     if call_depth > 1:
         return GRADE_SAME_PATH
     return GRADE_SAME_FUNCTION
+
+
+_CONTROL_HEADER_RE = re.compile(r"^(?:if|else|for|while|switch|do)\b")
+
+
+def _call_site_is_conditional(lines: "list[str]", call_idx: int) -> bool:
+    """True when the call line is lexically controlled by a condition.
+
+    Two conditional shapes are invisible to the brace-depth walk:
+      * same-line control: ``if (err) { BUG(); }`` nets zero braces;
+      * braceless control: ``if (err)\\n    panic("bad");`` has none.
+    """
+    stripped = lines[call_idx].lstrip().lstrip("}").lstrip()
+    if _CONTROL_HEADER_RE.match(stripped):
+        return True
+    for j in range(call_idx - 1, -1, -1):
+        prev = lines[j].strip()
+        if not prev or prev.startswith("#"):
+            continue
+        # A preceding code line that neither ends a statement nor
+        # opens/closes a block (no trailing ``;`` ``{`` ``}`` ``:``)
+        # leaves its construct open across the call line — a braceless
+        # control header (``if (err)``, bare ``else``) or a multi-line
+        # continuation. Either way the call is not provably run on
+        # every path: fail toward reporting, never DOMINATES.
+        return not prev.endswith((";", "{", "}", ":"))
+    return False
 
 
 # Back-compat alias — Phase 5a tests referenced this name.

@@ -169,6 +169,67 @@ def test_classifier_ignores_braces_in_strings(tmp_path):
     assert _classify_abort_grade(str(f), 5) == GRADE_SAME_PATH
 
 
+def test_classifier_single_line_conditional_never_dominates(tmp_path):
+    """``if (err) { BUG(); }`` nets zero braces on its own line — a
+    full-line walk sampled the branch-local abort at function-body
+    depth and minted DOMINATES, auto-ruling the real sink below it
+    NOT_EXPLOITABLE with no proximity gate. Branch-local = SAME_PATH."""
+    f = tmp_path / "oneline.c"
+    f.write_text(
+        "int f(int err) {\n"           # 1
+        "    if (err) { BUG(); }\n"    # 2 — conditional, same line
+        "    buf[i] = x;\n"            # 3
+        "    return 0;\n"              # 4
+        "}\n"                          # 5
+    )
+    assert _classify_abort_grade(str(f), 2) == GRADE_SAME_PATH
+
+
+def test_classifier_braceless_conditional_never_dominates(tmp_path):
+    """Braceless ``if (err)\\n    panic();`` has no braces at all —
+    the abort runs only on the error branch, never DOMINATES."""
+    f = tmp_path / "braceless.c"
+    f.write_text(
+        "int f(int err) {\n"           # 1
+        "    if (err)\n"               # 2
+        '        panic("bad");\n'      # 3 — controlled, depth 1
+        "    buf[i] = x;\n"            # 4
+        "    return 0;\n"              # 5
+        "}\n"                          # 6
+    )
+    assert _classify_abort_grade(str(f), 3) == GRADE_SAME_PATH
+
+
+def test_classifier_braceless_else_never_dominates(tmp_path):
+    f = tmp_path / "brelse.c"
+    f.write_text(
+        "int f(int err) {\n"           # 1
+        "    if (err)\n"               # 2
+        "        fixup();\n"           # 3
+        "    else\n"                   # 4
+        "        BUG();\n"             # 5 — else branch only
+        "    return 0;\n"              # 6
+        "}\n"                          # 7
+    )
+    assert _classify_abort_grade(str(f), 5) == GRADE_SAME_PATH
+
+
+def test_classifier_unconditional_control_still_dominates(tmp_path):
+    """Both directions: the conditional downgrade must not eat the
+    genuine case — an unconditional straight-line abort whose
+    preceding statement terminates normally keeps DOMINATES."""
+    f = tmp_path / "straight.c"
+    f.write_text(
+        "int f(int err) {\n"           # 1
+        "    int y = g(err);\n"        # 2
+        "    BUG();\n"                 # 3 — every path reaches this
+        "    buf[i] = y;\n"            # 4
+        "    return 0;\n"              # 5
+        "}\n"                          # 6
+    )
+    assert _classify_abort_grade(str(f), 3) == GRADE_DOMINATES
+
+
 def test_classifier_skips_preprocessor_lines(tmp_path):
     """`#define X { ... }`-style directives are not control flow;
     their braces must not skew the depth walk."""
