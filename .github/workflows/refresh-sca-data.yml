@@ -210,9 +210,15 @@ jobs:
           )
           # Append the typosquat candidate nudge if the audit produced one.
           # The file lives in RUNNER_TEMP (not the repo); empty = no candidates.
+          # Rendered INERT (fenced, non-printables escaped, length-bounded):
+          # the candidate names are upstream-derived — whoever registers a
+          # near-name package chooses the text — so pasting the file raw
+          # would let a crafted name inject active markup or control
+          # sequences into the very PR that reviews it.
           CAND="$RUNNER_TEMP/typosquat-candidates.md"
           if [ -s "$CAND" ]; then
-            BODY="$BODY"$'\n\n---\n\n'"$(cat "$CAND")"
+            NUDGE="$(python3 .github/scripts/render_pr_body_block.py --file "$CAND")"
+            BODY="$BODY"$'\n\n---\n\nTyposquat candidate nudge (verbatim tool output):\n\n'"$NUDGE"
           fi
           # --repo pins the running repo: without it gh defaults the base
           # repo to the upstream parent on a fork, so a manual fork run would

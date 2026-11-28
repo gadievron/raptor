@@ -245,7 +245,11 @@ jobs:
           BRANCH="auto/sca-calibration-refresh"
           # Build the PR body, embedding the captured per-source
           # status (incl. any FAILED sources) so a drifted upstream
-          # shows up in review rather than only in the run log.
+          # shows up in review rather than only in the run log. Both
+          # embedded blocks quote upstream-derived text, so they are
+          # rendered INERT (fence longer than any backtick run inside,
+          # non-printables escaped, length-bounded) — a fixed ``` fence
+          # is escapable by any upstream line that itself contains ```.
           {
             cat <<'EOF'
           Auto-PR from `.github/workflows/refresh-sca-calibration.yml`.
@@ -255,17 +259,17 @@ jobs:
           ## Per-source status
 
           EOF
-            echo '```'
-            cat "$RUNNER_TEMP/refresh.log" 2>/dev/null || echo '(per-source status unavailable)'
-            echo '```'
+            python3 .github/scripts/render_pr_body_block.py \
+              --file "$RUNNER_TEMP/refresh.log" \
+              --fallback '(per-source status unavailable)'
             cat <<'EOF'
 
           ## Validation verdict
 
           EOF
-            echo '```'
-            cat "$RUNNER_TEMP/validate-verdict.txt" 2>/dev/null || echo '(validation verdict unavailable)'
-            echo '```'
+            python3 .github/scripts/render_pr_body_block.py \
+              --file "$RUNNER_TEMP/validate-verdict.txt" \
+              --fallback '(validation verdict unavailable)'
             cat <<'EOF'
 
           ## License compliance
