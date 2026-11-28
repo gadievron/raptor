@@ -100,8 +100,10 @@ def get_display_status(finding: dict[str, Any]) -> str:
     - Validate: ruling.status, final_status
     - Agentic: is_true_positive, is_exploitable, error
     """
-    # Check for error first (agentic)
-    if "error" in finding:
+    # Check for error first (agentic). Presence alone is not enough:
+    # serializers that emit the field unconditionally ship an explicit
+    # null, which is "no error", not an error of unknown type.
+    if finding.get("error") is not None:
         return f"Error ({finding.get('error_type', 'unknown')})"
 
     # Boolean fields (agentic pipeline) are the actual verdict — check first.
