@@ -156,12 +156,24 @@ def _lookup_cached(
         return ReferenceAnswer(request_id, "ambiguous", reason="too many near-ranked entries; narrow the topic")
     by_id = {e.entry_id: e for e in available}
     bundle: dict[str, ReferenceEntry] = {}
+    # Entries on the active expansion path: an entry lands in `bundle`
+    # only after its prerequisites, so bundle membership alone cannot
+    # terminate a prerequisite cycle (A→B→A recursed forever).
+    expanding: set[str] = set()
 
     def add(entry: ReferenceEntry) -> None:
-        if entry.entry_id in bundle:
+        if entry.entry_id in bundle or entry.entry_id in expanding:
             return
+        expanding.add(entry.entry_id)
         for required in entry.prerequisites:
-            add(by_id[required])
+            prereq = by_id.get(required)
+            # A prerequisite outside the filtered pack (other
+            # language/edition, or an unknown id) is skipped: the
+            # bundle carries the applicable reading rather than
+            # KeyError-ing the whole lookup.
+            if prereq is not None:
+                add(prereq)
+        expanding.discard(entry.entry_id)
         bundle[entry.entry_id] = entry
 
     for candidate in candidates:
