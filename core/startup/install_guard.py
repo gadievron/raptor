@@ -9,7 +9,6 @@ import importlib.util
 from contextlib import contextmanager, suppress
 import marshal
 import os
-import shutil
 from pathlib import Path
 import stat
 import sys
@@ -73,26 +72,35 @@ def protected_paths() -> list[Path]:
             paths.append(path)
     if 'posix_user' in sysconfig.get_scheme_names():
         for name in ('purelib', 'platlib'):
-            path = Path(sysconfig.get_path(name, scheme='posix_user')).resolve()
-            if path.exists():
-                paths.append(path)
+            path = Path(sysconfig.get_path(name, scheme='posix_user'))
+            # Pre-create an absent user-site tree so the seal covers it:
+            # the user home stays writable in-namespace, so an exists()-only
+            # gate would let a child CREATE this directory after launch and
+            # plant modules a later in-namespace interpreter imports as
+            # protected code. Creation failure (unusual HOME, read-only
+            # parent) degrades to the old exists()-gated behavior instead
+            # of refusing the launch.
+            with suppress(OSError):
+                path.mkdir(parents=True, exist_ok=True)
+            resolved = path.resolve()
+            if resolved.exists():
+                paths.append(resolved)
     venv = ROOT / ".venv"
     if venv.exists():
         paths.append(venv.resolve())
-    # The isolated setup interpreter may differ from the Python selected by
-    # libexec shebangs. Locate venv state without executing that interpreter
+    # The launcher executes this guard with the same PATH lookup the libexec
+    # shebangs use, so the running interpreter IS the environment to seal.
+    # Derive it from sys.executable lineage instead of re-resolving PATH,
+    # which would let a hostile PATH entry steer WHICH interpreter tree gets
+    # sealed. Locate venv state without executing another interpreter
     # (which could run site hooks before protection). Do not seal its HOME.
-    for name in ("python3", "python"):
-        executable = shutil.which(name)
-        if not executable:
-            continue
-        launcher = Path(os.path.abspath(executable))
-        paths.append(launcher.resolve(strict=True))
-        prefix = launcher.parent.parent
-        configuration = prefix / "pyvenv.cfg"
-        if configuration.is_file():
-            paths.extend([launcher.parent.resolve(), configuration.resolve()])
-            paths.extend(path.resolve() for path in (prefix / 'lib').glob('python*') if path.is_dir())
+    launcher = Path(os.path.abspath(sys.executable))
+    paths.append(launcher.resolve(strict=True))
+    prefix = launcher.parent.parent
+    configuration = prefix / "pyvenv.cfg"
+    if configuration.is_file():
+        paths.extend([launcher.parent.resolve(), configuration.resolve()])
+        paths.extend(path.resolve() for path in (prefix / 'lib').glob('python*') if path.is_dir())
     return list(dict.fromkeys(physical_path(path) for path in paths))
 
 
@@ -703,6 +711,30 @@ def verify_inside() -> None:
             or any(int(fields.get(name, "1").strip(), 16) != 0
                    for name in ("CapEff", "CapPrm", "CapInh", "CapBnd", "CapAmb"))):
         raise ProtectionError("protected launcher stage requires read-only mounts, no capabilities and no_new_privs")
+    # The ROOT statvfs above vouches only for ROOT's covering mount, yet the
+    # operator-facing notice claims the installed files are read-only. Check
+    # every protected path's own covering mount AND every mount point mounted
+    # beneath it — a writable deep submount (or writable stdlib) must fail —
+    # exempting only the installation out/ subtree, which stays writable by
+    # design. Keep this pass AFTER the cheap probes: ordinary unprotected
+    # sessions bail out above before any mount enumeration.
+    import re
+    output = installation_output()
+    try:
+        decode = lambda value: Path(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), value))
+        points = [decode(line.split(' - ', 1)[0].split()[4])
+                  for line in Path('/proc/self/mountinfo').read_text().splitlines()]
+        for anchor in protected_paths():
+            submounts = (point for point in points
+                         if point != anchor and anchor in point.parents)
+            for mount in (anchor, *submounts):
+                if mount == output or output in mount.parents:
+                    continue
+                if not os.statvfs(mount).f_flag & os.ST_RDONLY:
+                    raise ProtectionError(f"writable mount covers protected code: {_term(mount)}")
+    except OSError as error:
+        # A verifier that cannot read the posture must not vouch for it.
+        raise ProtectionError(f"cannot verify protected mount posture: {error}") from error
 
 
 def native_namespace():

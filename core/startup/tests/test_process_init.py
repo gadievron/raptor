@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import faulthandler
+import os
 import signal
 import sys
 
@@ -61,3 +62,40 @@ def test_auto_init_on_import():
         env={**__import__("os").environ, "PYTHONPATH": str(repo)},
     ).returncode
     assert rc == 0
+
+
+def test_stripped_marker_restored_when_kernel_posture_verifies(monkeypatch):
+    # The env marker is in-namespace-controllable state: a stripped
+    # variable must not skip import hardening while the read-only
+    # mounts still apply. The kernel posture, not the marker, decides.
+    from core.startup import install_guard, process_init
+
+    monkeypatch.delenv("RAPTOR_INSTALL_PROTECTED", raising=False)
+    monkeypatch.setattr(install_guard, "verify_inside", lambda: None)
+    assert process_init._install_protection_active() is True
+    assert os.environ["RAPTOR_INSTALL_PROTECTED"] == "1"
+
+
+def test_ordinary_session_never_marks_itself_protected(monkeypatch):
+    from core.startup import install_guard, process_init
+
+    monkeypatch.delenv("RAPTOR_INSTALL_PROTECTED", raising=False)
+
+    def refuse():
+        raise install_guard.ProtectionError("unprotected process state")
+
+    monkeypatch.setattr(install_guard, "verify_inside", refuse)
+    assert process_init._install_protection_active() is False
+    assert "RAPTOR_INSTALL_PROTECTED" not in os.environ
+
+
+def test_marker_present_skips_the_kernel_probe(monkeypatch):
+    from core.startup import install_guard, process_init
+
+    monkeypatch.setenv("RAPTOR_INSTALL_PROTECTED", "1")
+
+    def explode():
+        raise AssertionError("marker-present path must not probe the kernel")
+
+    monkeypatch.setattr(install_guard, "verify_inside", explode)
+    assert process_init._install_protection_active() is True

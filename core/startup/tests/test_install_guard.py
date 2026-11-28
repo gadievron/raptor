@@ -126,8 +126,9 @@ def _fixture(tmp_path):
     (root / 'source.py').write_text('VALUE = 1\n')
     home = tmp_path / 'home'
     home.mkdir()
-    # The guard also discovers Python environments through PATH. Do not
-    # accidentally protect pytest's uv-managed venv and its cache hard links.
+    # The guard derives the sealed interpreter from its own lineage, never
+    # PATH. Keep pytest's uv-managed venv off PATH anyway so a regression
+    # cannot protect it and its cache hard links.
     path = os.pathsep.join(dict.fromkeys([str(Path(KERNEL_PYTHON).parent), *os.defpath.split(os.pathsep)]))
     env = {'HOME': str(home), 'PATH': path, 'TMPDIR': str(tmp_path / 'scratch')}
     return root, script, env
@@ -741,12 +742,50 @@ def test_external_python_environment_is_protected_without_sealing_home(tmp_path,
     (environment / 'pyvenv.cfg').write_text('home = /usr/bin\n')
     libraries = environment / 'lib/python3.14/site-packages'
     libraries.mkdir(parents=True)
-    patch_module_attribute(monkeypatch, guard, "shutil", "which", lambda name: str(binary))
+    patch_module_attribute(monkeypatch, guard, 'sys', 'executable', str(binary))
     paths = guard.protected_paths()
     assert binary.parent in paths
     assert environment / 'pyvenv.cfg' in paths
     assert libraries.parent in paths
     assert environment not in paths
+
+
+def test_hostile_path_entry_cannot_steer_interpreter_sealing(tmp_path, monkeypatch):
+    # PATH is in-namespace-controllable state: re-resolving python3 from it
+    # at seal time would let a planted entry decide WHICH interpreter tree
+    # becomes protected (deny-direction: seal a decoy, leave the real one).
+    environment = tmp_path / 'hostile-venv'
+    binary = environment / 'bin/python3'
+    binary.parent.mkdir(parents=True)
+    binary.write_text('not executed')
+    binary.chmod(0o755)  # a real plant is executable, or which() skips it
+    (environment / 'pyvenv.cfg').write_text('home = /usr/bin\n')
+    monkeypatch.setenv('PATH', str(binary.parent) + os.pathsep + os.environ.get('PATH', os.defpath))
+    paths = guard.protected_paths()
+    assert not any(path == environment or environment in path.parents for path in paths)
+
+
+def test_absent_user_site_is_precreated_and_sealed(tmp_path, monkeypatch):
+    # The user home stays writable in-namespace: an exists()-only gate lets
+    # a child CREATE the user-site tree after launch and plant importable
+    # modules there. The guard pre-creates it so the seal always covers it.
+    import sysconfig
+    base = tmp_path / 'userbase'
+    monkeypatch.setenv('PYTHONUSERBASE', str(base))
+    paths = guard.protected_paths()
+    expected = Path(sysconfig.get_path('purelib', scheme='posix_user'))
+    assert expected.is_dir()
+    assert expected.resolve() in paths
+
+
+def test_uncreatable_user_site_degrades_to_unsealed(tmp_path, monkeypatch):
+    # Creation failure must degrade to the old exists()-gated behavior,
+    # never refuse the launch.
+    blocker = tmp_path / 'blocked'
+    blocker.write_text('a file, not a directory')
+    monkeypatch.setenv('PYTHONUSERBASE', str(blocker / 'base'))
+    paths = guard.protected_paths()
+    assert not any(blocker == path or blocker in path.parents for path in paths)
 
 
 @pytest.mark.parametrize('nested', [False, True])
@@ -942,3 +981,84 @@ def test_precompile_without_affinity_validates_all_sources_serially(tmp_path, mo
     for index in range(10):
         source = tmp_path / f'module{index}.py'
         assert Path(importlib.util.cache_from_source(str(source))).read_bytes() == guard._compile_bytecode(source.read_bytes(), str(source))
+
+
+def _mount_posture(monkeypatch, tmp_path, writable_names=(), extra_anchors=()):
+    """A fake protected layout for verify_inside's depth pass."""
+    root = tmp_path / 'install'
+    (root / 'vendor').mkdir(parents=True)
+    (root / 'out').mkdir()
+    writable = {root / name for name in writable_names}
+    writable.update(anchor for anchor in extra_anchors
+                    if anchor.name in writable_names)
+    monkeypatch.setattr(guard, 'ROOT', root)
+    monkeypatch.setattr(guard, 'protected_paths',
+                        lambda: [root, *extra_anchors])
+    status = ('NoNewPrivs:\t1\nCapInh:\t0000000000000000\n'
+              'CapPrm:\t0000000000000000\nCapEff:\t0000000000000000\n'
+              'CapBnd:\t0000000000000000\nCapAmb:\t0000000000000000\n')
+    mountinfo = (f'1 0 8:1 / / rw - ext4 /dev/a rw\n'
+                 f'2 1 8:2 / {root} ro - ext4 /dev/b ro\n'
+                 f'3 2 8:3 / {root}/vendor rw - ext4 /dev/c rw\n'
+                 f'4 2 8:4 / {root}/out rw - ext4 /dev/d rw\n')
+    real_read = guard.Path.read_text
+
+    def read_text(self, *args, **kwargs):
+        if str(self) == '/proc/self/status':
+            return status
+        if str(self) == '/proc/self/mountinfo':
+            return mountinfo
+        return real_read(self, *args, **kwargs)
+
+    monkeypatch.setattr(guard.Path, 'read_text', read_text)
+
+    class _Flags:
+        def __init__(self, flag: int) -> None:
+            self.f_flag = flag
+
+    def statvfs(path):
+        if Path(str(path)) in writable:
+            return _Flags(0)
+        return _Flags(os.ST_RDONLY)
+
+    patch_module_attribute(monkeypatch, guard, 'os', 'statvfs', statvfs)
+    return root
+
+
+def test_verify_inside_rejects_writable_submount_under_protected_tree(tmp_path, monkeypatch):
+    # ROOT's own statvfs is read-only; only a mount mounted BENEATH the
+    # protected tree is writable — the shallow check used to pass this.
+    _mount_posture(monkeypatch, tmp_path, writable_names={'vendor'})
+    with pytest.raises(guard.ProtectionError, match='writable mount covers protected code'):
+        guard.verify_inside()
+
+
+def test_verify_inside_exempts_installation_output_subtree(tmp_path, monkeypatch):
+    _mount_posture(monkeypatch, tmp_path, writable_names={'out'})
+    guard.verify_inside()
+
+
+def test_verify_inside_rejects_writable_protected_anchor(tmp_path, monkeypatch):
+    stdlib = tmp_path / 'stdlib'
+    stdlib.mkdir()
+    _mount_posture(monkeypatch, tmp_path, writable_names={'stdlib'},
+                   extra_anchors=(stdlib,))
+    with pytest.raises(guard.ProtectionError, match='writable mount covers protected code'):
+        guard.verify_inside()
+
+
+def test_verify_inside_fails_closed_when_posture_unreadable(tmp_path, monkeypatch):
+    root = _mount_posture(monkeypatch, tmp_path)
+
+    class _Flags:
+        def __init__(self, flag: int) -> None:
+            self.f_flag = flag
+
+    def statvfs(path):
+        if Path(str(path)) == root / 'vendor':
+            raise OSError('transient failure')
+        return _Flags(os.ST_RDONLY)
+
+    patch_module_attribute(monkeypatch, guard, 'os', 'statvfs', statvfs)
+    with pytest.raises(guard.ProtectionError, match='cannot verify protected mount posture'):
+        guard.verify_inside()

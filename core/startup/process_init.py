@@ -23,10 +23,34 @@ import os
 import signal
 import sys
 
+def _install_protection_active() -> bool:
+    """True when this process runs inside the protected launch namespace.
+
+    The env marker alone is display/convenience state: any in-namespace
+    process controls its own environ, so a stripped variable must not
+    skip import hardening while the read-only mounts still apply. When
+    the marker is absent, derive the posture from kernel facts —
+    ``verify_inside()`` requires read-only installation mounts,
+    no_new_privs and empty capability sets, a conjunction ordinary
+    sessions fail at the first cheap probe. On success the marker is
+    restored so downstream gates (and child processes) see a consistent
+    posture again.
+    """
+    if os.environ.get("RAPTOR_INSTALL_PROTECTED") == "1":
+        return True
+    try:
+        from core.startup.install_guard import verify_inside
+        verify_inside()
+    except (ImportError, OSError, RuntimeError, ValueError):
+        return False
+    os.environ["RAPTOR_INSTALL_PROTECTED"] = "1"
+    return True
+
+
 # Run before dependency discovery: writable search paths must not satisfy
 # the protected helper's package checks. This does not cover startup hooks
 # that ran before this file; isolated entry points close that earlier route.
-if os.environ.get("RAPTOR_INSTALL_PROTECTED") == "1":
+if _install_protection_active():
     try:
         from core.security.python_imports import harden_import_paths
         harden_import_paths()
