@@ -272,6 +272,15 @@ def test_parse_empty_input():
     assert params == {}
 
 
+def test_parse_whitespace_only_input():
+    """A hostile registry answering 401 with duplicate EMPTY
+    WWW-Authenticate headers newline-joins to whitespace-only text:
+    truthy, but holding no scheme token — must take the documented
+    unparseable-input fallback, not crash the auth path."""
+    for header in (" ", "\t", " \n", "\n\n"):
+        assert parse_www_authenticate(header) == ("", {})
+
+
 def test_parse_extra_whitespace():
     """Some servers emit awkward whitespace; tolerate it."""
     scheme, params = parse_www_authenticate(

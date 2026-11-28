@@ -347,6 +347,12 @@ def parse_www_authenticate(header: str) -> tuple[str, dict]:
         # No recognised scheme name — fall back to first-token-as-
         # scheme so unknown schemes still surface to the caller.
         parts = header.strip().split(None, 1)
+        if not parts:
+            # Whitespace-only header (a hostile registry sending
+            # duplicate empty WWW-Authenticate headers newline-joins
+            # to " \n" in core.http): truthy but holds no token —
+            # same unparseable-input contract as the empty string.
+            return "", {}
         challenges = [(parts[0], parts[1] if len(parts) > 1 else "")]
     scheme, params_str = next(
         (c for c in challenges if c[0].lower() == "bearer"),
