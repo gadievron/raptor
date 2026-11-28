@@ -151,6 +151,11 @@ class GitCorroboration:
     records: list = field(default_factory=list)
     available: bool = True
     reason: str = ""
+    #: The git log output hit the sandbox capture cap: ``records`` is
+    #: the retained prefix, not the complete security-fix history. A
+    #: hostile repo can flood commit bodies to clip the stream, so the
+    #: incompleteness must be stated, never silent.
+    partial: bool = False
 
     def to_journal_dict(self) -> dict:
         """Journal / review-context payload.
@@ -158,13 +163,20 @@ class GitCorroboration:
         Carries an explicit not-a-verdict note and a ``kind`` that no
         evidence-grading path recognises as a tool stamp.
         """
-        return {
+        payload = {
             "kind": "corroboration",
             "source": CORROBORATION_KIND,
             "note": NOT_A_VERDICT_NOTE,
             "file": self.file_path,
             "records": [r.to_dict() for r in self.records],
         }
+        if self.partial:
+            payload["partial"] = True
+            payload["partial_note"] = (
+                "git log output hit the capture cap; records cover "
+                "the retained prefix of the history only"
+            )
+        return payload
 
 
 # ---------------------------------------------------------------------------
@@ -240,6 +252,25 @@ def _run_git(
                 TypeError) as exc:
             logger.debug("git_oracle: git invocation failed: %s", exc)
             return None
+
+
+def _stdout_clipped(proc: subprocess.CompletedProcess) -> bool:
+    """Out-of-band transport fact: was the capture cap hit on stdout?
+
+    Read from the sandbox result's flag (``core.sandbox.
+    capture_truncated``), never from the data stream — the in-band
+    truncation marker is display-only, and a hostile repo authors the
+    stream (commit subjects/bodies), so it could print marker-shaped
+    bytes to forge the fact in either direction.
+    """
+    try:
+        from core.sandbox import capture_truncated
+    except ImportError:
+        # _run_git refuses to run without the sandbox, so a proc in
+        # hand means the import normally succeeds; stay graceful for
+        # test doubles that stub the runner.
+        return False
+    return capture_truncated(proc)[0]
 
 
 def _is_git_repo(target_path: Path) -> bool:
@@ -397,13 +428,27 @@ def corroborate_finding(
                 file_path=file_path, available=False,
                 reason=f"git log failed (exit {proc.returncode})",
             )
-        cached = _parse_log_records(proc.stdout or "")
+        stdout = proc.stdout or ""
+        partial = _stdout_clipped(proc)
+        if partial:
+            # The clip can land mid-record: drop the final
+            # record-separator chunk (torn sha/subject/file list —
+            # and the display-only truncation marker rides in it),
+            # keep the complete prefix, and say so instead of
+            # presenting the prefix as the whole history.
+            stdout = stdout.rsplit(_REC_SEP, 1)[0]
+            logger.warning(
+                "git_oracle: git log for %s hit the %d-byte capture "
+                "cap — corroboration records are a partial prefix",
+                sanitise_for_terminal(rel), _MAX_GIT_CAPTURE_BYTES,
+            )
+        cached = (_parse_log_records(stdout), partial)
         with _CACHE_LOCK:
             if len(_FILE_CACHE) >= _CACHE_CAP:
                 _FILE_CACHE.clear()
             _FILE_CACHE[cache_key] = cached
 
-    records = list(cached)
+    records, partial = list(cached[0]), cached[1]
 
     # Optional line-range annotation.  Best-effort: -L failures (older
     # git, renames) leave the file-level records unannotated.
@@ -424,7 +469,12 @@ def corroborate_finding(
             ],
             out_dir=out_dir,
         )
-        if proc is not None and proc.returncode == 0:
+        # A clipped sha list would stamp touches_range=False on every
+        # commit past the cut — a false negative minted from a partial
+        # stream. Absent annotation (None) is the honest degrade,
+        # matching the documented -L failure shape.
+        if (proc is not None and proc.returncode == 0
+                and not _stdout_clipped(proc)):
             in_range = _parse_sha_lines(proc.stdout or "")
             records = [
                 CorroborationRecord(
@@ -435,7 +485,8 @@ def corroborate_finding(
                 for r in records
             ]
 
-    return GitCorroboration(file_path=file_path, records=records)
+    return GitCorroboration(
+        file_path=file_path, records=records, partial=partial)
 
 
 def corroboration_for_journal(

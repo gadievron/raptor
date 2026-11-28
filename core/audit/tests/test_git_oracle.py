@@ -196,6 +196,104 @@ class TestCorroboration:
         assert len(grep_calls) == 1
 
 
+@needs_git
+class TestCaptureClipHonesty:
+    """A hostile repo picks the log/diff output size. When the bounded
+    capture clips the stream the oracle must say so — never present
+    the retained prefix as complete history, and never mint range
+    annotations from a partial sha list."""
+
+    @pytest.fixture
+    def clip_spy(self, monkeypatch):
+        """sandbox_spy variant that can stamp the out-of-band clip
+        flag (and append a torn tail) on selected invocations."""
+        state: dict = {"clip_grep": False, "clip_range": False,
+                       "tail": "", "calls": []}
+
+        def fake_sandbox_run(cmd, **kwargs):
+            state["calls"].append({"cmd": cmd, **kwargs})
+            fwd = {
+                k: kwargs[k]
+                for k in ("capture_output", "text", "timeout", "cwd", "env")
+                if k in kwargs and kwargs[k] is not None
+            }
+            proc = subprocess.run(cmd, check=False, **fwd)
+            is_range = any(str(a) == "-L" for a in cmd)
+            if state["clip_range"] if is_range else state["clip_grep"]:
+                proc.stdout = (proc.stdout or "") + state["tail"]
+                proc._capture_truncated = (True, False)
+            return proc
+
+        monkeypatch.setattr("core.sandbox.context.run", fake_sandbox_run)
+        return state
+
+    def test_clipped_log_is_partial_and_drops_the_torn_tail(
+            self, tmp_path, clip_spy):
+        # A tail chunk that WOULD parse as a record — the clip can
+        # tear mid-record invisibly, so the final chunk is dropped
+        # wholesale rather than trusted.
+        torn = (git_oracle._REC_SEP + "b" * 40 + git_oracle._FIELD_SEP
+                + "2020-01-01T00:00:00+00:00" + git_oracle._FIELD_SEP
+                + "overflow fix possibly torn" + git_oracle._FIELD_SEP
+                + "" + git_oracle._FIELD_SEP + "\nsrc.c\n")
+        clip_spy.update(clip_grep=True, tail=torn)
+        repo = _make_repo(tmp_path)
+        result = corroborate_finding(
+            target_path=repo, file_path="src.c", out_dir=tmp_path / "out",
+        )
+        assert result.partial is True
+        assert result.records  # the complete prefix is retained
+        assert "b" * 40 not in {r.sha for r in result.records}
+        # The partial fact rides the cache: a later query must not
+        # resurface the prefix as complete history.
+        again = corroborate_finding(
+            target_path=repo, file_path="src.c", out_dir=tmp_path / "out",
+        )
+        assert again.partial is True
+        grep_calls = [
+            c for c in clip_spy["calls"]
+            if any(str(a).startswith("--grep=") for a in c["cmd"])
+        ]
+        assert len(grep_calls) == 1
+
+    def test_clipped_range_query_never_mints_annotations(
+            self, tmp_path, clip_spy):
+        clip_spy["clip_range"] = True
+        repo = _make_repo(tmp_path)
+        result = corroborate_finding(
+            target_path=repo, file_path="src.c",
+            line_start=1, line_end=5, out_dir=tmp_path / "out",
+        )
+        assert result.partial is False
+        assert result.records
+        # A clipped sha list would stamp touches_range=False on
+        # commits past the cut; the honest degrade is no annotation.
+        assert all(r.touches_range is None for r in result.records)
+
+    def test_unclipped_result_is_not_partial(self, tmp_path, clip_spy):
+        repo = _make_repo(tmp_path)
+        result = corroborate_finding(
+            target_path=repo, file_path="src.c", out_dir=tmp_path / "out",
+        )
+        assert result.partial is False
+        assert result.records
+
+    def test_journal_payload_states_partial(self):
+        corr = GitCorroboration(
+            file_path="a.c",
+            records=[CorroborationRecord(sha="0" * 40, subject="s",
+                                         date="d")],
+            partial=True,
+        )
+        payload = corr.to_journal_dict()
+        assert payload["partial"] is True
+        assert "capture cap" in payload["partial_note"]
+        # The complete case carries no partial key at all.
+        complete = GitCorroboration(file_path="a.c").to_journal_dict()
+        assert "partial" not in complete
+        assert "partial_note" not in complete
+
+
 # ---------------------------------------------------------------------------
 # NEVER a verdict — impossible by construction
 # ---------------------------------------------------------------------------
