@@ -147,8 +147,10 @@ class TestFallbackWriterStamps:
         out.mkdir()
         target = tmp_path / "prog"
         target.write_bytes(b"\x7fELF" + b"\0" * 12)
-        # Hermetic candidate chain: no stem-keyed slot probe.
-        monkeypatch.delenv("RAPTOR_DIR", raising=False)
+        # Hermetic candidate chain: point RAPTOR_DIR at an empty tmp
+        # install so the stem-keyed slot probe never hits a real cache
+        # (find_redb's RAPTOR_DIR lookup is hard — KeyError when unset).
+        monkeypatch.setenv("RAPTOR_DIR", str(tmp_path / "raptor-install"))
 
         db = REDatabase(
             source_tool="objdump", binary_path=str(target),
@@ -177,7 +179,9 @@ class TestPlantedCacheShapes:
         import packages.ghidra.objdump_import as objdump_import
         import packages.ghidra.r2_import as r2_import
 
-        monkeypatch.delenv("RAPTOR_DIR", raising=False)
+        # Hermetic: empty tmp install, so the stem-keyed slot probe
+        # never hits a real cache (hard RAPTOR_DIR lookup in find_redb).
+        monkeypatch.setenv("RAPTOR_DIR", str(tmp_path / "raptor-install"))
         out = tmp_path / "out"
         out.mkdir()
         target = tmp_path / "prog"

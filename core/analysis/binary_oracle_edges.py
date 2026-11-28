@@ -40,6 +40,7 @@ from pathlib import Path
 from core.atomic_fs import write_text_atomically
 from core.hash import sha256_file as _sha256_file
 from core.json import JsonBudgetExceededError, dumps_artifact, load_json_bounded
+from core.paths import raptor_dir
 
 
 logger = logging.getLogger(__name__)
@@ -312,16 +313,18 @@ def _try_graph_store(binary_path: Path) -> BinaryEdgeIndex | None:
     requested_sha256 = _content_hash(binary_path)
     if not requested_sha256:
         return None
-    raptor_dir_str = os.environ.get("RAPTOR_DIR", "")
     # Search only RAPTOR-owned trees (out/ and the active project dir —
     # the only places mapping runs write graph stores). The binary's
     # OWN directory is the scanned target's build tree: a sqlite file
     # planted next to the binary would be parsed by this trusted,
     # unsandboxed process, and nothing legitimate ever lives there.
+    # The hard raptor_dir() lookup raises KeyError when RAPTOR_DIR is
+    # unset (configuration error); a set-but-wrong value still just
+    # skips this leg via the is_dir() guard.
     search_dirs: list[Path] = []
-    raptor_dir = Path(raptor_dir_str) if raptor_dir_str else None
-    if raptor_dir and raptor_dir.is_dir():
-        out_dir = raptor_dir / "out"
+    install_root = raptor_dir()
+    if install_root.is_dir():
+        out_dir = install_root / "out"
         if out_dir.is_dir():
             search_dirs.append(out_dir)
     # The last-activated project bookmark lives in the projects root

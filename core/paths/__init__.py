@@ -25,10 +25,12 @@ after normalisation (``../x``) returns ``None`` — an escaping path must
 never license suppression.
 
 Scope note: this module is purely lexical apart from
-:func:`confine`, which resolves symlinks. SARIF-layer normalisation
-with percent-decoding stays in ``core/sarif`` (the only layer that
-``unquote``\ s); adoption sweeps for the remaining strippers and
-containment checks are follow-up work, site by site.
+:func:`confine`, which resolves symlinks, and :func:`raptor_dir`,
+which reads the environment (it lives here because it is the shared,
+dependency-free anchor every path resolver builds on). SARIF-layer
+normalisation with percent-decoding stays in ``core/sarif`` (the only
+layer that ``unquote``\ s); adoption sweeps for the remaining
+strippers and containment checks are follow-up work, site by site.
 """
 
 from __future__ import annotations
@@ -39,11 +41,25 @@ from pathlib import Path, PurePosixPath
 __all__ = [
     "confine",
     "path_to_module",
+    "raptor_dir",
     "strip_file_uri",
     "to_repo_relative",
 ]
 
 _FILE_SCHEME = "file://"
+
+
+def raptor_dir() -> Path:
+    """The RAPTOR install root, from the authoritative ``RAPTOR_DIR``.
+
+    The launcher always exports ``RAPTOR_DIR``; an unset variable is a
+    configuration error and surfaces as the hard lookup's ``KeyError``
+    — never guessed from the cwd or ``__file__`` (on multi-checkout
+    hosts a guess silently anchors caches, ledgers, and rule-library
+    state to the wrong tree). No fallbacks, no caching: callers see
+    the live environment on every read.
+    """
+    return Path(os.environ["RAPTOR_DIR"])
 
 
 def strip_file_uri(path: str) -> str:

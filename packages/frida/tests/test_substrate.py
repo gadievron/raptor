@@ -314,7 +314,8 @@ class TestSandboxedMain:
                  "core.sandbox.python_paths.python_runtime_tool_paths",
                  return_value=runtime_paths), \
              mock_patch.dict("packages.frida.sandboxed.os.environ",
-                             {"RAPTOR_DIR": ""}, clear=False), \
+                             {"RAPTOR_DIR": str(tmp_path / "raptor-install")},
+                             clear=False), \
              mock_patch("core.sandbox.run", mock_run):
             mock_sys.argv = [
                 "sandboxed", "--out", "/tmp/run", "--",
@@ -495,6 +496,10 @@ class TestLibexecSandboxFlags:
 
 class TestSandboxedHookSourcePaths:
 
+    # The launcher always exports RAPTOR_DIR (hard-lookup doctrine);
+    # core.sandbox.run is mocked, so the grant need not exist on disk.
+    _INSTALL_ROOT = "/raptor-install-for-test"
+
     def _run_main(self, argv_tail: list[str]):
         from unittest.mock import MagicMock
         from unittest.mock import patch as mock_patch
@@ -512,7 +517,8 @@ class TestSandboxedHookSourcePaths:
                  "core.sandbox.python_paths.python_runtime_tool_paths",
                  return_value=[]), \
              mock_patch.dict("packages.frida.sandboxed.os.environ",
-                             {"RAPTOR_DIR": ""}, clear=False), \
+                             {"RAPTOR_DIR": self._INSTALL_ROOT},
+                             clear=False), \
              mock_patch("core.sandbox.run", mock_run):
             mock_sys.argv = ["sandboxed", "--out", "/tmp/run", "--",
                              "python3", "-m", "packages.frida.cli",
@@ -590,7 +596,8 @@ class TestSandboxedTargetPath:
                  "core.sandbox.python_paths.python_runtime_tool_paths",
                  return_value=[]), \
              mock_patch.dict("packages.frida.sandboxed.os.environ",
-                             {"RAPTOR_DIR": ""}, clear=False), \
+                             {"RAPTOR_DIR": str(tmp_path / "raptor-install")},
+                             clear=False), \
              mock_patch("core.sandbox.run", mock_run):
             mock_sys.argv = ["sandboxed", "--out", "/tmp/run", "--",
                              "python3", "-m", "packages.frida.cli",
@@ -607,6 +614,7 @@ class TestSandboxedTargetPath:
 
         from packages.frida import sandboxed
 
+        install_root = str(tmp_path / "raptor-install")
         fake_result = MagicMock()
         fake_result.returncode = 0
         mock_run = MagicMock(return_value=fake_result)
@@ -617,7 +625,7 @@ class TestSandboxedTargetPath:
                  "core.sandbox.python_paths.python_runtime_tool_paths",
                  return_value=[]), \
              mock_patch.dict("packages.frida.sandboxed.os.environ",
-                             {"RAPTOR_DIR": ""}, clear=False), \
+                             {"RAPTOR_DIR": install_root}, clear=False), \
              mock_patch("core.sandbox.run", mock_run):
             mock_sys.argv = ["sandboxed", "--out", "/tmp/run", "--",
                              "python3", "-m", "packages.frida.cli",
@@ -625,8 +633,11 @@ class TestSandboxedTargetPath:
                              "--template", "api-trace"]
             rc = sandboxed.main()
         assert rc == 0
-        # A PID target must not resolve to a cwd grant.
-        assert mock_run.call_args[1]["tool_paths"] in ([], None)
+        # A PID target adds no grant of its own: only the mandatory
+        # install-root (RAPTOR_DIR) grant appears, and it must never
+        # degenerate into a cwd grant.
+        assert mock_run.call_args[1]["tool_paths"] == [install_root]
+        assert "." not in mock_run.call_args[1]["tool_paths"]
 
 
 class TestWrapperTargetAbsolutization:

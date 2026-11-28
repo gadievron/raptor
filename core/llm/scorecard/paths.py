@@ -16,7 +16,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-_RELATIVE_DEFAULT = Path("out/llm_scorecard.json")
+from core.paths import raptor_dir
 
 
 def default_scorecard_path() -> Path:
@@ -31,14 +31,11 @@ def default_scorecard_path() -> Path:
        install so an invocation from any cwd reads and writes the same
        ledger as launcher runs, instead of dropping a stray
        ``./out/llm_scorecard.json`` next to the analysed repo (same
-       rationale as ``core.llm.config._default_cache_dir``).
-    3. The relative path, only when ``RAPTOR_DIR`` is unset (hermetic
-       test environments) — same convention as the cache dir.
+       rationale as ``core.llm.config._default_cache_dir``). Unset
+       RAPTOR_DIR is a configuration error (KeyError) — the launcher
+       always exports it; tests isolate via the override.
     """
     override = os.environ.get("RAPTOR_SCORECARD_PATH")
     if override:
         return Path(override)
-    raptor_dir = os.environ.get("RAPTOR_DIR")
-    if raptor_dir:
-        return Path(raptor_dir) / _RELATIVE_DEFAULT
-    return _RELATIVE_DEFAULT
+    return raptor_dir() / "out" / "llm_scorecard.json"

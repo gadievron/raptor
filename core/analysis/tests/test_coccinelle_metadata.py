@@ -118,3 +118,14 @@ def test_incomplete_or_unsafe_metadata_cannot_look_dynamic(tmp_path, monkeypatch
 def test_receipt_ids_do_not_become_filesystem_paths(tmp_path, name):
     _rule(tmp_path, "owner", "verification")
     assert metadata.curated_rule_role(name, tmp_path) == "detection"
+
+
+def test_is_detection_rule_id_unset_raptor_dir_raises(monkeypatch):
+    """Unset RAPTOR_DIR is a configuration error (KeyError) — the
+    classifier must never stamp a rule "detection" without consulting
+    the installed rule library."""
+    monkeypatch.delenv("RAPTOR_DIR", raising=False)
+    with pytest.raises(KeyError):
+        metadata.is_detection_rule_id("coccinelle:alloc_narrow_count")
+    # Non-coccinelle receipts never touch the library (or the env).
+    assert metadata.is_detection_rule_id("semgrep:rule") is False

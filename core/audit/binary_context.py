@@ -144,19 +144,19 @@ def _project_for_binary(
     into review context (and its clean verdicts would be staleness-
     anchored to the REAL binary). Same rule as :func:`find_redb`.
     """
-    import os
+    from core.paths import raptor_dir
     if binary_path.suffix == ".gpr":
         return binary_path
     candidates = []
     if out_dir:
         candidates.append(Path(out_dir) / f"{binary_path.stem}.gpr")
-    raptor_dir = os.environ.get("RAPTOR_DIR")
-    if raptor_dir:
-        candidates.append(
-            Path(raptor_dir) / "out"
-            / f"ghidra-import-{binary_path.stem}"
-            / f"{binary_path.stem}.gpr"
-        )
+    # Hard RAPTOR_DIR lookup (KeyError when unset — configuration
+    # error); the is_file() check below still gates acceptance.
+    candidates.append(
+        raptor_dir() / "out"
+        / f"ghidra-import-{binary_path.stem}"
+        / f"{binary_path.stem}.gpr"
+    )
     for cand in candidates:
         if cand.is_file():
             return cand
@@ -191,7 +191,7 @@ def find_redb(
     estimate and never authorize cache use (the checklist-build
     timeout scaler).
     """
-    import os
+    from core.paths import raptor_dir
     candidates: list[tuple[Path, str]] = []
     if out_dir:
         # The run's own output dir is single-target by construction;
@@ -203,17 +203,17 @@ def find_redb(
         # Anchor to the RAPTOR repo's out/ — a cwd-relative path
         # would resolve inside the scanned target's own directory
         # when invoked from there, handing the target author the
-        # entire derived database.
-        raptor_dir = os.environ.get("RAPTOR_DIR")
-        if raptor_dir:
-            # Location derived from THIS target's stem — stem-keyed
-            # by construction.
-            candidates.append((
-                Path(raptor_dir) / "out"
-                / f"ghidra-import-{Path(target_path).stem}"
-                / "re-database.json",
-                "stem-keyed",
-            ))
+        # entire derived database. Hard lookup: unset RAPTOR_DIR is a
+        # configuration error (KeyError); the is_file() probe below
+        # still gates acceptance.
+        # Location derived from THIS target's stem — stem-keyed
+        # by construction.
+        candidates.append((
+            raptor_dir() / "out"
+            / f"ghidra-import-{Path(target_path).stem}"
+            / "re-database.json",
+            "stem-keyed",
+        ))
 
     # Revalidate the physical target version for every candidate. The shared
     # memo avoids repeated hashing while stable; a per-call digest cell would

@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from core.logging import get_logger
+from core.paths import raptor_dir
 
 from .detection import (
     _sdk_available,
@@ -1749,22 +1750,19 @@ def _default_cache_dir() -> Path:
     resolved against whatever directory the process happened to start
     in — a bare-shell invocation from a scanned repo dropped the cache
     into the target tree and missed the real cache on every call.
-    Falls back to the relative path only when RAPTOR_DIR is unset
-    (hermetic test environments) — same convention as the scorecard
-    sidecar resolvers (``validate_feedback`` / ``tool_evidence``).
+    Unset RAPTOR_DIR is a configuration error (KeyError) — the
+    launcher always exports it, and tests pin it via the repo-root
+    conftest.
     """
-    raptor_dir = os.environ.get("RAPTOR_DIR")
-    if raptor_dir:
-        return Path(raptor_dir) / "out" / "llm_cache"
-    return Path("out/llm_cache")
+    return raptor_dir() / "out" / "llm_cache"
 
 
 def _default_scorecard_path() -> Path:
     """Default scorecard sidecar path — shared resolver.
 
     Delegates to :func:`core.llm.scorecard.paths.default_scorecard_path`
-    (RAPTOR_SCORECARD_PATH override → RAPTOR_DIR-anchored → relative
-    fallback for hermetic tests). Imported lazily so constructing an
+    (RAPTOR_SCORECARD_PATH override → RAPTOR_DIR-anchored, KeyError
+    when RAPTOR_DIR is unset). Imported lazily so constructing an
     LLMConfig does not pull the scorecard package at module-import time.
     """
     from core.llm.scorecard.paths import default_scorecard_path

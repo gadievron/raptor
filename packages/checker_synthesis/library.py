@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import os
 import re
 import threading
 from dataclasses import dataclass, field
@@ -35,6 +34,7 @@ from typing import Any, TYPE_CHECKING
 
 from core.atomic_fs import write_bytes_atomically, write_text_atomically
 from core.json import load_json, save_json
+from core.paths import raptor_dir
 from core.sage.hooks import RULE_REPLAY_MIN_TARGETS
 
 from .cwe_families import cwe_siblings
@@ -45,16 +45,14 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 def _default_library_dir() -> Path:
-    """Default rule-library location.
+    """Default rule-library location, anchored at the RAPTOR install.
 
-    Anchored at the RAPTOR install when the launcher exported
-    RAPTOR_DIR; else the process cwd (bare test / dev runs). A purely
-    cwd-relative default keyed the library to whatever directory the
-    caller happened to run from — two callers with different cwds
-    silently read/write two different libraries.
+    The launcher always exports RAPTOR_DIR; unset is a configuration
+    error (KeyError). A cwd-derived default keyed the library to
+    whatever directory the caller happened to run from — two callers
+    with different cwds silently read/write two different libraries.
     """
-    base = os.environ.get("RAPTOR_DIR")
-    return (Path(base) if base else Path.cwd()) / "out" / "rule-library"
+    return raptor_dir() / "out" / "rule-library"
 
 _REPLAY_TP_THRESHOLD = 0.80
 _MIN_TARGETS_FOR_PRUNE = 3

@@ -129,12 +129,13 @@ def main() -> int:
               "or use --unsafe-attach explicitly.", file=sys.stderr)
         return 1
 
-    raptor_dir = os.environ.get("RAPTOR_DIR", "")
-    tool_paths = []
-    pypath_parts = []
-    if raptor_dir:
-        pypath_parts.append(raptor_dir)
-        tool_paths.append(raptor_dir)
+    # Hard RAPTOR_DIR lookup (KeyError when unset — configuration
+    # error): this value becomes the child's PYTHONPATH, i.e. its
+    # sys.path, where a guessed anchor is most dangerous.
+    from core.paths import raptor_dir
+    raptor_root = str(raptor_dir())
+    tool_paths = [raptor_root]
+    pypath_parts = [raptor_root]
 
     frida_site = _find_frida_site()
     if frida_site:
@@ -170,7 +171,7 @@ def main() -> int:
         "HOME": os.environ.get("HOME", "/tmp"),
         "LANG": os.environ.get("LANG", "C.UTF-8"),
         "TERM": "dumb",
-        "RAPTOR_DIR": raptor_dir,
+        "RAPTOR_DIR": raptor_root,
     }
     if pypath_parts:
         env["PYTHONPATH"] = ":".join(pypath_parts)

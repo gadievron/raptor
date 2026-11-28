@@ -4,7 +4,6 @@ from core.testing.module_registry import mock_module_registry
 
 import json
 import os
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -1186,12 +1185,15 @@ class TestCacheDirAnchoredToRaptorDir:
         assert resolved == (raptor_dir / "out" / "llm_cache").resolve()
         assert not str(resolved).startswith(str(scanned_repo.resolve()))
 
-    def test_fallback_relative_when_raptor_dir_unset(self, monkeypatch):
-        """Other direction: hermetic environments without RAPTOR_DIR
-        keep the historical relative default rather than raising."""
+    def test_unset_raptor_dir_raises_keyerror(self, monkeypatch):
+        """Other direction: unset RAPTOR_DIR is a configuration error
+        (KeyError), never a cwd-relative guess — a relative default
+        would drop the cache next to whatever directory the process
+        started in."""
         from core.llm.config import _default_cache_dir
         monkeypatch.delenv("RAPTOR_DIR", raising=False)
-        assert _default_cache_dir() == Path("out/llm_cache")
+        with pytest.raises(KeyError):
+            _default_cache_dir()
 
     def test_llmconfig_default_uses_factory(self, monkeypatch, tmp_path):
         from core.llm.config import LLMConfig

@@ -215,13 +215,15 @@ class TestObserveTarget:
             result = observe_target("/nonexistent/path/binary")
         assert result is None
 
-    def test_returns_none_when_raptor_dir_unset(self, tmp_path, monkeypatch):
+    def test_raises_keyerror_when_raptor_dir_unset(self, tmp_path, monkeypatch):
+        # Unset RAPTOR_DIR is a configuration error (KeyError), never
+        # a silent skip that looks like an observation failure.
         binary = tmp_path / "app"
         binary.write_bytes(b"\x7fELF")
         monkeypatch.delenv("RAPTOR_DIR", raising=False)
         with patch("packages.frida.available", return_value=True):
-            result = observe_target(str(binary))
-        assert result is None
+            with pytest.raises(KeyError):
+                observe_target(str(binary))
 
     def test_invokes_libexec_and_returns_run_dir(self, tmp_path, monkeypatch):
         monkeypatch.setenv("RAPTOR_DIR", str(tmp_path))
@@ -369,11 +371,13 @@ class TestObservePaired:
             result = observe_paired([])
         assert result is None
 
-    def test_returns_none_when_raptor_dir_unset(self, monkeypatch):
+    def test_raises_keyerror_when_raptor_dir_unset(self, monkeypatch):
+        # Unset RAPTOR_DIR is a configuration error (KeyError), never
+        # a silent skip that looks like an observation failure.
         monkeypatch.delenv("RAPTOR_DIR", raising=False)
         with patch("packages.frida.available", return_value=True):
-            result = observe_paired(["./server"])
-        assert result is None
+            with pytest.raises(KeyError):
+                observe_paired(["./server"])
 
     def test_sends_correct_protocol_to_coordinator(self, tmp_path, monkeypatch):
         raptor_dir = str(tmp_path)

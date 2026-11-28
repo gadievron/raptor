@@ -10,7 +10,7 @@ a stray ledger into the target tree and fragmented the history.
 
 from __future__ import annotations
 
-from pathlib import Path
+import pytest
 
 from core.llm.scorecard.paths import default_scorecard_path
 from core.llm.scorecard.scorecard import ModelScorecard
@@ -29,10 +29,13 @@ class TestDefaultScorecardPath:
             tmp_path / "out" / "llm_scorecard.json"
         )
 
-    def test_relative_fallback_without_raptor_dir(self, monkeypatch):
+    def test_unset_raptor_dir_raises_keyerror(self, monkeypatch):
+        """Unset RAPTOR_DIR is a configuration error (KeyError), never
+        a cwd-relative guess that fragments the ledger per-cwd."""
         monkeypatch.delenv("RAPTOR_SCORECARD_PATH", raising=False)
         monkeypatch.delenv("RAPTOR_DIR", raising=False)
-        assert default_scorecard_path() == Path("out/llm_scorecard.json")
+        with pytest.raises(KeyError):
+            default_scorecard_path()
 
     def test_existing_ledger_at_resolved_path_still_loads(
         self, monkeypatch, tmp_path,

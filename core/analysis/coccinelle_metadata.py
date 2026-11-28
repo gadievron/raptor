@@ -1,13 +1,13 @@
 """Trusted Coccinelle rule metadata shared by execution and evidence grading."""
 
 import io
-import os
 import re
 from functools import lru_cache
 from pathlib import Path
 from types import MappingProxyType
 from collections.abc import Iterable, Mapping
 
+from core.paths import raptor_dir
 from core.source import ReadBudgetExceededError, read_text_gated
 
 # Shared with execution: bound each installed or operator-supplied rule body.
@@ -76,14 +76,16 @@ def curated_rule_role(rule_id: str, rules_root: Path) -> str | None:
 
 
 def is_detection_rule_id(tool_id: str) -> bool:
-    """Coccinelle evidence classifier shared by promotion and export."""
+    """Coccinelle evidence classifier shared by promotion and export.
+
+    Unset RAPTOR_DIR is a configuration error (KeyError) — classifying
+    without consulting the installed rule library would silently stamp
+    every rule "detection" instead of surfacing the broken environment.
+    """
     if not tool_id.startswith("coccinelle:"):
         return False
-    root = os.environ.get("RAPTOR_DIR")
-    if not root:
-        return True
     role = curated_rule_role(
         tool_id.removeprefix("coccinelle:"),
-        Path(root) / "engine" / "coccinelle" / "rules",
+        raptor_dir() / "engine" / "coccinelle" / "rules",
     )
     return role == "detection"

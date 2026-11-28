@@ -238,7 +238,6 @@ class TestAtexitPytestSuppression:
         """RAPTOR_SCORECARD_PATH redirects the config default so the
         flush target itself is test-isolatable."""
         import dataclasses
-        from pathlib import Path
 
         from core.llm.config import LLMConfig
 
@@ -252,14 +251,15 @@ class TestAtexitPytestSuppression:
         monkeypatch.delenv("RAPTOR_SCORECARD_PATH")
         # Without the override the default anchors to the install
         # (RAPTOR_DIR) so bare-shell runs from a scanned repo don't
-        # fragment the ledger per-cwd; the relative fallback only
-        # applies when RAPTOR_DIR is unset (hermetic environments).
+        # fragment the ledger per-cwd; unset RAPTOR_DIR is a
+        # configuration error (KeyError), never a cwd-relative guess.
         monkeypatch.setenv("RAPTOR_DIR", str(tmp_path / "install"))
         assert fld.default_factory() == (
             tmp_path / "install" / "out" / "llm_scorecard.json"
         )
         monkeypatch.delenv("RAPTOR_DIR")
-        assert fld.default_factory() == Path("out/llm_scorecard.json")
+        with pytest.raises(KeyError):
+            fld.default_factory()
 
 
 class TestSummaryLineSuppression:

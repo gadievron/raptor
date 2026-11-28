@@ -51,6 +51,7 @@ from typing import Any
 
 from core.json import load_json, save_json
 from core.logging import get_logger
+from core.paths import raptor_dir
 
 logger = get_logger()
 
@@ -68,18 +69,14 @@ def _sidecar_path() -> Path:
 
     Honours ``RAPTOR_REACH_VERDICT_LOG`` env var if set (tests use this
     to redirect into a tmp dir). Otherwise lands under the RAPTOR repo's
-    ``out/`` directory — the same shape as ``llm_scorecard.json``.
+    ``out/`` directory — the same shape as ``llm_scorecard.json``. Unset
+    RAPTOR_DIR is a configuration error (KeyError); the launcher always
+    exports it, and tests redirect via the override.
     """
     override = os.environ.get("RAPTOR_REACH_VERDICT_LOG")
     if override:
         return Path(override)
-    raptor_dir = os.environ.get("RAPTOR_DIR")
-    if raptor_dir:
-        return Path(raptor_dir) / "out" / "reach_verdict_log.json"
-    # Fall back to cwd-relative — defensive; the launcher always sets
-    # RAPTOR_DIR, but tests that don't go through the launcher hit this
-    # branch.
-    return Path("out") / "reach_verdict_log.json"
+    return raptor_dir() / "out" / "reach_verdict_log.json"
 
 
 def record_verdict(language: str | None, verdict: str | None) -> None:

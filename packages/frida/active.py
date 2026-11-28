@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import IO
 
 from core.logging import get_logger
+from core.paths import raptor_dir
 
 from .evidence import discover_evidence
 from core.security.env_sanitisation import safe_subprocess_env
@@ -64,9 +65,10 @@ def _safe_env() -> dict[str, str]:
         env.pop("RAPTOR_SESSION_PID", None)
         env.pop("RAPTOR_SESSION_TOKEN", None)
         env.pop("CLAUDECODE", None)
-    env["RAPTOR_DIR"] = os.environ["RAPTOR_DIR"]
+    raptor_root = str(raptor_dir())
+    env["RAPTOR_DIR"] = raptor_root
     env["CLAUDECODE"] = "1"
-    env["PYTHONPATH"] = os.environ["RAPTOR_DIR"]
+    env["PYTHONPATH"] = raptor_root
     return env
 
 
@@ -156,12 +158,9 @@ def observe_target(
         log.error("target binary not found: %s", target)
         return None
 
-    raptor_dir = os.environ.get("RAPTOR_DIR")
-    if not raptor_dir:
-        log.error("RAPTOR_DIR not set")
-        return None
-
-    libexec = Path(raptor_dir) / "libexec" / "raptor-frida"
+    # Hard RAPTOR_DIR lookup — unset is a configuration error
+    # (KeyError), never a silent skip.
+    libexec = raptor_dir() / "libexec" / "raptor-frida"
 
     cmd = [
         str(libexec),
@@ -243,12 +242,9 @@ def watch_sinks(
         log.error("sinks file not found: %s", sinks_file)
         return None
 
-    raptor_dir = os.environ.get("RAPTOR_DIR")
-    if not raptor_dir:
-        log.error("RAPTOR_DIR not set")
-        return None
-
-    libexec = Path(raptor_dir) / "libexec" / "raptor-frida"
+    # Hard RAPTOR_DIR lookup — unset is a configuration error
+    # (KeyError), never a silent skip.
+    libexec = raptor_dir() / "libexec" / "raptor-frida"
 
     cmd = [
         str(libexec),
@@ -332,18 +328,17 @@ def observe_paired(
         log.error("empty target_cmd")
         return None
 
-    raptor_dir = os.environ.get("RAPTOR_DIR")
-    if not raptor_dir:
-        log.error("RAPTOR_DIR not set")
-        return None
+    # Hard RAPTOR_DIR lookup — unset is a configuration error
+    # (KeyError), never a silent skip.
+    raptor_root = str(raptor_dir())
 
-    coordinator = Path(raptor_dir) / "core" / "sandbox" / "netns_coordinator.py"
+    coordinator = Path(raptor_root) / "core" / "sandbox" / "netns_coordinator.py"
     if not coordinator.is_file():
         log.error("netns coordinator not found at %s; "
                   "observe_paired requires PR #830 on main", coordinator)
         return None
 
-    run_dir = out_dir or _make_run_dir(raptor_dir)
+    run_dir = out_dir or _make_run_dir(raptor_root)
     run_dir.mkdir(parents=True, exist_ok=True)
 
     # The target binary is hostile code: its write grant is a work
@@ -388,7 +383,7 @@ def observe_paired(
         "target": {
             "cmd": target_cmd,
             "env": {
-                "RAPTOR_DIR": raptor_dir,
+                "RAPTOR_DIR": raptor_root,
                 "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                 "HOME": os.environ.get("HOME", "/tmp"),
                 "LANG": os.environ.get("LANG", "C.UTF-8"),
@@ -408,8 +403,8 @@ def observe_paired(
         "exploit": {
             "cmd": frida_cmd,
             "env": {
-                "RAPTOR_DIR": raptor_dir,
-                "PYTHONPATH": raptor_dir,
+                "RAPTOR_DIR": raptor_root,
+                "PYTHONPATH": raptor_root,
                 "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             },
             "timeout_s": duration_sec + 10,

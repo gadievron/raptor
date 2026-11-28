@@ -1484,10 +1484,13 @@ class TestDefaultLibraryDirAnchor:
         lib = RuleLibrary()
         assert lib.library_dir == tmp_path / "out" / "rule-library"
 
-    def test_default_dir_falls_back_to_cwd_without_raptor_dir(
+    def test_default_dir_unset_raptor_dir_raises_keyerror(
         self, tmp_path, monkeypatch,
     ):
+        """Unset RAPTOR_DIR is a configuration error (KeyError) — a
+        cwd-derived default keyed the library to the caller's cwd, so
+        two callers silently read/wrote two different libraries."""
         monkeypatch.delenv("RAPTOR_DIR", raising=False)
         monkeypatch.chdir(tmp_path)
-        lib = RuleLibrary()
-        assert lib.library_dir == tmp_path / "out" / "rule-library"
+        with pytest.raises(KeyError):
+            RuleLibrary()

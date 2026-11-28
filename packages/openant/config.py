@@ -246,15 +246,21 @@ class OpenAntConfig:
 
 
 def _discover_core(raptor_dir: Optional[Path]) -> Path:
+    from core.paths import raptor_dir as _install_root
+
     explicit = os.environ.get(OPENANT_CORE_ENV)
     if explicit:
         return Path(explicit)
 
-    raptor_env = os.environ.get("RAPTOR_DIR")
-    if raptor_env:
-        candidate = Path(raptor_env).parent / "libs" / "openant-core"
-        if (candidate / _CORE_MARKER).exists():
-            return candidate
+    try:
+        candidate = _install_root().parent / "libs" / "openant-core"
+    except KeyError:
+        # Unset RAPTOR_DIR falls through to the caller-supplied
+        # ``raptor_dir`` path and the loud RuntimeError below — never
+        # a cwd guess.
+        candidate = None
+    if candidate is not None and (candidate / _CORE_MARKER).exists():
+        return candidate
 
     if raptor_dir is not None:
         candidate = raptor_dir.parent / "libs" / "openant-core"

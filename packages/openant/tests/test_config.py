@@ -60,6 +60,10 @@ class TestDiscoverCore(unittest.TestCase):
             self.assertEqual(result, core)
 
     def test_neither_raises(self):
+        """Unset RAPTOR_DIR falls through the hard-lookup leg (its
+        KeyError is caught internally) to the caller-supplied path and
+        the loud RuntimeError — never a cwd guess, never a KeyError
+        escaping _discover_core."""
         env = {k: v for k, v in os.environ.items()
                if k not in (OPENANT_CORE_ENV, "RAPTOR_DIR")}
         with patch.dict(os.environ, env, clear=True):
