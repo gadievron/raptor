@@ -205,10 +205,16 @@ def _find_claude_ancestor() -> int | None:
 def _read_comm_ps(pid: int) -> str | None:
     """Read process name via ps(1) — portable fallback for non-Linux."""
     import subprocess
+
+    # Spawn posture: every child gets the sanitised allowlist env so
+    # loader variables (LD_PRELOAD and friends) never ride through,
+    # even on this operator-trust-domain helper.
+    from core.config import RaptorConfig
     try:
         out = subprocess.check_output(
             ["ps", "-o", "comm=", "-p", str(pid)],
             text=True, timeout=5, stderr=subprocess.DEVNULL,
+            env=RaptorConfig.get_safe_env(),
         )
         return out.strip().rsplit("/", 1)[-1]
     except (subprocess.SubprocessError, OSError):
@@ -244,10 +250,16 @@ def _read_ppid(pid: int) -> int:
 def _read_ppid_ps(pid: int) -> int:
     """Read PPID via ps(1) — portable fallback."""
     import subprocess
+
+    # Spawn posture: every child gets the sanitised allowlist env so
+    # loader variables (LD_PRELOAD and friends) never ride through,
+    # even on this operator-trust-domain helper.
+    from core.config import RaptorConfig
     try:
         out = subprocess.check_output(
             ["ps", "-o", "ppid=", "-p", str(pid)],
             text=True, timeout=5, stderr=subprocess.DEVNULL,
+            env=RaptorConfig.get_safe_env(),
         )
         return int(out.strip())
     except (subprocess.SubprocessError, OSError, ValueError) as exc:
