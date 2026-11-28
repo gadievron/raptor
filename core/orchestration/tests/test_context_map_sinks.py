@@ -189,6 +189,18 @@ class TestMergeFrameworkApis:
         assert "meta" in context_map
         assert "frameworks_discovered" in context_map["meta"]
 
+    def test_non_dict_meta_normalised(self):
+        """LLM-shape-drifted scalar meta is replaced, not crashed on.
+
+        Pre-fix ``setdefault("meta", {})`` returned the existing string
+        and the following ``meta.get(...)`` raised AttributeError."""
+        context_map = {"meta": "llm wrote a string here"}
+        result = _sample_result()
+        added = _merge_framework_apis(context_map, result)
+        assert added == 1
+        assert isinstance(context_map["meta"], dict)
+        assert "frameworks_discovered" in context_map["meta"]
+
 
 class TestClassifySinkType:
     def test_shell_execution(self):
@@ -225,6 +237,25 @@ class TestNextSinkId:
             {"id": "SINK-abc"},
             {"id": "SINK-002"},
         ]) == 3
+
+    def test_non_string_ids_skipped(self):
+        """LLM-authored maps carry int/scalar ids; pre-fix this raised
+        AttributeError (int.startswith) and killed the enrichment stage."""
+        assert _next_sink_id([
+            {"id": 5},
+            {"id": None},
+            {"id": ["SINK-004"]},
+            {"id": "SINK-002"},
+        ]) == 3
+
+    def test_merge_tolerates_non_string_sink_id(self, tmp_path):
+        """End-to-end: a non-string id in sink_details must not crash
+        the mechanical sink merge."""
+        context_map = {
+            "sink_details": [{"id": 5, "file": "a.c", "line": 10, "name": "f"}],
+        }
+        added = _merge_discovered_sinks(context_map, _sample_result())
+        assert added == 2
 
 
 class TestEnrichWithSinkDiscovery:

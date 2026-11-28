@@ -258,7 +258,13 @@ def _merge_framework_apis(
     if not result.framework_apis:
         return 0
 
-    meta = context_map.setdefault("meta", {})
+    meta = context_map.get("meta")
+    if not isinstance(meta, dict):
+        # LLM-shape-drifted scalar/string meta: normalise to a dict,
+        # matching the sink_details handling in _merge_discovered_sinks
+        # — crash-free enrichment beats preserving an unusable scalar.
+        meta = {}
+        context_map["meta"] = meta
 
     # Only dedup against LLM-emitted frameworks, not prior mechanical
     # entries (those get replaced wholesale below for idempotency).
@@ -785,7 +791,12 @@ def _next_sink_id(sink_details: list) -> int:
     for sd in sink_details:
         if not isinstance(sd, dict):
             continue
-        sid = sd.get("id") or ""
+        sid = sd.get("id")
+        # LLM-authored maps render ids as ints or other scalars; only
+        # string ids can carry the SINK-NNN scheme — skip the rest
+        # rather than crash the enrichment stage.
+        if not isinstance(sid, str):
+            continue
         if sid.startswith("SINK-"):
             try:
                 max_id = max(max_id, int(sid[5:]))
