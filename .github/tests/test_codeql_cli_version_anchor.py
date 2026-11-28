@@ -14,10 +14,16 @@ major.minor granularity, until the probe is re-run and the anchor
 bumped (or, on a probe failure, the gate's framing revisited).
 
 Skips when no codeql is on PATH (CI runners without the toolchain).
+The fast companion below needs no CLI: the CI-pinned release
+(.github/scripts/codeql-cli.json — the sha256-pinned CLI every nightly
+query job installs) is compared against the anchor in-tree, so a pin
+bump past the verified release fails at review time instead of waiting
+for a dev host to notice.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -79,6 +85,24 @@ class TestCliVersionAnchor(unittest.TestCase):
             f"PACK_PROBE_VERIFIED_CLI in core/security/codeql_trust.py; "
             f"on exit 1 the pack gate became load-bearing on this CLI — "
             f"revisit its docstring and walk boundaries first.",
+        )
+
+
+class TestPinnedCliWithinAnchor(unittest.TestCase):
+    """Fast, hermetic: in-tree pin vs in-tree anchor, no CLI needed."""
+
+    def test_ci_pinned_cli_not_newer_than_verified_anchor(self) -> None:
+        pin_path = _REPO / ".github" / "scripts" / "codeql-cli.json"
+        pinned = json.loads(pin_path.read_text(encoding="utf-8"))["version"]
+        self.assertRegex(pinned, r"^\d+\.\d+\.\d+$",
+                         "codeql-cli.json version is not a plain semver")
+        self.assertLessEqual(
+            _major_minor(pinned), _major_minor(_anchor()),
+            f"the CI-pinned codeql CLI {pinned} is newer than the "
+            f"pack-probe anchor {_anchor()}: re-run core/security/"
+            f"scripts/codeql-pack-probe against the new release and bump "
+            f"PACK_PROBE_VERIFIED_CLI in core/security/codeql_trust.py "
+            f"in the same change as the pin bump.",
         )
 
 
