@@ -16949,8 +16949,10 @@ class StudyQueue:
 
     def __init__(self) -> None:
         self._queue: list[StudyRequest | KnowledgeRequest] = []
-        # All state is synchronised on the _not_empty condition's own
-        # lock; a separate Lock here was dead state no method acquired.
+        # ALL queue state is synchronised on the _not_empty condition's
+        # own lock — never add a second lock here: a separate Lock was
+        # dead state no method acquired, and split-brain guarding is how
+        # lost wakeups and torn reads crept into sibling queues.
         self._not_empty = _threading.Condition(_threading.Lock())
         self._producer_done = False
         self._pending_concepts: set[str] = set()

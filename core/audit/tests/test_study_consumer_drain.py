@@ -168,6 +168,14 @@ class TestStudyQueueStop:
         assert proc.killed.is_set()
         assert killpg_calls == [(proc.pid, signal.SIGKILL)]
 
+    def test_no_second_queue_lock_exists(self):
+        # ALL StudyQueue state is guarded by _not_empty's own lock.
+        # The removed vestigial second Lock was a split-brain hazard:
+        # any new code path picking it up would guard the same state
+        # under a different mutex (torn reads, lost wakeups).
+        q = StudyQueue()
+        assert not hasattr(q, "_lock")
+
 
 class TestKillStudyPrepGroup:
     def test_unreaped_child_gets_group_kill_then_backstop(
