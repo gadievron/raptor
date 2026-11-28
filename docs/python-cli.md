@@ -46,7 +46,7 @@ Run `python3 raptor.py --help` for the mode list, or
 | `binary` | Black-box binary investigation and evidence collection |
 | `fuzz` | Binary fuzzing with AFL++ |
 | `web` | Web application security testing |
-| `agentic` | Full autonomous workflow (Semgrep + LLM analysis; CodeQL when `--codeql` is passed) |
+| `agentic` | Full autonomous workflow (Semgrep + LLM analysis; CodeQL on by default when enabled in config — `--no-codeql` skips it) |
 | `codeql` | CodeQL-only deep analysis |
 | `analyze` | LLM-powered analysis of existing SARIF files |
 | `describe` | Pre-flight inspection: target type, tool readiness, cost estimate |
@@ -63,9 +63,12 @@ modes do not accept them and reject them with an
 `unrecognized arguments` error. Pass them **after** the mode name:
 
 ```
---sandbox {debug,frida,full,network-only,none,strict,target_run}
+--sandbox {chromium,debug,frida,full,network-only,none,rr,strict,target_run}
                                            Force a sandbox profile (default: full)
---no-sandbox                               Alias for --sandbox none (consent-gated: interactive TTY or minted nonce)
+--no-sandbox                               Alias for --sandbox none (consent-gated: a
+                                           validated minted nonce is the ONLY consent
+                                           source — a TTY carries no authority; without
+                                           one the run refuses, never silently re-enables)
 --audit                                    Log what enforcement would have blocked
 --audit-verbose                            With --audit, log every traced syscall
 --audit-budget N                           With --audit, override the record cap (default 10000)
@@ -172,7 +175,8 @@ means successful completion, not an absence of findings. Codes depend on the
 mode: **1** can mean a command failure or an SCA threshold violation; **2**
 can mean invalid arguments or a launcher-internal failure; **3** denotes a
 sandbox-engagement failure; static analysis uses **4** when every dispatched
-Semgrep pack fails. Code **130** signals SIGINT (Ctrl-C).
+Semgrep pack fails, or — in offline mode (`RAPTOR_SEMGREP_OFFLINE`) — when
+any pack fails. Code **130** signals SIGINT (Ctrl-C).
 
 Consult the mode's reference when interpreting a nonzero code.
 
