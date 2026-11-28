@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-import fcntl
 import hashlib
 import json
 import os
@@ -54,6 +53,7 @@ def _lock(directory: Path) -> Iterator[None]:
     parent_fd = open_dir_beneath(directory.parent, Path(directory.name))
     fd = None
     failed = False
+    lock_path = directory / ".lock"
     try:
         try:
             fd = os.open(".lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=parent_fd)
@@ -68,7 +68,30 @@ def _lock(directory: Path) -> Iterator[None]:
                     raise
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ValueError("Report lock is not a regular file")
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        # Bounded, validated acquisition (core.atomic_fs.fs_lock — the
+        # idiom every sibling lock already uses). The lock lives in
+        # ``<output_dir>/.reporting``, a run output directory sandboxed
+        # children can write mid-run: a bare blocking LOCK_EX let a
+        # pre-created-and-held (or foreign-uid) ``.lock`` wedge every
+        # later publish/publish_summary on the run forever with zero
+        # diagnostics, and a publisher wedged mid-publish did the same.
+        # validate_lock_fd refuses a foreign-uid lock file;
+        # acquire_flock_bounded announces the holder once and gives up
+        # after its deadline. Expiry RAISES: a publication must not
+        # proceed unserialised against _guard's generation check (the
+        # same raise-on-expiry contract as the threat-model write lock).
+        from core.atomic_fs.fs_lock import (
+            acquire_flock_bounded,
+            validate_lock_fd,
+        )
+        validate_lock_fd(fd, lock_path)
+        if not acquire_flock_bounded(
+                fd, lock_path, subject="report publication", stamp=True):
+            msg = (
+                f"report publication lock {lock_path} still held past "
+                "the bounded wait — refusing to publish unserialised"
+            )
+            raise OSError(msg)
         yield
     except BaseException:
         failed = True

@@ -158,3 +158,42 @@ def test_native_nonregular_lock_refusal_survives_child_close_error(lock_state):
         with writer._lock(lock_state['directory']):
             pytest.fail('native FIFO must be refused')
     assert_closed(lock_state, 'child')
+
+
+def test_contended_lock_expires_loudly_instead_of_wedging(lock_state, monkeypatch):
+    # A holder that outlives the bounded wait (a publisher wedged
+    # mid-publish, or a sandboxed child pre-holding the predictable
+    # ``.reporting/.lock``) must fail the publication loudly — the
+    # pre-fix bare blocking LOCK_EX hung every later publish on the
+    # run forever with zero diagnostics.
+    from core.atomic_fs import fs_lock
+
+    holder = os.open(lock_state['directory'] / '.lock', os.O_CREAT | os.O_RDWR, 0o600)
+    lock_state['live'].add(holder)
+    fcntl.flock(holder, fcntl.LOCK_EX)
+    # 0.2s test deadline: long enough for at least one NB retry poll
+    # (0.1s cadence), short enough to keep the suite fast; production
+    # keeps the fs_lock module default.
+    monkeypatch.setattr(fs_lock, '_ACQUIRE_DEADLINE_S', 0.2)
+    with pytest.raises(OSError, match='refusing to publish unserialised'):
+        with writer._lock(lock_state['directory']):
+            pytest.fail('must not publish while another holder wedges the lock')
+    fcntl.flock(holder, fcntl.LOCK_UN)
+    assert_closed(lock_state, 'child')
+
+
+def test_contended_lock_acquires_after_holder_releases(lock_state):
+    # Ordinary contention still resolves: the bounded poll acquires
+    # once the holder releases (invariant, not a timing assertion —
+    # the default deadline dwarfs any scheduler stall).
+    import threading
+
+    holder = os.open(lock_state['directory'] / '.lock', os.O_CREAT | os.O_RDWR, 0o600)
+    lock_state['live'].add(holder)
+    fcntl.flock(holder, fcntl.LOCK_EX)
+    threading.Timer(0.3, fcntl.flock, args=(holder, fcntl.LOCK_UN)).start()
+    entered = False
+    with writer._lock(lock_state['directory']):
+        entered = True
+    assert entered
+    assert_closed(lock_state, 'child')
