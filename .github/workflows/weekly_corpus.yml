@@ -67,10 +67,20 @@ jobs:
 
       - name: Install binary-analysis toolchain (radare2 + LLVM 21)
         continue-on-error: true
+        env:
+          # llvm.sh runs as root, but apt.llvm.org serves it mutable —
+          # fetch the same file from its source repo at a pinned commit
+          # and verify the digest before executing (nightly.yml's
+          # toolchain step pins the identical pair; refresh together).
+          LLVM_SH_COMMIT: 076c86e05ebae0ab66edeecd2f0f438ae15de0bb
+          LLVM_SH_SHA256: da89c676166fd38eebc669b6355c7da27eb3971437059580e86161256d603dc5
         run: |
           set -euo pipefail
           sudo bash .github/scripts/with-ubuntu-apt.sh packages radare2
-          wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh
+          curl --fail --location --retry 3 \
+            "https://raw.githubusercontent.com/opencollab/llvm-jenkins.debian.net/${LLVM_SH_COMMIT}/llvm.sh" \
+            --output /tmp/llvm.sh
+          printf '%s  %s\n' "$LLVM_SH_SHA256" /tmp/llvm.sh | sha256sum --check
           chmod +x /tmp/llvm.sh
           sudo /tmp/llvm.sh 21
           sudo apt-get install -y --no-install-recommends llvm-21 clang-21

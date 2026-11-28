@@ -64,7 +64,7 @@ elif name == 'sudo':
     if args[0] not in ('dpkg', 'apt-get', 'bash', 'mkdir', 'find', 'chown',
                         'update-alternatives', os.environ['LLVM_SCRIPT']):
         sys.exit(92)
-elif name not in ('wget', 'chmod', 'r2', 'clang', 'llvm-cov', 'llvm-profdata'):
+elif name not in ('curl', 'sha256sum', 'chmod', 'r2', 'clang', 'llvm-cov', 'llvm-profdata'):
     sys.exit(93)
 '''
 
@@ -75,8 +75,8 @@ def _run(tmp_path, *, warm=False, fail='', partial=False, usable=None):
     fake = bindir / 'fake'
     fake.write_text(f'#!{sys.executable}\n' + FAKE)
     fake.chmod(0o755)
-    for name in ('sudo', 'wget', 'chmod', 'python3', 'r2', 'clang',
-                 'llvm-cov', 'llvm-profdata'):
+    for name in ('sudo', 'curl', 'sha256sum', 'chmod', 'python3', 'r2',
+                 'clang', 'llvm-cov', 'llvm-profdata'):
         (bindir / name).symlink_to(fake)
     debs = tmp_path / 'debs'
     debs.mkdir()
@@ -94,7 +94,9 @@ def _run(tmp_path, *, warm=False, fail='', partial=False, usable=None):
            'RUNNER_TEMP': str(tmp_path), 'DEBS_DIR': str(debs),
            'APT_CACHE_USABLE': str(warm if usable is None else usable).lower(),
            'GITHUB_PATH': str(path_file), 'CALL_LOG': str(log),
-           'LLVM_SCRIPT': str(llvm_script), 'FAIL': fail}
+           'LLVM_SCRIPT': str(llvm_script), 'FAIL': fail,
+           # the fetch is faked; the pin pair only needs to be bound
+           'LLVM_SH_COMMIT': 'f' * 40, 'LLVM_SH_SHA256': 'f' * 64}
     result = run_standalone_cli(
         ['/bin/bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', str(script_path)],
         cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10,
@@ -191,8 +193,12 @@ def test_archive_fallback_keeps_external_llvm_transactions_separate():
         setup = setup.split('\n      - ', 1)[0]
         archive = 'sudo bash .github/scripts/with-ubuntu-apt.sh packages radare2'
         assert setup.count(archive) == 1
-        assert setup.index(archive) < setup.index('wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh')
-        assert 'sudo /tmp/llvm.sh 21' in setup
+        fetch = setup.index('${LLVM_SH_COMMIT}/llvm.sh')
+        assert setup.index(archive) < fetch
+        # digest-checked before the root execution (see the pin lint,
+        # test_llvm_bootstrap_pin.py, for the full pin contract)
+        assert fetch < setup.index('sha256sum --check')
+        assert setup.index('sha256sum --check') < setup.index('sudo /tmp/llvm.sh 21')
         assert 'sudo apt-get install -y --no-install-recommends llvm-21 clang-21' in setup
         assert 'with-ubuntu-apt.sh packages llvm-21' not in setup
     publish = (ROOT / '.github/workflows/dockerhub-publish.yml').read_text()
