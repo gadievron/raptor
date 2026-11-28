@@ -438,9 +438,6 @@ _SMT_SCREEN_ERRORS = (*_ENRICH_ERRORS, OSError, *Z3_ERRORS)
 _shutdown_event = _threading.Event()
 
 
-_active_target_path: Path | None = None
-
-
 def is_shutdown_requested() -> bool:
     return _shutdown_event.is_set()
 
@@ -5025,7 +5022,10 @@ def _review_one_function_impl(
         )
         if outcome.hypothesis:
             obs += f" (hypothesis: {outcome.hypothesis[:200]})"
-        _sage_store_observation(obs, "chain_status_change", source)
+        _sage_store_observation(
+            obs, "chain_status_change", source,
+            target_path=config.target_path,
+        )
 
     if (
         config.critique_interval > 0
@@ -9113,9 +9113,6 @@ def _run_audit_body(
     review_resources=None,
 ):
     """Inner orchestrator body, always wrapped in try/finally for server cleanup."""
-    global _active_target_path
-    _active_target_path = config.target_path
-
     # --- Review budget reserve ---
     # Held before ANY bulk pass spends (prep, study, synthesis,
     # summaries): they gate against cap - reserve, guaranteeing the
@@ -20382,15 +20379,27 @@ def _tally_outcome_unlocked(
             )
 
 
-def _sage_store_observation(text: str, kind: str, source: str) -> None:
-    """Best-effort store of a tool-confirmed observation to SAGE."""
+def _sage_store_observation(
+    text: str,
+    kind: str,
+    source: str,
+    *,
+    target_path: Path | None = None,
+) -> None:
+    """Best-effort store of a tool-confirmed observation to SAGE.
+
+    ``target_path`` is threaded in by the caller (always
+    ``config.target_path`` in the run flow) — a module-level "active
+    target" global here would make concurrent or re-entrant audits in
+    one process attribute observations to another run's target.
+    """
     # store_audit_observation self-handles transport failures; only a
     # partial/optional SAGE install (import failure) remains.
     with contextlib.suppress(ImportError):
         from core.sage.hooks import store_audit_observation
 
         store_audit_observation(
-            repo_path=str(_active_target_path or ""),
+            repo_path=str(target_path or ""),
             observation=text,
             kind=kind,
             source_function=source,
@@ -20507,7 +20516,10 @@ def _accumulate_observations(
                     "kind": "tool_confirmation",
                 }
             )
-            _sage_store_observation(obs_text, "tool_confirmation", source)
+            _sage_store_observation(
+                obs_text, "tool_confirmation", source,
+                target_path=target_path,
+            )
         elif (
             sweep_pre_status == "finding" and outcome.status == "suspicious"
             # Dispatch and demotion do not establish a negative verdict.
@@ -20532,7 +20544,10 @@ def _accumulate_observations(
                     "kind": "tool_refutation",
                 }
             )
-            _sage_store_observation(obs_text, "tool_refutation", source)
+            _sage_store_observation(
+                obs_text, "tool_refutation", source,
+                target_path=target_path,
+            )
 
     raw = (outcome.review_result or {}).get("observations")
     if not raw or not isinstance(raw, list):

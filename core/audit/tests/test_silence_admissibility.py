@@ -979,7 +979,7 @@ class TestToolRefutedNeedsProbativeRefutation:
         stored = []
         monkeypatch.setattr(
             orch, "_sage_store_observation",
-            lambda text, kind, source: stored.append(kind))
+            lambda text, kind, source, **kwargs: stored.append(kind))
         obs: list = []
         outcome = _outcome(
             file="a.php", function="q", status="suspicious", body="b",
@@ -1000,7 +1000,7 @@ class TestToolRefutedNeedsProbativeRefutation:
         stored = []
         monkeypatch.setattr(
             orch, "_sage_store_observation",
-            lambda text, kind, source: stored.append(kind))
+            lambda text, kind, source, **kwargs: stored.append(kind))
         obs: list = []
         outcome = _outcome(
             file="a.php", function="q", status="suspicious", body="b",

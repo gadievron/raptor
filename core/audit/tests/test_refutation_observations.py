@@ -28,7 +28,9 @@ def observation_case(tmp_path, monkeypatch):
     )
     outcome.claim_refutations = (receipt,)
     stored = []
-    monkeypatch.setattr(orch, "_sage_store_observation", lambda *args: stored.append(args))
+    monkeypatch.setattr(
+        orch, "_sage_store_observation",
+        lambda *args, **kwargs: stored.append(args))
     return outcome, receipt, stored
 
 

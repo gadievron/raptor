@@ -5778,12 +5778,11 @@ class TestSageObservationPathway:
             _accumulate_observations(obs_list, outcome, gap)
             mock_store.assert_not_called()
 
-    def test_sage_store_observation_delegates_to_hook(self, monkeypatch):
+    def test_sage_store_observation_delegates_to_hook(self):
         """_sage_store_observation calls store_audit_observation with correct args."""
         from unittest.mock import patch as _patch
 
         import core.audit.orchestrator as _omod
-        monkeypatch.setattr(_omod, "_active_target_path", Path("/data/kernel"))
 
         with _patch("core.sage.hooks.store_audit_observation") as mock_hook:
             mock_hook.return_value = True
@@ -5791,6 +5790,7 @@ class TestSageObservationPathway:
                 "semgrep confirmed: overflow in memcpy",
                 "tool_confirmation",
                 "net/tcp.c:tcp_recv",
+                target_path=Path("/data/kernel"),
             )
             mock_hook.assert_called_once_with(
                 repo_path="/data/kernel",
@@ -5798,6 +5798,24 @@ class TestSageObservationPathway:
                 kind="tool_confirmation",
                 source_function="net/tcp.c:tcp_recv",
             )
+
+    def test_sage_store_observation_target_is_threaded_not_global(self):
+        """The stored repo_path comes from the caller's target_path
+        argument — never from module-level "active target" state, which
+        a concurrent audit in the same process could have overwritten."""
+        from unittest.mock import patch as _patch
+
+        import core.audit.orchestrator as _omod
+
+        assert not hasattr(_omod, "_active_target_path")
+        with _patch("core.sage.hooks.store_audit_observation") as mock_hook:
+            mock_hook.return_value = True
+            _omod._sage_store_observation(
+                "semgrep confirmed: overflow in memcpy",
+                "tool_confirmation",
+                "net/tcp.c:tcp_recv",
+            )
+            assert mock_hook.call_args.kwargs["repo_path"] == ""
 
     def test_sage_store_observation_silent_on_import_error(self):
         """_sage_store_observation swallows ImportError when SAGE unavailable."""
