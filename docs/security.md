@@ -283,6 +283,9 @@ already decided.
   validation-stage binary discovery
 - Sandbox isolation waived via the allow-unsandboxed override
   (`unsandboxed_tool_fallback`)
+- Sandbox audit evidence missing, altered, or corrupt under a run
+  directory (`sandbox_evidence_corrupt`) -- the audit-degraded marker
+  or denials evidence failed its integrity checks
 
 **Where it lands:** the framework-level JSONL audit trail under
 `out/logs/raptor_<timestamp>_pid<pid>_<nnnn>.jsonl` (not the per-run

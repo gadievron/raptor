@@ -92,12 +92,10 @@ That file owns the run-boundary consent offer and non-interactive fallback.
 - Install: `brew install afl++` (macOS) or `apt install afl++` (Linux)
 - Alternative: Skip fuzzing, use static analysis
 
-**macOS restrictions (shared memory, crash reporter):**
-- **RAPTOR auto-detects and works around this**
-- Generates manual crash test corpus instead of AFL++ fuzzing
-- Creates targeted crash inputs without AFL++ fork server
-- User sees: "[*] AFL++ encountered macOS restrictions. Generating manual crash corpus..."
-- Alternative: Use Linux VM or Docker for full AFL++ support
+**macOS shared-memory restrictions:**
+- RAPTOR probes `afl-fuzz --help` for shmget errors before fuzzing; on failure the run stops with `RuntimeError: AFL shared memory not configured on macOS` (no automatic fallback)
+- Remediate: run `afl-system-config` as root/sudo, then reboot
+- Alternative: use pre-compiled binaries without AFL instrumentation, or a Linux VM / Docker for full AFL++ support
 
 **No crashes after 1+ hour:**
 - Improve: Corpus quality (format-specific seeds)

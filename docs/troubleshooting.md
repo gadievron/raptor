@@ -153,11 +153,13 @@ standard system path.
 ### Landlock missing / untrusted-exec refuses under WSL2
 
 Stock WSL2 kernels ship without Landlock, so untrusted-exec runs
-refuse at the default `mount-ns` floor. Two remedies — a custom
-kernel with Landlock via `.wslconfig`, or explicit `ns-only`
-containment consent (`--sandbox-floor ns-only` /
-`/project set sandbox-floor ns-only`) — with recipes, verification
-steps, and the drvfs mount guidance in [wsl.md](wsl.md).
+refuse at the default `mount-ns` floor. Three remedies — a custom
+kernel with Landlock via `.wslconfig`, explicit per-run/per-project
+`ns-only` containment consent (`--sandbox-floor ns-only` /
+`/project set sandbox-floor ns-only`), or standing host-scoped
+consent via `bin/raptor wsl-consent grant` — with recipes,
+verification steps, and the drvfs mount guidance in
+[wsl.md](wsl.md).
 
 
 ## Running under endpoint security (EDR)
@@ -293,9 +295,12 @@ wasn't recognised. Check the model identifier in `models.json`.
 
 ### Registry packs unreachable
 
-A 3-second probe to `semgrep.dev:443` runs first. If it fails, registry
-packs are dropped and only local rules run. For airgapped deployments,
-pre-cache:
+A 3-second TCP probe runs first — to `semgrep.dev:443` directly, or to
+the configured HTTPS proxy when one is set (semgrep honours proxy env,
+so proxy reachability is the meaningful signal there). If the probe
+fails, uncached registry packs are dropped (loudly, with an operator
+banner per pack); packs already in the local registry cache and local
+rules still run. For airgapped deployments, pre-cache:
 ```bash
 engine/semgrep/tools/cache-packs.py update
 ```

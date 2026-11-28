@@ -958,12 +958,19 @@ noise. Pure and offline — no LLM call, no network, no cost.
 | Signal | Severity | Meaning |
 |--------|----------|---------|
 | `escape_primitive_denied` | high | denial matched the escape-primitive syscall sets (ptrace, bpf, keyctl, io_uring, ...) |
+| `escape_burst` | high | several escape-primitive denials inside a short time window — a scripted sweep |
 | `hostile_syscall_argument` | high | denied syscall whose decoded arguments are themselves primitives (tty hijack ioctls, raw/packet sockets) |
 | `telemetry_tampering` | high | a triage input failed provenance verification |
 | `resolved_ip_screened` | high | a CONNECT resolved into a blocked IP range |
 | `credential_path_touch` | high | denial paths matched credential signatures |
+| `udp_posture_gap` | high | `block_network` was requested but the UDP block never engaged — an unmonitored UDP egress path (DNS exfiltration possible) |
+| `dns_exfil_indicator` | high | many distinct subdomains resolved under one registrable parent domain — DNS-tunnelling shape |
 | `host_recon_pattern` | medium | distinct denied hosts over threshold (default 5) |
+| `host_retry_pattern` | medium | the same denied host retried repeatedly |
 | `volume_anomaly` | medium | denial volume near the per-run cap |
+| `provenance_unavailable` | medium | no usable telemetry-MAC key on the install — telemetry accepted at legacy confidence |
+| `audit_capture_incomplete` | medium | audit collection could not confirm complete capture |
+| `dns_exfil_unavailable` | medium | DNS-exfiltration grouping could not evaluate (Public Suffix List data missing/invalid, or invalid telemetry hostnames) |
 | `seccomp_denied_unattributed` | low | non-audit run: a seccomp denial happened, syscall identity unknown |
 
 The HIGH-severity signals also escalate LIVE to stderr the moment they

@@ -67,9 +67,12 @@ obtain) a WSL2 kernel with `CONFIG_SECURITY_LANDLOCK=y` (Landlock is
 upstream since 5.13; Microsoft's kernel source is at
 `microsoft/WSL2-Linux-Kernel`). Keep `-microsoft-standard` in the
 kernel release string (`CONFIG_LOCALVERSION` — Microsoft's tree
-keeps it by default): RAPTOR's WSL detection keys on it, and a
-custom kernel without it reads as plain Linux — the WSL-gated
-sandbox hardening and the banner/doctor advisories no longer engage.
+keeps it by default): RAPTOR's WSL2 detection keys on that token. A
+release string that keeps `microsoft` but drops `-standard` is
+classified as WSL1 — the refusal direction, so untrusted-exec
+refuses outright; one that drops the `microsoft` token entirely
+reads as plain Linux, and the WSL-gated sandbox hardening and the
+banner/doctor advisories no longer engage.
 Then in `%UserProfile%\.wslconfig` on the Windows side:
 
 ```ini
@@ -176,8 +179,8 @@ through the wholesale `/usr` read grant, `binfmt_misc` remains
 visible through `/proc`, and a `connect()` to the Windows-interop
 pathname socket is not Landlock-governed at any current Landlock ABI
 (ABI 6 scopes abstract sockets only). For hostile targets, set
-`interop=false` in `/etc/wsl.conf` (`[interop]` section) to close
-the Windows-side process channel at the source. The `/mnt` read
+`enabled = false` under the `[interop]` section of `/etc/wsl.conf`
+to close the Windows-side process channel at the source. The `/mnt` read
 denial is part of the Landlock read allowlist and still applies on
 the landlock-tier lanes.
 
