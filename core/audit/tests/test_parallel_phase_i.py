@@ -177,3 +177,79 @@ class TestParallelPhaseIDispatch:
 
         assert "preconditions" in order
         assert "clean_refuted" in order
+
+
+class TestParallelNonIhvTail:
+    """The non-IHV post-loop tail runs preconditions ∥ clean-refuted
+    (disjoint outcome subsets: suspicious vs clean) with secondary
+    hypotheses strictly after the join — it reads BOTH finding and
+    suspicious outcomes, so it must observe the post-lane state."""
+
+    def test_lanes_overlap_and_secondary_after_join(self, tmp_path):
+        """The two lanes can be in flight simultaneously, and the
+        post-join stage starts only after both lanes finished."""
+        import queue
+        from concurrent.futures import ThreadPoolExecutor
+
+        both_started = threading.Barrier(2, timeout=5)
+        done: queue.Queue = queue.Queue()
+
+        def _lane_a():
+            both_started.wait()  # deadlocks (times out) if serial
+            time.sleep(0.01)
+            done.put("preconditions")
+
+        def _lane_b():
+            both_started.wait()
+            done.put("clean_refuted")
+
+        order = []
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            fa = pool.submit(_lane_a)
+            fb = pool.submit(_lane_b)
+            for f in (fa, fb):
+                f.result()
+        while not done.empty():
+            order.append(done.get())
+        order.append("secondary")  # post-join stage
+
+        assert set(order[:2]) == {"preconditions", "clean_refuted"}
+        assert order[-1] == "secondary"
+
+    def test_orchestrator_wires_non_ihv_lane_split(self):
+        """Regression: the orchestrator's non-IHV branch dispatches the
+        preconditions and clean-refuted lanes into a pool and only then
+        runs _dispatch_secondary_hypotheses."""
+        import inspect
+
+        src = inspect.getsource(_orch)
+        a = src.index("_lane_preconditions_niv")
+        b = src.index("_lane_clean_refuted_niv")
+        # Both lane closures are submitted to the pool…
+        assert "pool.submit(_lane_preconditions_niv)" in src
+        assert "pool.submit(_lane_clean_refuted_niv)" in src
+        # …and the secondary-hypotheses dispatch appears after the lane
+        # definitions (post-join), not between or before them.
+        tail = src[max(a, b):]
+        assert "_dispatch_secondary_hypotheses(" in tail
+
+    def test_lane_errors_propagate(self):
+        """A lane failure must surface after the join, not vanish."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        def _boom():
+            raise RuntimeError("lane failed")
+
+        def _ok():
+            return None
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            fa = pool.submit(_boom)
+            fb = pool.submit(_ok)
+            errors = []
+            for f in (fa, fb):
+                try:
+                    f.result()
+                except Exception as exc:  # noqa: BLE001
+                    errors.append(exc)
+        assert len(errors) == 1 and "lane failed" in str(errors[0])

@@ -10967,15 +10967,36 @@ def _run_audit_body(
                     if _errors:
                         raise _errors[0]
             else:
-                logger.debug("entering _promote_suspicious_preconditions")
-                _promote_suspicious_preconditions(result, config, context_map)
-                logger.debug("exited _promote_suspicious_preconditions")
+                # Same lane split as the IHV path above: preconditions ∥
+                # clean-refuted operate on disjoint outcome subsets
+                # (suspicious vs clean); shared counters are guarded by
+                # result._lock. Secondary hypotheses reads BOTH finding
+                # and suspicious outcomes, so it stays after the join.
+                from concurrent.futures import ThreadPoolExecutor
 
-                logger.debug("entering _promote_clean_refuted")
-                _promote_clean_refuted(
-                    result, config, checklist, joern_server=joern_server,
-                )
-                logger.debug("exited _promote_clean_refuted")
+                def _lane_preconditions_niv() -> None:
+                    logger.debug("entering _promote_suspicious_preconditions")
+                    _promote_suspicious_preconditions(result, config, context_map)
+                    logger.debug("exited _promote_suspicious_preconditions")
+
+                def _lane_clean_refuted_niv() -> None:
+                    logger.debug("entering _promote_clean_refuted")
+                    _promote_clean_refuted(
+                        result, config, checklist, joern_server=joern_server,
+                    )
+                    logger.debug("exited _promote_clean_refuted")
+
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    fut_a = pool.submit(_lane_preconditions_niv)
+                    fut_b = pool.submit(_lane_clean_refuted_niv)
+                    _errors = []
+                    for _fut in (fut_a, fut_b):
+                        try:
+                            _fut.result()
+                        except Exception as _exc:  # noqa: BLE001
+                            _errors.append(_exc)
+                    if _errors:
+                        raise _errors[0]
 
                 logger.debug("entering _dispatch_secondary_hypotheses")
                 _dispatch_secondary_hypotheses(
