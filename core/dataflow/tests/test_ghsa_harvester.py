@@ -409,15 +409,39 @@ def test_iter_advisories_skips_oversize_files(tmp_path: Path) -> None:
     assert out[0][1]["aliases"] == ["CVE-2024-1"]
 
 
-def test_default_years_reach_the_current_year(monkeypatch):
+def test_default_years_reach_the_current_year():
     """The default slice must not silently stop at a hardcoded year
-    every January — it derives from today's date."""
+    every January — it derives from today's date.
+
+    Proven under a FROZEN clock: comparing the import-time constant
+    against a second ``date.today()`` read at assert time reds the run
+    when the session spans local New Year midnight (module imported
+    before, assert after).  Reloading under an injected date pins both
+    sides of the comparison to the same instant; the frozen year is
+    deliberately in the future so a hardcoded upper bound can never
+    coincidentally match it.
+    """
     import datetime
+    import importlib
+
     from core.dataflow import ghsa_harvester as gh
-    assert gh._DEFAULT_YEARS[0] == "2024"
-    assert gh._DEFAULT_YEARS[-1] == str(datetime.date.today().year)
-    years = [int(y) for y in gh._DEFAULT_YEARS]
-    assert years == list(range(2024, datetime.date.today().year + 1))
+
+    class _FrozenDate(datetime.date):
+        @classmethod
+        def today(cls) -> "_FrozenDate":
+            return cls(2031, 6, 15)
+
+    try:
+        with pytest.MonkeyPatch.context() as frozen:
+            frozen.setattr(datetime, "date", _FrozenDate)
+            reloaded = importlib.reload(gh)
+            assert reloaded._DEFAULT_YEARS[0] == "2024"
+            assert reloaded._DEFAULT_YEARS[-1] == "2031"
+            years = [int(y) for y in reloaded._DEFAULT_YEARS]
+            assert years == list(range(2024, 2031 + 1))
+    finally:
+        # Rebuild the real import-time constants for sibling tests.
+        importlib.reload(gh)
 
 
 def test_fetch_pins_hash_as_positional_refspec(monkeypatch, tmp_path):
