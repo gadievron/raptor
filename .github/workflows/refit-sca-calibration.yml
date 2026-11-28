@@ -162,10 +162,9 @@ jobs:
           # emits (127 script missing, 126 not executable, 137 OOM,
           # 139 segfault) — must fail: a renamed or crashing refit
           # script would otherwise stay green forever, never refitting.
-          case "$rc" in
-            0|1|2) ;;
-            *) exit 1 ;;
-          esac
+          if [ "$rc" -gt 2 ]; then
+            exit 1
+          fi
 
       - name: Diff?
         if: steps.gate.outputs.should_refit == 'true'
