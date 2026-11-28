@@ -50,6 +50,8 @@ Fields intentionally NOT shared:
 | Patch code   | Agentic-only. Validate doesn't generate patches.                 |
 """
 
+from enum import Enum
+
 # Vulnerability type enum — from SARIF rule mappings and manual analysis.
 VULN_TYPES = [
     "command_injection", "sql_injection", "xss", "path_traversal",
@@ -273,6 +275,46 @@ VALIDATE_RULING_VALUES = ["confirmed", "ruled_out", "exploitable"]
 
 # Confidence levels for LLM self-assessment.
 CONFIDENCE_LEVELS = ["high", "medium", "low"]
+
+class AuditStatus(str, Enum):
+    """/audit per-function status vocabulary.
+
+    str-valued so members compare and JSON-serialise as the plain
+    lowercase strings the journals, response schemas and reports
+    already carry. Member order mirrors the audit pipeline's
+    max-alarm merge order (error lowest, finding highest); consumers
+    that need the numeric ranking still own it locally.
+    """
+
+    ERROR = "error"
+    CLEAN = "clean"
+    DORMANT = "dormant"
+    DARK = "dark"
+    SUSPICIOUS = "suspicious"
+    FINDING = "finding"
+
+
+# All audit status values. Consumer status sets — the shared ones
+# below and any module-local subset — must be built from AuditStatus
+# members so a typo cannot mint a new status.
+AUDIT_STATUSES = frozenset(status.value for status in AuditStatus)
+
+# Statuses that assert a live security concern. Consumers route these
+# to refutation / refinement / proactive-validation follow-up
+# (executor, refinement, verdict_reuse, multi_review), count them as
+# "suspicious mass" for cost forecasting (forecast), and surface them
+# as red flags in callee assessment context (callee_assessment_context,
+# binary_callee_assessments).
+POSITIVE_STATUSES = frozenset((
+    AuditStatus.FINDING.value, AuditStatus.SUSPICIOUS.value,
+))
+
+# Statuses of a completed review that are shareable as a prior callee
+# assessment (callee_assessment_context, binary_callee_assessments):
+# clean included — "callee already reviewed clean" is itself useful
+# caller context. dormant/dark/error outcomes are not ready context.
+READY_STATUSES = frozenset((AuditStatus.CLEAN.value, *POSITIVE_STATUSES))
+
 
 def is_dark_row(finding: dict) -> bool:
     """True when a finding row carries the audit "dark" grade — no

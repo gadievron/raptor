@@ -22,6 +22,7 @@ from typing import Any, TYPE_CHECKING
 
 from core.llm.budget_errors import is_budget_exceeded_error
 from core.llm.concurrency import read_throttle_cooldown_s
+from core.schema_constants import POSITIVE_STATUSES
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -1813,7 +1814,7 @@ def _process_glance_batch_inner(
                 continue
 
             # ── Refutation gates (glance batch) ───────────────────
-            if outcome.status in ("finding", "suspicious"):
+            if outcome.status in POSITIVE_STATUSES:
                 try:
                     from .refutation import refute_hypothesis
 

@@ -13,10 +13,13 @@ import re
 from typing import Any
 from types import MappingProxyType
 
+from core.schema_constants import (
+    POSITIVE_STATUSES as _POSITIVE_STATUSES,
+    READY_STATUSES as _READY_STATUSES,
+)
+
 MAX_CALLEE_ASSESSMENTS = 16
 MAX_CALLEE_ASSUMPTIONS = 4
-_READY_STATUSES = frozenset(("clean", "finding", "suspicious"))
-_POSITIVE_STATUSES = frozenset(("finding", "suspicious"))
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 
 

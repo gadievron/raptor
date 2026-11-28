@@ -52,6 +52,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from core.schema_constants import POSITIVE_STATUSES
 from core.source.streams import preserving_stream_error
 
 logger = logging.getLogger(__name__)
@@ -95,7 +96,7 @@ SUPPORT_BAND = (0.04, 0.14)
 
 # Verdicts that count as "suspicious mass" for deepen purposes: these
 # are the statuses the deepen machinery actually follows up on.
-_SUSPICIOUS_VERDICTS = frozenset({"suspicious", "finding"})
+_SUSPICIOUS_VERDICTS = POSITIVE_STATUSES
 
 _MAX_CALIBRATION_BYTES = 4 * 1024 * 1024
 

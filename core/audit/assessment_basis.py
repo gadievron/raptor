@@ -9,13 +9,21 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any, Literal
 
+from core.schema_constants import AuditStatus
+
 from .knowledge_requests import KnowledgeOrigin
 from .review_claims import read_history
 
 AssessmentBasis = Literal["model_judgment", "model_judgment_withdrawal", "enumerated_claims_refuted"]
 _BASES = frozenset(("model_judgment", "model_judgment_withdrawal", "enumerated_claims_refuted"))
 _CLEAN_BASES = frozenset(("model_judgment_withdrawal", "enumerated_claims_refuted"))
-_STATUSES = frozenset(("clean", "suspicious", "finding", "dormant", "dark"))
+# Statuses a recorded review basis may carry — every audit status
+# except "error" (exact pre-existing membership, pinned explicitly).
+_STATUSES = frozenset((
+    AuditStatus.CLEAN.value, AuditStatus.SUSPICIOUS.value,
+    AuditStatus.FINDING.value, AuditStatus.DORMANT.value,
+    AuditStatus.DARK.value,
+))
 
 
 def _text(value: object, limit: int) -> bool:

@@ -16,6 +16,8 @@ import os
 from dataclasses import dataclass
 from typing import Any
 
+from core.schema_constants import POSITIVE_STATUSES
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_REFINEMENTS = 2
@@ -53,7 +55,7 @@ def should_refine(
         return False
 
     status = getattr(outcome, "status", "")
-    if status not in ("finding", "suspicious"):
+    if status not in POSITIVE_STATUSES:
         return False
 
     if triage_bucket not in ("investigate", "deep_dive"):
@@ -280,7 +282,7 @@ def merge_outcomes(original: Any, refined: Any, *, source_scope: dict[str, Any] 
     # survives either way; only the evidence grade degrades.
     if (
         ref_status == "finding"
-        and orig_status in ("finding", "suspicious")
+        and orig_status in POSITIVE_STATUSES
         and not refined_tool
         and original_tool
     ):

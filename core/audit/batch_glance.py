@@ -15,6 +15,7 @@ from collections import deque
 from typing import Any, TYPE_CHECKING
 
 from core.orchestration.llm_json import strip_json_fences
+from core.schema_constants import AuditStatus
 from core.security.prompt_framing import with_audit_framing
 
 from .evidence_grade import defang_model_body, defang_model_fields
@@ -140,7 +141,9 @@ def format_batch_prompt(
 _BATCH_ELEMENT_KEYS = frozenset({
     "file", "function", "line_start", "status", "body",
 })
-_BATCH_STATUSES = frozenset({"clean", "suspicious"})
+_BATCH_STATUSES = frozenset((
+    AuditStatus.CLEAN.value, AuditStatus.SUSPICIOUS.value,
+))
 
 
 def parse_batch_response(

@@ -26,6 +26,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from core.schema_constants import POSITIVE_STATUSES
+
 logger = logging.getLogger(__name__)
 
 
@@ -247,7 +249,7 @@ def import_reused_verdicts(
                     "re-validation", key, pre_status, outcome.status,
                 )
 
-        if outcome.status in ("finding", "suspicious"):
+        if outcome.status in POSITIVE_STATUSES:
             try:
                 outcome = _proactive_validate(
                     outcome,

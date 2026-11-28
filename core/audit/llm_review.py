@@ -17,6 +17,8 @@ import sqlite3
 import time
 from typing import Any, TYPE_CHECKING
 
+from core.schema_constants import AuditStatus, POSITIVE_STATUSES
+
 from .context import format_context_for_prompt, render_pattern_library
 from .orchestrator import OrchestratorConfig, ReviewOutcome, _ContentFilterError
 from .pipeline import ReviewMode
@@ -73,7 +75,7 @@ def _rationale_consistency_should_demote(
     historical — it no longer demotes anything; read it as "rationale
     reads clean".
     """
-    if status not in ("suspicious", "finding"):
+    if status not in POSITIVE_STATUSES:
         return False
     # Only REAL tool evidence suppresses the note. The raw value here
     # can be the LLM's own claim ("llm-claimed:semgrep" after
@@ -98,9 +100,25 @@ def _rationale_consistency_should_demote(
                 return True
     return False
 
+# Status value lists for the response schemas, built from the shared
+# AuditStatus vocabulary. "dark" and "error" are never offered to the
+# model: dark is pipeline-assigned (no tool channel) and error is the
+# transport/parse layer's stamp.
+_FULL_STATUS_VALUES: tuple[str, ...] = (
+    AuditStatus.CLEAN.value, AuditStatus.SUSPICIOUS.value,
+    AuditStatus.FINDING.value, AuditStatus.DORMANT.value,
+)
+# Deliberately no "dormant": its definition rests on reachability
+# ("dead code, no callers"), which the consumers of this list — the
+# blind first-pass schema and per-edge verdicts — review without.
+_NO_DORMANT_STATUS_VALUES: tuple[str, ...] = (
+    AuditStatus.CLEAN.value, AuditStatus.SUSPICIOUS.value,
+    AuditStatus.FINDING.value,
+)
+
 _STATUS_FULL = {
     "type": "string",
-    "enum": ["clean", "suspicious", "finding", "dormant"],
+    "enum": list(_FULL_STATUS_VALUES),
     "description": (
         "clean = reviewed, no security concern. Use clean when your "
         "analysis concludes the function is safe, even if it handles "
@@ -120,7 +138,7 @@ _STATUS_FULL = {
 
 _STATUS_NO_DORMANT = {
     "type": "string",
-    "enum": ["clean", "suspicious", "finding"],
+    "enum": list(_NO_DORMANT_STATUS_VALUES),
     "description": (
         "clean = reviewed, no security concern. Use clean when your "
         "analysis concludes the function is safe, even if it handles "
@@ -135,7 +153,7 @@ _STATUS_NO_DORMANT = {
 
 _STATUS_QUALITY = {
     "type": "string",
-    "enum": ["clean", "suspicious", "finding", "dormant"],
+    "enum": list(_FULL_STATUS_VALUES),
     "description": (
         "clean = reviewed, no defect found. Use clean when your "
         "analysis concludes the function is correct, even if it "
@@ -359,7 +377,8 @@ REVIEW_SCHEMA = {
                     "call_line": {"type": "integer"},
                     "verdict": {
                         "type": "string",
-                        "enum": ["clean", "suspicious", "finding"],
+                        # Live call site — "dormant" has no meaning here.
+                        "enum": list(_NO_DORMANT_STATUS_VALUES),
                     },
                     "note": {
                         "type": "string",
@@ -1579,7 +1598,7 @@ def make_review_fn(
                     logger.warning("Cross-entry delivery acknowledgement failed: %s", exc)
 
         status = result.get("status", "suspicious")
-        if status not in ("clean", "suspicious", "finding", "dormant"):
+        if status not in _FULL_STATUS_VALUES:
             logger.warning(
                 "LLM returned invalid status %r for %s:%s — "
                 "falling back to suspicious",

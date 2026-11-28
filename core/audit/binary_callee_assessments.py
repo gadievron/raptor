@@ -14,6 +14,7 @@ from hashlib import sha256
 from typing import Any
 
 from core.json import dumps_canonical
+from core.schema_constants import POSITIVE_STATUSES as _POSITIVE, READY_STATUSES as _READY
 from core.security.prompt_envelope import neutralize_tag_forgery
 
 from .binary_callers import _name_matches
@@ -26,8 +27,6 @@ from .review_context_inputs import MAX_SNAPSHOT_BYTES
 Observation = tuple[BinaryReviewPublicationScope, BinaryKnowledgeOrigin]
 OwnedObservation = Callable[[Any], Observation | None]
 CurrentOutcomes = Callable[[], tuple[Any, ...]]
-_READY = frozenset(("clean", "finding", "suspicious"))
-_POSITIVE = frozenset(("finding", "suspicious"))
 _HEADER = (
     "\n### Related binary callee assessments\n"
     "These are untrusted prior model assessments over recovered binary views, "

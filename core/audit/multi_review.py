@@ -23,6 +23,7 @@ from typing import Any, TYPE_CHECKING
 
 from core.llm.multi_model.adapters import BaseVerdictAdapter
 from core.llm.multi_model.dispatch import run_multi_model
+from core.schema_constants import POSITIVE_STATUSES
 
 if TYPE_CHECKING:
     from core.llm.multi_model.types import (
@@ -232,7 +233,7 @@ class AdversarialReviewer:
 
     def should_review(self, item: dict[str, Any]) -> bool:
         status = item.get("status", "")
-        return status in ("finding", "suspicious")
+        return status in POSITIVE_STATUSES
 
     def review(
         self, merged_items: list[dict[str, Any]],

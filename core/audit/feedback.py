@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from core.json import load_json
+from core.schema_constants import POSITIVE_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -759,7 +760,7 @@ def _compute_transition(
     ``new_status`` (or None if no change), and ``description``.
     """
     if validate_verdict == "disproven":
-        if audit_status in ("finding", "suspicious"):
+        if audit_status in POSITIVE_STATUSES:
             return {
                 "kind": "downgraded",
                 "new_status": "clean",
@@ -787,7 +788,7 @@ def _compute_transition(
                     "(/validate confirmed a missed vulnerability)"
                 ),
             }
-        if audit_status in ("finding", "suspicious"):
+        if audit_status in POSITIVE_STATUSES:
             return {
                 "kind": "corroborated",
                 "new_status": None,

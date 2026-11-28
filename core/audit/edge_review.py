@@ -31,6 +31,7 @@ from typing import Any, TYPE_CHECKING
 
 from core.coverage.edges import item_spans
 from core.coverage.journal import encode_key_file, make_function_key
+from core.schema_constants import AuditStatus
 from core.source.lines import slice_text, split_lines
 
 if TYPE_CHECKING:
@@ -49,12 +50,20 @@ EDGE_STRATEGY = "edge-contract"
 #: Truncation is explicit in the prompt, never silent.
 _BODY_CHAR_CAP = 16_000
 
+#: Statuses an edge-contract review may report, in the schema's enum
+#: order. No "dormant": the reviewed edge is a live call site, so the
+#: unreachable-code status has no meaning here.
+_EDGE_STATUSES: tuple[str, ...] = (
+    AuditStatus.CLEAN.value, AuditStatus.SUSPICIOUS.value,
+    AuditStatus.FINDING.value, AuditStatus.ERROR.value,
+)
+
 EDGE_REVIEW_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "status": {
             "type": "string",
-            "enum": ["clean", "suspicious", "finding", "error"],
+            "enum": list(_EDGE_STATUSES),
             "description": (
                 "clean = the trust contract across this edge holds "
                 "(every caller assumption is guaranteed by the callee "
@@ -624,7 +633,7 @@ def run_edge_pass(
         }
 
         status = str(result.get("status") or "error")
-        if status not in ("clean", "suspicious", "finding", "error"):
+        if status not in _EDGE_STATUSES:
             status = "error"
         from core.audit.evidence_grade import defang_model_body
         # Model-authored: never opens with a machine marker.
