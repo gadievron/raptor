@@ -143,6 +143,8 @@ def render_model_selection_advisory(llm_config: Any) -> list[str]:
                for r in rows):
         return []
 
+    from core.security.log_sanitisation import sanitise_for_terminal
+
     lines = ["Scorecard advisory (read-only — routing unchanged):"]
     for r in rows:
         parts: list[str] = []
@@ -151,8 +153,12 @@ def render_model_selection_advisory(llm_config: Any) -> list[str]:
                          f"{r['incorrect']} incorrect")
             weakest = r["weakest"]
             if weakest:
+                # Decision-class names come from the recorded sidecar
+                # (a file on disk, not a code constant at this point)
+                # — terminal-sanitise before relaying to the operator.
                 parts.append(
-                    f"weakest class {weakest['decision_class']} "
+                    "weakest class "
+                    f"{sanitise_for_terminal(weakest['decision_class'], max_len=120)} "
                     f"max-miss {weakest['max_miss_pct']:.0f}% "
                     f"(n={weakest['n']})")
         else:
@@ -161,7 +167,12 @@ def render_model_selection_advisory(llm_config: Any) -> list[str]:
             parts.append(f"${r['cost_per_call']:.4f}/call avg")
         if r["avg_latency_ms"] is not None:
             parts.append(f"{r['avg_latency_ms'] / 1000.0:.1f}s avg latency")
-        lines.append(f"  {r['role']} {r['model']}: " + "; ".join(parts))
+        # Role/model names originate in models.json / CLI flags —
+        # operator-influenced strings, sanitised at this terminal edge.
+        lines.append(
+            f"  {sanitise_for_terminal(r['role'], max_len=64)} "
+            f"{sanitise_for_terminal(r['model'], max_len=200)}: "
+            + "; ".join(parts))
     lines.append("  Detail: libexec/raptor-llm-scorecard recommend "
                  "<decision-class>")
     return lines

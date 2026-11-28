@@ -606,6 +606,10 @@ _REPORT_WRITER_FILES = (
     # helper.
     "core/engagement/supervise.py",
     "core/llm/multi_model/replay.py",
+    # Scorecard model-selection advisory: role/model names come from
+    # models.json / CLI flags and decision-class names from the recorded
+    # sidecar. Terminal writer - sanitise_for_terminal grade per field.
+    "core/llm/scorecard/advisory.py",
     "core/progress/__init__.py",
     "core/project/cli.py",
     # /project annotations diff — renders agent-written annotation
@@ -624,6 +628,10 @@ _REPORT_WRITER_FILES = (
     "core/reporting/results.py",
     "packages/codeql/agent.py",
     "libexec/raptor-run-lifecycle",
+    # Checklist builder CLI: the ghidra diff-priority warning relays
+    # exception text that can quote version-diff.json content or project
+    # paths. Terminal writer - sanitise_for_terminal grade.
+    "libexec/raptor-build-checklist",
     "core/audit/report_document.py",
     "core/project/findings_utils.py",
     "packages/sca/reporting.py",

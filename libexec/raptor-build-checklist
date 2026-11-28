@@ -131,8 +131,13 @@ def _apply_ghidra_diff_priority(target: Path, output_dir: Path) -> None:
                 f"functions marked high priority"
             )
     except Exception as exc:  # noqa: BLE001 — boost is advisory
+        # The exception can quote version-diff.json content or project
+        # paths from the analysed tree — terminal-sanitise before relay.
+        from core.security.log_sanitisation import sanitise_for_terminal
+
         print(
-            f"WARNING: ghidra diff priority skipped: {exc}",
+            "WARNING: ghidra diff priority skipped: "
+            f"{sanitise_for_terminal(str(exc), max_len=500)}",
             file=sys.stderr,
         )
 
