@@ -851,6 +851,30 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
+#: Second-precision stamp shape from before ``now_iso`` gained
+#: microseconds — rows written by older versions still carry it.
+_SECOND_PRECISION_TS_RE = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z",
+)
+
+
+def _ts_order_key(ts: str) -> str:
+    """Precision-normalised ordering key for journal ``ts`` stamps.
+
+    Raw lexicographic compare orders a legacy second-precision stamp
+    AFTER every microsecond stamp inside the same second
+    (``"Z" > "."``), so a strictly older legacy row won same-second
+    latest-wins elections against a current row. Padding the legacy
+    form to ``.000000`` compares both precisions on the instant they
+    denote. Same-precision pairs order exactly as before, and
+    non-stamp strings (index rows are attacker-writable) pass through
+    unchanged, keeping their raw relative order.
+    """
+    if _SECOND_PRECISION_TS_RE.fullmatch(ts):
+        return ts[:-1] + ".000000Z"
+    return ts
+
+
 # ── Write ────────────────────────────────────────────────────────────
 
 #: Serialises appends from THIS process's threads. POSIX only makes
@@ -1969,7 +1993,7 @@ def _carry_latest_view(
         delta.extend(state.entries)
     ts_max = old_ts_max
     for entry in delta:
-        if entry.ts <= ts_max:
+        if _ts_order_key(entry.ts) <= _ts_order_key(ts_max):
             return
         ts_max = entry.ts
     # The old record was popped before the extension began and served
@@ -2537,8 +2561,9 @@ def _prune_reemission_rows(
         if ident is None:
             continue
         prev = winner.get(ident)
-        if prev is None or entries[idx].ts > prev[0]:
-            winner[ident] = (entries[idx].ts, idx)
+        ts_key = _ts_order_key(entries[idx].ts)
+        if prev is None or ts_key > prev[0]:
+            winner[ident] = (ts_key, idx)
     winning = {idx for _ts, idx in winner.values()}
     keep = [True] * len(entries)
     freed_rows = 0
@@ -3037,7 +3062,7 @@ def latest_function_grade_collapse(
             continue
         site_key = f"{entry.key}@{entry.line_start or 0}"
         existing = result.get(site_key)
-        if existing is None or entry.ts > existing.ts:
+        if existing is None or _ts_order_key(entry.ts) > _ts_order_key(existing.ts):
             result[site_key] = entry
     return result
 
@@ -3053,7 +3078,7 @@ def _latest_collapse(
     best: dict[str, ReviewJournalEntry] = {}
     for entry in entries:
         existing = best.get(entry.key)
-        if existing is None or entry.ts > existing.ts:
+        if existing is None or _ts_order_key(entry.ts) > _ts_order_key(existing.ts):
             best[entry.key] = entry
     return best
 
@@ -3064,7 +3089,8 @@ def _latest_view_locked(record: _CachedLoad) -> dict[str, ReviewJournalEntry]:
         assert record.result_entries is not None
         record.latest_view = _latest_collapse(record.result_entries)
         record.latest_view_ts_max = max(
-            (e.ts for e in record.latest_view.values()), default="",
+            (e.ts for e in record.latest_view.values()),
+            key=_ts_order_key, default="",
         )
     return record.latest_view
 
@@ -3276,8 +3302,10 @@ def _aggregate_overflow(
                 "path": path[:_AGGREGATE_PATH_CHARS],
                 "identities": len(group),
                 "verdicts": _verdict_tally(group),
-                "oldest_ts": min(e.ts for e in group),
-                "newest_ts": max(e.ts for e in group),
+                "oldest_ts": min(
+                    (e.ts for e in group), key=_ts_order_key),
+                "newest_ts": max(
+                    (e.ts for e in group), key=_ts_order_key),
             }
             for path, group in sorted(groups.items())
         ]
@@ -3538,12 +3566,12 @@ def merge_into_index(project_dir: Path, run_dir: Path, *,
         for e in run_entries:
             k = e.index_key
             prev = collapsed.get(k)
-            if prev is None or e.ts > prev.ts:
+            if prev is None or _ts_order_key(e.ts) > _ts_order_key(prev.ts):
                 collapsed[k] = e
         run_entries = list(collapsed.values())
     overflow: list[ReviewJournalEntry] = []
     if len(run_entries) > _MAX_MERGE_ENTRIES:
-        run_entries = sorted(run_entries, key=lambda e: e.ts)
+        run_entries = sorted(run_entries, key=lambda e: _ts_order_key(e.ts))
         overflow = run_entries[:-_MAX_MERGE_ENTRIES]
         run_entries = run_entries[-_MAX_MERGE_ENTRIES:]
         logger.warning(
@@ -3665,7 +3693,8 @@ def merge_into_index(project_dir: Path, run_dir: Path, *,
                             row[journal_mac.TOKEN_KEY] = fresh
                             upgraded += 1
             existing = index.get(key)
-            if existing is None or entry.ts > _row_ts(existing):
+            if existing is None or (_ts_order_key(entry.ts)
+                                    > _ts_order_key(_row_ts(existing))):
                 if (existing is not None and not incoming_verified
                         and _row_provenance_ok(existing)):
                     # Replacement trust gate: a stored row that
@@ -3712,7 +3741,7 @@ def merge_into_index(project_dir: Path, run_dir: Path, *,
                     slot[2] += 1
                 index[key] = row
                 merged += 1
-            elif (entry.ts == _row_ts(existing)
+            elif (_ts_order_key(entry.ts) == _ts_order_key(_row_ts(existing))
                     and _row_provenance_ok(row)
                     and not _row_provenance_ok(existing)):
                 # Same-``ts`` repair tie-break. Strict latest-wins
@@ -3740,7 +3769,8 @@ def merge_into_index(project_dir: Path, run_dir: Path, *,
                 index[key] = row
                 healed += 1
                 merged += 1
-            elif (entry.ts < _row_ts(existing) and incoming_verified
+            elif (_ts_order_key(entry.ts) < _ts_order_key(_row_ts(existing))
+                    and incoming_verified
                     and not _row_provenance_ok(existing)):
                 # Cross-timestamp trust adjudication: verified
                 # supersedes never-verified. A row that POSITIVELY
@@ -3899,7 +3929,8 @@ def merge_into_index(project_dir: Path, run_dir: Path, *,
                 _MAX_JOURNAL_BYTES - _MAX_AGGREGATE_BYTES - (1 << 20),
             )
             pending = sorted(
-                merged_rows.items(), key=lambda kv: kv[1][0].ts)
+                merged_rows.items(),
+                key=lambda kv: _ts_order_key(kv[1][0].ts))
             evicted_total = 0
             attempts = 0
             while True:
@@ -4047,7 +4078,7 @@ def load_index(project_dir: Path) -> dict[str, ReviewJournalEntry]:
     result: dict[str, ReviewJournalEntry] = {}
     for entry in load_index_full(project_dir).values():
         existing = result.get(entry.key)
-        if existing is None or entry.ts > existing.ts:
+        if existing is None or _ts_order_key(entry.ts) > _ts_order_key(existing.ts):
             result[entry.key] = entry
     return result
 
@@ -4234,7 +4265,7 @@ def _bound_aggregates(aggregates: dict[str, Any]) -> dict[str, Any]:
         bounded[key[:_AGGREGATE_PATH_CHARS]] = record
     if len(bounded) > _MAX_AGGREGATE_RECORDS:
         newest = sorted(
-            bounded.items(), key=lambda kv: _row_ts(kv[1]),
+            bounded.items(), key=lambda kv: _ts_order_key(_row_ts(kv[1])),
         )[-_MAX_AGGREGATE_RECORDS:]
         bounded = dict(newest)
     sizes: dict[str, int] = {}
