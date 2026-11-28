@@ -35,7 +35,7 @@ def canonical_python_call_spans(
     """Locate one qualified call using the existing source import map.
 
     This is syntax association, not library-origin or input-type evidence.
-    Failed or ambiguous association returns an empty whitelist: callers
+    Failed or ambiguous association returns an empty allowlist: callers
     must not turn it into the legacy unrestricted-call fallback.
     """
     if not library_calls:

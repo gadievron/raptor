@@ -2685,8 +2685,8 @@ def _is_sanitizer_call_value(
     search: a value that merely CONTAINS the call
     (``[escape(x), x]``, ``{...}[flag]``, ``escape(x) + raw``) mixes
     raw input around the sanitized result, so it must never earn the
-    validator-binding exemption. A supplied source-span whitelist
-    replaces tail-only matching; an empty whitelist exempts no call.
+    validator-binding exemption. A supplied source-span allowlist
+    replaces tail-only matching; an empty allowlist exempts no call.
     """
     if not isinstance(value, ast.Call):
         return False
@@ -2963,8 +2963,8 @@ def _python_chain_reaches_sink(
     targets with values; constructing a container does not certify it.
     Operators and calls require separate transfer contracts.
 
-    Source consumers supply the qualified call's exact span whitelist;
-    an empty whitelist grants no exemption. Tail matching remains only
+    Source consumers supply the qualified call's exact span allowlist;
+    an empty allowlist grants no exemption. Tail matching remains only
     for legacy model callers without a source association.
 
     Validator-line exemption is per-NODE, never per-line: only the

@@ -55,7 +55,7 @@ def test_canonical_tuple_element_retains_its_source_type_receipt(tmp_path):
     assert evidence is not None and evidence.origin == "adjacent-exact-type-guard"
 
 
-def test_whitelist_never_falls_back_to_a_same_tail_name():
+def test_allowlist_never_falls_back_to_a_same_tail_name():
     import ast
     from core.dataflow import smt_barrier
     from core.dataflow.source_identity import canonical_python_call_spans
