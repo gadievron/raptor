@@ -14,6 +14,7 @@ A guard `if (n < 4096)` doesn't prevent overflow into a 256-byte buffer.
 
 from __future__ import annotations
 
+import functools
 import logging
 import re
 from itertools import islice
@@ -5286,6 +5287,45 @@ def _check_early_release_go(lines: list[str]) -> EarlyReleaseResult:
     )
 
 
+@functools.lru_cache(maxsize=8)
+def _release_only_unlock_patterns(
+    lock_pairs: frozenset,
+    lock_releases: frozenset,
+) -> tuple[re.Pattern[str], tuple[tuple[str, re.Pattern[str]], ...]]:
+    """Precompiled unlock scanners for the release-only heuristic.
+
+    The unlock vocabulary is loop-invariant across a function's lines
+    (and across functions sharing one vocabulary), so the name list,
+    its sort and every pattern compile are hoisted here instead of
+    being rebuilt per source line. ``combined`` is a single
+    alternation used as a per-line pre-filter; ``ordered`` keeps the
+    seed-then-sorted-vocab name order so the first-matching-NAME
+    attribution (list order, not leftmost-in-line) is unchanged.
+
+    maxsize=8: one entry serves the empty default vocabulary and one
+    the run's learned vocabulary; a little headroom covers merged /
+    per-target variants without letting abandoned vocabularies pin
+    compiled patterns forever. Larger would only cache vocabularies no
+    live caller still holds; smaller (1) would thrash when default and
+    learned vocabularies interleave.
+    """
+    seed_unlocks = [u for _, u in _LOCK_PAIRS]
+    vocab_unlocks = sorted(
+        {r for _, r in lock_pairs} | lock_releases,
+    )
+    suffix = r"(?:_irq(?:restore)?|_bh)?\s*\("
+    ordered = tuple(
+        (name, re.compile(r"\b" + re.escape(name) + suffix))
+        for name in seed_unlocks + vocab_unlocks
+    )
+    combined = re.compile(
+        r"\b(?:"
+        + "|".join(re.escape(name) for name, _ in ordered)
+        + r")" + suffix,
+    )
+    return combined, ordered
+
+
 def _check_early_release_c(
     lines: list[str],
     vocab: DomainVocabulary = _EMPTY_VOCAB,
@@ -5319,19 +5359,22 @@ def _check_early_release_c(
         # Release-only heuristic: if unlock calls exist but no acquires,
         # the caller holds the lock. Treat function entry as implicit hold.
         release_only: list[tuple[int, str, str]] = []
+        combined_unlock_pat, ordered_unlock_pats = (
+            _release_only_unlock_patterns(
+                vocab.lock_pairs, vocab.lock_releases,
+            )
+        )
         for _i, line in enumerate(lines):
             stripped = line.lstrip()
             if stripped.startswith(("//", "/*")):
                 continue
-            seed_unlocks = [u for _, u in _LOCK_PAIRS]
-            vocab_unlocks = sorted(
-                {r for _, r in vocab.lock_pairs} | vocab.lock_releases,
-            )
-            for unlock_name in seed_unlocks + vocab_unlocks:
-                unlock_pat = re.compile(
-                    r"\b" + re.escape(unlock_name)
-                    + r"(?:_irq(?:restore)?|_bh)?\s*\(",
-                )
+            if not combined_unlock_pat.search(line):
+                continue
+            # The alternation above only says "some unlock name is on
+            # this line"; attribution still takes the FIRST name in
+            # seed-then-vocab order that matches (not the leftmost
+            # match in the line), as the per-name loop always did.
+            for unlock_name, unlock_pat in ordered_unlock_pats:
                 if unlock_pat.search(line):
                     release_only.append((0, "caller_held", unlock_name))
                     break
