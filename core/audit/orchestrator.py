@@ -28333,7 +28333,11 @@ def _deepen_suspicious(
         gap = ({**matches[0][1], "file": matches[0][0]} if len(matches) == 1 else None)
         if not gap:
             continue
-        sloc = (gap.get("line_end", 0) or 0) - (gap.get("line_start", 0) or 0)
+        # _gap_sloc floors a half-missing span at 0 — the raw
+        # subtraction went NEGATIVE for line_end=None with a real
+        # line_start, stranding a large function below the SLOC floor
+        # because its span was merely unknown.
+        sloc = _gap_sloc(gap)
         has_evidence = bool(
             o.evidence_tool or (o.review_result or {}).get("tool_evidence")
         )
@@ -28346,10 +28350,14 @@ def _deepen_suspicious(
         if hyp:
             seen_hypotheses[key] = hyp
         if (
-            sloc < _MIN_SLOC_FOR_DEEPEN
+            0 < sloc < _MIN_SLOC_FOR_DEEPEN
             and not has_evidence
             and not o.context_reduced
         ):
+            # sloc == 0 means "span unknown" (same reading as the
+            # sarif-clean gate): an unmeasured function is not provably
+            # below the floor, so it proceeds to deepen rather than
+            # being stranded.
             # Reduced-context outcomes bypass the SLOC gate: the
             # whole point of the tag is a guaranteed full-context
             # re-review.
