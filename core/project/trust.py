@@ -262,15 +262,19 @@ def run_target_matches_project(target_path: str | Path | None,
     # URL targets are OPAQUE strings (/web runs): never Path-resolve
     # them — "https://x" resolved against the cwd becomes
     # "<cwd>/https:/x" and can fail OPEN inside a project tree. URL vs
-    # filesystem is never the same target; URL vs URL compares
-    # trailing-slash-tolerant, like _check_target_mismatch.
-    from core.run.output import _URL_SCHEME_RE
+    # filesystem is never the same target; URL vs URL compares with
+    # the SAME normaliser as _check_target_mismatch (scheme/host
+    # casefold, trailing-slash tolerant) — a divergent copy here is a
+    # fail-open edit waiting to happen, and a legitimately-equivalent
+    # spelling (HTTPS://Host/x) must not suppress the run's project
+    # writes either.
+    from core.run.output import _URL_SCHEME_RE, url_norm_for_identity
     run_is_url = bool(_URL_SCHEME_RE.match(str(target_path)))
     proj_is_url = bool(_URL_SCHEME_RE.match(str(project_target)))
     if run_is_url or proj_is_url:
         if run_is_url and proj_is_url:
-            return (str(target_path).rstrip("/")
-                    == str(project_target).rstrip("/"))
+            return (url_norm_for_identity(str(target_path))
+                    == url_norm_for_identity(str(project_target)))
         return False
     try:
         run_res = Path(target_path).resolve()

@@ -320,6 +320,33 @@ def get_output_dir(command: str, target_name: str = "",
 _URL_SCHEME_RE = re.compile(r"\A[a-zA-Z][a-zA-Z0-9+.-]*://")
 
 
+def url_norm_for_identity(u: str) -> str:
+    """Normalised form of a URL target for IDENTITY comparison.
+
+    Trailing-slash tolerant; scheme and host casefold (DNS names and
+    schemes are case-insensitive, so ``https://Example.com`` must not
+    spuriously mismatch ``https://example.com``); port, path, query,
+    fragment and userinfo stay case-sensitive. The ONE normaliser for
+    every URL-vs-URL target identity check (`_check_target_mismatch`,
+    the one-target trust gate) — divergent copies in a trust gate are
+    how a fail-open edit slips in.
+    """
+    from urllib.parse import urlsplit, urlunsplit
+    try:
+        parts = urlsplit(u.rstrip("/"))
+        port = parts.port
+    except ValueError:
+        return u.rstrip("/")
+    host = (parts.hostname or "").casefold()
+    if port is not None:
+        host = f"{host}:{port}"
+    if "@" in parts.netloc:  # userinfo stays case-sensitive
+        host = parts.netloc.rsplit("@", 1)[0] + "@" + host
+    return urlunsplit((parts.scheme.casefold(), host,
+                       parts.path, parts.query,
+                       parts.fragment))
+
+
 def _check_target_mismatch(target_path: str, project_name: str,
                            project_target: str, command: str = "") -> None:
     """Raise TargetMismatchError if target is outside the active project's target.
@@ -336,30 +363,11 @@ def _check_target_mismatch(target_path: str, project_name: str,
 
     if _URL_SCHEME_RE.match(target_path):
         if _URL_SCHEME_RE.match(project_target):
-            # Both sides are URLs: compare them (trailing-slash
-            # tolerant, scheme/host case-insensitive — DNS names and
-            # schemes are case-insensitive, so https://Example.com
-            # must not spuriously refuse project https://example.com;
-            # the path stays case-sensitive) instead of skipping —
-            # /web --url https://B must not silently land its run in
-            # project A.
-            def _url_norm(u: str) -> str:
-                from urllib.parse import urlsplit, urlunsplit
-                try:
-                    parts = urlsplit(u.rstrip("/"))
-                    port = parts.port
-                except ValueError:
-                    return u.rstrip("/")
-                host = (parts.hostname or "").casefold()
-                if port is not None:
-                    host = f"{host}:{port}"
-                if "@" in parts.netloc:  # userinfo stays case-sensitive
-                    host = parts.netloc.rsplit("@", 1)[0] + "@" + host
-                return urlunsplit((parts.scheme.casefold(), host,
-                                   parts.path, parts.query,
-                                   parts.fragment))
-
-            if _url_norm(target_path) != _url_norm(project_target):
+            # Both sides are URLs: compare them (the shared identity
+            # normaliser) instead of skipping — /web --url https://B
+            # must not silently land its run in project A.
+            if (url_norm_for_identity(target_path)
+                    != url_norm_for_identity(project_target)):
                 # sanitise_for_terminal instead of !r: repr already
                 # escapes control bytes, but leaves length unbounded —
                 # a hostile project target can flood the terminal.

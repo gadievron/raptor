@@ -34,3 +34,30 @@ def test_url_run_against_filesystem_project_still_skips(tmp_path):
     _check_target_mismatch(
         "https://example.test", "repo", str(tmp_path),
     )
+
+
+class TestUrlIdentityNormaliser:
+    """url_norm_for_identity is the ONE normaliser for URL-vs-URL
+    target identity — shared by _check_target_mismatch and the
+    one-target trust gate."""
+
+    def test_scheme_and_host_casefold(self):
+        from core.run.output import url_norm_for_identity
+        assert (url_norm_for_identity("HTTPS://Example.com/x")
+                == url_norm_for_identity("https://example.com/x"))
+
+    def test_path_stays_case_sensitive(self):
+        from core.run.output import url_norm_for_identity
+        assert (url_norm_for_identity("https://example.com/X")
+                != url_norm_for_identity("https://example.com/x"))
+
+    def test_trailing_slash_tolerant(self):
+        from core.run.output import url_norm_for_identity
+        assert (url_norm_for_identity("https://example.com/x/")
+                == url_norm_for_identity("https://example.com/x"))
+
+    def test_mismatch_check_accepts_case_variant_spelling(self):
+        _check_target_mismatch(
+            "HTTPS://Example.test/app", "webapp",
+            "https://example.test/app",
+        )

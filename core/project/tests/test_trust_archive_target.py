@@ -291,5 +291,36 @@ class TestNonArchiveTargetsUnchanged(ArchiveProjectFixture):
         self.assertFalse(run_target_matches_project(str(foreign)))
 
 
+class TestUrlTargetsShareTheResolverNormaliser(ArchiveProjectFixture):
+    """URL-vs-URL identity in the one-target gate uses the SAME
+    normaliser as the resolver's mismatch check — an equivalent
+    spelling must not suppress project writes, and the gate must not
+    grow a divergent (fail-open-editable) comparator."""
+
+    def _url_project(self, target: str) -> None:
+        self.mgr.create("w", target, output_dir=str(self.root / "out-w"))
+        self.mgr.set_active("w")
+
+    def test_case_variant_spelling_still_matches(self):
+        self._url_project("https://example.test/app")
+        self.assertTrue(run_target_matches_project(
+            "HTTPS://Example.test/app"))
+        self.assertTrue(run_target_matches_project(
+            "https://example.test/app/"))
+
+    def test_different_url_never_matches(self):
+        self._url_project("https://example.test/app")
+        self.assertFalse(run_target_matches_project(
+            "https://other.test/app"))
+        self.assertFalse(run_target_matches_project(
+            "https://example.test/APP"))
+
+    def test_url_vs_filesystem_never_matches(self):
+        self._url_project("https://example.test/app")
+        other = self.root / "other"
+        other.mkdir()
+        self.assertFalse(run_target_matches_project(str(other)))
+
+
 if __name__ == "__main__":
     unittest.main()
