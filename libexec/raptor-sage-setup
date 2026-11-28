@@ -252,6 +252,26 @@ need() {
     }
 }
 
+sanitise_container_text() {
+    # Container-derived strings (printenv values, docker run output,
+    # volume file listings) are untrusted display bytes: a compromised
+    # container could embed ESC/CSI/OSC sequences that rewrite the
+    # on-screen install summary. Keep printable characters plus
+    # newline/tab (control bytes drop, so escape sequences lose their
+    # lead byte and render inert) and bound the length. 400 chars holds
+    # every legitimate value these paths print (model tags ~40 chars,
+    # multi-line validation summaries ~200) while keeping a forged
+    # full-screen banner impossible; lowering it risks truncating real
+    # validation output.
+    local s
+    s=$(printf '%s' "$1" | tr -cd '[:print:]\n\t')
+    if [ "${#s}" -gt 400 ]; then
+        printf '%s[...truncated]' "${s:0:400}"
+    else
+        printf '%s' "$s"
+    fi
+}
+
 check_docker() {
     need docker
     # docker compose is a plugin, not a subcommand — may be absent even
@@ -533,13 +553,15 @@ migrate_sage_home_if_needed() {
             if [ -n "$collisions" ]; then
                 echo "Collision: these files differ between backup and destination volume:"
                 while IFS= read -r rel; do
+                    # $rel names files found inside the backup volume —
+                    # container-derived bytes, rendered inert for display.
                     case "$rel" in
                         agent.key|vault.key|config.yaml|data/sage.db|data/badger/*|data/cometbft/*)
-                            printf "  %s  [CRITICAL]\n" "$rel"
+                            printf "  %s  [CRITICAL]\n" "$(sanitise_container_text "$rel")"
                             critical_collisions=$((critical_collisions + 1))
                             ;;
                         *)
-                            printf "  %s\n" "$rel"
+                            printf "  %s\n" "$(sanitise_container_text "$rel")"
                             ;;
                     esac
                 done <<< "$collisions"
@@ -638,13 +660,13 @@ migrate_sage_home_if_needed() {
             done
             printf "critical state: verified\n"
             '); then
-            [ -z "$validation_result" ] || printf "%s\n" "$validation_result" >&2
+            [ -z "$validation_result" ] || printf "%s\n" "$(sanitise_container_text "$validation_result")" >&2
             abort_sage_home_migration "$backup" "$volume_name" \
                 "post-migration validation failed."
             return 1
         fi
         echo "Post-migration check:"
-        echo "  $validation_result"
+        echo "  $(sanitise_container_text "$validation_result")"
 
         # docker cp writes files as the host UID; cp -a preserves that.
         # The container runs as root, so fix ownership before it starts.
@@ -1754,7 +1776,7 @@ verify_embeddings() {
     local provider
     provider=$(docker compose -f "$COMPOSE_FILE" exec -T sage \
         printenv SAGE_EMBEDDING_PROVIDER 2>/dev/null || true)
-    provider=$(printf '%s' "$provider" | tr -d '[:space:]')
+    provider=$(sanitise_container_text "$(printf '%s' "$provider" | tr -d '[:space:]')")
     if [ "$provider" != "ollama" ] && [ "$provider" != "openai-compatible" ]; then
         echo "Warning: SAGE_EMBEDDING_PROVIDER is '${provider:-unset}', expected 'ollama' or 'openai-compatible'." >&2
         echo "  Semantic recall will use hash-based fallback (keyword matching only)." >&2
@@ -1763,7 +1785,7 @@ verify_embeddings() {
     local model
     model=$(docker compose -f "$COMPOSE_FILE" exec -T sage \
         printenv SAGE_EMBEDDING_MODEL 2>/dev/null || true)
-    model=$(printf '%s' "$model" | tr -d '[:space:]')
+    model=$(sanitise_container_text "$(printf '%s' "$model" | tr -d '[:space:]')")
     model="${model:-nomic-embed-text}"
     # Ask the ollama container itself (same pattern as status_sage).
     # Pre-fix this probed http://ollama:11434/api/tags with wget from
@@ -1774,7 +1796,7 @@ verify_embeddings() {
     local models
     models=$(docker compose -f "$COMPOSE_FILE" exec -T ollama \
         ollama list 2>/dev/null || true)
-    if printf '%s' "$models" | grep -q "${model%%:*}"; then
+    if printf '%s' "$models" | grep -qF -- "${model%%:*}"; then
         echo "SAGE using $provider embeddings ($model)."
     else
         echo "Warning: $model not found in Ollama." >&2
@@ -1929,7 +1951,7 @@ status_sage() {
     local provider
     provider=$(docker compose -f "$COMPOSE_FILE" exec -T sage \
         printenv SAGE_EMBEDDING_PROVIDER 2>/dev/null || true)
-    provider=$(printf '%s' "$provider" | tr -d '[:space:]')
+    provider=$(sanitise_container_text "$(printf '%s' "$provider" | tr -d '[:space:]')")
     echo "  Embedding: ${provider:-hash (default)}"
     # Ollama
     local ollama_running
@@ -1938,11 +1960,11 @@ status_sage() {
         local embed_model
         embed_model=$(docker compose -f "$COMPOSE_FILE" exec -T sage \
             printenv SAGE_EMBEDDING_MODEL 2>/dev/null || true)
-        embed_model=$(printf '%s' "$embed_model" | tr -d '[:space:]')
+        embed_model=$(sanitise_container_text "$(printf '%s' "$embed_model" | tr -d '[:space:]')")
         embed_model="${embed_model:-nomic-embed-text}"
         local model_count
         model_count=$(docker compose -f "$COMPOSE_FILE" exec -T ollama \
-            ollama list 2>/dev/null | grep -c "${embed_model%%:*}" || true)
+            ollama list 2>/dev/null | grep -cF -- "${embed_model%%:*}" || true)
         echo "  Ollama: running ($embed_model: ${model_count:-0} loaded)"
         # Report performance-relevant Ollama env vars so the operator can
         # confirm tuning took effect after a container recreate.
@@ -1951,7 +1973,7 @@ status_sage() {
             local oval
             oval=$(docker compose -f "$COMPOSE_FILE" exec -T ollama \
                 printenv "$oenv" 2>/dev/null || true)
-            oval=$(printf '%s' "$oval" | tr -d '[:space:]')
+            oval=$(sanitise_container_text "$(printf '%s' "$oval" | tr -d '[:space:]')")
             [ -n "$oval" ] && echo "  $oenv: $oval"
         done
     else
