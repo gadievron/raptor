@@ -445,6 +445,34 @@ class TestOverlapOrderingContracts:
         run = lane_body.index("run_crossfile_taint(")
         assert wait < run
 
+    def test_deep_sca_lane_starts_before_scanner_collection(self):
+        start = self.source.index('_BackgroundPhase("sca-deep"')
+        collect = self.source.index("# ---- Collect Semgrep results ----")
+        assert start < collect
+
+    def test_deep_sca_collection_and_ordering(self):
+        # Collection keeps its deep-SCA PHASE 1b surface (after the
+        # mechanical SCA collection, before PHASE 2), and the lane body
+        # waits for the mechanical SCA worker (shared disk cache; the
+        # shipped ordering never ran the two concurrently) before
+        # running the pipeline.
+        consume = self.source.index("_sca_deep_bg.result()")
+        mech_consume = self.source.index("_sca_bg.result()")
+        phase_2 = self.source.index("# PHASE 2: EXPLOITABILITY")
+        assert mech_consume < consume < phase_2
+        lane_def = self.source.index("def _sca_deep_lane")
+        start = self.source.index('_BackgroundPhase("sca-deep"')
+        lane_body = self.source[lane_def:start]
+        wait = lane_body.index("_sca_bg.wait_completed()")
+        run = lane_body.index("run_sca(")
+        assert wait < run
+        # Overlapped lanes silence the in-process TTY progress display
+        # (concurrent cursor updates garble the scanner stream);
+        # deferred lanes keep it.
+        assert "enable_progress=not _overlapped" in lane_body
+        call = self.source[start:start + 160]
+        assert "overlap=_overlap_scan_lanes" in call
+
     def test_wait_completed_safe_from_other_lane_thread(self):
         # Lane-on-lane ordering: a lane may wait for another lane's
         # worker from its own thread without touching the main-thread

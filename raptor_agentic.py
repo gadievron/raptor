@@ -4176,6 +4176,52 @@ def main() -> int:
                                      overlap=_taint_overlap)
         _scan_lanes.append(_taint_bg)
 
+    # Deep SCA lane (opt-in via --sca): manifest parsing, OSV lookups,
+    # LLM review and triage read only the target's manifests and the
+    # network — no scanner input; findings merge at the validation
+    # phase. The mechanical SCA lane above already overlaps; this moves
+    # the expensive half (LLM reviews) off the critical path too.
+    # Banner, completion summary and failure classification (including
+    # the ImportError surface — imports ride the lane body) stay at the
+    # deep-SCA PHASE 1b block below. The lane waits for the mechanical
+    # SCA worker first: both phases pin the same disk cache, and the
+    # shipped ordering never ran them concurrently. The in-process TTY
+    # progress display is disabled when the lane overlaps (concurrent
+    # cursor updates would garble the scanner children's progress
+    # stream); a deferred lane keeps it — the shipped serial behavior.
+    _sca_deep_bg: _BackgroundPhase | None = None
+    if args.sca:
+        if _overlap_scan_lanes:
+            print("\n[*] Starting deep SCA (concurrent with the"
+                  " scanners)...")
+
+        def _sca_deep_lane(
+            _target: Path = original_repo_path,
+            _out: Path = out_dir,
+            _overlapped: bool = _overlap_scan_lanes,
+        ):
+            if _sca_bg is not None:
+                _sca_bg.wait_completed()
+            from packages.sca.pipeline import RunOptions as ScaRunOptions
+            from packages.sca.pipeline import run_sca
+            sca_deep_out = _out / "sca_deep"
+            sca_deep_out.mkdir(exist_ok=True)
+            sca_options = ScaRunOptions(
+                enable_llm_review=not args.skip_sca_review,
+                enable_triage=not args.skip_sca_triage,
+                enable_progress=not _overlapped,
+            )
+            result = run_sca(
+                target=_target,
+                output_dir=sca_deep_out,
+                options=sca_options,
+            )
+            return result, sca_deep_out
+
+        _sca_deep_bg = _BackgroundPhase("sca-deep", _sca_deep_lane,
+                                        overlap=_overlap_scan_lanes)
+        _scan_lanes.append(_sca_deep_bg)
+
     # ---- Collect Semgrep results ----
     if semgrep_proc:
         try:
@@ -4968,26 +5014,17 @@ def main() -> int:
     # ========================================================================
     sca_result = None
     sca_findings_path = None
-    if args.sca:
+    if _sca_deep_bg is not None:
         print("\n" + "=" * 70)
         print("SCA — DEPENDENCY ANALYSIS")
         print("=" * 70)
 
         try:
-            from packages.sca.pipeline import RunOptions as ScaRunOptions
-            from packages.sca.pipeline import run_sca
-
-            sca_deep_out = out_dir / "sca_deep"
-            sca_deep_out.mkdir(exist_ok=True)
-            sca_options = ScaRunOptions(
-                enable_llm_review=not args.skip_sca_review,
-                enable_triage=not args.skip_sca_triage,
-            )
-            sca_result = run_sca(
-                target=original_repo_path,
-                output_dir=sca_deep_out,
-                options=sca_options,
-            )
+            # Lane collection (a deferred lane runs the pipeline inline
+            # right here — the shipped serial ordering); exceptions
+            # re-raise verbatim, so the ImportError / Exception
+            # classification below is unchanged.
+            sca_result, sca_deep_out = _sca_deep_bg.result()
             sca_findings_path = sca_deep_out / "findings.json"
 
             print("\n✓ SCA complete:")
