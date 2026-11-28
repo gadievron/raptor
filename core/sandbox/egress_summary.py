@@ -30,7 +30,15 @@ _MAX_LINE_CHARS = 1 * 1024 * 1024
 
 _CONTROL_PLANE_RESULTS = frozenset({"buffer_overflow", "parser_jail_degraded"})
 
-_DENIED_PREFIXES = ("denied_", "would_deny_")
+# `denied` is strictly "the tunnel was refused". Audit-mode
+# `would_deny_*` signals are counted separately: in log-and-allow
+# audit mode the same tunnel ALSO records an `allowed` event with live
+# byte counters, so rolling the signal into `denied` both misstated
+# what the proxy did and double-counted the connection. A would-deny
+# event whose `audit_enforce` flag is set (log-AND-deny audit mode)
+# WAS refused, so it joins `denied`.
+_DENIED_PREFIX = "denied_"
+_WOULD_DENY_PREFIX = "would_deny_"
 
 _FAILED_RESULTS = frozenset({
     "dns_failed", "upstream_failed", "timed_out",
@@ -138,6 +146,7 @@ def summarise_egress(run_dir: Path) -> dict[str, Any] | None:
     # Overlaps `allowed` (an unvetted tunnel that egressed counts in
     # both) — a vetting-coverage dimension, not a verdict.
     total_unvetted = 0
+    total_would_deny = 0
 
     for ev in events:
         result = ev.get("result")
@@ -154,6 +163,7 @@ def summarise_egress(run_dir: Path) -> dict[str, Any] | None:
                 "port": port,
                 "allowed": 0,
                 "denied": 0,
+                "would_deny": 0,
                 "failed": 0,
                 "bytes_in": 0,
                 "bytes_out": 0,
@@ -167,9 +177,24 @@ def summarise_egress(run_dir: Path) -> dict[str, Any] | None:
         if result == "allowed":
             entry["allowed"] += 1
             total_allowed += 1
-        elif result and result.startswith(_DENIED_PREFIXES):
+        elif result and result.startswith(_DENIED_PREFIX):
             entry["denied"] += 1
             total_denied += 1
+            if result not in reasons_seen[key]:
+                reasons_seen[key].add(result)
+                entry["reasons"].append(result)
+        elif result and result.startswith(_WOULD_DENY_PREFIX):
+            # audit_enforce=True is log-AND-deny: that tunnel WAS
+            # refused. Absent/false means log-and-allow — the signal
+            # overlays a connection that also records its real
+            # outcome (usually `allowed`), so it must not join
+            # `denied` or the connection total.
+            if ev.get("audit_enforce"):
+                entry["denied"] += 1
+                total_denied += 1
+            else:
+                entry["would_deny"] += 1
+                total_would_deny += 1
             if result not in reasons_seen[key]:
                 reasons_seen[key].add(result)
                 entry["reasons"].append(result)
@@ -192,11 +217,16 @@ def summarise_egress(run_dir: Path) -> dict[str, Any] | None:
 
     unique_hosts = {host for host, _port in by_host if host is not None}
 
+    # would_deny is excluded from the connection total: a log-and-allow
+    # audit signal rides a connection whose real outcome is already
+    # counted (the companion `allowed` event), so including it would
+    # count one tunnel twice.
     total = total_allowed + total_denied + total_failed
     summary = {
         "total_connections": total,
         "allowed": total_allowed,
         "denied": total_denied,
+        "would_deny": total_would_deny,
         "failed": total_failed,
         "unvetted": total_unvetted,
         "unique_hosts": len(unique_hosts),
@@ -250,6 +280,7 @@ def finalize_egress_summary(output_dir: Path) -> dict[str, Any] | None:
 
         denied = summary["denied"]
         failed = summary["failed"]
+        would_deny = summary.get("would_deny", 0)
         unvetted = summary.get("unvetted", 0)
         hosts = summary["unique_hosts"]
         bytes_in = _format_bytes(summary["total_bytes_in"])
@@ -261,6 +292,10 @@ def finalize_egress_summary(output_dir: Path) -> dict[str, Any] | None:
             parts.append(f"{denied} denied")
         if failed:
             parts.append(f"{failed} failed")
+        if would_deny:
+            # Audit-mode signals on connections that actually
+            # egressed — distinct from `denied` (refused tunnels).
+            parts.append(f"{would_deny} audit would-deny")
         if unvetted:
             # Gate 2 never screened these tunnels (exact-pinned host,
             # local DNS failure): operators should see the coverage

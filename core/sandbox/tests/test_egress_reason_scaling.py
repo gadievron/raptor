@@ -14,7 +14,8 @@ def test_reasons_preserve_first_seen_order_per_endpoint(tmp_path, monkeypatch):
     endpoints = {entry['port']: entry for entry in summary['hosts']}
     assert endpoints[443]['reasons'] == ['denied_host', 'dns_failed', 'would_deny_policy']
     assert endpoints[80]['reasons'] == ['denied_host']
-    assert (summary['allowed'], summary['denied'], summary['failed']) == (1, 4, 3)
+    assert (summary['allowed'], summary['denied'], summary['failed']) == (1, 3, 3)
+    assert summary['would_deny'] == 1
 
 
 def test_distinct_reason_comparisons_are_linear(tmp_path, monkeypatch):

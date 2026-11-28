@@ -71,16 +71,44 @@ class TestSummariseEgress(unittest.TestCase):
             self.assertEqual(host_map["evil.com"]["denied"], 1)
             self.assertIn("denied_host", host_map["evil.com"]["reasons"])
 
-    def test_would_deny_counted_as_denied(self):
+    def test_would_deny_separated_from_denied(self):
+        """Log-and-allow audit signals never inflate `denied` or the
+        connection total: the same tunnel also records its real
+        `allowed` outcome with live byte counters."""
         with tempfile.TemporaryDirectory() as td:
             td = Path(td)
             _write_events(td, [
                 {"host": "audit.com", "port": 443, "result": "would_deny_host",
                  "bytes_c2u": 0, "bytes_u2c": 0},
+                {"host": "audit.com", "port": 443, "result": "allowed",
+                 "bytes_c2u": 10, "bytes_u2c": 20},
+            ])
+            s = summarise_egress(td)
+            self.assertEqual(s["denied"], 0)
+            self.assertEqual(s["would_deny"], 1)
+            self.assertEqual(s["allowed"], 1)
+            self.assertEqual(s["failed"], 0)
+            # One tunnel, one connection — the audit signal is an
+            # overlay, not a second connection.
+            self.assertEqual(s["total_connections"], 1)
+            host_map = {e["host"]: e for e in s["hosts"]}
+            self.assertEqual(host_map["audit.com"]["would_deny"], 1)
+            self.assertEqual(host_map["audit.com"]["denied"], 0)
+            self.assertIn("would_deny_host", host_map["audit.com"]["reasons"])
+
+    def test_enforced_audit_would_deny_counts_as_denied(self):
+        """audit_enforce=True is log-AND-deny: that tunnel WAS refused,
+        so it belongs in the headline `denied`."""
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            _write_events(td, [
+                {"host": "audit.com", "port": 443, "result": "would_deny_host",
+                 "audit_enforce": True, "bytes_c2u": 0, "bytes_u2c": 0},
             ])
             s = summarise_egress(td)
             self.assertEqual(s["denied"], 1)
-            self.assertEqual(s["failed"], 0)
+            self.assertEqual(s["would_deny"], 0)
+            self.assertEqual(s["total_connections"], 1)
             host_map = {e["host"]: e for e in s["hosts"]}
             self.assertIn("would_deny_host", host_map["audit.com"]["reasons"])
 
