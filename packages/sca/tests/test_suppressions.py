@@ -121,7 +121,10 @@ suppressions:
     assert entries[0].expires == date(2026, 12, 31)
 
 
-def test_load_skips_unparseable_expires(tmp_path: Path) -> None:
+def test_load_rejects_unparseable_expires(tmp_path: Path) -> None:
+    """Fail safe: the operator wrote a time-boxed waiver. Loading it
+    with ``expires=None`` would make the suppression PERMANENT —
+    reject the entry so the finding stays visible."""
     p = _write(tmp_path, """
 version: 1
 suppressions:
@@ -129,8 +132,45 @@ suppressions:
     reason: t
     expires: not-a-date
 """)
+    assert load(p) == []
+
+
+def test_load_rejects_non_iso_expires(tmp_path: Path) -> None:
+    p = _write(tmp_path, """
+version: 1
+suppressions:
+  - advisory_id: GHSA-x
+    reason: time-boxed waiver
+    expires: "12/31/2026"
+""")
+    assert load(p) == []
+
+
+def test_load_rejects_iso_shaped_invalid_expires(tmp_path: Path) -> None:
+    p = _write(tmp_path, """
+version: 1
+suppressions:
+  - advisory_id: GHSA-x
+    reason: t
+    expires: "2026-13-45"
+""")
+    assert load(p) == []
+
+
+def test_load_bad_expires_entry_does_not_poison_siblings(tmp_path: Path) -> None:
+    p = _write(tmp_path, """
+version: 1
+suppressions:
+  - advisory_id: GHSA-bad
+    reason: bad date
+    expires: "12/31/2026"
+  - advisory_id: GHSA-good
+    reason: fine
+    expires: 2026-12-31
+""")
     entries = load(p)
-    assert entries[0].expires is None
+    assert [e.advisory_id for e in entries] == ["GHSA-good"]
+    assert entries[0].expires == date(2026, 12, 31)
 
 
 def test_load_handles_malformed_yaml(tmp_path: Path) -> None:

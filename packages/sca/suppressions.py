@@ -394,15 +394,24 @@ def _coerce_entry(
         try:
             expires = date.fromisoformat(expires_raw[:10])
         except ValueError:
+            # Fail safe: the operator wrote a time-boxed waiver.
+            # Loading it with expires=None would turn it into a
+            # PERMANENT suppression (is_expired treats None as
+            # never-expiring) — reject the entry so the finding stays
+            # visible until the date is fixed.
             logger.warning(
-                "sca.suppressions: %s entry %d: unparseable expires %r",
+                "sca.suppressions: %s entry %d: unparseable expires %r; "
+                "entry skipped (a bad date must not widen a waiver)",
                 source, index, expires_raw,
             )
+            return None
     elif expires_raw is not None:
         logger.warning(
-            "sca.suppressions: %s entry %d: ignoring non-ISO expires %r",
+            "sca.suppressions: %s entry %d: non-ISO expires %r; "
+            "entry skipped (a bad date must not widen a waiver)",
             source, index, expires_raw,
         )
+        return None
 
     entry = SuppressionEntry(
         reason=reason.strip(),
