@@ -926,6 +926,12 @@ def _generate_project_report(project, *, report_options=None, baseline=None, str
     from core.project.sbom_reports import capture_sbom_reports, sbom_blocks
     sbom_reports, sbom_notes = capture_sbom_reports(run_dirs, frozen_contexts, frozen_origins)
     diagnostics.extend(sbom_notes)
+    # Fuzzing campaign headlines: /fuzz records its summary in
+    # fuzzing_report.json; captured the same way SBOM evidence is —
+    # bounded read-only rows, no verdict inference.
+    from core.project.fuzz_reports import capture_fuzz_outcomes, fuzz_blocks
+    fuzz_outcomes, fuzz_notes = capture_fuzz_outcomes(run_dirs)
+    diagnostics.extend(fuzz_notes)
     normalized = native_findings(merged, run_id=project.name, producer="project")
     for raw, finding in zip(merged, normalized):
         # Full project-domain grouping key, not a raw tool fingerprint. Matching
@@ -946,6 +952,7 @@ def _generate_project_report(project, *, report_options=None, baseline=None, str
                                       "readjudication": readj_records},
                     "raptor.sca_findings": sca_findings,
                     "raptor.sbom_reports": sbom_reports,
+                    "raptor.fuzz_outcomes": fuzz_outcomes,
                     "raptor.scope": {"mode": "project-view", "project": project.name, "root": str(project.output_path)}},
     )
     from core.reporting.results import result_blocks
@@ -955,6 +962,7 @@ def _generate_project_report(project, *, report_options=None, baseline=None, str
               *result_blocks(selected, title="Provenance and selection"),
               *result_blocks(readj_records, title="Re-adjudication queue")]
     blocks.extend(sbom_blocks(sbom_reports))
+    blocks.extend(fuzz_blocks(fuzz_outcomes))
     if sca_findings:
         blocks.append(Block("code", title="Dependency findings", language="json", text=dumps_artifact(sca_findings, ensure_ascii=True)))
     publication = complete_reporting(context, report_dir, stem="project-report", options=report_options, blocks=blocks, stream=stream,

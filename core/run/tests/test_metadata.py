@@ -570,6 +570,30 @@ class TestInferCommandType(unittest.TestCase):
             out.mkdir()
             self.assertEqual(infer_command_type(out), "openant")
 
+    def test_from_cve_tool_prefixes(self):
+        with TemporaryDirectory() as d:
+            env_dir = Path(d) / "cve-env-20260504-100000"
+            env_dir.mkdir()
+            self.assertEqual(infer_command_type(env_dir), "cve-env")
+            diff_dir = Path(d) / "cve-diff_CVE-2024-0001_20260504"
+            diff_dir.mkdir()
+            self.assertEqual(infer_command_type(diff_dir), "cve-diff")
+
+    def test_from_sca_prefix_without_shadowing_scan(self):
+        """The sca keys include the separator — a bare "sca" prefix
+        would match "scan_..." dirs (or be shadowed by "scan",
+        depending on dict order)."""
+        with TemporaryDirectory() as d:
+            proj = Path(d) / "sca-20260504-100000"
+            proj.mkdir()
+            self.assertEqual(infer_command_type(proj), "sca")
+            standalone = Path(d) / "sca_zlib_20260504_100000"
+            standalone.mkdir()
+            self.assertEqual(infer_command_type(standalone), "sca")
+            scan = Path(d) / "scan_zlib_20260504_100000"
+            scan.mkdir()
+            self.assertEqual(infer_command_type(scan), "scan")
+
     def test_unknown(self):
         with TemporaryDirectory() as d:
             out = Path(d) / "mystery"

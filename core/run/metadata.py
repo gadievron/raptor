@@ -167,6 +167,14 @@ _PREFIX_MAP = {
     "crash-analysis": "crash-analysis",
     "oss-forensics": "oss-forensics",
     "openant": "openant",
+    # CVE tooling (cve-env / cve-diff run dirs are CVE-scoped)
+    "cve-env": "cve-env",
+    "cve-diff": "cve-diff",
+    # SCA: separator included — a bare "sca" key would shadow or be
+    # shadowed by "scan" depending on dict order (project dirs are
+    # "sca-<ts>", standalone dirs "sca_<target>_<ts>").
+    "sca-": "sca",
+    "sca_": "sca",
 }
 
 
