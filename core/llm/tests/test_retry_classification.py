@@ -89,6 +89,36 @@ class TestGenaiServerErrors:
             RuntimeError("HTTP 502 Bad Gateway")) is True
         assert _is_retryable_error(
             RuntimeError("upstream returned 504")) is True
+        assert _is_retryable_error(
+            RuntimeError("received 503 from upstream")) is True
+        assert _is_retryable_error(
+            RuntimeError("Error code: 503 - overcapacity")) is True
+        assert _is_retryable_error(
+            RuntimeError("503 UNAVAILABLE. The service is temporarily "
+                         "unable to process requests")) is True
+
+    def test_incidental_50x_numerics_do_not_read_as_gateway(self):
+        """Word boundaries alone are not an anchor: a stack-trace line
+        number, a millisecond latency figure, or a decimal-second
+        duration all carry \\b-delimited 50x tokens. Pre-fix the bare
+        \\b50[234]\\b pattern classified these fatal errors retryable,
+        burning the full paid retry budget on hopeless calls."""
+        assert _is_retryable_error(RuntimeError(
+            'schema rejected (File "app.py", line 503, '
+            "in build_payload)")) is False
+        assert _is_retryable_error(RuntimeError(
+            "model refused: policy block (handled in 502 ms)")) is False
+        assert _is_retryable_error(RuntimeError(
+            "payload too large after 504.2s of upload")) is False
+
+    def test_timeout_with_incidental_50x_duration_stays_timeout(self):
+        """A genuine client-side timeout whose duration figure embeds
+        a 50x token ("timed out after 503.7s") must keep the timeout
+        classification — pre-fix the gateway pattern matched the
+        duration digits and forced non-timeout, dodging the
+        timeout_retry_cap accounting."""
+        err = RuntimeError("claude -p timed out after 503.7s")
+        assert is_timeout_error(err) is True
 
 
 # ---------------------------------------------------------------------------

@@ -999,8 +999,20 @@ def _is_response_shape_failure(error: Exception) -> bool:
 # ("request 1500", stack-trace line numbers). Each pattern accepts the
 # status either with an explicit context word ("code: 500"), at the
 # start of the message (google-genai's "500 INTERNAL ..." shape), or
-# followed by its canonical reason phrase.
-_GATEWAY_STATUS_RE = re.compile(r"\b50[234]\b")
+# followed by its canonical reason phrase. The gateway pattern also
+# accepts a provenance tail ("503 from upstream") — a status-reporting
+# shape word boundaries alone can't separate from incidental numerics
+# ("line 503, in handler", "handled in 502 ms", "after 504.2s"), which
+# a bare \b50[234]\b misclassified as retryable (burning paid retries
+# on fatal errors) and as non-timeout (dodging the timeout retry cap).
+_GATEWAY_STATUS_RE = re.compile(
+    r"\b(?:https?|status|code|error|returned)\s*(?:[:(]\s*)?50[234]\b"
+    r"|^\s*50[234]\b"
+    r"|\b50[234]\s+from\b"
+    r"|\b502\s+bad\s+gateway\b"
+    r"|\b503\s+service\s+unavailable\b"
+    r"|\b504\s+gateway\s+time\s*-?\s*out\b",
+)
 # 529 is the capacity-saturation status (Anthropic sends it with an
 # "overloaded_error" body) — the canonical retry-with-backoff signal,
 # same transient class as 502/503/504. Context-anchored like the 500
