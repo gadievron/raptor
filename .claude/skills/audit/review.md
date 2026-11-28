@@ -96,28 +96,45 @@ annotations are human-only) that records:
 3. What each tool returned
 4. The verdict and why
 
+The body and hypothesis quote target identifiers, code excerpts, and tool
+output — scanned-repo-derived bytes. Never retype them onto the shell line
+(the shell expands `$(...)`/backticks carried in them). Write each text to a
+file with the Write tool first, then pass `--body-file`/`--hypothesis-file`:
+
 ```bash
-# Clean verdict (no flags beyond --status and --body):
+# Clean verdict — body written to $OUTPUT_DIR/record-body.md first, e.g.:
+#   "Hypotheses tested: (1) SQL injection via username — Semgrep rule
+#    sql-concat found no match, username is parameterized at line 34.
+#    (2) Timing side channel — constant-time compare confirmed at line 41.
+#    Both refuted."
 libexec/raptor-audit record --out "$OUTPUT_DIR" \
   --file "src/auth/login.c" --function "check_password" \
   --status clean \
-  --body "Hypotheses tested: (1) SQL injection via username — Semgrep rule sql-concat found no match, username is parameterized at line 34. (2) Timing side channel — constant-time compare confirmed at line 41. Both refuted."
+  --body-file "$OUTPUT_DIR/record-body.md"
 
-# Finding verdict (--hypothesis, --evidence-tool, --vuln-type required):
+# Finding verdict (hypothesis, --evidence-tool, --vuln-type required).
+# Hypothesis file: "If username contains single-quote, snprintf at line 43
+# produces SQL injection". Body file: "Semgrep rule sql-format-string
+# confirmed at line 43. CWE-89."
 libexec/raptor-audit record --out "$OUTPUT_DIR" \
   --file "src/db.c" --function "run_query" \
   --status finding \
-  --hypothesis "If username contains single-quote, snprintf at line 43 produces SQL injection" \
+  --hypothesis-file "$OUTPUT_DIR/record-hypothesis.md" \
   --evidence-tool semgrep --vuln-type sql_injection \
-  --body "Semgrep rule sql-format-string confirmed at line 43. CWE-89."
+  --body-file "$OUTPUT_DIR/record-body.md"
 
-# Suspicious (--hypothesis required):
+# Suspicious (hypothesis required). Hypothesis file: "If index exceeds
+# header count, OOB read at line 83". Body file: "Semgrep matched but
+# callers guard with header_count. Not exploitable from current call sites."
 libexec/raptor-audit record --out "$OUTPUT_DIR" \
   --file "src/net.c" --function "get_header" \
   --status suspicious \
-  --hypothesis "If index exceeds header count, OOB read at line 83" \
-  --body "Semgrep matched but callers guard with header_count. Not exploitable from current call sites."
+  --hypothesis-file "$OUTPUT_DIR/record-hypothesis.md" \
+  --body-file "$OUTPUT_DIR/record-body.md"
 ```
+
+(`--body-file -` reads stdin; inline `--body`/`--hypothesis` remain only for
+operator-typed constants that quote nothing from the target.)
 
 ### Step 6: Checker synthesis (Mode 2)
 

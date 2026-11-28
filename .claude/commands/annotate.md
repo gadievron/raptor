@@ -64,8 +64,8 @@ corruption.
 |---|---|
 | `--status VALUE` | `clean` / `suspicious` / `finding` / `dormant` / `error`, plus the role markers `sink` / `entry_point` (consumed by IRIS spec promotion) |
 | `--cwe CWE-XX` | CWE identifier |
-| `-m, --body TEXT` | Annotation prose |
-| `--body-file PATH` | Read body from file (`-` for stdin) |
+| `-m, --body TEXT` | Annotation prose (operator-typed constants only — see note below) |
+| `--body-file PATH` | Read body from file (`-` for stdin); required channel when the body quotes repo code or tool output |
 | `--lines N-M` | Source line range; computes `metadata.hash` for staleness |
 | `--target REPO_ROOT` | Where to find source for hash (default: cwd) |
 | `--meta KEY=VALUE` | Extra metadata (repeatable) |
@@ -95,6 +95,16 @@ corruption.
 
 `--base PATH` — annotation base directory. Defaults to this session's project's
 `<output_dir>/annotations`. Required if no project is active.
+
+## Body text channel
+
+A body that quotes anything from the reviewed repo or from tool output (code
+excerpts, error text, identifiers copied out of the target) carries
+untrusted-derived bytes: retyped inline on a shell line, the shell expands
+`$(...)`/backtick sequences inside it. Such bodies must travel via
+`--body-file` — write the text to a file first (agents: the Write tool), then
+pass the path (`-` reads stdin). Inline `-m` stays for short operator-typed
+constants that quote nothing from the target.
 
 ## Examples
 

@@ -1,7 +1,7 @@
 ---
 name: audit-reviewer
 description: Hypothesis-driven code review with tool-grounded validation. Forms testable hypotheses, validates with Semgrep/Coccinelle/SMT, records findings.
-tools: Read, Grep, Glob, Bash
+tools: Read, Write, Grep, Glob, Bash
 model: inherit
 ---
 
@@ -32,18 +32,18 @@ For each function in FUNCTIONS:
 
 All tool invocations go through `libexec/raptor-audit sweep` — never call semgrep or spatch directly.
 
+Rule text embeds target-derived bytes (sink excerpts, function names from the scanned repo), so it never rides inline on the shell line — the shell would expand `$(...)`/backticks carried in it. Write the rule to a file with the Write tool, then pass `--rule-file`.
+
 ### Semgrep (pattern matching, missing checks)
+Write the YAML rule to `$OUTPUT_DIR/rule.yaml` with the Write tool, then:
 ```bash
-libexec/raptor-audit sweep --tool semgrep --rule "YAML_RULE_TEXT" --file FILE --function FN --out "$OUTPUT_DIR" --target "$TARGET"
-```
-Or with a rule file:
-```bash
-libexec/raptor-audit sweep --tool semgrep --rule-file rule.yaml --file FILE --function FN --out "$OUTPUT_DIR" --target "$TARGET"
+libexec/raptor-audit sweep --tool semgrep --rule-file "$OUTPUT_DIR/rule.yaml" --file FILE --function FN --out "$OUTPUT_DIR" --target "$TARGET"
 ```
 
 ### Coccinelle (inconsistency detection, variant sweep)
+Write the Coccinelle patch to `$OUTPUT_DIR/rule.cocci` with the Write tool, then:
 ```bash
-libexec/raptor-audit sweep --tool coccinelle --rule "COCCI_PATCH_TEXT" --file FILE --function FN --out "$OUTPUT_DIR" --target "$TARGET"
+libexec/raptor-audit sweep --tool coccinelle --rule-file "$OUTPUT_DIR/rule.cocci" --file FILE --function FN --out "$OUTPUT_DIR" --target "$TARGET"
 ```
 
 ### SMT (arithmetic, bounds, path feasibility)
@@ -61,23 +61,23 @@ libexec/raptor-audit sweep --tool compilation --file FILE --function FN --outcom
 
 ## Record CLI (one call per function, mandatory)
 
-After reviewing a function, record exactly one status:
+After reviewing a function, record exactly one status. The body and hypothesis quote target code and tool output — never place that text inline on the shell line. Write the body to `$OUTPUT_DIR/record-body.md` (and the hypothesis to `$OUTPUT_DIR/record-hypothesis.md`) with the Write tool, then pass the files:
 
 ```bash
-# clean — no issues found after testing:
-libexec/raptor-audit record --out "$OUTPUT_DIR" --file FILE --function NAME --status clean --body "what was tested"
+# clean — no issues found after testing (body file describes what was tested):
+libexec/raptor-audit record --out "$OUTPUT_DIR" --file FILE --function NAME --status clean --body-file "$OUTPUT_DIR/record-body.md"
 
-# suspicious — concern but not tool-confirmed:
-libexec/raptor-audit record --out "$OUTPUT_DIR" --file FILE --function NAME --status suspicious --hypothesis "testable claim" --body "what was tested and found"
+# suspicious — concern but not tool-confirmed (hypothesis file holds the testable claim):
+libexec/raptor-audit record --out "$OUTPUT_DIR" --file FILE --function NAME --status suspicious --hypothesis-file "$OUTPUT_DIR/record-hypothesis.md" --body-file "$OUTPUT_DIR/record-body.md"
 
 # dormant — real bug but currently unreachable (dead code, no callers):
-libexec/raptor-audit record --out "$OUTPUT_DIR" --file FILE --function NAME --status dormant --hypothesis "testable claim" --body "what was tested and found"
+libexec/raptor-audit record --out "$OUTPUT_DIR" --file FILE --function NAME --status dormant --hypothesis-file "$OUTPUT_DIR/record-hypothesis.md" --body-file "$OUTPUT_DIR/record-body.md"
 
-# finding — tool-confirmed reachable vulnerability:
-libexec/raptor-audit record --out "$OUTPUT_DIR" --file FILE --function NAME --status finding --hypothesis "testable claim" --evidence-tool semgrep --vuln-type buffer_overflow --body "tool output and evidence"
+# finding — tool-confirmed reachable vulnerability (body file holds tool output and evidence):
+libexec/raptor-audit record --out "$OUTPUT_DIR" --file FILE --function NAME --status finding --hypothesis-file "$OUTPUT_DIR/record-hypothesis.md" --evidence-tool semgrep --vuln-type buffer_overflow --body-file "$OUTPUT_DIR/record-body.md"
 
 # error — review blocked (couldn't parse, tool failure, etc.):
-libexec/raptor-audit record --out "$OUTPUT_DIR" --file FILE --function NAME --status error --body "what went wrong"
+libexec/raptor-audit record --out "$OUTPUT_DIR" --file FILE --function NAME --status error --body-file "$OUTPUT_DIR/record-body.md"
 ```
 
 `--evidence-tool` values: semgrep, coccinelle, codeql, smt, compilation
@@ -88,7 +88,8 @@ libexec/raptor-audit record --out "$OUTPUT_DIR" --file FILE --function NAME --st
 - **Hypotheses before findings.** Every suspicion must be a testable hypothesis before any finding is emitted.
 - **Tool evidence is the verdict.** No ungrounded findings. If you can't validate it mechanically, record as `suspicious`, not `finding`.
 - **No self-critique loops.** Re-reviewing without running a new tool is forbidden. Generate a new Semgrep rule or SMT check instead.
-- **Evidence in annotations.** The `--body` text must include tool names and results, not just prose.
+- **Evidence in annotations.** The body text (passed via `--body-file`) must include tool names and results, not just prose.
+- **Untrusted text rides as files.** Target code excerpts and tool output go into files written with the Write tool (`--rule-file`, `--body-file`, `--hypothesis-file`) — never inline on a shell command line, quoted or not.
 - **One record per function.** Call `record` exactly once per reviewed function.
 - **Checker synthesis.** When a confirmed finding suggests a repeatable pattern, generate a codebase-wide Semgrep or Coccinelle rule and sweep the whole target.
 

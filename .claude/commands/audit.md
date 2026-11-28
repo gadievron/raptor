@@ -204,16 +204,20 @@ raptor-audit sweep --tool compilation --file F --function FN --outcome confirmed
 
 ## Record statuses (reference)
 
+Body and hypothesis text quote target code excerpts and tool output — scanned-repo-derived bytes that must never be retyped onto a shell line (the shell expands `$(...)`/backticks carried in them). Write each text with the Write tool, then pass the file:
+
 ```bash
-# For clean/error:
-libexec/raptor-audit record --out "$OUTPUT_DIR" --file <file> --function <name> --status clean --body "what was tested"
+# For clean/error (body written to a file first with the Write tool):
+libexec/raptor-audit record --out "$OUTPUT_DIR" --file <file> --function <name> --status clean --body-file "$OUTPUT_DIR/record-body.md"
 
-# For suspicious/dormant (requires --hypothesis):
-libexec/raptor-audit record --out "$OUTPUT_DIR" --file <file> --function <name> --status suspicious --hypothesis "testable claim" --body "what was tested and found"
+# For suspicious/dormant (requires a hypothesis):
+libexec/raptor-audit record --out "$OUTPUT_DIR" --file <file> --function <name> --status suspicious --hypothesis-file "$OUTPUT_DIR/record-hypothesis.md" --body-file "$OUTPUT_DIR/record-body.md"
 
-# For finding (requires --hypothesis, --evidence-tool, --vuln-type):
-libexec/raptor-audit record --out "$OUTPUT_DIR" --file <file> --function <name> --status finding --hypothesis "testable claim" --evidence-tool semgrep --vuln-type buffer_overflow --body "what was tested and tool output"
+# For finding (requires hypothesis, --evidence-tool, --vuln-type):
+libexec/raptor-audit record --out "$OUTPUT_DIR" --file <file> --function <name> --status finding --hypothesis-file "$OUTPUT_DIR/record-hypothesis.md" --evidence-tool semgrep --vuln-type buffer_overflow --body-file "$OUTPUT_DIR/record-body.md"
 ```
+
+(`--body-file -` reads stdin; the inline `--body`/`--hypothesis` flags remain for operator-typed constants that quote nothing from the target.)
 
 Line numbers auto-resolve from the checklist. `--evidence-tool`: semgrep|coccinelle|codeql|compilation|compiler|joern|symbolic|dark_verify:sanitizer-violation|differential:confirmed|differential:relation-violation|dynamic:crash|dynamic:sanitizer|frida:token-at-sink|frida:sanitizer-crash|frida:exec-load (attributed execution facts only — bare `frida:runtime` observation is detection-grade corroboration and cannot back a finding; use `--status suspicious`). `--vuln-type`: sql_injection|buffer_overflow|path_traversal|xss|command_injection|use_after_free|etc.
 
