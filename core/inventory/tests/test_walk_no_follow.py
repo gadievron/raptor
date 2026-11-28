@@ -61,6 +61,18 @@ class TestIterRegularFiles:
             (target / f"f{i}.h").write_text("x", encoding="utf-8")
         assert len(list(iter_regular_files(target, {".h"}, max_files=100))) == 10
 
+    def test_suffix_match_is_case_insensitive(self, tmp_path):
+        # .H / .C are real C++ spellings on case-preserving
+        # filesystems; callers pass lowercase suffix sets, so exact
+        # matching silently dropped those files from the indexes.
+        target = tmp_path / "t"
+        target.mkdir()
+        (target / "upper.H").write_text("x", encoding="utf-8")
+        (target / "lower.h").write_text("x", encoding="utf-8")
+        (target / "other.Hx").write_text("x", encoding="utf-8")
+        names = {p.name for p in iter_regular_files(target, {".h"})}
+        assert names == {"upper.H", "lower.h"}
+
 
 class TestConsumersContained:
     def test_header_index_ignores_symlinked_dir(self, tmp_path):

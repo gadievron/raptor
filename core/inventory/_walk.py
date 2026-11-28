@@ -42,6 +42,11 @@ def iter_regular_files(
     """Yield regular files under ``root`` whose ``.suffix`` is in
     ``suffixes``, never entering directory symlinks.
 
+    Suffix matching is case-insensitive: callers pass lowercase sets,
+    and the ``.H``/``.C`` C++ spellings are real files on
+    case-preserving filesystems — exact matching silently dropped them
+    from the enrichment indexes.
+
     File symlinks and non-regular entries (fifos, sockets) are skipped
     — matching the per-file ``is_symlink()`` filter the call sites
     already applied. Unreadable subtrees are skipped (``os.walk``
@@ -49,6 +54,7 @@ def iter_regular_files(
     separate scan counter limits filenames examined, not directory
     visits or the work of listing a directory.
     """
+    wanted = {s.lower() for s in suffixes}
     yielded = 0
     scanned = 0
     for dirpath, _dirnames, filenames in os.walk(root, followlinks=False):
@@ -62,7 +68,7 @@ def iter_regular_files(
                 )
                 return
             p = Path(dirpath) / name
-            if p.suffix not in suffixes:
+            if p.suffix.lower() not in wanted:
                 continue
             try:
                 if p.is_symlink() or not p.is_file():
