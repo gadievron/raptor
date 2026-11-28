@@ -164,6 +164,38 @@ class TestExtractContextMapSet:
         result = extract_context_map_set(cmap, "entry_points")
         assert result == {"a.c:f"}
 
+    def test_function_spelled_entries_join_the_set(self):
+        # Context-map entries carry either "name" or "function";
+        # function-spelled entry points must key identically to
+        # name-spelled ones instead of degrading to an empty name.
+        cmap = {
+            "entry_points": [
+                {"file": "src/main.c", "function": "main"},
+                {"file": "src/http.c", "name": "handle_request"},
+            ],
+        }
+        result = extract_context_map_set(cmap, "entry_points")
+        assert result == {
+            "src/main.c:main",
+            "src/http.c:handle_request",
+        }
+
+    def test_function_spelled_nested_entries_join_the_set(self):
+        cmap = {
+            "trust_boundaries": [
+                {
+                    "name": "kernel",
+                    "functions": [
+                        {"file": "kern/sys.c", "function": "syscall_entry"},
+                    ],
+                },
+            ],
+        }
+        result = extract_context_map_set(
+            cmap, "trust_boundaries", nested_key="functions",
+        )
+        assert result == {"kern/sys.c:syscall_entry"}
+
 
 class TestSafeJoernNameLenient:
     """Contract for the shared lenient Joern-name escaper."""

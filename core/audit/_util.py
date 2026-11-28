@@ -183,7 +183,12 @@ def extract_context_map_set(
 
 
 def _add_key(result: set, item: dict[str, Any]) -> None:
-    key = f"{item.get('file', '')}:{item.get('name', '')}"
+    # Context-map entries carry the function name under either "name"
+    # or "function" (the LLM-produced context map uses both spellings;
+    # the reachability-gate walker documents both); reading only one
+    # key drops the other spelling's entries from the membership set.
+    name = item.get("name") or item.get("function") or ""
+    key = f"{item.get('file', '')}:{name}"
     if key != ":":
         result.add(key)
 
