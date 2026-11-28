@@ -1,6 +1,7 @@
 """End-to-end tests for block-level review + sink prefilter pipeline.
 
-Exercises the full orchestrator path against eval/audit-synthetic/target:
+Exercises the full orchestrator path against the committed synthetic
+target fixture (fixtures/audit-synthetic-target):
 
     call graph → checklist → sink discovery → taint approx → evidence index
     → _build_context → _try_block_level_context → format_context_for_prompt
@@ -13,22 +14,24 @@ review), and sink-unreachable functions (scope narrowing).
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
 
 import pytest
 
 pytestmark = pytest.mark.slow
 
-_RAPTOR_DIR = Path(__file__).resolve().parents[3]
-_TARGET_DIR = _RAPTOR_DIR / "eval" / "audit-synthetic" / "target"
+_TARGET_DIR = (
+    Path(__file__).resolve().parent / "fixtures" / "audit-synthetic-target"
+)
 
 
 @pytest.fixture(scope="module")
 def target_path():
-    if not _TARGET_DIR.exists():
-        pytest.skip("eval/audit-synthetic/target not available")
+    # Committed fixture — a missing directory is a broken checkout, not
+    # an optional dependency.  Failing (not skipping) keeps this suite
+    # from ever going silently dead again.
+    if not _TARGET_DIR.is_dir():
+        pytest.fail(f"committed fixture missing: {_TARGET_DIR}")
     return _TARGET_DIR
 
 
@@ -107,16 +110,17 @@ def evidence_index(checklist, sink_results, taint_approx_results):
     )
 
 
-@dataclass
-class _FakeConfig:
-    target_path: Path
-    out_dir: Path
-    prefilter: bool = True
-    annotations_dir: Optional[Path] = None
-    inventory: Optional[Dict[str, Any]] = None
-    models: List[str] = field(default_factory=lambda: ["test"])
-    blind_first_pass: bool = False
-    enable_session_context: bool = False
+def _make_config(target_path: Path, out_dir: Path):
+    """Real OrchestratorConfig — a hand-rolled fake drifts as the config
+    grows fields (it did: ``integer_abi``)."""
+    from core.audit.orchestrator import OrchestratorConfig
+
+    return OrchestratorConfig(
+        target_path=target_path,
+        out_dir=out_dir,
+        prefilter=True,
+        enable_session_context=False,
+    )
 
 
 def _find_gap(checklist, file_path, function_name):
@@ -152,7 +156,7 @@ class TestBlockLevelE2E:
         from core.audit.orchestrator import _try_block_level_context
 
         gap = _find_gap(checklist, "reqparse.c", "parse_headers")
-        config = _FakeConfig(target_path=target_path, out_dir=tmp_path)
+        config = _make_config(target_path, tmp_path)
         ctx = {"source": "placeholder"}
 
         result = _try_block_level_context(gap, ctx, config, evidence_index)
@@ -169,7 +173,7 @@ class TestBlockLevelE2E:
         from core.audit.orchestrator import _try_block_level_context
 
         gap = _find_gap(checklist, "reqparse.c", "parse_headers")
-        config = _FakeConfig(target_path=target_path, out_dir=tmp_path)
+        config = _make_config(target_path, tmp_path)
         ctx = {"source": "placeholder"}
 
         result = _try_block_level_context(gap, ctx, config, evidence_index)
@@ -186,7 +190,7 @@ class TestBlockLevelE2E:
         from core.audit.orchestrator import _try_block_level_context
 
         gap = _find_gap(checklist, "reqparse.c", "to_lowercase")
-        config = _FakeConfig(target_path=target_path, out_dir=tmp_path)
+        config = _make_config(target_path, tmp_path)
         ctx = {"source": "placeholder"}
 
         result = _try_block_level_context(gap, ctx, config, evidence_index)
@@ -215,12 +219,18 @@ class TestBlockLevelE2E:
         from core.audit.orchestrator import _try_block_level_context
 
         gap = _find_gap(checklist, "reqparse.c", "parse_headers")
-        config = _FakeConfig(target_path=target_path, out_dir=tmp_path)
+        config = _make_config(target_path, tmp_path)
         ctx = {"source": "placeholder"}
 
         result = _try_block_level_context(gap, ctx, config, evidence_index)
         assert result is not None
-        assert "```" in result
+        # Source snippets are wrapped in nonce-tagged untrusted envelopes
+        # (not ``` fences — those were deliberately replaced so target
+        # content cannot break out of a fenced block).
+        assert re.search(r"<untrusted-[0-9a-f]+", result)
+        assert 'kind="source-code"' in result
+        # And an actual source line from the function must be inside.
+        assert "memcpy(req->method, buf" in result
 
 
 # =====================================================================
@@ -309,7 +319,7 @@ class TestFullPromptRenderE2E:
         )
 
         gap = _find_gap(checklist, "reqparse.c", "parse_headers")
-        config = _FakeConfig(target_path=target_path, out_dir=tmp_path)
+        config = _make_config(target_path, tmp_path)
 
         ctx = _build_context(
             config, gap, checklist,
@@ -347,7 +357,7 @@ class TestFullPromptRenderE2E:
         gap = _find_gap(
             checklist, "reqparse.c", "is_valid_method",
         )
-        config = _FakeConfig(target_path=target_path, out_dir=tmp_path)
+        config = _make_config(target_path, tmp_path)
 
         ctx = _build_context(
             config, gap, checklist,
@@ -371,7 +381,7 @@ class TestFullPromptRenderE2E:
         from core.audit.orchestrator import _build_context
 
         gap = _find_gap(checklist, "reqparse.c", "parse_headers")
-        config = _FakeConfig(target_path=target_path, out_dir=tmp_path)
+        config = _make_config(target_path, tmp_path)
 
         ctx = _build_context(
             config, gap, checklist,
@@ -394,25 +404,36 @@ class TestFullPromptRenderE2E:
         from core.audit.orchestrator import _try_block_level_context
 
         gap = _find_gap(checklist, "reqparse.c", "parse_headers")
-        config = _FakeConfig(target_path=target_path, out_dir=tmp_path)
+        config = _make_config(target_path, tmp_path)
         ctx = {"source": "placeholder"}
 
         result = _try_block_level_context(gap, ctx, config, evidence_index)
         if result is None:
             pytest.skip("block review not triggered")
 
+        # Source snippets live inside nonce-tagged untrusted envelopes
+        # (<untrusted-NONCE kind="source-code" ...> ... </untrusted-NONCE>).
         in_code_block = False
+        saw_envelope = False
         for line in result.splitlines():
             stripped = line.strip()
-            if stripped.startswith("```"):
-                in_code_block = not in_code_block
+            if re.match(r"^<untrusted-[0-9a-f]+\b", stripped):
+                in_code_block = True
+                saw_envelope = True
+                continue
+            if re.match(r"^</untrusted-[0-9a-f]+>", stripped):
+                in_code_block = False
                 continue
             if not in_code_block:
                 continue
-            double_num = re.match(r"^\s*\d+\s+\d+\s+\S", stripped)
+            double_num = re.match(r"^\s*\d+\s+\d+\s+\S", line)
             assert not double_num, (
-                f"Double line-number prefix in code block: {stripped!r}"
+                f"Double line-number prefix in code block: {line!r}"
             )
+        assert saw_envelope, (
+            "no untrusted source envelope found — the double-number check "
+            "never ran (vacuous test)"
+        )
 
     def test_full_round_trip_context_keys(
         self, target_path, checklist, evidence_index, tmp_path,
@@ -421,7 +442,7 @@ class TestFullPromptRenderE2E:
         from core.audit.orchestrator import _build_context
 
         gap = _find_gap(checklist, "reqparse.c", "parse_headers")
-        config = _FakeConfig(target_path=target_path, out_dir=tmp_path)
+        config = _make_config(target_path, tmp_path)
 
         ctx = _build_context(
             config, gap, checklist,

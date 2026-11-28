@@ -1,6 +1,7 @@
 """End-to-end test: run_orchestrator with a capturing review_fn.
 
-Exercises the FULL orchestrator loop against eval/audit-synthetic/target:
+Exercises the FULL orchestrator loop against the committed synthetic
+target fixture (fixtures/audit-synthetic-target):
 
     checklist.json (on disk) → gap scoring → evidence index build
     → prefilter → block-level context → review_fn call → outcome tally
@@ -27,7 +28,9 @@ from core.testing.standalone_cli import run_standalone_cli
 pytestmark = pytest.mark.slow
 
 _RAPTOR_DIR = Path(__file__).resolve().parents[3]
-_TARGET_DIR = _RAPTOR_DIR / "eval" / "audit-synthetic" / "target"
+_TARGET_DIR = (
+    Path(__file__).resolve().parent / "fixtures" / "audit-synthetic-target"
+)
 _CHECKLIST_CLI = str(_RAPTOR_DIR / "libexec" / "raptor-build-checklist")
 
 
@@ -47,8 +50,11 @@ def _shared_launch_signing_keys(request, monkeypatch, _launch_signing_home):
 
 @pytest.fixture(scope="module")
 def target_path():
-    if not _TARGET_DIR.exists():
-        pytest.skip("eval/audit-synthetic/target not available")
+    # Committed fixture — a missing directory is a broken checkout, not
+    # an optional dependency.  Failing (not skipping) keeps this suite
+    # from ever going silently dead again.
+    if not _TARGET_DIR.is_dir():
+        pytest.fail(f"committed fixture missing: {_TARGET_DIR}")
     return _TARGET_DIR
 
 
@@ -108,23 +114,36 @@ class _CapturingReviewFn:
 
 
 @pytest.fixture(scope="module")
-def orchestrator_run(target_path, out_dir):
-    """Run the orchestrator with a capturing review_fn."""
+def orchestrator_run(target_path, out_dir, _launch_signing_home):
+    """Run the orchestrator with a capturing review_fn.
+
+    Module-scoped, so the function-scoped autouse env pins have NOT
+    run yet when this instantiates — the signing home and user-state
+    registries must be pinned here explicitly.  The checklist MAC key
+    lives under XDG_DATA_HOME: the verifier must resolve the same
+    data home the builder CLI signed under, or read_checklist refuses
+    the frame and the run terminates with ``no_checklist``.
+    """
     from core.audit.orchestrator import OrchestratorConfig, run_orchestrator
+    from core.testing.state_isolation import pin_user_state_dirs
 
-    config = OrchestratorConfig(
-        target_path=target_path,
-        out_dir=out_dir,
-        prefilter=True,
-        force=True,
-        resume=False,
-        enable_session_context=False,
-        propagate_constraints=False,
-        include_stale=False,
-    )
+    with pytest.MonkeyPatch.context() as run_owner:
+        pin_user_state_dirs(run_owner, _launch_signing_home / "registry")
+        run_owner.setenv("XDG_DATA_HOME", str(_launch_signing_home))
 
-    review_fn = _CapturingReviewFn()
-    result = run_orchestrator(config, review_fn)
+        config = OrchestratorConfig(
+            target_path=target_path,
+            out_dir=out_dir,
+            prefilter=True,
+            force=True,
+            resume=False,
+            enable_session_context=False,
+            propagate_constraints=False,
+            include_stale=False,
+        )
+
+        review_fn = _CapturingReviewFn()
+        result = run_orchestrator(config, review_fn)
     return result, review_fn
 
 

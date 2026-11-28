@@ -1175,16 +1175,19 @@ class TestTryBuildCfg:
         assert seen["len"] <= DEFAULT_MAX_SOURCE_CHARS
 
 
-# ---- E2E: real CFG from eval target ----
+# ---- E2E: real CFG from the committed synthetic target ----
 
 class TestE2ERealTarget:
-    """End-to-end test against eval/audit-synthetic/target."""
+    """End-to-end test against the committed synthetic target fixture."""
 
     @pytest.fixture
     def target_path(self):
-        p = Path(__file__).resolve().parents[3] / "eval" / "audit-synthetic" / "target"
-        if not p.exists():
-            pytest.skip("eval/audit-synthetic/target not available")
+        # Committed fixture — a missing directory is a broken checkout,
+        # not an optional dependency.  Failing (not skipping) keeps this
+        # suite from ever going silently dead again.
+        p = Path(__file__).resolve().parent / "fixtures" / "audit-synthetic-target"
+        if not p.is_dir():
+            pytest.fail(f"committed fixture missing: {p}")
         return p
 
     def test_reqparse_parse_headers_triggers_block_review(self, target_path):
