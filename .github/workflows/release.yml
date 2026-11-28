@@ -168,16 +168,38 @@ jobs:
           # agents, the SessionStart hook) — a .gitattributes
           # export-ignore once shipped releases with all of it
           # silently absent. Named oracle for the archive-content
-          # claim; test_release_workflow.sh pins the same set against
+          # claim; test_release_workflow.sh pins the same logic against
           # the real .gitattributes.
+          MISSING=""
+          # Nested anchors: export-ignore operates on paths, so a rule
+          # scoped below a shipped top-level dir (e.g. a hypothetical
+          # `.claude/agents export-ignore`) would pass the top-level
+          # sweep below; the load-bearing nested surfaces stay pinned
+          # by name.
           for p in .claude/commands .claude/skills .claude/hooks \
-                   .claude/settings.json CLAUDE.md raptor.py bin \
-                   libexec core packages engine tiers; do
+                   .claude/agents .claude/settings.json CLAUDE.md raptor.py bin \
+                   libexec core packages engine plugins tiers; do
             if [ ! -e "/tmp/${NAME}/${p}" ]; then
-              echo "::error::release archive missing runtime surface: ${p}"
-              exit 1
+              MISSING="${MISSING} ${p}"
             fi
           done
+          # Derived sweep: every top-level entry of the released tree
+          # must ship unless it is on the explicit dev-only exclusion
+          # list. A NEW runtime dir joins the oracle by default (the
+          # named list above once lacked plugins/, the runtime coverage
+          # hook), so an export-ignore or packaging change that drops
+          # it fails the release instead of silently shipping without it.
+          EXCLUDE='.devcontainer .env .gitattributes .github .gitignore .gitmodules .semgrepignore .vscode CONTRIBUTING.md conftest.py pytest.ini test'
+          for entry in $(git ls-tree --name-only HEAD); do
+            case " ${EXCLUDE} " in *" ${entry} "*) continue ;; esac
+            if [ ! -e "/tmp/${NAME}/${entry}" ]; then
+              MISSING="${MISSING} ${entry}"
+            fi
+          done
+          if [ -n "${MISSING}" ]; then
+            echo "::error::release archive missing runtime surface:${MISSING}"
+            exit 1
+          fi
 
           cd /tmp
           zip -r "${NAME}.zip" "${NAME}" -x "*.DS_Store"

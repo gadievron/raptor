@@ -137,11 +137,13 @@ ATTR
     # /command and the SessionStart banner.
     echo "source" > raptor.py
     mkdir -p packages .claude/commands .claude/skills .claude/hooks \
-             libexec bin core engine tiers
+             .claude/agents libexec bin core engine plugins tiers
     echo "pkg" > packages/__init__.py
     echo "dispatch" > .claude/commands/scan.md
     echo "skill"    > .claude/skills/demo.md
     echo "hook"     > .claude/hooks/session_start.sh
+    echo "agent"    > .claude/agents/demo.md
+    echo "plugin"   > plugins/__init__.py
     echo "settings" > .claude/settings.json
     echo "cli"      > bin/raptor
     echo "exec"     > libexec/raptor-run-lifecycle
@@ -559,15 +561,54 @@ VERIFY_MEMBERS=$(awk '/for p in /{f=1} f{print; if (/; do/) exit}' \
     | sed -e 's/.*for p in//' -e 's/; do.*//' | tr -s ' \n' ' ')
 assert_contains "derived verify list carries .claude/commands" \
     "$VERIFY_MEMBERS" ".claude/commands"
+assert_contains "derived verify list carries .claude/agents" \
+    "$VERIFY_MEMBERS" ".claude/agents"
 assert_contains "derived verify list carries CLAUDE.md" \
     "$VERIFY_MEMBERS" "CLAUDE.md"
 assert_contains "derived verify list carries libexec" \
     "$VERIFY_MEMBERS" "libexec"
+assert_contains "derived verify list carries plugins" \
+    "$VERIFY_MEMBERS" "plugins"
 VERIFY_FAIL=""
 for p in $VERIFY_MEMBERS; do
     [ -e "$ARCHIVE_DIR/$p" ] || VERIFY_FAIL="$VERIFY_FAIL $p"
 done
 assert_eq "runtime-surface verify loop finds no gaps" "" "$VERIFY_FAIL"
+
+# The derived top-level sweep, with the exclusion list consumed
+# VERBATIM from release.yml: every top-level entry of the released
+# tree must ship unless the workflow names it dev-only. A new runtime
+# dir therefore joins the oracle by default.
+EXCLUDE_LINE=$(sed -n "s/^ *EXCLUDE='\(.*\)'\$/\1/p" "$RELEASE_YML")
+assert_contains "exclusion list extracted from release.yml" \
+    "$EXCLUDE_LINE" ".github"
+assert_not_contains "exclusion list never excludes plugins" \
+    " $EXCLUDE_LINE " " plugins "
+assert_not_contains "exclusion list never excludes .claude" \
+    " $EXCLUDE_LINE " " .claude "
+
+derived_missing() {
+    local dir="$1" missing="" entry
+    for entry in $(git ls-tree --name-only HEAD); do
+        case " ${EXCLUDE_LINE} " in *" ${entry} "*) continue ;; esac
+        [ -e "$dir/$entry" ] || missing="$missing $entry"
+    done
+    echo "$missing"
+}
+
+assert_eq "derived top-level sweep finds no gaps" "" "$(derived_missing "$ARCHIVE_DIR")"
+
+# Fail direction: export-ignoring a runtime dir that no named anchor
+# mentions must be caught by the derived sweep. info/attributes
+# overlays the committed .gitattributes for git archive, so the
+# fixture history stays untouched.
+echo "plugins/ export-ignore" > "$GIT_DIR/info/attributes"
+mkdir -p "$TMPDIR_BASE/red"
+RED_DIR=$(build_archive v3.0.0 "$TMPDIR_BASE/red")
+rm -f "$GIT_DIR/info/attributes"
+assert_file_missing "red archive really dropped plugins" "$RED_DIR/plugins"
+assert_contains "derived sweep catches export-ignored runtime dir" \
+    "$(derived_missing "$RED_DIR")" "plugins"
 
 # Should be excluded by .gitattributes export-ignore
 assert_file_missing ".github/ excluded"             "$ARCHIVE_DIR/.github"
