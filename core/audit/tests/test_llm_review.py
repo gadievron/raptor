@@ -138,6 +138,23 @@ class TestMakeReviewFn:
         outcome = review_fn(self._ctx(), self._config(tmp_path))
         assert outcome.status == "suspicious"
 
+    @pytest.mark.parametrize("payload", [
+        "I cannot analyse this function.",
+        ["a", "b"],
+        7,
+    ])
+    def test_non_dict_result_degrades_to_suspicious(
+        self, tmp_path: Path, payload: Any,
+    ):
+        """The schema requests an object but a model can return any
+        JSON value — the review must complete as a suspicious
+        body-only outcome, not AttributeError on the status read."""
+        client = FakeLLMClient(payload)
+        review_fn = make_review_fn(client)
+        outcome = review_fn(self._ctx(), self._config(tmp_path))
+        assert outcome.status == "suspicious"
+        assert str(payload) in (outcome.review_result or {}).get("body", "")
+
     def test_prompt_includes_context(self, tmp_path: Path):
         client = FakeLLMClient({"status": "clean", "body": "ok"})
         review_fn = make_review_fn(client, system_prompt="be thorough")

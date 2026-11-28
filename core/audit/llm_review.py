@@ -1507,6 +1507,20 @@ def make_review_fn(
 
         duration = time.monotonic() - t0
 
+        # The schema requests an object, but a model can return any
+        # JSON value. Wrap a non-dict into a body-only record so the
+        # defang pass below applies to its text and the status read
+        # falls back to "suspicious" — the review completes and the
+        # function stays flagged for attention instead of the bare
+        # .get() AttributeError erroring the whole review pass.
+        if not isinstance(result, dict):
+            logger.warning(
+                "LLM returned non-object result (%s) for %s:%s — "
+                "wrapping as body-only",
+                type(result).__name__, ctx["file"], ctx["function"],
+            )
+            result = {"body": str(result)[:4000]}
+
         # Taint at source: every string the model returned (body,
         # hypothesis, counter_hypothesis, hypotheses[*].mechanism /
         # counter, observations, ...) is defanged ONCE here, before any
