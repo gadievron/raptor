@@ -32,7 +32,18 @@ from core.analysis._joern_lines import (
     MarkerChunkAssembler,
     parse_marker_records,
 )
-from core.atomic_fs.fs_lock import artifact_lock
+from core.atomic_fs.fs_lock import (
+    _CONTENTION_ERRNOS,
+    _artifact_lock_path,
+    artifact_lock,
+    validate_lock_fd,
+)
+
+try:
+    import fcntl
+    _HAS_FCNTL = True
+except ImportError:  # non-POSIX: artifact_lock(required=True) refuses builds there too
+    _HAS_FCNTL = False
 
 from .heap_ledger import heap_admission, reservation_fds, reservation_paths
 from .models import FlowStep, JoernCPG, JoernMethodSummary, JoernResult, TaintFlow
@@ -1898,8 +1909,74 @@ def _prune_cpg_slot_pool(
     # retained keep+1 graphs and could leave another multi-GiB copy.
     quota = max(0, _CPG_SCOPED_SLOTS_KEEP - int(active_present))
     for stale in other_slots[quota:]:
-        if rmtree_hardened(stale):
-            logger.info("pruned stale keyed CPG cache slot %s", stale)
+        probe_fd = _acquire_slot_prune_probe(stale)
+        if probe_fd is None:
+            logger.info(
+                "keyed CPG cache slot %s is held by a live builder "
+                "(or its lock could not be probed) — skipping prune",
+                stale,
+            )
+            continue
+        try:
+            if rmtree_hardened(stale):
+                logger.info("pruned stale keyed CPG cache slot %s", stale)
+        finally:
+            if probe_fd >= 0:
+                os.close(probe_fd)
+
+
+# Sentinel for "prune may proceed, no probe flock to release": returned
+# by _acquire_slot_prune_probe where the flock substrate is absent —
+# artifact_lock(required=True) refuses every build there, so no holder
+# can exist to protect.
+_PRUNE_PROBE_NO_LOCK = -1
+
+
+def _acquire_slot_prune_probe(slot: Path) -> int | None:
+    """Probe a victim slot's builder lock before pruning the slot.
+
+    The prune runs holding only the ACTIVE slot's lock, but it rmtree's
+    whole sibling slot directories — including their ``cpg.bin.lock``
+    sidecars. Unlinking a sidecar a live builder currently HOLDS lets a
+    later builder create a fresh lock inode at the same path and
+    acquire it: two builders then share the "exclusive" miss→build→
+    promote section and their ordered promotes can interleave (the
+    manifest describing the other builder's bytes).
+
+    Returns a HELD non-blocking exclusive flock fd on the victim's
+    sidecar when no builder holds it — the caller keeps it held ACROSS
+    the rmtree (so no builder can stabilise on the inode between probe
+    and delete; an acquirer racing the delete re-opens a fresh inode
+    and re-stabilises via ``sidecar_flock``'s identity check) and
+    closes it afterwards. Returns :data:`_PRUNE_PROBE_NO_LOCK` when no
+    flock substrate exists (close is a no-op). Returns ``None`` when
+    the slot must be SKIPPED: the lock is held by a live builder, or
+    absence of a holder cannot be proven (tamper-shaped lock file, the
+    slot vanishing under a concurrent prune). Failing toward "skip"
+    retains at most one extra slot until the next prune; failing toward
+    "prune" breaks the per-slot mutual exclusion above.
+    """
+    if not _HAS_FCNTL:
+        return _PRUNE_PROBE_NO_LOCK
+    lock_path = _artifact_lock_path(slot / "cpg.bin")
+    flags = (os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0))
+    try:
+        fd = os.open(str(lock_path), flags, 0o600)
+    except OSError:
+        return None
+    try:
+        validate_lock_fd(fd, lock_path)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        os.close(fd)
+        if exc.errno not in _CONTENTION_ERRNOS:
+            logger.warning(
+                "keyed CPG slot prune: probe of lock %s failed (%s); "
+                "skipping this slot", lock_path, exc,
+            )
+        return None
+    return fd
 
 
 # In-progress build scratch under the cache dir (SAME filesystem as

@@ -13,7 +13,10 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from packages.joern.runner import (
+    _artifact_lock_path,
     _CPG_SCOPED_SLOTS_KEEP,
     _CPG_SLOT_SCOPED_PREFIX,
     _CPG_SLOT_TARGET_PREFIX,
@@ -331,6 +334,68 @@ class TestScopedSlotPruning:
         os.utime(link, (1, 1), follow_symlinks=False)
         _prune_scoped_cpg_slots(cache, active_slot="none")
         assert (victim / "keep.txt").exists()
+
+    def test_prune_skips_slot_whose_builder_lock_is_held(self, tmp_path):
+        # The prune runs under the ACTIVE slot's lock only, but it
+        # rmtree's whole sibling slots — including their cpg.bin.lock
+        # sidecars. Deleting a sidecar a live builder HOLDS lets a
+        # later builder re-create the lock inode and "acquire" it,
+        # breaking per-slot mutual exclusion. A held victim must be
+        # skipped; unheld over-quota victims are still pruned.
+        fcntl = pytest.importorskip("fcntl")
+        cache = tmp_path
+        names = []
+        for i in range(_CPG_SCOPED_SLOTS_KEEP + 2):
+            d = cache / f"{_CPG_SLOT_SCOPED_PREFIX}{i:012x}"
+            d.mkdir()
+            os.utime(d, (1000 + i, 1000 + i))
+            names.append(d.name)
+        active = names[-1]
+        # Over-quota victims are the two oldest; hold the builder lock
+        # of the OLDEST exactly as build_cpg_cached does.
+        held_slot = cache / names[0]
+        unheld_victim = cache / names[1]
+        lock_path = _artifact_lock_path(held_slot / "cpg.bin")
+        fd = os.open(str(lock_path), os.O_WRONLY | os.O_CREAT, 0o600)
+        # Creating the sidecar bumped the slot dir's mtime; re-pin it so
+        # the held slot stays the OLDEST (i.e. a genuine prune victim).
+        os.utime(held_slot, (1000, 1000))
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            _prune_scoped_cpg_slots(cache, active_slot=active)
+            assert held_slot.is_dir(), (
+                "prune deleted a slot whose builder lock is held"
+            )
+            assert lock_path.exists(), (
+                "prune unlinked a HELD lock sidecar"
+            )
+            assert not unheld_victim.exists(), (
+                "unheld over-quota slot must still be pruned"
+            )
+        finally:
+            os.close(fd)
+        # Once released, the next prune reclaims the skipped slot.
+        _prune_scoped_cpg_slots(cache, active_slot=active)
+        assert not held_slot.exists()
+
+    def test_prune_skips_slot_with_unprobeable_lock(self, tmp_path):
+        # A tamper-shaped sidecar (here: a directory where the lock
+        # file belongs) means absence of a holder cannot be proven —
+        # the slot is retained, never deleted on a failed probe.
+        pytest.importorskip("fcntl")
+        cache = tmp_path
+        names = []
+        for i in range(_CPG_SCOPED_SLOTS_KEEP + 1):
+            d = cache / f"{_CPG_SLOT_SCOPED_PREFIX}{i:012x}"
+            d.mkdir()
+            os.utime(d, (1000 + i, 1000 + i))
+            names.append(d.name)
+        victim = cache / names[0]
+        _artifact_lock_path(victim / "cpg.bin").mkdir()
+        # Keep the victim the OLDEST despite the mkdir mtime bump.
+        os.utime(victim, (1000, 1000))
+        _prune_scoped_cpg_slots(cache, active_slot=names[-1])
+        assert victim.is_dir()
 
     def test_cache_hit_bumps_slot_recency(self, tmp_path):
         # Prune orders by slot mtime; without the hit-time recency
