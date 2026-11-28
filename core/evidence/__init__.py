@@ -903,8 +903,12 @@ def build_evidence_index(
                             rec.sink_narrowed_classes = list(
                                 _SINK_DEPENDENT_CWES,
                             )
-                        elif verdict is not None:
-                            rec.sink_unreachable = False
+                        # An ineligible verdict leaves the record at
+                        # its default sink_unreachable=False: records
+                        # are freshly built above and this is the only
+                        # pass that sets the flag, so no reset is
+                        # needed (and none existed — the former
+                        # explicit False assignment was a no-op).
                     else:
                         rec.sink_unreachable = True
                         rec.sink_narrowed_classes = list(
