@@ -1120,8 +1120,16 @@ jobs:
 
       - name: Install pytest
         # grep + pip install keeps pyproject.toml the single source
-        # of truth for the pytest pin (lint.yml's ruff idiom).
-        run: pip install "$(grep -oE 'pytest==[0-9.]+' pyproject.toml)"
+        # of truth for each pin (lint.yml's ruff idiom). xdist and ruff
+        # are not used BY this job's pytest invocation — they are test
+        # SUBJECTS: the wall-budget worker gates importorskip xdist and
+        # the contact-gate tier tests shell out to ruff, and this lane
+        # is their only owner, so without the installs those suites
+        # skipped in every lane forever.
+        run: |
+          pip install "$(grep -oE 'pytest==[0-9.]+' pyproject.toml)" \
+            "$(grep -oE 'pytest-xdist==[0-9.]+' pyproject.toml)" \
+            "$(grep -oE 'ruff==[0-9.]+' pyproject.toml)"
 
       - name: Run CI filter-coverage tests
         id: ci_tests

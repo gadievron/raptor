@@ -171,6 +171,33 @@ def test_workflow_pytest_installs_use_the_single_source_pin() -> None:
         )
 
 
+def test_ci_lint_job_installs_its_test_subject_tools() -> None:
+    """ci-lint-tests is the only owner of suites whose SUBJECTS are
+    pytest-xdist (the wall-budget worker gates importorskip it) and
+    ruff (the contact-gate tier tests shell out to it). Without the
+    installs those suites skipped in every lane forever — nightly
+    deselects them and no other lane collects the dirs. Pins come from
+    pyproject.toml via the grep idiom."""
+    text = (REPO / ".github" / "workflows" / "tests.yml").read_text(
+        encoding="utf-8"
+    )
+    job = text.split("\n  ci-lint-tests:\n", 1)[1].split("\n  python-unit", 1)[0]
+    install = job.split("- name: Install pytest", 1)[1].split("- name: ", 1)[0]
+    for pin in ("pytest==", "pytest-xdist==", "ruff=="):
+        assert f"$(grep -oE '{pin}[0-9.]+' pyproject.toml)" in install, (
+            f"ci-lint-tests must install {pin.rstrip('=')} via the "
+            "pyproject grep idiom"
+        )
+    # The reason the installs exist — if these subject suites move out
+    # of the lane, re-home the installs with them.
+    assert 'importorskip("xdist")' in (
+        REPO / ".github" / "tests" / "test_wall_budget_marker.py"
+    ).read_text(encoding="utf-8")
+    assert "ruff" in (
+        REPO / ".github" / "tests" / "test_contact_gate_tiers.py"
+    ).read_text(encoding="utf-8")
+
+
 def test_readme_links_to_ci_controls_doc() -> None:
     readme = _read("README.md")
     assert "## How RAPTOR checks itself" in readme
