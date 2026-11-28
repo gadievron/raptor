@@ -227,6 +227,53 @@ def _extract_missing_pack(stderr: str) -> str | None:
     return None
 
 
+# Full-string form of the scoped-pack charset in _PACK_NOT_FOUND_RE —
+# vets pack references harvested from the run's own suite declaration.
+_SCOPED_PACK_RE = re.compile(
+    r"[a-zA-Z0-9](?:[a-zA-Z0-9_-]*[a-zA-Z0-9])?/"
+    r"[a-zA-Z0-9](?:[a-zA-Z0-9_.-]*[a-zA-Z0-9])?",
+)
+
+
+def _declared_pack_names(suite_name: str, language: str) -> frozenset[str]:
+    """Scoped pack names this run itself declared.
+
+    This is the auto-download eligibility set for missing-pack
+    retries: the pack referenced by the run's suite argument plus the
+    stock security suites for the analysed language. The missing-pack
+    name is parsed from ``codeql analyze`` stderr over a database
+    built from the UNTRUSTED repo (in-repo query packs included), so
+    the diagnostic text is repo-influenced: without this intersection
+    a hostile repo could emit ``Query pack <attacker>/<pack> cannot
+    be found`` and steer RAPTOR into fetching an attacker-published
+    pack into the shared ``~/.codeql`` cache (cache pollution plus an
+    observable registry fetch). The charset allowlist in
+    ``_PACK_NOT_FOUND_RE`` keeps the extracted name argv-safe; this
+    gate keeps it one the run actually asked for.
+
+    Not wider: a pack outside this set was never requested by the
+    run, so fetching it cannot make the retry succeed. Not narrower:
+    a custom ``pack:suite`` reference must keep its own retry
+    working, hence the suite argument joins the stock set. A local
+    ``.qls`` file path declares no scoped pack — such runs refuse
+    auto-download and the analysis error tells the operator to fetch
+    manually (``codeql pack download <pack>``).
+    """
+    refs = (
+        suite_name,
+        QueryRunner.SECURITY_SUITES.get(language),
+        QueryRunner.SECURITY_EXTENDED_SUITES.get(language),
+    )
+    packs: set[str] = set()
+    for ref in refs:
+        if not ref:
+            continue
+        pack = ref.split(":", 1)[0].split("@", 1)[0]
+        if _SCOPED_PACK_RE.fullmatch(pack):
+            packs.add(pack)
+    return frozenset(packs)
+
+
 @dataclass
 class QueryResult:
     """Result of query execution."""
@@ -692,6 +739,23 @@ class QueryRunner:
             if (not success and "cannot be found" in (result.stderr or "").lower()
                     and not RaptorConfig.CODEQL_OFFLINE):
                 pack_name = _extract_missing_pack(result.stderr)  # type: ignore[assignment]
+                if pack_name and pack_name not in _declared_pack_names(
+                        suite_name, language):
+                    # Repo-influenced diagnostics must not steer
+                    # registry fetches — see _declared_pack_names.
+                    # pack_name is charset-allowlisted (safe to quote).
+                    logger.warning(
+                        "Missing-pack diagnostic names '%s', which this "
+                        "run never declared — auto-download refused",
+                        pack_name,
+                    )
+                    errors.append(
+                        f"Missing-pack diagnostic names '{pack_name}', "
+                        "which this run never declared — auto-download "
+                        "refused. If the pack is genuinely required, "
+                        f"fetch it manually: codeql pack download {pack_name}"
+                    )
+                    pack_name = None
                 if pack_name:
                     logger.info("Query pack '%s' not found — downloading...", pack_name)
                     # Route codeql through the RAPTOR egress proxy.
