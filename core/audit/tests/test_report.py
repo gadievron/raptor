@@ -8,6 +8,7 @@ from pathlib import Path
 from core.audit.report import (
     _compute_stats,
     _count_remaining_gaps,
+    _normalised_gap_count_view,
     _evidence_distribution,
     _find_unrecorded_reads,
     _format_summary,
@@ -210,6 +211,46 @@ class TestCountRemainingGaps:
         }
         remaining = _count_remaining_gaps(gaps_data, audit_data)
         assert remaining == 9
+
+
+class TestNormalisedGapCountView:
+    """gaps.json is a run artifact — hostile shapes must degrade, not
+    raise out of report generation, and must leave gaps counted as
+    remaining (fail toward reporting)."""
+
+    def test_non_dict_artifact_degrades_empty(self):
+        assert _normalised_gap_count_view(["not", "a", "dict"]) == {
+            "gaps": [], "count": 0,
+        }
+
+    def test_string_count_is_coerced(self):
+        view = _normalised_gap_count_view({"count": "10", "gaps": None})
+        assert view == {"gaps": [], "count": 10}
+        # The legacy subtraction arm now sees an int, not a str.
+        assert _count_remaining_gaps(view, {"functions_analysed": []}) == 10
+
+    def test_unparseable_count_degrades_to_zero(self):
+        view = _normalised_gap_count_view({"count": "many"})
+        assert view == {"gaps": [], "count": 0}
+
+    def test_non_dict_rows_are_filtered(self):
+        view = _normalised_gap_count_view(
+            {"gaps": ["bogus", {"file": "a.c", "name": "f"}]},
+        )
+        assert view == {"gaps": [{"file": "a.c", "name": "f"}], "count": 1}
+        # The per-row .get arm never sees the non-dict row.
+        assert _count_remaining_gaps(view, {"functions_analysed": []}) == 1
+
+    def test_negative_count_clamped(self):
+        view = _normalised_gap_count_view({"count": -3, "gaps": []})
+        assert view == {"gaps": [], "count": 0}
+
+    def test_generate_report_survives_hostile_gaps_json(self, tmp_path):
+        (tmp_path / "gaps.json").write_text(
+            json.dumps({"count": "10", "gaps": None}),
+        )
+        report = generate_report(tmp_path)
+        assert report["gaps_remaining"] == 10
 
 
 class TestFormatSummary:

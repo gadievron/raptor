@@ -246,7 +246,11 @@ def generate_report(
     gaps = _load_gaps(out_dir)
 
     stats = _compute_stats(audit_data)
-    gaps_remaining = _count_remaining_gaps(gaps, audit_data)
+    # Normalise first: _count_remaining_gaps trusts its input shape,
+    # and gaps.json is a run artifact (see _normalised_gap_count_view).
+    gaps_remaining = _count_remaining_gaps(
+        _normalised_gap_count_view(gaps), audit_data,
+    )
 
     unrecorded = _find_unrecorded_reads(out_dir, audit_data, target_path)
 
@@ -1138,36 +1142,42 @@ def run_scope_coverage(out_dir: Path) -> tuple[int, int] | None:
     no scheduled queue (absent or empty gaps.json) — callers fall
     back to checklist-wide figures.
     """
-    gaps_data = _load_gaps(out_dir)
-    if not isinstance(gaps_data, dict):
+    normalised = _normalised_gap_count_view(_load_gaps(out_dir))
+    total = normalised["count"]
+    if total <= 0:
         return None
+    remaining = _count_remaining_gaps(normalised, _load_review_state(out_dir))
+    remaining = min(max(0, remaining), total)
+    return total - remaining, total
+
+
+def _normalised_gap_count_view(gaps_data: Any) -> dict[str, Any]:
+    """``gaps.json`` reduced to the shape ``_count_remaining_gaps`` prices.
+
+    Delegate on a NORMALISED view, never the raw artifact:
+    ``_count_remaining_gaps`` trusts its input shape (a str ``count``
+    reaches the legacy subtraction raw; a truthy non-list or mixed
+    ``gaps`` reaches the per-row ``.get``), and gaps.json is a run
+    artifact a hostile target's build tooling can influence. The
+    denominator rule matches what the counting rule iterates: the item
+    list when one exists (dict rows only), else the int-coerced count.
+    Hostile shapes degrade to an empty view — the report still renders
+    and never under-reports via a raised-past count — instead of
+    raising out of report generation.
+    """
+    if not isinstance(gaps_data, dict):
+        return {"gaps": [], "count": 0}
     gaps_list = gaps_data.get("gaps")
     dict_rows = ([g for g in gaps_list if isinstance(g, dict)]
                  if isinstance(gaps_list, list) else [])
     if isinstance(gaps_list, list) and gaps_list:
-        # Same denominator _count_remaining_gaps iterates: the item
-        # list when one exists (dict rows only), else the count.
         total = len(dict_rows)
     else:
         try:
             total = int(gaps_data.get("count", 0) or 0)
         except (TypeError, ValueError):
             total = 0
-    if total <= 0:
-        return None
-    # Delegate on a NORMALISED view, never the raw artifact:
-    # _count_remaining_gaps trusts its input shape (str ``count``
-    # reaches the legacy subtraction raw; a truthy non-list or mixed
-    # ``gaps`` reaches the per-row ``.get``), and gaps.json is a run
-    # artifact a hostile target's build tooling can influence. The
-    # coerced int and the dict-row filter above ARE the shape this
-    # accessor already priced its denominator on — hand the delegate
-    # exactly that, so hostile shapes fall back per the docstring
-    # contract instead of raising.
-    normalised = {"gaps": dict_rows, "count": total}
-    remaining = _count_remaining_gaps(normalised, _load_review_state(out_dir))
-    remaining = min(max(0, remaining), total)
-    return total - remaining, total
+    return {"gaps": dict_rows, "count": max(0, total)}
 
 
 def _load_graded_stats(out_dir: Path) -> dict[str, Any]:
