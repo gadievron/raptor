@@ -263,10 +263,46 @@ def _can_delegate() -> bool:
     return _delegation_unavailable_reason() is None
 
 
+# Probe deadline: a loaded user manager can take a few seconds to start
+# a trivial scope, so shorter risks false "unavailable" verdicts; longer
+# would visibly stall the degraded-launch fallback on hosts where the
+# bus accepts the connection but the manager hangs. 10 s matches the
+# delegation startup deadline used for the real runner below.
+_PROBE_SECONDS = 10.0
+
+
+def _probe_user_scope(session_id: str) -> bool:
+    """Confirm systemd-run can actually start a user scope.
+
+    The real runner's stderr is inherited on purpose (when delegation
+    succeeds it carries the live session), so a failing systemd-run
+    would print its raw bus error — e.g. "Failed to connect to user
+    scope bus via local transport" — above the designed degraded-mode
+    one-liner on every launch. Probe with a throwaway scope first,
+    capturing stderr into the private tracking record instead of the
+    operator's terminal.
+    """
+    probe = ['/usr/bin/systemd-run', '--user', '--scope', '--quiet',
+             '-p', 'Delegate=yes', '/bin/true']
+    try:
+        result = subprocess.run(probe, capture_output=True, text=True,
+                                timeout=_PROBE_SECONDS, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        _record_tracking_failure(session_id, 'probe systemd user scope', exc)
+        return False
+    if result.returncode != 0:
+        detail = (result.stderr or '').strip() or f'exit status {result.returncode}'
+        _record_tracking_failure(session_id, 'probe systemd user scope', detail)
+        return False
+    return True
+
+
 def _try_delegated(metadata: Path, session_id: str, command: list[str]) -> int | None:
     if not _can_delegate():
         _record_tracking_failure(session_id, 'systemd delegation prerequisites',
                                  _delegation_unavailable_reason() or 'delegation unavailable')
+        return None
+    if not _probe_user_scope(session_id):
         return None
     attempt = secrets.token_hex(16)
     with lifecycle.locked(session_id) as (node, value):

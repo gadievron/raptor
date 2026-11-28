@@ -344,6 +344,7 @@ def test_stalled_manager_is_reaped_and_late_claim_is_revoked(owned, monkeypatch)
         started.append(process)
         return process
     monkeypatch.setattr(supervisor, '_can_delegate', lambda: True)
+    monkeypatch.setattr(supervisor, '_probe_user_scope', lambda session: True)
     patch_module_attribute(monkeypatch, supervisor, 'subprocess', 'Popen', manager)
     monkeypatch.setattr(supervisor, '_DELEGATION_START_SECONDS', .05)
     before = time.monotonic()
@@ -363,6 +364,7 @@ def test_startup_deadline_cannot_cancel_a_claimed_frontend(owned, monkeypatch):
     from types import SimpleNamespace
     _, metadata, session_id = owned
     monkeypatch.setattr(supervisor, '_can_delegate', lambda: True)
+    monkeypatch.setattr(supervisor, '_probe_user_scope', lambda session: True)
     monkeypatch.setattr(supervisor, 'subprocess', SimpleNamespace(
         Popen=lambda command: SimpleNamespace(pid=123, returncode=None)))
     monkeypatch.setattr(supervisor, '_DELEGATION_START_SECONDS', -1)
@@ -477,3 +479,63 @@ def test_fork_failure_closes_both_gate_pipe_fds(monkeypatch):
     assert len(created) == 2
     assert sorted(closed) == sorted(created), (
         'both gate-pipe ends must be closed when fork itself fails')
+
+
+def test_failing_scope_probe_keeps_bus_error_off_the_terminal(owned, monkeypatch, capsys):
+    # The real runner's stderr is inherited (it carries the live session
+    # on success), so a failing systemd-run used to print its raw bus
+    # error above the designed degraded-mode line on every launch. The
+    # probe must capture that stderr into the private tracking record
+    # and stop the delegation attempt without any terminal output.
+    import subprocess as real_subprocess
+    from types import SimpleNamespace
+    _, metadata, session_id = owned
+    monkeypatch.setattr(supervisor, '_can_delegate', lambda: True)
+    launches = []
+
+    def fake_run(command, **kwargs):
+        launches.append(command)
+        assert kwargs.get('capture_output') is True
+        return real_subprocess.CompletedProcess(
+            command, 1, stdout='',
+            stderr='Failed to connect to user scope bus via local transport: No data available\n')
+
+    monkeypatch.setattr(supervisor, 'subprocess', SimpleNamespace(
+        run=fake_run,
+        Popen=lambda command: pytest.fail('runner spawned despite failed probe'),
+        TimeoutExpired=real_subprocess.TimeoutExpired,
+        CompletedProcess=real_subprocess.CompletedProcess))
+
+    assert supervisor._try_delegated(metadata, session_id, ['/never-run']) is None
+    assert len(launches) == 1
+    out = capsys.readouterr()
+    assert 'Failed to connect' not in out.err
+    assert 'Failed to connect' not in out.out
+    with supervisor.lifecycle.locked(session_id) as (_, value):
+        details = [d['error'] for d in value['tracking_diagnostics']]
+    assert any('Failed to connect to user scope bus' in d for d in details)
+
+
+def test_successful_scope_probe_proceeds_to_the_real_runner(owned, monkeypatch):
+    import subprocess as real_subprocess
+    from types import SimpleNamespace
+    _, metadata, session_id = owned
+    monkeypatch.setattr(supervisor, '_can_delegate', lambda: True)
+    spawned = []
+
+    def fake_run(command, **kwargs):
+        return real_subprocess.CompletedProcess(command, 0, stdout='', stderr='')
+
+    def fake_popen(command):
+        spawned.append(command)
+        return SimpleNamespace(pid=123, returncode=None)
+
+    monkeypatch.setattr(supervisor, 'subprocess', SimpleNamespace(
+        run=fake_run, Popen=fake_popen,
+        TimeoutExpired=real_subprocess.TimeoutExpired,
+        CompletedProcess=real_subprocess.CompletedProcess))
+    monkeypatch.setattr(supervisor, '_wait', lambda pid, *, startup_expired: 0)
+
+    supervisor._try_delegated(metadata, session_id, ['/payload'])
+    assert len(spawned) == 1
+    assert '/payload' in spawned[0]
