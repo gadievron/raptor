@@ -92,6 +92,11 @@ def test_raptor_mount_spawn_still_executes(tmp_path, require_install_mounts):
     home.mkdir()
     env = dict(os.environ, HOME=str(home), TMPDIR=str(output), RAPTOR_OUT_DIR=str(output), RAPTOR_DIR=str(root))
     env.pop('RAPTOR_REGISTRY_HOME', None)
+    # The launching session's scratch credentials point at ITS grant;
+    # with TMPDIR rebuilt here they would fail the spawned guard's
+    # scratch-grant check or its scratch restoration.
+    env.pop('_RAPTOR_LAUNCH_METADATA', None)
+    env.pop('_RAPTOR_SCRATCH_AUTH', None)
     # The child is trusted acceptance code; import the checkout using RAPTOR_DIR.
     code = r'''
 import os, shutil, sys
@@ -128,7 +133,8 @@ def test_public_untrusted_run_keeps_mount_floor_and_hides_home(tmp_path, require
     env = dict(os.environ, HOME=str(home), TMPDIR=str(output),
                RAPTOR_OUT_DIR=str(output), RAPTOR_DIR=str(root))
     for name in ('RAPTOR_REGISTRY_HOME', 'RAPTOR_ALLOW_DEGRADED_UNTRUSTED',
-                 'RAPTOR_SANDBOX_FLOOR', 'RAPTOR_SANDBOX_DISABLED'):
+                 'RAPTOR_SANDBOX_FLOOR', 'RAPTOR_SANDBOX_DISABLED',
+                 '_RAPTOR_LAUNCH_METADATA', '_RAPTOR_SCRATCH_AUTH'):
         env.pop(name, None)
     code = r'''
 import os, pathlib, sys
@@ -194,6 +200,8 @@ else: raise AssertionError('tool path grants exposed HOME credentials')
     env = dict(os.environ, HOME=str(home), TMPDIR=str(output),
                RAPTOR_OUT_DIR=str(output), RAPTOR_DIR=str(root))
     env.pop('RAPTOR_REGISTRY_HOME', None)
+    env.pop('_RAPTOR_LAUNCH_METADATA', None)
+    env.pop('_RAPTOR_SCRATCH_AUTH', None)
     env.pop('RAPTOR_ALLOW_DEGRADED_UNTRUSTED', None)
     code = r'''
 import os, sys
@@ -244,6 +252,8 @@ def test_single_file_tool_scan_does_not_expose_home_siblings(tmp_path, require_i
     env = dict(os.environ, HOME=str(home), TMPDIR=str(output),
                RAPTOR_OUT_DIR=str(output), RAPTOR_DIR=str(root))
     env.pop('RAPTOR_REGISTRY_HOME', None)
+    env.pop('_RAPTOR_LAUNCH_METADATA', None)
+    env.pop('_RAPTOR_SCRATCH_AUTH', None)
     code = r'''
 import os, sys
 sys.path.insert(0, os.environ['RAPTOR_DIR'])
@@ -302,6 +312,8 @@ def test_protected_helper_filters_writable_imports_and_keeps_user_dependencies(t
                RAPTOR_OUT_DIR=str(output), RAPTOR_DIR=str(root),
                PYTHONUSERBASE=str(userbase), PYTHONPATH=str(site_packages), _RAPTOR_DEP_CHECK='0')
     env.pop('RAPTOR_REGISTRY_HOME', None)
+    env.pop('_RAPTOR_LAUNCH_METADATA', None)
+    env.pop('_RAPTOR_SCRATCH_AUTH', None)
     code = r'''
 import os, pathlib, sys
 sys.path.insert(0, os.environ['RAPTOR_DIR'])

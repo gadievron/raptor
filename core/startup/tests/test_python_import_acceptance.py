@@ -32,8 +32,11 @@ def test_real_helpers_dependencies_and_cache_poisoning(tmp_path, require_install
                XDG_CACHE_HOME=str(home/'cache'), XDG_DATA_HOME=str(home/'data'),
                XDG_CONFIG_HOME=str(home/'config'), XDG_STATE_HOME=str(home/'state'),
                PATH=str(Path(executable).parent)+os.pathsep+os.environ.get('PATH', os.defpath))
+    # _RAPTOR_LAUNCH_METADATA pins the LAUNCHING session's scratch grant; with
+    # TMPDIR rebuilt for this fixture it must not leak into the spawned guard.
     for variable in ('RAPTOR_REGISTRY_HOME', 'CI', 'RAPTOR_CI', '_RAPTOR_DEP_CHECK',
-                     'PYTHONPATH', 'PYTHONPYCACHEPREFIX', 'PYTHONHOME'):
+                     'PYTHONPATH', 'PYTHONPYCACHEPREFIX', 'PYTHONHOME',
+                     '_RAPTOR_LAUNCH_METADATA', '_RAPTOR_SCRATCH_AUTH'):
         env.pop(variable, None)
     code = r'''
 import importlib.util, json, os, pathlib, subprocess, sys
@@ -138,7 +141,8 @@ def test_virtualenv_dependency_and_stdlib_paths(tmp_path, require_install_mounts
                RAPTOR_OUT_DIR=str(output), RAPTOR_DIR=str(root), _RAPTOR_DEP_CHECK='0',
                PYTHONUSERBASE=str(userbase),
                PATH=str(executable.parent)+os.pathsep+os.environ.get('PATH', os.defpath))
-    for variable in ('RAPTOR_REGISTRY_HOME', 'PYTHONPATH', 'PYTHONHOME', 'PYTHONPYCACHEPREFIX'):
+    for variable in ('RAPTOR_REGISTRY_HOME', 'PYTHONPATH', 'PYTHONHOME', 'PYTHONPYCACHEPREFIX',
+                     '_RAPTOR_LAUNCH_METADATA', '_RAPTOR_SCRATCH_AUTH'):
         env.pop(variable, None)
     code = r'''
 import os, pathlib, sys
