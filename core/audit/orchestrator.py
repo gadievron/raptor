@@ -29670,6 +29670,11 @@ def _untally_outcome_unlocked(result: OrchestratorResult, outcome: ReviewOutcome
         result.errors -= 1
         if outcome.error_class and outcome.error_class in result.error_counts:
             result.error_counts[outcome.error_class] -= 1
+            # Drop exhausted classes like the error-retry pass does:
+            # a lingering zero-count key reads as "this class
+            # happened" in the summary's error breakdown.
+            if result.error_counts[outcome.error_class] <= 0:
+                del result.error_counts[outcome.error_class]
     if outcome.reused:
         # Imported prior verdict — tallied into reused_from_prior,
         # never reviewed (mirror of _tally_outcome's reused

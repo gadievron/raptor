@@ -154,7 +154,9 @@ class TestErrorClassifyIntegration:
 
         _untally_outcome(result, outcome)
         assert result.errors == 0
-        assert result.error_counts == {"json_parse": 0}
+        # Exhausted classes are dropped (a lingering zero-count key
+        # reads as "this class happened" in the error breakdown).
+        assert result.error_counts == {}
 
     def test_api_error_tally_untally(self):
         result = OrchestratorResult()
