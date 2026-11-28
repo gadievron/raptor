@@ -1653,6 +1653,33 @@ def _main_body(args) -> int:
     return _run_modes(args, out_dir)
 
 
+def _print_sage_prior(target: str) -> None:
+    """Print prior /understand observations fresh for this exact tree.
+
+    Hint tier, display only: ``recall_understand_context`` drops every
+    row whose stamped tree hash does not match the target's current
+    content hash, so an unchanged repo surfaces its prior map/trace
+    summaries before re-mapping while a changed tree shows nothing
+    stale.  Memory content originates from LLM-derived payloads, so
+    each line is terminal-sanitised and bounded.
+    """
+    try:
+        from core.sage.hooks import recall_understand_context
+        rows = recall_understand_context(str(Path(target).resolve()))
+    except Exception:
+        logging.getLogger(__name__).debug(
+            "SAGE understand recall failed", exc_info=True)
+        return
+    if not rows:
+        return
+    print("SAGE prior (fresh for this tree):")
+    for row in rows[:3]:
+        content = str(row.get("content") or "")
+        first_line = content.splitlines()[0] if content else ""
+        print(f"  - {sanitise_for_terminal(first_line, max_len=200)}")
+    print()
+
+
 def _run_modes(args, out_dir: Path) -> int:
     """Dispatch + result write + summary — shared by the fresh path
     and ``--resume`` (which hands in a namespace rebuilt from the
@@ -1663,6 +1690,12 @@ def _run_modes(args, out_dir: Path) -> int:
     except (ValueError, OSError) as exc:
         print(f"error: {sanitise_for_terminal(str(exc), max_len=300)}", file=sys.stderr)
         return 1
+    # SAGE prior (map/trace only — hunt is pattern-driven, a prior map
+    # summary adds nothing to it). Shown before dispatch so the
+    # operator sees what a previous run already established for an
+    # unchanged tree.
+    if args.map or args.hunt is None:
+        _print_sage_prior(args.target)
     prior_sigterm = _install_sigterm_interrupt()
     try:
         # Opt the hunt/trace dispatch into trajectory persistence —

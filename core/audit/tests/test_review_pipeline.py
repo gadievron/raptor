@@ -2759,7 +2759,7 @@ class TestLearningLoop:
              "correction": "Do not flag caller contract issues.",
              "examples": ["a.c:func1", "b.c:func2"]},
         ]
-        save_corrections(patterns, tmp_path, store_to_sage=False)
+        save_corrections(patterns, tmp_path)
         corrections = load_corrections(tmp_path)
         assert len(corrections) == 1
         assert "caller contract" in corrections[0]

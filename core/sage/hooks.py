@@ -511,6 +511,68 @@ def recall_context_for_codeql_build(
         return []
 
 
+def store_agentic_findings_summary(
+    repo_path: str,
+    results: list[dict[str, Any]],
+) -> bool:
+    """Store a bounded confirmed-findings summary for a repo.
+
+    The producer for the ``raptor-findings-{repo_key}`` domain that
+    :func:`recall_context_for_codeql_build` queries — without this
+    store the query had no writer and always came back empty.  One
+    prose observation per agentic run, hint tier on recall (no
+    mechanical effect).
+    """
+    client = _get_client()
+    if client is None:
+        return False
+    try:
+        from core.run.finding_status import read_verdict
+
+        confirmed = [
+            r for r in results
+            if isinstance(r, dict)
+            and read_verdict(r, "is_true_positive") is True
+        ]
+        if not confirmed:
+            return False
+        exploitable = sum(
+            1 for r in confirmed
+            if read_verdict(r, "is_exploitable") is True
+        )
+
+        def _uniq(field: str, clip_len: int, limit: int = 8) -> list[str]:
+            out: list[str] = []
+            for r in confirmed:
+                value = _clip(str(r.get(field) or ""), clip_len)
+                if value and value not in out:
+                    out.append(value)
+                if len(out) >= limit:
+                    break
+            return out
+
+        kinds = _uniq("vuln_type", 60)
+        files = _uniq("file", 120)
+        content = (
+            f"Confirmed findings for repo {_repo_key(repo_path)}: "
+            f"{len(confirmed)} true positive(s), "
+            f"{exploitable} exploitable.\n"
+            f"  Types: {', '.join(kinds) or 'unrecorded'}\n"
+            f"  Files: {', '.join(files) or 'unrecorded'}"
+        )
+        return _propose_redacted(
+            client=client,
+            content=content,
+            memory_type="observation",
+            domain_tag=_findings_domain(repo_path),
+            confidence=0.8,
+            tags=["agentic", "findings"],
+        )
+    except Exception as e:  # noqa: BLE001 — SAGE is best-effort; a hook failure must never break the pipeline
+        logger.debug("SAGE findings-summary store failed: %s", e)
+        return False
+
+
 def store_codeql_build_reliability(
     repo_path: str,
     languages: list[str],
@@ -2911,6 +2973,69 @@ def _clip(text: str, limit: int = 200) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+# Line-anchored like _CONCEPT_SRC_RE (the horizontal-only ``[ \t]*``
+# form — ``^\s*`` with re.M compounds across blank lines): the genuine
+# 'Tree hash:' line always starts its line.
+_UNDERSTAND_TREE_RE = re.compile(r"^[ \t]*Tree hash: (\S+)", re.MULTILINE)
+
+
+def _understand_tree_hash(repo_path: str) -> str:
+    """Content hash of the target tree (empty string when unavailable).
+
+    Reuses the Joern runner's content-only cache key (source file set
+    + content, mtime-invariant) so understand rows can be
+    freshness-gated without new hashing machinery.
+    """
+    try:
+        from packages.joern.runner import _target_content_hash
+        return _target_content_hash(Path(repo_path)) or ""
+    except Exception:  # noqa: BLE001 — best-effort; an absent hash just disables store stamp / recall
+        return ""
+
+
+def recall_understand_context(
+    repo_path: str,
+    top_k: int = 5,
+) -> list[dict[str, Any]]:
+    """Recall prior /understand map/trace rows fresh for this tree.
+
+    Hash-gated hint tier: only rows whose stamped ``Tree hash:`` equals
+    the repo's CURRENT content hash are returned.  A row without a
+    stamp, a mismatched stamp, or a current hash that cannot be
+    computed all drop the row — unverifiable reads as stale.  The full
+    MAC machinery of ``_verified_concept_rows`` is deliberately not
+    used here: these are prose display hints with no mechanical effect,
+    so tree freshness is the only property worth proving.
+    """
+    client = _get_client()
+    if client is None:
+        return []
+    current = _understand_tree_hash(repo_path)
+    if not current:
+        return []
+    try:
+        rows = client.query(
+            text=(
+                "Prior attack-surface map and flow traces "
+                "for this repository"
+            ),
+            domain_tag=_understand_domain(repo_path),
+            top_k=top_k,
+            min_confidence=0.5,
+        )
+    except Exception as e:  # noqa: BLE001 — SAGE is best-effort; a hook failure must never break the pipeline
+        logger.debug("SAGE understand recall failed: %s", e)
+        return []
+    fresh: list[dict[str, Any]] = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        match = _UNDERSTAND_TREE_RE.search(str(row.get("content") or ""))
+        if match and match.group(1) == current:
+            fresh.append(row)
+    return fresh
+
+
 def store_map_results(repo_path: str, payload: dict[str, Any]) -> bool:
     """Persist a /understand --map summary for cross-run recall.
 
@@ -2944,6 +3069,11 @@ def store_map_results(repo_path: str, payload: dict[str, Any]) -> bool:
             f"  Entry points: {_clip(_names(entry_points))}\n"
             f"  Sinks: {_clip(_names(sinks))}"
         )
+        tree_hash = _understand_tree_hash(repo_path)
+        if tree_hash:
+            # Freshness stamp consumed by recall_understand_context —
+            # rows without it (or with a stale hash) are never recalled.
+            content += f"\nTree hash: {tree_hash}"
         return _propose_redacted(
             client=client,
             content=content,
@@ -2978,6 +3108,11 @@ def store_trace_result(repo_path: str, trace: dict[str, Any]) -> bool:
         )
         if verdict:
             content += f"\n  Assessment: {_clip(str(verdict))}"
+        tree_hash = _understand_tree_hash(repo_path)
+        if tree_hash:
+            # Freshness stamp consumed by recall_understand_context —
+            # rows without it (or with a stale hash) are never recalled.
+            content += f"\nTree hash: {tree_hash}"
         return _propose_redacted(
             client=client,
             content=content,

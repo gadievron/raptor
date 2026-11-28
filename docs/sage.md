@@ -449,8 +449,22 @@ dispatch when the hashes still match the current source.
 ### Audit learning-loop calibration
 
 Audit corpus runs extract false-positive patterns into
-`prompt-corrections.json`; a best-effort SAGE store keeps the reasoning
-and historical context alongside (domain `audit-calibration`).
+`prompt-corrections.json`, the mechanical store that `load_corrections`
+feeds back into future audit prompts.  The corrections live only in
+that JSON file — there is no SAGE mirror.
+
+### /understand map and trace recall
+
+`/understand --map` and `--trace` store bounded prose summaries per
+repo, stamped with the target tree's content hash.  A later map/trace
+run on the SAME tree prints those rows as a "SAGE prior" hint block
+before dispatch; any change to the source content invalidates the
+stamp, so stale structure is never surfaced.  Hint tier only — the
+rows carry no mechanical effect.
+
+Agentic runs likewise store a bounded confirmed-findings summary per
+repo (domain `raptor-findings-{repo_key}`), which the CodeQL build
+recall consults as hint context.
 
 ### Operator workflows
 
@@ -487,6 +501,8 @@ used for knowledge that generalises across targets.
 | `raptor-sca-{repo_key}` | SCA findings and verdicts (repo-scoped) |
 | `raptor-concepts-{repo_key}` | Study/teach concept recall (repo-scoped) |
 | `raptor-audit-{repo_key}` | Audit hypothesis verdicts (repo-scoped) |
+| `raptor-understand-{repo_key}` | /understand map/trace/hunt summaries, tree-hash stamped (repo-scoped) |
+| `raptor-validation-{repo_key}` | /validate verdict history (repo-scoped) |
 | `raptor-cve` | CVE fix-commit pointers from `/cve-diff` runs (global; kill-switch `RAPTOR_SAGE_CVE_PRIOR=0`) |
 | `raptor-fuzzing` | Fuzzing strategies and crash outcomes (global) |
 | `raptor-methodology` | Analysis methodology, CodeQL build reliability, expert reasoning (global) |

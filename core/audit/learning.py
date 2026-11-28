@@ -154,13 +154,13 @@ def extract_fp_patterns(
 def save_corrections(
     patterns: list[dict[str, Any]],
     out_path: Path,
-    *,
-    store_to_sage: bool = True,
 ) -> Path:
-    """Save correction rules to JSON and optionally to SAGE.
+    """Save correction rules to JSON.
 
-    JSON is the mechanical store (loadable without SAGE).
-    SAGE stores the reasoning and historical context.
+    JSON is the only store: ``load_corrections`` reads
+    ``prompt-corrections.json`` back into future prompts.  An earlier
+    SAGE mirror of the same content had no reader anywhere and was
+    removed — resurrect it only together with a consumer.
 
     Returns the path to the corrections file.
     """
@@ -185,41 +185,7 @@ def save_corrections(
         len(patterns), corrections_path,
     )
 
-    if store_to_sage and patterns:
-        _store_corrections_to_sage(patterns, out_path)
-
     return corrections_path
-
-
-def _store_corrections_to_sage(
-    patterns: list[dict[str, Any]],
-    out_path: Path,
-) -> None:
-    """Store correction metadata to SAGE for cross-run learning."""
-    try:
-        from core.sage.hooks import sage_remember
-    except ImportError:
-        logger.debug("SAGE not available for correction storage")
-        return
-
-    summary_parts = [f"- {p['category']}: {p['count']} FPs "
-            f"(e.g. {', '.join(p['examples'][:2])})" for p in patterns]
-
-    memory_text = (
-        f"Audit corpus learning: {len(patterns)} FP pattern(s) "
-        f"extracted from {out_path.name}.\n"
-        + "\n".join(summary_parts)
-        + "\n\nCorrections saved to prompt-corrections.json."
-    )
-
-    try:
-        sage_remember(
-            domain="audit-calibration",
-            content=memory_text,
-            tags=["learning-loop", "fp-patterns", "corrections"],
-        )
-    except Exception:
-        logger.debug("SAGE remember failed for corrections", exc_info=True)
 
 
 def load_corrections(

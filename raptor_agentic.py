@@ -6551,6 +6551,18 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         logger.debug("Run metadata: %s", e)  # Optional — don't fail the pipeline
 
+    # SAGE store: bounded confirmed-findings summary per repo key — the
+    # producer for the raptor-findings-* domain the CodeQL build recall
+    # queries (mirrors the best-effort store_sca_outcomes pattern).
+    try:
+        if orchestration_result:
+            from core.sage.hooks import store_agentic_findings_summary
+            store_agentic_findings_summary(
+                str(repo_path), orchestration_result.get("results", []),
+            )
+    except Exception:  # noqa: BLE001 — SAGE is best-effort; a hook failure must never break the pipeline
+        logger.debug("SAGE findings-summary store failed", exc_info=True)
+
     # End-of-run digest — the ranked "what matters" view over the
     # completed run's artifacts (verified first, then
     # exploitable-unverified, suppressions, coverage, next steps).

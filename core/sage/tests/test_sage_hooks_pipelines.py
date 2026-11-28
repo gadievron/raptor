@@ -55,13 +55,13 @@ class SageRememberTests(unittest.TestCase):
         client = _client_mock()
         with patch("core.sage.hooks._get_client", return_value=client):
             ok = sage_remember(
-                domain="audit-calibration",
+                domain="raptor-methodology",
                 content="Audit corpus learning: 2 FP pattern(s).",
                 tags=["learning-loop"],
             )
         self.assertTrue(ok)
         kwargs = client.propose.call_args.kwargs
-        self.assertEqual(kwargs["domain_tag"], "audit-calibration")
+        self.assertEqual(kwargs["domain_tag"], "raptor-methodology")
         self.assertIn("FP pattern", kwargs["content"])
         self.assertIn("learning-loop", kwargs["tags"])
 
