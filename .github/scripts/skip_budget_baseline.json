@@ -52,8 +52,8 @@
     "skips": 110
   },
   "nightly-slow": {
-    "note": "PROVISIONAL: 53 skips in a full local slow-marker run; generous headroom for hosted-runner tool gaps. Reconcile from a nightly junit via --write-baseline.",
-    "skips": 90
+    "note": "PROVISIONAL: 16 skips in a full local slow-marker run on this tree (down from the 53-skip seed basis after the e2e un-gating); the same generous headroom is kept for hosted-runner tool gaps. Reconcile from a nightly junit via --write-baseline.",
+    "skips": 53
   },
   "orchestration/image": {
     "note": "PROVISIONAL image seed: 0 skips measured on a full developer toolchain; +5 headroom. Reconcile from a real image-profile junit via --write-baseline.",
