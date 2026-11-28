@@ -1239,11 +1239,16 @@ def build_inventory(
                 logger.warning("binary_oracle_edges extraction failed: %s",
                                exc)
 
-    # Propagate binary verdicts into the graph store so downstream
-    # consumers (coverage_residual, fuzz_targets) reflect dead-code status.
+    # Propagate binary verdicts into the graph store so the dead-code
+    # consumers there (coverage_residual, fuzz_targets — both honor the
+    # resulting SUPPRESSED_BY edges) reflect compiler-removed status.
+    # Only suppression-grade ``absent`` evidence is propagated: the
+    # graph consumers hard-drop matched functions, so this write path
+    # carries the same full-DWARF gate as the inventory chokepoints.
     if bin_paths and output_dir:
         import sqlite3 as _graph_sqlite3
         try:
+            from core.analysis.binary_oracle import absent_earns_suppression
             from core.understand_graph import graph_path_for_run, propagate_binary_verdicts
             _gp = graph_path_for_run(Path(output_dir), target_path)
             if _gp.exists():
@@ -1254,8 +1259,15 @@ def build_inventory(
                         _bo = ((_item.get("metadata") or {}).get("binary_oracle") or {})
                         _cls = _bo.get("classification")
                         _name = _item.get("name")
-                        if _cls and _name:
-                            _bo_verdicts[f"{_fp}::{_name}"] = _cls
+                        if not (_cls and _name):
+                            continue
+                        if (_cls == "absent"
+                                and not absent_earns_suppression(
+                                    _bo.get("binaries"))):
+                            # symbol-only / guessed-build / demoted
+                            # evidence never licenses graph suppression
+                            continue
+                        _bo_verdicts[f"{_fp}::{_name}"] = _cls
                 if _bo_verdicts:
                     propagate_binary_verdicts(_gp, _bo_verdicts)
         except (ImportError, _graph_sqlite3.Error, KeyError, TypeError, ValueError):

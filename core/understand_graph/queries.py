@@ -597,6 +597,60 @@ def sca_reachability_batch(
     return grouped
 
 
+def _binary_suppressed_pairs(conn) -> set[tuple[str, str]]:
+    """(file, name) pairs of functions the binary oracle proved absent.
+
+    Reads the ``SUPPRESSED_BY`` edges written by
+    :func:`propagate_binary_verdicts`. Only suppression-grade rows are
+    honored (the writer's caller pre-gates on full-DWARF evidence from
+    every contributing binary and the writer stamps the outcome node);
+    an unstamped row — e.g. from an older graph whose propagation was
+    not tier-gated — fails open and the function stays reported.
+    Matching is exact on the checklist's (file, name) spelling: a
+    cross-producer spelling mismatch also fails open.
+    """
+    rows = conn.execute(
+        """
+        SELECT fn.file AS file, fn.name AS name
+        FROM edges e
+        JOIN nodes fn ON fn.id = e.src_id AND fn.stale = 0
+        JOIN nodes vo ON vo.id = e.dst_id AND vo.kind = 'verified_outcome'
+                     AND vo.stale = 0
+                     AND json_extract(vo.props_json, '$.verdict') = 'absent'
+                     AND json_extract(vo.props_json, '$.suppression_grade') = 1
+        WHERE e.kind = 'SUPPRESSED_BY' AND e.stale = 0
+        """
+    ).fetchall()
+    return {(str(r["file"]), str(r["name"]))
+            for r in rows if r["file"] and r["name"]}
+
+
+def _drop_binary_suppressed_paths(
+    db_path: Path,
+    paths: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Drop paths whose ENTRY function the binary oracle proved absent.
+
+    A compiler-removed entry point cannot be reached at runtime, so
+    reporting its paths as unvalidated residual steers review budget
+    at dead code. Only the entry side is matched — sinks are call-site
+    labels (often libc names) that never carry oracle verdicts.
+    """
+    suppressed = query_graph(db_path, _binary_suppressed_pairs) or set()
+    if not suppressed:
+        return paths
+
+    def _entry_suppressed(path: dict[str, Any]) -> bool:
+        entry = path.get("entry") or {}
+        raw = entry.get("raw") if isinstance(entry.get("raw"), dict) else {}
+        file = str(raw.get("file") or entry.get("file") or "")
+        name = str(raw.get("name") or entry.get("name")
+                   or entry.get("label") or "")
+        return (file, name) in suppressed
+
+    return [p for p in paths if not _entry_suppressed(p)]
+
+
 def coverage_residual(
     db_path: Path,
     target_path: Optional[str] = None,
@@ -607,6 +661,9 @@ def coverage_residual(
     # validated top-ranked paths hide unresolved paths beyond the cap.
     context_map, stale = build_context_map(db_path, target_path)
     paths = _paths_from_context(context_map, stale)
+    # Binary-oracle dead-code honor: entries the oracle proved absent
+    # (suppression-grade SUPPRESSED_BY edges) are not residual work.
+    paths = _drop_binary_suppressed_paths(db_path, paths)
     if not paths:
         return []
     # Bind validation to the snapshot which actually produced these paths,
@@ -809,6 +866,9 @@ def fuzz_targets(
         if not snapshot:
             return []
         stale = _stale_files_for_snapshot(conn, snapshot, target)
+        # Binary-oracle dead-code honor: never plan fuzzing at a
+        # function the compiler/linker removed from the shipped binary.
+        suppressed = _binary_suppressed_pairs(conn)
         stale_json = json_dumps(sorted(stale))
         like_clauses = " OR ".join(["s.name LIKE ?"] * len(_DANGEROUS))
         params: list[Any] = [snapshot["id"], stale_json, stale_json]
@@ -844,6 +904,7 @@ def fuzz_targets(
             }
             for row in rows
             if row["file"] not in stale and row["sink_file"] not in stale
+            and (row["file"], row["name"]) not in suppressed
         ]
 
     result = query_graph(db_path, _do, target_path, limit)
@@ -1016,7 +1077,15 @@ def propagate_binary_verdicts(
     *,
     binary_path: str = "",
 ) -> int:
-    """Propagate binary oracle absent verdicts into the graph."""
+    """Propagate binary oracle absent verdicts into the graph.
+
+    Contract: the caller pre-gates ``absent`` verdicts through
+    :func:`core.analysis.binary_oracle.absent_earns_suppression`
+    (full-DWARF evidence from every contributing binary), so every
+    outcome node written here is stamped ``suppression_grade`` and is
+    honored by the dead-code filters in :func:`coverage_residual` and
+    :func:`fuzz_targets` (via ``_binary_suppressed_pairs``).
+    """
     if not verdicts or not Path(db_path).exists():
         return 0
 
@@ -1075,7 +1144,8 @@ def propagate_binary_verdicts(
             vo_id = _upsert_node(
                 conn, snap_id, "verified_outcome",
                 f"absent::{fn_key}",
-                {"verdict": "absent", "binary": binary_path},
+                {"verdict": "absent", "binary": binary_path,
+                 "suppression_grade": True},
             )
             _upsert_edge(conn, snap_id, "SUPPRESSED_BY", row["id"], vo_id)
             count += 1
@@ -1110,7 +1180,11 @@ def dashboard_summary(db_path: Path) -> dict[str, Any]:
                    SUM(CASE WHEN n.kind='entry_point' THEN 1 ELSE 0 END) AS entries,
                    SUM(CASE WHEN n.kind='sink' THEN 1 ELSE 0 END) AS sinks,
                    SUM(CASE WHEN n.kind='unchecked_flow' THEN 1 ELSE 0 END) AS unchecked,
-                   SUM(CASE WHEN n.kind='verified_outcome' THEN 1 ELSE 0 END) AS validated,
+                   SUM(CASE WHEN n.kind='verified_outcome'
+                             AND COALESCE(json_extract(n.props_json,
+                                                       '$.verdict'), '')
+                                 != 'absent'
+                        THEN 1 ELSE 0 END) AS validated,
                    SUM(CASE WHEN n.kind='scan_finding' THEN 1 ELSE 0 END) AS scan_findings,
                    SUM(CASE WHEN n.kind='codeql_result' THEN 1 ELSE 0 END) AS codeql_results,
                    SUM(CASE WHEN n.kind='hypothesis' THEN 1 ELSE 0 END) AS hypotheses
