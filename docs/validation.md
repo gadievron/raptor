@@ -10,10 +10,13 @@ artefacts, and vulnerabilities whose exploitation is blocked by system
 mitigations.
 
 The pipeline consists of eight stages executed in strict sequence: **0 -- A --
-B -- C -- D -- E -- F -- 1**.  Numbered stages (0, E, 1) are mostly
+B -- C -- D -- E -- F -- 1**.  Numbered stages (0, 1) are mostly
 mechanical -- Python computation with optional light enrichment.  Lettered
 stages (A--F) are LLM reasoning, where the analyst performs the substantive
-assessment work.
+assessment work -- with one exception: Stage E is letter-named (it sits
+inside the upstream methodology's stage sequence) but mostly mechanical
+(`raptor-run-feasibility` performs the binary constraint analysis; the LLM
+only locates binaries and merges notes).
 
 Start with [Usage](#usage) to choose an input. Use the
 [pipeline stages](#pipeline-stages) to interpret intermediate evidence and
@@ -40,11 +43,14 @@ Start with [Usage](#usage) to choose an input. Use the
 | Flag | Purpose |
 |------|---------|
 | `--vuln-type <type>` | Restrict to a single vulnerability class (e.g. `command_injection`, `format_string`) |
-| `--findings <file>` | Validate pre-existing findings from a SARIF or JSON file instead of scanning first — accepts a findings container, a bare finding list, or a `/understand --hunt` `variants.json` (false-positive variants are excluded on import) |
+| `--findings <file>` | Validate pre-existing findings from a JSON file instead of scanning first — accepts a findings container (`{"findings": [...]}`), a bare finding list, or a `/understand --hunt` `variants.json` (false-positive variants are excluded on import).  SARIF is not accepted here; SARIF conversion happens only on the `/agentic` handoff path |
+| `--include-dark` | Opt dark-grade rows in a `--findings` import into Stage A candidacy instead of the default witness backlog |
 | `--binary <path>` | Provide a compiled binary for Stage E feasibility analysis |
 | `--skip-feasibility` | Skip Stage E entirely (useful when no binary is available) |
 | `--dynamic` / `--no-dynamic` | Grant/deny dynamic execution (Stage E auto sink-watch, witness execution); explicit flag wins, else the project's `dynamic` trust marker, else off |
 | `--rank` | Stage 0: LLM re-rank of the bridge's priority targets most-promising-first before persistence (ordering only; head- and budget-capped) |
+| `--sanitizer-cut <off\|on\|strict\|shadow>` | Sanitizer vertex-cut gate mode — resolved and persisted by Stage 0, reloaded by later stages (see [environment](environment.md)) |
+| `--sanitizer-cut-parity-log <path>` | Parity-telemetry log path for the sanitizer-cut gate |
 | `--out <dir>` | Write output to a specific directory instead of the default |
 
 The canonical entry point is the `/validate` slash command, which
@@ -305,9 +311,10 @@ finding (`exploitable`, `confirmed`, or `ruled_out`).
 ### Stage E -- Binary Feasibility (Mechanical + LLM)
 
 Applies **only** to memory corruption vulnerability types: buffer
-overflow, format string, use-after-free, heap overflow, double free,
-integer overflow, out-of-bounds read/write, null dereference, type
-confusion.  Non-memory-corruption findings receive
+overflow, stack overflow, heap overflow, format string, use-after-free,
+double free, integer overflow, integer underflow, out-of-bounds
+read/write, null dereference, type confusion, uninitialized memory.
+Non-memory-corruption findings receive
 `feasibility.status: "not_applicable"` and skip this stage.
 
 The prep script (`raptor-validation-helper E`) scans the target for executables
@@ -465,7 +472,7 @@ The terminal stage.  It:
 Stage 1 never changes verdicts.  It only renders the final data.
 
 **Output:** `validation-report.md`, `diagrams.md`, `findings.json` (final),
-`summary.txt`, coverage records.
+`summary.md` (plus legacy `summary.txt`), coverage records.
 
 ## Integration
 
@@ -573,7 +580,8 @@ out/validate_<target>_<timestamp>/     (project mode: <project>/validate-<timest
   attack-surface.json       -- Sources, sinks, trust boundaries (Stage B)
   validation-report.md      -- Human-readable summary (Stage 1)
   diagrams.md               -- Mermaid visual maps (Stage 1)
-  summary.txt               -- Tabular summary (Stage 1)
+  summary.md                -- Operator summary (Stage 1)
+  summary.txt               -- Tabular summary (Stage 1; legacy format)
   build/                    -- Compiled PoCs (Stage A)
   coverage-llm.json         -- Coverage record: items analysed (Stage 1)
   coverage-read.json        -- Coverage record: files read (Stage 1)
@@ -615,4 +623,5 @@ uses ALL_CAPS.
 | `confirmed_unverified` | Analysis incomplete (no binary, error, unknown) |
 | `confirmed` | Non-memory-corruption finding (Stage E not applicable) |
 | `ruled_out` | Failed sanity, ruling, or disqualifier checks |
+| `ruled_out_unverified` | Ruled-out/disproven status whose refutation lacks a verifiable evidence receipt (evidence-provenance quarantine) |
 | `disproven` | Pre-ruled by Stage B evidence (e.g. SMT refutation, dead code) |
