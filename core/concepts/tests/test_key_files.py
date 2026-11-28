@@ -158,3 +158,24 @@ class TestMergePreservesKeyFiles:
         assert merged.key_files == [
             {"path": "src/parse.c", "reason": "cited by 4 study entries"},
         ]
+
+
+class TestLoaderShapeGuards:
+    # from_dict consults sibling-run / canonical models
+    # opportunistically: any writer's shape must degrade, never crash
+    # downstream iteration (the merge iterates key_files records and
+    # calls .get on each).
+
+    def test_non_list_key_files_degrades_to_empty(self):
+        model = DomainModel.from_dict({"key_files": "src/core.c"})
+        assert model.key_files == []
+        model = DomainModel.from_dict({"key_files": None})
+        assert model.key_files == []
+
+    def test_non_dict_records_are_skipped(self):
+        model = DomainModel.from_dict({"key_files": [
+            {"path": "src/a.c", "reason": "cited"},
+            "src/stray.c",
+            7,
+        ]})
+        assert model.key_files == [{"path": "src/a.c", "reason": "cited"}]

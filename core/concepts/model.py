@@ -534,7 +534,10 @@ class DomainModel:
             contracts=contracts,
             bug_patterns=bug_patterns,
             security_context=security_context,
-            key_files=raw.get("key_files", []),
+            key_files=[
+                k for k in _vocab_list("key_files")
+                if isinstance(k, dict)
+            ],
             paired_operations=[
                 p for p in _vocab_list("paired_operations")
                 if isinstance(p, dict)
