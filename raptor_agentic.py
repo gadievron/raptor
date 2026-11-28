@@ -1556,6 +1556,19 @@ class _BackgroundPhase(Generic[_PhaseResultT]):
         with contextlib.suppress(ValueError):
             _ACTIVE_SCAN_LANES.remove(self)
 
+    def wait_completed(self) -> None:
+        """Block until this lane's worker finished (no-op if deferred).
+
+        For LANE-ON-LANE ordering only (a lane whose input is another
+        lane's side effect): unlike :meth:`join` it never touches the
+        main-thread-owned ``_ACTIVE_SCAN_LANES`` registry, so it is
+        safe to call from another lane's worker thread. The result and
+        any exception still surface only via :meth:`result` on the
+        main thread.
+        """
+        if self._thread is not None:
+            self._thread.join()
+
     def result(self) -> _PhaseResultT:
         if self._thread is None:
             # Deferred lane: the phase runs HERE, at its original
@@ -4133,6 +4146,36 @@ def main() -> int:
         overlap=_prepass_overlap)
     _scan_lanes.append(_reachability_bg)
 
+    # Cross-file taint lane (opt-in via --taint-crossfile): the engine
+    # reads only the target tree, the checklist and the IRIS store —
+    # its findings merge at the validation phase, never into
+    # all_sarif_files — so the compute overlaps the scanners. Banner,
+    # summary print and failure classification stay at PHASE 1c below.
+    # Checklist ordering: the engine READS the checklist the
+    # reachability pre-pass enriches, so the lane overlaps only when
+    # the pre-pass lane does too, and waits for the pre-pass worker
+    # before running — the shipped prepass-then-taint input ordering
+    # holds on every path (both deferred lanes run serially at their
+    # collection points, in the same order).
+    _taint_bg: _BackgroundPhase | None = None
+    if getattr(args, "taint_crossfile", False):
+        _taint_overlap = _overlap_scan_lanes and _prepass_overlap
+        if _taint_overlap:
+            print("\n[*] Starting cross-file taint (concurrent with the"
+                  " scanners)...")
+
+        def _taint_lane(
+            _target: Path = original_repo_path,
+            _out: Path = out_dir,
+        ):
+            _reachability_bg.wait_completed()
+            from core.taint.run import run_crossfile_taint
+            return run_crossfile_taint(_target, _out)
+
+        _taint_bg = _BackgroundPhase("taint-crossfile", _taint_lane,
+                                     overlap=_taint_overlap)
+        _scan_lanes.append(_taint_bg)
+
     # ---- Collect Semgrep results ----
     if semgrep_proc:
         try:
@@ -4781,14 +4824,16 @@ def main() -> int:
     taint_findings_count = 0
     taint_metrics = {}
     taint_findings_file = None
-    if getattr(args, "taint_crossfile", False):
+    if _taint_bg is not None:
         print("\n" + "=" * 70)
         print("CROSS-FILE TAINT")
         print("=" * 70)
         try:
-            from core.taint.run import run_crossfile_taint
-            taint_report = run_crossfile_taint(
-                original_repo_path, out_dir)
+            # Lane collection (a deferred lane runs the engine inline
+            # right here — the shipped serial ordering); exceptions
+            # re-raise verbatim so the classification below is
+            # unchanged.
+            taint_report = _taint_bg.result()
             taint_findings_count = taint_report.emitted
             taint_metrics = taint_report.metrics()
             if taint_report.emitted:

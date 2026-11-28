@@ -415,6 +415,64 @@ class TestOverlapOrderingContracts:
         call = self.source[start:start + 160]
         assert "overlap=_prepass_overlap" in call
 
+    def test_taint_lane_starts_before_scanner_collection(self):
+        start = self.source.index('_BackgroundPhase("taint-crossfile"')
+        collect = self.source.index("# ---- Collect Semgrep results ----")
+        assert start < collect
+
+    def test_taint_collection_stays_at_phase_1c(self):
+        # Banner, summary print and failure classification keep their
+        # PHASE 1c surface; the prepass is collected first (its marks
+        # are the taint engine's checklist input).
+        consume = self.source.index("_taint_bg.result()")
+        prepass_consume = self.source.index("_reachability_bg.result()")
+        codeql_collect = self.source.index(
+            "# ---- Collect CodeQL results ----")
+        assert codeql_collect < prepass_consume < consume
+
+    def test_taint_overlap_requires_prepass_overlap(self):
+        # The engine reads the checklist the prepass enriches: the
+        # taint lane may only overlap when the prepass lane does, and
+        # its body must wait for the prepass worker before running.
+        assert ("_taint_overlap = _overlap_scan_lanes and "
+                "_prepass_overlap") in self.source
+        start = self.source.index('_BackgroundPhase("taint-crossfile"')
+        call = self.source[start:start + 160]
+        assert "overlap=_taint_overlap" in call
+        lane_def = self.source.index("def _taint_lane")
+        lane_body = self.source[lane_def:start]
+        wait = lane_body.index("_reachability_bg.wait_completed()")
+        run = lane_body.index("run_crossfile_taint(")
+        assert wait < run
+
+    def test_wait_completed_safe_from_other_lane_thread(self):
+        # Lane-on-lane ordering: a lane may wait for another lane's
+        # worker from its own thread without touching the main-thread
+        # _ACTIVE_SCAN_LANES registry.
+        agentic = _import_agentic()
+        order: list[str] = []
+        release = threading.Event()
+
+        def _first() -> None:
+            release.wait(timeout=10)
+            order.append("first")
+
+        first = agentic._BackgroundPhase("t-first", _first)
+
+        def _second() -> None:
+            first.wait_completed()
+            order.append("second")
+
+        second = agentic._BackgroundPhase("t-second", _second)
+        release.set()
+        second.join()
+        assert order == ["first", "second"]
+        # wait_completed must NOT have pruned the registry entry — that
+        # is join()'s main-thread job.
+        assert first in agentic._ACTIVE_SCAN_LANES
+        first.join()
+        assert first not in agentic._ACTIVE_SCAN_LANES
+
     def test_reachability_serial_execution_removed(self):
         # The old pre-scan execution (assignment form) must be gone;
         # the only run_reachability_prepass call is the lane body's.
