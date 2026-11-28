@@ -39,7 +39,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from core.atomic_fs.fs_lock import validate_lock_fd
+from core.atomic_fs.fs_lock import _CONTENTION_ERRNOS, validate_lock_fd
 from core.source.gated import read_text_gated
 
 try:
@@ -151,6 +151,38 @@ def _open_op_lock(lock_path: Path) -> int:
         raise
 
 
+def _try_flock_nb(fd: int) -> bool:
+    """One non-blocking ``LOCK_EX`` attempt; ``False`` means contended.
+
+    Contention is exactly fs_lock's ``_CONTENTION_ERRNOS`` — EACCES is
+    the POSIX-permitted spelling some locking layers return and must
+    rank as "held", same as EAGAIN/EWOULDBLOCK. Any other OSError
+    (ENOLCK with lockd down, EIO) propagates: retrying it would burn
+    the grace window and then misreport a broken lock as a held one,
+    naming a holder that does not exist.
+    """
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        if exc.errno in _CONTENTION_ERRNOS:
+            return False
+        raise
+    return True
+
+
+def _warn_degrade_unserialised(lock_path: Path, exc: OSError) -> None:
+    """The sibling locks' loud degrade line (session-ledger /
+    metadata-lock idiom): a lock unavailable for a NON-contention
+    reason never degrades silently."""
+    reason = exc.strerror or exc.__class__.__name__
+    print(
+        f"warning: project op lock {lock_path} unavailable ({reason}) "
+        f"— proceeding UNSERIALISED; concurrent project mutations may "
+        f"race",
+        file=sys.stderr,
+    )
+
+
 @contextlib.contextmanager
 def project_op_lock(project_dir: Path, operation: str,
                     grace: float | None = None,
@@ -164,7 +196,11 @@ def project_op_lock(project_dir: Path, operation: str,
     indefinitely.
     Degrades to a no-op without fcntl or when the lock file is
     uncreatable (read-only dir, ENOSPC) — same fail direction as the
-    sibling RMW locks: proceed unserialised rather than refuse.
+    sibling RMW locks: proceed unserialised rather than refuse. Every
+    degrade past the initial open is LOUD (one stderr warning):
+    contention is only ever the ``_CONTENTION_ERRNOS`` shapes — a
+    non-contention flock failure (ENOLCK, EIO) is never retried or
+    reported as a holder.
     ``required=True`` refuses unavailable or unstable locks and yields the
     held fd for ownership transitions that must retain its inode.
     """
@@ -188,38 +224,44 @@ def project_op_lock(project_dir: Path, operation: str,
     failed = False
     try:
         acquired = False
-        if wait:
-            # Try quietly first; if the lock doesn't come promptly,
-            # NAME the holder on stderr before blocking — an
-            # unbounded silent wait (a wedged mutation holding the
-            # lock hangs every run start on the project) is
-            # undiagnosable without this line.
-            deadline = time.monotonic() + max(grace, 0.0)
-            while not acquired and time.monotonic() < deadline:
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            if wait:
+                # Try quietly first; if the lock doesn't come promptly,
+                # NAME the holder on stderr before blocking — an
+                # unbounded silent wait (a wedged mutation holding the
+                # lock hangs every run start on the project) is
+                # undiagnosable without this line.
+                deadline = time.monotonic() + max(grace, 0.0)
+                while not acquired and time.monotonic() < deadline:
+                    acquired = _try_flock_nb(fd)
+                    if not acquired:
+                        time.sleep(_POLL_INTERVAL_S)
+                if not acquired:
+                    holder = read_holder(lock_path)
+                    print(
+                        f"waiting for the project lock on {project_dir} "
+                        f"(held by {describe_holder(holder)}) ...",
+                        file=sys.stderr)
+                    fcntl.flock(fd, fcntl.LOCK_EX)
                     acquired = True
-                except OSError:
-                    time.sleep(_POLL_INTERVAL_S)
-            if not acquired:
-                holder = read_holder(lock_path)
-                print(
-                    f"waiting for the project lock on {project_dir} "
-                    f"(held by {describe_holder(holder)}) ...",
-                    file=sys.stderr)
-                fcntl.flock(fd, fcntl.LOCK_EX)
-                acquired = True
-        else:
-            deadline = time.monotonic() + max(grace, 0.0)
-            while True:
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    acquired = True
-                    break
-                except OSError:
-                    if time.monotonic() >= deadline:
+            else:
+                deadline = time.monotonic() + max(grace, 0.0)
+                while True:
+                    acquired = _try_flock_nb(fd)
+                    if acquired or time.monotonic() >= deadline:
                         break
                     time.sleep(_POLL_INTERVAL_S)
+        except OSError as exc:
+            # Non-contention flock failure (ENOLCK, EIO): there is no
+            # holder to wait for or name — spinning on it would burn
+            # the grace window and report phantom contention. Refuse
+            # when the caller must retain the lock; otherwise take the
+            # module's loud unserialised degrade.
+            if required:
+                raise
+            _warn_degrade_unserialised(lock_path, exc)
+            yield
+            return
         if not acquired:
             holder = read_holder(lock_path)
             msg = (
@@ -255,20 +297,22 @@ def project_op_lock(project_dir: Path, operation: str,
             try:
                 project_dir.mkdir(parents=True, exist_ok=True)
                 fd = _open_op_lock(lock_path)
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+                reacquired = _try_flock_nb(fd)
+            except OSError as exc:
+                if required:
+                    raise
+                _warn_degrade_unserialised(lock_path, exc)
+                yield
+                return
+            if not reacquired:
                 # Another locker beat us onto the re-minted inode —
-                # genuine contention, name the holder.
+                # genuine contention (including the POSIX EACCES
+                # spelling), name the holder.
                 holder = read_holder(lock_path)
                 raise OpLockContention(
                     f"project is locked by another operation "
                     f"({describe_holder(holder)}) — retry shortly or "
-                    f"pass --wait", holder) from None
-            except OSError:
-                if required:
-                    raise
-                yield
-                return
+                    f"pass --wait", holder)
         else:
             if required:
                 raise OSError("project operation lock identity did not stabilize")
