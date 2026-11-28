@@ -106,7 +106,27 @@ def safe_subprocess_env(*, strip_target_markers: bool = False) -> dict[str, str]
         if os.name == 'posix':
             # A degraded config import must not re-adopt a later ambient
             # TMPDIR after the normal path already froze its startup value.
-            env['TMPDIR'] = subprocess_tmpdir()
+            try:
+                env['TMPDIR'] = subprocess_tmpdir()
+            except OSError:
+                # No private tmpdir is derivable at all (no launcher
+                # record, no startup capture, no usable OS default).
+                # This helper's contract is to never fall OPEN and
+                # never raise out of its own fail-closed branch: omit
+                # TMPDIR entirely — the ambient value stays un-adopted
+                # and children get the platform default — and say so
+                # loudly rather than killing the spawn that asked for
+                # a safe env. Lazy logging import keeps this module a
+                # leaf for restricted fork children.
+                import logging
+                env.pop('TMPDIR', None)
+                logging.getLogger(__name__).warning(
+                    "safe_subprocess_env: no private temporary "
+                    "directory is derivable (no launcher scratch, no "
+                    "startup TMPDIR, no usable OS default) — omitting "
+                    "TMPDIR from the child environment; temp files "
+                    "fall back to the platform default location",
+                )
         return env
 
 

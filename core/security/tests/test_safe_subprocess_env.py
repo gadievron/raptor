@@ -89,6 +89,44 @@ class TestFailClosedFallback:
             k.startswith(("RAPTOR_", "_RAPTOR")) for k in env
         )
 
+    def test_fallback_sets_tmpdir_when_derivable(self, monkeypatch):
+        import os
+
+        import core.security.env_sanitisation as es
+        if os.name != "posix":
+            import pytest
+            pytest.skip("TMPDIR freezing is posix-only")
+        _poison_core_config(monkeypatch)
+        monkeypatch.setattr(es, "subprocess_tmpdir", lambda: "/priv/tmp")
+        assert es.safe_subprocess_env().get("TMPDIR") == "/priv/tmp"
+
+    def test_fallback_survives_underivable_tmpdir(self, monkeypatch,
+                                                  caplog):
+        """When NO private tmpdir is derivable the fail-closed branch
+        must not raise out of the very helper spawns rely on: TMPDIR
+        is omitted (the ambient value stays un-adopted) with a loud
+        warning."""
+        import logging
+        import os
+
+        import core.security.env_sanitisation as es
+        if os.name != "posix":
+            import pytest
+            pytest.skip("TMPDIR freezing is posix-only")
+        _poison_core_config(monkeypatch)
+        monkeypatch.setenv("TMPDIR", "/somewhere/ambient")
+
+        def _raise() -> str:
+            raise OSError("private temporary directory unavailable")
+
+        monkeypatch.setattr(es, "subprocess_tmpdir", _raise)
+        with caplog.at_level(logging.WARNING, logger=es.__name__):
+            env = es.safe_subprocess_env()
+        assert "TMPDIR" not in env, (
+            "ambient TMPDIR must not be re-adopted when no private "
+            "tmpdir is derivable")
+        assert "no private temporary directory" in caplog.text
+
 
 class TestFamilyClosure:
     """No module may re-roll the get_safe_env-or-fallback ladder.
