@@ -707,6 +707,28 @@ class TestExtractEnvelopeMetadata:
         )
         assert into["_tokens"] == 7
 
+    def test_non_numeric_token_counts_degrade_instead_of_crash(self):
+        # A truthy non-numeric count ("1200") made the sum TypeError —
+        # and that crash escaped parse_cc_structured, whose except
+        # clause covers only JSON decode errors. Malformed counts
+        # degrade to 0; the well-formed side is still recorded.
+        into: dict = {}
+        extract_envelope_metadata(
+            {"usage": {"input_tokens": "1200", "output_tokens": 5}},
+            into,
+        )
+        assert into["_tokens"] == 5
+
+    def test_string_counts_through_parse_cc_structured(self):
+        envelope = {
+            "structured_output": {"verdict": "ok"},
+            "usage": {"input_tokens": "1200", "output_tokens": 5},
+        }
+        parsed = parse_cc_structured(json.dumps(envelope),
+                                     finding_id="f1")
+        assert parsed["verdict"] == "ok"
+        assert parsed["_tokens"] == 5
+
 
 class TestBuildCCCommandResume:
     def test_persist_session_omits_no_session_persistence(self):

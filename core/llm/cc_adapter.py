@@ -1017,8 +1017,13 @@ def extract_envelope_metadata(envelope: dict, into: dict) -> None:
         # above — a non-dict ``usage`` must degrade to "no token
         # figures", not crash the parse.
         usage = {}
-    in_tokens = usage.get("input_tokens", 0) or 0
-    out_tokens = usage.get("output_tokens", 0) or 0
+    # _token_count guards the arithmetic: a truthy non-numeric figure
+    # (``"input_tokens": "1200"``) would TypeError on the sum and the
+    # crash escapes the structured parser, which catches only JSON
+    # decode errors. Malformed counts degrade to 0, same tolerance as
+    # the non-dict ``usage`` branch above.
+    in_tokens = _token_count(usage.get("input_tokens", 0)) or 0
+    out_tokens = _token_count(usage.get("output_tokens", 0)) or 0
     if "input_tokens" in usage or "output_tokens" in usage:
         into["_tokens"] = in_tokens + out_tokens
 
