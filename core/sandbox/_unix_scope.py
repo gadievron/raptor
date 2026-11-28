@@ -856,8 +856,22 @@ class UnixScopeSupervisor:
             return -errno.ECONNABORTED, 0
         finally:
             if not child_nonblocking:
+                # Restore by clearing O_NONBLOCK from the CURRENT
+                # flags, never by writing back the entry snapshot:
+                # the status flags live on the SHARED open file
+                # description, so a child's legitimate F_SETFL in the
+                # window (O_ASYNC, O_APPEND, ...) would be silently
+                # clobbered by the stale snapshot — the same
+                # shared-OFD fact the re-assert comment above
+                # narrates. (A child that set O_NONBLOCK itself in
+                # the window still loses that one bit — unavoidable,
+                # since our own bit is indistinguishable from the
+                # child's on a shared OFD, and identical to the old
+                # snapshot restore's behaviour for that bit.)
                 with contextlib.suppress(OSError):
-                    fcntl.fcntl(dupfd, fcntl.F_SETFL, fl)
+                    cur = fcntl.fcntl(dupfd, fcntl.F_GETFL)
+                    fcntl.fcntl(dupfd, fcntl.F_SETFL,
+                                cur & ~os.O_NONBLOCK)
 
     def _connect_pathname(self, dupfd: int, pid: int,
                           path: bytes,

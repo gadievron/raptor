@@ -69,3 +69,41 @@ def test_connect_completion_requires_readable_socket_status(monkeypatch, status,
         ctypes.set_errno(saved_errno)
     assert reads == [True]
     assert flags == [os.O_NONBLOCK, os.O_NONBLOCK, 0]
+
+
+def test_restore_preserves_flags_set_concurrently_on_the_shared_ofd(monkeypatch):
+    """The exit restore must clear only O_NONBLOCK from the CURRENT
+    flags. The status flags live on the SHARED open file description,
+    so writing back the entry snapshot silently clobbered a child's
+    legitimate F_SETFL made during the connect (regression: a
+    concurrent O_ASYNC was dropped on the floor)."""
+    left, right = socket.socketpair()
+    try:
+        fd = left.fileno()
+        left.setblocking(True)
+
+        def connect(cfd, address, length):
+            # A sibling thread in the child legitimately changes the
+            # shared OFD's flags while the supervisor is mid-connect.
+            current = fcntl.fcntl(cfd, fcntl.F_GETFL)
+            fcntl.fcntl(cfd, fcntl.F_SETFL, current | os.O_ASYNC)
+            return 0
+
+        monkeypatch.setattr(
+            scope, '_get_libc', lambda: SimpleNamespace(connect=connect))
+        supervisor = object.__new__(scope.UnixScopeSupervisor)
+        saved_errno = ctypes.get_errno()
+        try:
+            assert supervisor._connect_raw(fd, b'owned-address') == (0, 0)
+        finally:
+            ctypes.set_errno(saved_errno)
+        after = fcntl.fcntl(fd, fcntl.F_GETFL)
+        assert after & os.O_ASYNC, (
+            "the child's concurrent flag change was clobbered by a "
+            "stale snapshot restore")
+        assert not (after & os.O_NONBLOCK), (
+            "the supervisor's own O_NONBLOCK must still be cleared "
+            "for a socket that entered blocking")
+    finally:
+        left.close()
+        right.close()
