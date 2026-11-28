@@ -5415,19 +5415,53 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # seccomp socket() / socketpair() filter entirely — a caller
         # that passes an AF_UNIX fd pointing at /var/run/docker.sock
         # (or similar) hands the sandboxed child a direct channel to
-        # host services. Reject socket FDs outright; allow regular
-        # files, pipes, block devices, TTYs. Runtime cost: one fstat
-        # per pass_fds entry.
+        # host services. Reject socket FDs outright; allow pipes,
+        # non-tty character devices, write-only ttys, and in-policy
+        # regular files/dirs. Runtime cost: one fstat per pass_fds
+        # entry.
         if "pass_fds" in kwargs:
             kwargs["pass_fds"] = tuple(kwargs["pass_fds"])
-        _pass_fds_declared = kwargs.pop("pass_fds_declared", False)
+        # pass_fds_declared is a RATCHET, not a master switch. A bare
+        # True historically waived the policy audit for EVERY fd in
+        # the call — one boolean turning the whole non-socket audit
+        # into a log line. It now also accepts an iterable of fd
+        # numbers so the caller declares WHICH grants are meant; bool
+        # True keeps working for existing callers (waives all audited
+        # fds). Either way the waiver only covers waivable problem
+        # classes — write-capable grants outside writable_paths and
+        # (on untrusted workloads) read-capable terminal fds refuse
+        # unconditionally — and every waived fd is stamped into
+        # sandbox_info["pass_fds_waived"] so forensic readers see the
+        # grant instead of inferring the child's reach from the
+        # path-based policy alone.
+        _pass_fds_declared_raw = kwargs.pop("pass_fds_declared", False)
+        if isinstance(_pass_fds_declared_raw, bool):
+            _declared_all_fds = _pass_fds_declared_raw
+            _declared_fds: frozenset[int] = frozenset()
+        else:
+            _declared_all_fds = False
+            try:
+                _declared_fds = frozenset(
+                    int(f) for f in _pass_fds_declared_raw)
+            except (TypeError, ValueError) as e:
+                msg_0 = (
+                    "sandbox().run(): pass_fds_declared must be a bool "
+                    "or an iterable of fd numbers declaring which "
+                    "out-of-policy grants are intended"
+                )
+                raise TypeError(msg_0) from e
+
+        def _fd_grant_declared(fd: int) -> bool:
+            return _declared_all_fds or fd in _declared_fds
+
+        _pass_fds_waived: list[int] = []
         # stdin= carries a descriptor capability past every path-based
         # layer exactly like a pass_fds entry: the spawn backends dup2
         # it onto fd 0 unaudited, so a write-capable file fd, a dirfd
         # (getdents/openat into unlisted trees) or a socket smuggled
         # as stdin quietly bypassed the pass_fds gate below — whose
         # own refusal text even recommended "pass stdin= directly".
-        # Audit it with the same policy (FIFO/tty/devnull exempt,
+        # Audit it with the same policy (FIFO/devnull exempt,
         # pass_fds_declared parity, sockets always refused).
         _stdin_kw = kwargs.get("stdin")
         _stdin_audit_fd = None
@@ -5442,7 +5476,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             import fcntl as _fcntl
             import stat as _stat
 
-            def _fd_policy_problem(fd: int) -> str | None:
+            def _fd_policy_problem(fd: int) -> tuple[str, bool] | None:
                 """Why this fd grants an out-of-policy capability, or None.
 
                 An inherited fd is a kernel capability that bypasses
@@ -5454,15 +5488,53 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 deleted inode) can smuggle executable content. Compare
                 the fd's real target against the same policy the
                 sandbox enforces on paths.
+
+                Returns ``(problem, waivable)``: ``waivable`` says
+                whether ``pass_fds_declared`` may downgrade the
+                refusal to a logged, stamped grant. Non-waivable
+                problems (write-capable outside writable_paths;
+                read-capable tty on an untrusted workload) refuse
+                regardless of declaration.
                 """
                 mode = os.fstat(fd).st_mode
-                if _stat.S_ISFIFO(mode) or _stat.S_ISCHR(mode):
-                    # Pipes are the documented stdio-plumbing shape;
-                    # character devices (tty, /dev/null) grant nothing
-                    # a sandboxed child doesn't already have.
+                if _stat.S_ISFIFO(mode):
+                    # Pipes are the documented stdio-plumbing shape.
                     return None
+                if _stat.S_ISCHR(mode):
+                    # Character devices split on the terminal read
+                    # channel. The untrusted contract closes that
+                    # channel four ways (stdin=DEVNULL default,
+                    # unconditional setsid so /dev/tty -> ENXIO, the
+                    # write-only fd 1/2 reopen, seccomp's TIOCSTI
+                    # block) — but a PTY slave is opened O_RDWR and
+                    # setsid() does NOT revoke descriptor rights, so
+                    # a READ-capable tty fd handed in here is the
+                    # child's ONLY route back to operator keystrokes.
+                    # Non-tty character devices (/dev/null, /dev/zero,
+                    # /dev/urandom) and write-only tty fds grant
+                    # nothing the child doesn't already have.
+                    if not os.isatty(fd):
+                        return None
+                    try:
+                        _tty_acc = (_fcntl.fcntl(fd, _fcntl.F_GETFL)
+                                    & os.O_ACCMODE)
+                    except OSError:
+                        # Unknown access mode on a tty fails closed:
+                        # assume readable.
+                        _tty_acc = os.O_RDWR
+                    if _tty_acc == os.O_WRONLY:
+                        return None
+                    return (
+                        "read-capable terminal fd — reopens the "
+                        "operator-keystroke channel the sandbox "
+                        "closes (stdin=DEVNULL, setsid, write-only "
+                        "stdio reopen); reopen it write-only or use "
+                        "a pipe",
+                        not _untrusted_workload,
+                    )
                 if not (_stat.S_ISREG(mode) or _stat.S_ISDIR(mode)):
-                    return "not a regular file, directory, pipe, or tty"
+                    return ("not a regular file, directory, pipe, or "
+                            "character device", True)
                 try:
                     fd_target = os.readlink(f"/proc/self/fd/{fd}")
                 except OSError:
@@ -5497,7 +5569,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 if not fd_target.startswith("/") or fd_target.endswith(
                         " (deleted)"):
                     return (f"anonymous or unlinked inode "
-                            f"({fd_target or 'unresolvable'})")
+                            f"({fd_target or 'unresolvable'})", True)
                 _writable = [os.path.abspath(w)
                              for w in (writable_paths or [])]
                 _readable = [os.path.abspath(rp)
@@ -5518,13 +5590,20 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                     _stat.S_ISREG(mode) and _acc in (os.O_WRONLY, os.O_RDWR)
                 )
                 if _write_capable and not _under(fd_target, _writable):
+                    # Not waivable: descriptor write rights ride past
+                    # Landlock and the mount namespace by construction,
+                    # so a declaration would grant a durable write
+                    # primitive outside the sandbox's writable set. The
+                    # policy-visible route exists — list the path in
+                    # writable_paths.
                     return (f"write-capable fd to {fd_target!r}, outside "
-                            f"the sandbox's writable paths")
+                            f"the sandbox's writable paths (add the "
+                            f"path to writable_paths instead)", False)
                 if restrict_reads and not _under(
                         fd_target, _readable + _writable):
                     return (f"{'directory' if _stat.S_ISDIR(mode) else 'readable'} "
                             f"fd to {fd_target!r}, outside the read "
-                            f"allowlist while restrict_reads is on")
+                            f"allowlist while restrict_reads is on", True)
                 return None
 
             for fd in (kwargs.get("pass_fds") or ()):
@@ -5576,14 +5655,24 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                         f"pass stdin= directly."
                     )
                     raise TypeError(msg_0)
-                _problem = _fd_policy_problem(fd)
-                if _problem:
-                    if _pass_fds_declared:
+                _audit = _fd_policy_problem(fd)
+                if _audit:
+                    _problem, _waivable = _audit
+                    if not _waivable:
+                        msg_0 = (
+                            f"sandbox().run(): pass_fds entry fd={fd} "
+                            f"grants an out-of-policy capability: "
+                            f"{_problem}. pass_fds_declared does not "
+                            f"override this refusal."
+                        )
+                        raise TypeError(msg_0)
+                    if _fd_grant_declared(fd):
+                        _pass_fds_waived.append(fd)
                         logger.warning(
                             "Sandbox: pass_fds entry fd=%d grants an "
                             "out-of-policy capability (%s) — allowed "
                             "because the caller declared it with "
-                            "pass_fds_declared=True.", fd, _problem,
+                            "pass_fds_declared.", fd, _problem,
                         )
                     else:
                         msg_0 = (
@@ -5592,7 +5681,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                             f"{_problem}. Inherited fds bypass Landlock "
                             f"and the mount namespace (rights attached "
                             f"at open time, before restrictions). Pass "
-                            f"pass_fds_declared=True to declare this "
+                            f"pass_fds_declared=[{fd}] to declare this "
                             f"capability grant explicitly, or open the "
                             f"file inside the sandbox's allowed paths."
                         )
@@ -5617,14 +5706,24 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                         f"seccomp socket() family filter — refusing "
                         f"(same policy as pass_fds)."
                     )
-                _stdin_problem = _fd_policy_problem(_stdin_audit_fd)
-                if _stdin_problem:
-                    if _pass_fds_declared:
+                _stdin_audit = _fd_policy_problem(_stdin_audit_fd)
+                if _stdin_audit:
+                    _stdin_problem, _stdin_waivable = _stdin_audit
+                    if not _stdin_waivable:
+                        raise TypeError(
+                            f"sandbox().run(): stdin= fd="
+                            f"{_stdin_audit_fd} grants an out-of-"
+                            f"policy capability: {_stdin_problem}. "
+                            f"pass_fds_declared does not override "
+                            f"this refusal."
+                        )
+                    if _fd_grant_declared(_stdin_audit_fd):
+                        _pass_fds_waived.append(_stdin_audit_fd)
                         logger.warning(
                             "Sandbox: stdin= fd=%d grants an "
                             "out-of-policy capability (%s) — allowed "
                             "because the caller declared it with "
-                            "pass_fds_declared=True.",
+                            "pass_fds_declared.",
                             _stdin_audit_fd, _stdin_problem,
                         )
                     else:
@@ -5637,8 +5736,9 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                             f"capability exactly like a pass_fds "
                             f"entry (fd 0 even survives pivot_root). "
                             f"Use a pipe / input= for content, or "
-                            f"pass pass_fds_declared=True to declare "
-                            f"this grant explicitly."
+                            f"pass pass_fds_declared="
+                            f"[{_stdin_audit_fd}] to declare this "
+                            f"grant explicitly."
                         )
 
         # Honor caller-supplied check= with subprocess.run semantics
@@ -8903,6 +9003,13 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # explicit marker so forensic readers can tell "no read wall"
         # from "read wall demoted by audit mode".
         result.sandbox_info["restrict_reads"] = _reads_enforced  # type: ignore[attr-defined]
+        if _pass_fds_waived:
+            # Declared out-of-policy descriptor grants: forensic
+            # readers judging what the child could reach must see the
+            # waiver instead of inferring the child's reach from the
+            # path-based policy alone.
+            result.sandbox_info["pass_fds_waived"] = sorted(  # type: ignore[attr-defined]
+                set(_pass_fds_waived))
         if _seatbelt_audit_observe_only:
             result.sandbox_info[  # type: ignore[attr-defined]
                 "read_enforcement"] = "observe-only"

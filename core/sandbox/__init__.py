@@ -375,6 +375,15 @@ Threat model — what the sandbox DOES protect against:
   still pass. Closes the "inherited Unix-socket FD reaches
   /var/run/docker.sock" vector without breaking legitimate
   pipe-based stdin passing or parent-created worker transports.
+- Read-capable tty FDs via `pass_fds=[...]` / `stdin=` — the
+  untrusted contract closes the operator-keystroke channel
+  (stdin=DEVNULL, setsid, write-only stdio reopen, TIOCSTI seccomp
+  block), but a PTY slave is opened O_RDWR and setsid() does not
+  revoke descriptor rights, so a forwarded readable tty fd would be
+  the child's only route back to those keystrokes. Refused; on
+  untrusted workloads `pass_fds_declared` cannot override it.
+  Non-tty character devices (/dev/null, /dev/zero, /dev/urandom)
+  and write-only tty fds still pass.
 - `shell=True` misuse — rejected with TypeError. subprocess with
   shell=True reinterprets argv into `sh -c argv[0] argv[1:]`, which
   breaks deterministic argv construction AND is a shell-injection
@@ -500,11 +509,16 @@ What the sandbox does NOT protect against:
 - Seccomp bypass via arch-missing syscalls on exotic architectures
   (libseccomp returns negative for unknown names). One-shot warning
   lists any unresolved syscalls so operators can decide.
-- `pass_fds` non-socket FD abuse — pipes and regular-file FDs are
-  allowed through. Sockets are rejected except an own anonymous
-  connected AF_UNIX SOCK_STREAM socketpair half (pipe-equivalent;
-  see above). Callers passing `close_fds=False` are rejected with
-  TypeError.
+- `pass_fds` non-socket FD abuse — pipes pass freely; regular-file
+  and directory FDs are audited against the same path policy the
+  sandbox enforces (write-capable outside writable_paths refuses
+  unconditionally; readable outside the read allowlist refuses
+  unless the caller declares the specific fd via
+  `pass_fds_declared`, which stamps
+  `sandbox_info["pass_fds_waived"]`). Sockets are rejected except
+  an own anonymous connected AF_UNIX SOCK_STREAM socketpair half
+  (pipe-equivalent; see above). Callers passing `close_fds=False`
+  are rejected with TypeError.
 - Caller `env=` override bypasses `get_safe_env()` — the allowlist
   is never applied to it, and the DANGEROUS_ENV_VARS blocklist only
   under `strict_env=True` (default ON for `run_untrusted()`; see

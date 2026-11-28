@@ -14,13 +14,14 @@ paths, read fds when reads are unrestricted) pass through unchanged.
 """
 
 import os
+import pty
 import socket
 import sys
 import tempfile
 import unittest
 
 import pytest
-from core.sandbox.tests.capability import requires_landlock
+from core.sandbox.tests.capability import requires_landlock, requires_userns
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux", reason="sandbox pass_fds gate is Linux-only",
@@ -144,6 +145,139 @@ class TestPassFdsGate(unittest.TestCase):
         fd = os.open(path, os.O_CREAT | os.O_WRONLY, 0o600)
         self.addCleanup(os.close, fd)
         with self._sandbox() as run:
+            r = run(["/bin/true"], pass_fds=[fd],
+                    capture_output=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_write_capable_fd_refused_even_when_declared(self):
+        """Descriptor write rights ride past Landlock and the mount
+        namespace by construction — a declaration must not mint a
+        durable write primitive outside writable_paths. The
+        policy-visible route (writable_paths) is the only one."""
+        fd = self._open_victim(os.O_WRONLY)
+        with self._sandbox() as run:
+            with self.assertRaisesRegex(
+                    TypeError, "does not override"):
+                run(["/bin/true"], pass_fds=[fd],
+                    pass_fds_declared=True)
+
+    def test_declared_ratchet_covers_only_listed_fds(self):
+        """pass_fds_declared accepts an iterable of fd numbers: the
+        waiver covers exactly those fds, so one declared grant cannot
+        silently waive scrutiny of every other fd in the call."""
+        fd = self._open_victim()
+        with self._sandbox(restrict_reads=True) as run:
+            with self.assertRaisesRegex(TypeError, "out-of-policy"):
+                run(["/bin/true"], pass_fds=[fd],
+                    pass_fds_declared=[fd + 1])
+            r = run(["/bin/true"], pass_fds=[fd],
+                    pass_fds_declared=[fd],
+                    capture_output=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_declared_grant_is_stamped_into_sandbox_info(self):
+        fd = self._open_victim()
+        with self._sandbox(restrict_reads=True) as run:
+            r = run(["/bin/true"], pass_fds=[fd],
+                    pass_fds_declared=[fd],
+                    capture_output=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.sandbox_info.get("pass_fds_waived"), [fd])
+
+    def test_in_policy_grant_leaves_no_waiver_stamp(self):
+        r_fd, w_fd = os.pipe()
+        self.addCleanup(os.close, r_fd)
+        self.addCleanup(os.close, w_fd)
+        with self._sandbox(restrict_reads=True) as run:
+            r = run(["/bin/true"], pass_fds=[r_fd],
+                    capture_output=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("pass_fds_waived", r.sandbox_info)
+
+    def test_non_iterable_declaration_is_a_type_error(self):
+        fd = self._open_victim()
+        with self._sandbox(restrict_reads=True) as run:
+            with self.assertRaisesRegex(TypeError, "pass_fds_declared"):
+                run(["/bin/true"], pass_fds=[fd], pass_fds_declared=42)
+
+
+@requires_landlock
+class TestTerminalFdGate(unittest.TestCase):
+    """Read-capable tty fds reopen the operator-keystroke channel.
+
+    The untrusted contract closes the terminal read channel four ways
+    (stdin=DEVNULL, setsid so /dev/tty -> ENXIO, write-only fd 1/2
+    reopen, seccomp TIOCSTI block) — but a forwarded PTY-slave fd is
+    opened O_RDWR and setsid() does not revoke descriptor rights, so
+    the old unconditional S_ISCHR exemption handed sandboxed code a
+    readable handle to the operator's terminal.
+    """
+
+    def setUp(self):
+        self._out = tempfile.TemporaryDirectory(prefix="raptor-ttygate-")
+        self.addCleanup(self._out.cleanup)
+        self.out = os.path.realpath(self._out.name)
+        self.master, self.slave = pty.openpty()
+        self.addCleanup(os.close, self.master)
+        self.addCleanup(os.close, self.slave)
+
+    def _sandbox(self, **kw):
+        from core.sandbox import sandbox
+        kw.setdefault("output", self.out)
+        return sandbox(**kw)
+
+    def test_rdwr_tty_fd_refused_undeclared(self):
+        with self._sandbox() as run:
+            with self.assertRaisesRegex(TypeError, "terminal"):
+                run(["/bin/true"], pass_fds=[self.slave])
+
+    def test_rdwr_tty_stdin_refused_undeclared(self):
+        with self._sandbox() as run:
+            with self.assertRaisesRegex(TypeError, "terminal"):
+                run(["/bin/true"], stdin=self.slave)
+
+    def test_rdwr_tty_fd_declarable_on_trusted_lane(self):
+        """On a trusted (non-untrusted-contract) call the grant stays
+        waivable like other out-of-policy capabilities — declared,
+        logged, and stamped."""
+        with self._sandbox() as run:
+            r = run(["/bin/true"], pass_fds=[self.slave],
+                    pass_fds_declared=[self.slave],
+                    capture_output=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.sandbox_info.get("pass_fds_waived"),
+                         [self.slave])
+
+    @requires_userns
+    def test_rdwr_tty_fd_refused_on_untrusted_even_declared(self):
+        """Under the untrusted contract the child has NO other route
+        to a readable tty — the fd grant is the whole capability, so
+        the refusal mirrors the socket arm: no declaration overrides
+        it."""
+        with self._sandbox() as run:
+            with self.assertRaisesRegex(
+                    TypeError, "does not override"):
+                run(["/bin/true"], pass_fds=[self.slave],
+                    pass_fds_declared=True,
+                    _untrusted_workload=True)
+
+    def test_write_only_tty_fd_allowed(self):
+        """A write-only tty fd is the stdio-plumbing shape — it grants
+        no read channel and passes without declaration."""
+        fd = os.open(os.ttyname(self.slave),
+                     os.O_WRONLY | os.O_NOCTTY)
+        self.addCleanup(os.close, fd)
+        with self._sandbox() as run:
+            r = run(["/bin/true"], pass_fds=[fd],
+                    capture_output=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_non_tty_character_device_still_exempt(self):
+        """/dev/null (read-capable, S_ISCHR, not a tty) keeps the
+        exemption even under restrict_reads."""
+        fd = os.open("/dev/null", os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+        with self._sandbox(restrict_reads=True) as run:
             r = run(["/bin/true"], pass_fds=[fd],
                     capture_output=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
