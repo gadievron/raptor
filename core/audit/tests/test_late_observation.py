@@ -154,3 +154,89 @@ def test_legacy_tombstone_survives_primary_attempt_label_change(tmp_path):
             occurrence=("unit.c", "parse", 12), material="a" * 64)
     assert path.read_bytes() == before
     assert list(legacy.parent.iterdir()) == [legacy]
+
+def retain_successor(root, **overrides):
+    values = dict(pass_id="run-A:primary-7", attempt_id="attempt-1", generation=1,
+                  occurrence=("unit.c", "parse", 12), material="a" * 64,
+                  successor={"schema_version": 1, "predecessor_commit": "0" * 32,
+                             "authoritative": False})
+    values.update(overrides)
+    return observations.retain_late_successor(root, **values)
+
+
+def test_successor_requires_retained_observation(tmp_path):
+    with pytest.raises(ValueError, match="observation_missing"):
+        retain_successor(tmp_path)
+    retain(tmp_path, occurrence=("unit.c", "parse", 13))
+    # A different identity's observation does not serve this successor.
+    with pytest.raises(ValueError, match="observation_missing"):
+        retain_successor(tmp_path)
+
+
+def test_successor_refuses_stale_observation(tmp_path):
+    retain(tmp_path, current=False)
+    with pytest.raises(ValueError, match="not_current"):
+        retain_successor(tmp_path)
+    assert list((tmp_path / "late-observations").glob("*/successor.json")) == []
+
+
+def test_duplicate_successor_keeps_first_record(tmp_path):
+    retain(tmp_path)
+    first = retain_successor(tmp_path)
+    before = first.read_bytes()
+    assert retain_successor(tmp_path) == first
+    assert first.read_bytes() == before
+    with pytest.raises(ValueError, match="conflict"):
+        retain_successor(tmp_path, successor={"schema_version": 1,
+                                              "predecessor_commit": "f" * 32,
+                                              "authoritative": False})
+    assert first.read_bytes() == before
+
+
+def test_successor_payload_must_be_bounded_json_object(tmp_path):
+    retain(tmp_path)
+    with pytest.raises(ValueError, match="invalid_payload"):
+        retain_successor(tmp_path, successor=["not", "an", "object"])
+    with pytest.raises(ValueError, match="invalid_payload"):
+        retain_successor(tmp_path, successor={"content": object()})
+    with pytest.raises(ValueError, match="content_limit"):
+        retain_successor(
+            tmp_path,
+            successor={"content": "x" * (observations._MAX_CONTENT_BYTES + 1)})
+    assert list((tmp_path / "late-observations").glob("*/successor.json")) == []
+
+
+def test_successor_symlink_does_not_read_foreign_file(tmp_path):
+    retain(tmp_path)
+    record = retain_successor(tmp_path)
+    foreign = tmp_path / "foreign"
+    foreign.write_text("foreign")
+    record.unlink()
+    record.symlink_to(foreign)
+    with pytest.raises(OSError):
+        retain_successor(tmp_path)
+    assert foreign.read_text() == "foreign"
+
+
+def test_tampered_observation_identity_is_a_conflict(tmp_path):
+    record = retain(tmp_path)
+    tampered = json.loads(record.read_text())
+    tampered["identity"]["generation"] = 2
+    record.write_text(json.dumps(tampered))
+    with pytest.raises(ValueError, match="observation_conflict"):
+        retain_successor(tmp_path)
+    assert list((tmp_path / "late-observations").glob("*/successor.json")) == []
+
+
+def test_replaced_sync_definition_is_not_called_for_successor(tmp_path, monkeypatch):
+    retain(tmp_path)
+    callbacks = []
+
+    def foreign(path):
+        callbacks.append(path)
+        raise OSError("foreign sync")
+
+    monkeypatch.setattr(observations, "_sync_directory", foreign)
+    with pytest.raises(ValueError, match="definition_changed"):
+        retain_successor(tmp_path)
+    assert callbacks == []
