@@ -11,6 +11,7 @@ from core.audit.assessment_record import assessment_record_blocks,load_assessmen
 from core.audit import ordinary_primary_publication as publication
 from core.audit.tests.test_original_native_binary_pipeline import (
     binary_case,invoke,caps,owned_executable_bytes as owned_executable_bytes)
+from core.audit.tests.test_ordinary_primary_durable_G import closed_optional_metadata as closed_optional_metadata
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 from core.coverage import journal
 from core.coverage.ordinary_commit import row_admitted
