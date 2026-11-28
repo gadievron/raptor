@@ -75,6 +75,43 @@ _C_STRING_OR_CHAR_RE = re.compile(
     r'(?<!\\)"(?:[^"\\]|\\.)*"|(?<!\\)\'(?:[^\'\\]|\\.)*\'')
 
 
+def _strip_comments_for_depth(line: str, in_block: bool) -> tuple[str, bool]:
+    """Remove comment spans from an already string-stripped line so
+    brace counting never sees a brace inside a comment (a ``// }``
+    remark truncated the extracted body; ``/* { */`` inflated depth
+    past the real close). Returns the cleaned text plus whether a
+    block comment is still open at end of line — the caller carries
+    that state across the body's lines.
+    """
+    out: list[str] = []
+    i = 0
+    n = len(line)
+    while i < n:
+        if in_block:
+            end = line.find("*/", i)
+            if end < 0:
+                return "".join(out), True
+            i = end + 2
+            in_block = False
+            continue
+        j = line.find("/", i)
+        if j < 0 or j + 1 >= n:
+            out.append(line[i:])
+            break
+        nxt = line[j + 1]
+        if nxt == "*":
+            out.append(line[i:j])
+            in_block = True
+            i = j + 2
+        elif nxt == "/":
+            out.append(line[i:j])
+            break
+        else:
+            out.append(line[i:j + 1])
+            i = j + 1
+    return "".join(out), in_block
+
+
 def _extract_function_body(lines: list[str], open_brace_line: int) -> str | None:
     """Extract function body from opening brace line to closing brace.
 
@@ -85,9 +122,11 @@ def _extract_function_body(lines: list[str], open_brace_line: int) -> str | None
     """
     depth = 0
     opened = False
+    in_block = False
     start = open_brace_line
     for i in range(start, min(start + _MAX_BODY_LINES + 5, len(lines))):
         cleaned = _C_STRING_OR_CHAR_RE.sub("", lines[i])
+        cleaned, in_block = _strip_comments_for_depth(cleaned, in_block)
         if "{" in cleaned:
             opened = True
         depth += cleaned.count("{") - cleaned.count("}")

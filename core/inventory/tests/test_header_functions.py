@@ -214,6 +214,44 @@ class TestExtractFunctionBody:
         lines = ["int f(void) {", "    x++;"]
         assert _extract_function_body(lines, 0) is None
 
+    def test_close_brace_in_line_comment_does_not_truncate(self):
+        lines = [
+            "int f(void) {",
+            "    step(); // closes early? }",
+            "    return 1;",
+            "}",
+        ]
+        result = _extract_function_body(lines, 0)
+        assert result is not None
+        assert "return 1" in result
+
+    def test_brace_in_block_comment_does_not_inflate_depth(self):
+        lines = [
+            "int f(void) { /* { */",
+            "    return 2;",
+            "}",
+            "int unrelated;",
+        ]
+        result = _extract_function_body(lines, 0)
+        assert result is not None
+        assert "return 2" in result
+        assert "unrelated" not in result
+
+    def test_braces_in_multiline_block_comment_ignored(self):
+        lines = [
+            "int f(void) {",
+            "    /* legacy variant:",
+            "       } } {",
+            "     */",
+            "    return 3;",
+            "}",
+        ]
+        result = _extract_function_body(lines, 0)
+        assert result is not None
+        assert "return 3" in result
+        # The raw body keeps the comment text; only counting ignores it.
+        assert "legacy variant" in result
+
 
 class TestMultiLineSignature:
     def test_two_line_signature_gets_full_body(self, tmp_path):
