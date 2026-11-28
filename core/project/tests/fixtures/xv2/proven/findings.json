@@ -1,0 +1,27 @@
+{
+  "producer": "exploit-v2",
+  "run": {
+    "spec_name": "s-command-injection",
+    "spec_digest": "aa5782333f1df43f",
+    "mode": "mechanical"
+  },
+  "findings": [
+    {
+      "id": "xv2-aa5782333f1df43f",
+      "tool": "exploit-v2",
+      "rule_id": "shell-breakout",
+      "vuln_type": "shell-breakout",
+      "message": "s-command-injection: Exploitable (milestone M6, exec-class)",
+      "severity": "critical",
+      "confidence": "high",
+      "final_status": "exploitable",
+      "reasoning": "proven == true at milestone M6 with verification grade 'ablation' \u2014 the ablation differential banked every arm",
+      "claim_tier": "exploitable",
+      "milestone": 6,
+      "verification_grade": "ablation",
+      "mode": "mechanical",
+      "cvss_refusal_reason": "synthetic/benchmark row (manifest id 'corpus', provenance 'legacy-string') \u2014 CVSS is scored only for engagement-manifested targets",
+      "attack_scenario": "attack[0] = b'lookup x; echo xpn53f9eb66f567ba81 > /tmp/xp-w0t9pof6/witness/wbe402ac5 #\\\\n'"
+    }
+  ]
+}

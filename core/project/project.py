@@ -1790,6 +1790,27 @@ class ProjectManager:
                     return False
             except Exception:  # noqa: BLE001 — write_run_pin backstops
                 pass
+            # Foreign-engine quarantine BEFORE the move: a run whose
+            # findings.json declares an external engine producer is
+            # adopted as foreign evidence — stamp the import marker
+            # into the SOURCE so it travels with the move atomically
+            # and every existing imported-run consumer (merge origin
+            # demotion, projection skip below, trust gates) applies
+            # unchanged. Refuse the adoption when the engine run
+            # cannot be stamped: admitting it unquarantined would let
+            # its statuses rank as locally-produced in merges. Seam
+            # rationale: core/project/xv2_ingest.py module docstring.
+            try:
+                from core.project.xv2_ingest import quarantine_engine_run
+                if quarantine_engine_run(run_src):
+                    logger.info(
+                        "adopt: engine-produced run %s quarantined as "
+                        "foreign evidence", run_src.name)
+            except OSError:
+                logger.warning(
+                    "adopt refused for %s: engine-produced run could "
+                    "not be marked as foreign evidence", run_src.name)
+                return False
             dest = dest_base / run_src.name
             _claimed_in_place = False
             if os.path.lexists(dest):

@@ -932,6 +932,12 @@ def _generate_project_report(project, *, report_options=None, baseline=None, str
     from core.project.fuzz_reports import capture_fuzz_outcomes, fuzz_blocks
     fuzz_outcomes, fuzz_notes = capture_fuzz_outcomes(run_dirs)
     diagnostics.extend(fuzz_notes)
+    # Adopted exploit-v2 engine runs: bounded rows from each run's
+    # recorded report-document.json — same read-only capture shape as
+    # fuzzing/SBOM evidence, statuses clamped to the engine contract.
+    from core.project.xv2_ingest import capture_xv2_documents, xv2_blocks
+    xv2_reports, xv2_notes = capture_xv2_documents(run_dirs)
+    diagnostics.extend(xv2_notes)
     normalized = native_findings(merged, run_id=project.name, producer="project")
     for raw, finding in zip(merged, normalized):
         # Full project-domain grouping key, not a raw tool fingerprint. Matching
@@ -953,6 +959,7 @@ def _generate_project_report(project, *, report_options=None, baseline=None, str
                     "raptor.sca_findings": sca_findings,
                     "raptor.sbom_reports": sbom_reports,
                     "raptor.fuzz_outcomes": fuzz_outcomes,
+                    "raptor.xv2_reports": xv2_reports,
                     "raptor.scope": {"mode": "project-view", "project": project.name, "root": str(project.output_path)}},
     )
     from core.reporting.results import result_blocks
@@ -963,6 +970,7 @@ def _generate_project_report(project, *, report_options=None, baseline=None, str
               *result_blocks(readj_records, title="Re-adjudication queue")]
     blocks.extend(sbom_blocks(sbom_reports))
     blocks.extend(fuzz_blocks(fuzz_outcomes))
+    blocks.extend(xv2_blocks(xv2_reports))
     if sca_findings:
         blocks.append(Block("code", title="Dependency findings", language="json", text=dumps_artifact(sca_findings, ensure_ascii=True)))
     publication = complete_reporting(context, report_dir, stem="project-report", options=report_options, blocks=blocks, stream=stream,

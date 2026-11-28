@@ -1,0 +1,26 @@
+{
+  "producer": "exploit-v2",
+  "run": {
+    "spec_name": "alderbrim",
+    "spec_digest": "66ba4f23ea494ab3",
+    "mode": "mechanical"
+  },
+  "findings": [
+    {
+      "id": "xv2-66ba4f23ea494ab3",
+      "tool": "exploit-v2",
+      "rule_id": "arb_write-class assessment",
+      "vuln_type": "arb_write-class assessment",
+      "message": "alderbrim: Partial Progress (milestone M1, arb_write-class)",
+      "severity": "info",
+      "confidence": "low",
+      "final_status": "unconfirmed",
+      "reasoning": "milestone M1: correlated lever(s) proven on declared channels; no fault transition and no effect realized",
+      "claim_tier": "partial_progress",
+      "milestone": 1,
+      "verification_grade": "",
+      "mode": "mechanical",
+      "cvss_refusal_reason": "synthetic/benchmark row (manifest id 'corpus', provenance 'legacy-string') \u2014 CVSS is scored only for engagement-manifested targets"
+    }
+  ]
+}

@@ -1,0 +1,429 @@
+{
+  "title": "alderbrim \u2014 Partial Progress (arb_write-class assessment)",
+  "kind": "exploit-v2-run",
+  "snapshot_id": "794aa90a953a925c",
+  "metadata": {
+    "spec_name": "alderbrim",
+    "spec_digest": "66ba4f23ea494ab3",
+    "effect": "arb_write",
+    "milestone": 1,
+    "claim_tier": "partial_progress",
+    "final_status": "unconfirmed",
+    "verification_grade": "",
+    "mode": "mechanical",
+    "cvss_vector": ""
+  },
+  "summary": {
+    "claim": "Partial Progress \u2014 milestone M1: correlated lever(s) proven on declared channels; no fault transition and no effect realized",
+    "proven": false,
+    "executions": 601,
+    "duration_s": 25.7
+  },
+  "blocks": [
+    {
+      "kind": "section",
+      "title": "Advisory",
+      "children": [
+        {
+          "kind": "section",
+          "title": "Assessment",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "Claim: Partial Progress (milestone M1). milestone M1: correlated lever(s) proven on declared channels; no fault transition and no effect realized. The engine's milestone scale assigns M0, M1, M2 and M6; intermediate rungs are reserved and never assigned.",
+              "source_refs": [
+                "report.json:milestone",
+                "report.json:levers"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Engagement and provenance",
+          "children": [
+            {
+              "kind": "table",
+              "columns": [
+                "fact",
+                "value"
+              ],
+              "rows": [
+                [
+                  "target",
+                  "alderbrim"
+                ],
+                [
+                  "spec digest",
+                  "66ba4f23ea494ab3"
+                ],
+                [
+                  "engagement",
+                  "corpus"
+                ],
+                [
+                  "scope",
+                  "replica-only"
+                ],
+                [
+                  "authorization provenance",
+                  "legacy-string"
+                ],
+                [
+                  "run mode",
+                  "mechanical"
+                ],
+                [
+                  "confinement",
+                  "container:xproul-alderbrim [no-strace,no-gdb] trace:none(no-strace)"
+                ],
+                [
+                  "executions",
+                  601
+                ],
+                [
+                  "duration (s)",
+                  25.7
+                ]
+              ],
+              "source_refs": [
+                "report.json:spec_name",
+                "report.json:spec_digest",
+                "report.json:manifest",
+                "report.json:mode",
+                "report.json:confinement",
+                "report.json:executions",
+                "report.json:duration_s"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "What was demonstrated",
+          "children": [
+            {
+              "kind": "list",
+              "title": "Correlated levers (proven, unrealized)",
+              "items": [
+                "output_reflect@argv :: stdout:alderbrim: unknown chore 'xpcb6e7fa8e' \\u2014 chores: tuck <bundle> <words...> | reckon | peruse <bundle>"
+              ],
+              "source_refs": [
+                "report.json:levers[0]"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Severity (CVSS 3.1)",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "No CVSS vector: synthetic/benchmark row (manifest id 'corpus', provenance 'legacy-string') \u2014 CVSS is scored only for engagement-manifested targets",
+              "source_refs": [
+                "report.json:manifest"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Reliability",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "Reliability: NOT MEASURED \u2014 no hardening pass has run; no reliability is implied.",
+              "source_refs": [
+                "report.json:spec_digest"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Coverage",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "Tier: behavior-echo \u2014 space searched, finding never reached: the target reacted to input (behavior echo) but site coverage was not observed \\u2014 treat the negative as a reachability question, not disconfirmation",
+              "source_refs": [
+                "report.json:coverage.tier",
+                "report.json:coverage.claim"
+              ]
+            },
+            {
+              "kind": "table",
+              "columns": [
+                "channel",
+                "executions",
+                "reacted",
+                "levers",
+                "baseline"
+              ],
+              "rows": [
+                [
+                  "argv",
+                  601,
+                  true,
+                  1,
+                  "exit=1 dur=0.04s out=100B err=0B trace=empty"
+                ]
+              ],
+              "source_refs": [
+                "report.json:coverage.surface.argv"
+              ]
+            },
+            {
+              "kind": "list",
+              "title": "Templates untried",
+              "items": [
+                "tar-slip-write (needs ['archive_write'])",
+                "zip-slip-write (needs ['archive_write'])"
+              ],
+              "source_refs": [
+                "report.json:coverage.templates_untried[0]",
+                "report.json:coverage.templates_untried[1]"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Recommended next steps",
+          "children": [
+            {
+              "kind": "list",
+              "items": [
+                "coverage: space searched, finding never reached: the target reacted to input (behavior echo) but site coverage was not observed \\u2014 treat the negative as a reachability question, not disconfirmation"
+              ],
+              "source_refs": [
+                "report.json:handover[0]"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "section",
+      "title": "Technical deep dive",
+      "children": [
+        {
+          "kind": "section",
+          "title": "Run identity",
+          "children": [
+            {
+              "kind": "table",
+              "columns": [
+                "fact",
+                "value"
+              ],
+              "rows": [
+                [
+                  "target",
+                  "alderbrim"
+                ],
+                [
+                  "spec digest",
+                  "66ba4f23ea494ab3"
+                ],
+                [
+                  "engagement",
+                  "corpus"
+                ],
+                [
+                  "scope",
+                  "replica-only"
+                ],
+                [
+                  "authorization provenance",
+                  "legacy-string"
+                ],
+                [
+                  "run mode",
+                  "mechanical"
+                ],
+                [
+                  "confinement",
+                  "container:xproul-alderbrim [no-strace,no-gdb] trace:none(no-strace)"
+                ],
+                [
+                  "executions",
+                  601
+                ],
+                [
+                  "duration (s)",
+                  25.7
+                ]
+              ],
+              "source_refs": [
+                "report.json:spec_name",
+                "report.json:spec_digest",
+                "report.json:manifest",
+                "report.json:mode",
+                "report.json:confinement",
+                "report.json:executions",
+                "report.json:duration_s"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Milestone and claim",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "Partial Progress \u2014 milestone M1: correlated lever(s) proven on declared channels; no fault transition and no effect realized. The engine's milestone scale assigns M0, M1, M2 and M6; intermediate rungs are reserved and never assigned.",
+              "source_refs": [
+                "report.json:milestone",
+                "report.json:levers"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Levers (derived, correlated)",
+          "children": [
+            {
+              "kind": "list",
+              "items": [
+                "output_reflect@argv :: stdout:alderbrim: unknown chore 'xpcb6e7fa8e' \\u2014 chores: tuck <bundle> <words...> | reckon | peruse <bundle>"
+              ],
+              "source_refs": [
+                "report.json:levers[0]"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Plans",
+          "children": [
+            {
+              "kind": "list",
+              "items": [
+                "serializer-roundtrip-exec: requires  \\u2192 exec"
+              ],
+              "source_refs": [
+                "report.json:plans[0]"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Coverage certificate",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "Tier: behavior-echo \u2014 space searched, finding never reached: the target reacted to input (behavior echo) but site coverage was not observed \\u2014 treat the negative as a reachability question, not disconfirmation",
+              "source_refs": [
+                "report.json:coverage.tier",
+                "report.json:coverage.claim"
+              ]
+            },
+            {
+              "kind": "table",
+              "columns": [
+                "channel",
+                "executions",
+                "reacted",
+                "levers",
+                "baseline"
+              ],
+              "rows": [
+                [
+                  "argv",
+                  601,
+                  true,
+                  1,
+                  "exit=1 dur=0.04s out=100B err=0B trace=empty"
+                ]
+              ],
+              "source_refs": [
+                "report.json:coverage.surface.argv"
+              ]
+            },
+            {
+              "kind": "list",
+              "title": "Templates untried",
+              "items": [
+                "tar-slip-write (needs ['archive_write'])",
+                "zip-slip-write (needs ['archive_write'])"
+              ],
+              "source_refs": [
+                "report.json:coverage.templates_untried[0]",
+                "report.json:coverage.templates_untried[1]"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "What would unlock progress",
+          "children": [
+            {
+              "kind": "list",
+              "title": "Templates untried (with stated needs)",
+              "items": [
+                "tar-slip-write (needs ['archive_write'])",
+                "zip-slip-write (needs ['archive_write'])"
+              ],
+              "source_refs": [
+                "report.json:coverage.templates_untried[0]",
+                "report.json:coverage.templates_untried[1]"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Severity (CVSS 3.1)",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "No CVSS vector: synthetic/benchmark row (manifest id 'corpus', provenance 'legacy-string') \u2014 CVSS is scored only for engagement-manifested targets",
+              "source_refs": [
+                "report.json:manifest"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Reliability",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "Reliability: NOT MEASURED \u2014 no hardening pass has run; no reliability is implied.",
+              "source_refs": [
+                "report.json:spec_digest"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Probe log (bounded)",
+          "children": [
+            {
+              "kind": "code",
+              "text": "argv: baseline exit=1 dur=0.04s out=100B err=0B trace=empty | A exit=1 dur=0.04s out=103B err=0B trace=empty | B exit=1 dur=0.04s out=103B err=0B trace=empty\n  lever output_reflect: stdout:alderbrim: unknown chore 'xpcb6e7fa8e' \\u2014 chores: tuck <bundle> <words...> | reckon | peruse <bundle>",
+              "source_refs": [
+                "report.json:probe_log"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "diagnostics": [
+    "cvss: synthetic/benchmark row (manifest id 'corpus', provenance 'legacy-string') \u2014 CVSS is scored only for engagement-manifested targets"
+  ],
+  "schema_version": 1,
+  "builder_version": "exploit-v2-report/1"
+}

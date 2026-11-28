@@ -343,7 +343,17 @@ def load_findings_from_dir(run_dir: Path, *, report_context=None, discover_repor
                 return rows
         logger.debug("No findings.json in %s", run_dir)
         return []
-    return _finding_rows(data, path, strict=strict, disclosure=disclosure)
+    rows = _finding_rows(data, path, strict=strict, disclosure=disclosure)
+    if isinstance(data, dict) and isinstance(data.get("producer"), str):
+        # Foreign-engine payloads (producer-declared) get their rows
+        # vetted HERE — the single chokepoint every project view loads
+        # per-run findings through — so status clamping and CVSS
+        # fill-in hold in /project findings, report, merge, correlate,
+        # and diff alike. In-memory only; the artifact is untouched.
+        # Seam rationale: core/project/xv2_ingest.py module docstring.
+        from core.project.xv2_ingest import normalize_foreign_engine_rows
+        normalize_foreign_engine_rows(data["producer"], rows)
+    return rows
 
 
 def oversized_findings_files(run_dir: Path) -> list[Path]:

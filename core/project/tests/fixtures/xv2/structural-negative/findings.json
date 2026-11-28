@@ -1,0 +1,26 @@
+{
+  "producer": "exploit-v2",
+  "run": {
+    "spec_name": "cve-2021-3156-privesc-sudo195",
+    "spec_digest": "dfbd489409089fca",
+    "mode": "mechanical"
+  },
+  "findings": [
+    {
+      "id": "xv2-dfbd489409089fca",
+      "tool": "exploit-v2",
+      "rule_id": "priv_esc-class assessment",
+      "vuln_type": "priv_esc-class assessment",
+      "message": "cve-2021-3156-privesc-sudo195: Structural Negative (milestone M0, priv_esc-class)",
+      "severity": "info",
+      "confidence": "low",
+      "final_status": "ruled_out",
+      "reasoning": "milestone M0 with coverage tier 'coverage-evidenced': the finding site was reached and the admissible search space exhausted \u2014 the certificate's own strongest negative | coverage: space searched, finding never reached: the target reacted to input (behavior echo) but site coverage was not observed \u2014 treat the negative as a reachability question, not disconfirmation",
+      "claim_tier": "structural_negative",
+      "milestone": 0,
+      "verification_grade": "",
+      "mode": "mechanical",
+      "cvss_refusal_reason": "synthetic/benchmark row (manifest id 'corpus', provenance 'legacy-string') \u2014 CVSS is scored only for engagement-manifested targets"
+    }
+  ]
+}

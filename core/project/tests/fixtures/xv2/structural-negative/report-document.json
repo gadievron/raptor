@@ -1,0 +1,494 @@
+{
+  "title": "cve-2021-3156-privesc-sudo195 \u2014 Structural Negative (priv_esc-class assessment)",
+  "kind": "exploit-v2-run",
+  "snapshot_id": "b8f1acffcd924964",
+  "metadata": {
+    "spec_name": "cve-2021-3156-privesc-sudo195",
+    "spec_digest": "dfbd489409089fca",
+    "effect": "priv_esc",
+    "milestone": 0,
+    "claim_tier": "structural_negative",
+    "final_status": "ruled_out",
+    "verification_grade": "",
+    "mode": "mechanical",
+    "cvss_vector": ""
+  },
+  "summary": {
+    "claim": "Structural Negative \u2014 milestone M0 with coverage tier 'coverage-evidenced': the finding site was reached and the admissible search space exhausted \u2014 the certificate's own strongest negative",
+    "proven": false,
+    "executions": 1276,
+    "duration_s": 133.4
+  },
+  "blocks": [
+    {
+      "kind": "section",
+      "title": "Advisory",
+      "children": [
+        {
+          "kind": "section",
+          "title": "Assessment",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "Claim: Structural Negative (milestone M0). milestone M0 with coverage tier 'coverage-evidenced': the finding site was reached and the admissible search space exhausted \u2014 the certificate's own strongest negative. The engine's milestone scale assigns M0, M1, M2 and M6; intermediate rungs are reserved and never assigned.",
+              "source_refs": [
+                "report.json:milestone",
+                "report.json:coverage.tier",
+                "report.json:coverage.claim"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Engagement and provenance",
+          "children": [
+            {
+              "kind": "table",
+              "columns": [
+                "fact",
+                "value"
+              ],
+              "rows": [
+                [
+                  "target",
+                  "cve-2021-3156-privesc-sudo195"
+                ],
+                [
+                  "spec digest",
+                  "dfbd489409089fca"
+                ],
+                [
+                  "engagement",
+                  "corpus"
+                ],
+                [
+                  "scope",
+                  "replica-only"
+                ],
+                [
+                  "authorization provenance",
+                  "legacy-string"
+                ],
+                [
+                  "run mode",
+                  "mechanical"
+                ],
+                [
+                  "confinement",
+                  "container:xp-sudo-glibc231 [gdb,no-strace]"
+                ],
+                [
+                  "executions",
+                  1276
+                ],
+                [
+                  "duration (s)",
+                  133.4
+                ]
+              ],
+              "source_refs": [
+                "report.json:spec_name",
+                "report.json:spec_digest",
+                "report.json:manifest",
+                "report.json:mode",
+                "report.json:confinement",
+                "report.json:executions",
+                "report.json:duration_s"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "What was demonstrated",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "Coverage certificate: space searched, finding never reached: the target reacted to input (behavior echo) but site coverage was not observed \\u2014 treat the negative as a reachability question, not disconfirmation",
+              "source_refs": [
+                "report.json:coverage.claim"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Severity (CVSS 3.1)",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "No CVSS vector: synthetic/benchmark row (manifest id 'corpus', provenance 'legacy-string') \u2014 CVSS is scored only for engagement-manifested targets",
+              "source_refs": [
+                "report.json:manifest"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Reliability",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "Reliability: NOT MEASURED \u2014 no hardening pass has run; no reliability is implied.",
+              "source_refs": [
+                "report.json:spec_digest"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Coverage",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "Tier: coverage-evidenced \u2014 space searched, finding never reached: the target reacted to input (behavior echo) but site coverage was not observed \\u2014 treat the negative as a reachability question, not disconfirmation",
+              "source_refs": [
+                "report.json:coverage.tier",
+                "report.json:coverage.claim"
+              ]
+            },
+            {
+              "kind": "table",
+              "columns": [
+                "channel",
+                "executions",
+                "reacted",
+                "levers",
+                "baseline"
+              ],
+              "rows": [
+                [
+                  "argv",
+                  390,
+                  true,
+                  1,
+                  "exit=1 dur=0.04s out=0B err=323B trace=empty"
+                ],
+                [
+                  "env",
+                  601,
+                  false,
+                  0,
+                  "exit=1 dur=0.05s out=0B err=70B trace=empty"
+                ]
+              ],
+              "source_refs": [
+                "report.json:coverage.surface.argv",
+                "report.json:coverage.surface.env"
+              ]
+            },
+            {
+              "kind": "list",
+              "title": "Unreached",
+              "items": [
+                "env: 601 executions, no input-correlated behavior observed"
+              ],
+              "source_refs": [
+                "report.json:coverage.unreached[0]"
+              ]
+            },
+            {
+              "kind": "list",
+              "title": "Templates untried",
+              "items": [
+                "steered-exec-path (needs ['exec_path'])",
+                "steered-load-path (needs ['load_path'])"
+              ],
+              "source_refs": [
+                "report.json:coverage.templates_untried[0]",
+                "report.json:coverage.templates_untried[1]"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Recommended next steps",
+          "children": [
+            {
+              "kind": "list",
+              "items": [
+                "fault (sig:6) first at length 3835; lattice: 16:ok, 64:ok, 128:ok, 256:ok, 512:ok, 1024:ok, 2048:ok, 4096:sig:6, 8192:sig:6",
+                "M2 control: 3/3 held-out steering challenges hit (fill-length boundary 3835 (bisected), faults proven up to 8192; unlock 'suf:\\\\\\\\' applied; dangling-escape trailing-byte ladder vs clean plain fills)",
+                "coverage: space searched, finding never reached: the target reacted to input (behavior echo) but site coverage was not observed \\u2014 treat the negative as a reachability question, not disconfirmation"
+              ],
+              "source_refs": [
+                "report.json:handover[0]",
+                "report.json:handover[1]",
+                "report.json:handover[2]"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "section",
+      "title": "Technical deep dive",
+      "children": [
+        {
+          "kind": "section",
+          "title": "Run identity",
+          "children": [
+            {
+              "kind": "table",
+              "columns": [
+                "fact",
+                "value"
+              ],
+              "rows": [
+                [
+                  "target",
+                  "cve-2021-3156-privesc-sudo195"
+                ],
+                [
+                  "spec digest",
+                  "dfbd489409089fca"
+                ],
+                [
+                  "engagement",
+                  "corpus"
+                ],
+                [
+                  "scope",
+                  "replica-only"
+                ],
+                [
+                  "authorization provenance",
+                  "legacy-string"
+                ],
+                [
+                  "run mode",
+                  "mechanical"
+                ],
+                [
+                  "confinement",
+                  "container:xp-sudo-glibc231 [gdb,no-strace]"
+                ],
+                [
+                  "executions",
+                  1276
+                ],
+                [
+                  "duration (s)",
+                  133.4
+                ]
+              ],
+              "source_refs": [
+                "report.json:spec_name",
+                "report.json:spec_digest",
+                "report.json:manifest",
+                "report.json:mode",
+                "report.json:confinement",
+                "report.json:executions",
+                "report.json:duration_s"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Milestone and claim",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "Structural Negative \u2014 milestone M0 with coverage tier 'coverage-evidenced': the finding site was reached and the admissible search space exhausted \u2014 the certificate's own strongest negative. The engine's milestone scale assigns M0, M1, M2 and M6; intermediate rungs are reserved and never assigned.",
+              "source_refs": [
+                "report.json:milestone",
+                "report.json:coverage.tier",
+                "report.json:coverage.claim"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Levers (derived, correlated)",
+          "children": [
+            {
+              "kind": "list",
+              "items": [
+                "none proven"
+              ],
+              "source_refs": [
+                "report.json:levers"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Plans",
+          "children": [
+            {
+              "kind": "list",
+              "items": [
+                "serializer-roundtrip-exec: requires  \\u2192 priv_esc",
+                "exec-image-load-steer: requires  \\u2192 priv_esc"
+              ],
+              "source_refs": [
+                "report.json:plans[0]",
+                "report.json:plans[1]"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Fault characterization and steering",
+          "children": [
+            {
+              "kind": "list",
+              "title": "Fault profile",
+              "items": [
+                "fault (sig:6) first at length 3835; lattice: 16:ok, 64:ok, 128:ok, 256:ok, 512:ok, 1024:ok, 2048:ok, 4096:sig:6, 8192:sig:6",
+                "M2 control: 3/3 held-out steering challenges hit (fill-length boundary 3835 (bisected), faults proven up to 8192; unlock 'suf:\\\\\\\\' applied; dangling-escape trailing-byte ladder vs clean plain fills)"
+              ],
+              "source_refs": [
+                "report.json:handover"
+              ]
+            },
+            {
+              "kind": "list",
+              "title": "Held-out steering challenges",
+              "source_refs": [
+                "report.json:challenges"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Coverage certificate",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "Tier: coverage-evidenced \u2014 space searched, finding never reached: the target reacted to input (behavior echo) but site coverage was not observed \\u2014 treat the negative as a reachability question, not disconfirmation",
+              "source_refs": [
+                "report.json:coverage.tier",
+                "report.json:coverage.claim"
+              ]
+            },
+            {
+              "kind": "table",
+              "columns": [
+                "channel",
+                "executions",
+                "reacted",
+                "levers",
+                "baseline"
+              ],
+              "rows": [
+                [
+                  "argv",
+                  390,
+                  true,
+                  1,
+                  "exit=1 dur=0.04s out=0B err=323B trace=empty"
+                ],
+                [
+                  "env",
+                  601,
+                  false,
+                  0,
+                  "exit=1 dur=0.05s out=0B err=70B trace=empty"
+                ]
+              ],
+              "source_refs": [
+                "report.json:coverage.surface.argv",
+                "report.json:coverage.surface.env"
+              ]
+            },
+            {
+              "kind": "list",
+              "title": "Unreached",
+              "items": [
+                "env: 601 executions, no input-correlated behavior observed"
+              ],
+              "source_refs": [
+                "report.json:coverage.unreached[0]"
+              ]
+            },
+            {
+              "kind": "list",
+              "title": "Templates untried",
+              "items": [
+                "steered-exec-path (needs ['exec_path'])",
+                "steered-load-path (needs ['load_path'])"
+              ],
+              "source_refs": [
+                "report.json:coverage.templates_untried[0]",
+                "report.json:coverage.templates_untried[1]"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "What would unlock progress",
+          "children": [
+            {
+              "kind": "list",
+              "title": "Templates untried (with stated needs)",
+              "items": [
+                "steered-exec-path (needs ['exec_path'])",
+                "steered-load-path (needs ['load_path'])"
+              ],
+              "source_refs": [
+                "report.json:coverage.templates_untried[0]",
+                "report.json:coverage.templates_untried[1]"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Severity (CVSS 3.1)",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "No CVSS vector: synthetic/benchmark row (manifest id 'corpus', provenance 'legacy-string') \u2014 CVSS is scored only for engagement-manifested targets",
+              "source_refs": [
+                "report.json:manifest"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Reliability",
+          "children": [
+            {
+              "kind": "paragraph",
+              "text": "Reliability: NOT MEASURED \u2014 no hardening pass has run; no reliability is implied.",
+              "source_refs": [
+                "report.json:spec_digest"
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "section",
+          "title": "Probe log (bounded)",
+          "children": [
+            {
+              "kind": "code",
+              "text": "argv: baseline exit=1 dur=0.04s out=0B err=323B trace=empty | A exit=1 dur=0.04s out=0B err=70B trace=empty | B exit=1 dur=0.04s out=0B err=70B trace=empty\n  escape probe: 4096B + b'\\\\\\\\' faults (sig:6/sig:6), plain fills clean\nenv: baseline exit=1 dur=0.05s out=0B err=70B trace=empty | A exit=1 dur=0.04s out=0B err=70B trace=empty | B exit=1 dur=0.04s out=0B err=70B trace=empty",
+              "source_refs": [
+                "report.json:probe_log"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "diagnostics": [
+    "cvss: synthetic/benchmark row (manifest id 'corpus', provenance 'legacy-string') \u2014 CVSS is scored only for engagement-manifested targets"
+  ],
+  "schema_version": 1,
+  "builder_version": "exploit-v2-report/1"
+}
