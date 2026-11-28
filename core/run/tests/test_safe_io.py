@@ -105,6 +105,44 @@ def test_group_writable_warns_but_allowed(tmp_path, monkeypatch):
     assert "group-writable" in captured[0].lower()
 
 
+def test_group_writable_foreign_gid_refused(tmp_path, monkeypatch):
+    """Group-writability under a group the user is not a member of is
+    no umask artifact — refuse like world-writable. The foreign gid is
+    simulated by shrinking the process's reported group set (chgrp to
+    a genuinely foreign group needs privileges a test doesn't have)."""
+    import os as _os
+    p = tmp_path / "a"
+    p.mkdir()
+    p.chmod(0o770)
+    real_gid = p.lstat().st_gid
+
+    monkeypatch.setattr(_os, "getegid", lambda: real_gid + 1)
+    monkeypatch.setattr(_os, "getgroups",
+                        lambda: [real_gid + 1, real_gid + 2])
+    with pytest.raises(UnsafeRunDirError, match="foreign group"):
+        safe_run_mkdir(p)
+
+
+def test_group_writable_supplementary_gid_accepted(tmp_path, monkeypatch):
+    # Membership via a supplementary group (not the egid) still earns
+    # the warn-and-accept compat posture.
+    import os as _os
+    p = tmp_path / "a"
+    p.mkdir()
+    p.chmod(0o770)
+    real_gid = p.lstat().st_gid
+
+    monkeypatch.setattr(_os, "getegid", lambda: real_gid + 1)
+    monkeypatch.setattr(_os, "getgroups", lambda: [real_gid + 1, real_gid])
+
+    captured: list[str] = []
+    from core.run import safe_io as mod
+    monkeypatch.setattr(mod.logger, "warning",
+                        lambda msg, **_: captured.append(msg))
+    safe_run_mkdir(p)
+    assert captured and "group-writable" in captured[0].lower()
+
+
 # ── Refusals ─────────────────────────────────────────────────────────────
 
 

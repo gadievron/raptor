@@ -17,8 +17,10 @@ This module's :func:`safe_run_mkdir` closes that window:
 
 Group-writable existing dirs (e.g. mode ``0o775`` from default umask ``0o002``
 on systemd-style "user private group" setups) are accepted with a logged
-warning rather than refused. The default-umask shape would otherwise refuse
-on every existing dir during upgrade.
+warning rather than refused — but only when the dir's gid is one of the
+current user's OWN groups (egid or supplementary). The default-umask shape
+would otherwise refuse on every existing dir during upgrade; a dir handed to
+a FOREIGN group is no umask artifact and is refused like world-writable.
 
 The check guards the *final* path component only; symlinks higher in the path
 resolve normally. An attacker who can manipulate parent directories has access
@@ -58,8 +60,10 @@ def safe_run_mkdir(path: Path | str) -> None:
         swapped by a parent-writing attacker.
       - If *path* exists as a real directory owned by the current user and
         not world-writable: accepted (no chmod, no chown).
-      - Group-writable existing dirs: accepted with a warning logged.
-      - Anything else (symlink, regular file, foreign UID, world-writable):
+      - Group-writable existing dirs whose gid is one of the current
+        user's own groups: accepted with a warning logged.
+      - Anything else (symlink, regular file, foreign UID,
+        world-writable, group-writable under a foreign gid):
         :class:`UnsafeRunDirError` raised.
 
     The function is idempotent for safe pre-existing dirs. It does NOT create
@@ -113,6 +117,17 @@ def safe_run_mkdir(path: Path | str) -> None:
         raise UnsafeRunDirError(msg)
 
     if st.st_mode & 0o020:
+        # Own-group writability is the documented umask-compat accept;
+        # writability granted to a group we are not even a member of
+        # cannot be our umask's doing — refuse like world-writable.
+        own_gids = {os.getegid(), *os.getgroups()}
+        if st.st_gid not in own_gids:
+            msg = (
+                f"output dir is group-writable under a foreign group "
+                f"(mode {oct(st.st_mode & 0o777)}, gid {st.st_gid}): "
+                f"{path} — chmod g-w to use, or move the dir"
+            )
+            raise UnsafeRunDirError(msg)
         logger.warning(
             f"output dir is group-writable "
             f"(mode {oct(st.st_mode & 0o777)}, gid {st.st_gid}): {path} "
