@@ -35,6 +35,7 @@ import zipfile
 
 from core.http import HttpClient, HttpError
 from core.json import TTL_FOREVER, JsonCache
+from core.zip import bomb_shaped_reason, peek_eocd
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -66,6 +67,18 @@ _MAX_TOP_LEVEL_BYTES = 1 * 1024 * 1024
 # slice of the central directory itself. 64 KB is the conventional
 # "first guess" — covers small-to-medium wheels in one round-trip.
 _TAIL_PROBE_BYTES = 64 * 1024
+
+# EOCD-declared entry-count cap for the pre-flight below. Not
+# smaller: real wheels legitimately carry thousands of files, and
+# asset-heavy ones (bundled web frontends, data packages) push past
+# the substrate's 10k default — a false refusal silently degrades
+# module resolution for that dependency. Not larger: entry count
+# bounds the ZipInfo list ``ZipFile.__init__`` materialises; 50k
+# entries is already ~5x the largest wheels that fit under the
+# 200 MB size cap, so a bigger declaration is a hostile index entry,
+# not a plausible wheel. The CD-size caps (the actual RSS bound)
+# stay at the substrate defaults.
+_MAX_WHEEL_ENTRIES = 50_000
 
 # ZIP magic numbers
 _EOCD_SIGNATURE = b"PK\x05\x06"
@@ -132,6 +145,26 @@ def _resolve_modules_uncached(
 
     try:
         ranged = _RangedHTTPFile(http, wheel_url, wheel_size)
+        # EOCD pre-flight BEFORE ``ZipFile`` materialises the central
+        # directory: the wheel URL and size come from PyPI index JSON
+        # (hostile-index threat model), and construction would read
+        # whatever CD size the archive declares into RSS — up to the
+        # full 200 MB wheel cap — before any other cap applies. The
+        # stream form of ``peek_eocd`` reads just the archive tail
+        # through the same ranged adapter and restores its position;
+        # an unparseable EOCD (None) falls through to ``ZipFile``,
+        # which raises ``BadZipFile`` for genuinely malformed input.
+        summary = peek_eocd(ranged)
+        reason = (
+            bomb_shaped_reason(summary, max_entries=_MAX_WHEEL_ENTRIES)
+            if summary is not None else None
+        )
+        if reason is not None:
+            logger.debug(
+                "python_modules: refusing wheel for %s %s: %s",
+                dist_name, version, reason,
+            )
+            return None
         with zipfile.ZipFile(ranged) as zf:
             top_level_paths = [
                 n for n in zf.namelist()

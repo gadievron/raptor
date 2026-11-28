@@ -247,9 +247,13 @@ def test_partial_fetch_minimises_bytes_pulled():
     the entire wheel. Each ``request`` call's Range header carves out
     a slice; sum-of-slices on success should be a fraction of the
     wheel size."""
-    # Build a wheel padded with a chunky no-op file so its size is
-    # large enough that "we pulled <half" is a meaningful assertion.
-    chunky = {"data/big.bin": b"\x00" * 200_000}
+    # Build a wheel padded with a chunky INCOMPRESSIBLE file so the
+    # archive is genuinely large on the wire — zeros would deflate to
+    # ~1 KB, making "we pulled less than the wheel" vacuously tight.
+    # The byte budget now includes the EOCD pre-flight's tail read
+    # (up to ~65 KB), which must still be a fraction of the wheel.
+    import random
+    chunky = {"data/big.bin": random.Random(0).randbytes(400_000)}
     wheel = _make_wheel(
         dist="myapp", version="1.0.0", top_level_lines=["myapp"],
         extra_files=chunky,
@@ -383,3 +387,90 @@ def test_http_error_cached_with_short_ttl_not_forever(tmp_path: Path):
         resolve_modules("myapp", "9.9.9", http=http, cache=cache)
     # The retry hit the network (call_count incremented).
     assert call_count[0] == 2
+
+
+# ---------------------------------------------------------------------------
+# EOCD pre-flight (bomb-shaped wheels)
+# ---------------------------------------------------------------------------
+
+def _forge_bomb_eocd(wheel: bytes) -> bytes:
+    """Forge the wheel's EOCD to declare a bomb-shaped central
+    directory: a huge entry count and a near-2GiB cd-size. ZipFile
+    construction over this would try to materialise the declared CD
+    before any other cap applies."""
+    import struct
+    data = bytearray(wheel)
+    pos = data.rindex(b"PK\x05\x06")
+    # entries-on-disk (H), total-entries (H), cd-size (I).
+    # 60 000 is deliberately NOT 0xFFFF (the ZIP64 sentinel).
+    struct.pack_into("<HHI", data, pos + 8, 60_000, 60_000, 0x7FFF_FFFF)
+    return bytes(data)
+
+
+def test_bomb_shaped_wheel_refused_before_zipfile_parse(monkeypatch):
+    """Hostile-index scenario: the PyPI JSON points at a wheel whose
+    EOCD declares a ~2 GiB central directory. The pre-flight must
+    refuse BEFORE zipfile.ZipFile reads the declared CD into memory —
+    pinned by making ZipFile construction itself a test failure."""
+    import types
+
+    import pytest
+
+    import packages.sca.python_modules as pm
+
+    wheel = _forge_bomb_eocd(_make_wheel(
+        dist="myapp", version="1.0.0", top_level_lines=["myapp"]))
+    pypi = {"urls": [
+        {"packagetype": "bdist_wheel",
+         "url": "https://files.example/myapp-1.0.0-py3-none-any.whl",
+         "size": len(wheel)},
+    ]}
+    http = _FakeHttp(
+        pypi_json=pypi, wheel_url=pypi["urls"][0]["url"], wheel_bytes=wheel)
+
+    def _no_parse(*a, **kw):
+        pytest.fail("ZipFile constructed over a bomb-shaped wheel — "
+                     "the EOCD pre-flight did not fire")
+
+    monkeypatch.setattr(pm, "zipfile", types.SimpleNamespace(
+        ZipFile=_no_parse, BadZipFile=zipfile.BadZipFile))
+    assert resolve_modules("myapp", "1.0.0", http=http) is None
+
+
+def test_wheel_over_entry_count_cap_refused(monkeypatch):
+    import struct
+
+    import packages.sca.python_modules as pm
+
+    wheel = bytearray(_make_wheel(
+        dist="myapp", version="1.0.0", top_level_lines=["myapp"]))
+    pos = wheel.rindex(b"PK\x05\x06")
+    # Declare an entry count just over the wheel cap; keep cd-size
+    # proportionate so only the count gate fires.
+    monkeypatch.setattr(pm, "_MAX_WHEEL_ENTRIES", 16)
+    struct.pack_into("<HH", wheel, pos + 8, 17, 17)
+    pypi = {"urls": [
+        {"packagetype": "bdist_wheel",
+         "url": "https://files.example/myapp-1.0.0-py3-none-any.whl",
+         "size": len(wheel)},
+    ]}
+    http = _FakeHttp(
+        pypi_json=pypi, wheel_url=pypi["urls"][0]["url"],
+        wheel_bytes=bytes(wheel))
+    assert resolve_modules("myapp", "1.0.0", http=http) is None
+
+
+def test_honest_wheel_still_resolves_after_preflight():
+    """The pre-flight must not break the legitimate path: an honest
+    wheel's EOCD parses, passes the gates, and resolution proceeds
+    through the SAME ranged adapter (position restored)."""
+    wheel = _make_wheel(
+        dist="myapp", version="1.0.0", top_level_lines=["myapp"])
+    pypi = {"urls": [
+        {"packagetype": "bdist_wheel",
+         "url": "https://files.example/myapp-1.0.0-py3-none-any.whl",
+         "size": len(wheel)},
+    ]}
+    http = _FakeHttp(
+        pypi_json=pypi, wheel_url=pypi["urls"][0]["url"], wheel_bytes=wheel)
+    assert resolve_modules("myapp", "1.0.0", http=http) == ("myapp",)
