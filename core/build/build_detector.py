@@ -530,7 +530,12 @@ class BuildDetector:
 
         # Special handling for gradle wrapper
         if build_type == "gradle" and "./gradlew" in command:
-            gradlew = self.repo_path / "gradlew"
+            # Probe where the command will actually RUN (the cmake /
+            # autotools special cases above already do): with the
+            # depth-1 subdirectory fallback the wrapper lives under
+            # working_dir, not the repo root — a root-path probe
+            # degraded wrapper-only projects to system gradle.
+            gradlew = working_dir / "gradlew"
             if not gradlew.exists() or not os.access(gradlew, os.X_OK):
                 # Fall back to system gradle
                 command = config.get("command_fallback", command)
@@ -538,8 +543,11 @@ class BuildDetector:
 
         # Special handling for npm/yarn/pnpm build scripts
         if build_type in ["npm", "yarn", "pnpm"]:
-            # Check if build script exists in package.json
-            package_json = self.repo_path / "package.json"
+            # Check if build script exists in package.json — read the
+            # manifest the command will run against (working_dir), so
+            # the depth-1 subdirectory fallback inspects the right
+            # file instead of a nonexistent root manifest.
+            package_json = working_dir / "package.json"
             if package_json.exists() and not self._has_build_script(package_json):
                 # Use fallback command (just install)
                 command = config.get("command_fallback", command)
