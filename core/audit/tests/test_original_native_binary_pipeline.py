@@ -170,6 +170,7 @@ def caps(bundle):
     assert bundle.client.config.max_calls_per_scan==8
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('abi',['unknown',None,'lp64'],
     ids=['explicit-unknown','platform-default','explicit-lp64'])
 def test_original_raw_binary_actual_sdk_whole_entry_G_ACK(
@@ -212,6 +213,7 @@ def test_original_raw_binary_actual_sdk_whole_entry_G_ACK(
         caps(bundle)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('mutation',['module','cache','view','abi'])
 def test_binary_actual_post_WAL_drift_consumes_floor_without_wire_or_ACK(
         sdk_clients,tmp_path,owned_executable_bytes,monkeypatch,mutation):
@@ -261,6 +263,7 @@ def test_binary_actual_post_WAL_drift_consumes_floor_without_wire_or_ACK(
         run_control()
 
 
+@pytest.mark.slow
 def test_binary_receipt_property_after_actual_physical_read_never_runs_getter(
         sdk_clients,tmp_path,owned_executable_bytes,monkeypatch):
     from core.audit import binary_context
@@ -304,6 +307,7 @@ def test_binary_receipt_property_after_actual_physical_read_never_runs_getter(
         caps(bundle)
 
 
+@pytest.mark.slow
 def test_byte_identical_cache_after_original_producer_exit_cannot_bootstrap_native(
         sdk_clients,tmp_path,owned_executable_bytes):
     with binary_case(sdk_clients,tmp_path/'producer',owned_executable_bytes) as case:
