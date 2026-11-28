@@ -44,6 +44,7 @@ resolve statically becomes ``unknown``, never a guess.
 
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
 import logging
@@ -157,85 +158,48 @@ _HEREDOC_OPEN_RE = re.compile(
 # PHP-lite lexing
 # ------------------------------------------------------------------
 
-def _strip_php(text: str) -> str:
-    """Blank out comments, string literals, and heredocs, preserving
-    offsets and line structure.
+def _lex_php(text: str) -> tuple[str, list[tuple[int, int, str]]]:
+    """One pass over the source: open-tag spans + stripped text.
 
-    Replaced characters become spaces (newlines are kept) so every
-    downstream regex offset and line count refers to the original
-    source. Include-path literals are re-read from the ORIGINAL text
-    at the match offset, so blanking strings here is safe.
+    Returns ``(stripped, spans)``. *spans* is ``[(code_start, end,
+    tag), ...]`` where ``tag`` is ``"php"`` (``<?php``), ``"echo"``
+    (``<?=``), or ``"short"`` (bare ``<?``); all three region kinds
+    are returned and the parser decides per tag which count as
+    scannable code. *stripped* preserves offsets and line structure
+    (replaced characters become spaces, newlines are kept) with
+    comment bodies, string/heredoc contents, AND inline HTML between
+    code regions blanked. Include-path literals are re-read from the
+    ORIGINAL text at the match offset, so blanking strings here is
+    safe.
+
+    The span scan tracks string/comment state, matching PHP's own
+    lexer: a ``?>`` inside a quoted string, ``/* */`` comment, or
+    heredoc does NOT leave PHP mode (a literal ``?>`` search cut the
+    code span mid-statement there, making every later top-level
+    statement — including a real check call — invisible: a false
+    ``not_enforced``), while a ``?>`` inside a ``//``/``#`` one-line
+    comment DOES leave PHP mode, exactly as in PHP. Inline HTML is
+    blanked because it is prose, not code: a quote character in prose
+    (``Don't``) would otherwise open a phantom string across code
+    regions, and markup braces would desync the brace-match table —
+    both desyncs degraded real entries to parse-failure ``unknown``.
     """
     out = list(text)
-    i, n = 0, len(text)
+    n = len(text)
 
     def _blank(a: int, b: int) -> None:
         for j in range(a, min(b, n)):
             if out[j] != "\n":
                 out[j] = " "
 
-    while i < n:
-        ch = text[i]
-        two = text[i:i + 2]
-        if two == "//" or ch == "#":
-            end = text.find("\n", i)
-            end = n if end == -1 else end
-            _blank(i, end)
-            i = end
-        elif two == "/*":
-            end = text.find("*/", i + 2)
-            end = n if end == -1 else end + 2
-            _blank(i, end)
-            i = end
-        elif ch in ("'", '"'):
-            j = i + 1
-            while j < n:
-                if text[j] == "\\":
-                    j += 2
-                    continue
-                if text[j] == ch:
-                    break
-                j += 1
-            _blank(i + 1, j)
-            i = min(j + 1, n)
-        elif two == "<<":
-            # Position-anchored match — ``re.match(pat, text[i:])``
-            # would copy the whole tail per ``<<`` token (quadratic on
-            # shift-operator-dense hostile input).
-            m = _HEREDOC_OPEN_RE.match(text, i)
-            if m:
-                # Horizontal-only anchor whitespace ([^\S\n]) — a
-                # newline-capable run after a MULTILINE ^ re-anchors
-                # across a hostile blank-line run quadratically.
-                terminator = re.compile(
-                    r"^[^\S\n]*" + re.escape(m.group(2)) + r"\b",
-                    re.MULTILINE,
-                )
-                t = terminator.search(text, m.end())
-                end = n if t is None else t.end()
-                _blank(i, end)
-                i = end
-            else:
-                i += 2
-        else:
-            i += 1
-    return "".join(out)
-
-
-def _php_code_spans(text: str) -> list[tuple[int, int, str]]:
-    """(code_start, end, tag) spans of PHP open-tag regions.
-
-    ``tag`` is ``"php"`` (``<?php``), ``"echo"`` (``<?=``), or
-    ``"short"`` (bare ``<?``). All three region kinds are returned;
-    the parser decides per tag which count as scannable code.
-    """
     spans: list[tuple[int, int, str]] = []
     pos = 0
-    n = len(text)
     while pos < n:
         start = text.find("<?", pos)
         if start == -1:
+            _blank(pos, n)
             break
+        _blank(pos, start)
         # Position-anchored match — ``re.match(pat, text[start:])``
         # would copy the whole tail per tag (quadratic on tag-dense
         # hostile input).
@@ -248,13 +212,80 @@ def _php_code_spans(text: str) -> list[tuple[int, int, str]]:
         else:
             tag = "short"
         code_start = start + len(opener)
-        close = text.find("?>", code_start)
+        close = -1
+        i = code_start
+        while i < n:
+            ch = text[i]
+            two = text[i:i + 2]
+            if two == "?>":
+                close = i
+                break
+            if two == "//" or ch == "#":
+                # A one-line comment ends at the newline OR at ``?>``
+                # (PHP leaves PHP mode there, comment or not). The
+                # ``?>`` probe is bounded to the comment's own line —
+                # an end-of-text probe per comment would be a
+                # quadratic pump on comment-dense hostile input.
+                nl = text.find("\n", i)
+                line_end = n if nl == -1 else nl
+                qm = text.find("?>", i, line_end)
+                end = line_end if qm == -1 else qm
+                _blank(i, end)
+                i = end
+            elif two == "/*":
+                end = text.find("*/", i + 2)
+                end = n if end == -1 else end + 2
+                _blank(i, end)
+                i = end
+            elif ch in ("'", '"'):
+                j = i + 1
+                while j < n:
+                    if text[j] == "\\":
+                        j += 2
+                        continue
+                    if text[j] == ch:
+                        break
+                    j += 1
+                _blank(i + 1, j)
+                i = min(j + 1, n)
+            elif two == "<<":
+                # Position-anchored match — ``re.match(pat, text[i:])``
+                # would copy the whole tail per ``<<`` token (quadratic
+                # on shift-operator-dense hostile input).
+                hm = _HEREDOC_OPEN_RE.match(text, i)
+                if hm:
+                    # Horizontal-only anchor whitespace ([^\S\n]) — a
+                    # newline-capable run after a MULTILINE ^
+                    # re-anchors across a hostile blank-line run
+                    # quadratically.
+                    terminator = re.compile(
+                        r"^[^\S\n]*" + re.escape(hm.group(2)) + r"\b",
+                        re.MULTILINE,
+                    )
+                    t = terminator.search(text, hm.end())
+                    end = n if t is None else t.end()
+                    _blank(i, end)
+                    i = end
+                else:
+                    i += 2
+            else:
+                i += 1
         if close == -1:
             spans.append((code_start, n, tag))
             break
         spans.append((code_start, close, tag))
         pos = close + 2
-    return spans
+    return "".join(out), spans
+
+
+def _strip_php(text: str) -> str:
+    """Stripped text only — see :func:`_lex_php`."""
+    return _lex_php(text)[0]
+
+
+def _php_code_spans(text: str) -> list[tuple[int, int, str]]:
+    """Open-tag spans only — see :func:`_lex_php`."""
+    return _lex_php(text)[1]
 
 
 def _inline_html_offsets(
@@ -301,9 +332,11 @@ class _PhpUnit:
     functions: dict[str, tuple[int, int]] = field(default_factory=dict)
     #: top-level (start, end) code spans, function bodies excised.
     top_spans: list[tuple[int, int]] = field(default_factory=list)
-    #: offsets of output events: inline HTML plus ``<?=`` short-echo
-    #: tags (a short-echo tag always emits — output-before-check must
-    #: see it).
+    #: offsets of TOP-LEVEL output events: inline HTML plus ``<?=``
+    #: short-echo tags (a short-echo tag always emits —
+    #: output-before-check must see it). HTML/short-echo inside a
+    #: function body is that function's output, not the file's, and is
+    #: excluded here.
     html_offsets: list[int] = field(default_factory=list)
     #: offsets of bare ``<?`` short-open tags. Whether these regions
     #: are code depends on the target's ``short_open_tag`` INI setting,
@@ -349,23 +382,21 @@ def _parse_php_unit(path: Path, source_root: Path) -> _PhpUnit:
         unit.parse_error = "file exceeds parse budget"
         return unit
     unit.text = text
-    unit.stripped = _strip_php(unit.text)
-    tagged_spans = _php_code_spans(unit.text)
-    unit.html_offsets = _inline_html_offsets(unit.text, tagged_spans)
+    unit.stripped, tagged_spans = _lex_php(unit.text)
 
     # Per-tag semantics: <?php and <?= regions are scannable code; a
     # <?= tag additionally IS an output event (short echo always
     # emits); a bare <? region is neither — it is recorded so the
     # projection can degrade the entry to unknown.
     code_spans: list[tuple[int, int]] = []
+    echo_offsets: list[int] = []
     for span_start, span_end, tag in tagged_spans:
         if tag == "short":
             unit.short_tag_offsets.append(max(0, span_start - 2))
             continue
         if tag == "echo":
-            unit.html_offsets.append(max(0, span_start - 3))
+            echo_offsets.append(max(0, span_start - 3))
         code_spans.append((span_start, span_end))
-    unit.html_offsets.sort()
 
     body_spans: list[tuple[int, int]] = []
     brace_close: dict[int, int] | None = None
@@ -382,18 +413,24 @@ def _parse_php_unit(path: Path, source_root: Path) -> _PhpUnit:
             if brace_close is None:
                 brace_close = _brace_match_table(unit.stripped)
             close_abs = brace_close.get(span_start + open_idx)
-            if close_abs is None or close_abs >= span_end:
+            # The closing brace may legitimately sit in a LATER code
+            # span: ``function f() { ?><p>…</p><?php }`` is idiomatic
+            # template PHP, and the lexer blanks the interleaved HTML
+            # so only real code braces reach the match table. Refusing
+            # the cross-span match degraded such files to parse-failure
+            # ``unknown`` (coverage loss on exactly the output-heavy
+            # entries this map exists for).
+            if close_abs is None:
                 unit.parse_ok = False
                 unit.parse_error = (
                     f"unbalanced braces in function {m.group(1)}"
                 )
                 return unit
-            body_end = close_abs + 1 - span_start
             unit.functions[m.group(1)] = (
-                span_start + open_idx, span_start + body_end,
+                span_start + open_idx, close_abs + 1,
             )
             body_spans.append(
-                (span_start + m.start(), span_start + body_end),
+                (span_start + m.start(), close_abs + 1),
             )
 
     # Top-level = code spans minus function-definition spans.
@@ -407,6 +444,29 @@ def _parse_php_unit(path: Path, source_root: Path) -> _PhpUnit:
             pos = max(pos, b_end)
         if pos < span_end:
             unit.top_spans.append((pos, span_end))
+
+    # Output events are TOP-LEVEL facts: inline HTML (or a short-echo
+    # tag) inside a function BODY emits only if that function is
+    # called, so counting it at file level truncated the pre-output
+    # prefix before real top-level statements — an idiomatic template
+    # helper defined above a genuine check call misread as output-
+    # before-check. Bare <? short-tag offsets stay UNFILTERED: their
+    # interpretation ambiguity (short_open_tag) poisons the parse of
+    # the whole file, body or not.
+    html = _inline_html_offsets(unit.text, tagged_spans) + echo_offsets
+    bodies: list[tuple[int, int]] = []
+    for b_start, b_end in sorted(unit.functions.values()):
+        if bodies and b_start <= bodies[-1][1]:
+            bodies[-1] = (bodies[-1][0], max(bodies[-1][1], b_end))
+        else:
+            bodies.append((b_start, b_end))
+    body_starts = [b[0] for b in bodies]
+    def _in_body(off: int) -> bool:
+        k = bisect.bisect_right(body_starts, off) - 1
+        return k >= 0 and off < bodies[k][1]
+    unit.html_offsets = sorted(
+        off for off in html if not _in_body(off)
+    )
     return unit
 
 
