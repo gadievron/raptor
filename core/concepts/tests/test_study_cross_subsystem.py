@@ -168,6 +168,52 @@ class TestRunCrossSubsystemSynthesis:
         assert invariants == []
         llm.generate_structured.assert_not_called()
 
+    def test_malformed_pair_record_skipped_not_fatal(
+        self, tmp_path: Path,
+    ) -> None:
+        # interactions.json is tolerant-parsed: a non-dict record or a
+        # record missing an identity key must skip that pair, not
+        # crash the synthesis before the pairs that follow it.
+        self._write_interactions(tmp_path, [
+            "not-a-dict",
+            {"subsystem_a": "crypto", "subsystem_b": "net"},
+            {
+                "type_name": "scatterlist",
+                "subsystem_a": "crypto",
+                "subsystem_b": "net",
+                "functions_a": ["encrypt"],
+                "functions_b": [],
+            },
+        ])
+        items = [
+            _make_item(name="scatterlist", kind="struct",
+                       file="include/linux/scatterlist.h",
+                       definition="struct scatterlist { };"),
+            _make_item(name="encrypt", file="crypto/enc.c",
+                       definition="void encrypt(void) {}"),
+        ]
+        llm = self._mock_llm({"concepts": [], "invariants": []})
+        concepts, invariants = _run_cross_subsystem_synthesis(
+            items, tmp_path, llm,
+        )
+        assert concepts == []
+        assert invariants == []
+        assert llm.generate_structured.call_count == 1
+
+    def test_non_list_pairs_value_returns_empty(
+        self, tmp_path: Path,
+    ) -> None:
+        (tmp_path / "interactions.json").write_text(
+            json.dumps({"pairs": "corrupt"}),
+        )
+        llm = self._mock_llm({})
+        concepts, invariants = _run_cross_subsystem_synthesis(
+            [], tmp_path, llm,
+        )
+        assert concepts == []
+        assert invariants == []
+        llm.generate_structured.assert_not_called()
+
     def test_should_stop_respected(self, tmp_path: Path) -> None:
         self._write_interactions(tmp_path, [
             {"type_name": "t1", "subsystem_a": "a", "subsystem_b": "b",

@@ -5297,7 +5297,7 @@ def _run_cross_subsystem_synthesis(
     if not raw or not isinstance(raw, dict):
         return [], []
     pairs = raw.get("pairs", [])
-    if not pairs:
+    if not isinstance(pairs, list) or not pairs:
         return [], []
 
     items_by_name: dict[str, StudyItem] = {it.name: it for it in items}
@@ -5313,6 +5313,19 @@ def _run_cross_subsystem_synthesis(
     for i, pair in enumerate(pairs):
         if should_stop is not None and should_stop():
             break
+
+        # interactions.json is tolerant-parsed: a malformed record
+        # (non-dict, or missing the identity keys the prompt builder
+        # indexes directly) must skip THIS pair, not crash the whole
+        # synthesis before its try block.
+        if not isinstance(pair, dict) or not all(
+            pair.get(k) for k in ("type_name", "subsystem_a", "subsystem_b")
+        ):
+            logger.warning(
+                "boundary synthesis %d/%d: malformed interaction pair "
+                "skipped", i + 1, len(pairs),
+            )
+            continue
 
         prompt = _build_cross_subsystem_prompt(pair, items_by_name)
         if not prompt.strip():
