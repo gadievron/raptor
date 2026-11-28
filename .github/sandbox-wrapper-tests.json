@@ -1015,6 +1015,40 @@
       }
     },
     {
+      "id": "install-protection",
+      "env": {
+        "RAPTOR_INSTALL_PROTECTION_ACCEPTANCE": "1"
+      },
+      "platforms": {
+        "linux": {
+          "tests": [
+            "core/startup/tests/test_python_import_acceptance.py::test_real_helpers_dependencies_and_cache_poisoning",
+            "core/startup/tests/test_python_import_acceptance.py::test_virtualenv_dependency_and_stdlib_paths",
+            "core/startup/tests/test_install_mount_acceptance.py::test_nested_mounts_preserve_installation_protection",
+            "core/startup/tests/test_install_mount_acceptance.py::test_raptor_mount_spawn_still_executes",
+            "core/startup/tests/test_install_mount_acceptance.py::test_public_untrusted_run_keeps_mount_floor_and_hides_home",
+            "core/startup/tests/test_install_mount_acceptance.py::test_home_installed_python_tool_retains_untrusted_mount_tier",
+            "core/startup/tests/test_install_mount_acceptance.py::test_single_file_tool_scan_does_not_expose_home_siblings",
+            "core/startup/tests/test_install_mount_acceptance.py::test_protected_helper_filters_writable_imports_and_keeps_user_dependencies",
+            "core/startup/tests/test_install_mount_acceptance.py::test_existing_bind_alias_cannot_become_writable_state",
+            "core/startup/tests/test_install_mount_acceptance.py::test_native_wrapper_needs_no_external_runner",
+            "core/startup/tests/test_install_mount_acceptance.py::test_launcher_death_kills_the_private_pid_namespace",
+            "core/startup/tests/test_install_mount_acceptance.py::test_launcher_metadata_is_sealed_while_scratch_stays_writable",
+            "core/startup/tests/test_install_mount_acceptance.py::test_host_controller_cleans_namespace_scratch_and_seals_control_state",
+            "core/startup/tests/test_install_mount_acceptance.py::test_normal_home_state_remains_writable_without_config_redirect",
+            "core/startup/tests/test_install_mount_acceptance.py::test_ancestor_rename_cannot_substitute_installation",
+            "core/startup/tests/test_install_mount_acceptance.py::test_vim_history_is_writable_without_changing_editor_settings",
+            "core/startup/tests/test_install_mount_acceptance.py::test_existing_external_bind_alias_is_readonly",
+            "core/startup/tests/test_install_mount_acceptance.py::test_nested_python_environment_has_no_writable_parent_holes"
+          ],
+          "expected": 26
+        },
+        "darwin": {
+          "reason": "Installation protection is enforced with Linux mount/user namespaces; there is no macOS implementation to accept."
+        }
+      }
+    },
+    {
       "id": "rr-replay",
       "platforms": {
         "linux": {
@@ -1092,6 +1126,34 @@
           "expected": 1,
           "manual": true,
           "reason": "Requires an operator-installed CodeQL CLI; this suite does not download vendor runtimes. Select explicitly with --include-manual."
+        }
+      }
+    },
+    {
+      "id": "delegated-cgroup",
+      "env": {
+        "RAPTOR_CGROUP_ACCEPTANCE": "1"
+      },
+      "platforms": {
+        "linux": {
+          "tests": [
+            "core/sandbox/tests/test_job_budget_acceptance.py::test_native_pids_limit_includes_forked_descendants_and_drains",
+            "core/sandbox/tests/test_job_budget_acceptance.py::test_native_memory_budget_oom_is_accounted_and_cleaned",
+            "core/sandbox/tests/test_job_budget_acceptance.py::test_native_cpu_quota_throttles_whole_job",
+            "core/sandbox/tests/test_job_budget_acceptance.py::test_native_job_budget_does_not_add_virtual_address_cap",
+            "core/sandbox/tests/test_job_budget_acceptance.py::test_native_owner_death_stops_job_without_parent_finally",
+            "core/sandbox/tests/test_job_budget_acceptance.py::test_native_timeout_retains_verified_cleanup_receipt",
+            "core/sandbox/tests/test_job_budget_acceptance.py::test_native_asan_reservation_remains_compatible",
+            "core/security/tests/test_cgroup_scope_acceptance.py::test_gated_attach_and_teardown_cover_daemonized_grandchildren",
+            "core/security/tests/test_cgroup_scope_acceptance.py::test_recovery_rejects_a_reused_or_wrong_scope_identity",
+            "core/security/tests/test_cgroup_scope_acceptance.py::test_session_supervision_stops_members_but_retains_unproven_scratch"
+          ],
+          "expected": 10,
+          "manual": true,
+          "reason": "Requires a disposable delegated cgroup v2 parent (systemd-run --user --scope -p Delegate=yes); CI runner jobs are not delegated. Run inside such a scope with --include-manual."
+        },
+        "darwin": {
+          "reason": "Delegated cgroup v2 scopes are Linux-only; the job-budget native backend has no macOS implementation to accept."
         }
       }
     },
