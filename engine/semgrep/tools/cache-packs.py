@@ -49,6 +49,34 @@ FETCH_TIMEOUT = 30
 # Real packs are ~1-5 MB of YAML/JSON; 32 MiB is a generous ceiling.
 MAX_PACK_BYTES = 32 * 1024 * 1024
 
+# Cap on a whole import bundle — both the on-disk zip and the
+# cumulative decompressed bytes an import may extract. Not smaller:
+# a full DEFAULT_PACKS bundle at the 32 MiB per-pack ceiling plus
+# operator-added custom packs needs real headroom (16 maximal packs).
+# Not larger: this is memory/disk paid on an operator-carried bundle
+# BEFORE any trust decision, and per-member caps alone leave the
+# aggregate unbounded (N members x 32 MiB).
+MAX_BUNDLE_BYTES = 512 * 1024 * 1024
+
+
+def _refuse_bomb_shaped_bundle(source: "Path | io.BufferedIOBase") -> None:
+    """EOCD pre-flight: refuse a bundle whose central directory is
+    bomb-shaped BEFORE ``zipfile.ZipFile`` materialises it in memory.
+
+    Runs on the import (RAPTOR-side) lanes only, so the core substrate
+    is importable — the connected-side fetch lanes stay standalone.
+    """
+    import sys
+    repo_root = str(SEMGREP_ENGINE_DIR.parents[1])
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
+    from core.zip import bomb_shaped_reason, peek_eocd
+    summary = peek_eocd(source)
+    if summary is not None:
+        reason = bomb_shaped_reason(summary)
+        if reason is not None:
+            raise SystemExit(f"Refusing bundle: {reason}")
+
 # Every pack RAPTOR may request at scan time.  Derived from
 # RaptorConfig.BASELINE_SEMGREP_PACKS + POLICY_GROUP_TO_SEMGREP_PACK
 # + the target-type catalog's semgrep_packs lists
@@ -357,12 +385,17 @@ def _verified_import(zip_path: Path, expected: str) -> None:
         total = 0
         while chunk := source.read(65536):
             total += len(chunk)
-            if total > 512 * 1024 * 1024:
+            if total > MAX_BUNDLE_BYTES:
                 raise SystemExit("Bundle exceeds 512 MiB")
             digest.update(chunk)
             snapshot.write(chunk)
         if digest.hexdigest() != expected:
             raise SystemExit("Bundle SHA256 mismatch; cache unchanged")
+        snapshot.seek(0)
+        # A matching retained hash proves the bundle is the one the
+        # operator fetched, not that it is well-shaped — pre-flight
+        # the central directory before ZipFile materialises it.
+        _refuse_bomb_shaped_bundle(snapshot)
         snapshot.seek(0)
         with zipfile.ZipFile(snapshot) as zf:
             names = zf.namelist()
@@ -391,7 +424,7 @@ def _verified_import(zip_path: Path, expected: str) -> None:
                 if data is None:
                     raise SystemExit(f"Oversize pack: {name}")
                 expanded += len(data)
-                if expanded > 512 * 1024 * 1024:
+                if expanded > MAX_BUNDLE_BYTES:
                     raise SystemExit("Expanded bundle exceeds 512 MiB")
                 if files[name] != {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}:
                     raise SystemExit(f"Pack digest/size mismatch: {name}")
@@ -460,10 +493,19 @@ def cmd_import(args: argparse.Namespace) -> None:
         msg = f"File not found: {zip_path}"
         raise SystemExit(msg)
 
+    # The unverified lane gets the same archive-level caps as the
+    # verified one: per-member defenses close traversal, but the
+    # central-directory materialisation cost is paid at ZipFile()
+    # and N members x per-member cap is unbounded in aggregate.
+    if zip_path.stat().st_size > MAX_BUNDLE_BYTES:
+        raise SystemExit("Bundle exceeds 512 MiB")
+    _refuse_bomb_shaped_bundle(zip_path)
+
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
     imported = 0
     skipped = 0
+    extracted_bytes = 0
     with zipfile.ZipFile(zip_path, "r") as zf:
         for name in sorted(zf.namelist()):
             if name == "manifest.json":
@@ -491,6 +533,12 @@ def cmd_import(args: argparse.Namespace) -> None:
                 )
                 skipped += 1
                 continue
+            extracted_bytes += len(data)
+            if extracted_bytes > MAX_BUNDLE_BYTES:
+                raise SystemExit(
+                    "Cumulative extracted bytes exceed 512 MiB; "
+                    "aborting import"
+                )
             # Validate it's parseable JSON
             try:
                 json.loads(data)

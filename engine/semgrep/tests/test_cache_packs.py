@@ -547,3 +547,82 @@ def test_check_refuses_missing_semgrep(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match='Install Semgrep'):
         with patch.object(sys, "path", sys.path.copy()):
             mod.cmd_check(argparse.Namespace(packs='secrets'))
+
+
+# --- bundle-level archive caps -----------------------------------------------
+
+
+def _forge_bomb_eocd(path: Path) -> None:
+    """Patch the bundle's EOCD into bomb shape: a forged 60 000-entry
+    count backed by a 2 GiB central-directory claim — the construction
+    cost ZipFile.__init__ pays before any per-member check runs."""
+    import struct
+    data = bytearray(path.read_bytes())
+    eocd = data.rindex(b"PK\x05\x06")
+    struct.pack_into("<HHI", data, eocd + 8, 60_000, 60_000, 0x7FFF_FFFF)
+    path.write_bytes(data)
+
+
+def test_import_refuses_bomb_shaped_bundle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The unverified lane pre-flights the EOCD before ZipFile()."""
+    import types
+    mod = _load_tool()
+    bundle = tmp_path / "bundle.zip"
+    bundle.write_bytes(_make_bundle({"c.p.good.json": b'{"rules": []}'}))
+    _forge_bomb_eocd(bundle)
+    mod.CACHE_DIR = tmp_path / "cache"
+    monkeypatch.setattr(mod, "zipfile", types.SimpleNamespace(
+        ZipFile=lambda *a, **k: pytest.fail(
+            "ZipFile constructed over a bomb-shaped bundle"),
+        BadZipFile=zipfile.BadZipFile,
+    ))
+    with pytest.raises(SystemExit, match="Refusing bundle"):
+        mod.cmd_import(argparse.Namespace(zipfile=str(bundle)))
+    assert not (tmp_path / "cache").exists()
+
+
+def test_import_caps_bundle_file_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mod = _load_tool()
+    bundle = tmp_path / "bundle.zip"
+    bundle.write_bytes(_make_bundle({"c.p.good.json": b'{"rules": []}'}))
+    monkeypatch.setattr(mod, "MAX_BUNDLE_BYTES", 16)
+    mod.CACHE_DIR = tmp_path / "cache"
+    with pytest.raises(SystemExit, match="Bundle exceeds"):
+        mod.cmd_import(argparse.Namespace(zipfile=str(bundle)))
+
+
+def test_import_caps_cumulative_extracted_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """N members each under the per-member cap must still be bounded in
+    aggregate — DEFLATE makes the on-disk bundle tiny."""
+    mod = _load_tool()
+    members = {
+        f"c.p.p{i}.json": b'{"pad": "' + b"a" * 4000 + b'"}'
+        for i in range(4)
+    }
+    bundle = tmp_path / "bundle.zip"
+    bundle.write_bytes(_make_bundle(members))
+    monkeypatch.setattr(mod, "MAX_BUNDLE_BYTES", 8000)
+    mod.CACHE_DIR = tmp_path / "cache"
+    with pytest.raises(SystemExit, match="Cumulative extracted bytes"):
+        mod.cmd_import(argparse.Namespace(zipfile=str(bundle)))
+
+
+def test_verified_import_refuses_bomb_shaped_bundle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A matching retained hash does not prove the archive well-shaped —
+    the verified lane pre-flights the snapshot too."""
+    import hashlib
+    mod = _load_tool()
+    bundle, _digest = _verified_bundle(tmp_path, mod, monkeypatch)
+    _forge_bomb_eocd(bundle)
+    digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
+    with pytest.raises(SystemExit, match="Refusing bundle"):
+        mod.cmd_import(argparse.Namespace(zipfile=str(bundle), sha256=digest))
+    assert not mod.CACHE_DIR.exists()
