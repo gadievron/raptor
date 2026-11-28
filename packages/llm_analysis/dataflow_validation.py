@@ -1993,7 +1993,29 @@ def _db_indexed_files_cached(db_path: Path, generation: tuple) -> "frozenset[str
     try:
         import zipfile
 
-        from core.zip import UnsafeMemberReason, safe_member_reason
+        from core.zip import (
+            UnsafeMemberReason,
+            bomb_shaped_reason,
+            peek_eocd,
+            safe_member_reason,
+        )
+        # EOCD pre-flight BEFORE ZipFile(): the constructor pays the
+        # full central-directory materialisation cost up front, so a
+        # planted/imported DB whose src.zip declares a bomb-shaped CD
+        # would OOM this consumer while its sibling (core/audit/
+        # codeql_dbs) refuses. Same cap as the sibling: a legitimate
+        # CodeQL src.zip carries one entry per extracted source file
+        # (system headers included) and big targets clear core.zip's
+        # 10k default easily; 500k is far above any real database
+        # while the CD byte caps keep construction-time RSS bounded.
+        summary = peek_eocd(src_zip)
+        if summary is not None:
+            reason = bomb_shaped_reason(summary, max_entries=500_000)
+            if reason is not None:
+                logger.debug(
+                    "refusing CodeQL src.zip at %s: %s", src_zip, reason,
+                )
+                return frozenset()
         names = []
         with zipfile.ZipFile(src_zip) as zf:
             for info in zf.infolist():
