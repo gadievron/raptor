@@ -432,6 +432,12 @@ _PROXY_EVENT_RESULTS = frozenset({
     "denied_port",
     # DNS resolution failed (NXDOMAIN, timeout)
     "dns_failed",
+    # Gate 2 refusal on the upstream path: local DNS failed for a host
+    # admitted only via a wildcard allowlist entry, so gate 2 could not
+    # screen the resolved IPs and the DNS-failure fail-open (reserved
+    # for exact-pinned hosts) does not apply. Always enforcing, like
+    # the other gate-2 denials.
+    "denied_unvetted_dns",
     # Upstream (or backend) refused / unreachable
     "upstream_failed",
     # Total tunnel duration cap exceeded mid-relay
@@ -551,6 +557,11 @@ _STATS_DENIED_RESULTS = frozenset({
     "denied_resolved_ip",
     "denied_sni",
     "denied_port",
+    # Gate-2 refusal on the upstream path (local DNS failed for a
+    # wildcard-admitted host, so the resolved-IP screen could not
+    # run): a policy gate said no, exactly like the other denied_*
+    # verdicts — not a transport failure.
+    "denied_unvetted_dns",
 })
 _STATS_FAILED_RESULTS = frozenset({
     "dns_failed",
