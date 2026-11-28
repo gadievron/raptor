@@ -1460,6 +1460,75 @@ class TestNeutralCwd:
         assert len(created) == 1
 
 
+class TestForkLockReset:
+    """A forked child must not inherit a module mutex held by a parent
+    thread that does not exist in the child — the after-fork hook has
+    to reset BOTH module locks, and the cached neutral-cwd path with
+    its lock (the directory belongs to the parent)."""
+
+    def test_hook_resets_both_locks_and_clears_cached_cwd(
+            self, monkeypatch):
+        import threading
+
+        from core.llm import cc_adapter
+
+        held_cwd = threading.Lock()
+        held_cwd.acquire()
+        held_sys = threading.Lock()
+        held_sys.acquire()
+        monkeypatch.setattr(cc_adapter, "_neutral_cwd_lock", held_cwd)
+        monkeypatch.setattr(cc_adapter, "_sysprompt_lock", held_sys)
+        monkeypatch.setattr(cc_adapter, "_neutral_cwd",
+                            "/stale/parent-owned-dir")
+
+        cc_adapter._reset_module_locks_after_fork()
+
+        assert cc_adapter._neutral_cwd_lock is not held_cwd
+        assert not cc_adapter._neutral_cwd_lock.locked()
+        assert cc_adapter._sysprompt_lock is not held_sys
+        assert not cc_adapter._sysprompt_lock.locked()
+        # The cached dir is parent-owned: a child reusing it would
+        # couple their lifetimes (and the parent's cleanup unlinks it).
+        assert cc_adapter._neutral_cwd is None
+        # Parent-side restoration (monkeypatch.undo) releases the held
+        # locks; drop our references cleanly here.
+        held_cwd.release()
+        held_sys.release()
+
+    @pytest.mark.skipif(not hasattr(os, "fork"),
+                        reason="os.fork required")
+    @pytest.mark.filterwarnings("ignore::DeprecationWarning")
+    def test_forked_child_acquires_lock_parent_thread_holds(
+            self, monkeypatch):
+        """Regression: only ``_sysprompt_lock`` was fork-reset; a fork
+        while another parent thread held ``_neutral_cwd_lock`` left the
+        child's first ``neutral_cwd()`` deadlocked on a mutex no thread
+        in the child would ever release."""
+        from core.llm import cc_adapter
+
+        monkeypatch.setattr(cc_adapter, "_neutral_cwd",
+                            "/stale/parent-owned-dir")
+        lock = cc_adapter._neutral_cwd_lock
+        assert lock.acquire(timeout=5), (
+            "could not stage the held-lock precondition")
+        try:
+            pid = os.fork()
+            if pid == 0:
+                # Child: never return into pytest.
+                try:
+                    ok = cc_adapter._neutral_cwd_lock.acquire(timeout=5)
+                    cleared = cc_adapter._neutral_cwd is None
+                    os._exit(0 if (ok and cleared) else 1)
+                except BaseException:
+                    os._exit(2)
+            _, status = os.waitpid(pid, 0)
+        finally:
+            lock.release()
+        code = os.waitstatus_to_exitcode(status)
+        assert code == 0, (
+            "forked child could not take the fork-reset lock / saw the "
+            f"parent's cached cwd (child exit code {code})")
+
 
 class TestResolveClaudeCli:
     """resolve_claude_cli: realpath at the dispatch resolution seam.

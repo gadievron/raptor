@@ -761,14 +761,27 @@ _sysprompt_dir: Path | None = None
 _sysprompt_owner_pid: int | None = None
 
 
-def _reset_sysprompt_lock_after_fork() -> None:
-    """The child must not inherit a mutex held by a vanished parent thread."""
-    global _sysprompt_lock
+def _reset_module_locks_after_fork() -> None:
+    """The child must not inherit a mutex held by a vanished parent thread.
+
+    Covers BOTH module locks. ``neutral_cwd()`` holds
+    ``_neutral_cwd_lock`` across real I/O (scratch-dir creation,
+    atexit registration), so a fork landing in that window would
+    otherwise freeze the child's first CC spawn forever. The cached
+    ``_neutral_cwd`` is cleared with its lock: the directory belongs
+    to the parent (whose atexit can remove it under the child
+    mid-dispatch), so the child mints its own on first use — the same
+    creator-ownership rule the sysprompt cache enforces via its pid
+    guard.
+    """
+    global _sysprompt_lock, _neutral_cwd_lock, _neutral_cwd
     _sysprompt_lock = threading.Lock()
+    _neutral_cwd_lock = threading.Lock()
+    _neutral_cwd = None
 
 
 if hasattr(os, "register_at_fork"):
-    os.register_at_fork(after_in_child=_reset_sysprompt_lock_after_fork)
+    os.register_at_fork(after_in_child=_reset_module_locks_after_fork)
 
 
 def _sysprompt_cache_dir() -> Path:
