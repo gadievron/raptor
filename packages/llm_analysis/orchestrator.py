@@ -875,6 +875,21 @@ def orchestrate(
         print("\n  No findings to analyse")
         return None
 
+    # Scorecard advisory — read-only surfacing of the per-model
+    # reliability data the framework records on every run, at the
+    # moment the resolved panel is about to spend. Never changes
+    # routing; a fresh install (no sidecar / no history) prints
+    # nothing. Best-effort by contract.
+    if llm_config is not None:
+        try:
+            from core.llm.scorecard.advisory import (
+                render_model_selection_advisory,
+            )
+            for _line in render_model_selection_advisory(llm_config):
+                print(f"  {_line}")
+        except Exception:  # noqa: BLE001 — advisory must never block dispatch
+            logger.debug("scorecard advisory skipped", exc_info=True)
+
     # Reset the per-run defense telemetry singleton. The singleton
     # accumulates per-model counters (response shape, schema retries,
     # nonce-leak warnings) and is process-wide; without an explicit

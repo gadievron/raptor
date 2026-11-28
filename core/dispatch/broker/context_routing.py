@@ -1,9 +1,10 @@
 """Context-window routing — select the cheapest model that fits.
 
 Uses ``MODEL_LIMITS`` for context windows and ``price_for()`` for
-cost comparison.  This is the first routing primitive the broker
-uses: before scorecard ranking, health, or RPM — a model that
-can't hold the prompt is not a candidate.
+cost comparison.  Fit comes first — a model that can't hold the
+prompt is not a candidate.  Scorecard reliability is NOT a ranking
+term here: it is surfaced to the operator as a read-only advisory
+(:mod:`core.llm.scorecard.advisory`).
 """
 
 from __future__ import annotations

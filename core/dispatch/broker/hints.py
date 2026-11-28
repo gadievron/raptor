@@ -4,7 +4,10 @@ Three tiers:
 
   ``require`` — hard pin; fail if unavailable.
   ``prefer``  — try this first; broker can override on failure.
-  ``defer``   — broker decides from task shape + scorecard.
+  ``defer``   — broker decides from task shape (context fit, price).
+                Recorded scorecard reliability is surfaced as a
+                read-only advisory (:mod:`core.llm.scorecard.advisory`),
+                not a routing term.
 
 Optional fields apply to all tiers: ``exclude_models`` prevents
 fallback collision in multi-model panels, ``speed_tier`` controls
