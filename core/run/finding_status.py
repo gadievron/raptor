@@ -130,7 +130,11 @@ def derive_status(finding: dict) -> str:
     ``status`` key (backwards-compat for emit paths that pre-date
     #19). Detection order:
 
-      1. ``error`` field present → ``error``
+      1. ``error`` field present AND non-null → ``error`` (emit
+         paths that always stamp ``error: null`` mean "no error"
+         by it — presence alone would misfile every clean finding
+         from such a path as errored and hide it from the
+         analysed/skipped funnels)
       2. ``is_true_positive`` key absent → ``skipped`` (generic;
          caller didn't record a specific skip reason)
       3. a GENUINE ``is_exploitable`` verdict (either polarity) AND
@@ -152,7 +156,7 @@ def derive_status(finding: dict) -> str:
     ``analysed`` overstatement needs a dedicated enum value threaded
     through the status consumers, not a fallback tweak.
     """
-    if "error" in finding:
+    if finding.get("error") is not None:
         return ERROR
     if "is_true_positive" not in finding:
         return SKIPPED

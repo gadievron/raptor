@@ -34,6 +34,17 @@ class TestDeriveStatus:
     def test_error_field_gives_error(self):
         assert derive_status({"error": "timeout"}) == ERROR
 
+    def test_null_error_field_is_not_an_error(self):
+        # Emit paths that always stamp ``error: null`` mean "no
+        # error" by it; presence alone misfiled every clean finding
+        # from such a path as errored and hid it from the
+        # analysed/skipped funnels.
+        assert derive_status(
+            {"error": None, "is_true_positive": True}) == ANALYSED
+
+    def test_null_error_field_still_derives_skipped(self):
+        assert derive_status({"error": None}) == SKIPPED
+
     def test_missing_verdict_gives_skipped(self):
         # No is_true_positive → not analysed → generic skipped (the
         # caller didn't record a specific skip reason; #19's whole
