@@ -2341,11 +2341,21 @@ def run_orchestrator(
             # the graceful path lets the CLI record the lifecycle
             # transition. interrupt_run is terminal-guarded, so a
             # late double-mark is refused, not corrupting.
-            from core.run.metadata import interrupt_run
-            interrupt_run(
-                _out_dir_for_term,
-                "SIGTERM — forced exit before salvage completed",
-            )
+            from core.run.metadata import interrupt_run, metadata_lock_deadline
+            # Short lock deadline: flock is per open-file-description,
+            # so this marking contends against this process's OWN
+            # interrupted mid-hold metadata write — the default bounded
+            # wait would stall the "second SIGTERM exits immediately"
+            # promise by up to a minute, exactly when the supervisor is
+            # escalating to SIGKILL. 2s: enough for an ordinary
+            # read-modify-write holder to finish and lose the lock to
+            # us; not so long that the forced exit stops reading as
+            # immediate. The write is best-effort by contract here.
+            with metadata_lock_deadline(2.0):
+                interrupt_run(
+                    _out_dir_for_term,
+                    "SIGTERM — forced exit before salvage completed",
+                )
 
         _sigterm_flush_hooks.append(_mark_interrupted_on_forced_exit)
 

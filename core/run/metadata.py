@@ -9,6 +9,8 @@ import json
 import logging
 import os
 import re
+from collections.abc import Iterator
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -705,6 +707,33 @@ def worker_liveness_for_meta(meta: dict) -> tuple[bool, str]:
     return alive, detail
 
 
+#: Caller-scoped override of the metadata-lock acquire deadline.
+#: ``None`` keeps the fs_lock module default (generous, for ordinary
+#: lifecycle writes). Forced-exit paths scope a short deadline here.
+_metadata_lock_deadline_s: ContextVar[float | None] = ContextVar(
+    "metadata_lock_deadline_s", default=None)
+
+
+@contextlib.contextmanager
+def metadata_lock_deadline(deadline_s: float) -> Iterator[None]:
+    """Scope a shorter metadata-lock acquire deadline for this context.
+
+    For best-effort callers that must never stall on lock contention —
+    forced-exit flush hooks above all: flock is per open-file-
+    description, so the forced-exit ``interrupt_run`` opens a NEW fd
+    that contends against the same process's own interrupted in-flight
+    metadata hold, and the default bounded wait then stalls the
+    "exits immediately" promise for up to a minute. Every lock window
+    inside the scope degrades loudly-unserialised at *deadline_s*
+    instead; the write is best-effort by contract there.
+    """
+    token = _metadata_lock_deadline_s.set(deadline_s)
+    try:
+        yield
+    finally:
+        _metadata_lock_deadline_s.reset(token)
+
+
 @contextlib.contextmanager
 def _metadata_lock(meta_path: Path):
     """Cross-process exclusive lock guarding a ``.raptor-run.json``
@@ -796,6 +825,7 @@ def _metadata_lock(meta_path: Path):
         try:
             if not acquire_flock_bounded(
                     fd, lock_path, subject="metadata", stamp=True,
+                    deadline_s=_metadata_lock_deadline_s.get(),
                     expiry_note=("proceeding UNSERIALISED; concurrent "
                                  "status updates may be lost")):
                 # A holder that outlives the generous bounded wait is

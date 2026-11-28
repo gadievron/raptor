@@ -238,6 +238,18 @@ class TestHandlerSemantics:
         orch._cancel_sigterm_watchdog()
         assert cancel.is_set()
 
+    def test_forced_exit_marking_scopes_short_lock_deadline_in_source(self):
+        # The forced-exit interrupt marking must scope the short
+        # metadata-lock deadline: flock is per open-file-description,
+        # so it contends against this process's own interrupted
+        # mid-hold write, and the default bounded wait would stall the
+        # immediate-exit promise by up to a minute.
+        import inspect
+        source = inspect.getsource(orch)
+        body = source[source.index("def _mark_interrupted_on_forced_exit("):]
+        body = body[:body.index("_sigterm_flush_hooks.append")]
+        assert "with metadata_lock_deadline(" in body
+
     def test_run_teardown_stands_down_watchdog_in_source(self):
         # The per-run resource retirement (the one place every run —
         # salvaged or normal — passes through) must stand the watchdog

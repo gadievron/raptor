@@ -90,3 +90,64 @@ def test_wedged_holder_never_blocks_finalisers_unboundedly(
 
     assert clock.seconds >= 0.5
     assert len(clock.sleeps) > 1, "caller bypassed the polling wait"
+
+
+def test_scoped_deadline_overrides_default_for_forced_exit_paths(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+):
+    """Best-effort callers (forced-exit flush hooks) scope a short
+    acquire deadline; the module default — generous for ordinary
+    lifecycle writes — must not apply inside the scope, or the
+    "second SIGTERM exits immediately" promise stalls for a minute on
+    the process's own interrupted metadata hold."""
+    import fcntl
+
+    from core.run.metadata import metadata_lock_deadline
+
+    meta = tmp_path / ".raptor-run.json"
+    lock = tmp_path / ".raptor-run.json.lock"
+    holder_fd = os.open(str(lock), os.O_WRONLY | os.O_CREAT, 0o600)
+    thread = None
+    try:
+        fcntl.flock(holder_fd, fcntl.LOCK_EX)
+        entered = threading.Event()
+
+        def forced_exit_marker() -> None:
+            # 0.3s scoped deadline: real wall clock on purpose — the
+            # unoverridden default is the behaviour under test.
+            with metadata_lock_deadline(0.3), _metadata_lock(meta):
+                entered.set()
+
+        thread = threading.Thread(target=forced_exit_marker, daemon=True)
+        with caplog.at_level("WARNING"):
+            thread.start()
+            # 10s: generous against scheduler stalls, far below the
+            # unoverridden default — a regression back to the default
+            # wait fails here instead of hanging the suite.
+            assert entered.wait(timeout=10), (
+                "scoped deadline did not bound the forced-exit wait"
+            )
+        assert any(
+            "UNSERIALISED" in r.getMessage() for r in caplog.records
+        )
+    finally:
+        try:
+            os.close(holder_fd)
+        finally:
+            if thread is not None and thread.ident is not None:
+                thread.join(timeout=10)
+                assert not thread.is_alive(), (
+                    "lock waiter survived holder cleanup"
+                )
+
+
+def test_deadline_scope_resets_on_exit(tmp_path: Path):
+    from core.run.metadata import (
+        _metadata_lock_deadline_s,
+        metadata_lock_deadline,
+    )
+
+    assert _metadata_lock_deadline_s.get() is None
+    with metadata_lock_deadline(0.5):
+        assert _metadata_lock_deadline_s.get() == 0.5
+    assert _metadata_lock_deadline_s.get() is None
