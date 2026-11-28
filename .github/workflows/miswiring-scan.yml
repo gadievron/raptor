@@ -164,3 +164,9 @@ jobs:
         timeout-minutes: 10
         run: |
           python3 .github/scripts/check_launch_contracts.py
+
+      - name: Run scripts-dir isolation closure against baseline
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          python3 .github/scripts/check_scripts_isolation.py

@@ -271,6 +271,8 @@ jobs:
 
       - name: Run dead-public-export ratchet over core/
         run: python3 .github/scripts/check_dead_public_exports.py
+      - name: Run scripts-dir isolation closure against baseline
+        run: python3 .github/scripts/check_scripts_isolation.py
 
       # The ReDoS idiom census rides this job rather than keeping its
       # own single-step job in tests.yml: same whole-repo-invariant

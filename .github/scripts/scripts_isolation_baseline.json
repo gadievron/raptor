@@ -1,0 +1,7 @@
+{
+  "literals": {
+    "libexec/raptor-audit": 2,
+    "packages/ghidra/ebpf_capability.py": 1
+  },
+  "note": "Adjudicated display-only literals: operator-facing hint text that NAMES a dev tool without dispatching it (raptor-audit's journal migration hints; the Ghidra eBPF probe instruction). Counts may shrink, never grow; a new or grown row needs its own adjudication before --write-baseline."
+}
