@@ -423,6 +423,43 @@ class TestMakeSandboxRunner:
             with pytest.raises(SandboxUnavailableError, match="refuses"):
                 base_mod.make_sandbox_runner(target=tmp_path)
 
+    def test_optout_fallback_defaults_the_safe_env(self, tmp_path,
+                                                   monkeypatch):
+        """The RAPTOR_ALLOW_UNSANDBOXED_TOOLS=1 opt-out waives
+        ISOLATION, not env hygiene: the fallback runner must default
+        env= to the sanitised allowlist env so the full parent
+        environment (tokens, credentials) never reaches a tool
+        processing untrusted input; an explicitly passed env stays
+        authoritative."""
+        import subprocess as subprocess_mod
+
+        from core.run.sandbox_policy import ALLOW_UNSANDBOXED_ENV
+        from packages.hypothesis_validation.adapters import base as base_mod
+
+        monkeypatch.setenv(ALLOW_UNSANDBOXED_ENV, "1")
+        with mock_module_registry({"core.sandbox": None}):
+            runner = base_mod.make_sandbox_runner(target=tmp_path)
+        assert runner is not subprocess_mod.run, (
+            "opt-out lane must wrap subprocess.run, not return it bare")
+
+        seen = {}
+
+        def fake_run(cmd, **kwargs):
+            seen["cmd"] = cmd
+            seen["env"] = kwargs.get("env")
+            return subprocess_mod.CompletedProcess(cmd, 0)
+
+        monkeypatch.setattr(subprocess_mod, "run", fake_run)
+        monkeypatch.setenv("HV_TEST_SECRET_TOKEN", "sekret")
+
+        res = runner(["/bin/echo", "x"], capture_output=True)
+        assert res.returncode == 0
+        assert seen["env"] is not None, "no-env call must get the safe env"
+        assert "HV_TEST_SECRET_TOKEN" not in seen["env"]
+
+        runner(["/bin/echo", "x"], env={"A": "1"})
+        assert seen["env"] == {"A": "1"}
+
     def _capture_sandbox_kwargs(self, monkeypatch):
         """Patch core.sandbox.run to record the kwargs it receives."""
         import core.sandbox as core_sandbox
@@ -569,9 +606,8 @@ class TestMakeSandboxRunner:
         self, tmp_path, monkeypatch,
     ):
         """RAPTOR_ALLOW_UNSANDBOXED_TOOLS=1 is the only degraded path:
-        returns subprocess.run and records a security event."""
-        import subprocess
-
+        returns a subprocess.run-shaped fallback and records a
+        security event."""
         import core.run.sandbox_policy as policy_mod
         from packages.hypothesis_validation.adapters import base as base_mod
         monkeypatch.setenv(policy_mod.ALLOW_UNSANDBOXED_ENV, "1")
@@ -582,7 +618,7 @@ class TestMakeSandboxRunner:
         )
         with mock_module_registry({"core.sandbox": None}):
             runner = base_mod.make_sandbox_runner(target=tmp_path)
-        assert runner is subprocess.run
+        assert callable(runner)
         assert events == ["unsandboxed_tool_fallback"]
 
 

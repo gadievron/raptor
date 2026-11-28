@@ -267,8 +267,9 @@ def make_sandbox_runner(
     remedy. Hosts that genuinely lack sandbox support can explicitly
     opt into a bare-subprocess fallback with
     ``RAPTOR_ALLOW_UNSANDBOXED_TOOLS=1`` (loud warning + security
-    event); the underlying runners still get the safe env from the
-    adapter's run() method in that degraded mode.
+    event); that degraded runner still defaults ``env=`` to the
+    sanitised allowlist env itself, so even a caller that passes no
+    env never leaks the parent environment to the tool.
 
     Args:
         target: Scan target path. Used by the sandbox to set Landlock
@@ -317,7 +318,22 @@ def make_sandbox_runner(
         require_sandbox_or_optout(
             f"{caller_label} (make_sandbox_runner)", exc,
         )
-        return subprocess.run
+
+        def _unsandboxed_safe_env_run(
+                cmd: list[str], **kwargs: Any,
+        ) -> subprocess.CompletedProcess:
+            # The opt-out waives ISOLATION, not env hygiene: a bare
+            # subprocess.run with no env= inherits the full parent
+            # environment (credentials, tokens, proxy secrets) into a
+            # tool processing untrusted input. The adapters pass the
+            # safe env themselves; this default covers any caller
+            # that does not, while setdefault keeps an explicitly
+            # passed env authoritative.
+            from core.config import RaptorConfig
+            kwargs.setdefault("env", RaptorConfig.get_safe_env())
+            return subprocess.run(cmd, **kwargs)
+
+        return _unsandboxed_safe_env_run
 
     scratch = None
     effective_output = output
