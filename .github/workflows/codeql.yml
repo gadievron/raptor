@@ -483,13 +483,18 @@ jobs:
                               file=sys.stderr,
                           )
                       else:
+                          # Fail, don't skip: an unattributable run means a
+                          # produced language's alerts would quietly vanish
+                          # from the security tab (e.g. a CodeQL CLI change
+                          # that stops emitting automationDetails.id) while
+                          # codeql-passed stays green.
                           print(
-                              f"::warning::SARIF run from {path} missing "
-                              f"automationDetails.id and cannot infer — "
-                              f"skipping",
+                              f"::error::SARIF run from {path} missing "
+                              f"automationDetails.id and cannot infer its "
+                              f"category — refusing to drop a produced run",
                               file=sys.stderr,
                           )
-                          continue
+                          sys.exit(1)
                   runs.append(run)
 
           if not runs:
