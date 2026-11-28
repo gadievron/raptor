@@ -62,14 +62,30 @@ def test_home_mounts_target_the_remote_users_home():
     cfg = _load_devcontainer()
     remote_user = cfg.get("remoteUser", "root")
     home = "/root" if remote_user == "root" else f"/home/{remote_user}"
+    mounts = cfg.get("mounts", [])
+    # Anti-vacuity floor: this lint exists BECAUSE home-targeted
+    # mounts exist. If the mounts list empties (or the key is renamed
+    # by a schema change) the loop below runs zero times and the lint
+    # reads green forever — fail loudly instead so the pin is
+    # re-pointed rather than silently retired.
+    assert mounts, (
+        "devcontainer declares no mounts — the home-mount lint has "
+        "no subject matter; if the mounts were removed on purpose, "
+        "retire this pin with them"
+    )
     offenders = []
-    for mount in cfg.get("mounts", []):
+    home_targeted = 0
+    for mount in mounts:
         fields = _mount_fields(mount)
         target = fields.get("target", "")
-        if target.startswith(("/root/", "/home/")) and not (
-            target == home or target.startswith(home + "/")
-        ):
-            offenders.append(target)
+        if target.startswith(("/root/", "/home/")):
+            home_targeted += 1
+            if not (target == home or target.startswith(home + "/")):
+                offenders.append(target)
+    assert home_targeted, (
+        "no mount targets a home directory — the home-mount lint "
+        "inspected nothing (mount strings may have changed shape)"
+    )
     assert not offenders, (
         f"mount target(s) {offenders} live under a home directory that "
         f"is not remoteUser {remote_user!r}'s home ({home}) — the "

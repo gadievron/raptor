@@ -202,10 +202,14 @@ def census_offenders(rel: str, source: str) -> list[str]:
 def test_no_unjustified_raw_reads_in_covered_runtime_source() -> None:
     repo = repo_root()
     offenders: list[str] = []
+    covered_files: dict[str, int] = dict.fromkeys(_COVERED_PREFIXES, 0)
     for path in runtime_file_universe(repo, include_dev_scripts=True):
         rel = path.relative_to(repo).as_posix()
         if not rel.startswith(_COVERED_PREFIXES):
             continue
+        for prefix in _COVERED_PREFIXES:
+            if rel.startswith(prefix):
+                covered_files[prefix] += 1
         if rel in _HELPER_HOMES:
             continue
         try:
@@ -213,6 +217,17 @@ def test_no_unjustified_raw_reads_in_covered_runtime_source() -> None:
         except (OSError, UnicodeDecodeError):
             continue
         offenders.extend(census_offenders(rel, source))
+    # Anti-vacuity floor, per ratchet entry: a renamed/moved covered
+    # directory (or a universe-derivation change that drops it) would
+    # make this census iterate zero files for that prefix and read
+    # green forever — the ratchet line must be re-pointed, not
+    # silently voided.
+    idle = sorted(pfx for pfx, n in covered_files.items() if n == 0)
+    assert not idle, (
+        f"covered prefix(es) {idle} matched no runtime files — the "
+        "directory moved or the universe derivation changed; update "
+        "_COVERED_PREFIXES to follow it"
+    )
     assert not offenders, (
         "raw read of a potentially influenceable path without an "
         "inline justification — use core.source.read_text_capped / "

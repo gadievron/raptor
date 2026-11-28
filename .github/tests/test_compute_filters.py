@@ -111,6 +111,24 @@ class ReadChangedFilesTests(unittest.TestCase):
             Path(pop_path).unlink(missing_ok=True)
 
 
+class FilterUniverseTests(unittest.TestCase):
+    def test_filters_cover_the_codeql_matrix_legs(self):
+        """Anti-vacuity floor for every ``FILTERS``-iterating assertion
+        in this file: both fallback tests below pass trivially on an
+        empty dict, and the workflow consumes these exact output names
+        — an emptied or renamed map silently turns the change-detection
+        gate into 'never run CodeQL'."""
+        self.assertTrue(compute_filters.FILTERS, "FILTERS emptied")
+        self.assertLessEqual(
+            {"codeql_python", "codeql_cpp", "codeql_actions"},
+            set(compute_filters.FILTERS),
+            "a CodeQL matrix leg's filter disappeared or was renamed — "
+            "codeql.yml reads these outputs by name",
+        )
+        for name, patterns in compute_filters.FILTERS.items():
+            self.assertTrue(patterns, f"filter {name!r} has no patterns")
+
+
 class EvaluateFallbackTests(unittest.TestCase):
     def test_none_forces_all_filters_true(self):
         """``None`` (any of the three unavailable cases) must force-on

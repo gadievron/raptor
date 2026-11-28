@@ -63,6 +63,7 @@ another file and are pinned here without being enumerated.
 from __future__ import annotations
 
 import ast
+import os
 import re
 import subprocess
 import sys
@@ -743,10 +744,53 @@ def _enumerated(full: bool = False) -> frozenset[str]:
     if full not in _ENUM_CACHE:
         try:
             _ENUM_CACHE[full] = frozenset(enumerate_surfaces(full=full))
-        except (subprocess.CalledProcessError, FileNotFoundError):
+        except (subprocess.CalledProcessError, FileNotFoundError) as exc:
+            # Dev courtesy only: an exported (non-git) tree cannot
+            # enumerate, so the closure tests skip there. CI always
+            # runs post-checkout with git on PATH, so there the same
+            # error means the enumeration itself broke — skipping
+            # would silently retire both closure gates.
+            if os.environ.get("GITHUB_ACTIONS"):
+                raise AssertionError(
+                    "approval-surface enumeration failed in CI — git "
+                    "is expected to work post-checkout; the closure "
+                    f"gate must not skip here ({exc})"
+                ) from exc
             raise unittest.SkipTest(
-                "not a git checkout (or git unavailable)")
+                "not a git checkout (or git unavailable)") from exc
     return _ENUM_CACHE[full]
+
+
+class TestEnumerationErrorPolicy(unittest.TestCase):
+    """The git-unavailable arm skips for exported dev trees but is a
+    hard failure under CI, where it can only mean the gate broke."""
+
+    @staticmethod
+    def _raiser(full: bool = False) -> set[str]:
+        raise subprocess.CalledProcessError(128, ["git", "ls-files"])
+
+    def test_ci_turns_enumeration_error_into_failure(self):
+        with patch.dict(_ENUM_CACHE, clear=True), \
+                patch.object(sys.modules[__name__], "enumerate_surfaces",
+                             self._raiser), \
+                patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+            with self.assertRaisesRegex(AssertionError, "must not skip"):
+                _enumerated()
+
+    def test_dev_tree_enumeration_error_still_skips(self):
+        with patch.dict(_ENUM_CACHE, clear=True), \
+                patch.object(sys.modules[__name__], "enumerate_surfaces",
+                             self._raiser), \
+                patch.dict(os.environ):
+            os.environ.pop("GITHUB_ACTIONS", None)
+            with self.assertRaises(unittest.SkipTest):
+                _enumerated()
+
+    def test_success_path_is_cached_untouched(self):
+        with patch.dict(_ENUM_CACHE, clear=True), \
+                patch.object(sys.modules[__name__], "enumerate_surfaces",
+                             lambda full=False: {"probe.py"}):
+            self.assertEqual(_enumerated(), frozenset({"probe.py"}))
 
 
 class TestApprovalSurfaceRegistry(unittest.TestCase):
