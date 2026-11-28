@@ -157,3 +157,30 @@ class TestDeadBranchPruning:
         assert "if:constant-resolved" not in cfg.build_notes
         labels = _definer_labels(cfg, "out.println", "y")
         assert any("y = x" in lb for lb in labels)
+
+
+class TestIntraPassPredBookkeeping:
+    def test_second_prune_cannot_disconnect_shared_join(self):
+        # Nested constant-True ifs whose skip edges share one join
+        # (the final println). Each prune must see the adjacency AS
+        # PRUNED SO FAR: once one skip edge is removed, the other
+        # cond is the join's last predecessor and must keep its edge.
+        # Counting the already-removed edge as a surviving
+        # predecessor would prune both, disconnecting the join — its
+        # region then drops out of reaching-defs entirely and the
+        # tainted def goes invisible (the false-suppression
+        # direction).
+        cfg, _ = _cfg(
+            "        String y = x;\n"
+            "        if (1 + 1 == 2) {\n"
+            "            if (2 + 2 == 4) {\n"
+            "                out.println(\"t\");\n"
+            "                return;\n"
+            "            }\n"
+            "        }\n"
+            "        out.println(y);\n")
+        assert cfg is not None
+        labels = _definer_labels(cfg, "out.println(y)", "y")
+        assert any("y = x" in lb for lb in labels), (
+            "join disconnected: intra-pass prune bookkeeping let both "
+            "skip edges go")

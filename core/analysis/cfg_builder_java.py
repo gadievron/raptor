@@ -2087,12 +2087,18 @@ def _refine_constant_ifs(
     notes: list[str] = []
 
     # Predecessor map over the adjacency as pruned SO FAR (switch
-    # refinement first): the join guard must not count an edge that
-    # an earlier proof already removed.
+    # refinement first, then each if handled by this loop): the join
+    # guard must not count an edge that an earlier proof already
+    # removed — counting a removed edge as a surviving predecessor
+    # would let the skip-edge prune disconnect the join's region
+    # (a missing-path hazard, the false-suppression direction), so
+    # ``combined`` and ``preds`` are updated as the loop commits
+    # each if's local prune set.
+    combined: set[tuple[JavaCFGNode, JavaCFGNode]] = set(already_pruned)
     preds: dict[JavaCFGNode, set[JavaCFGNode]] = {}
     for n, dsts in builder._adjacency.items():
         for d in dsts:
-            if (n, d) in already_pruned:
+            if (n, d) in combined:
                 continue
             preds.setdefault(d, set()).add(n)
 
@@ -2113,7 +2119,7 @@ def _refine_constant_ifs(
             if then_entries and (not has_alt or not else_entries):
                 succ_now = [
                     d for d in builder._adjacency.get(cond_node, ())
-                    if (cond_node, d) not in already_pruned
+                    if (cond_node, d) not in combined
                 ]
                 skip_edges = (
                     set(succ_now) - set(base_succ)
@@ -2127,6 +2133,11 @@ def _refine_constant_ifs(
                 local.add((cond_node, t))
         if local:
             pruned |= local
+            combined |= local
+            for n, d in local:
+                nset = preds.get(d)
+                if nset is not None:
+                    nset.discard(n)
             notes.append("if:constant-resolved")
         else:
             notes.append("if:all-branches")
