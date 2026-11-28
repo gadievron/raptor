@@ -706,9 +706,24 @@ _PARENT_KILL_GRACE_S = 10.0
 _ORPHAN_IDLE_TTL_S = 3600 * 8
 
 
-def _signal_owned_child(child, signum):
+def _signal_owned_child(child, signum, *, lock_timeout_s: float = 0.0):
+    """Signal *child* under its reap lock; ``False`` = lock not acquired.
+
+    Default is a NON-blocking acquire: the callers' poll loops retry and
+    must never park behind ``main()``'s ``wait()``. ``lock_timeout_s``
+    > 0 switches to a bounded BLOCKING acquire for terminal paths (the
+    caller is about to ``os._exit`` and gets no retry) — the kernel can
+    hold ``_waitpid_lock`` across a multi-GB JVM address-space teardown
+    long enough that every non-blocking attempt loses.
+    """
     lock = getattr(child, "_waitpid_lock", None)
-    if lock is None or not lock.acquire(blocking=False):
+    if lock is None:
+        return False
+    if lock_timeout_s > 0:
+        acquired = lock.acquire(timeout=lock_timeout_s)
+    else:
+        acquired = lock.acquire(blocking=False)
+    if not acquired:
         return False
     try:
         if child.returncode is None and child.pid > 1:
@@ -717,6 +732,42 @@ def _signal_owned_child(child, signum):
         return True
     finally:
         lock.release()
+
+
+def _non_leader_terminal_teardown(child, forwarder, *, grace_s: float) -> None:
+    """Last acts of a non-leader watchdog before its ``os._exit(1)``.
+
+    ``os._exit`` bypasses ``main()``'s ``finally`` (forwarder stop +
+    socket unlink + socket-dir removal), so this path must run that
+    teardown itself — and must not exit leaving the tracked child
+    (the JVM) alive and unsupervised.
+    """
+    if child is not None:
+        # Terminal SIGKILL before os._exit. The SIGTERM leg already
+        # retried non-blocking for the whole grace window; here a
+        # single bounded BLOCKING acquire spans the same window
+        # (grace_s, the escalation budget this reap already accepted).
+        # Shorter risks losing to a slow JVM reap holding
+        # _waitpid_lock and leaking the JVM past our exit; longer only
+        # delays the terminal exit of a process whose sole remaining
+        # job is to die.
+        if not _signal_owned_child(
+                child, signal.SIGKILL, lock_timeout_s=grace_s):
+            with contextlib.suppress(OSError):
+                os.write(
+                    2,
+                    b"netns_forwarder: could not confirm the tracked "
+                    b"child's SIGKILL before exit; the wrapped server "
+                    b"may survive unsupervised\n",
+                )
+    # Best-effort: mirror main()'s finally (stop() closes the listener
+    # and unlinks the socket; the parent-owned socket dir goes last).
+    with contextlib.suppress(Exception):
+        forwarder.stop()
+    socket_path = getattr(forwarder, "_socket_path", None)
+    if socket_path:
+        with contextlib.suppress(OSError):
+            os.rmdir(os.path.dirname(socket_path))
 
 
 def _start_orphan_watchdog(
@@ -834,18 +885,7 @@ def _start_orphan_watchdog(
                     b"netns_forwarder: not the group leader; refusing "
                     b"group kill and reaping only the tracked child\n",
                 )
-            if child is not None:
-                # Terminal signal before os._exit: the SIGTERM leg above
-                # retries for the whole grace window, but a single
-                # non-blocking acquire here can lose the race against
-                # main()'s wait(timeout=0.2) holding _waitpid_lock — the
-                # child would leak alive while we exit. The wait() hold
-                # is released every poll cycle, so a short bounded retry
-                # is enough.
-                for _ in range(3):
-                    if _signal_owned_child(child, signal.SIGKILL):
-                        break
-                    time.sleep(0.05)
+            _non_leader_terminal_teardown(child, forwarder, grace_s=grace_s)
         os._exit(1)  # unreachable when the killpg landed
 
     t = threading.Thread(
