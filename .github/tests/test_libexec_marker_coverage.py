@@ -520,6 +520,29 @@ class LibexecMarkerCoverageTests(unittest.TestCase):
         self.assertGreater(len(_libexec_scripts()), 0,
                            msg="no libexec scripts discovered")
 
+    def test_libexec_universe_is_closed(self):
+        """Every lint in this file keys its universe on the ``raptor-*``
+        name prefix, so a libexec entry under any OTHER name would skip
+        the trust-marker / preamble / env-strip lints entirely. Close
+        the loop: every directory entry must be a ``raptor-*`` script
+        file (or a declared non-script artifact), making the prefix
+        glob provably equal to the directory's script population.
+        """
+        declared_non_scripts = {
+            "__pycache__",  # interpreter byte-cache droppings, untracked
+        }
+        strays = sorted(
+            p.name for p in LIBEXEC.iterdir()
+            if p.name not in declared_non_scripts
+            and not (p.name.startswith("raptor-") and not p.is_dir())
+        )
+        self.assertEqual(strays, [], msg=(
+            f"libexec entries outside the raptor-* lint universe: "
+            f"{strays} — libexec is the LLM-run surface and every "
+            f"script there must carry the raptor- prefix (and thereby "
+            f"pass these lints); rename or relocate"
+        ))
+
     def test_every_script_has_sentinel_comment(self):
         """The sentinel comment opens (and closes) the check block."""
         missing = []
