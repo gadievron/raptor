@@ -597,9 +597,14 @@ _RB_BLOCK_OPEN = re.compile(
 # Ruby 3 endless method (``def foo = expr``) takes no ``end``. Setter
 # defs (``def foo=(v)``) DO: the name atom eats the ``=`` glued to the
 # name, so only a standalone ``=`` after the signature matches here.
+# The whitespace before the optional parameter list / block-arg group
+# lives INSIDE that gated group (not as a free-standing ``\s*`` next to
+# another ``\s*``): two adjacent whitespace repeats with a failable
+# continuation backtrack quadratically on a hostile whitespace run,
+# and the folded form accepts exactly the same language.
 _RB_ENDLESS_DEF = re.compile(
-    r"^\s*def\s+[\w.!?=\[\]]+\s*(?:\([^)]*\))?\s*=(?!=)")
-_RB_DO_TAIL = re.compile(r"(?:^|[\s)])do\s*(?:\|[^|]*\|)?\s*$")
+    r"^\s*def\s+[\w.!?=\[\]]+(?:\s*\([^)]*\))?\s*=(?!=)")
+_RB_DO_TAIL = re.compile(r"(?:^|[\s)])do(?:\s*\|[^|]*\|)?\s*$")
 _RB_END_WORD = re.compile(r"\bend\b")
 
 

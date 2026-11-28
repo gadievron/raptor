@@ -106,7 +106,7 @@
    "digests": [
     "d127aaa37edc"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "rules": [
     "R"
    ],
@@ -137,7 +137,7 @@
    "digests": [
     "0fe99021dce5"
    ],
-   "exp": 1.0,
+   "exp": 1.01,
    "rules": [
     "R"
    ],
@@ -458,7 +458,7 @@
    "digests": [
     "97f695d2c879"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "rules": [
     "R"
    ],
@@ -659,7 +659,7 @@
    "digests": [
     "89ce5ff19ff3"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "rules": [
     "C",
     "R"
@@ -750,7 +750,7 @@
    "digests": [
     "6a6d0cb6dc1e"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "rules": [
     "R"
    ],
@@ -780,7 +780,7 @@
    "digests": [
     "33219fa48672"
    ],
-   "exp": 1.02,
+   "exp": 1.01,
    "rules": [
     "R"
    ],
@@ -1240,6 +1240,16 @@
    ],
    "verdict": "linear"
   },
+  "core/llm/client.py\u001f_GATEWAY_STATUS_RE": {
+   "digests": [
+    "e6aa9bd78b8a"
+   ],
+   "exp": 1.0,
+   "rules": [
+    "C"
+   ],
+   "verdict": "linear"
+  },
   "core/logging/console_audit.py\u001f^[^\\S\\n]*from\\s+logging\\.config\\s+import": {
    "digests": [
     "f2dabacbe954"
@@ -1357,7 +1367,7 @@
    "digests": [
     "9c365960943b"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "rules": [
     "R"
    ],
@@ -1474,7 +1484,7 @@
    "digests": [
     "e9dfab6c50a1"
    ],
-   "exp": 1.0,
+   "exp": 1.01,
    "rules": [
     "R"
    ],
@@ -1644,7 +1654,7 @@
    "digests": [
     "f14dc063185a"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "rules": [
     "R"
    ],
@@ -1899,7 +1909,7 @@
    "digests": [
     "56f1c47a9e86"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "rules": [
     "R"
    ],
