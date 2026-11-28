@@ -195,3 +195,52 @@ def test_sha_reuse_backfills_handler_span_hash(tmp_path):
     items = {i["name"]: i for f in reused["files"] for i in f["items"]}
     assert items[handler_name].get("script_handler") is True
     assert items[handler_name].get("span_hash") == expected_hash
+
+
+# ---------------------------------------------------------------------------
+# compare_inventories: None means POSITIVELY VERIFIED unchanged — the
+# builder carries forward all review credit on it, so an unverifiable
+# comparison (sha-less or empty old inventory) must never return None.
+# ---------------------------------------------------------------------------
+
+
+def test_shaless_old_inventory_reports_shared_files_modified():
+    from core.inventory.diff import compare_inventories
+
+    old = {"files": [{"path": "a.c"}, {"path": "b.c"}]}
+    new = {"files": [{"path": "a.c", "sha256": "1111"},
+                     {"path": "c.c", "sha256": "2222"}]}
+    diff = compare_inventories(old, new)
+    assert diff is not None
+    assert diff["source_changed"] is True
+    assert diff["added"] == ["c.c"]
+    assert diff["removed"] == ["b.c"]
+    assert diff["modified"] == ["a.c"]
+
+
+def test_empty_old_inventory_reports_all_added():
+    from core.inventory.diff import compare_inventories
+
+    diff = compare_inventories(
+        {"files": []}, {"files": [{"path": "x.c", "sha256": "3333"}]})
+    assert diff is not None
+    assert diff["added"] == ["x.c"]
+    assert diff["modified"] == []
+
+
+def test_shared_path_missing_sha_on_either_side_counts_modified():
+    from core.inventory.diff import compare_inventories
+
+    # New side lost its sha: the file cannot be verified unchanged.
+    diff = compare_inventories(
+        {"files": [{"path": "a.c", "sha256": "1111"}]},
+        {"files": [{"path": "a.c"}]})
+    assert diff is not None
+    assert diff["modified"] == ["a.c"]
+
+
+def test_verified_unchanged_still_returns_none():
+    from core.inventory.diff import compare_inventories
+
+    inv = {"files": [{"path": "a.c", "sha256": "1111"}]}
+    assert compare_inventories(inv, dict(inv)) is None

@@ -6,26 +6,35 @@ from typing import Any
 def compare_inventories(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any] | None:
     """Compare two inventories by SHA-256 to detect source material changes.
 
-    Returns None if nothing changed, otherwise a dict describing the changes.
+    Returns None ONLY when the comparison positively verified nothing
+    changed — consumers treat None as license to carry forward all
+    review credit (``source_unchanged``), so an UNVERIFIABLE comparison
+    must never collapse into it. A legacy sha-less old inventory reports
+    every shared path as modified (unverifiable ≠ unchanged), and an
+    empty old inventory reports every new path as added.
     """
     old_shas = {f['path']: f.get('sha256') for f in old.get('files', []) if 'path' in f}
     new_shas = {f['path']: f.get('sha256') for f in new.get('files', []) if 'path' in f}
 
-    # If old inventory has no sha256 fields, can't compare
-    if not any(old_shas.values()):
+    if old_shas and not any(old_shas.values()):
         import logging
         logging.getLogger(__name__).warning(
-            "Old inventory has no SHA-256 checksums — cannot compare"
+            "Old inventory has no SHA-256 checksums — treating every "
+            "shared file as modified (cannot verify it unchanged)"
         )
-        return None
 
     old_keys = old_shas.keys()
     new_keys = new_shas.keys()
     added = sorted(new_keys - old_keys)
     removed = sorted(old_keys - new_keys)
+    # A shared path counts as modified unless BOTH sides carry a sha and
+    # they match: a missing sha on either side means the file cannot be
+    # verified unchanged, and false "unchanged" silently carries review
+    # credit across unverified source changes (the suppressing
+    # direction); false "modified" merely re-reviews.
     modified = sorted(
         p for p in old_keys & new_keys
-        if old_shas[p] and new_shas[p] and old_shas[p] != new_shas[p]
+        if not (old_shas[p] and new_shas[p] and old_shas[p] == new_shas[p])
     )
 
     # Compare binary (for backwards compat with validation checklists).
