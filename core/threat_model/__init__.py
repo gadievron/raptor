@@ -1030,6 +1030,37 @@ def render_report(
     return get_renderer("markdown").render(build_threat_model_document(model, lint=lint, drift=drift)).content.decode("utf-8")
 
 
+_CWE_TOKEN = re.compile(r"\bCWE-(\d{1,5})\b", re.IGNORECASE)
+
+
+def cwe_focus_ids(values: Any) -> list[str]:
+    """Normalised ``CWE-NNN`` ids mentioned in prose list entries.
+
+    The schema's vuln-class scoping lists (``in_scope_vuln_classes``)
+    are operator prose — "Out-of-bounds write (CWE-787)" — not bare CWE
+    ids. Mechanical consumers (audit priority boost, strategy picking)
+    use this to turn that prose into an exact-id focus set.
+    First-mention order, deduplicated.
+    """
+    if not isinstance(values, (list, tuple, set)):
+        return []
+    seen: list[str] = []
+    for value in values:
+        if not isinstance(value, str):
+            continue
+        for match in _CWE_TOKEN.finditer(value):
+            cwe = f"CWE-{match.group(1)}"
+            if cwe not in seen:
+                seen.append(cwe)
+    return seen
+
+
+#: Prompt-side bound for the free-form notes field. Notes are already
+#: byte-capped at parse time (_MAX_NOTES_BYTES) but that cap sizes the
+#: operator document, not a prompt line; keep the prompt block compact.
+_PROMPT_NOTES_CHARS = 600
+
+
 def prompt_context(model: ThreatModel, *, max_items: int = 8) -> str:
     """Compact trusted context block for LLM prompts."""
     lines = [
@@ -1038,6 +1069,8 @@ def prompt_context(model: ThreatModel, *, max_items: int = 8) -> str:
     ]
     for label, values in (
         ("Assets", model.assets),
+        ("Entry points", model.entry_points),
+        ("Trust boundaries", model.trust_boundaries),
         ("Trusted inputs", model.vetted_inputs),
         ("Untrusted inputs", model.untrusted_inputs),
         ("In-scope vuln classes", model.in_scope_vuln_classes),
@@ -1072,6 +1105,60 @@ def prompt_context(model: ThreatModel, *, max_items: int = 8) -> str:
             for c in model.controls[:max_items]
         ]
         lines.append(f"- Control expectations: {escape_nonprintable('; '.join(rendered))}")
+    # Structured-record and prose fields below previously reached only
+    # the markdown render — an operator who documented them got no
+    # prompt-side effect. Same compact, escaped, bounded treatment.
+    if model.actors:
+        rendered = [
+            f"{a.get('name', a.get('id', '?'))} ({a.get('trust', 'unknown')})"
+            for a in model.actors[:max_items]
+        ]
+        lines.append(f"- Actors: {escape_nonprintable('; '.join(rendered))}")
+    if model.trust_zones:
+        rendered = [
+            str(z.get("name", z.get("id", "?")))
+            for z in model.trust_zones[:max_items]
+        ]
+        lines.append(f"- Trust zones: {escape_nonprintable('; '.join(rendered))}")
+    if model.data_flows:
+        rendered = [
+            "{src} -> {sink}{boundary}".format(
+                src=f.get("source", "?"),
+                sink=f.get("sink", "?"),
+                boundary=(f" across {f['boundary']}"
+                          if f.get("boundary") else ""),
+            )
+            for f in model.data_flows[:max_items]
+        ]
+        lines.append(f"- Data flows: {escape_nonprintable('; '.join(rendered))}")
+    if model.assumptions:
+        rendered = [
+            f"{a.get('id', '?')} {a.get('status', 'unknown')}: "
+            f"{a.get('statement', 'undocumented')}"
+            for a in model.assumptions[:max_items]
+        ]
+        lines.append(f"- Assumptions: {escape_nonprintable('; '.join(rendered))}")
+    if model.evidence:
+        rendered = [
+            f"{e.get('id', '?')} {e.get('oracle', '?')}/"
+            f"{e.get('status', 'unknown')}: {e.get('summary', '')}"
+            for e in model.evidence[:max_items]
+        ]
+        lines.append(f"- Evidence ledger: {escape_nonprintable('; '.join(rendered))}")
+    if model.accepted_risks:
+        rendered = [
+            f"{r.get('id', '?')} (threat {r.get('threat_id', '?')}): "
+            f"{r.get('reason', 'no reason recorded')}"
+            for r in model.accepted_risks[:max_items]
+        ]
+        lines.append(
+            f"- Accepted risks (do not re-raise as new findings): "
+            f"{escape_nonprintable('; '.join(rendered))}")
+    if model.notes.strip():
+        note = model.notes.strip()
+        if len(note) > _PROMPT_NOTES_CHARS:
+            note = note[:_PROMPT_NOTES_CHARS] + " [...]"
+        lines.append(f"- Operator notes: {escape_nonprintable(note)}")
     return "\n".join(lines)
 
 

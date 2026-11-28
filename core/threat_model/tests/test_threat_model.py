@@ -616,6 +616,59 @@ def test_prompt_context_emits_highest_risk_threats_first():
     assert ctx.index("T-HIGH") < ctx.index("T-MED")
 
 
+def test_prompt_context_carries_previously_markdown_only_fields():
+    """Entry points, trust boundaries, actors, trust zones, data
+    flows, assumptions, evidence, accepted risks, and notes reached
+    only the markdown render — the prompt block must carry them too,
+    escaped and bounded."""
+    from core.threat_model import ThreatModel, prompt_context
+    model = ThreatModel(
+        project_name="demo",
+        target="/x",
+        entry_points=["POST /login"],
+        trust_boundaries=["browser to API"],
+        actors=[{"id": "A-1", "name": "anon web\x1b[2J user",
+                 "trust": "untrusted"}],
+        trust_zones=[{"id": "Z-1", "name": "DMZ"}],
+        data_flows=[{"id": "F-1", "source": "POST /login",
+                     "sink": "sql query", "boundary": "TB-001"}],
+        assumptions=[{"id": "AS-1", "statement": "TLS terminates at LB",
+                      "status": "unverified"}],
+        evidence=[{"id": "EV-1", "oracle": "sandbox",
+                   "status": "verified", "summary": "crash replayed"}],
+        accepted_risks=[{"id": "AR-1", "threat_id": "T-9",
+                         "reason": "legacy endpoint retires Q3"}],
+        notes="x" * 2000,
+    )
+    ctx = prompt_context(model)
+    assert "POST /login" in ctx
+    assert "browser to API" in ctx
+    assert "untrusted" in ctx
+    assert "DMZ" in ctx
+    assert "POST /login -> sql query across TB-001" in ctx
+    assert "TLS terminates at LB" in ctx
+    assert "crash replayed" in ctx
+    assert "legacy endpoint retires Q3" in ctx
+    # Escaped, never raw; notes bounded with an elision marker.
+    assert "\x1b" not in ctx
+    assert "\\x1b" in ctx
+    assert "x" * 2000 not in ctx
+    assert "[...]" in ctx
+
+
+def test_cwe_focus_ids_extracts_and_normalises():
+    from core.threat_model import cwe_focus_ids
+    ids = cwe_focus_ids([
+        "Out-of-bounds write (cwe-787)",
+        "Use-after-free CWE-416 and double free (CWE-416)",
+        "SQL injection",
+        42,
+    ])
+    assert ids == ["CWE-787", "CWE-416"]
+    assert cwe_focus_ids("CWE-787") == []
+    assert cwe_focus_ids(None) == []
+
+
 def test_prompt_context_handles_non_numeric_risk_score():
     from core.threat_model import ThreatModel, prompt_context
     model = ThreatModel(

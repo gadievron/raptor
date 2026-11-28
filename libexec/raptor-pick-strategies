@@ -196,7 +196,9 @@ def main():
         "--target", default="",
         help="target root under analysis — a detected Linux kernel "
              "tree/module merges the linux_kernel signal profile "
-             "(the kernel API signal bulk) into the strategies",
+             "(the kernel API signal bulk) into the strategies; also "
+             "loads the owning project's threat model and merges CWE "
+             "ids named by its in-scope vuln classes as a CWE prior",
     )
     p.add_argument(
         "--profile", default="",
@@ -282,6 +284,23 @@ def main():
         return 2
 
     candidate_cwes = [args.cwe] if args.cwe else []
+    # Threat-model CWE prior: the project's in-scope vuln classes name
+    # CWE ids in operator prose; merge them as candidate CWEs so the
+    # operator's scoping document steers which lenses fire, not just
+    # what the prompt says. Fail-soft — no model, no change.
+    if args.target:
+        try:
+            from core.threat_model import cwe_focus_ids, load_for_target
+            tm = load_for_target(Path(args.target))
+            if tm is not None:
+                for cwe in cwe_focus_ids(tm.in_scope_vuln_classes):
+                    if cwe not in candidate_cwes:
+                        candidate_cwes.append(cwe)
+        except Exception as e:  # noqa: BLE001 — prior is advisory
+            sys.stderr.write(
+                f"raptor-pick-strategies: threat-model CWE prior "
+                f"skipped: {e}\n"
+            )
 
     try:
         picked = pick_strategies(

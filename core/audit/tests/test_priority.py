@@ -523,6 +523,27 @@ class TestThreatModelScoring:
         result = score_functions(gaps, threat_model={})
         assert result[0]["priority_score"] == 0
 
+    def test_in_scope_vuln_classes_prose_boost(self):
+        """The persisted schema has no focus_cwes key — CWE ids named
+        in the operator-prose in_scope_vuln_classes entries must fire
+        the boost (previously a dead input)."""
+        gaps = [_gap("src/a.c", "fn", metadata={"cwe": "CWE-787"})]
+        tm = {"in_scope_vuln_classes": [
+            "Out-of-bounds write (cwe-787)",
+            "Memory corruption generally",
+        ]}
+        result = score_functions(gaps, threat_model=tm)
+        assert result[0]["priority_score"] == SCORE_THREAT_MODEL_FOCUS
+
+    def test_explicit_focus_cwes_win_over_prose(self):
+        gaps = [_gap("src/a.c", "fn", metadata={"cwe": "CWE-787"})]
+        tm = {
+            "focus_cwes": ["CWE-416"],
+            "in_scope_vuln_classes": ["Out-of-bounds write (CWE-787)"],
+        }
+        result = score_functions(gaps, threat_model=tm)
+        assert result[0]["priority_score"] == 0
+
     def test_both_cwe_and_area_stack(self):
         gaps = [_gap("kernel/a.c", "fn", metadata={"cwe": "CWE-787"})]
         tm = {

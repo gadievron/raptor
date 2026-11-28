@@ -169,7 +169,9 @@ def score_functions(
         new_functions: Set of file:function keys from inventory diff
             (added or modified functions). Gets SCORE_NEW_CODE.
         threat_model: Parsed threat model dict.  When it carries a
-            ``focus_cwes`` list, functions whose CWE matches get
+            ``focus_cwes`` list — or ``in_scope_vuln_classes`` entries
+            naming CWE ids (the key the stored schema actually
+            serialises) — functions whose CWE matches get
             SCORE_THREAT_MODEL_FOCUS.
         open_constraint_keys: file:function keys carrying open or
             depth-limited constraints from a prior run's constraint
@@ -771,6 +773,16 @@ def _threat_model_boost(
 ) -> int:
     """Score boost when a gap matches operator-specified threat model focus."""
     focus_cwes = threat_model.get("focus_cwes")
+    if not focus_cwes:
+        # The stored threat-model schema has no focus_cwes key; its CWE
+        # scoping lives as "CWE-NNN" mentions inside the operator-prose
+        # in_scope_vuln_classes entries. Derive the focus set from
+        # those so the boost fires from the persisted model, while an
+        # explicit focus_cwes (programmatic callers) still wins.
+        from core.threat_model import cwe_focus_ids
+
+        focus_cwes = cwe_focus_ids(
+            threat_model.get("in_scope_vuln_classes"))
     focus_areas = threat_model.get("focus_areas")
     if not focus_cwes and not focus_areas:
         return 0
