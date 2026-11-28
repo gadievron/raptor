@@ -340,7 +340,11 @@ class BuildDetector:
         logger.info("Detecting build system for %s in: %s", language, self.repo_path)
 
         if language not in self.BUILD_SYSTEMS:
-            logger.warning("No build system detection for language: %s", language)
+            # Normal case, not an anomaly: many detected languages have
+            # no build-system concept at all (yaml, shell, asm). A
+            # WARNING here printed actionless noise ahead of every
+            # polyglot repo's describe/scan output.
+            logger.debug("No build system detection for language: %s", language)
             return None
 
         # Get build systems for this language
