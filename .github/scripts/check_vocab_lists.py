@@ -29,9 +29,13 @@ compared against ``vocab_baseline.json`` next to this script. A key
 not in the baseline fails the run — route the vocabulary through the
 learned seams or a data pack, or (deliberately, with a note) add the
 key to the baseline. Baselined lists that GROW past their recorded
-size warn; lists that SHRINK below it warn too (a stale high count is
-silent growth headroom); baseline entries that no longer fire warn as
-stale.
+size warn — unless the growth exceeds the per-key magnitude budget
+(more than GROWTH_FAIL_FACTOR x the recorded count, or more than
+GROWTH_FAIL_ABSOLUTE names over it), which fails: a growth that size
+needs a fresh review, not the note written for a far smaller list.
+Lists that SHRINK below the recorded count warn too (a stale high
+count is silent growth headroom); baseline entries that no longer
+fire warn as stale.
 
 Usage:
     python3 .github/scripts/check_vocab_lists.py            # CI mode
@@ -60,6 +64,23 @@ from runtime_universe import runtime_file_universe  # noqa: E402
 # Seed-set policy: census/operator guidance allows curated seed sets
 # of up to ~9 names per category. Lists strictly larger are flagged.
 MAX_SEED_NAMES = 9
+
+# Per-key growth MAGNITUDE budget. The accumulated-drift budget in
+# main() counts how many KEYS grew, never how far — one list absorbing
+# a sink-catalogue-sized block of unreviewed names stayed a single
+# warn-only row, vouched for by a note written when the list was a
+# fraction of the size. A baselined key whose observed count exceeds
+# EITHER bound fails the run outright. Threshold trade-off, both
+# directions: tighter (failing small growths) re-arms the refresh-churn
+# treadmill the warn-only grown lane exists to avoid — routine one-off
+# additions would demand an immediate baseline commit; looser lets a
+# vocabulary double, or absorb a block bigger than the entire seed-set
+# policy allows for a NEW list, under a stale review note. The factor
+# bound catches proportional runaway on small lists (a 10-name list
+# quietly becoming 25); the absolute bound caps large lists where the
+# factor alone would allow a huge influx (a 200-name list gaining 150).
+GROWTH_FAIL_FACTOR = 2
+GROWTH_FAIL_ABSOLUTE = 25
 
 # Universe: the shared runtime-source derivation (see
 # runtime_universe.py for roots and standing exclusions — its
@@ -384,6 +405,31 @@ def main() -> int:
               f"commit the refresh")
     for k in stale:
         print(f"[vocab] WARN stale baseline entry (no longer fires): {k}")
+
+    # Per-key magnitude budget (constants + trade-off rationale at
+    # GROWTH_FAIL_FACTOR / GROWTH_FAIL_ABSOLUTE above): warn-only
+    # growth is for increments a note can still plausibly cover, not
+    # for a list that doubled or absorbed a block of names.
+    runaway = [
+        (f, old_count) for f, old_count in grown
+        if f.count > old_count * GROWTH_FAIL_FACTOR
+        or f.count - old_count > GROWTH_FAIL_ABSOLUTE
+    ]
+    if runaway:
+        print(
+            f"[vocab] {len(runaway)} baselined list(s) grew past the "
+            f"per-key magnitude budget (>{GROWTH_FAIL_FACTOR}x or "
+            f"+{GROWTH_FAIL_ABSOLUTE} names over the recorded count):",
+        )
+        for f, old_count in runaway:
+            print(f"  {f.key}: {old_count} -> {f.count} names")
+        print(
+            "[vocab] A growth this size needs a fresh review, not the "
+            "old note: route the additions through DomainVocabulary/"
+            "IRIS or a data pack, or re-review the list and refresh "
+            "with --write-baseline (review notes are preserved).",
+        )
+        return 1
 
     # Grown-count drift budget. INDIVIDUAL growth stays warn-only by
     # design (a baselined list may legitimately grow ahead of its

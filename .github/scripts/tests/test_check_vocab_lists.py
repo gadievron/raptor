@@ -235,6 +235,65 @@ class TestBaselineSemantics:
         assert rc == 1
         assert "drift budget" in out
 
+    @staticmethod
+    def _sized_list(n: int) -> str:
+        return (
+            "_SINKS = [\n"
+            + "".join(f'    "api_fn_{i}",\n' for i in range(n))
+            + "]\n"
+        )
+
+    def test_factor_runaway_growth_fails(self, det, tmp_path, capsys):
+        """A list more than doubling its recorded count fails even as
+        a single grown key (the accumulated-drift budget alone never
+        fires on one key) — the proportional direction of the per-key
+        magnitude budget."""
+        root = _tree(tmp_path, "core/foo.py", self._sized_list(12))
+        baseline = tmp_path / "baseline.json"
+        baseline.write_text(json.dumps({
+            "core/foo.py::_SINKS": {"kind": "literal", "count": 5},
+        }), encoding="utf-8")
+        rc, out = self._run(det, root, baseline, capsys)
+        assert rc == 1
+        assert "magnitude budget" in out
+        assert "5 -> 12" in out
+
+    def test_absolute_runaway_growth_fails(self, det, tmp_path, capsys):
+        """A large list gaining a block bigger than GROWTH_FAIL_ABSOLUTE
+        fails even while under the factor bound — the absolute bound
+        caps what the factor alone would allow on big lists."""
+        root = _tree(tmp_path, "core/foo.py", self._sized_list(56))
+        baseline = tmp_path / "baseline.json"
+        baseline.write_text(json.dumps({
+            "core/foo.py::_SINKS": {"kind": "literal", "count": 30},
+        }), encoding="utf-8")
+        # 56 is within the factor bound for a recorded 30, so a fail
+        # here can only come from the absolute bound.
+        assert det.GROWTH_FAIL_FACTOR == 2
+        assert det.GROWTH_FAIL_ABSOLUTE == 25
+        rc, out = self._run(det, root, baseline, capsys)
+        assert rc == 1
+        assert "magnitude budget" in out
+
+    @pytest.mark.parametrize("observed,recorded", [
+        (12, 6),    # exactly GROWTH_FAIL_FACTOR x: within budget
+        (55, 30),   # exactly +GROWTH_FAIL_ABSOLUTE: within budget
+    ])
+    def test_growth_at_magnitude_budget_warns_only(
+            self, det, tmp_path, capsys, observed, recorded):
+        """The lower direction of both bounds: growth exactly AT the
+        budget stays warn-only — failing routine increments would
+        re-arm the refresh-churn treadmill the warn lane avoids."""
+        root = _tree(tmp_path, "core/foo.py", self._sized_list(observed))
+        baseline = tmp_path / "baseline.json"
+        baseline.write_text(json.dumps({
+            "core/foo.py::_SINKS": {"kind": "literal", "count": recorded},
+        }), encoding="utf-8")
+        rc, out = self._run(det, root, baseline, capsys)
+        assert rc == 0
+        assert "WARN grown" in out
+        assert "magnitude budget" not in out
+
 
 class TestWriteBaselineRoundTrip:
     def test_notes_survive_regeneration(self, det, tmp_path):
