@@ -557,6 +557,21 @@ class TestIterDiscoverySourceFiles:
         )]
         assert rels == [str(Path("src") / "in.py")]
 
+    def test_scope_dirs_match_on_path_boundaries(self, tmp_path):
+        """A scope of ``src`` must not admit a sibling dir that merely
+        shares the string prefix (``src-generated``)."""
+        from core.inventory.sink_discovery import (
+            iter_discovery_source_files,
+        )
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "in.py").write_text("x = 1\n")
+        (tmp_path / "src-generated").mkdir()
+        (tmp_path / "src-generated" / "gen.py").write_text("y = 2\n")
+        rels = [rel for _p, rel, _l in iter_discovery_source_files(
+            tmp_path, scope_dirs=[str(tmp_path / "src")],
+        )]
+        assert rels == [str(Path("src") / "in.py")]
+
     def test_respects_aggregate_budget(self, tmp_path, monkeypatch):
         import core.inventory.sink_discovery as sd
         (tmp_path / "a.py").write_text("x = 1\n")

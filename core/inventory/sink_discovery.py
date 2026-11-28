@@ -28,6 +28,7 @@ import functools
 import heapq
 import io
 import logging
+import os
 import stat
 from collections import defaultdict
 from dataclasses import dataclass
@@ -1091,10 +1092,19 @@ def iter_discovery_source_files(
     oversize_example: str | None = None
 
     for source_file in _iter_source_files(target):
-        if scope_prefixes and not str(
-            source_file.resolve()
-        ).startswith(scope_prefixes):
-            continue
+        if scope_prefixes:
+            resolved = str(source_file.resolve())
+            # Separator-aware containment: a bare string prefix would
+            # also admit sibling dirs sharing the prefix (scope
+            # ``…/src`` matching ``…/src-generated/…``).
+            # rstrip keeps a root scope ("/") admitting everything
+            # instead of minting the never-matching prefix "//".
+            if not any(
+                resolved == p
+                or resolved.startswith(p.rstrip(os.sep) + os.sep)
+                for p in scope_prefixes
+            ):
+                continue
         try:
             rel = str(source_file.relative_to(target))
         except ValueError:
