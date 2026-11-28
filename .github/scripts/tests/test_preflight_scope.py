@@ -232,7 +232,8 @@ def test_pytest_api_restores_borrowed_path_and_cwd(ps, tmp_path, failure):
         seen.append(files)
         if failure:
             raise RuntimeError('owned pytest failure')
-        return 5
+        # Empty selection on the run, collectable on the vacuity probe.
+        return 0 if files[0] == '--collect-only' else 5
 
     fake_pytest.main = main
     with mock_module_registry({'pytest': fake_pytest}):
@@ -241,10 +242,33 @@ def test_pytest_api_restores_borrowed_path_and_cwd(ps, tmp_path, failure):
                 ps.run_tests(['test with\nnewline.py'], tmp_path)
         else:
             assert ps.run_tests(['test with\nnewline.py'], tmp_path) == 5
-    assert seen == [['test with\nnewline.py']]
+    probe = ['--collect-only', '-q', '-m', '', 'test with\nnewline.py']
+    assert seen == ([['test with\nnewline.py']] if failure
+                    else [['test with\nnewline.py'], probe])
     assert sys.path is borrowed_path
     assert sys.path == contents
     assert Path.cwd() == cwd
+
+
+@pytest.mark.parametrize('collectable', [True, False])
+def test_empty_selection_is_green_only_while_files_still_collect(
+        ps, tmp_path, collectable, capsys):
+    """rc=5 (all cases deselected by the default markers) may skip
+    green ONLY while the changed files still collect under no marker
+    filter; zero cases under no filter is a collection regression or
+    dead files and must fail, not skip."""
+    from types import ModuleType
+    fake_pytest = ModuleType('pytest')
+    fake_pytest.main = (
+        lambda files: (0 if collectable else 5)
+        if files[0] == '--collect-only' else 5)
+    with mock_module_registry({'pytest': fake_pytest}):
+        status = ps.run_tests(['tests/test_slow_only.py'], tmp_path)
+    if collectable:
+        assert status == 5
+    else:
+        assert status == 1
+        assert 'zero cases' in capsys.readouterr().err
 
 
 def test_import_preserves_borrowed_path():

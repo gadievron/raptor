@@ -73,7 +73,24 @@ def run_tests(files: list[str], repo: Path) -> int:
         sys.path = [str(repo), *caller_path]
         os.chdir(repo)
         import pytest
-        return int(pytest.main(files))
+        status = int(pytest.main(files))
+        if status == 5:
+            # "No tests collected" is legitimate ONLY while the changed
+            # files still carry cases for some tier (deselected here by
+            # the default markers). Zero cases under NO marker filter
+            # means the selection lost its tests — a marker/collection
+            # regression or dead files — and must fail, not skip green.
+            probe = int(pytest.main(
+                ["--collect-only", "-q", "-m", "", *files]))
+            if probe != 0:
+                print(
+                    "Preflight scope: changed test files collected zero "
+                    "cases even without the default marker filter — "
+                    "collection regression or dead test files",
+                    file=sys.stderr,
+                )
+                return 1
+        return status
     finally:
         sys.path = caller_path
         os.chdir(caller_cwd)

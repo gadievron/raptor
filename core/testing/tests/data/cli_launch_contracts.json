@@ -53,7 +53,7 @@
     ".github/scripts/tests/test_corpus_label_scope.py": "42b86f28199a22086571787bce5f730ec860e9bf8ab848a71ff95348e53e8023",
     ".github/scripts/tests/test_hide_modules.py": "1c0c11d28941c03ec0f6c0e24cc28e8cbd4e434e5e07d3784e7c2e946811cc03",
     ".github/scripts/tests/test_macos_test_scope.py": "2076d1a9ab51b848c0acebeaa995ce07f888bdca94511f84b695bd992e76956d",
-    ".github/scripts/tests/test_preflight_scope.py": "ab3735773549012a8aa2b70f08c096c20f49b59b53f3a4ae1e7f8e3cdb134222",
+    ".github/scripts/tests/test_preflight_scope.py": "0bed18f8bb8817ff0be7c05d25f106d5d7b5c6216ca872ca78c4add3bfdb7ae1",
     ".github/scripts/tests/test_pytest_retry_reports.py": "1d3c13322aaf36476c039d54a08cfa9a20bf490fbd7724a020af7df2977a83d3",
     ".github/scripts/tests/test_render_pr_body_block.py": "a2e7a9a3cfffc392ec8d19bfa8b48fcd290bab1e7503d3cff7649c599df6c9c8",
     ".github/scripts/tests/test_repo_invariant_scope.py": "9a85c515eca543069f45b17e08d990a6062814defe481fe8d97d07dde3468a4b",
@@ -89,7 +89,8 @@
     ".github/tests/test_debian_cargo_notices.py": "5dab3738439adfa71a2ea89834408ebcd8bd164c273ecf80160f2c7f933c44b3",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
     ".github/tests/test_duration_artifact_scope.py": "652e1ed9f2787525a94a4d620d12766f6857f9b239fb834b25a1e98437aa82c2",
-    ".github/tests/test_fast_empty_selection.py": "4716bdd9e6431b1c77dfc0ca478885e696f4c51f5eb826eec71fcb683a8ab6c9",
+    ".github/tests/test_empty_selection_floors.py": "d19d453030fd1647b3c04470645704ea60b4f4f47deaa491c79b22ba0094d644",
+    ".github/tests/test_fast_empty_selection.py": "13979fc7e99d3b308892fb71b60de1bb9f6603b039fc941700a390dbf96975a2",
     ".github/tests/test_image_retention.py": "4961e10a42dd2d34c9621a59a3b4b874382e08cbe94b43f6344c7ecf7cd1c286",
     ".github/tests/test_install_sbom_tools.py": "e55f1b98122427225cc01ed7bd39b1f5657f2266b6cec9a27eb91daac2b73e50",
     ".github/tests/test_intentional_crash_marker.py": "20ef21e2247a2411d4996293adf20dcc19d640fbb24e6dcdef7ea69ab498c706",
@@ -6075,12 +6076,108 @@
       "purpose": ".github/tests/test_duration_artifact_scope.py:test_real_duration_step_fetches_only_for_multiple_batches: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
-      "path": ".github/tests/test_fast_empty_selection.py",
-      "scope": "test_fast_batch_only_accepts_success_or_empty_selection",
+      "path": ".github/tests/test_empty_selection_floors.py",
+      "scope": "TestDarwinEmulationArm._run",
+      "signature": "25e12413c21d335cef7080b3be2c36bf99d5a6e1466fc189c6292d0f3f3f8858",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_empty_selection_floors.py:TestDarwinEmulationArm._run: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": ".github/tests/test_empty_selection_floors.py",
+      "scope": "TestDarwinEmulationArm.test_all_deselected_green_requires_cases_outside_emulation",
+      "signature": "5702f2caa61405058a7d0ee38db379d03fb33c77d7a07c637054da36c3697b47",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_empty_selection_floors.py:TestDarwinEmulationArm.test_all_deselected_green_requires_cases_outside_emulation: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": ".github/tests/test_empty_selection_floors.py",
+      "scope": "TestDarwinEmulationArm.test_dead_selection_fails_even_when_emulation_explains_rc5",
+      "signature": "16182287344ed4d8a4c6c3e883af3a775df3c55b90b473cb01ac23a33763fe7f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_empty_selection_floors.py:TestDarwinEmulationArm.test_dead_selection_fails_even_when_emulation_explains_rc5: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": ".github/tests/test_empty_selection_floors.py",
+      "scope": "TestDarwinEmulationArm.test_failures_pass_through_without_probe",
+      "signature": "3cf1e5d27426146cecc3abbaecb7286ebaa6b86ba310b873e5affa8a45458960",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_empty_selection_floors.py:TestDarwinEmulationArm.test_failures_pass_through_without_probe: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": ".github/tests/test_empty_selection_floors.py",
+      "scope": "TestScaSplitArm._run",
+      "signature": "4db1965a3daa3b46aa1d2a95d647e0b36b6bf68d61efe998fe8e71f107949c09",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_empty_selection_floors.py:TestScaSplitArm._run: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": ".github/tests/test_empty_selection_floors.py",
+      "scope": "TestScaSplitArm.test_empty_group_green_requires_collectable_selection",
+      "signature": "5702f2caa61405058a7d0ee38db379d03fb33c77d7a07c637054da36c3697b47",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_empty_selection_floors.py:TestScaSplitArm.test_empty_group_green_requires_collectable_selection: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": ".github/tests/test_empty_selection_floors.py",
+      "scope": "TestScaSplitArm.test_empty_group_with_empty_selection_fails",
+      "signature": "16182287344ed4d8a4c6c3e883af3a775df3c55b90b473cb01ac23a33763fe7f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_empty_selection_floors.py:TestScaSplitArm.test_empty_group_with_empty_selection_fails: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": ".github/tests/test_empty_selection_floors.py",
+      "scope": "TestScaSplitArm.test_non_empty_statuses_pass_through",
+      "signature": "9654cc0fd70503128ac43fccf1237c3c3ad3bef2cbefeb6f8fe316abf039e97a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_empty_selection_floors.py:TestScaSplitArm.test_non_empty_statuses_pass_through: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": ".github/tests/test_empty_selection_floors.py",
+      "scope": "_run_arm",
       "signature": "cc33c4655db53fe2b421b18a9b34c928f2ab1cb5c2f34a55fb49846771b10d44",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_fast_empty_selection.py:test_fast_batch_only_accepts_success_or_empty_selection: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": ".github/tests/test_empty_selection_floors.py:_run_arm: workflow-step shell probe; the SCA split and emulated-darwin arms of tests.yml run under bash against a recording python stub to pin their rc=5 vacuity floors; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": ".github/tests/test_fast_empty_selection.py",
+      "scope": "_run_fast_batch",
+      "signature": "cc33c4655db53fe2b421b18a9b34c928f2ab1cb5c2f34a55fb49846771b10d44",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_fast_empty_selection.py:_run_fast_batch: workflow-step shell probe; the fast-tier batch arm of tests.yml runs under bash against a recording python stub to pin the rc=5 vacuity floor; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": ".github/tests/test_fast_empty_selection.py",
+      "scope": "test_empty_selection_is_green_when_batch_still_collects",
+      "signature": "b84f64665711ee31bd5f15f36457af3e47815419fa84817f7b7dcef4b36fa595",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_fast_empty_selection.py:test_empty_selection_is_green_when_batch_still_collects: workflow-step shell probe; the fast-tier batch arm of tests.yml runs under bash against a recording python stub to pin the rc=5 vacuity floor; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": ".github/tests/test_fast_empty_selection.py",
+      "scope": "test_empty_selection_with_zero_collectable_cases_fails",
+      "signature": "4ce3ba5480721183cca470cc1ac431e3949b2269ea3d1e09ef80924337e6870f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_fast_empty_selection.py:test_empty_selection_with_zero_collectable_cases_fails: workflow-step shell probe; the fast-tier batch arm of tests.yml runs under bash against a recording python stub to pin the rc=5 vacuity floor; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": ".github/tests/test_fast_empty_selection.py",
+      "scope": "test_fast_batch_passes_pytest_status_through",
+      "signature": "e0a4fe26fe45ecd51dcf7991fd2a0b5c09e0dd189710af67d8f771b8942e3baf",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_fast_empty_selection.py:test_fast_batch_passes_pytest_status_through: workflow-step shell probe; the fast-tier batch arm of tests.yml runs under bash against a recording python stub to pin the rc=5 vacuity floor; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/tests/test_image_retention.py",

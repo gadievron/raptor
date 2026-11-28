@@ -503,6 +503,15 @@ jobs:
           # Affected files may contain only slow/integration cases, owned by
           # their separate tiers. Preserve every other pytest failure status.
           if [ "$rc" -eq 5 ]; then
+            # Tier-empty is legitimate ONLY while the batch still has
+            # subject matter (cases owned by the slow/integration
+            # tiers). Zero cases under NO marker filter means the batch
+            # lost its tests — a marker/collection regression or dead
+            # files — and must fail loudly, not green the tier.
+            if ! python -m pytest --collect-only -q -m "" $TEST_FILES >/dev/null; then
+              echo "Affected-file batch collected zero cases even without the tier marker filter — collection regression or dead test files." >&2
+              exit 1
+            fi
             echo "No default-tier cases in this affected-file batch."
             exit 0
           fi
@@ -602,8 +611,18 @@ jobs:
             --durations-path packages/sca/test-durations.json $SCA_FILES \
             || rc=$?
           # Exit 5 = "no tests collected" — legitimate when path filtering
-          # narrows SCA_FILES to fewer files than split groups.
-          if [ "$rc" -eq 5 ]; then exit 0; fi
+          # narrows SCA_FILES to fewer cases than split groups, so THIS
+          # group drew nothing. Legitimate only while the selection as a
+          # whole still collects: if the whole selection is empty, every
+          # group greens on rc=5 while the tier ran nothing.
+          if [ "$rc" -eq 5 ]; then
+            if ! python -m pytest --collect-only -q -m "" $SCA_FILES >/dev/null; then
+              echo "SCA selection collected zero cases across all groups — collection regression or dead test files." >&2
+              exit 1
+            fi
+            echo "No cases in this split group of the SCA selection."
+            exit 0
+          fi
           exit "$rc"
 
   # Sandbox tier: tests doing real namespace/mount/seccomp
@@ -679,8 +698,18 @@ jobs:
           python -m pytest -n "$workers" --dist loadfile $SANDBOX_FILES || rc=$?
           # Exit 5 = "no tests collected" — legitimate when path
           # filtering narrows SANDBOX_FILES to files that are entirely
-          # *_native-marked (all deselected under emulation).
-          if [ "$rc" -eq 5 ]; then exit 0; fi
+          # *_native-marked (all deselected under emulation). Legitimate
+          # only while the files still carry cases at all: probe with
+          # the emulation and marker filters lifted, so dead files or a
+          # collection regression fail loudly instead of greening.
+          if [ "$rc" -eq 5 ]; then
+            if ! env -u RAPTOR_TEST_EMULATE_PLATFORM python -m pytest --collect-only -q -m "" $SANDBOX_FILES >/dev/null; then
+              echo "Sandbox selection collected zero cases even outside emulation — collection regression or dead test files." >&2
+              exit 1
+            fi
+            echo "All cases in this selection are native-marked; the real-kernel lane owns them."
+            exit 0
+          fi
           exit "$rc"
 
       # Second invocation: the sandbox/exploit-feasibility slow +
