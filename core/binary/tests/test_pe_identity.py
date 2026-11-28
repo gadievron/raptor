@@ -148,6 +148,18 @@ class TestCanonicalIdentity:
         with pytest.raises(ValueError):
             canonical_pe_identity_from_guid_string(bad_text, 1)
 
+    @pytest.mark.parametrize("sneaky_text", [
+        "+1B2C3D4E5F6071890ABCDEF01234567",   # leading sign, 32 chars
+        "1B2C3D4E5F6071890ABCDEF0_2345678",   # underscore separator
+    ])
+    def test_int_literal_tolerances_refused(self, sneaky_text):
+        # ``int(x, 16)`` accepts both spellings, so validating with it
+        # minted a corrupt canonical anchor (the "+" even survived
+        # into the returned identity) — two spellings, two anchors,
+        # against the one-identity-one-spelling contract.
+        with pytest.raises(ValueError):
+            canonical_pe_identity_from_guid_string(sneaky_text, 1)
+
 
 # ---------------------------------------------------------------------------
 # Directory presence bits

@@ -794,7 +794,14 @@ def canonical_pe_identity_from_guid_string(guid: str, age: int) -> str:
     if len(cleaned) != 32:
         msg = f"GUID text must carry 32 hex digits, got {len(cleaned)}"
         raise ValueError(msg)
-    int(cleaned, 16)          # ValueError on non-hex text
+    # Strict per-character hex check: ``int(cleaned, 16)`` also accepts
+    # underscore digit separators and a leading sign, so two spellings
+    # of "the same" GUID could mint two DIFFERENT canonical anchors
+    # (a leading ``+`` even survives into the returned identity) — the
+    # opposite of this helper's one-identity-one-spelling contract.
+    if any(c not in "0123456789abcdefABCDEF" for c in cleaned):
+        msg = "GUID text must be hex digits only"
+        raise ValueError(msg)
     if age < 0:
         msg = f"RSDS age must be non-negative, got {age}"
         raise ValueError(msg)
