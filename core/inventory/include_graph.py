@@ -463,14 +463,18 @@ def build_include_graph(
             return "not_php"
         return "not_in_language_map"
 
-    resolved_1a: dict[tuple[str, int], tuple[str, dict[str, Any]]] = {}
+    # Multi-valued: two include statements on one source line are two
+    # distinct 1a resolutions — a single-slot dict let the second
+    # overwrite the first, hiding it from the 1b supersede pass.
+    resolved_1a: dict[tuple[str, int], list[tuple[str, dict[str, Any]]]] = {}
 
     def _resolve_to(target: str, basis: str,
                     includer: str, e: dict[str, Any]) -> None:
         ref = _edge_ref(includer, e)
         _set_basis(ref, basis)
         included_by.setdefault(target, []).append(ref)
-        resolved_1a[(includer, ref["line"])] = (target, ref)
+        resolved_1a.setdefault((includer, ref["line"]), []).append(
+            (target, ref))
         reason = _walkability_reason(target)
         if reason is not None:
             _note_unwalked(target, reason, includer, e)
@@ -526,8 +530,12 @@ def build_include_graph(
                     _bump(outcomes, "resolved_tail_unique")
                     _resolve_to(matches[0], "tail_unique", path, e)
                     continue
-                reason = ("tail_unmatched"
-                          if matches == [] else "tail_ambiguous")
+                # None = probe budget exhausted mid-bucket — the match
+                # set is UNKNOWN, which is neither unmatched nor
+                # ambiguous; name it honestly.
+                reason = ("tail_unmatched" if matches == []
+                          else "tail_probe_exhausted" if matches is None
+                          else "tail_ambiguous")
                 _bump(outcomes, "unresolved_" + reason)
                 rec = {
                     **_edge_ref(path, e), "file": path, "shape": shape,
@@ -591,11 +599,14 @@ def build_include_graph(
             targets = sorted(rec["targets"])
             if len(targets) > 1:
                 _bump(outcomes, "env_multi_target")
-            old = resolved_1a.get((includer, line))
+            olds = resolved_1a.get((includer, line), [])
+            old_targets = {o[0] for o in olds}
             for target in targets:
-                if old is not None and old[0] == target:
-                    _set_basis(old[1], "env_resolved")
-                    _bump(outcomes, "env_confirmed_tail_basis")
+                if target in old_targets:
+                    for old_target, old_ref in olds:
+                        if old_target == target:
+                            _set_basis(old_ref, "env_resolved")
+                            _bump(outcomes, "env_confirmed_tail_basis")
                     continue
                 ref = {
                     "includer": includer, "line": line,
@@ -609,27 +620,34 @@ def build_include_graph(
                 if why is not None:
                     _note_unwalked(target, why, includer,
                                    {"line": line})
-                if old is None:
+                if not olds:
                     _bump(outcomes, "env_resolved_from_census")
                 else:
                     _bump(outcomes, "env_superseded_tail_mismatch")
-            if old is not None and old[0] not in targets:
-                if "\\" in old[0] or any("\\" in t for t in targets):
+            for old_target, old_ref in olds:
+                if old_target in targets:
+                    continue
+                if "\\" in old_target or any("\\" in t for t in targets):
                     # Backslash-bearing paths are literal file names
                     # on POSIX runtimes — a separator-interpretation
                     # disagreement between the lanes must never evict
                     # the 1a base (it may be the file that actually
                     # runs). Keep both, census the disagreement.
                     _bump(outcomes, "env_tail_disagreement_kept")
+                elif len(olds) > 1:
+                    # Several include statements share this line; the
+                    # line-keyed env record cannot say WHICH one it
+                    # grounded, so eviction would guess. Keep, census.
+                    _bump(outcomes, "env_tail_disagreement_kept")
                 else:
                     # The suffix guess disagreed with the grounded
                     # resolution — the guessed ref comes out.
-                    refs = included_by.get(old[0], [])
-                    if old[1] in refs:
-                        refs.remove(old[1])
+                    refs = included_by.get(old_target, [])
+                    if old_ref in refs:
+                        refs.remove(old_ref)
                         if not refs:
-                            included_by.pop(old[0], None)
-            if old is None:
+                            included_by.pop(old_target, None)
+            if not olds:
                 # The edge left the 1a census (env grounded it).
                 before = len(unresolved)
                 unresolved[:] = [

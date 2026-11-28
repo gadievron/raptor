@@ -129,6 +129,23 @@ class TestDerivation:
         assert sorted(rec["candidates"]) == ["a/dup.php", "b/dup.php"]
         assert g["census"]["unresolved_edge_count"] == 1
 
+    def test_probe_exhaustion_labeled_distinctly(self, monkeypatch):
+        # Budget exhaustion means the match set is UNKNOWN — the
+        # census must not file it under tail_ambiguous.
+        monkeypatch.setattr(include_graph, "MAX_MATCH_PROBES_PER_RUN", 0)
+        inv = _inventory_dict([
+            _php_file("entry.php", includes=[
+                _edge(3, "require", "const_prefix",
+                      const_name="APP_PATH", literal_tail="dup.php"),
+            ]),
+            _php_file("a/dup.php"),
+            _php_file("b/dup.php"),
+        ])
+        g = include_graph.build_include_graph(inv)
+        [rec] = g["unresolved_edges"]
+        assert rec["reason"] == "tail_probe_exhausted"
+        assert rec.get("candidates_overflow") is True
+
     def test_literal_edges_resolve_via_anchored_target(self):
         inv = _inventory_dict([
             _php_file("src/entry.php", includes=[
@@ -529,6 +546,33 @@ class TestWalkIntegration:
         assert ref["basis"] == "env_resolved"  # upgraded from tail_unique
         assert g["resolution_profile"]["outcomes"][
             "env_confirmed_tail_basis"] >= 1
+
+    def test_two_includes_on_one_line_both_confirmed(self):
+        # Two include statements on ONE source line are two distinct
+        # 1a resolutions; the env supersede pass must confirm BOTH,
+        # not treat the overwritten first edge as a new target and
+        # mint a duplicate ref for it.
+        inv = _inventory_dict([
+            _php_file("src/e1.php", includes=[
+                _edge(3, "require", "const_prefix", const_name="APP",
+                      literal_tail="lib/x.php"),
+                _edge(3, "require", "const_prefix", const_name="APP",
+                      literal_tail="lib/y.php"),
+            ], defines=[{"line": 2, "name": "APP", "value": "../",
+                         "conditional": False, "fallback": False,
+                         "position": "file_scope"}]),
+            _php_file("lib/x.php"),
+            _php_file("lib/y.php"),
+        ])
+        g = build_include_graph(inv)
+        for target in ("lib/x.php", "lib/y.php"):
+            entry = g["files"][target]
+            assert entry["includer_count"] == 1, (target, entry)
+            [ref] = entry["included_by"]
+            assert ref["basis"] == "env_resolved"
+        outcomes = g["resolution_profile"]["outcomes"]
+        assert outcomes["env_confirmed_tail_basis"] == 2
+        assert "env_superseded_tail_mismatch" not in outcomes
 
     def test_executed_before_queries(self):
         g = build_include_graph(self._inventory_dict())
