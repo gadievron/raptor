@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from core.binary.facts import BinaryFormatFacts, extract_format_facts
+from core.run.target_types import read_magic
 from core.security.log_sanitisation import sanitise_for_terminal
 
 # Names shown on one renderer line (the record itself retains up to
@@ -54,13 +55,22 @@ def is_binary_target(path: Path) -> bool:
     an artifact the binary describe arm can serve? Mirrors the
     dispatch set of :func:`core.binary.facts.extract_format_facts`;
     unreadable files are not candidates (same contract as the
-    per-format ``is_*`` probes)."""
-    try:
-        with Path(path).open("rb") as f:
-            magic = f.read(4)
-    except OSError:
+    per-format ``is_*`` probes).
+
+    The byte probe is the shared hardened
+    :func:`core.run.target_types.read_magic` — the target path is
+    operator-supplied but otherwise untrusted, so symlinks, FIFOs,
+    and character devices are refused pre-open (a plain ``open``
+    here once hung ``/describe`` forever on a FIFO and followed
+    planted symlinks). The FORMAT SET stays local: it is this arm's
+    real policy (what ``extract_format_facts`` can serve), distinct
+    from the broader compiled-artifact set ``binary_dominant`` uses.
+    """
+    head = read_magic(Path(path))
+    if head is None:
         return False
-    if magic[:4] == b"\x7fELF" or magic[:2] == b"MZ":
+    magic = head[:4]
+    if magic == b"\x7fELF" or magic[:2] == b"MZ":
         return True
     try:
         from packages.binary_analysis.macho import (

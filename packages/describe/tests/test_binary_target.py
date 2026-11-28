@@ -206,3 +206,44 @@ class TestProbe:
         assert is_binary_target(junk) is False
         assert extract_format_facts(junk) is None
         assert is_binary_target(tmp_path / "absent") is False
+
+
+class TestProbeHardening:
+    """The probe is the shared hardened ``read_magic``: special files
+    and unresolved symlinks are refused pre-open. Regression for the
+    unhardened twin that did a plain ``open``+``read`` here — a FIFO
+    at the target path blocked ``/describe`` forever, and a planted
+    symlink was read through."""
+
+    def test_fifo_returns_false_without_blocking(self, tmp_path):
+        import os
+        if not hasattr(os, "mkfifo"):
+            pytest.skip("platform has no mkfifo")
+        fifo = tmp_path / "app.elf"
+        os.mkfifo(fifo)
+        # A plain open("rb") would block here with no writer; the
+        # hardened probe must answer immediately.
+        assert is_binary_target(fifo) is False
+
+    def test_symlink_is_not_followed(self, tmp_path):
+        from core.binary.tests.test_elf_facts import _standard_fixture
+        real = tmp_path / "real.elf"
+        real.write_bytes(_standard_fixture())
+        assert is_binary_target(real) is True
+        link = tmp_path / "planted"
+        link.symlink_to(real)
+        # Unresolved symlink: refused (the CLI resolves operator
+        # paths before probing, so legitimate symlinked targets
+        # still dispatch — this guards by-name reads of planted
+        # links only).
+        assert is_binary_target(link) is False
+
+    def test_probe_uses_shared_read_magic(self):
+        # Census-style pin: the module must not regrow a private
+        # open()+read() probe.
+        import inspect
+
+        import packages.describe.binary_target as mod
+        src = inspect.getsource(mod.is_binary_target)
+        assert "read_magic" in src
+        assert ".open(" not in src

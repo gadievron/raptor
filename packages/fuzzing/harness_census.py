@@ -221,7 +221,7 @@ def _sniff(path: Path) -> bytes | None:
     ``O_NOFOLLOW`` + ``O_NONBLOCK`` open with a post-open
     ``fstat``/``S_ISREG`` re-check stays as the TOCTOU belt for a
     swap between the lstat and the open — same idiom as
-    ``core.run.target_types._read_magic``.
+    ``core.run.target_types.read_magic``.
     """
     from core.source.streams import owned_fd
 

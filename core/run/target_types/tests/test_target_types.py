@@ -422,13 +422,13 @@ class TestBinaryDominant:
         for i in range(40):
             (tmp_path / f"tool{i:02d}").write_bytes(_ELF_HEAD)
         calls: list = []
-        real = tt._read_magic
+        real = tt.read_magic
 
         def counting(path):
             calls.append(path)
             return real(path)
 
-        monkeypatch.setattr(tt, "_read_magic", counting)
+        monkeypatch.setattr(tt, "read_magic", counting)
         assert binary_dominant(tmp_path, sample_cap=10) is True
         assert len(calls) <= 10
 
@@ -533,7 +533,7 @@ class TestBinaryDominant:
     def test_fifo_refused_before_open(self, tmp_path, monkeypatch):
         # The non-regular refusal must happen at the pre-open lstat:
         # opening a hostile special file can itself have side
-        # effects, so _read_magic must never open(2) one at all.
+        # effects, so read_magic must never open(2) one at all.
         import os as _os
 
         import core.run.target_types as tt
@@ -547,7 +547,7 @@ class TestBinaryDominant:
             return real_open(path, flags, *args, **kwargs)
 
         patch_module_attribute(monkeypatch, tt, 'os', "open", spy)
-        assert tt._read_magic(fifo) is None
+        assert tt.read_magic(fifo) is None
         assert str(fifo) not in opened
 
     def test_only_unreadable_tree_is_not_dominant(self, tmp_path):
@@ -565,13 +565,13 @@ class TestBinaryDominant:
         for i in range(50):
             (tmp_path / f"tool{i:02d}").write_bytes(_ELF_HEAD)
         calls: list = []
-        real = tt._read_magic
+        real = tt.read_magic
 
         def recording(path):
             calls.append(path)
             return real(path)
 
-        monkeypatch.setattr(tt, "_read_magic", recording)
+        monkeypatch.setattr(tt, "read_magic", recording)
         assert binary_dominant(tmp_path, sample_cap=10) is True
         rels = tt._walk_target(tmp_path)
         resolved = tmp_path.resolve()

@@ -388,10 +388,16 @@ _SOURCE_EXTENSIONS: frozenset[str] = frozenset({
 })
 
 
-def _read_magic(path: Path) -> bytes | None:
+def read_magic(path: Path) -> bytes | None:
     """Read the first 8 bytes of a regular file. Returns None for
     anything unreadable or non-regular — callers treat that as
     "no evidence either way", never an error.
+
+    The SHARED hostile-input magic probe: every "does this target
+    look like a binary" check (here, ``/describe``'s single-binary
+    arm) must route through it rather than re-implementing a plain
+    ``open``+``read`` — a prior unhardened twin followed symlinks
+    and hung forever on a FIFO at the target path.
 
     The target tree is untrusted, so non-regular files are refused
     BEFORE any open(2): opening a hostile character device can
@@ -447,7 +453,7 @@ def binary_dominant(
 
     Cheap and safe by construction: reuses the capped
     ``_walk_target`` enumeration, reads only the first 8 bytes of
-    at most ``sample_cap`` files via ``_read_magic`` (list-based
+    at most ``sample_cap`` files via ``read_magic`` (list-based
     filesystem ops only — nothing is executed or shell-quoted),
     and skips unreadable files gracefully.
     """
@@ -456,7 +462,7 @@ def binary_dominant(
         # Single-file target (``--target ./firmware.elf``): the
         # walk-based census has nothing to walk, so classify by the
         # file's own magic — same lstat/open hardening.
-        head = _read_magic(root)
+        head = read_magic(root)
         return head is not None and _is_compiled_artifact(head)
     paths = _walk_target(root)
     if not paths:
@@ -495,7 +501,7 @@ def binary_dominant(
     compiled = 0
     examined = 0
     for rel in sample:
-        head = _read_magic(resolved / rel)
+        head = read_magic(resolved / rel)
         if head is None:
             continue  # unreadable / special / symlink — no evidence
         examined += 1
@@ -522,4 +528,5 @@ __all__ = [
     "detect",
     "load",
     "load_by_name",
+    "read_magic",
 ]

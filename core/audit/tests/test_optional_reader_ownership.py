@@ -12,7 +12,7 @@ from core.run import target_types
 def reader_io(request, tmp_path, monkeypatch):
     path = tmp_path / "plain.txt"
     path.write_bytes(b"plain text\n")
-    module, read = ((target_types, target_types._read_magic) if request.param == "magic"
+    module, read = ((target_types, target_types.read_magic) if request.param == "magic"
                     else (validate, validate._read_child_tail_untrusted))
     state = {"path": path, "read": read, "kind": request.param, "live": set(),
              "primary": None, "cleanup": None, "closes": 0}
