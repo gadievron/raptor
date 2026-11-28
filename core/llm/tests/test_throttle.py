@@ -759,6 +759,37 @@ class TestRunParallel:
         )
         assert results == [0, 0]
 
+    def test_parallel_harvest_failure_is_logged_not_silent(self, caplog):
+        """A raise out of the error path itself (on_error failing) must
+        not vanish in the parallel lane: the slot stays None and the
+        loss is logged at WARNING with lane identity — previously the
+        result silently disappeared only when the run was parallel."""
+        import logging
+
+        from core.llm.concurrency import run_parallel
+
+        def _fail(x):
+            raise ValueError(f"fail-{x}")
+
+        def _broken_on_error(item, exc):
+            raise RuntimeError("error handler itself broke")
+
+        with caplog.at_level(logging.WARNING, logger="core.llm.concurrency"):
+            results = run_parallel(
+                [1, 2, 3],
+                _fail,
+                max_workers=2,
+                label="lane-x",
+                on_error=_broken_on_error,
+            )
+        assert results == [None, None, None]
+        lost = [
+            r.getMessage() for r in caplog.records
+            if "result LOST" in r.getMessage()
+        ]
+        assert len(lost) == 3
+        assert all("lane-x" in m for m in lost)
+
     def test_respects_throttle(self):
         """Parallel path uses AdaptiveThrottle, not a raw semaphore."""
         from core.llm.concurrency import run_parallel

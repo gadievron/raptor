@@ -500,6 +500,7 @@ def run_parallel(
     from concurrent.futures import as_completed
 
     result: list[Any] = [None] * len(items)
+    harvest_failures = 0
     try:
         with ThreadPoolExecutor(max_workers=max_workers,
                                 thread_name_prefix=label) as pool:
@@ -516,21 +517,39 @@ def run_parallel(
                 idx = idx_to_future[fut]
                 try:
                     result[idx] = fut.result()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    # ``_do`` already converts *fn* failures through
+                    # *on_error*, so a raise HERE means the error path
+                    # itself failed (an *on_error* raise, a throttle
+                    # failure). The serial lane surfaces this class by
+                    # propagation; swallowing it silently made a
+                    # parallel run return fewer lane results than
+                    # --sequential with zero signal — the bug only
+                    # reproduced sequentially.
+                    harvest_failures += 1
+                    logger.warning(
+                        "%s: item %d result LOST in parallel harvest "
+                        "(%s: %s) — slot left None",
+                        label, idx, type(exc).__name__, exc,
+                    )
+                    logger.debug(
+                        "%s: item %d harvest failure", label, idx,
+                        exc_info=True,
+                    )
     finally:
         final_effective = throttle.effective_workers
         final_signals = throttle.signal_count
         throttle.close()
 
     logger.info(
-        "%s: %d/%d non-null (throttle: %d signals, concurrency %d→%d)",
+        "%s: %d/%d non-null (throttle: %d signals, concurrency %d→%d%s)",
         label,
         sum(1 for r in result if r is not None),
         len(items),
         final_signals,
         throttle.max_workers,
         final_effective,
+        f", {harvest_failures} result(s) lost" if harvest_failures else "",
     )
     return result
 
