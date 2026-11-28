@@ -53,8 +53,8 @@ from .exclusions import (
     DEFAULT_EXCLUDES,
     PKG_EXEMPTIBLE_BUILD_DIRS,
     ROOT_ANCHORED_EXCLUDE_DIRS,
+    binary_probe_verdict,
     generated_marker_corroborated,
-    is_binary_file,
     is_first_party_package_dir,
     is_generated_file,
     match_exclusion_reason,
@@ -1820,11 +1820,14 @@ def _process_single_file(
                     "_pattern": filepath.suffix.lower()}
         return None
 
-    # Skip binary files — recorded, not silent: a source-extension file
-    # with binary content is a skip the operator should see.
-    if is_binary_file(filepath):
+    # Skip binary and unreadable files — recorded, not silent, and
+    # under their TRUE reason: an EACCES/EIO-degraded read excluded as
+    # "binary_content" pointed the operator at the wrong remedy
+    # (nothing to fix vs fix permissions/disk).
+    probe_reason = binary_probe_verdict(filepath)
+    if probe_reason is not None:
         return {"path": rel_path, "_excluded": True,
-                "_reason": "binary_content", "_pattern": None}
+                "_reason": probe_reason, "_pattern": None}
 
     try:
         try:

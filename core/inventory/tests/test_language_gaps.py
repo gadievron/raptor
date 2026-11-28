@@ -251,6 +251,27 @@ def test_skipped_files_are_recorded_with_reasons(tmp_path):
     assert inv["total_files"] == 0
 
 
+def test_unreadable_file_recorded_as_unreadable_not_binary(tmp_path):
+    """An EACCES-degraded read excludes the file (fail-closed) but must
+    say so — 'binary_content' told the operator there was nothing to
+    fix when the remedy is fixing permissions/disk."""
+    import os
+
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        pytest.skip("permission checks are bypassed as root")
+    src = tmp_path / "src"
+    out = tmp_path / "out"
+    src.mkdir()
+    secret = src / "secret.c"
+    secret.write_text("int x;\n")
+    secret.chmod(0o000)
+    try:
+        inv = build_inventory(str(src), str(out), parallel=False)
+    finally:
+        secret.chmod(0o644)
+    assert _excluded(inv)["secret.c"] == "unreadable"
+
+
 def test_h_routing_end_to_end(tmp_path):
     src = tmp_path / "src"
     out = tmp_path / "out"

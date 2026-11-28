@@ -17,6 +17,7 @@ from .diff import compare_inventories
 from .exclusions import (
     DEFAULT_EXCLUDES,
     GENERATED_MARKERS,
+    binary_probe_verdict,
     is_binary_file,
     is_generated_file,
     match_exclusion_reason,
@@ -106,6 +107,7 @@ __all__ = [
     "format_coverage_summary",
     "get_coverage_stats",
     "get_items",
+    "binary_probe_verdict",
     "is_binary_file",
     "is_generated_file",
     "iter_checklist_items",
