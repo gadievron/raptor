@@ -9,6 +9,7 @@ can be shared with fuzzing runs and CI artifacts more safely.
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import shutil
 from dataclasses import dataclass
@@ -22,6 +23,8 @@ from core.paths import confine
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+logger = logging.getLogger(__name__)
 
 TEXT_EXTENSIONS = {
     ".cfg": "text",
@@ -124,6 +127,21 @@ LOCKFILE_NAMES = {
 }
 
 DEFAULT_MAX_FILE_SIZE = 1024 * 1024
+# Aggregate staging budgets: the per-file cap alone lets a hostile or
+# merely enormous source tree multiply it by its file count (a million
+# cap-sized fixtures = a terabyte staged). Lower file counts would
+# truncate legitimate fixture-rich repos (test suites commonly carry
+# low thousands of fixtures) and AFL corpora of a few thousand seeds
+# are routine; higher counts add no fuzzing value — AFL/libFuzzer
+# minimise the corpus anyway — while multiplying prep-time copy and
+# hash cost. Fewer bytes than 256 MiB could truncate a legitimately
+# binary-heavy fixture set (4096 files CAN legitimately reach a few
+# hundred MiB under the 1 MiB per-file cap); more approaches the
+# worst-case product (4096 x 1 MiB = 4 GiB) that the budget exists to
+# keep off the campaign scratch (itself ceilinged at 50 GiB, shared
+# with run output).
+DEFAULT_MAX_TOTAL_FILES = 4096
+DEFAULT_MAX_TOTAL_BYTES = 256 * 1024 * 1024
 GENERATED_SEED_KINDS = set(TEXT_EXTENSIONS.values()) | {"binary"}
 
 # Provenance stamp for manifests this generator writes; the reset path
@@ -157,6 +175,10 @@ class SeedCorpusOptions:
     out_dir: Path
     max_file_size: int = DEFAULT_MAX_FILE_SIZE
     include_lockfiles: bool = False
+    # Aggregate staging budgets (rationale at the module constants):
+    # per-file caps alone scale with the source tree's file count.
+    max_total_files: int = DEFAULT_MAX_TOTAL_FILES
+    max_total_bytes: int = DEFAULT_MAX_TOTAL_BYTES
 
 
 def _is_under_interesting_dir(path: Path) -> bool:
@@ -330,6 +352,12 @@ def prepare_seed_corpus(options: SeedCorpusOptions) -> dict:
     if options.max_file_size <= 0:
         msg = "max_file_size must be positive"
         raise ValueError(msg)
+    if options.max_total_files <= 0:
+        msg = "max_total_files must be positive"
+        raise ValueError(msg)
+    if options.max_total_bytes <= 0:
+        msg = "max_total_bytes must be positive"
+        raise ValueError(msg)
 
     _validate_output_directory(source_dir, out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -338,8 +366,17 @@ def prepare_seed_corpus(options: SeedCorpusOptions) -> dict:
     counters: dict[str, int] = {}
     seeds: list[dict] = []
     skipped: list[dict] = []
+    total_bytes = 0
+    # "files" | "bytes" | None — which aggregate budget stopped the
+    # walk. On breach the walk BREAKS instead of continuing just to
+    # record skips: per-path skip records are themselves unbounded
+    # output on a huge tree, i.e. the very growth the budget bounds.
+    budget_exhausted: str | None = None
 
     for path in _iter_candidate_files(source_dir, exclude_dir=out_dir):
+        if len(seeds) >= options.max_total_files:
+            budget_exhausted = "files"
+            break
         try:
             if path.is_symlink() or not path.is_file():
                 continue
@@ -402,11 +439,16 @@ def prepare_seed_corpus(options: SeedCorpusOptions) -> dict:
                      "size": len(data)}
                 )
                 continue
+            if total_bytes + len(data) > options.max_total_bytes:
+                counters[kind] -= 1
+                budget_exhausted = "bytes"
+                break
             # Exclusive create (replace=True unlinks a planted
             # symlink itself): out_dir is reused run output — a
             # dangling symlink at a deterministic seed-NNNN name
             # would route a plain write_bytes anywhere on disk.
             write_new_bytes(destination, data, replace=True)
+            total_bytes += len(data)
             sha256 = _sha256_file(destination)
             seeds.append(
                 {
@@ -424,14 +466,29 @@ def prepare_seed_corpus(options: SeedCorpusOptions) -> dict:
                 rel = str(path)
             skipped.append({"path": rel, "reason": f"unreadable: {type(exc).__name__}"})
 
+    if budget_exhausted is not None:
+        logger.warning(
+            "Seed corpus staging stopped early: aggregate %s budget "
+            "exhausted after %d seeds / %d bytes (max_total_files=%d, "
+            "max_total_bytes=%d) — remaining candidates were not staged",
+            budget_exhausted, len(seeds), total_bytes,
+            options.max_total_files, options.max_total_bytes,
+        )
+
     manifest = {
         "source": GENERATED_SEED_CORPUS_SOURCE,
         "source_dir": _portable_path(source_dir),
         "out_dir": _portable_path(out_dir),
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "max_file_size": options.max_file_size,
+        "max_total_files": options.max_total_files,
+        "max_total_bytes": options.max_total_bytes,
         "include_lockfiles": options.include_lockfiles,
         "seed_count": len(seeds),
+        "total_bytes": total_bytes,
+        # Which aggregate budget (if any) truncated the walk; consumers
+        # treating the corpus as exhaustive must check this.
+        "aggregate_budget_exhausted": budget_exhausted,
         "skipped_count": len(skipped),
         "seeds": seeds,
         "skipped": skipped,
@@ -635,6 +692,8 @@ def _reset_builtin_output(out_dir: Path, seed_names: set[str]) -> None:
 
 __all__ = [
     "DEFAULT_MAX_FILE_SIZE",
+    "DEFAULT_MAX_TOTAL_BYTES",
+    "DEFAULT_MAX_TOTAL_FILES",
     "SeedCorpusOptions",
     "prepare_builtin_seed_corpus",
     "prepare_seed_corpus",

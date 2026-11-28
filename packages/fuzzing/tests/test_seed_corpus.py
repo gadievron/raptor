@@ -479,3 +479,82 @@ def test_prepare_builtin_refuses_file_planted_at_out_dir(tmp_path):
                        match="refusing built-in seed corpus output"):
         prepare_builtin_seed_corpus(out)
     assert out.read_text() == "plant"
+
+
+def test_prepare_seed_corpus_stops_at_aggregate_file_budget(tmp_path):
+    """The per-file cap alone scales with the tree's file count — the
+    aggregate file budget must stop staging (and stop walking: skip
+    records are themselves unbounded output) once reached."""
+    source = tmp_path / "project"
+    out = tmp_path / "seeds"
+    (source / "tests").mkdir(parents=True)
+    for n in range(5):
+        (source / "tests" / f"case{n}.json").write_text(
+            "{}\n", encoding="utf-8"
+        )
+
+    manifest = prepare_seed_corpus(
+        SeedCorpusOptions(source_dir=source, out_dir=out, max_total_files=3)
+    )
+
+    assert manifest["seed_count"] == 3
+    assert manifest["aggregate_budget_exhausted"] == "files"
+    assert manifest["max_total_files"] == 3
+    staged = sorted((out / "json").iterdir())
+    assert len(staged) == 3
+
+
+def test_prepare_seed_corpus_stops_at_aggregate_byte_budget(tmp_path):
+    source = tmp_path / "project"
+    out = tmp_path / "seeds"
+    (source / "tests").mkdir(parents=True)
+    for n in range(3):
+        (source / "tests" / f"case{n}.json").write_bytes(b"x" * 10)
+
+    manifest = prepare_seed_corpus(
+        SeedCorpusOptions(source_dir=source, out_dir=out, max_total_bytes=25)
+    )
+
+    # 10 + 10 fits; a third 10-byte seed would exceed 25.
+    assert manifest["seed_count"] == 2
+    assert manifest["total_bytes"] == 20
+    assert manifest["aggregate_budget_exhausted"] == "bytes"
+    staged = sorted((out / "json").iterdir())
+    assert len(staged) == 2
+
+
+def test_prepare_seed_corpus_within_budgets_reports_no_truncation(tmp_path):
+    source = tmp_path / "project"
+    out = tmp_path / "seeds"
+    (source / "tests").mkdir(parents=True)
+    (source / "tests" / "case.json").write_bytes(b"x" * 10)
+
+    manifest = prepare_seed_corpus(
+        SeedCorpusOptions(source_dir=source, out_dir=out)
+    )
+
+    assert manifest["seed_count"] == 1
+    assert manifest["total_bytes"] == 10
+    assert manifest["aggregate_budget_exhausted"] is None
+
+
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        ({"max_total_files": 0}, "max_total_files"),
+        ({"max_total_files": -1}, "max_total_files"),
+        ({"max_total_bytes": 0}, "max_total_bytes"),
+        ({"max_total_bytes": -5}, "max_total_bytes"),
+    ],
+)
+def test_prepare_seed_corpus_rejects_non_positive_budgets(
+    tmp_path, kwargs, match,
+):
+    source = tmp_path / "project"
+    source.mkdir()
+    out = tmp_path / "seeds"
+
+    with pytest.raises(ValueError, match=match):
+        prepare_seed_corpus(
+            SeedCorpusOptions(source_dir=source, out_dir=out, **kwargs)
+        )
