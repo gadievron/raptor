@@ -2244,12 +2244,13 @@ class OpenAICompatibleProvider(LLMProvider):
                     # 'null', '[1,2]', '"str"' all parse cleanly but
                     # ToolCall.input is a dict — a non-dict would crash
                     # handler dispatch. Same treatment as a parse
-                    # failure.
-                    msg = (
+                    # failure. Local name must not rebind the enclosing
+                    # ``msg`` (the response message).
+                    arg_err = (
                         f"tool arguments JSON is "
                         f"{type(args).__name__}, expected object"
                     )
-                    raise ValueError(msg)
+                    raise ValueError(arg_err)
             except (TypeError, ValueError) as _arg_exc:
                 _raw = str(getattr(tc.function, "arguments", ""))[:400]
                 _name = getattr(tc.function, "name", "?")
