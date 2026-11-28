@@ -199,6 +199,9 @@ def test_real_weekly_shell_uses_fresh_cache_and_preserves_failure(tmp_path, stat
                       'from pathlib import Path\n'
                       'Path(os.environ["OWNED_PIN_ARGS"]).write_text(json.dumps(sys.argv[1:]))\n'
                       'print("owned pin result",flush=True)\n'
+                      # The real linter's census line (core/audit/corpus/
+                      # lint.py); the sweep's anti-vacuity floor reads it.
+                      'print(os.environ["OWNED_PIN_CENSUS"],flush=True)\n'
                       'sys.exit(int(os.environ["OWNED_PIN_STATUS"]))\n')
     python.chmod(0o700)
     runner_temp = tmp_path / 'runner temp'
@@ -208,7 +211,8 @@ def test_real_weekly_shell_uses_fresh_cache_and_preserves_failure(tmp_path, stat
                             cwd=tmp_path, capture_output=True, text=True,
                             env={**os.environ, 'PATH': str(binaries) + os.pathsep + os.defpath,
                                  'RUNNER_TEMP': str(runner_temp), 'OWNED_PIN_ARGS': str(arguments),
-                                 'OWNED_PIN_STATUS': str(status)}, timeout=10)
+                                 'OWNED_PIN_STATUS': str(status),
+                                 'OWNED_PIN_CENSUS': 'Pin census: 3 ok, 0 drift'}, timeout=10)
     assert result.returncode == status, result.stderr
     argv = json.loads(arguments.read_text())
     cache = Path(argv[argv.index('--cache-dir') + 1])
@@ -216,4 +220,35 @@ def test_real_weekly_shell_uses_fresh_cache_and_preserves_failure(tmp_path, stat
     assert cache.name.startswith('corpus-pin-sweep.')
     assert not cache.exists()
     assert '--fetch-missing' in argv and '--tree-search' in argv
-    assert (tmp_path / 'pin-lint.log').read_text() == 'owned pin result\n'
+    assert (tmp_path / 'pin-lint.log').read_text() == \
+        'owned pin result\nPin census: 3 ok, 0 drift\n'
+
+
+@pytest.mark.parametrize('census', ['Pin census: 0 ok, 2 drift', 'no census line'])
+def test_real_weekly_shell_refuses_a_zero_verification_sweep(tmp_path, census):
+    # A lint exit 0 with zero verified labels (fixture-host outage, URL
+    # rot, emptied corpus) must red the scheduled sweep — a no-op must
+    # not pass as a drift check. Same for a vanished census line.
+    text = (SCRIPTS.parent / 'workflows/corpus-labels.yml').read_text()
+    weekly = text.split('  pin-lint-sweep:\n', 1)[1].split('  # Aggregate gate', 1)[0]
+    script = textwrap.dedent(weekly.split('        run: |\n', 1)[1])
+    binaries = tmp_path / 'bin'
+    binaries.mkdir()
+    python = binaries / 'python3'
+    python.write_text('#!' + sys.executable + '\n'
+                      'import json,os,sys\n'
+                      'from pathlib import Path\n'
+                      'Path(os.environ["OWNED_PIN_ARGS"]).write_text(json.dumps(sys.argv[1:]))\n'
+                      'print(os.environ["OWNED_PIN_CENSUS"],flush=True)\n'
+                      'sys.exit(0)\n')
+    python.chmod(0o700)
+    runner_temp = tmp_path / 'runner temp'
+    runner_temp.mkdir()
+    result = subprocess.run(['/bin/bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c', script],
+                            cwd=tmp_path, capture_output=True, text=True,
+                            env={**os.environ, 'PATH': str(binaries) + os.pathsep + os.defpath,
+                                 'RUNNER_TEMP': str(runner_temp),
+                                 'OWNED_PIN_ARGS': str(tmp_path / 'arguments.json'),
+                                 'OWNED_PIN_CENSUS': census}, timeout=10)
+    assert result.returncode == 1
+    assert 'verified zero labels' in result.stdout
