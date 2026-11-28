@@ -100,7 +100,11 @@ class HackerProgress:
         self.operation = _scrub(operation, max_len=120)
         self.disabled = disabled
         self.current = 0
-        self.start_time = time.time()
+        # Monotonic anchor: elapsed/ETA are DELTAS, and a wall-clock
+        # (time.time) anchor made them jump or go negative across an
+        # NTP step. Wall timestamps shown to the operator come from
+        # datetime.now() at render time, never from this anchor.
+        self.start_time = time.monotonic()
         # Initialise `last_update` to `start_time`, NOT 0. Pre-fix
         # `last_update=0` made `now - 0` always exceed the 1s
         # throttle, so the FIRST `update()` call emitted
@@ -136,7 +140,7 @@ class HackerProgress:
         if not self.total or self.current == 0:
             return "calculating..."
 
-        elapsed = time.time() - self.start_time
+        elapsed = time.monotonic() - self.start_time
         rate = elapsed / self.current
         remaining = (self.total - self.current) * rate
         # Clamp to >=0. When the caller-driven loop overruns the
@@ -155,7 +159,7 @@ class HackerProgress:
         """Update progress display."""
         if self.disabled:
             return
-        now = time.time()
+        now = time.monotonic()
 
         if not self._tty:
             # Redraw-only surface; counters still advance below for
@@ -226,7 +230,7 @@ class HackerProgress:
         stale earlier value before the checkmark — e.g.
         ``9/10 ✓ Complete``.
         """
-        elapsed_seconds = time.time() - self.start_time
+        elapsed_seconds = time.monotonic() - self.start_time
         elapsed = self._format_time(elapsed_seconds)
         # Force-flush the final counter line unconditionally
         # (bypassing the 1s throttle in ``update``).
@@ -360,12 +364,15 @@ class HackerProgressBar:
         self._stage_done: int = 0
         self._stage_start: float = 0.0
         self._stage_detail: str = ""
-        # Throttling — max ~10 Hz
-        self._last_redraw: float = 0.0
+        # Throttling — max ~10 Hz. -inf (not 0.0) so the first tick
+        # always renders regardless of the monotonic clock's origin.
+        self._last_redraw: float = float("-inf")
         # Set when an active line is currently drawn and must be
         # cleared before any new write to this stream.
         self._line_active: bool = False
-        self._t0 = time.time()
+        # Monotonic for the same reason as HackerProgress.start_time:
+        # the footer elapsed is a delta and must survive NTP steps.
+        self._t0 = time.monotonic()
         # Header is emitted at construction so callers don't have to
         # use ``with`` to get it — the SCA pipeline wires this in
         # without re-indenting its 460-line body. The context-
@@ -403,9 +410,9 @@ class HackerProgressBar:
         self._stage = name
         self._stage_total = total
         self._stage_done = 0
-        self._stage_start = time.time()
+        self._stage_start = time.monotonic()
         self._stage_detail = ""
-        self._last_redraw = 0.0
+        self._last_redraw = float("-inf")
         # Update thread-local side-channel for out-of-band exception
         # handlers (see ``last_stage_name``).
         _stage_local.name = name
@@ -424,7 +431,7 @@ class HackerProgressBar:
             self._stage_detail = _scrub(detail)
         if self._disabled:
             return
-        now = time.time()
+        now = time.monotonic()
         if now - self._last_redraw < 0.1:
             return
         self._last_redraw = now
@@ -456,7 +463,7 @@ class HackerProgressBar:
             self._finalise_stage(detail=self._stage_detail)
         if self._mode == "silent":
             return
-        elapsed = time.time() - self._t0
+        elapsed = time.monotonic() - self._t0
         mins = int(elapsed // 60)
         # Truncate, never round: rounding 119.7s produced "1m 60s".
         secs = int(elapsed - mins * 60)
