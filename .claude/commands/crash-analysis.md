@@ -15,9 +15,10 @@ Analyzes security bugs from bug tracker reports with full root-cause tracing.
 
 ## What This Does
 
-1. Dispatches the fetch-only `crash-report-fetcher` agent to retrieve the bug report and write a schema-gated `bug-report.json`
+0. Starts the run lifecycle: `libexec/raptor-run-lifecycle start crash-analysis` — the printed `OUTPUT_DIR=<path>` is the run directory for every artifact below (project-aware: with an active project the run lands in the project tree and is typed `crash-analysis`). On success finish with `libexec/raptor-run-lifecycle complete "$OUTPUT_DIR"`; on failure `libexec/raptor-run-lifecycle fail "$OUTPUT_DIR" "<error>"`. If `start` fails, STOP and report the error.
+1. Dispatches the fetch-only `crash-report-fetcher` agent to retrieve the bug report and write a schema-gated `bug-report.json` into `$OUTPUT_DIR`
 2. Validates the artifact (`libexec/raptor-validate-schema bug-report`)
-3. Clones the repository via the sandboxed helper (`libexec/raptor-clone-repo`)
+3. Clones the repository into `$OUTPUT_DIR/repo` via the sandboxed helper (`libexec/raptor-clone-repo <url> "$OUTPUT_DIR/repo"`)
 4. Downloads report attachments via `libexec/raptor-fetch-attachment`
 5. Reads README to determine build process
 6. Rebuilds with AddressSanitizer and debug symbols
@@ -25,6 +26,7 @@ Analyzes security bugs from bug tracker reports with full root-cause tracing.
 8. Generates execution traces, coverage data, and rr recordings
 9. Performs root-cause analysis with validation loop
 10. Produces confirmed root-cause hypothesis
+11. Records the result mechanically: `libexec/raptor-crash-analysis-outcome "$OUTPUT_DIR"` appends a stamped verified-outcome row derived from the on-disk artifacts (confirmed hypothesis + rr recording), so `libexec/raptor-verified-outcomes` and `/project` views surface the confirmation. Run it even when no hypothesis was confirmed — it records nothing and says so.
 
 ## Example
 
@@ -34,14 +36,16 @@ Analyzes security bugs from bug tracker reports with full root-cause tracing.
 
 ## Output
 
-Results are saved to `./crash-analysis-<timestamp>/` directory including:
+Results are saved to the lifecycle run directory (`OUTPUT_DIR`, a `crash-analysis-*` dir under the active project or `out/`) including:
 - `bug-report.json` - Structured bug-tracker facts (provenance-stamped, schema-gated)
+- `repo/` - Sandboxed clone of the target repository
 - `attachments/` - Crash inputs downloaded from the report
 - `rr-trace/` - Deterministic replay recording (can be shared for debugging)
 - `traces/` - Function execution traces (viewable in Perfetto)
 - `gcov/` - Code coverage data
 - `root-cause-hypothesis-*.md` - Analysis documents
 - `root-cause-hypothesis-*-confirmed.md` - Validated analysis
+- `verified-outcomes.jsonl` - Stamped outcome row (step 11); `verified` only with a replayable rr recording, `inconclusive` otherwise
 
 ## Requirements
 

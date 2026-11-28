@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+# ruff: noqa: RUF100, I001
+# (preamble protection; see .github/tests/test_libexec_marker_coverage.py)
+"""Record a /crash-analysis run's confirmed result as a verified outcome.
+
+Usage: raptor-crash-analysis-outcome <run_dir>
+
+Mechanical, evidence-gated: reads the run's schema-gated
+``bug-report.json`` plus the on-disk confirmation artifacts and appends
+one stamped ``VerifiedOutcome`` line to the run-local
+``verified-outcomes.jsonl`` (source 3 of
+``core.labeled_attempts.view.collect_outcomes``), so
+``libexec/raptor-verified-outcomes`` surfaces /crash-analysis
+confirmations alongside /fuzz, /agentic, /cve-diff, and /validate.
+
+The verdict comes from artifacts, never from this script's caller:
+
+* ``root-cause-hypothesis-*-confirmed.md`` present AND a non-empty
+  ``rr-trace/`` recording -> ``verified`` (the crash demonstrably
+  fired and is deterministically replayable; ``reproducible=True``).
+* Confirmed hypothesis without an rr recording -> ``inconclusive``
+  (checker-accepted analysis, but no replayable execution evidence).
+* No confirmed hypothesis -> nothing is recorded.
+
+Re-runs are idempotent: an existing crash-analysis record for the same
+finding id is never duplicated.
+
+Exit codes: 0 record written (or already present), 1 nothing to
+record / missing inputs, 2 usage error.
+"""
+import sys
+from pathlib import Path
+
+# ─── trust-marker check (do not import; inline by design) ───
+# fmt: off
+import os  # noqa: E402
+if not (os.environ.get("CLAUDECODE")
+        or os.environ.get("_RAPTOR_TRUSTED")):
+    sys.stderr.write(
+        f"{sys.argv[0]}: internal dispatch script.\n"
+        "  Run via 'bin/raptor' instead.\n"
+        "  Tests / power users: set _RAPTOR_TRUSTED=1 to bypass.\n"
+    )
+    sys.exit(2)
+# fmt: on
+# ─── end trust-marker check ─────────────────────────────────
+
+import argparse  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import core.startup.process_init  # noqa: E402,F401
+
+# bug-report.json is a small structured artifact; a report that does
+# not fit this budget is not a bug report this pipeline wrote.
+_MAX_BUG_REPORT_BYTES = 1024 * 1024
+# Evidence strings quoted from the (target-derived) bug report are
+# bounded before they enter the trail record.
+_MAX_EVIDENCE_CHARS = 512
+
+
+def _has_entries(path: Path) -> bool:
+    """Whether *path* is a directory with at least one entry."""
+    try:
+        if not path.is_dir():
+            return False
+        return next(path.iterdir(), None) is not None
+    except OSError:
+        return False
+
+
+def _bounded(value: object) -> str | None:
+    """Bound a target-derived string for the evidence record."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    if len(text) > _MAX_EVIDENCE_CHARS:
+        return text[:_MAX_EVIDENCE_CHARS] + "…[truncated]"
+    return text
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="raptor-crash-analysis-outcome",
+        description="Append a /crash-analysis run's confirmed result "
+                    "to the run-local verified-outcomes trail.",
+    )
+    parser.add_argument(
+        "run_dir",
+        help="Crash-analysis run directory (contains bug-report.json).",
+    )
+    args = parser.parse_args(argv)
+
+    from core.json import append_jsonl, load_json, load_jsonl
+    from core.labeled_attempts.trail_provenance import stamp_outcome_record
+    from core.labeled_attempts.view import (
+        VERIFIED_OUTCOMES_FILENAME,
+        Oracle,
+        OutcomeStatus,
+        VerifiedOutcome,
+    )
+    from core.security.log_sanitisation import sanitise_for_terminal
+
+    run_dir = Path(args.run_dir)
+    if not run_dir.is_dir():
+        print(f"ERROR: not a directory: "
+              f"{sanitise_for_terminal(str(run_dir))}", file=sys.stderr)
+        return 1
+
+    report = load_json(run_dir / "bug-report.json",
+                       max_bytes=_MAX_BUG_REPORT_BYTES)
+    if not isinstance(report, dict):
+        print("ERROR: no readable bug-report.json in the run directory "
+              "— nothing to record", file=sys.stderr)
+        return 1
+    source_url = _bounded(report.get("source_url"))
+    if not source_url:
+        print("ERROR: bug-report.json carries no source_url — nothing "
+              "to record", file=sys.stderr)
+        return 1
+
+    confirmed = sorted(run_dir.glob("root-cause-hypothesis-*-confirmed.md"))
+    if not confirmed:
+        print("No confirmed root-cause hypothesis in the run directory "
+              "— no outcome recorded (confirmation artifacts are the "
+              "verdict; this script never asserts one).")
+        return 1
+
+    rr_present = _has_entries(run_dir / "rr-trace")
+    finding_id = source_url
+
+    trail = run_dir / VERIFIED_OUTCOMES_FILENAME
+    for rec in load_jsonl(trail):
+        if (isinstance(rec, dict)
+                and rec.get("produced_by") == "crash-analysis"
+                and rec.get("finding_id") == finding_id):
+            print(f"Already recorded for this bug report in "
+                  f"{trail.name} — nothing to do.")
+            return 0
+
+    status = (OutcomeStatus.VERIFIED if rr_present
+              else OutcomeStatus.INCONCLUSIVE)
+    evidence: dict[str, object] = {
+        "source_url": source_url,
+        "confirmed_hypothesis": confirmed[-1].name,
+        "rr_trace": rr_present,
+        "function_traces": _has_entries(run_dir / "traces"),
+        "coverage_data": _has_entries(run_dir / "gcov"),
+    }
+    if not rr_present:
+        evidence["note"] = ("checker-accepted analysis without an rr "
+                            "recording — no replayable execution "
+                            "evidence, so the status stays inconclusive")
+    title = _bounded(report.get("title"))
+    if title:
+        evidence["title"] = title
+
+    cwe_id = report.get("cwe_id")
+    outcome = VerifiedOutcome(
+        finding_id=finding_id,
+        oracle=Oracle.RUNTIME,
+        status=status,
+        # An rr recording is a deterministic replay of the crash.
+        reproducible=rr_present,
+        evidence=evidence,
+        cwe_id=cwe_id if isinstance(cwe_id, str) and cwe_id else None,
+        produced_by="crash-analysis",
+    )
+    record = outcome.to_dict()
+    # Authorship stamp: the trail reader demotes unstamped records to
+    # inconclusive (the run dir is writable by less-trusted code).
+    stamp_outcome_record(record)
+    try:
+        append_jsonl(trail, record)
+    except (OSError, TypeError, ValueError) as e:
+        print(f"ERROR: could not append the outcome record: "
+              f"{sanitise_for_terminal(str(e), max_len=500)}",
+              file=sys.stderr)
+        return 1
+    print(f"Recorded {status.value} crash-analysis outcome in "
+          f"{trail.name} (rr recording: {'yes' if rr_present else 'no'}).")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
