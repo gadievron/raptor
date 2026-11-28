@@ -26,6 +26,16 @@ def _isolated_home_state(tmp_path: Path,
     """
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg-data"))
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    # Project-ownership handling (``project_util.fix_owner`` and the
+    # working-copy OWNER rewrite) resolves the current user via
+    # ``getpass.getuser()``, which consults LOGNAME before USER and
+    # only then the passwd database. Pin a fixed identity so the
+    # owner tests neither fail on a host whose real identity matches
+    # the fixtures' foreign owner nor error in an identity-less
+    # container (unmapped UID, no USER/LOGNAME, no passwd entry —
+    # production swallows that OSError, a bare test call does not).
+    monkeypatch.setenv("LOGNAME", "raptor-test")
+    monkeypatch.setenv("USER", "raptor-test")
 
 
 @pytest.fixture(autouse=True)
