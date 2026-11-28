@@ -90,7 +90,12 @@ the same build-flags facts are injected as hint-tier evidence only — the
 marker changes no verdict there. This consumer has no per-run flag pair — the
 marker is the only control. The marker also defaults env build-on-demand
 where its flag pair exists (`--env-build`/`--no-env-build`; see
-`.claude/skills/binary-oracle.md`). Per-run flags always win in both
+`.claude/skills/binary-oracle.md`). `dynamic` additionally decides
+sandboxed exploit execution on `/agentic` when neither per-run flag is
+given — `--execute-exploits` / `--no-execute-exploits` are that
+consumer's flag pair, and `--no-execute-exploits` overrides the marker
+(the documented way to run a `dynamic`-trusted project with execution
+suppressed for one run). Per-run flags always win in both
 directions where they exist (`--no-trust-repo` / `--no-traced-build` /
 `--no-dynamic` > positive flag > marker > off), a banner line prints whenever
 a marker affects a run — except the corpus-runner build-flags consumer, which

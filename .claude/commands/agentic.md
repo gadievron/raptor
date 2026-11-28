@@ -51,6 +51,18 @@ By default, `/agentic` scans and analyses findings in isolation. Optional flags 
 
 Sub-flags for the gap audit: `--gap-audit-budget N` (max functions), `--gap-audit-strategy NAME`, `--gap-audit-scope DIR` (repeatable), `--gap-audit-share FRACTION` (slice of `--max-cost-usd` reserved up front for the audit, default 0.35), `--gap-audit-no-adversarial` (suppress the 2+-model adversarial auto-enable; the decision is recorded in the report either way).
 
+## Budget, recovery, and safety flags
+
+All opt-in; defaults unchanged without them.
+
+| Flag | What it does |
+|------|-------------|
+| `--max-seconds N` / `--max-calls N` / `--max-tokens N` | Non-dollar resource governors, each off by default: per-run wall-clock cap (stops dispatching LLM calls once reached), cap on total LLM provider calls, and cap on aggregate LLM tokens (input+output). These are the backstop for free/local-model runs, where the `--max-cost-usd` USD cap is inert ($0 cost) and a looping run otherwise has no bound. |
+| `--no-execute-exploits` | Explicitly disables sandboxed exploit execution for this run, overriding the project `dynamic` trust marker; takes precedence over `--execute-exploits`. The documented way to run a `dynamic`-trusted project with execution suppressed. |
+| `--context-expansion` | Sequential-path classifier only (requires `--sequential`; ignored with a warning otherwise): re-runs each explicitly uncertain verdict (confidence=low or a full abstention) once with a doubled context window plus 1-hop caller/callee context; the re-run replaces the verdict only when strictly more confident. Bounded — one extra analysis call per expansion. |
+| `--context-toolloop` | Sequential-path classifier only (requires `--sequential`; ignored with a warning otherwise): bounded read-only retrieval tool loop for explicitly uncertain verdicts — the model may request specific extra context (read_span / list_callers / list_callees; repo-confined, hard turn/byte caps) and must then verdict on what it has. Shares the per-run budget with `--context-expansion` and supersedes it when both are on. |
+| `--no-graduated-rules` | Disables the graduated synthesized-rules scan stage (default on at the scanner: the active project's precision-gated rules from `engine-rules/semgrep/rules/` run as a standard stage; rides the Semgrep scan stage). |
+
 You can use the flags independently or combine them:
 
 ```
