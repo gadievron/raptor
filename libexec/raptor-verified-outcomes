@@ -8,8 +8,9 @@
 Collects every oracle-verified outcome visible to a run (and, with
 ``--project-root``, its project siblings) from the witness backend and prints
 a summary grouped by oracle x status. Command-agnostic: surfaces
-confirmations from /fuzz, /agentic, /crash-analysis, /validate in one place,
-rather than leaving verified status scattered across per-producer fields.
+confirmations from /fuzz, /agentic, /audit, /crash-analysis, /validate in one
+place, rather than leaving verified status scattered across per-producer
+fields.
 """
 import sys
 import json

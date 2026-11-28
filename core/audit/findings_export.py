@@ -672,6 +672,12 @@ def write_graded_findings(
     export["claim_comparison_inputs"] = write_comparison_inputs(export, out_dir)
     path = out_dir / "findings-graded.json"
     save_json(path, export)
+    # Execution-confirmed findings also land on the run-local
+    # verified-outcomes trail so the confirmed view
+    # (libexec/raptor-verified-outcomes) includes the audit pipeline's
+    # tool-proven findings. Derived, idempotent, never fatal.
+    from .outcome_trail import record_confirmed_outcomes
+    record_confirmed_outcomes(export, out_dir)
     return path
 
 
