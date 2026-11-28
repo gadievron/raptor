@@ -156,16 +156,45 @@ class FuzzingMemory:
             logger.error("Failed to load memory: %s", e)
 
     @staticmethod
+    def _coerce_count(value: Any) -> int:
+        """Shared-file counters may arrive as non-ints (another
+        process's schema drift, hand edits) — reset to 0 instead of
+        letting ``+= 1`` / ``success_rate`` raise AFTER the campaign
+        finished, destroying the run's report. Mirrors
+        ``_coerce_confidence``."""
+        if isinstance(value, bool) or not isinstance(value, int):
+            return 0
+        return max(0, value)
+
+    @staticmethod
     def _knowledge_from_dict(k_dict: dict) -> FuzzingKnowledge:
-        """Rehydrate one serialised knowledge entry."""
+        """Rehydrate one serialised knowledge entry.
+
+        The store is the SHARED ``fuzzing_memory.json``, writable by
+        any concurrent or prior run: every numeric field is coerced at
+        the boundary (same rule class as ``_coerce_confidence``) so a
+        single malformed row degrades to neutral learning state
+        instead of raising out of a later update/sort — memory is
+        additive; it never crashes the campaign.
+        """
+        confidence = k_dict.get("confidence", 0.5)
+        if isinstance(confidence, bool) or not isinstance(
+                confidence, (int, float)):
+            confidence = 0.5
+        last_updated = k_dict.get("last_updated")
+        if isinstance(last_updated, bool) or not isinstance(
+                last_updated, (int, float)):
+            last_updated = time.time()
         return FuzzingKnowledge(
             knowledge_type=k_dict["knowledge_type"],
             key=k_dict["key"],
             value=k_dict["value"],
-            confidence=k_dict.get("confidence", 0.5),
-            success_count=k_dict.get("success_count", 0),
-            failure_count=k_dict.get("failure_count", 0),
-            last_updated=k_dict.get("last_updated", time.time()),
+            confidence=confidence,
+            success_count=FuzzingMemory._coerce_count(
+                k_dict.get("success_count", 0)),
+            failure_count=FuzzingMemory._coerce_count(
+                k_dict.get("failure_count", 0)),
+            last_updated=float(last_updated),
             binary_hash=k_dict.get("binary_hash"),
             campaign_id=k_dict.get("campaign_id"),
         )
@@ -522,10 +551,16 @@ class FuzzingMemory:
         Returns:
             Strategy name if found, None otherwise
         """
-        # Find all strategies for this binary
+        # Find all strategies for this binary. The value dict is a
+        # shared-file payload: a non-dict value or missing/junk name
+        # (another process's schema drift, hand edits) is not a
+        # usable strategy — skip it rather than raise out of a read
+        # path (memory is additive; it never crashes the campaign).
         strategies = [
             k for k in self.knowledge.values()
             if k.knowledge_type == "strategy" and k.binary_hash == binary_hash
+            and isinstance(k.value, dict)
+            and isinstance(k.value.get("name"), str)
         ]
 
         if not strategies:

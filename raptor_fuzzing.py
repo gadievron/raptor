@@ -1495,26 +1495,34 @@ Examples:
             "goal_summary": goal_planner.get_summary() if goal_planner else None,
         }
 
-        # Record this campaign in memory for future learning
-        if memory:
-            memory.record_campaign({
-                "binary_name": binary_path.name,
-                "binary_hash": binary_hash,
-                "duration": args.duration,
-                "total_crashes": num_crashes,
-                "exploitable_crashes": exploitable,
-                "exploits_generated": exploits_generated,
-            })
+        # Record this campaign in memory for future learning.
+        # Best-effort, like the zero-crash path above: these calls run
+        # BEFORE fuzzing_report.json is written, so a failure here
+        # (e.g. a malformed row another process left in the shared
+        # store) must degrade to a logged skip — not destroy the
+        # finished campaign's report.
+        try:
+            if memory:
+                memory.record_campaign({
+                    "binary_name": binary_path.name,
+                    "binary_hash": binary_hash,
+                    "duration": args.duration,
+                    "total_crashes": num_crashes,
+                    "exploitable_crashes": exploitable,
+                    "exploits_generated": exploits_generated,
+                })
 
-            # Record strategy success
-            memory.record_strategy_success(
-                strategy_name="default",
-                binary_hash=binary_hash,
-                crashes_found=num_crashes,
-                exploitable_crashes=exploitable
-            )
+                # Record strategy success
+                memory.record_strategy_success(
+                    strategy_name="default",
+                    binary_hash=binary_hash,
+                    crashes_found=num_crashes,
+                    exploitable_crashes=exploitable
+                )
 
-            logger.info("Campaign recorded in memory for future learning")
+                logger.info("Campaign recorded in memory for future learning")
+        except Exception as e:  # noqa: BLE001 — memory is additive only
+            logger.error("Campaign memory recording skipped: %s", e)
 
     report_file = out_dir / "fuzzing_report.json"
     save_json(report_file, report)

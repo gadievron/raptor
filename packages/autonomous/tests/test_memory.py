@@ -1,3 +1,4 @@
+import json
 import time
 from pathlib import Path
 
@@ -293,6 +294,168 @@ def test_malformed_shared_crash_pattern_reads_as_no_data(tmp_path: Path):
     assert 0.0 <= prob <= 1.0
     # …and recording over the non-dict entry does not raise either.
     mem.record_crash_pattern("SIGSEGV", "f", "hash", exploitable=False)
+
+
+# ---------------------------------------------------------------------------
+# Malformed shared-store rows — rehydration coerces at the boundary.
+# The default store (~/.raptor/fuzzing_memory.json) is writable by any
+# concurrent or prior run: one malformed row must degrade to neutral
+# learning state, never raise out of a post-fuzz record/read call
+# (which destroyed the finished campaign's fuzzing_report.json).
+# ---------------------------------------------------------------------------
+
+
+def _write_store(memory_file: Path, knowledge: dict) -> None:
+    memory_file.write_text(
+        json.dumps({"knowledge": knowledge, "campaigns": []}),
+        encoding="utf-8",
+    )
+
+
+def _strategy_row(binary_hash: str, **overrides: object) -> dict:
+    row: dict = {
+        "knowledge_type": "strategy",
+        "key": f"strategy_default_{binary_hash}",
+        "value": {"name": "default", "crashes_found": 1,
+                  "exploitable_crashes": 0},
+        "confidence": 0.7,
+        "success_count": 3,
+        "failure_count": 1,
+        "last_updated": time.time(),
+        "binary_hash": binary_hash,
+        "campaign_id": None,
+    }
+    row.update(overrides)
+    return row
+
+
+def test_string_success_count_survives_record_strategy_success(
+    tmp_path: Path,
+):
+    """Another process left success_count as the STRING "3": the
+    post-fuzz record call must not raise (pre-fix: `"3" + 1` →
+    TypeError propagated out of main() after the campaign finished,
+    losing the whole report)."""
+    memory_file = tmp_path / "m.json"
+    key = "strategy:strategy_default_bh1"
+    _write_store(memory_file, {
+        key: _strategy_row("bh1", success_count="3", failure_count=None),
+    })
+    mem = FuzzingMemory(memory_file=memory_file)
+
+    mem.record_strategy_success(
+        "default", "bh1", crashes_found=2, exploitable_crashes=1,
+    )
+
+    recalled = mem.recall("strategy", "strategy_default_bh1")
+    assert recalled is not None
+    # Malformed counters reset to 0, then the success is recorded.
+    assert recalled.success_count == 1
+    assert recalled.failure_count == 0
+
+
+def test_non_dict_value_reads_as_no_strategy(tmp_path: Path):
+    """A non-dict strategy value is not usable learning — skip it
+    (pre-fix: get_best_strategy raised TypeError on value["name"])."""
+    memory_file = tmp_path / "m.json"
+    _write_store(memory_file, {
+        "strategy:strategy_default_bh2":
+            _strategy_row("bh2", value="junk-not-a-dict"),
+    })
+    mem = FuzzingMemory(memory_file=memory_file)
+    assert mem.get_best_strategy("bh2") is None
+
+
+def test_string_counters_do_not_break_best_strategy_ranking(
+    tmp_path: Path,
+):
+    """String counters coerce to 0 at rehydration, so the
+    confidence/success-rate sort works (pre-fix: success_rate()
+    divided a str)."""
+    memory_file = tmp_path / "m.json"
+    _write_store(memory_file, {
+        "strategy:strategy_default_bh3":
+            _strategy_row("bh3", success_count="99",
+                          failure_count="nope"),
+    })
+    mem = FuzzingMemory(memory_file=memory_file)
+    assert mem.get_best_strategy("bh3") == "default"
+
+
+def test_crash_pattern_with_junk_counters_records_cleanly(
+    tmp_path: Path,
+):
+    """crash_pattern rows carry counters both in the entry AND inside
+    value: both are repaired, so recording over a malformed row never
+    raises into the crash-analysis path."""
+    memory_file = tmp_path / "m.json"
+    _write_store(memory_file, {
+        "crash_pattern:SIGSEGV_parse": {
+            "knowledge_type": "crash_pattern",
+            "key": "SIGSEGV_parse",
+            "value": {"signal": "SIGSEGV", "function": "parse",
+                      "exploitable_count": "NaN", "total_count": None},
+            "confidence": "high",
+            "success_count": "many",
+            "failure_count": [],
+            "last_updated": "yesterday",
+            "binary_hash": "bh4",
+            "campaign_id": None,
+        },
+    })
+    mem = FuzzingMemory(memory_file=memory_file)
+
+    mem.record_crash_pattern("SIGSEGV", "parse", "bh4", exploitable=True)
+
+    prob = mem.is_crash_likely_exploitable("SIGSEGV", "parse")
+    assert isinstance(prob, float)
+    assert 0.0 <= prob <= 1.0
+
+
+def test_well_formed_rows_rehydrate_unchanged(tmp_path: Path):
+    """Two-direction: coercion only fires on malformed shapes —
+    genuine values pass through exactly."""
+    memory_file = tmp_path / "m.json"
+    stamp = time.time() - 50.0
+    _write_store(memory_file, {
+        "strategy:strategy_default_bh5":
+            _strategy_row("bh5", confidence=0.85, success_count=4,
+                          failure_count=2, last_updated=stamp),
+    })
+    mem = FuzzingMemory(memory_file=memory_file)
+    recalled = mem.recall("strategy", "strategy_default_bh5")
+    assert recalled is not None
+    assert recalled.confidence == 0.85
+    assert recalled.success_count == 4
+    assert recalled.failure_count == 2
+    assert recalled.last_updated == stamp
+
+
+def test_coerce_count_rules():
+    """Boundary rules: bools are NOT counts (bool is an int subclass),
+    negatives clamp to 0, junk resets to 0, real ints pass through."""
+    assert FuzzingMemory._coerce_count(True) == 0
+    assert FuzzingMemory._coerce_count(False) == 0
+    assert FuzzingMemory._coerce_count(-5) == 0
+    assert FuzzingMemory._coerce_count("3") == 0
+    assert FuzzingMemory._coerce_count(None) == 0
+    assert FuzzingMemory._coerce_count(7) == 7
+    assert FuzzingMemory._coerce_count(0) == 0
+
+
+def test_junk_confidence_and_timestamp_reset_to_neutral(tmp_path: Path):
+    memory_file = tmp_path / "m.json"
+    before = time.time()
+    _write_store(memory_file, {
+        "strategy:strategy_default_bh6":
+            _strategy_row("bh6", confidence=True, last_updated=False),
+    })
+    mem = FuzzingMemory(memory_file=memory_file)
+    recalled = mem.recall("strategy", "strategy_default_bh6")
+    assert recalled is not None
+    # bool is an int/float subclass but not a real confidence/stamp.
+    assert recalled.confidence == 0.5
+    assert recalled.last_updated >= before
 
 
 def test_campaign_merge_dedupes_identical_records(tmp_path: Path):
