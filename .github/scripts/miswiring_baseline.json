@@ -37,6 +37,9 @@
     "artifacts:orphan_reader::.raptor.json": {
       "note": "artifact triaged at baseline cut: operator/LLM-facing output, externally produced input, or wiring pending"
     },
+    "artifacts:orphan_reader::CVE-*.osv.json": {
+      "note": "glob spelling of a dynamically named writer: the audit cve-diff bridge discovers {CVE}.osv.json records via glob(\"CVE-*.osv.json\") in its own and sibling run dirs; the writers (packages/cve_diff cli/main.py, cli/bench.py) spell the name f\"{cve_id}.osv.json\", which the indexer normalises to a different key — same posture as the *.osv.json entry"
+    },
     "artifacts:orphan_reader::INSTALL_RECEIPT.json": {
       "note": "External input produced by Homebrew when installing a formula. Joern prereqs reads the bounded, regular, non-symlink receipt from the verified keg to resolve its stable package version and declared OpenJDK dependency; RAPTOR must not write or alter Homebrew installation metadata."
     },
@@ -97,6 +100,9 @@
     "artifacts:orphan_reader::drcov*.log": {
       "note": "externally produced PC traces (DynamoRIO/Frida/AFL-QEMU drcov logs dropped into the fuzz out dir by the campaign or the operator) \u2014 consumed by packages/fuzzing coverage_bridge.find_pc_dumps; no in-repo writer by design"
     },
+    "artifacts:orphan_reader::environment-spec*.json": {
+      "note": "glob spelling of dynamically named writers: core/env/store.py discovers run-local and sibling specs via glob(\"environment-spec*.json\"); the writers spell the names \"environment-spec.json\" (store.py literal, indexed as its own key) and f\"environment-spec.{cve}.json\" (packages/cve_env spec_record.py), which the indexer cannot connect to the glob"
+    },
     "artifacts:orphan_reader::exploit-context.json": {
       "note": "artifact triaged at baseline cut: operator/LLM-facing output, externally produced input, or wiring pending"
     },
@@ -111,9 +117,6 @@
     },
     "artifacts:orphan_reader::graph-diff.json": {
       "note": "runtime pipeline artifact: produced by raptor-graph-query --diff CLI (stdout JSON piped to file), consumed by diagram renderer (renderer.py:292) for diff visualisation"
-    },
-    "artifacts:orphan_reader::joern-flows.json": {
-      "note": "artifact triaged at baseline cut: operator/LLM-facing output, externally produced input, or wiring pending"
     },
     "artifacts:orphan_reader::languages.json": {
       "note": "upstream clone asset: packages/openant/scanner._tool_root existence-probes config/languages.json to size the sandbox toolchain bind; the file is authored by the pinned OpenAnt checkout and never written by RAPTOR (the only in-repo write is test scaffolding)"
@@ -156,6 +159,9 @@
     },
     "artifacts:orphan_reader::review-journal.*.jsonl": {
       "note": "single-literal read/dynamic write false positive: core/audit/report.py globs review-journal.*.jsonl to fold rolled journal shards into the digest, while the writer (core/coverage/journal.py _journal_shard_name) constructs each rotated name dynamically as f\"review-journal.{n:03d}.jsonl\" in the generation ladder - invisible to the literal-name index, so the glob reader looks orphaned"
+    },
+    "artifacts:orphan_reader::root-cause-hypothesis-*-confirmed.md": {
+      "note": "externally produced input: the /crash-analysis LLM agent authors root-cause-hypothesis-NNN-confirmed.md per its instruction files (.claude/agents/crash-analysis-agent.md); repo python only reads them (outcome recording), never writes them"
     },
     "artifacts:orphan_reader::sandbox-x-aaaaaa.json": {
       "note": "false positive minted by a gate-config literal: the only code occurrences are core/labeled_attempts/test_store.py writing and re-reading its own tmp_path file (test-tier), and the sole production-classified reader is the run_dir_reads_baseline.json key string naming that test read \u2014 a baseline entry, not a reader"
@@ -207,9 +213,6 @@
     },
     "artifacts:write_only_artifact::.model.yml": {
       "note": "CodeQL data-extension model written into the generated extension pack (core/dataflow/extension_pack.py); consumed by the external codeql CLI when the pack is loaded, not by repo python"
-    },
-    "artifacts:write_only_artifact::.osv.json": {
-      "note": "f\"{cve_id}.osv.json\" writer key (packages/cve_diff cli via save_json) normalised without its prefix; the reader is cross_check.py's load_json_bounded on the same f-string name \u2014 twin of the baselined orphan_reader::*.osv.json glob entry"
     },
     "artifacts:write_only_artifact::.reason.json": {
       "note": "durable operator/audit record by design: <part>.reason.json preserves the quarantine reason next to the quarantined part for operator triage; no production reader intended"
@@ -428,7 +431,7 @@
       "note": "operator-facing run record: names the project's own Jazzer seed corpus (src/test/resources/<pkg>/<Class>Inputs, the jazzer JUnit convention) the campaign staged \u2014 same posture as crate-corpus.json / generated-corpus.json"
     },
     "artifacts:write_only_artifact::joern.sarif": {
-      "note": "joern scan phase output (core/orchestration/joern_scan.run_joern_scan_phase): the written path is appended to the run's all_sarif_files list in raptor_agentic.py and consumed downstream by the SARIF normalisation/dedup/validation chain via that dynamic path list, never reopened by filename literal — same posture as the other scanner SARIFs the indexer cannot connect"
+      "note": "joern scan phase output (core/orchestration/joern_scan.run_joern_scan_phase) and the audit backend's flow persist (core/audit/joern_backend.persist_joern_flows): the scan-phase path is appended to the run's all_sarif_files list in raptor_agentic.py and consumed by the SARIF normalisation/dedup/validation chain via that dynamic path list; the audit-persisted copy at the run root is consumed by the project graph replay's *.sarif glob (core/understand_graph/ingest). Neither consumer reopens by filename literal — same posture as the other scanner SARIFs the indexer cannot connect"
     },
     "artifacts:write_only_artifact::knowledge-results.json": {
       "note": "Terminal operator diagnostic/export of knowledge-request processing, recorded context delivery/omission/failure, material bindings and cycle/call provenance. AuditKnowledgeRuntime.write_artifacts writes it at normal review-drain completion and executor/drain failure cleanup; events mirror to audit-log.jsonl. Live runtime objects drive scheduling. Deliberately not a resume/cache/checker input; role context_provenance_not_verification_evidence. Tests validate the export. No production reader is expected."

@@ -509,17 +509,27 @@ class JoernScanOutcome:
         }
 
 
-def _flow_location(uri: str, line: int, label: str) -> dict[str, Any]:
-    """One ``threadFlows[].locations[]`` entry."""
-    return {
-        "location": {
-            "physicalLocation": {
-                "artifactLocation": {"uri": uri},
-                "region": {"startLine": line},
-            },
-            "message": {"text": label},
+def _flow_location(
+    uri: str, line: int, label: str, function: str = "",
+) -> dict[str, Any]:
+    """One ``threadFlows[].locations[]`` entry.
+
+    The step's function name rides as a ``logicalLocations`` entry —
+    the understand-graph SARIF ingest links thread-flow steps to
+    function nodes (TAINTS edges) by that name, so without it a Joern
+    codeFlow is a dead end for cross-run corroboration."""
+    location: dict[str, Any] = {
+        "physicalLocation": {
+            "artifactLocation": {"uri": uri},
+            "region": {"startLine": line},
         },
+        "message": {"text": label},
     }
+    if function:
+        location["logicalLocations"] = [
+            {"name": function, "kind": "function"},
+        ]
+    return {"location": location}
 
 
 def _taint_results(
@@ -590,14 +600,62 @@ def _taint_results(
                 continue
             label = ("source" if idx == 0
                      else "sink" if idx == len(steps) - 1 else "step")
+            step_fn = str(getattr(step, "function", "") or "")[:120]
             flow_locs.append(_flow_location(
-                Path(step_uri).as_posix(), step_line, label))
+                Path(step_uri).as_posix(), step_line, label, step_fn))
         if len(flow_locs) >= 2:
             entry["codeFlows"] = [
                 {"threadFlows": [{"locations": flow_locs}]},
             ]
         results.append(entry)
     return results
+
+
+def flow_sarif_document(
+    joern_flows: dict[str, list],
+    target_path: Path,
+) -> dict[str, Any] | None:
+    """SARIF 2.1.0 document for an already-resolved taint-flow set.
+
+    Serves consumers that hold flows the scan phase never produced —
+    the audit backend persists its confirmed flows through here — so
+    one emitter owns the flow→SARIF mapping. Accepts the backend's
+    ``{file_key: [flow, ...]}`` shape with ``TaintFlow`` objects or
+    their ``to_dict`` serialisations; unparseable entries are skipped.
+    Returns ``None`` when nothing maps inside the target (same drop
+    rules as the scan phase's taint lane).
+    """
+    try:
+        from packages.joern.models import TaintFlow
+    except ImportError:
+        return None
+    from core.sarif import emit
+
+    flows: list[Any] = []
+    for flow_list in (joern_flows or {}).values():
+        if not isinstance(flow_list, list):
+            continue
+        for flow in flow_list:
+            if isinstance(flow, dict):
+                try:
+                    flow = TaintFlow.from_dict(flow)
+                except Exception:  # noqa: BLE001 — artifact row, never fatal
+                    logger.debug("unparseable joern flow skipped",
+                                 exc_info=True)
+                    continue
+            flows.append(flow)
+    if not flows:
+        return None
+    rules = emit.RuleIndex()
+    errors: list[str] = []
+    results = _taint_results(flows, Path(target_path), rules, errors)
+    if not results:
+        return None
+    return emit.document(
+        [emit.run("joern", rules.rules(), results,
+                  information_uri="https://joern.io")],
+        schema_uri=emit.SCHEMA_URI_SCHEMASTORE,
+    )
 
 
 def _structural_results(

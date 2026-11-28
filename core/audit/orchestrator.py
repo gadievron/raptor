@@ -6487,6 +6487,8 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
                 evidence_index,
                 checklist,
                 sarif_cache,
+                persist_dir=config.out_dir,
+                target_path=config.target_path,
             )
             if joern_server is not None and taint_summary_results is not None:
                 _enrich_summaries_from_joern(
@@ -9799,7 +9801,9 @@ def _run_audit_body(
             with result._lock:
                 ready = [{"file": item.file, "name": item.function, "line_start": item.line}
                          for item in result.outcomes]
-            new_index = _drain_joern_future(jf, evidence_index, checklist, sarif_cache)
+            new_index = _drain_joern_future(
+                jf, evidence_index, checklist, sarif_cache,
+                persist_dir=config.out_dir, target_path=config.target_path)
             with shared._evidence_lock:
                 evidence_index = new_index
                 shared.evidence_index = evidence_index
@@ -10503,7 +10507,8 @@ def _run_audit_body(
         # Unfinished analysis retains its later drain; this point never waits.
         if joern_future is not None and joern_future.done():
             evidence_index = _drain_joern_future(
-                joern_future, evidence_index, checklist, sarif_cache)
+                joern_future, evidence_index, checklist, sarif_cache,
+                persist_dir=config.out_dir, target_path=config.target_path)
             joern_future = None
 
         ready_disagreements = {}
@@ -10575,6 +10580,8 @@ def _run_audit_body(
                     evidence_index,
                     checklist,
                     sarif_cache,
+                    persist_dir=config.out_dir,
+                    target_path=config.target_path,
                 )
             joern_future = None
 

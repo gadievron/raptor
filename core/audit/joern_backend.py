@@ -1843,13 +1843,81 @@ def resolve_joern_evidence(
     return (None, future)
 
 
+def persist_joern_flows(
+    out_dir,
+    target_path,
+    joern_flows: dict[str, list],
+) -> None:
+    """Persist this run's resolved taint flows for cross-run consumers.
+
+    Two artifacts, both best-effort (a failed persist never costs the
+    in-memory evidence merge):
+
+    - ``<out_dir>/joern-flows.json`` — the artifact
+      :func:`import_sibling_joern_flows` reads from sibling runs
+      (freshness-gated there by the run manifests' content hashes).
+    - ``<out_dir>/joern.sarif`` — the same flows as SARIF codeFlows at
+      the run-dir ROOT, where the project graph replay's non-agentic
+      SARIF lane globs, so a Joern-confirmed flow from this run lands
+      as TAINTS edges and corroborates the identical finding's dedup
+      chain in later /agentic runs.
+
+    Callers persist only flows THIS run resolved — imported sibling
+    flows must not round-trip through here, or a stale sibling's flows
+    would be re-stamped under a fresh run's content hash.
+    """
+    if not joern_flows:
+        return
+    serialised: dict[str, list] = {}
+    for key, flow_list in joern_flows.items():
+        if not isinstance(flow_list, list):
+            continue
+        rows: list[dict] = []
+        for flow in flow_list:
+            if isinstance(flow, dict):
+                rows.append(flow)
+                continue
+            try:
+                rows.append(flow.to_dict())
+            except Exception:  # noqa: BLE001 — one bad row never costs the set
+                logger.debug("unserialisable joern flow skipped",
+                             exc_info=True)
+        if rows:
+            serialised[str(key)] = rows
+    if not serialised:
+        return
+    from core.json import save_json
+    try:
+        save_json(Path(out_dir) / "joern-flows.json", serialised)
+    except Exception:  # noqa: BLE001 — persist is additive to the merge
+        logger.debug("joern-flows.json persist failed", exc_info=True)
+    if not target_path:
+        return
+    try:
+        from core.orchestration.joern_scan import flow_sarif_document
+        sarif = flow_sarif_document(serialised, Path(target_path))
+        if sarif is not None:
+            save_json(Path(out_dir) / "joern.sarif", sarif)
+    except Exception:  # noqa: BLE001 — persist is additive to the merge
+        logger.debug("joern flow SARIF emission failed", exc_info=True)
+
+
 def merge_joern_flows(
     joern_flows: dict[str, list],
     evidence_index: dict[str, Any],
     checklist: dict[str, Any],
     sarif_cache,
+    *,
+    persist_dir=None,
+    target_path=None,
 ) -> dict[str, Any]:
-    """Merge Joern taint flows into the evidence index."""
+    """Merge Joern taint flows into the evidence index.
+
+    ``persist_dir`` (the run's out dir) additionally persists the flow
+    set via :func:`persist_joern_flows` so sibling runs and the project
+    graph can consume what this run proved."""
+    if persist_dir is not None:
+        persist_joern_flows(persist_dir, target_path, joern_flows)
     from core.evidence import build_evidence_index
     merged = build_evidence_index(
         checklist=checklist,
@@ -1885,6 +1953,9 @@ def drain_joern_future(
     evidence_index: dict[str, Any],
     checklist: dict[str, Any],
     sarif_cache,
+    *,
+    persist_dir=None,
+    target_path=None,
 ) -> dict[str, Any]:
     """Drain a completed Joern future and merge flows into evidence_index."""
     try:
@@ -1896,7 +1967,10 @@ def drain_joern_future(
     if not joern_flows:
         return evidence_index
 
-    return merge_joern_flows(joern_flows, evidence_index, checklist, sarif_cache)
+    return merge_joern_flows(
+        joern_flows, evidence_index, checklist, sarif_cache,
+        persist_dir=persist_dir, target_path=target_path,
+    )
 
 
 def resolve_cpg_cache_dir(out_dir) -> Path | None:
