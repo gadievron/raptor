@@ -1526,12 +1526,16 @@ class _BackgroundPhase(Generic[_PhaseResultT]):
         if overlap:
             self._thread = threading.Thread(
                 target=self._run, name=f"phase-{name}", daemon=False)
-            # Only a threaded lane registers for interrupt reaping: a
-            # deferred lane holds no thread or subprocess until
-            # result() runs the callable inline on the main thread,
-            # where an interrupt propagates through it directly.
-            _ACTIVE_SCAN_LANES.append(self)
             self._thread.start()
+            # Only a threaded lane registers for abort reaping, and
+            # only AFTER a successful start(): a deferred lane holds
+            # no thread or subprocess until result() runs the callable
+            # inline on the main thread, where an interrupt propagates
+            # through it directly — and registering before start()
+            # left an unstartable lane listed when start() raised, so
+            # the reaper's join() on the never-started thread raised
+            # RuntimeError inside the cleanup path.
+            _ACTIVE_SCAN_LANES.append(self)
 
     def _run(self) -> None:
         try:
@@ -1566,13 +1570,16 @@ class _BackgroundPhase(Generic[_PhaseResultT]):
         return cast("_PhaseResultT", self._result)
 
 
-#: Every live _BackgroundPhase, registered at construction and pruned
-#: after a COMPLETED join (an interrupted join keeps the lane listed —
-#: it still needs reaping). Construction, joins and the interrupt reap
-#: all happen on the main thread, so no lock is needed. Consumed by
-#: :func:`_reap_scan_lanes_on_interrupt` in the ``_cli_entry``
-#: KeyboardInterrupt arm: the in-pipeline joins only cover aborts the
-#: collection region raises itself; a Ctrl-C can land anywhere.
+#: Every live _BackgroundPhase, registered at construction immediately
+#: after a successful Thread.start() (a failed start never registers —
+#: the reaper must never join a never-started thread) and pruned after
+#: a COMPLETED join (an interrupted join keeps the lane listed — it
+#: still needs reaping). Construction, joins and the abort reap all
+#: happen on the main thread, so no lock is needed. Consumed by
+#: :func:`_reap_scan_lanes_on_abort` in the ``_cli_entry`` abort arms:
+#: the in-pipeline joins only cover aborts the collection region
+#: raises itself; a Ctrl-C, a bare ``sys.exit(N)`` or any other
+#: BaseException can land anywhere.
 _ACTIVE_SCAN_LANES: list["_BackgroundPhase"] = []
 
 

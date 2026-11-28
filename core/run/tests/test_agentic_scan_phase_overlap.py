@@ -276,6 +276,28 @@ class TestInterruptReap:
         agentic._reap_scan_lanes_on_abort()
         assert capsys.readouterr().err == ""
 
+    def test_failed_thread_start_never_registers_the_lane(
+            self, monkeypatch):
+        # Thread.start() can raise (thread-creation failure). A lane
+        # registered BEFORE the failed start stayed in the registry,
+        # and the abort reaper's join() on the never-started thread
+        # raised RuntimeError inside the cleanup path. The lane must
+        # only register after a successful start, so the reaper never
+        # sees an unstartable lane.
+        agentic = _import_agentic()
+        before = list(agentic._ACTIVE_SCAN_LANES)
+
+        def _boom(self) -> None:
+            raise RuntimeError("can't start new thread")
+
+        monkeypatch.setattr(threading.Thread, "start", _boom)
+        with pytest.raises(RuntimeError, match="can't start new thread"):
+            agentic._BackgroundPhase("t-nostart", lambda: None)
+        monkeypatch.undo()
+        assert agentic._ACTIVE_SCAN_LANES == before
+        # The reaper must stay callable after the failed construction.
+        agentic._reap_scan_lanes_on_abort()
+
 
 # ---------------------------------------------------------------------------
 # Source-level ordering contracts
