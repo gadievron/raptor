@@ -61,9 +61,11 @@ Ties broken by:
   1. Source preference: ``LLM_EMIT_RUN`` > ``FUZZ`` > others
      (LLM emit was synthesised against the finding's bug class
      explicitly; fuzz is generic crash evidence).
-  2. Observed-outcome richness: ``SANITIZER_REPORT`` >
-     ``EXIT_SIGNAL`` > others (sanitizer reports identify the
-     bug class; raw signals are correct but less specific).
+  2. Observed-outcome richness: ``FLAG_CAPTURED`` >
+     ``SANITIZER_REPORT`` > ``EXIT_SIGNAL`` > others (a captured
+     flag is rare but proves end-to-end impact; sanitizer reports
+     identify the bug class; raw signals are correct but less
+     specific).
   3. ``bytes_hash`` lex order (deterministic tie-breaker).
 
 Note: the score thresholds are deliberately conservative. A
