@@ -260,3 +260,15 @@ def test_stale_parent_launch_cannot_block_lifecycle(tmp_path, monkeypatch):
     result = _run("complete", str(out), tmp_home=str(home))
     assert result.returncode == 0, result.stderr
     assert load_json(out / RUN_METADATA_FILE)["status"] == "completed"
+
+
+def test_start_help_uses_operator_facing_metavars():
+    # argparse derives metavars from dest when none is given, which
+    # leaked the internal names (TARGET_FLAG / EXPLICIT_OUT) into the
+    # operator-facing help text.
+    result = _run("start", "--help")
+    assert result.returncode == 0, result.stderr
+    assert "TARGET_FLAG" not in result.stdout
+    assert "EXPLICIT_OUT" not in result.stdout
+    assert "--target PATH" in result.stdout
+    assert "--out DIR" in result.stdout

@@ -134,9 +134,14 @@ def main():
         parser.add_argument("command", help="Command name (scan|agentic|...)")
         parser.add_argument("positional_target", nargs="?", default=None,
                             help="Target path (alternative to --target)")
+        # Explicit metavars: argparse derives them from dest, which
+        # would leak the internal names (TARGET_FLAG / EXPLICIT_OUT)
+        # into --help output.
         parser.add_argument("--target", dest="target_flag", default=None,
+                            metavar="PATH",
                             help="Target path (preferred form)")
         parser.add_argument("--out", dest="explicit_out", default=None,
+                            metavar="DIR",
                             help="Explicit output directory override")
         parser.add_argument("--retry-of", type=Path, help="Explicit failed/interrupted run to retry as a new attempt; does not imply supersession")
         parser.add_argument("--parent-run", type=Path, help="Explicit workflow parent run; records provenance without inferring coverage")
