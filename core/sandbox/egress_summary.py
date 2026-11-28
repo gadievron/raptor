@@ -133,6 +133,11 @@ def summarise_egress(run_dir: Path) -> dict[str, Any] | None:
     total_failed = 0
     total_bytes_in = 0
     total_bytes_out = 0
+    # Upstream-path tunnels gate 2 never screened: local DNS failure
+    # on an exact-pinned host took the documented fail-open forward.
+    # Overlaps `allowed` (an unvetted tunnel that egressed counts in
+    # both) — a vetting-coverage dimension, not a verdict.
+    total_unvetted = 0
 
     for ev in events:
         result = ev.get("result")
@@ -182,6 +187,8 @@ def summarise_egress(run_dir: Path) -> dict[str, Any] | None:
         entry["bytes_out"] += b_out
         total_bytes_in += b_in
         total_bytes_out += b_out
+        if ev.get("vet") == "skipped_local_dns_failure":
+            total_unvetted += 1
 
     unique_hosts = {host for host, _port in by_host if host is not None}
 
@@ -191,6 +198,7 @@ def summarise_egress(run_dir: Path) -> dict[str, Any] | None:
         "allowed": total_allowed,
         "denied": total_denied,
         "failed": total_failed,
+        "unvetted": total_unvetted,
         "unique_hosts": len(unique_hosts),
         "total_bytes_in": total_bytes_in,
         "total_bytes_out": total_bytes_out,
@@ -242,24 +250,29 @@ def finalize_egress_summary(output_dir: Path) -> dict[str, Any] | None:
 
         denied = summary["denied"]
         failed = summary["failed"]
-        non_ok = denied + failed
+        unvetted = summary.get("unvetted", 0)
         hosts = summary["unique_hosts"]
         bytes_in = _format_bytes(summary["total_bytes_in"])
         bytes_out = _format_bytes(summary["total_bytes_out"])
         total = summary["total_connections"]
 
-        if non_ok == 0:
+        parts = []
+        if denied:
+            parts.append(f"{denied} denied")
+        if failed:
+            parts.append(f"{failed} failed")
+        if unvetted:
+            # Gate 2 never screened these tunnels (exact-pinned host,
+            # local DNS failure): operators should see the coverage
+            # gap without opening the JSON.
+            parts.append(f"{unvetted} unvetted")
+        if not parts:
             log.info(
                 "egress: %d connection(s) to %d host(s), %s in / %s out"
                 " → %s",
                 total, hosts, bytes_in, bytes_out, sanitise_for_terminal(str(out_path)),
             )
         else:
-            parts = []
-            if denied:
-                parts.append(f"{denied} denied")
-            if failed:
-                parts.append(f"{failed} failed")
             log.info(
                 "egress: %d connection(s) to %d host(s) (%s),"
                 " %s in / %s out → %s",

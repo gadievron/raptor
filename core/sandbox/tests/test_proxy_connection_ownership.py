@@ -185,7 +185,7 @@ def test_upstream_negotiation_failure_closes_backend_before_propagating(proxy, m
             backend = await dial()
             client = await dial()
             proxy._upstream = ("127.0.0.1", 1234)
-            async def vetted(*args):
+            async def vetted(*args, **kwargs):
                 return None, "screened"
             monkeypatch.setattr(proxy, "_vet_upstream_target", vetted)
             reader = asyncio.StreamReader()
@@ -229,7 +229,7 @@ def test_oversized_upstream_line_cannot_strand_a_connected_backend(proxy, monkey
             backend = await dial()
             client = await dial()
             proxy._upstream = ("127.0.0.1", 1234)
-            async def vetted(*args):
+            async def vetted(*args, **kwargs):
                 return None, "screened"
             monkeypatch.setattr(proxy, "_vet_upstream_target", vetted)
             reader = asyncio.StreamReader()

@@ -2583,6 +2583,22 @@ class EgressProxy:
                 host.lower(), self._allowed_hosts,
             )
 
+    def _is_host_exactly_allowlisted(self, host: str,
+                                     lane: "_Lane | None" = None) -> bool:
+        """True when the operator pinned this exact host — in the
+        process-global allowlist AND (when the gating lane carries its
+        own allowlist) in the lane's set — rather than admitting it
+        through a ``*.`` wildcard entry. Gates the upstream-path
+        local-DNS-failure fail-open: an exact entry is a deliberate
+        operator pin, a wildcard match is an attacker-chosen subdomain.
+        """
+        h = host.lower()
+        with self._hosts_lock:
+            if h not in self._allowed_hosts:
+                return False
+        return (lane is None or lane.allowed_hosts is None
+                or h in lane.allowed_hosts)
+
     def register_sandbox(self, caller_label: str | None = None,
                          lane_key: "str | int | None" = None,
                          host_recon_threshold: int | None = None) -> int:
@@ -3092,17 +3108,21 @@ class EgressProxy:
         return addrinfo
 
     async def _vet_upstream_target(
-            self, host: str, port: int) -> tuple[str | None, str]:
+            self, host: str, port: int,
+            exact_allowlisted: bool = False) -> tuple[str | None, str]:
         """Gate 2 (blocked-IP defense) for the upstream-proxy path.
 
         Returns ``(blocked_ip, vet)``: ``blocked_ip`` is the offending
         address when the CONNECT must be denied, or None when it may
         be forwarded to the upstream. ``vet`` is the telemetry honesty
         tag — ``"screened"`` when the target was actually judged
-        (literal IP or every locally-resolved address vetted) and
+        (literal IP or every locally-resolved address vetted),
         ``"skipped_local_dns_failure"`` on the documented fail-open
-        forward below, so event consumers can tell a vetted tunnel
-        from one this gate never screened. Pre-fix the
+        forward below, and ``"denied_unvetted_dns"`` when local
+        resolution failed for a host that did not earn the fail-open
+        (the caller must refuse the tunnel) — so event consumers can
+        tell a vetted tunnel from one this gate never screened.
+        Pre-fix the
         upstream branch forwarded every allowlist-passing CONNECT with
         NO IP vetting at all — a child on a corporate-proxy host could
         CONNECT to ``10.0.0.5:443`` or ``169.254.169.254:443`` and the
@@ -3127,10 +3147,19 @@ class EgressProxy:
         would require the upstream to accept pre-resolved IP CONNECTs,
         which HTTP proxies do not offer. Local resolution failure
         (NXDOMAIN/timeout) proceeds WITH a warning rather than
-        denying: on locked-down corporate networks external names
-        often resolve only at the upstream proxy, and failing closed
-        there would break the entire upstream path. In that case the
-        upstream proxy's own egress policy is the remaining control.
+        denying — but ONLY for hosts the operator pinned as an EXACT
+        allowlist entry (``exact_allowlisted``, computed by the caller
+        against the allowlists that actually gated this tunnel): on
+        locked-down corporate networks external names often resolve
+        only at the upstream proxy, and failing closed there would
+        break the entire upstream path. In that case the upstream
+        proxy's own egress policy is the remaining control. A host
+        admitted only via a WILDCARD entry (``*.corp.example``) never
+        takes the fail-open: under split-horizon DNS the subdomain is
+        attacker-chosen, local NXDOMAIN is the expected shape for
+        internal-only names, and the corporate upstream legitimately
+        reaches the private space this gate exists to screen — so the
+        unresolvable wildcard tunnel is denied instead of forwarded.
 
         Like the direct-path gate 2, this is ENFORCING in audit mode
         too — an allowlisted target vetting to a private/loopback/
@@ -3151,8 +3180,18 @@ class EgressProxy:
             # OSError covers socket.gaierror plus the rarer plain-
             # OSError resolver shapes; UnicodeError is the IDNA-
             # encoding failure raised from inside getaddrinfo. All are
-            # local-resolution failures, so all take the same
-            # documented fail-open forward below.
+            # local-resolution failures; only an exact-pinned host
+            # takes the documented fail-open forward below.
+            if not exact_allowlisted:
+                logger.warning(
+                    "egress proxy: could not resolve %s locally to vet "
+                    "the upstream-path CONNECT (%s) and the host is "
+                    "admitted only by a wildcard allowlist entry — "
+                    "denying; add the exact host to the allowlist to "
+                    "permit the unvetted forward.",
+                    host, e.__class__.__name__,
+                )
+                return None, "denied_unvetted_dns"
             logger.warning(
                 "egress proxy: could not resolve %s locally to vet the "
                 "upstream-path CONNECT (%s) — forwarding; the upstream "
@@ -4186,7 +4225,9 @@ class EgressProxy:
             # Blocking (not log-only) in audit mode as well, matching
             # the direct-path gate 2.
             blocked_ip, vet_status = await self._vet_upstream_target(
-                host, port)
+                host, port,
+                exact_allowlisted=self._is_host_exactly_allowlisted(
+                    host, lane))
             # Telemetry honesty: an upstream-path event records whether
             # gate 2 actually screened the target or forwarded it on
             # the documented local-DNS-failure fail-open. The field
@@ -4195,6 +4236,29 @@ class EgressProxy:
             # unregister copies carry it into the event sink and the
             # persisted mirror.
             event["vet"] = vet_status
+            if vet_status == "denied_unvetted_dns":
+                # Local DNS failure on a host admitted only via a
+                # wildcard allowlist entry: gate 2 could not screen
+                # the target and the fail-open is reserved for
+                # exact-pinned hosts — refuse the tunnel. Enforcing in
+                # audit mode too (gate-2 semantics), but the attack
+                # signal still lands in sandbox-summary.json there.
+                event.update(
+                    result="denied_unvetted_dns",
+                    reason=("local DNS failure on a wildcard-admitted "
+                            "host (upstream path, unvetted)"),
+                    duration=time.monotonic() - t_start,
+                )
+                self._record(event)
+                with self._audit_lock:
+                    _audit_now = (lane.audit_log_only
+                                  if lane is not None
+                                  else self._audit_log_only)
+                if _audit_now:
+                    _record_proxy_denial(host, port, None,
+                                         "unvetted_dns_wildcard_host")
+                await self._write_error(writer, 403, "Forbidden")
+                return
             if blocked_ip is not None:
                 logger.warning(
                     "egress proxy: DENY %s:%s — upstream path, target "
