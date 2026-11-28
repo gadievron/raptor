@@ -141,6 +141,7 @@ def _write_members(members: dict[str, bytes], dest: Path,
     total = 0
     written = 0
     reasons: dict[str, int] = {}
+    seen_targets: set[Path] = set()
     for name, data in members.items():
         total += len(data)
         if total > max_total:
@@ -151,9 +152,19 @@ def _write_members(members: dict[str, bytes], dest: Path,
             logger.warning("core.archive: dropping out-of-tree member %r", name)
             _count_reason(reasons, "out_of_tree")
             continue
+        # Distinct member NAMES can resolve to the same destination
+        # path ("a/b" vs "./a/b" vs "a//b") — a later member must not
+        # silently overwrite an earlier one on disk (last-wins lets a
+        # trailing member replace content a name-based reviewer saw
+        # first). First occurrence wins; the drop is counted.
+        if target in seen_targets:
+            logger.warning("core.archive: dropping duplicate member %r", name)
+            _count_reason(reasons, "duplicate")
+            continue
         if not _write_member_bytes(target, data, root=dest):
             _count_reason(reasons, "unwritable")
             continue
+        seen_targets.add(target)
         written += 1
     return {"files": written, "bytes": total,
             "dropped": sum(reasons.values()), "dropped_reasons": reasons}
@@ -174,6 +185,7 @@ class _DiskSink:
         self.written = 0
         self.dropped_reasons: dict[str, int] = {}
         self._seen = 0
+        self._seen_targets: set[Path] = set()
 
     def __call__(self, name: str, data: bytes) -> None:
         self._seen += 1
@@ -191,9 +203,19 @@ class _DiskSink:
             logger.warning("core.archive: dropping out-of-tree member %r", name)
             _count_reason(self.dropped_reasons, "out_of_tree")
             return
+        # Same duplicate-destination rule as _write_members: a tar can
+        # carry the same member name (or distinct names resolving to
+        # one path) more than once; streaming last-wins would let a
+        # trailing member silently replace reviewed content on disk.
+        # First occurrence wins; the drop is counted.
+        if target in self._seen_targets:
+            logger.warning("core.archive: dropping duplicate member %r", name)
+            _count_reason(self.dropped_reasons, "duplicate")
+            return
         if not _write_member_bytes(target, data, root=self._dest):
             _count_reason(self.dropped_reasons, "unwritable")
             return
+        self._seen_targets.add(target)
         self.written += 1
 
     def stats(self) -> dict[str, Any]:
@@ -246,7 +268,9 @@ def extract_to_dir(path, dest, *,
     oversized / ... names, and zip's encrypted entries).
     ``dropped_reasons`` breaks that count down per reason (the
     :class:`core.zip.safe_member.UnsafeMemberReason` vocabulary plus
-    ``"encrypted"`` / ``"out_of_tree"`` / ``"unwritable"``) so a
+    ``"encrypted"`` / ``"out_of_tree"`` / ``"unwritable"`` /
+    ``"duplicate"`` — a member whose destination an earlier member
+    already wrote; first wins, last-wins overwrite refused) so a
     consumer can tell hostile member names from benign skips instead
     of treating a degraded extraction as a clean success.
 

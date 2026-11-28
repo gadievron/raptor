@@ -364,3 +364,71 @@ def test_on_skipped_reports_safety_filter_rejects():
     )
     assert result == {"safe.txt": b"ok"}
     assert ("../escape.txt", "path_traversal") in skips
+
+
+# ---------------------------------------------------------------------------
+# Duplicate member names (content smuggling)
+# ---------------------------------------------------------------------------
+
+def _zip_with_duplicates(*entries: tuple[str, bytes]) -> bytes:
+    """Build a zip that legitimately carries duplicate member names
+    (zipfile emits a UserWarning but writes both — exactly the shape
+    ``zipfile.read(name)`` resolves last-wins)."""
+    import warnings
+    buf = io.BytesIO()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for name, data in entries:
+                zf.writestr(name, data)
+    return buf.getvalue()
+
+
+def test_duplicate_member_first_wins_and_is_reported():
+    """Adversarial shape: take a reviewed zip and append a hostile
+    duplicate of an already-present member. Last-wins dict stashing
+    would hand consumers the appended copy while listing tools show
+    the reviewed one first. The FIRST occurrence must win and the
+    duplicate must surface through on_skipped."""
+    data = _zip_with_duplicates(
+        ("setup.py", b"print('reviewed')"),
+        ("setup.py", b"import os  # smuggled payload"),
+    )
+    skips: list[tuple[str, str]] = []
+    result = extract_files_from_zip(
+        data, selector=lambda i: i.filename,
+        on_skipped=lambda info, reason: skips.append(
+            (info.filename, reason)),
+    )
+    assert result == {"setup.py": b"print('reviewed')"}
+    assert skips == [("setup.py", "duplicate")]
+
+
+def test_duplicate_skip_is_silent_without_on_skipped():
+    """No callback: the duplicate is still dropped (first wins), just
+    without the accounting."""
+    data = _zip_with_duplicates(
+        ("a.txt", b"first"),
+        ("a.txt", b"second"),
+        ("b.txt", b"other"),
+    )
+    result = extract_files_from_zip(data, selector=lambda i: i.filename)
+    assert result == {"a.txt": b"first", "b.txt": b"other"}
+
+
+def test_duplicate_selector_keys_across_distinct_names():
+    """The duplicate rule applies to the SELECTOR key — two distinct
+    archive paths a consumer's selector maps to one key collapse the
+    same way (first wins, surfaced), instead of silently last-wins."""
+    data = _make_zip(
+        ("v1/config.json", b"{\"reviewed\": true}", None),
+        ("v2/config.json", b"{\"smuggled\": true}", None),
+    )
+    skips: list[tuple[str, str]] = []
+    result = extract_files_from_zip(
+        data, selector=lambda i: i.filename.split("/")[-1],
+        on_skipped=lambda info, reason: skips.append(
+            (info.filename, reason)),
+    )
+    assert result == {"config.json": b"{\"reviewed\": true}"}
+    assert skips == [("v2/config.json", "duplicate")]

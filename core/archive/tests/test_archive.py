@@ -495,5 +495,58 @@ class TestStreamingExtraction(unittest.TestCase):
                 extract_to_dir(d / "many.tar.gz", d / "o2", max_files=3)
 
 
+class TestDuplicateMembers(unittest.TestCase):
+    """Duplicate member names must never overwrite earlier content
+    last-wins on disk — the appended-duplicate smuggle shape."""
+
+    def test_zip_duplicate_names_first_wins(self):
+        import warnings
+        with TemporaryDirectory() as td:
+            src = Path(td) / "dup.zip"
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                with zipfile.ZipFile(src, "w") as z:
+                    z.writestr("setup.py", b"reviewed")
+                    z.writestr("setup.py", b"smuggled")
+            out = Path(td) / "out"
+            stats = extract_to_dir(src, out)
+            self.assertEqual((out / "setup.py").read_bytes(), b"reviewed")
+            self.assertEqual(stats["files"], 1)
+            self.assertEqual(stats["dropped_reasons"], {"duplicate": 1})
+
+    def test_tar_duplicate_names_first_wins(self):
+        # The streaming tar sink writes members as they arrive — a
+        # trailing duplicate must not replace the already-written file.
+        with TemporaryDirectory() as td:
+            src = Path(td) / "dup.tar"
+            with tarfile.open(src, "w") as t:
+                for payload in (b"reviewed", b"smuggled"):
+                    info = tarfile.TarInfo("setup.py")
+                    info.size = len(payload)
+                    t.addfile(info, io.BytesIO(payload))
+            out = Path(td) / "out"
+            stats = extract_to_dir(src, out)
+            self.assertEqual((out / "setup.py").read_bytes(), b"reviewed")
+            self.assertEqual(stats["files"], 1)
+            self.assertEqual(stats["dropped_reasons"], {"duplicate": 1})
+
+    def test_tar_distinct_names_same_destination(self):
+        # Two distinct member NAMES resolving to one destination path
+        # are the same smuggle with extra steps — caught at the write
+        # boundary where the resolved target is known.
+        with TemporaryDirectory() as td:
+            src = Path(td) / "alias.tar"
+            with tarfile.open(src, "w") as t:
+                for name, payload in (("a/b.txt", b"reviewed"),
+                                       ("./a/b.txt", b"smuggled")):
+                    info = tarfile.TarInfo(name)
+                    info.size = len(payload)
+                    t.addfile(info, io.BytesIO(payload))
+            out = Path(td) / "out"
+            stats = extract_to_dir(src, out)
+            self.assertEqual((out / "a" / "b.txt").read_bytes(), b"reviewed")
+            self.assertEqual(stats["dropped_reasons"], {"duplicate": 1})
+
+
 if __name__ == "__main__":
     unittest.main()

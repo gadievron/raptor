@@ -160,10 +160,13 @@ def extract_files_from_zip(
 
     ``on_skipped``: when provided, called as ``on_skipped(info,
     reason)`` for each member the SAFETY filter rejects (oversize,
-    traversal, compression bomb, ...) and for encrypted members
+    traversal, compression bomb, ...), for encrypted members
     (``reason == "encrypted"`` — the one read-failure shape that
     degrades rather than refuses: encryption is declared metadata,
-    not corruption). Without it those skips are debug logs only —
+    not corruption), and for duplicate selector keys (``reason ==
+    "duplicate"`` — the FIRST occurrence wins; a trailing duplicate
+    member name can never silently replace already-selected
+    content). Without it those skips are debug logs only —
     invisible to callers whose summaries must count them. Exceptions
     it raises abort the walk and propagate (mirrors the tar twin).
     """
@@ -233,6 +236,25 @@ def extract_files_from_zip(
                 continue
             key = selector(info)
             if key is None:
+                continue
+            if key in found:
+                # Zip's central directory happily carries duplicate
+                # member names (``zipfile.read(name)`` returns the
+                # LAST). A naive ``found[key] = data`` therefore
+                # collapsed duplicates last-wins — letting an archive
+                # smuggle content past a reviewer who inspected the
+                # first (listed) occurrence. Keep the FIRST occurrence:
+                # an appended trailing duplicate (the cheap tampering
+                # shape — take a benign zip, append a hostile copy)
+                # can then never silently replace reviewed content.
+                # The skip is surfaced, not silent, so consumer
+                # summaries count it instead of reporting a clean walk.
+                logger.debug(
+                    "core.zip.extract: skipping duplicate entry %s",
+                    info.filename,
+                )
+                if on_skipped is not None:
+                    on_skipped(info, "duplicate")
                 continue
             try:
                 # ``open`` returns a ZipExtFile that respects the
