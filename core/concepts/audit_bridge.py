@@ -525,12 +525,14 @@ def token_enforcement_context(
     if not payload:
         return None
 
-    rel = str(file_path or "").replace("\\", "/").lstrip("./")
+    from .token_map import normalise_rel_path
+
+    rel = normalise_rel_path(file_path)
     record = None
     for r in payload.get("entries") or []:
         if not isinstance(r, dict):
             continue
-        rf = str(r.get("file") or "")
+        rf = normalise_rel_path(r.get("file"))
         if rf == rel or rf.endswith("/" + rel) or rel.endswith("/" + rf):
             record = r
             break

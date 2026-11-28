@@ -1125,6 +1125,21 @@ _ENTRY_ANNOTATION_STATUSES = frozenset({
 })
 
 
+def normalise_rel_path(path: Any) -> str:
+    """Normalise a repo-relative path for token-map lookups.
+
+    Removes ``./`` self-references and leading slashes as PREFIXES.
+    ``lstrip("./")`` is a character-set strip: it also eats the
+    leading dot of a dotfile path (``.config/a.php`` becomes
+    ``config/a.php``), silently binding the lookup to a different
+    file's record.
+    """
+    rel = str(path or "").replace("\\", "/")
+    while rel.startswith("./"):
+        rel = rel[2:]
+    return rel.lstrip("/")
+
+
 def annotate_entry_points(
     entry_points: list[Any], artifact_dir: Path,
 ) -> int:
@@ -1148,7 +1163,7 @@ def annotate_entry_points(
     by_file: dict[str, dict[str, Any]] = {}
     for r in payload.get("entries") or []:
         if isinstance(r, dict) and r.get("file"):
-            by_file.setdefault(str(r["file"]), r)
+            by_file.setdefault(normalise_rel_path(r["file"]), r)
     if not by_file:
         return 0
 
@@ -1160,7 +1175,7 @@ def annotate_entry_points(
     for ep in entry_points or []:
         if not isinstance(ep, dict):
             continue
-        file_ = str(ep.get("file") or "").replace("\\", "/").lstrip("./")
+        file_ = normalise_rel_path(ep.get("file"))
         record = by_file.get(file_)
         if record is None:
             continue
