@@ -318,7 +318,14 @@ def inject_dark_as_hypotheses(
     if not isinstance(surface, dict):
         return 0
 
-    hypotheses = surface.setdefault("hypotheses", [])
+    hypotheses = surface.get("hypotheses")
+    if not isinstance(hypotheses, list):
+        # Stage-A LLM output has rendered this as a scalar ("none yet");
+        # setdefault then returned the non-list and .append crashed the
+        # mechanical stage. A scalar carries nothing Stage B can read —
+        # replace it with a real list.
+        hypotheses = []
+        surface["hypotheses"] = hypotheses
     injected = 0
 
     existing_keys: set = set()
@@ -414,7 +421,10 @@ def load_summaries(audit_dir: Path) -> dict[str, Any]:
             for s in data if isinstance(s, dict)
         }
     if isinstance(data, dict):
-        return data
+        # Mirror the list branch's isinstance filter: consumers call
+        # .get() on every value, and audit runs have written free-text
+        # string summaries ({"a.c:f": "prose"}) that crashed Stage 0.
+        return {k: v for k, v in data.items() if isinstance(v, dict)}
 
     return {}
 
@@ -444,7 +454,14 @@ def inject_chains_as_hypotheses(
     if not isinstance(surface, dict):
         return 0
 
-    hypotheses = surface.setdefault("hypotheses", [])
+    hypotheses = surface.get("hypotheses")
+    if not isinstance(hypotheses, list):
+        # Stage-A LLM output has rendered this as a scalar ("none yet");
+        # setdefault then returned the non-list and .append crashed the
+        # mechanical stage. A scalar carries nothing Stage B can read —
+        # replace it with a real list.
+        hypotheses = []
+        surface["hypotheses"] = hypotheses
     injected = 0
 
     # Build a set of existing content keys to avoid duplicate injection.
@@ -530,7 +547,11 @@ def enrich_with_summaries(
 
             key = function_key(file_path, func)
             summary = summaries.get(key)
-            if not summary:
+            # Belt-and-braces beside load_summaries' value filter:
+            # callers may hand this a dict from elsewhere, and a
+            # free-text summary value must degrade (step unenriched),
+            # never crash the stage.
+            if not summary or not isinstance(summary, dict):
                 continue
 
             step["callee_contract"] = {

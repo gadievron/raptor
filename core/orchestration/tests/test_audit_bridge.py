@@ -231,6 +231,17 @@ class TestLoadSummaries:
         (tmp_path / "summaries.json").write_text('"just a string"', encoding="utf-8")
         assert load_summaries(tmp_path) == {}
 
+    def test_dict_format_filters_non_dict_values(self, tmp_path):
+        """Free-text string summaries are dropped like the list branch
+        drops non-dict rows — consumers call .get() on every value."""
+        data = {
+            "a.c:f": "free-text summary the grader wrote",
+            "b.c:g": {"preconditions": ["x != NULL"]},
+        }
+        (tmp_path / "summaries.json").write_text(json.dumps(data), encoding="utf-8")
+        result = load_summaries(tmp_path)
+        assert result == {"b.c:g": {"preconditions": ["x != NULL"]}}
+
 
 class TestInjectChainsAsHypotheses:
     def test_injects_into_existing_surface(self, tmp_path):
@@ -262,6 +273,28 @@ class TestInjectChainsAsHypotheses:
         ap_file = tmp_path / "attack-surface.json"
         ap_file.write_text(json.dumps({"hypotheses": []}), encoding="utf-8")
         assert inject_chains_as_hypotheses([], ap_file) == 0
+
+    def test_non_list_hypotheses_reset(self, tmp_path):
+        """A scalar hypotheses field from Stage-A LLM output is replaced;
+        pre-fix setdefault returned it and .append crashed the stage."""
+        ap_file = tmp_path / "attack-surface.json"
+        ap_file.write_text(json.dumps({"hypotheses": "none yet"}), encoding="utf-8")
+        chains = [{"description": "chain", "goal": "rce", "findings": []}]
+        assert inject_chains_as_hypotheses(chains, ap_file) == 1
+        data = json.loads(ap_file.read_text(encoding="utf-8"))
+        assert isinstance(data["hypotheses"], list)
+        assert data["hypotheses"][0]["source"] == "audit_chain"
+
+    def test_dark_non_list_hypotheses_reset(self, tmp_path):
+        """Same scalar-hypotheses reset on the dark-outcome injector."""
+        ap_file = tmp_path / "attack-surface.json"
+        ap_file.write_text(json.dumps({"hypotheses": "none yet"}), encoding="utf-8")
+        dark = [{"file": "a.c", "function": "f", "hypothesis": "claim",
+                 "status": "dark"}]
+        assert inject_dark_as_hypotheses(dark, ap_file) == 1
+        data = json.loads(ap_file.read_text(encoding="utf-8"))
+        assert isinstance(data["hypotheses"], list)
+        assert data["hypotheses"][0]["source"] == "audit_dark"
 
 
 class TestEnrichWithSummaries:
@@ -297,6 +330,17 @@ class TestEnrichWithSummaries:
     def test_missing_file(self, tmp_path):
         summaries = {"a.c:fn": {"preconditions": []}}
         assert enrich_with_summaries(tmp_path / "nope.json", summaries) == 0
+
+    def test_string_summary_value_skipped(self, tmp_path):
+        """A free-text summary value degrades (step unenriched) instead of
+        crashing on .get(); pre-fix this AttributeError killed Stage 0."""
+        paths = [{"steps": [{"function": "f", "file": "a.c"}]}]
+        ap_file = tmp_path / "attack-paths.json"
+        ap_file.write_text(json.dumps(paths), encoding="utf-8")
+        summaries = {"a.c:f": "free-text summary the grader wrote"}
+        assert enrich_with_summaries(ap_file, summaries) == 0
+        data = json.loads(ap_file.read_text(encoding="utf-8"))
+        assert "callee_contract" not in data[0]["steps"][0]
 
 
 class TestIsAuditFormat:
