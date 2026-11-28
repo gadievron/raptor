@@ -1601,17 +1601,22 @@ def _join_scan_lanes(phases: list["_BackgroundPhase"]) -> None:
         _join_scan_lanes(phases[1:])
 
 
-def _reap_scan_lanes_on_interrupt() -> None:
-    """Join still-live scan lanes after a Ctrl-C aborts the pipeline.
+def _reap_scan_lanes_on_abort() -> None:
+    """Join still-live scan lanes before an abort exits the process.
 
     The collection-region ``_join_scan_lanes`` calls only cover aborts
-    raised by the region itself; an operator interrupt can surface
-    anywhere between a lane's start and its collection point. Joining
-    here (bounded by each lane's own subprocess timeouts) reaps the
-    lane subprocesses before the 130 exit. A SECOND interrupt during
-    this wait is swallowed with a loud abandonment notice — the exit
-    code stays 130 and the interpreter's non-daemon thread join at
-    exit remains the final backstop.
+    raised by the region itself; an operator interrupt, a bare
+    ``sys.exit(N)`` or any other BaseException can surface anywhere
+    between a lane's start and its collection point. Joining here
+    (bounded by each lane's own subprocess timeouts) reaps the lane
+    subprocesses before the run marker is stamped cancelled/failed, so
+    the marker never closes while lane threads are still writing into
+    the run dir. An interrupt DURING this wait is swallowed with a
+    loud notice; only the join it landed in is cut short — the
+    ``finally``-recursion in :func:`_join_scan_lanes` still joins
+    every remaining lane before the notice prints, the exit code is
+    unchanged, and the interpreter's non-daemon thread join at exit
+    remains the final backstop for the interrupted lane.
     """
     lanes = list(_ACTIVE_SCAN_LANES)
     if not lanes:
@@ -1620,10 +1625,12 @@ def _reap_scan_lanes_on_interrupt() -> None:
         _join_scan_lanes(lanes)
     except KeyboardInterrupt:
         print(
-            "[!] second interrupt — abandoning the wait for the "
-            "concurrent scan lanes; the interpreter still joins their "
-            "threads at exit, so expect a pause while their "
-            "subprocesses finish.",
+            "[!] interrupt during the scan-lane reap — only the lane "
+            "wait it landed in was cut short; the remaining lanes "
+            "were already joined before this notice (each wait "
+            "bounded by its lane's own timeouts), and the interpreter "
+            "still joins the interrupted lane's thread at exit, so "
+            "expect a pause while its subprocesses finish.",
             file=sys.stderr,
         )
 
@@ -6710,6 +6717,10 @@ def _cli_entry() -> NoReturn:
             f"\nRAPTOR: run aborted — sandbox isolation could not engage.\n{e}",
             file=sys.stderr,
         )
+        # Reap scan lanes before stamping: the collection region joins
+        # them before raising this itself (then the reap is a no-op),
+        # but the error can also surface elsewhere mid-pipeline.
+        _reap_scan_lanes_on_abort()
         _backstop_lifecycle(
             "failed", "sandbox isolation could not engage")
         sys.exit(SANDBOX_ENGAGE_EXIT_CODE)
@@ -6717,9 +6728,10 @@ def _cli_entry() -> NoReturn:
         print("\n\nInterrupted by user", file=sys.stderr)
         # Reap concurrent scan lanes FIRST: the interrupt may have
         # unwound past the collection region's own join calls, leaving
-        # lane subprocesses running. Bounded by the lanes' timeouts;
-        # a second Ctrl-C abandons the wait (loud, exit still 130).
-        _reap_scan_lanes_on_interrupt()
+        # lane subprocesses running. Bounded by the lanes' timeouts; a
+        # second Ctrl-C cuts short only the join it lands in (loud
+        # notice, exit still 130) — the rest are joined regardless.
+        _reap_scan_lanes_on_abort()
         _backstop_lifecycle("cancelled", "")
         sys.exit(130)
     except SystemExit as e:
@@ -6730,11 +6742,17 @@ def _cli_entry() -> NoReturn:
         # already-stamped specific reasons (e.g. _fail_run_and_exit)
         # from being overwritten by this generic one.
         if e.code is not None and e.code != 0:
+            # Join live lanes BEFORE the marker closes — stamping the
+            # run failed while non-daemon lane threads still write
+            # into the run dir leaves the closed marker describing a
+            # dir that is still mutating.
+            _reap_scan_lanes_on_abort()
             _backstop_lifecycle("failed", f"exited with code {e.code!r}")
         raise
     except BaseException as e:
         # Exception AND the non-Exception BaseExceptions (GeneratorExit,
         # BaseExceptionGroup, ...) — anything escaping closes the marker.
+        _reap_scan_lanes_on_abort()
         _backstop_lifecycle("failed", _safe_exc_detail(e))
         raise
 

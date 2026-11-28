@@ -573,6 +573,65 @@ class TestCliEntryBackstop:
             agentic._cli_entry()
         assert calls == ["uncaught Hostile"]
 
+    def test_nonzero_system_exit_reaps_lanes_before_stamping(
+            self, tmp_path, monkeypatch):
+        # A bare sys.exit(N) unwinding past the collection region left
+        # live scan-lane threads writing into the run dir AFTER the
+        # marker was stamped failed. The SystemExit arm must join the
+        # registered lanes first, exactly like the Ctrl-C arm.
+        agentic = _import_agentic()
+        order = []
+
+        class _Lane:
+            name = "left-over"
+
+            @staticmethod
+            def done() -> bool:
+                return True
+
+            @staticmethod
+            def join() -> None:
+                order.append("joined")
+
+        monkeypatch.setattr(agentic, "_ACTIVE_SCAN_LANES", [_Lane()])
+        with patch.object(agentic, "main", side_effect=SystemExit(3)), \
+                patch.object(agentic, "_LIFECYCLE_OUT_DIR", tmp_path), \
+                patch("core.run.fail_run",
+                      side_effect=lambda out_dir, reason: order.append(
+                          "stamped")), \
+                pytest.raises(SystemExit):
+            agentic._cli_entry()
+        assert order == ["joined", "stamped"]
+
+    def test_base_exception_reaps_lanes_before_stamping(
+            self, tmp_path, monkeypatch):
+        agentic = _import_agentic()
+        order = []
+
+        class _Lane:
+            name = "left-over"
+
+            @staticmethod
+            def done() -> bool:
+                return True
+
+            @staticmethod
+            def join() -> None:
+                order.append("joined")
+
+        class Escape(BaseException):
+            pass
+
+        monkeypatch.setattr(agentic, "_ACTIVE_SCAN_LANES", [_Lane()])
+        with patch.object(agentic, "main", side_effect=Escape("gone")), \
+                patch.object(agentic, "_LIFECYCLE_OUT_DIR", tmp_path), \
+                patch("core.run.fail_run",
+                      side_effect=lambda out_dir, reason: order.append(
+                          "stamped")), \
+                pytest.raises(Escape):
+            agentic._cli_entry()
+        assert order == ["joined", "stamped"]
+
     def test_unarmed_backstop_never_touches_a_marker(self):
         # Failure BEFORE start_run (argparse, git init): there is no
         # run to close; the backstop must stay quiet.

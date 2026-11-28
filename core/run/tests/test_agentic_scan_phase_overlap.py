@@ -246,27 +246,34 @@ class TestInterruptReap:
         agentic = _import_agentic()
         left_over = _StubLane("left-over")
         monkeypatch.setattr(agentic, "_ACTIVE_SCAN_LANES", [left_over])
-        agentic._reap_scan_lanes_on_interrupt()
+        agentic._reap_scan_lanes_on_abort()
         assert left_over.joined
 
-    def test_second_interrupt_abandons_loudly(self, monkeypatch, capsys):
-        # A second Ctrl-C during the reap wait is swallowed (exit code
-        # stays 130 upstream) with a loud abandonment notice; lanes
-        # after the interrupted one are still join-attempted.
+    def test_interrupt_during_reap_is_loud_and_truthful(
+            self, monkeypatch, capsys):
+        # A Ctrl-C during the reap wait is swallowed (the exit code
+        # upstream is unchanged) with a loud notice; lanes after the
+        # interrupted one are still join-attempted, and the notice
+        # must describe that actual behaviour — the joins COMPLETE
+        # (only the interrupted one is cut short), they are not
+        # abandoned wholesale.
         agentic = _import_agentic()
         ki = _StubLane("ki-lane", exc=KeyboardInterrupt())
         tail = _StubLane("tail")
         monkeypatch.setattr(agentic, "_ACTIVE_SCAN_LANES", [ki, tail])
-        agentic._reap_scan_lanes_on_interrupt()
+        agentic._reap_scan_lanes_on_abort()
         assert tail.joined
         err = capsys.readouterr().err
-        assert "second interrupt" in err
-        assert "abandoning" in err
+        assert "interrupt during the scan-lane reap" in err
+        assert "remaining lanes" in err
+        # The old message claimed the whole wait was abandoned — false:
+        # the finally-recursion joins every remaining lane first.
+        assert "abandoning the wait" not in err
 
     def test_reap_is_noop_without_lanes(self, monkeypatch, capsys):
         agentic = _import_agentic()
         monkeypatch.setattr(agentic, "_ACTIVE_SCAN_LANES", [])
-        agentic._reap_scan_lanes_on_interrupt()
+        agentic._reap_scan_lanes_on_abort()
         assert capsys.readouterr().err == ""
 
 
@@ -358,6 +365,26 @@ class TestOverlapOrderingContracts:
         # joins only cover aborts raised there, not an interrupt that
         # unwound past them.
         entry = self.source[self.source.index("def _cli_entry"):]
-        reap = entry.index("_reap_scan_lanes_on_interrupt()")
+        reap = entry.index("_reap_scan_lanes_on_abort()")
         backstop = entry.index('_backstop_lifecycle("cancelled", "")')
         assert reap < backstop
+
+    def test_cli_entry_every_failure_arm_reaps_before_backstop(self):
+        # Not just Ctrl-C: a bare sys.exit(N), a SandboxSetupError or
+        # any other BaseException unwinding past the collection region
+        # must also join live lanes before the run is stamped failed —
+        # otherwise the closed marker describes a run dir that lane
+        # threads are still writing into.
+        entry = self.source[self.source.index("def _cli_entry"):]
+        for backstop_marker in (
+            '_backstop_lifecycle(\n            "failed", "sandbox',
+            '_backstop_lifecycle("cancelled", "")',
+            '_backstop_lifecycle("failed", f"exited with code',
+            '_backstop_lifecycle("failed", _safe_exc_detail(e))',
+        ):
+            backstop = entry.index(backstop_marker)
+            arm = entry[:backstop]
+            reap = arm.rindex("_reap_scan_lanes_on_abort()")
+            # The nearest reap above the backstop belongs to the same
+            # arm: no other backstop call sits between them.
+            assert "_backstop_lifecycle" not in arm[reap:]
