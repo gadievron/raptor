@@ -252,6 +252,8 @@ class TestMountLanePrivateHome:
         assert not (intake / "child-note").exists()
         # And the intake itself was copied, not consumed.
         assert (intake / ".gitconfig").read_text().startswith("[user]")
+        # A cleanly staged home carries no degradation stamp.
+        assert "fake_home" not in r.sandbox_info
 
     def test_unstageable_intake_keeps_attributable_home_with_warning(
             self, tmp_path: Path,
@@ -276,6 +278,9 @@ class TestMountLanePrivateHome:
             f"fallback must keep the attributable home; got {home!r}")
         assert home.endswith(".home")
         assert "could not be staged" in caplog.text
+        # Per-run honesty record: the log line must not be the only
+        # trace of the identity-surface degradation.
+        assert r.sandbox_info.get("fake_home") == "degraded-attributable"
 
     def test_skip_mount_lane_keeps_output_home(self, tmp_path: Path) -> None:
         """No private /tmp exists without the mount namespace — a
@@ -305,6 +310,11 @@ class TestMountLanePrivateHome:
         home = r.stdout.split("HOME=", 1)[1].strip()
         assert home.startswith(str(out))
         assert home.endswith(".home")
+        # The mountless posture keeps <output>/.home BY DESIGN (no
+        # private /tmp exists to stage into) — that is the documented
+        # shape of this lane, not a staging failure, so the
+        # degradation stamp must not appear.
+        assert "fake_home" not in r.sandbox_info
 
     def test_intake_dir_survives_fresh_home_when_empty(
             self, tmp_path: Path) -> None:

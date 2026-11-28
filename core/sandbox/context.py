@@ -6049,6 +6049,12 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # dispatch arm; hoisted here so the epilogue's
         # degraded_net_deny stamp can read it on every path).
         _demoted_net_deny = False
+        # Whether the fake-home intake could not be staged into the
+        # private /tmp for THIS call, leaving the attributable
+        # ``<output>/.home`` as the child's HOME (assigned in the
+        # mount-ns spawn dispatch; hoisted here so the epilogue's
+        # fake_home stamp can read it on every path).
+        _fake_home_degraded = False
         # Reason string when the mount-ns spawn path was ATTEMPTED but
         # fell back (exec failure retry, setup exception). Distinct
         # from "never eligible": a caller that relied on mount-ns
@@ -6729,6 +6735,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                         def _run_spawn_backend(
                                 *, skip_mount: bool,
                         ) -> subprocess.CompletedProcess:
+                            nonlocal _fake_home_degraded
                             nonlocal _spawn_execution_committed
                             _spawn_execution_committed = False
                             _call_writable = list(writable_paths or [])
@@ -6762,6 +6769,16 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                 _staged = _stage_fake_home_intake(
                                     fake_home_path)
                                 if _staged is None:
+                                    # Identity-surface degradation:
+                                    # the child's HOME stays the
+                                    # attributable run-dir path
+                                    # (operator username / layout
+                                    # reach target-derived code via
+                                    # environ). Not a containment
+                                    # break — stamped in the epilogue
+                                    # so forensic readers see it per
+                                    # run, not only in the log.
+                                    _fake_home_degraded = True
                                     from core.security.log_sanitisation import (  # noqa: E501
                                         escape_nonprintable,
                                     )
@@ -9154,6 +9171,16 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             # /dev/shm grants were replaced by a 0700 TMPDIR-steered scratch
             # directory, whether namespaces remain active or not.
             result.sandbox_info["private_scratch"] = True  # type: ignore[attr-defined]
+        if _fake_home_degraded:
+            # Unstageable fake-home intake (over budget, unreadable,
+            # or a non-regular member): the child ran with the
+            # attributable ``<output>/.home`` as HOME — an identity-
+            # surface degradation (operator username / directory
+            # layout reach target-derived code via environ), not a
+            # containment break. The log line alone was the only
+            # record; forensic readers need the per-run stamp.
+            result.sandbox_info[  # type: ignore[attr-defined]
+                "fake_home"] = "degraded-attributable"
         if (_reaper_cell is not None and not used_spawn
                 and not _audit_landlock_engaged):
             # No-namespace posture: teardown containment came from the
