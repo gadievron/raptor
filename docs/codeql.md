@@ -175,11 +175,19 @@ autonomous analysis pipeline.
 | `--no-learned-models` | off | Skip the learned-models measurement pass (IRIS taint specs emitted as a models-as-data pack; baseline vs augmented diff) |
 | `--threat-models <csv>` | `local` | Threat models enabled on the standard suite (`--threat-model=<name>` per entry) |
 | `--no-threat-models` | off | Pass no `--threat-model` flag (stock remote-only source models) |
-| `--sandbox <profile>` | full | [Sandbox](sandbox.md) profile (`full` / `strict` / `debug` / `target_run` / `frida` / `network-only` / `none`) |
+| `--sandbox <profile>` | full | [Sandbox](sandbox.md) profile (`full` / `strict` / `target_run` / `debug` / `rr` / `frida` / `chromium` / `network-only` / `none`) |
 | `--no-sandbox` | off | Alias for `--sandbox none` (consent-gated — see [Sandbox](sandbox.md#disabling-the-sandbox)) |
+| `--sandbox-floor <tier>` | none | Per-run containment floor, overriding the project's `sandbox-floor` setting (see [Sandbox](sandbox.md)) |
+| `--sandbox-readable-path <path>` | none | Extend the sandbox read allowlist (repeatable) |
+| `--sandbox-tool-path <dir>` | none | Extend the sandbox tool-path allowlist (repeatable) |
 | `--audit` | off | Engage [sandbox](sandbox.md) audit mode |
 | `--audit-verbose` | off | Log every traced syscall (requires `--audit`) |
 | `--audit-budget <n>` | 10000 | Override audit-record cap |
+| `--project <name>` | session | Pin this run to the named project (`-` = explicitly projectless; invalid values are a hard error) |
+| `--taint-crossfile-mad` | off | Stage taint seed packs (plus operator-grade IRIS taint specs) as models-as-data extension packs on the standard python/javascript suites |
+| `--report-format <fmt>` | markdown | Report format (`markdown` / `json` / `html` / `xml`); repeat for multiple outputs |
+| `--report-output <path>` | auto | Report file (one format) or directory |
+| `--no-report` | off | Disable full report files; keep the operator summary and evidence |
 
 
 ## Pipeline
@@ -426,29 +434,39 @@ Before spending LLM tokens, the analyser consults a source-level
 call graph to determine whether the function containing the finding's
 sink is reachable from any entry point.
 
-The classifier runs a 10-stage precedence chain:
+The classifier runs a 12-stage precedence chain:
 
 1. **Module aborts** -- file's top-level execution aborts before the
    sink's function binds.
 2. **Lexical dead** -- sink defined inside an always-false guard.
 3. **Frida runtime trace** -- function observed at runtime (SOUND
    promote).
-4. **Binary oracle absent** -- function absent from analysed binary.
-5. **Build excluded** -- file excluded from build (heuristic).
-6. **Framework callable** -- function carries a framework-dispatch
+4. **Frida call edge** -- runtime-observed call edge into the function
+   (promote).
+5. **Binary oracle absent** -- no symbol or inlined instance observed
+   in the selected binary (recorded evidence; see below).
+6. **Build excluded** -- file excluded from build (heuristic).
+7. **Framework callable** -- function carries a framework-dispatch
    decorator (`@app.route`, `@shared_task`, etc.).
-7. **Registered via call** -- function passed as argument to a
+8. **Registered via call** -- function passed as argument to a
    framework registration call.
-8. **Binary call edge** -- direct call edge from binary analysis.
-9. **Entry reachability** -- graph walk from known entry points.
-10. **One-hop caller** -- at least one direct caller exists.
+9. **Interstitial vacuous** -- file-scope interstitial spans stop here
+   (their synthetic names never enter a call graph, so the graph
+   stages below would only manufacture vacuous dead verdicts).
+10. **Binary call edge** -- direct call edge from binary analysis
+    (affirmative promote; beats heuristic source-graph dead claims).
+11. **Entry reachability** -- graph walk from known entry points.
+12. **One-hop caller** -- at least one direct caller exists.
 
-The reachability chokepoint enforces policy: only SOUND witnesses
-(module-aborts, lexical-dead,
-binary-oracle-absent) can authorise hard suppression. Heuristic
-verdicts (not-called, no-path-from-entry) are recorded but never
-cause suppression. Suppressed findings are logged to
-`suppressions.jsonl`. See [binary analysis](binary-analysis.md)
+The reachability chokepoint enforces policy: only witnesses that earn
+suppression (module-aborts, lexical-dead, and the value-bound
+sanitizer-cut) can authorise hard suppression. Binary-oracle-absent is
+an UNCERTAIN, heuristic verdict -- it is recorded as evidence on the
+finding but never causes suppression on its own (source/build
+correspondence and extraction completeness are not established).
+Other heuristic verdicts (not-called, no-path-from-entry) are likewise
+recorded but never cause suppression. Suppressed findings are logged
+to `suppressions.jsonl`. See [binary analysis](binary-analysis.md)
 for the binary oracle integration.
 
 Per-finding analysis/exploit/visualization artifacts are named
@@ -477,15 +495,25 @@ when absent.
 After the LLM extracts branch conditions from each dataflow step as
 structured predicates (`"size > 0"`, `"offset + length <=
 buffer_size"`, etc.), Z3 checks whether those conditions are jointly
-satisfiable:
+satisfiable. The result is **diagnostic only** -- the predicates are
+LLM-extracted, not source-bound, so the SMT verdict never suppresses a
+finding, never skips the LLM call, and never caps a confidence score.
+Full LLM validation always runs; the SMT outcome is injected into the
+analysis prompt as a hint ("SMT diagnostic over LLM-extracted
+predicates and assumed types (not a source reachability or sanitizer
+proof): ...") and recorded on the result as `smt_diagnostics`:
 
-- **unsat** -- path is provably unreachable. Finding skipped (no full
-  LLM call). Exploitability confidence capped at 0.7.
-- **sat** -- concrete satisfying values returned. Injected as
-  "Candidate input values" into the LLM analysis prompt and the
-  `prerequisites` field of `DataflowValidation`.
+- **unsat** -- the extracted conditions are jointly contradictory. The
+  conflicting predicates are appended to the prompt hint ("Encoded
+  conflicts: ...") and recorded in `smt_diagnostics.conflicts`; the
+  hint explicitly tells the analyst the diagnostic cannot refute the
+  source path.
+- **sat** -- concrete satisfying values returned. Appended to the
+  prompt hint as "Diagnostic model values: ..." and recorded in
+  `smt_diagnostics.model` (the `prerequisites` field of
+  `DataflowValidation` is filled only from the LLM response).
 - **None** -- Z3 unavailable or conditions unparseable. Full LLM
-  analysis runs without SMT hint.
+  analysis runs without the SMT hint.
 
 Bitvector width is inferred per-CWE: CWE-190 family uses 32-bit
 unsigned (modelling C integer wraparound); others default to 64-bit.
@@ -646,8 +674,9 @@ The `java` choice runs log injection, deserialization and XXE coverage.
 The `focused-codeql-java-regression-results` artifact includes all three suites'
 expected/actual rows and production-query compilation output.
 
-The available choices are `full`, `semgrep`, `java` and `cpp`. Use separate
-focused dispatches to run more than one tool family without the full batch.
+The available choices are `full`, `crashes`, `semgrep`, `java` and `cpp`.
+Use separate focused dispatches to run more than one tool family without the
+full batch.
 
 ### Curated Java DocumentBuilder hardening
 

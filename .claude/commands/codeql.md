@@ -5,7 +5,7 @@ dispatch: python3 raptor.py codeql
 
 # /codeql - RAPTOR CodeQL Analysis
 
-**`--help` / `-h`:** If the user passes only `--help` or `-h`, run `python3 raptor.py codeql --help` and present its output. That command is side-effect-free (no run, lifecycle, output directory, or LLM dispatcher) and is the complete, authoritative flag list — do NOT start a scan or hand-summarise flags from this doc.
+**`--help` / `-h`:** If the user passes only `--help` or `-h`, run `python3 raptor.py codeql --help` and present its output. That command is side-effect-free (no run, lifecycle, output directory, or LLM dispatcher) and is the authoritative flag list for the codeql child parser — do NOT start a scan or hand-summarise flags from this doc. One exception: `--analyze` is a raptor.py-level sentinel stripped before the child parser runs, so it does not appear in that help output (the default `--scan-only` does).
 
 Runs CodeQL deep static analysis with dataflow validation. Slower but finds complex vulnerabilities that Semgrep misses (tainted flows, use-after-free, injection chains).
 
@@ -47,11 +47,18 @@ driven from `packages/codeql/dataflow_validator.py`):
 1. The LLM extracts branch conditions from each path step as structured predicates
    (`"size > 0"`, `"offset + length <= buffer_size"`, etc.)
 2. Z3 checks whether those conditions are **jointly satisfiable**
-3. **unsat** → path is provably unreachable; finding marked non-exploitable without
-   the full analysis LLM call (confidence capped at 0.7)
-4. **sat** → concrete satisfying values returned; fed as candidate inputs into the
-   LLM prompt and `prerequisites` field of `DataflowValidation`
-5. **None** → Z3 unavailable or conditions unparseable; full LLM analysis runs
+3. The result is **diagnostic only** — the predicates are LLM-extracted, not
+   source-bound, so the verdict never suppresses a finding, never skips the full
+   LLM call, and never caps a confidence score. Full LLM validation always runs.
+4. **unsat** → the encoded conflicts are injected into the analysis prompt as a
+   hint (with an explicit note that the diagnostic cannot refute the source path)
+   and recorded in `smt_diagnostics.conflicts`
+5. **sat** → concrete satisfying values injected into the prompt as
+   "Diagnostic model values: …" and recorded in `smt_diagnostics.model`
+   (the `prerequisites` field of `DataflowValidation` is filled only from the
+   LLM response)
+6. **None** → Z3 unavailable or conditions unparseable; full LLM analysis runs
+   without the hint
 
 Requires `z3-solver` (`pip install z3-solver`). Degrades gracefully when absent.
 
@@ -70,9 +77,12 @@ AskUserQuestion tool is available, ask. Quote the actual hint text from the run
 output in the question — with non-printables escaped (the hint may embed
 target-derived file names).
 
-**Trigger A — buildless extraction hit unresolved includes** (output contains
-"build-generated headers are invisible without a traced build (opt in via
---traced-build)"):
+**Trigger A — buildless extraction warning** (output contains
+"buildless mode: N extractor diagnostic(s) mention unresolved includes; types
+and dataflow may be missing. Use --traced-build with the project build settings
+and inspect extractor logs for remaining failures", or the no-diagnostics form
+"buildless mode: database created without executing the build; TUs needing
+build-generated headers may be partially analysed"):
 
 1. **Keep buildless (Recommended)** — accept the results as-is; TUs needing
    build-generated headers stay partially analysed. No repo code is executed.
