@@ -1376,6 +1376,57 @@ class TestStallMonitor:
         assert monitor.was_killed is False
 
 
+class TestStreamTranscriptBudget:
+    """A hostile codebase can drive the CPG frontends into multi-GB
+    diagnostic chatter; the retained transcript is budgeted while the
+    pipe keeps draining (the child must never block on a full pipe)."""
+
+    def test_drain_stream_truncates_past_budget(self):
+        from packages.joern.runner import (
+            _STREAM_TRUNCATION_MARKER,
+            _drain_stream,
+        )
+        lines = [f"[WARN] hostile diagnostic chatter {i:04d}\n"
+                 for i in range(100)]
+        consumed: list[str] = []
+
+        def _stream():
+            for line in lines:
+                consumed.append(line)
+                yield line
+
+        chunks: list[str] = []
+        _drain_stream(_stream(), chunks, max_chars=200)
+        text = "".join(chunks)
+        assert text.count(_STREAM_TRUNCATION_MARKER) == 1
+        # The budget bounds the RETAINED transcript...
+        kept = [c for c in chunks if _STREAM_TRUNCATION_MARKER not in c]
+        assert sum(len(c) for c in kept) <= 200
+        # ...but the pipe is fully drained regardless.
+        assert len(consumed) == len(lines)
+
+    def test_drain_stream_under_budget_keeps_everything(self):
+        from packages.joern.runner import _drain_stream
+        chunks: list[str] = []
+        _drain_stream(iter(["language: c\n", "done\n"]), chunks)
+        assert chunks == ["language: c\n", "done\n"]
+
+    def test_stall_monitor_caps_transcript_but_keeps_progress(
+        self, monkeypatch,
+    ):
+        import packages.joern.runner as runner_mod
+        monkeypatch.setattr(runner_mod, "_MAX_STREAM_CHARS", 64)
+        lines = [f"Parsing hostile_{i:04d}.c\n" for i in range(50)]
+        monitor = runner_mod._StallMonitor(_FakeParseProc(lines))
+        monitor.run()
+        text = monitor.stderr_output
+        assert runner_mod._STREAM_TRUNCATION_MARKER in text
+        assert text.count(runner_mod._STREAM_TRUNCATION_MARKER) == 1
+        assert len(text) < 1024  # bounded retained transcript
+        # Stall/progress accounting continues past the budget.
+        assert monitor._total_files == len(lines)
+
+
 # ── run_query validates the EXECUTED script body ────────────────────
 
 

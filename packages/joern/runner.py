@@ -233,14 +233,49 @@ _STALL_FLOOR_S = 30
 _STALL_POLL_INTERVAL_S = 1.0
 
 
-def _drain_stream(stream, chunks: list[str]) -> None:
+# Cumulative transcript budget per drained child stream (measured in
+# characters of the text-mode pipe ≈ bytes for joern's ASCII-dominant
+# output). Not smaller: a legitimate joern-parse over a large repo
+# emits megabytes of diagnostics, and the language-detection scan on
+# the transcript needs the real signal — a tight cap would drop it.
+# Not larger: the transcript is held in parent memory for the whole
+# build, and a hostile codebase can drive the CPG frontends into
+# multi-GB diagnostic chatter (the per-record parse downstream is
+# bounded; the raw transcript was not). Matches the semgrep output
+# budget.
+_MAX_STREAM_CHARS = 128 * 1024 * 1024
+
+_STREAM_TRUNCATION_MARKER = "[raptor: stream transcript truncated]"
+
+
+def _drain_stream(stream, chunks: list[str],
+                  max_chars: int = _MAX_STREAM_CHARS) -> None:
     """Incrementally read a child's pipe so it can never block on a
-    full OS pipe buffer; keeps partial output if the child is killed."""
+    full OS pipe buffer; keeps partial output if the child is killed.
+
+    Keeps at most ``max_chars`` of transcript: past the budget a
+    truncation marker is recorded and subsequent lines are discarded —
+    but the pipe keeps being READ, so the child still cannot block on
+    a full pipe buffer."""
     if stream is None:
         return
+    kept = 0
+    truncated = False
     try:
         for line in stream:
-            chunks.append(line)  # noqa: PERF402 — incremental drain, not a copy
+            if truncated:
+                continue
+            kept += len(line)
+            if kept > max_chars:
+                truncated = True
+                chunks.append("\n" + _STREAM_TRUNCATION_MARKER + "\n")
+                logger.warning(
+                    "child stream transcript exceeded %d chars; "
+                    "discarding the rest (still draining the pipe)",
+                    max_chars,
+                )
+                continue
+            chunks.append(line)
     except (OSError, ValueError):
         pass
 
@@ -287,6 +322,10 @@ class _StallMonitor:
         self._total_files = 0
         self._killed = False
         self._stderr_lines: list[str] = []
+        # Cumulative transcript size — same hostile-chatter bound as
+        # _drain_stream (_MAX_STREAM_CHARS); progress parsing is never
+        # capped, only the retained transcript.
+        self._stderr_chars = 0
         # Set when the reader hits EOF / the build exits — lets the
         # watchdog stop promptly without polling the process table.
         self._done = threading.Event()
@@ -300,7 +339,15 @@ class _StallMonitor:
                 line = raw_line.strip()
                 if not line:
                     continue
-                self._stderr_lines.append(line)
+                if self._stderr_chars <= _MAX_STREAM_CHARS:
+                    self._stderr_chars += len(line)
+                    if self._stderr_chars > _MAX_STREAM_CHARS:
+                        # Transcript budget reached: record the cut,
+                        # keep reading — stall detection must go on.
+                        self._stderr_lines.append(
+                            _STREAM_TRUNCATION_MARKER)
+                    else:
+                        self._stderr_lines.append(line)
 
                 if self._is_file_progress(line):
                     now = time.monotonic()
