@@ -72,3 +72,47 @@ class TestToolUpdateFootnote:
         )
         assert "afl++ ✓" in out
         assert "z3 ✓" in out
+
+
+class TestRenderEscaping:
+    """format_banner output reaches the operator terminal AND the
+    persisted .startup-output file verbatim: every line is escaped at
+    render time so tainted inputs (probe warnings, cached versions)
+    cannot smuggle raw ANSI/OSC/bidi bytes into either sink."""
+
+    def test_warning_with_ansi_is_escaped(self):
+        out = banner.format_banner(
+            "", "quote", [], ["codeql unavailable \x1b[2J\x9bK"],
+            [], [], [], [],
+        )
+        assert "\x1b" not in out
+        assert "\x9b" not in out
+        assert "\\x1b[2J" in out
+        assert "codeql unavailable" in out
+
+    def test_tool_version_with_control_bytes_is_escaped(self):
+        out = banner.format_banner(
+            "", "quote", [("semgrep 1.0\x1b]0;owned\x07", True)],
+            [], [], [], [], [],
+        )
+        assert "\x1b" not in out
+        assert "\x07" not in out
+        assert "semgrep 1.0" in out
+
+    def test_bidi_override_is_escaped(self):
+        out = banner.format_banner(
+            "", "quote", [], [], [], [], ["env ‮thing"], [],
+        )
+        assert "‮" not in out
+        assert "\\u202e" in out
+
+    def test_plain_banner_untouched(self):
+        logo = "║ RAPTOR ║\n║ box    ║"
+        out = banner.format_banner(
+            logo, "Hack the planet!", [("semgrep 1.79.0", True)],
+            [], [], [], ["py ✓"], [],
+            project_line="project: demo",
+        )
+        assert logo in out
+        assert "semgrep 1.79.0 ✓" in out
+        assert "raptor:~$ Hack the planet!" in out

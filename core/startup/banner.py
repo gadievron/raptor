@@ -9,6 +9,8 @@ import re
 import textwrap
 from pathlib import Path
 
+from core.security.log_sanitisation import escape_nonprintable
+
 _ASSETS = Path(__file__).resolve().parent / "assets"
 
 # The banner's version line carries a ``__VERSION__`` placeholder rather than a
@@ -142,4 +144,13 @@ def format_banner(
     lines.append("")
     lines.append(f"raptor:~$ {quote}")
 
-    return "\n".join(lines)
+    # Render-time escaping (the doctor precedent): several inputs carry
+    # externally influenced text — probe/exception warning strings, the
+    # cached tool versions, project names — and this banner goes to the
+    # operator terminal AND the persisted .startup-output file verbatim.
+    # Escape non-printables on every line so raw ANSI/bidi bytes never
+    # reach either sink; printable content (logo glyphs, ✓/✗) is
+    # untouched. preserve_newlines keeps the logo's multi-line entry and
+    # the wrapped protection notice structural.
+    return "\n".join(
+        escape_nonprintable(line, preserve_newlines=True) for line in lines)

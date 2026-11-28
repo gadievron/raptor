@@ -362,6 +362,47 @@ class TestCachedCliVersion:
         with mock_module_attribute(_probe_imports, "subprocess", "run", return_value=proc):
             assert startup_init._cached_cli_version("sometool") == "3.1.4"
 
+    def test_poisoned_cache_hit_is_a_miss_and_is_overwritten(
+        self, tmp_path, monkeypatch,
+    ):
+        # The cache file is plain JSON in the home-writable XDG cache
+        # tree: a planted "version" carrying raw bytes must fail the
+        # version grammar (same regex as the fresh probe), fall through
+        # to a fresh probe, and be overwritten by its result.
+        fake_bin = tmp_path / "sometool"
+        fake_bin.write_text("#!/bin/sh\n")
+        self._env(tmp_path, monkeypatch, fake_bin)
+
+        proc = mock.Mock(returncode=0, stdout="sometool 1.2.3\n", stderr="")
+        with mock_module_attribute(_probe_imports, "subprocess", "run", return_value=proc):
+            assert startup_init._cached_cli_version("sometool") == "1.2.3"
+
+        cache_file = tmp_path / "cache" / "raptor" / "tool-versions.json"
+        cached = json.loads(cache_file.read_text())
+        cached["sometool"]["version"] = "1.2.3\x1b[2J\x1b]0;owned\x07"
+        cache_file.write_text(json.dumps(cached))
+
+        with mock_module_attribute(_probe_imports, "subprocess", "run", return_value=proc) as sub:
+            assert startup_init._cached_cli_version("sometool") == "1.2.3"
+        sub.assert_called_once()
+        healed = json.loads(cache_file.read_text())
+        assert healed["sometool"]["version"] == "1.2.3"
+
+    def test_valid_cache_hit_still_served_without_probe(
+        self, tmp_path, monkeypatch,
+    ):
+        # The grammar gate must not invalidate legitimate entries.
+        fake_bin = tmp_path / "sometool"
+        fake_bin.write_text("#!/bin/sh\n")
+        self._env(tmp_path, monkeypatch, fake_bin)
+
+        proc = mock.Mock(returncode=0, stdout="sometool 10.20\n", stderr="")
+        with mock_module_attribute(_probe_imports, "subprocess", "run", return_value=proc):
+            assert startup_init._cached_cli_version("sometool") == "10.20"
+        with mock_module_attribute(_probe_imports, "subprocess", "run") as sub:
+            assert startup_init._cached_cli_version("sometool") == "10.20"
+        sub.assert_not_called()
+
 
 class TestVersionNewer:
     def test_newer(self):

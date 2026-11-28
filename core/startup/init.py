@@ -9,6 +9,7 @@ Entry point: `python3 -m core.startup.init`
 import importlib.util
 import logging
 import os
+import re
 import shutil
 import stat
 import sys
@@ -21,6 +22,15 @@ from .banner import format_banner, read_logo, read_random_quote
 # Byte budgets for the small local records init reads: the
 # tool-versions probe cache and the operator's models.json config.
 _MAX_CACHE_BYTES = 1024 * 1024
+
+# The ONE version grammar for tool-version probes: fresh probe output
+# is constrained to a match, and cache hits must fullmatch it too —
+# the cache file lives in the (home-writable) XDG cache tree, and an
+# unvalidated hit string would flow verbatim into the banner render.
+# (?<!\d) pins the match to its digit-run start (a bare leading \d+
+# re-scans a digit run from every position — quadratic); the earliest
+# match is unchanged.
+_TOOL_VERSION_RE = re.compile(r"(?<!\d)\d+\.\d+(?:\.\d+)*")
 _MAX_CONFIG_BYTES = 8 * 1024 * 1024
 
 # No sys.path mutation here: this module is only importable when the
@@ -315,7 +325,6 @@ def _cached_cli_version(binary: str) -> str | None:
     ``~/.cache/raptor/``, alongside the sandbox calibration cache).
     Never raises; probe failures return None and are not cached.
     """
-    import re
     import subprocess
 
     path = shutil.which(binary)
@@ -343,7 +352,11 @@ def _cached_cli_version(binary: str) -> str | None:
         cache = loaded
     hit = cache.get(binary)
     if isinstance(hit, dict) and hit.get("key") == key \
-            and isinstance(hit.get("version"), str):
+            and isinstance(hit.get("version"), str) \
+            and _TOOL_VERSION_RE.fullmatch(hit["version"]):
+        # Same grammar as the fresh probe: a poisoned cache entry must
+        # not smuggle arbitrary bytes into the banner. A failed match
+        # is a cache miss — the fresh probe overwrites the entry.
         return hit["version"]
 
     from core.security.env_sanitisation import safe_subprocess_env
@@ -357,10 +370,7 @@ def _cached_cli_version(binary: str) -> str | None:
         return None
     out = (proc.stdout or proc.stderr or "").strip()
     first = out.splitlines()[0] if out else ""
-    # (?<!\d) pins the match to its digit-run start (a bare leading
-    # \d+ re-scans a digit run from every position — quadratic); the
-    # earliest match is unchanged.
-    m = re.search(r"(?<!\d)\d+\.\d+(?:\.\d+)*", first)
+    m = _TOOL_VERSION_RE.search(first)
     if proc.returncode != 0 or not m:
         return None
     ver = m.group(0)
