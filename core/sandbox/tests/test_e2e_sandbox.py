@@ -31,6 +31,7 @@ import os  # noqa: E402
 import shutil  # noqa: E402
 import subprocess  # noqa: E402
 import unittest  # noqa: E402
+import uuid  # noqa: E402
 from pathlib import Path  # noqa: E402
 from tempfile import TemporaryDirectory, mkdtemp  # noqa: E402
 
@@ -52,6 +53,24 @@ from core.testing.logging_state import (  # noqa: E402
     isolated_cli_logging,
     owned_log_handler,
 )
+
+
+def _home_scratch_path(stem: str) -> Path:
+    """A session-unique scratch path under the REAL ``$HOME``.
+
+    These tests must plant sentinels in the real home — Landlock /
+    mount-ns $HOME deny semantics cannot be probed under ``tmp_path``
+    — but only the LOCATION matters, never the name.  A fixed name
+    lets two concurrent suites sharing one $HOME (self-hosted runner
+    running two jobs, two worktrees' nightly batteries) interleave:
+    one session's ``finally: unlink()`` deletes the other's live
+    victim mid-test, flipping a "victim must survive the sandboxed
+    rm" assertion into a false red.  pid + uuid suffix keeps the
+    paths collision-free per test invocation (and makes SIGKILL
+    debris attributable to a session instead of masquerading as the
+    next run's sentinel).
+    """
+    return Path.home() / f"{stem}.{os.getpid()}.{uuid.uuid4().hex[:8]}"
 
 
 @pytest.fixture(autouse=True)
@@ -1467,7 +1486,7 @@ class TestE2ELandlockReadRestriction(unittest.TestCase):
         absent from the sandbox's rootfs entirely (ENOENT, "No such file").
         Either outcome = defense worked; accept both.
         """
-        restricted_file = Path.home() / ".raptor_readrestrict_test.txt"
+        restricted_file = _home_scratch_path(".raptor_readrestrict_test")
         restricted_file.write_text("SECRET-CREDENTIAL\n")
         try:
             with TemporaryDirectory() as out:
@@ -1536,7 +1555,7 @@ class TestE2ELandlockReadRestriction(unittest.TestCase):
         report both restrict_reads and the absent mount tree
         truthfully.
         """
-        restricted_file = Path.home() / ".raptor_skipmnt_rr_test.txt"
+        restricted_file = _home_scratch_path(".raptor_skipmnt_rr_test")
         restricted_file.write_text("SECRET-CREDENTIAL\n")
         try:
             with TemporaryDirectory() as out:
@@ -1848,7 +1867,7 @@ class TestE2ELandlockReadRestriction(unittest.TestCase):
         path), and tools expanding `~` land inside the fake home.
         """
         from core.sandbox import run_untrusted
-        restricted_file = Path.home() / ".raptor_fake_home_regression.txt"
+        restricted_file = _home_scratch_path(".raptor_fake_home_regression")
         restricted_file.write_text("REAL-HOME-SECRET\n")
         try:
             with TemporaryDirectory() as out:
@@ -2654,7 +2673,7 @@ class TestRunUntrustedNetworked(unittest.TestCase):
         if not check_landlock_available():
             self.skipTest("Landlock not available")
         from core.sandbox import run_untrusted_networked
-        sentinel = Path.home() / ".raptor_run_untrusted_networked_sentinel.txt"
+        sentinel = _home_scratch_path(".raptor_run_untrusted_networked_sentinel")
         sentinel.write_text("MUST-NOT-LEAK\n")
         try:
             with TemporaryDirectory() as d:
@@ -3225,7 +3244,7 @@ class TestE2EDeletionRestriction(unittest.TestCase):
         Landlock denies REMOVE_FILE (EACCES, rm exits non-zero). Either
         way the victim must survive; the skip_mount_ns variant below
         pins the Landlock layer specifically."""
-        victim = Path.home() / ".raptor_remove_test_victim.txt"
+        victim = _home_scratch_path(".raptor_remove_test_victim")
         victim.write_text("do-not-delete\n")
         try:
             with TemporaryDirectory() as out:
@@ -3246,7 +3265,7 @@ class TestE2EDeletionRestriction(unittest.TestCase):
     def test_unlink_outside_denied_by_landlock(self):
         """skip_mount_ns leaves the host fs visible — only Landlock's
         handled REMOVE_FILE stands between the child and the unlink."""
-        victim = Path.home() / ".raptor_remove_test_victim2.txt"
+        victim = _home_scratch_path(".raptor_remove_test_victim2")
         victim.write_text("do-not-delete\n")
         try:
             with TemporaryDirectory() as out:
@@ -3267,7 +3286,7 @@ class TestE2EDeletionRestriction(unittest.TestCase):
                 pass
 
     def test_rmdir_outside_writable_denied(self):
-        victim_dir = Path.home() / ".raptor_remove_test_dir"
+        victim_dir = _home_scratch_path(".raptor_remove_test_dir")
         victim_dir.mkdir(exist_ok=True)
         try:
             with TemporaryDirectory() as out:
@@ -3318,7 +3337,7 @@ class TestStrictProfileDefaults(unittest.TestCase):
             self.skipTest("Landlock not available")
 
     def test_strict_implies_restrict_reads_and_fake_home(self):
-        secret = Path.home() / ".raptor_strict_secret.txt"
+        secret = _home_scratch_path(".raptor_strict_secret")
         secret.write_text("SECRET-CREDENTIAL\n")
         try:
             with TemporaryDirectory() as out:
@@ -3752,7 +3771,7 @@ class TestCliReadablePathExtension(unittest.TestCase):
         from core.sandbox import state
         from core.sandbox.cli import set_cli_readable_paths
 
-        extra_dir = Path.home() / ".raptor_cli_rp_test"
+        extra_dir = _home_scratch_path(".raptor_cli_rp_test")
         extra_dir.mkdir(exist_ok=True)
         secret = extra_dir / "cfg.txt"
         secret.write_text("GRANTED\n")
