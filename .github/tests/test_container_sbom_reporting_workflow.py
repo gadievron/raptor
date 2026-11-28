@@ -8,14 +8,16 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 # The publish step must gate on the outcome of every evidence-PRODUCING
-# step in the verification chain. Retention-only steps (signature over the
-# evidence bundle, artifact upload) are deliberately warn-only.
+# step in the verification chain. Authentication and retention steps
+# (the uv publisher-attestation verification, the signature over the
+# evidence bundle, the artifact upload) are deliberately warn-only:
+# authentication availability is visible in the report but must not
+# gate publication.
 CHAIN_OUTCOME_VARS = (
     "INVENTORY_OUTCOME",
     "NOTICE_EVIDENCE_OUTCOME",
     "LICENSE_REPORT_OUTCOME",
     "UV_BINDING_OUTCOME",
-    "UV_ATTESTATION_OUTCOME",
     "EVIDENCE_CHECKSUMS_OUTCOME",
 )
 CHAIN_STEP_IDS = {
@@ -23,10 +25,11 @@ CHAIN_STEP_IDS = {
     "NOTICE_EVIDENCE_OUTCOME": "notice_evidence",
     "LICENSE_REPORT_OUTCOME": "license_report",
     "UV_BINDING_OUTCOME": "uv_binding",
-    "UV_ATTESTATION_OUTCOME": "uv_attestation",
     "EVIDENCE_CHECKSUMS_OUTCOME": "evidence_checksums",
 }
-RETENTION_ONLY_STEP_IDS = {"evidence_attestation", "retain_attestation"}
+UNGATED_AUTH_OR_RETENTION_STEP_IDS = {
+    "uv_attestation", "evidence_attestation", "retain_attestation",
+}
 
 
 def test_publication_reports_gaps_without_gating_the_exact_image():
@@ -208,7 +211,7 @@ def test_publication_gate_covers_every_evidence_producing_step():
             continue
         swallowing_ids.add(id_match.group(1))
     gated_ids = set(CHAIN_STEP_IDS.values())
-    assert swallowing_ids == gated_ids | RETENTION_ONLY_STEP_IDS
+    assert swallowing_ids == gated_ids | UNGATED_AUTH_OR_RETENTION_STEP_IDS
     publish_body = dict(steps)["Publish verified image"]
     for env_var, step_id in CHAIN_STEP_IDS.items():
         assert f"{env_var}: ${{{{ steps.{step_id}.outcome }}}}" in publish_body, (

@@ -448,7 +448,6 @@ jobs:
           NOTICE_EVIDENCE_OUTCOME: ${{ steps.notice_evidence.outcome }}
           LICENSE_REPORT_OUTCOME: ${{ steps.license_report.outcome }}
           UV_BINDING_OUTCOME: ${{ steps.uv_binding.outcome }}
-          UV_ATTESTATION_OUTCOME: ${{ steps.uv_attestation.outcome }}
           EVIDENCE_CHECKSUMS_OUTCOME: ${{ steps.evidence_checksums.outcome }}
         run: |
           set -euo pipefail
@@ -473,7 +472,6 @@ jobs:
           [[ "$NOTICE_EVIDENCE_OUTCOME" == success ]] || failed="$failed notice-evidence"
           [[ "$LICENSE_REPORT_OUTCOME" == success ]] || failed="$failed license-report"
           [[ "$UV_BINDING_OUTCOME" == success ]] || failed="$failed uv-binding"
-          [[ "$UV_ATTESTATION_OUTCOME" == success ]] || failed="$failed uv-attestation"
           [[ "$EVIDENCE_CHECKSUMS_OUTCOME" == success ]] || failed="$failed evidence-checksums"
           if [[ -n "$failed" ]]; then
             echo "::error::refusing to publish: verification-chain step(s) did not succeed:${failed}"
