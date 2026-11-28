@@ -521,14 +521,37 @@ class TestNormalizeCorroboration:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         run_dir, target = self._make_run(tmp_path)
+        # Corroboration consumes only the AUTHENTICATED sealed target:
+        # mint the marker the way the run lifecycle does, against a
+        # private key home shared with the in-process shim.
+        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+        from core.run.resume_state_provenance import stamp_target_path
+        record = {"target_path": str(target)}
+        stamp_target_path(record, run_dir)
         (run_dir / ".raptor-run.json").write_text(
-            json.dumps({"target_path": str(target)}), encoding="utf-8")
+            json.dumps(record), encoding="utf-8")
 
         code = _run_script(NORMALIZE_SHIM, monkeypatch, str(run_dir))
         assert code == 0
         data = json.loads((run_dir / "context-map.json").read_text(
             encoding="utf-8"))
         assert data.get("provenance"), "map was not stamped/normalised"
+
+    def test_unstamped_sealed_target_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture,
+    ) -> None:
+        """A marker with no verifying authorship stamp (rewritten by a
+        run-dir writer, or copied between runs) cannot vouch for the
+        recovered target — even when the paths happen to agree."""
+        run_dir, target = self._make_run(tmp_path)
+        monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+        (run_dir / ".raptor-run.json").write_text(
+            json.dumps({"target_path": str(target)}), encoding="utf-8")
+
+        code = _run_script(NORMALIZE_SHIM, monkeypatch, str(run_dir))
+        assert code == 1
+        assert "refusing recovered target" in capsys.readouterr().err
 
 
 # ---------------------------------------------------------------------------
