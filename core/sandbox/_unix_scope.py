@@ -37,6 +37,10 @@ Policy
   included) get EPERM wholesale — the declared policy is
   TCP-ports-only, and a datagram connect executed here would evaluate
   neither the port policy nor the child's task-scoped UDP denies.
+  ``deny_all_tcp_connect`` mirrors landlock_fn's deny-all shape
+  (CONNECT_TCP handled with zero allow rules): every inet stream
+  connect gets EACCES, non-stream EPERM as above. A port allowlist, if
+  also present, governs — exactly as Landlock's own rule-grant model.
   Without this re-check the supervisor — an unconfined parent task —
   would silently void the child's Landlock CONNECT_TCP rules on every
   mount-ns run.
@@ -415,6 +419,7 @@ class UnixScopeSupervisor:
                  allowed_socket_paths: list[str] | None = None,
                  label: str = "sandbox",
                  allowed_tcp_ports: list[int] | None = None,
+                 deny_all_tcp_connect: bool = False,
                  netns_isolated: bool = False,
                  private_tmpfs_devs: frozenset[int] | None = None) -> None:
         self._fd = notify_fd
@@ -455,10 +460,18 @@ class UnixScopeSupervisor:
         # task-scoped and never evaluate for a connect WE execute, so
         # the supervisor is the enforcement point on this path. None
         # means "no TCP port policy declared" (matching landlock_fn
-        # construction in _spawn.py).
+        # construction in _spawn.py); an EMPTY set is a declared
+        # policy that allows no port (`is not None`, so a caller
+        # passing [] gets deny-every-port, never silent fail-open).
         self._allowed_tcp_ports: frozenset[int] | None = (
             frozenset(int(p) for p in allowed_tcp_ports)
-            if allowed_tcp_ports else None)
+            if allowed_tcp_ports is not None else None)
+        # Deny-all mirror of landlock_fn's deny_all_tcp_connect shape
+        # (CONNECT_TCP handled with zero allow rules). Without it the
+        # supervisor could not even REPRESENT a deny-all-TCP run: a
+        # future wiring combining unix-scope supervision with
+        # deny-all-TCP would silently void the child's policy here.
+        self._deny_all_tcp_connect = bool(deny_all_tcp_connect)
         # True when the child got its own network namespace (fresh
         # CLONE_NEWNET). Abstract AF_UNIX names are netns-scoped;
         # without this, an abstract connect resolves in the HOST's
@@ -740,9 +753,14 @@ class UnixScopeSupervisor:
         concept), and a datagram connect executed by this unconfined
         task would evaluate neither this port policy nor the child's
         own task-scoped UDP denies (Landlock deny / seccomp block_udp
-        never see a connect WE execute).
+        never see a connect WE execute). ``deny_all_tcp_connect``
+        engages the same screen with no allowlist: every stream
+        connect gets EACCES. A port allowlist, when also present,
+        governs — mirroring Landlock, where granted port rules are
+        what deny-all-with-rules evaluates against.
         """
-        if (self._allowed_tcp_ports is not None
+        if ((self._allowed_tcp_ports is not None
+                or self._deny_all_tcp_connect)
                 and family in (socket.AF_INET, socket.AF_INET6)):
             if len(addr) < 4:
                 return -errno.EINVAL, 0
@@ -753,10 +771,17 @@ class UnixScopeSupervisor:
                 logger.warning(
                     "unix-scope[%s]: denied non-stream inet connect "
                     "(SO_TYPE %d) from pid %d — the run's declared "
-                    "network policy (allowed_tcp_ports) is "
-                    "TCP-ports-only", self._label, sotype, pid)
+                    "network policy (allowed_tcp_ports / deny-all-TCP) "
+                    "is TCP-ports-only", self._label, sotype, pid)
                 return -errno.EPERM, 0
             port = struct.unpack_from("!H", addr, 2)[0]
+            if self._allowed_tcp_ports is None:
+                # Deny-all with no allowlist: no port can succeed.
+                logger.warning(
+                    "unix-scope[%s]: denied TCP connect to port %d "
+                    "from pid %d — the run declared deny-all-TCP",
+                    self._label, port, pid)
+                return -errno.EACCES, 0
             if port not in self._allowed_tcp_ports:
                 logger.warning(
                     "unix-scope[%s]: denied TCP connect to port %d "

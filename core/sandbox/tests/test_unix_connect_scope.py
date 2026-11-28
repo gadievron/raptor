@@ -818,7 +818,7 @@ class TestOfdFlagRaceBounded(_Base):
 # ---------------------------------------------------------------------------
 
 
-def _policy_owner(ports):
+def _policy_owner(ports, deny_all=False):
     """A minimal stand-in for UnixScopeSupervisor's policy state."""
     from types import SimpleNamespace
     calls: list[tuple[int, bytes]] = []
@@ -831,6 +831,7 @@ def _policy_owner(ports):
     owner = SimpleNamespace(
         _allowed_tcp_ports=(frozenset(ports) if ports is not None
                             else None),
+        _deny_all_tcp_connect=bool(deny_all),
         _label="unit",
         _connect_raw=raw,
     )
@@ -906,3 +907,64 @@ class TestInetPolicyUnit:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             assert self._call(owner, s, port=53) == (0, 0)
         assert len(calls) == 1
+
+    def test_deny_all_refuses_every_stream_port(self):
+        """deny_all_tcp_connect mirrors Landlock's zero-rule
+        CONNECT_TCP handling: every stream connect gets EACCES."""
+        import errno as e
+        owner, calls = _policy_owner(None, deny_all=True)
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            assert self._call(owner, s, port=443) == (-e.EACCES, 0)
+            assert self._call(owner, s, port=80) == (-e.EACCES, 0)
+        with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as s:
+            result = self._call(owner, s, family=socket.AF_INET6,
+                                port=443)
+        assert result == (-e.EACCES, 0)
+        assert calls == []
+
+    def test_deny_all_refuses_dgram_with_eperm(self):
+        """The TCP-ports-only rationale holds under deny-all too:
+        non-stream inet connects never execute (EPERM)."""
+        import errno as e
+        owner, calls = _policy_owner(None, deny_all=True)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            assert self._call(owner, s, port=53) == (-e.EPERM, 0)
+        assert calls == []
+
+    def test_port_allowlist_governs_when_deny_all_also_set(self):
+        """Granted port rules evaluate exactly as in Landlock's own
+        model: deny-all plus an allowlist keeps the allowlist."""
+        import errno as e
+        owner, calls = _policy_owner([443], deny_all=True)
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            assert self._call(owner, s, port=80) == (-e.EACCES, 0)
+            assert calls == []
+            assert self._call(owner, s, port=443) == (0, 0)
+        assert len(calls) == 1
+
+    def test_constructor_treats_empty_allowlist_as_deny_every_port(self):
+        """An explicitly-passed empty port list is a declared policy
+        that allows no port — never a silent collapse to 'not set'."""
+        import errno as e
+        from core.sandbox._unix_scope import UnixScopeSupervisor
+        fd = os.open(os.devnull, os.O_RDONLY)
+        sup = UnixScopeSupervisor(fd, allowed_tcp_ports=[])
+        try:
+            assert sup._allowed_tcp_ports == frozenset()
+            sup._connect_raw = lambda *a, **kw: (0, 0)  # type: ignore[method-assign]
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                assert sup._connect_inet_policied(
+                    s.fileno(), _sockaddr_in(443), socket.AF_INET,
+                    pid=1234) == (-e.EACCES, 0)
+        finally:
+            sup.close()
+
+    def test_constructor_stores_deny_all_flag(self):
+        from core.sandbox._unix_scope import UnixScopeSupervisor
+        fd = os.open(os.devnull, os.O_RDONLY)
+        sup = UnixScopeSupervisor(fd, deny_all_tcp_connect=True)
+        try:
+            assert sup._deny_all_tcp_connect is True
+            assert sup._allowed_tcp_ports is None
+        finally:
+            sup.close()
