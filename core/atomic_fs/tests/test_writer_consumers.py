@@ -36,9 +36,15 @@ def writer(request, tmp_path, monkeypatch):
 
         save = lambda: _write_rows(target, [{"mb": 128}])
     elif request.param == "resume":
-        from packages.openant.resume import _atomic_write_json
+        # The private _atomic_write_json shim was single-homed onto
+        # core.json.save_json; exercise the consumer through its own
+        # module binding, mirroring the real sidecar call site
+        # (mode=0o600). The save_json bypass census owns regression
+        # protection against a return to inline dumps+write.
+        from packages.openant import resume
 
-        save = lambda: _atomic_write_json(target, {"checkpoint": "ready"})
+        save = lambda: resume.save_json(
+            target, {"checkpoint": "ready"}, mode=0o600)
     elif request.param == "summaries":
         from core.taint.summary_cache import SummaryCache
 
@@ -171,8 +177,11 @@ def test_heap_ledger_serialization_failure_leaves_no_scratch(tmp_path):
 
     target = tmp_path / "ledger.json"
     target.write_text("previous ledger")
-    with pytest.raises(TypeError):
-        _write_rows(target, [{"mb": object()}])
+    # _write_rows now rides save_json, whose default hook stringifies
+    # arbitrary objects; its serialization failure mode is the
+    # non-finite-float rejection (ValueError on both encoder paths).
+    with pytest.raises(ValueError):
+        _write_rows(target, [{"mb": float("nan")}])
     assert target.read_text() == "previous ledger"
     assert list(tmp_path.iterdir()) == [target]
 
