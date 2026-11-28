@@ -1808,7 +1808,17 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
 
             function_name = logical_location_function(first_loc, run.get("logicalLocations"))
             region = _as_dict(loc.get("region"))
-            snippet = _snippet_text(loc)
+            # Untrusted scanner-supplied text — escape control / format
+            # bytes at the parse boundary, exactly as the thread-flow
+            # labels/snippets already are (see extract_dataflow_path):
+            # a snippet quoting hostile source can carry ANSI / C1 /
+            # bidi bytes that hijack the operator terminal when any
+            # downstream consumer prints the finding raw. Newlines are
+            # preserved — snippets are multi-line code and the threat
+            # is terminal control, not line structure. Escaping happens
+            # AFTER finding-id derivation, which hashes the raw result,
+            # so ids stay stable across this change.
+            snippet = escape_nonprintable(_snippet_text(loc), preserve_newlines=True)
 
             # Extract dataflow path if present
             code_flows = result.get("codeFlows") or []
@@ -1853,6 +1863,12 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                 compiler_evidence = retained
 
             message_text = _text_value(result.get("message"))
+            if message_text:
+                # Same parse-boundary escaping as the snippet above and
+                # the thread-flow labels — the top-level message is the
+                # single most-rendered field of a finding.
+                message_text = escape_nonprintable(
+                    message_text, preserve_newlines=True)
             level = result.get("level")
             if not isinstance(level, str) or not level:
                 # SARIF severity inheritance: absent result.level means

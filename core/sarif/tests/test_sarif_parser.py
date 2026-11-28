@@ -1521,3 +1521,49 @@ class TestIndexedArtifactLocations(unittest.TestCase):
                     path = _write_sarif(directory, document)
                     merged = merge_sarif([str(path)])
                 self.assertEqual(merged['runs'][0]['artifacts'], document['runs'][0]['artifacts'])
+
+
+class TestParseBoundaryEscaping(unittest.TestCase):
+    """Top-level message and snippet are escaped at the parse
+    boundary, symmetric with the thread-flow labels/snippets: a
+    hostile SARIF producer (or a scanner quoting hostile source)
+    must not smuggle terminal-control bytes through finding dicts
+    into any raw-printing consumer."""
+
+    @staticmethod
+    def _parse(sarif_dict):
+        from core.sarif.parser import parse_sarif_findings
+        with tempfile.TemporaryDirectory() as tmpdir:
+            return parse_sarif_findings(_write_sarif(tmpdir, sarif_dict))
+
+    def test_message_control_bytes_escaped(self):
+        result = _result()
+        # Clear-screen ANSI escape + OSC 52 clipboard write attempt.
+        result["message"] = {"text": "evil\x1b[2J\x1b]52;c;aGk=\x07 done"}
+        findings = self._parse(_sarif([result]))
+        self.assertEqual(len(findings), 1)
+        self.assertNotIn("\x1b", findings[0]["message"])
+        self.assertIn("\\x1b[2J", findings[0]["message"])
+
+    def test_snippet_control_bytes_escaped_newlines_kept(self):
+        result = _result()
+        result["locations"][0]["physicalLocation"]["region"] = {
+            "startLine": 1,
+            "snippet": {"text": "line one\nline two\x1b[31m\x9b0m"},
+        }
+        findings = self._parse(_sarif([result]))
+        self.assertEqual(len(findings), 1)
+        snippet = findings[0]["snippet"]
+        self.assertNotIn("\x1b", snippet)
+        self.assertNotIn("\x9b", snippet)  # C1 CSI
+        self.assertIn("line one\nline two", snippet)  # structure kept
+
+    def test_plain_text_round_trips_unchanged(self):
+        result = _result()
+        result["message"] = {"text": "ordinary finding text"}
+        findings = self._parse(_sarif([result]))
+        self.assertEqual(findings[0]["message"], "ordinary finding text")
+
+
+if __name__ == "__main__":
+    unittest.main()
