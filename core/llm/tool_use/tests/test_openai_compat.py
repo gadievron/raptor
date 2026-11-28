@@ -788,3 +788,69 @@ def test_turn_unrelated_4xx_does_not_flip_flag(monkeypatch) -> None:
     )
     assert p._tool_use_unsupported is False                   # flag NOT flipped
     assert out.stop_reason is StopReason.ERROR                # falls through to existing 4xx path
+
+
+# ---------------------------------------------------------------------------
+# turn_stream() — sticky stream_options rejection
+# ---------------------------------------------------------------------------
+
+
+class _FakeStream:
+    """Iterable + close()-able stand-in for a streamed SDK response."""
+
+    def __init__(self) -> None:
+        self.closed = False
+
+    def __iter__(self) -> Any:
+        return iter(())
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_stream_options_rejection_is_sticky_per_provider_model(
+    monkeypatch,
+) -> None:
+    """Once an endpoint rejects ``stream_options``, later streamed
+    calls for the same provider:model must omit the option up front.
+    Pre-fix only the warning was deduplicated — every streamed call
+    re-sent the option and burned one paid attempt re-learning the
+    same rejection."""
+    import core.llm.providers as providers_mod
+
+    # Fresh process-lifetime registry so other tests (and earlier
+    # parametrizations) can't leak a learned rejection in.
+    monkeypatch.setattr(
+        providers_mod, "_STREAM_OPTIONS_UNSUPPORTED_WARNED", set(),
+    )
+
+    def _make() -> tuple[OpenAICompatibleProvider, list[dict[str, Any]]]:
+        p, c = _provider_with_stub()
+        calls: list[dict[str, Any]] = []
+
+        def _create(**kwargs: Any) -> _FakeStream:
+            calls.append(kwargs)
+            if "stream_options" in kwargs:
+                raise TypeError(
+                    "create() got an unexpected keyword argument "
+                    "'stream_options'",
+                )
+            return _FakeStream()
+
+        c.chat.completions.create = _create                   # type: ignore[method-assign]
+        return p, calls
+
+    msgs = [Message(role="user", content=[TextBlock(text="x")])]
+
+    # First streamed call: pays the discovery attempt, retries without.
+    p1, calls1 = _make()
+    list(p1.turn_stream(msgs, []))
+    assert "stream_options" in calls1[0]
+    assert len(calls1) == 2
+    assert "stream_options" not in calls1[1]
+
+    # Second provider, same provider:model: learned — no burned attempt.
+    p2, calls2 = _make()
+    list(p2.turn_stream(msgs, []))
+    assert len(calls2) == 1
+    assert "stream_options" not in calls2[0]

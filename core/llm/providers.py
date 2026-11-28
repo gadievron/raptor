@@ -2343,13 +2343,20 @@ class OpenAICompatibleProvider(LLMProvider):
             "model": self.config.model_name,
             "messages": wire_messages,
             "stream": True,
-            # Without include_usage the OpenAI streaming API sends NO
-            # usage payload at all — every streamed turn recorded zero
-            # tokens/cost. Providers that reject the option (older
-            # vLLM/Ollama builds) get it dropped + retried below.
-            "stream_options": {"include_usage": True},
             **_openai_sampling_kwargs(self.config.model_name, max_tokens),
         }
+        # Without include_usage the OpenAI streaming API sends NO
+        # usage payload at all — every streamed turn recorded zero
+        # tokens/cost. Providers that reject the option (older
+        # vLLM/Ollama builds) get it dropped + retried below, and the
+        # rejection is sticky per provider:model for the process — an
+        # endpoint that always rejects it would otherwise burn one
+        # paid attempt of every streamed call re-learning the same
+        # answer.
+        if not _stream_options_known_unsupported(
+            self.config.provider, self.config.model_name,
+        ):
+            kwargs["stream_options"] = {"include_usage": True}
         if tool_schemas:
             kwargs["tools"] = tool_schemas
 
@@ -2557,9 +2564,20 @@ class OpenAICompatibleProvider(LLMProvider):
 # Warn once per provider:model when an OpenAI-compat endpoint rejects
 # ``stream_options.include_usage`` — streamed turns there report zero
 # usage, so the operator should know cost tracking has a hole rather
-# than seeing a warning flood.
+# than seeing a warning flood. The set doubles as the process-lifetime
+# "known unsupported" registry consulted before sending the option
+# again (an endpoint upgraded mid-process re-enables on restart — the
+# same staleness window the warn-once already accepts).
 _STREAM_OPTIONS_UNSUPPORTED_WARNED: set[str] = set()
 _stream_options_warned_lock = threading.Lock()
+
+
+def _stream_options_known_unsupported(provider: str, model: str) -> bool:
+    """True once this provider:model has rejected ``stream_options`` —
+    callers then omit the option up front instead of burning one paid
+    attempt per streamed call on an endpoint that always rejects it."""
+    with _stream_options_warned_lock:
+        return f"{provider}:{model}" in _STREAM_OPTIONS_UNSUPPORTED_WARNED
 
 
 def _warn_stream_options_unsupported_once(provider: str, model: str) -> None:
