@@ -418,3 +418,45 @@ class TestNonFinitePrescanCycles:
             payload = [payload]
         with pytest.raises(ValueError, match='JSON compliant'):
             utils._reject_non_finite_floats(payload)
+
+
+class TestWholesaleStringifiedContainerParity:
+    """Containers both encoder arms stringify wholesale (set/frozenset)
+    are out of the non-finite pre-scan's scope: a NaN inside one never
+    reaches float encoding on either arm, so the pre-scan rejecting it
+    made the outcome depend on which JSON library was installed
+    (ValueError with orjson, a quiet ``"{nan}"`` string without).
+    Tuples are NOT wholesale-stringified — both arms encode them as
+    arrays — so non-finite floats inside tuples must still be rejected
+    on both arms."""
+
+    def test_nan_in_set_serialises_identically_on_both_arms(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    ) -> None:
+        payload = {'x': {float('nan')}}
+        as_installed = dumps_artifact(payload)
+        monkeypatch.setattr(utils, '_orjson', None)
+        stdlib_arm = dumps_artifact(payload)
+        assert as_installed == stdlib_arm
+        assert json.loads(stdlib_arm) == {'x': '{nan}'}
+
+    def test_nan_in_frozenset_save_json_writes_on_both_arms(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    ) -> None:
+        payload = {'x': frozenset([float('nan')])}
+        a = tmp_path / 'a.json'
+        b = tmp_path / 'b.json'
+        utils.save_json(a, payload)
+        monkeypatch.setattr(utils, '_orjson', None)
+        utils.save_json(b, payload)
+        assert a.read_text() == b.read_text()
+
+    def test_nan_in_tuple_still_rejected_on_both_arms(
+        self, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        payload = {'x': (float('nan'),)}
+        with pytest.raises(ValueError, match='JSON compliant'):
+            dumps_artifact(payload)
+        monkeypatch.setattr(utils, '_orjson', None)
+        with pytest.raises(ValueError, match='JSON compliant'):
+            dumps_artifact(payload)

@@ -570,7 +570,13 @@ def _reject_non_finite_floats(data: Any) -> None:
                     f"{obj!r}"
                 )
                 raise ValueError(msg)
-        elif isinstance(obj, (dict, list, tuple, set, frozenset)):
+        # set/frozenset are NOT descended: both encoder arms stringify
+        # them wholesale (orjson via default=, the stdlib via
+        # _RaptorEncoder.default), so a non-finite float inside one
+        # never reaches float encoding on either path — descending here
+        # made the orjson arm raise where the stdlib arm serialised.
+        # Tuples stay: both arms encode them as arrays.
+        elif isinstance(obj, (dict, list, tuple)):
             if id(obj) in active:
                 raise ValueError("Circular reference detected")
             active.add(id(obj))
