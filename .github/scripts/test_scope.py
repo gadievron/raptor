@@ -234,10 +234,12 @@ TIERS: dict[str, dict] = {
         #
         # Both directions: every entry here must be content-pinned by
         # a test this tier runs (TestCiLintTriggerClosure derives the
-        # _read() targets mechanically); conversely, unpinned files
-        # (LICENSE, docs/...) must NOT be added — dragging the tier in
-        # for unrelated edits erodes the scoping this dispatch exists
-        # to provide.
+        # _read() targets mechanically; the instruction-shell census
+        # pins its own universe via
+        # test_dispatch_triggers_cover_the_universe); conversely,
+        # unpinned files (LICENSE, ...) must NOT be added — dragging
+        # the tier in for unrelated edits erodes the scoping this
+        # dispatch exists to provide.
         "extra_triggers": [
             ".github/scripts",
             ".github/workflows",
@@ -251,10 +253,22 @@ TIERS: dict[str, dict] = {
             "pyproject.toml",
             "libexec",
             "bin",
-            # Content-pinned by the ci-controls doc-coverage gate:
-            # every workflow must keep its row in this doc, so editing
-            # the doc must re-fire the tier that asserts it.
-            "docs/ci-controls.md",
+            # Instruction-file surfaces the model executes: the
+            # instruction-shell census pins every shell fence in these
+            # trees (and the ci-controls doc-coverage gate pins
+            # docs/ci-controls.md, subsumed by the docs row). Without
+            # these rows an instruction-only PR dispatched ZERO test
+            # tiers and a shell-injection regression merged green.
+            "tiers",
+            "docs",
+            # Runtime-tree instruction files (PROGRESSIVE LOADING):
+            # named narrowly — widening ci_lint to all of core/ would
+            # drag the whole .github suite in for every runtime edit,
+            # exactly the scope erosion forbidden above. A NEW core
+            # instructions dir fails the census's trigger-coverage
+            # test until its row is added here.
+            "core/sage/CLAUDE.md",
+            "core/sandbox/instructions",
         ],
         "outside_graph": True,
     },
