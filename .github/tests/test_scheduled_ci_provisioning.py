@@ -299,10 +299,18 @@ def test_floor_install_binds_setup_python_and_propagates_failures(tmp_path, fail
 
 
 def test_mypy_remains_a_full_tree_type_check_after_restore():
+    # The step drives mypy through the universe checker (full runtime
+    # universe + adoption-debt baseline); the provisioning invariant
+    # here is that it still runs INSIDE the restored project venv —
+    # a standalone-tool install would type-check against different
+    # dependency versions than the code ships with.
     source = job('mypy-nightly.yml', 'mypy')
-    run = script(named_step(source, 'Run mypy'))
-    assert 'mypy --config-file pyproject.toml core/ packages/' in run
-    assert source.index('uses: ./.github/actions/setup-venv') < source.index('name: Run mypy')
+    step = named_step(source, 'Run mypy over the runtime universe')
+    run = script(step)
+    assert 'source $VENV_PATH/bin/activate' in run
+    assert 'python .github/scripts/check_mypy_universe.py' in run
+    assert (source.index('uses: ./.github/actions/setup-venv')
+            < source.index('name: Run mypy over the runtime universe'))
 
 
 RUNTIME_CONSUMERS = [

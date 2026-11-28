@@ -269,6 +269,14 @@ TIERS: dict[str, dict] = {
             # test until its row is added here.
             "core/sage/CLAUDE.md",
             "core/sandbox/instructions",
+            # The SCA PR gate's path-trigger pin
+            # (test_sca_pr_gate_paths.py) derives its manifest
+            # universe from discovery's static dicts; a discovery
+            # edit that learns a manifest shape must run the pin in
+            # the same PR, not redden a later unrelated one. Named
+            # file, not packages/sca/ — same narrowness doctrine as
+            # the core rows above.
+            "packages/sca/discovery.py",
         ],
         "outside_graph": True,
     },

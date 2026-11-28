@@ -39,7 +39,7 @@ _LANE_ARG_RE = re.compile(r"--lane\s+(?P<lane>\"[^\"]+\"|'[^']+'|\S+)")
 
 
 def _workflow_texts() -> dict[str, str]:
-    files = sorted(WORKFLOWS.glob("*.yml")) + sorted(WORKFLOWS.glob("*.yaml"))
+    files = sorted(WORKFLOWS.glob("*.y*ml"))
     assert files, "workflow directory walk went vacuous"
     return {p.name: p.read_text(encoding="utf-8") for p in files}
 

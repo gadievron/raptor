@@ -11,18 +11,32 @@ name: SCA PR gate
 # Tuned for SCA-relevant changes: only fires when the PR touches a
 # manifest / lockfile / Dockerfile. Skip the workflow on docs-only
 # PRs without burning CI minutes.
+#
+# The path list is pinned against the scanner's own discovery surface
+# (packages/sca/discovery.py MANIFEST_FILENAMES / PATTERN_FILENAMES)
+# by .github/tests/test_sca_pr_gate_paths.py — a manifest shape the
+# scanner learns must be added here in the same change. The
+# predicate-matched broad families (inline-install shell scripts,
+# speculative Kubernetes YAML) stay out of the trigger deliberately:
+# they would fire the gate on nearly every PR, and the scheduled SCA
+# refresh runs own that coverage. The root .gitlab-ci rows stay
+# alongside the any-depth forms: both pins model '**/name'
+# conservatively as requiring a leading segment.
 
 on:
   pull_request:
     paths:
       - '**/requirements*.txt'
       - '**/pyproject.toml'
+      - '**/setup.py'
+      - '**/setup.cfg'
       - '**/Pipfile'
       - '**/Pipfile.lock'
       - '**/poetry.lock'
       - '**/uv.lock'
       - '**/package.json'
       - '**/package-lock.json'
+      - '**/npm-shrinkwrap.json'
       - '**/yarn.lock'
       - '**/pnpm-lock.yaml'
       - '**/pnpm-workspace.yaml'
@@ -32,9 +46,13 @@ on:
       - '**/go.sum'
       - '**/Gemfile'
       - '**/Gemfile.lock'
+      - '**/Gemfile.lock.*'
       - '**/composer.json'
       - '**/composer.lock'
       - '**/*.csproj'
+      - '**/*.fsproj'
+      - '**/*.vbproj'
+      - '**/*.sln'
       - '**/packages.config'
       - '**/packages.lock.json'
       - '**/pom.xml'
@@ -54,11 +72,25 @@ on:
       - '**/compose.*.yml'
       - '**/compose.*.yaml'
       - '**/.pre-commit-config.yaml'
+      - '**/.pre-commit-config.yml'
+      - '**/Chart.yaml'
+      - '**/Chart.lock'
+      - '**/vcpkg.json'
+      - '**/conanfile.txt'
+      - '**/conanfile.py'
+      - '**/conan.lock'
+      - '**/.gitmodules'
+      - '**/CMakeLists.txt'
+      - '**/github-release-pins.json'
+      - '**/devcontainer.json'
+      - '**/.devcontainer.json'
       - '.github/workflows/*.y*ml'
       - '**/action.yml'
       - '**/action.yaml'
       - '.gitlab-ci.yml'
       - '.gitlab-ci.yaml'
+      - '**/.gitlab-ci.yml'
+      - '**/.gitlab-ci.yaml'
       - '.github/workflows/sca-pr-gate.yml'
       - 'uv.toml'
       - '.github/scripts/ci_cache_key.py'
