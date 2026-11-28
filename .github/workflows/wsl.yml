@@ -107,12 +107,24 @@ jobs:
 
   report-unavailable:
     # Detected-and-reported skip: the leg ran, found no WSL2 on the
-    # image, and says so — a green no-op, not a silent absence.
+    # image, and says so — a green no-op for a transient outage. The
+    # staleness check below keeps "transient" honest: a permanent
+    # runner-image regression would otherwise disable the real-kernel
+    # tier forever while every run stays green, so after enough
+    # consecutive unavailable runs this job goes red instead.
     needs: probe
     if: needs.probe.outputs.wsl2 != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Report the detected skip
         shell: bash
         run: |
@@ -125,6 +137,13 @@ jobs:
             echo "job summary). All WSL2 jobs were skipped by the"
             echo "availability gate."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Alarm on persistent unavailability
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/scripts/check_wsl_staleness.py \
+            --marker-job report-unavailable
 
   verify-live:
     needs: probe
@@ -427,9 +446,13 @@ jobs:
   wsl1-capture:
     # WSL1 identity capture + the refusal path. WSL1 needs no nested
     # virtualization, so this job gates on its own setup outcome
-    # rather than the WSL2 probe.
+    # rather than the WSL2 probe. The outcome is exported so the
+    # detected-skip marker job below can count consecutive
+    # unavailable runs (same staleness contract as report-unavailable).
     runs-on: windows-2022
     timeout-minutes: 60
+    outputs:
+      setup_outcome: ${{ steps.setup.outcome }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -503,3 +526,43 @@ jobs:
           path: wsl-verify-artifact/
           retention-days: 14
           if-no-files-found: warn
+
+  wsl1-report-unavailable:
+    # Detected-and-reported WSL1 skip. wsl1-capture's setup step is
+    # continue-on-error so a transient image problem does not red the
+    # nightly, which previously meant a PERMANENT WSL1 regression kept
+    # the capture green-and-empty forever. This marker job makes the
+    # skip visible in the run graph and alarms once the unavailability
+    # streak says the regression is not transient.
+    needs: wsl1-capture
+    if: needs.wsl1-capture.outputs.setup_outcome != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Report the detected skip
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "## WSL1 capture skipped"
+            echo ""
+            echo "The windows-2022 runner image did not provide a"
+            echo "working WSL1 environment on this run (see the"
+            echo "wsl1-capture job summary); its capture and refusal"
+            echo "steps were skipped."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Alarm on persistent unavailability
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/scripts/check_wsl_staleness.py \
+            --marker-job wsl1-report-unavailable
