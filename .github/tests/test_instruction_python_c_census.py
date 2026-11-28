@@ -76,9 +76,13 @@ _FENCE_RE = re.compile(r"^\s*(?P<fence>```+|~~~+)(?P<info>.*)$")
 
 #: Inline interpreter programs. Leading option words are tolerated
 #: (``python3 -u -c``, ``perl -w -e``) so flag reordering cannot
-#: dodge the census.
+#: dodge the census. Python's arg-taking ``-X``/``-W`` options carry
+#: their argument word too (``python3 -X utf8 -c``); ``-m`` stays
+#: excluded deliberately — everything after ``-m mod`` is the
+#: module's argv, so a later ``-c`` is not an inline program.
 _INLINE_PROGRAM_RES = (
-    re.compile(r"\bpython[\d.]*\s+(?:-\w[\w.]*\s+)*-c\b"),
+    re.compile(
+        r"\bpython[\d.]*\s+(?:-[XW]\s+\S+\s+|-\w[\w.]*\s+)*-c\b"),
     re.compile(r"\bperl\s+(?:-\S+\s+)*-[eE]\b"),
     re.compile(r"\bruby\s+(?:-\S+\s+)*-e\b"),
     re.compile(r"\bnode\s+(?:-\S+\s+)*(?:-e|--eval)\b"),
@@ -389,6 +393,8 @@ def test_doc_scan_keeps_owned_instructions_and_excludes_other_worktrees(
     'python3 -c "import json; print(json.dumps(<finding>))"',
     "python -u -c 'print(1)'",
     "python3.14 -c 'print(1)'",
+    "python3 -X utf8 -c 'print(1)'",
+    'python3 -W error -c "print(1)"',
     'perl -e "print <input>"',
     "ruby -e 'puts 1'",
     "node -e 'console.log(1)'",
@@ -403,6 +409,7 @@ def test_inline_interpreter_programs_are_flagged(bad: str) -> None:
 @pytest.mark.parametrize("good", [
     "python3 script.py --target /path arg2",
     "python -m pytest core/tests -q",
+    "python3 -m somemod -c argv-data",  # -c is the module's, not python's
     "libexec/raptor-llm-ask --model gemini 'prompt'",
     "wish -c something",  # no interpreter named sh here
     "bash script.sh",
