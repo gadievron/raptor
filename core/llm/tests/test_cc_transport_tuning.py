@@ -146,6 +146,66 @@ class TestClaudecodeWorkerCap:
         assert derive_max_workers("anthropic.claude-fable-5") == 12
 
 
+class TestDeriveCcMaxWorkers:
+    """derive_cc_max_workers: the CC CLI dispatch path has no analysis
+    model name to feed derive_max_workers — its auto worker count must
+    come from the claudecode subprocess ceiling (tuning override wins),
+    never a hardcoded literal that drifts from the transport cap."""
+
+    def _no_tuning(self, monkeypatch):
+        monkeypatch.setattr(
+            "core.llm.concurrency.read_tuning_max_llm_workers",
+            lambda: None,
+        )
+
+    def test_default_is_cc_cap(self, monkeypatch):
+        from core.llm.concurrency import (
+            CC_MAX_WORKERS_DEFAULT,
+            derive_cc_max_workers,
+        )
+
+        self._no_tuning(monkeypatch)
+        assert derive_cc_max_workers() == CC_MAX_WORKERS_DEFAULT
+
+    def test_env_override_applies(self, monkeypatch):
+        from core.llm.concurrency import derive_cc_max_workers
+
+        self._no_tuning(monkeypatch)
+        monkeypatch.setenv("RAPTOR_CC_MAX_WORKERS", "8")
+        assert derive_cc_max_workers() == 8
+
+    def test_tuning_override_wins(self, monkeypatch):
+        from core.llm.concurrency import derive_cc_max_workers
+
+        monkeypatch.setattr(
+            "core.llm.concurrency.read_tuning_max_llm_workers",
+            lambda: 12,
+        )
+        monkeypatch.setenv("RAPTOR_CC_MAX_WORKERS", "2")
+        assert derive_cc_max_workers() == 12
+
+    def test_tuning_override_clamped_to_global_cap(self, monkeypatch):
+        from core.llm.concurrency import (
+            MAX_WORKERS_CAP,
+            derive_cc_max_workers,
+        )
+
+        monkeypatch.setattr(
+            "core.llm.concurrency.read_tuning_max_llm_workers",
+            lambda: 1000,
+        )
+        assert derive_cc_max_workers() == MAX_WORKERS_CAP
+
+    def test_tuning_override_floor_one(self, monkeypatch):
+        from core.llm.concurrency import derive_cc_max_workers
+
+        monkeypatch.setattr(
+            "core.llm.concurrency.read_tuning_max_llm_workers",
+            lambda: 0,
+        )
+        assert derive_cc_max_workers() == 1
+
+
 class TestUnknownRpmWorkerFloor:
     """derive_max_workers when the model's RPM is unknown (rpm=0).
 

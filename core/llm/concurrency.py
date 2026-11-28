@@ -256,6 +256,23 @@ def derive_max_workers(model: str) -> int:
     return workers
 
 
+def derive_cc_max_workers() -> int:
+    """Derive ``max_workers`` for Claude Code CLI dispatch.
+
+    The CC dispatch path has no analysis model name to feed
+    :func:`derive_max_workers`, so callers historically fell back to a
+    hardcoded worker count that silently diverged from the claudecode
+    subprocess ceiling (and ignored tuning). This applies the same
+    precedence as :func:`derive_max_workers`: ``max_llm_workers`` from
+    ``tuning.json`` wins (clamped to [1, 32]), otherwise the claudecode
+    worker cap (``RAPTOR_CC_MAX_WORKERS`` / ``CC_MAX_WORKERS_DEFAULT``).
+    """
+    override = read_tuning_max_llm_workers()
+    if override is not None:
+        return max(1, min(override, MAX_WORKERS_CAP))
+    return _claudecode_worker_cap()
+
+
 def warm_claudecode_probe() -> str | None:
     """Warm the cc-probe cache at run start (best-effort, non-fatal).
 

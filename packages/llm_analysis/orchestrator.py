@@ -345,6 +345,21 @@ def _is_local_primary(llm_config: Any | None) -> bool:
         return False
 
 
+def _resolve_auto_max_parallel(analysis_model_name: str) -> int:
+    """Resolve ``max_parallel`` when the caller did not pin one.
+
+    A named analysis model derives from its RPM/transport caps. The
+    unnamed case is Claude Code CLI dispatch — every worker is a
+    ``claude`` subprocess, so the claudecode worker ceiling applies
+    (``tuning.json``'s ``max_llm_workers`` still wins), not a literal
+    that silently drifts from the transport cap.
+    """
+    from core.llm.concurrency import derive_cc_max_workers, derive_max_workers
+    if analysis_model_name:
+        return derive_max_workers(analysis_model_name)
+    return derive_cc_max_workers()
+
+
 def resolve_max_findings(
     max_findings: int | None, llm_config: Any | None,
 ) -> int:
@@ -961,11 +976,10 @@ def orchestrate(
 
     if max_parallel <= 0:
         from core.llm.concurrency import (
-            derive_max_workers,
             emit_llm_sibling_banner,
             read_tuning_llm_account_posture,
         )
-        max_parallel = derive_max_workers(analysis_model_name) if analysis_model_name else 3
+        max_parallel = _resolve_auto_max_parallel(analysis_model_name)
         posture = read_tuning_llm_account_posture()
         logger.info(
             "auto workers: model=%s posture=%s → max_parallel=%d",
