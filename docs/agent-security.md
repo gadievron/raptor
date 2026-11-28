@@ -72,18 +72,25 @@ as proof of process-level isolation.
 
 ### Network access
 
-Agents that use `WebFetch` have a `PreToolUse` hook. The hook checks every URL
-before the request is made and fails closed when its input cannot be parsed.
-HTTPS is required in every mode.
+Agents that use `WebFetch` have a `PreToolUse` hook, with one deliberate
+exception: `offsec-specialist`, whose compensating control is the
+human-in-the-loop requirement described under
+[Human approval](#human-approval) (an inventory test pins the exemption).
+The hook checks every URL before the request is made and fails closed when
+its input cannot be parsed. HTTPS is required in every mode.
 
 Most networked investigators have fixed host allowlists. The crash-report
 fetcher derives its boundary from the bug-tracker URL supplied by the operator.
 It records each allow or deny decision beside the anchor file. Additional
 attachment hosts have to be added visibly to that file.
 
-The IOC extractor is deliberately broader because vendor reports can live on
-arbitrary sites. Its hook permits any HTTPS host. This protects the transport
-scheme, but it is not a domain allowlist and should not be described as one.
+The IOC extractor uses the same operator-anchored mechanism: its hook
+restricts WebFetch to https:// URLs whose registrable domain matches the
+operator-supplied vendor report URL, read from an anchor file the
+orchestrator writes before dispatch (`.claude/run/oss-ioc-extractor.anchor`).
+Links in a fetched report that live on other hosts are denied; extra hosts
+can only be enabled as operator-visible anchor additions, and every fetch
+decision is logged next to the anchor.
 
 A hostname allowlist controls the connection made by the sandbox. It cannot
 control a second request made by the allowed service. Package repositories and
@@ -218,7 +225,7 @@ broad process capability and relies on the sandbox for containment.
 | `oss-investigator-github-agent` | Bash, Read, Write, WebFetch | GitHub domains pinned for WebFetch | Collects GitHub evidence |
 | `oss-investigator-gh-archive-agent` | Bash, Read, Write | Bash command allowlist | Queries GH Archive through approved wrappers |
 | `oss-investigator-wayback-agent` | Bash, Read, Write, WebFetch | Archive domains pinned for WebFetch | Recovers archived evidence |
-| `oss-investigator-ioc-extractor-agent` | Read, Write, WebFetch | HTTPS-only hook; any host | Extracts indicators from operator-selected reports |
+| `oss-investigator-ioc-extractor-agent` | Read, Write, WebFetch | Operator-anchored domain hook | Extracts indicators from operator-selected reports |
 | `oss-investigator-local-git-agent` | Bash, Read, Write, Glob, Grep | No WebFetch | Examines a local clone |
 | `oss-evidence-verifier-agent` | Read, Write, Bash | No WebFetch | Verifies evidence already in the store |
 | `oss-hypothesis-former-agent` | Read, Write | No network tool | Forms hypotheses from collected evidence |
