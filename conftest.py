@@ -444,11 +444,23 @@ def _raptor_logger_propagates():
 
 @pytest.fixture(autouse=True)
 def _llm_egress_env_hermetic():
-    """Restore proxy routes and egress flags after every test-side mutation."""
-    from core.testing.llm_env import isolated_egress_state
+    """Scrub proxy routes, pin OLLAMA_HOST and reset egress flags per test.
 
-    with isolated_egress_state():
-        yield
+    Restore-only isolation kept tests from leaking INTO each other but
+    still ran every test under the host's ambient proxy/OLLAMA_HOST —
+    a suite constructing a real LLM client outside the per-directory
+    reset conftests inherited the developer's egress route, making
+    outcomes host-dependent. Apply the full shared reset body to every
+    test instead: proxy vars scrubbed, OLLAMA_HOST pinned to the
+    documented default (identical to the unset behaviour of
+    ``RaptorConfig.OLLAMA_HOST``), egress flags reset both ways. A
+    test that exercises a specific route sets its own vars afterwards
+    and wins; live-network suites construct their routes explicitly.
+    """
+    from core.testing.llm_env import reset_llm_egress_state
+
+    with pytest.MonkeyPatch.context() as patch:
+        yield from reset_llm_egress_state(patch)
 
 
 @pytest.fixture
