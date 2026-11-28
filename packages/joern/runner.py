@@ -1758,6 +1758,16 @@ def _target_content_hash(target: Path, *, exclude_dirs=()) -> str:
     return h.hexdigest()[:16]
 
 
+def target_content_hash(target: Path, *, exclude_dirs=()) -> str:
+    """Public name for the content-only target tree cache key.
+
+    Cross-package consumers (e.g. SAGE freshness gating) must bind the
+    public contract, never runner privates — the private-import census
+    in packages/joern/tests/test_escaping.py enforces this.
+    """
+    return _target_content_hash(target, exclude_dirs=exclude_dirs)
+
+
 # Flatgraph serialises a JSON manifest as the final bytes of cpg.bin,
 # opening with {"version" and carrying a per-kind node count table.
 # Reading that tail is the cheapest possible method-count probe — no

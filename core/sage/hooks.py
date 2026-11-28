@@ -2987,8 +2987,8 @@ def _understand_tree_hash(repo_path: str) -> str:
     freshness-gated without new hashing machinery.
     """
     try:
-        from packages.joern.runner import _target_content_hash
-        return _target_content_hash(Path(repo_path)) or ""
+        from packages.joern.runner import target_content_hash
+        return target_content_hash(Path(repo_path)) or ""
     except Exception:  # noqa: BLE001 — best-effort; an absent hash just disables store stamp / recall
         return ""
 
