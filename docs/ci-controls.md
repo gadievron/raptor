@@ -47,6 +47,9 @@ This page is split into:
 | CI controls doc guard | Pytest | This page and its referenced paths |
 | PR preflight hazards | In-tree runner | The PR's changed test files |
 | Miswiring sweep | In-tree Python detector | Full-repo AST scan vs `miswiring_baseline.json` |
+| Workflow-pipefail guardrail | In-tree Python detector | Shell steps in `.github/workflows/*.yml` |
+| Run-dir read census | In-tree Python detector | Run-directory artifact reads vs the declared reader surface |
+| Launch-contract closure gate | In-tree Python detector | CLI launch contracts vs the reviewed catalogue (`core/testing/tests/data/cli_launch_contracts.json`) |
 | Env-var documentation drift | In-tree Python detector | Env vars read/written vs the docs and `env_docs_baseline.json` |
 | Vocabulary-list guardrail | In-tree Python detector | New large literal function-name lists vs `vocab_baseline.json` |
 | Canonical-JSON byte-form guardrail | In-tree Python detector | `json.dumps` flows into MAC/hash vs `canonical_json_baseline.json` |
@@ -103,7 +106,7 @@ This page is split into:
 
 - **Sandbox feature-matrix PR subset** — [`tests.yml`](../.github/workflows/tests.yml), `sandbox-feature-matrix` job, on sandbox-gated PRs. Runs the u24 × {`full`, `default`} cells of the weekly feature matrix against the prebuilt GHCR image (published by [`sandbox-matrix-image.yml`](../.github/workflows/sandbox-matrix-image.yml); the package is owner-managed and private, like `raptor-ci-deps`). Fork PRs cannot pull it and build the image on the runner instead (slower, never blocked); the weekly matrix is the unfiltered backstop.
 
-  **Run locally:** `core/sandbox/scripts/feature-matrix/run-matrix.sh --image 24 --lanes full,default` (drop `--skip-build` unless the image is already built).
+  **Run locally:** `core/sandbox/scripts/feature-matrix/run-matrix.sh --image 24 --lanes full,default` (add `--skip-build` when the image is already built).
 
 - **Prompt-envelope audit** — [`tests.yml`](../.github/workflows/tests.yml), `python-prompt-audit` job. Narrow AST-based audit.
 
@@ -148,8 +151,11 @@ This page is split into:
   **Run locally:**
 
   ```bash
-  python3 .github/scripts/sarif_known_fp_suppressions.py
+  python3 .github/scripts/sarif_known_fp_suppressions.py <sarif_path>
   ```
+
+  (The script takes exactly one argument and modifies the SARIF file in
+  place; without it, it exits with a usage error.)
 
 - **CI controls doc guard** — [`tests.yml`](../.github/workflows/tests.yml) on PRs. Validates ruff config lives in `pyproject.toml`, the lint workflow uses config-file discovery, the README links to this doc, and all documented paths exist on disk.
 
@@ -213,16 +219,22 @@ by a refactor according to the [developer guidance](developers.md#refactors-and-
 
 #### Deliberate keep-blocks (REVISIT)
 
-The miswiring baseline carries two blocks of dead-code entries that
-were deliberately KEPT by operator decision (2026-08-16) rather than
-deleted — each entry's `note` says why:
+The miswiring baseline carries blocks of dead-code entries that were
+deliberately KEPT (operator and roadmap decisions) rather than deleted
+— each entry's `note` says why. The two original operator-decision
+blocks:
 
-- `kept: public API surface … — revisit` —
+- `kept: public API surface (operator decision 2026-08-16); zero
+  in-repo consumers — revisit` —
   `packages/exploit_feasibility` names kept as library surface with
   zero in-repo consumers.
-- `kept: pending work — autonomous fuzzing loop feature seed …` —
-  `packages/autonomous` seeds for the planned autonomous fuzzing loop,
-  unwired since introduction.
+- `kept: feature seed — autonomous fuzzing loop (operator decision
+  2026-08-16, reaffirmed 2026-08-17); unwired since introduction` —
+  `packages/autonomous` seeds for the planned autonomous fuzzing loop.
+
+Later roadmap decisions added further `kept: feature seed — …` blocks
+(lifecycle/UAF audit pass, sink catalog, transitive-taint prompt
+wiring, and others); the grep below finds the current set.
 
 The convention is grep, not automation (deliberate — these are
 judgement calls, not mechanically decidable): when you touch one of
@@ -246,7 +258,7 @@ baseline entries in the same commit.
 | [`sandbox-wrappers.yml`](../.github/workflows/sandbox-wrappers.yml) | Registered wrapper dispatch contracts and native confinement suites on Linux and macOS; required cases fail on skips or count drift. rr hardware and vendor-dependent cells remain explicit operator acceptance | Source/tooling PRs and main pushes, merge queue, daily and on demand | Per-platform contract/native JUnit, logs, execution plans and exclusions |
 | [`sandbox-matrix.yml`](../.github/workflows/sandbox-matrix.yml) | Full sandbox feature matrix: both runner-shaped images, all five degradation lanes, fresh image builds — the unfiltered backstop behind the PR-time two-lane subset | Weekly (and on demand via dispatch) | `matrix.md` / `matrix.json` / per-lane probe + pytest artefacts |
 | [`ubuntu26-canary.yml`](../.github/workflows/ubuntu26-canary.yml) | Runs the sandbox empirical feature probe and the sandbox fast tier on the explicit `ubuntu-26.04` runner label ahead of the `ubuntu-latest` migration to Ubuntu 26.04 (actions/runner-images#14748, rolling out 2026-10-19 → 2026-11-19). Asserts the ubuntu-24.04 capability baseline (Landlock present, unprivileged userns, mount + fresh procfs in a userns) still holds on the new runner VM's kernel/AppArmor policy — degraded lanes only SKIP in pytest, so the probe-shape assertion is the loud failure. Retire after the migration completes green | Weekly (and on demand via dispatch) | Probe JSON artefacts (stock image + userns-enabled) and workflow logs |
-| [`sandbox-matrix-image.yml`](../.github/workflows/sandbox-matrix-image.yml) | Builds and publishes the u24 matrix image to GHCR (via `run-matrix.sh --build-only`) and prunes versions (untagged digests + tagged anchors beyond the newest 10). Ownership split: CI publishes and manages VERSIONS; the user-owned package's lifecycle (visibility, deletion) belongs to the repository owner — a post-push check emits a warning (never a failure) if the package is not private, and the one-time private flip is the owner's, in the package settings | On input changes, weekly refresh, dispatch | GHCR tags `:u24` and content tag `:u24-<hash>`; visibility warning in the job log when owner action is needed |
+| [`sandbox-matrix-image.yml`](../.github/workflows/sandbox-matrix-image.yml) | Builds and publishes the u24 matrix image to GHCR (via `run-matrix.sh --build-only`) and prunes versions (untagged digests beyond the newest five; tagged anchors beyond the newest 10). Ownership split: CI publishes and manages VERSIONS; the user-owned package's lifecycle (visibility, deletion) belongs to the repository owner — a post-push check emits a warning (never a failure) if the package is not private, and the one-time private flip is the owner's, in the package settings | On input changes, weekly refresh, dispatch | GHCR tags `:u24` and content tag `:u24-<hash>`; visibility warning in the job log when owner action is needed |
 | [`tests.yml`](../.github/workflows/tests.yml) (cron) | Full test suite, including tiers excluded from the PR gate | Twice weekly | Workflow logs |
 | [`dockerhub-publish.yml`](../.github/workflows/dockerhub-publish.yml) | Publish the dependency image after its image and confinement checks; pushes compare actual Dockerfile COPY and build inputs against the fingerprint label of the published image; missing labels or registry failures request a build. Audit-only changes use their ordinary test lanes. `latest` is restricted to main, its build commit is pinned, and publication rechecks current main inputs to reject superseded builds; stamped releases keep versioned dispatches | Weekly security refresh, changed image inputs, or manual/release dispatch | Existing immutable-image verification and SBOM artifacts |
 | [`miswiring-scan.yml`](../.github/workflows/miswiring-scan.yml) | Daily belt-and-braces re-run of the full repo-invariant detector set that gates PRs (exact-set parity with lint's `repo-invariants` job is test-enforced) — miswiring [`check_miswiring.py`](../.github/scripts/check_miswiring.py), env-docs [`check_env_docs.py`](../.github/scripts/check_env_docs.py), vocab-lists [`check_vocab_lists.py`](../.github/scripts/check_vocab_lists.py), canonical-json [`check_canonical_json.py`](../.github/scripts/check_canonical_json.py), optional-dep-imports [`check_optional_dep_imports.py`](../.github/scripts/check_optional_dep_imports.py), report-writer closure [`check_report_writer_closure.py`](../.github/scripts/check_report_writer_closure.py), console-chokepoint [`check_console_chokepoint.py`](../.github/scripts/check_console_chokepoint.py), workflow-pipefail [`check_workflow_pipefail.py`](../.github/scripts/check_workflow_pipefail.py), tracked-file census [`check_tracked_file_census.py`](../.github/scripts/check_tracked_file_census.py), run-dir read census [`check_run_dir_reads.py`](../.github/scripts/check_run_dir_reads.py), launch-contract closure [`check_launch_contracts.py`](../.github/scripts/check_launch_contracts.py) — see the PR-gates table; the calm-cadence triage surface for stale-baseline warnings | Daily | Three balanced runner groups retain separate detector steps and continue checking after an individual failure. New findings fail the job; per-detector baselines in `.github/scripts/*_baseline.json` (the console-chokepoint and tracked-file-census gates are baseline-less — fix the finding or extend their in-script allowed shapes) |
