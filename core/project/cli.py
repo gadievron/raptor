@@ -69,9 +69,16 @@ def _confirm(prompt: str) -> bool:
         return False
 
 
-def _c(text, code):
-    """Colour text if stdout is a terminal."""
+def _c(text: str, code: str) -> str:
+    """Colour text if stdout is a terminal and colour is not disabled.
+
+    Honours the informal ``NO_COLOR`` standard (any non-empty value
+    disables colour; https://no-color.org/) and ``TERM=dumb``
+    (terminals that do not interpret SGR sequences).
+    """
     if not os.isatty(1):
+        return text
+    if os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb":
         return text
     return f"\033[{code}m{text}\033[0m"
 
