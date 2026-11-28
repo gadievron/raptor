@@ -67,8 +67,12 @@ def run(command: list[str], writable: Path, readable: list[str], *, parent=None,
 
     if os.getppid() != parent:
         raise RuntimeError("worker controller exited before JVM start")
-    child = subprocess.Popen(command, pass_fds=tuple(keep_fds))
 
+    # Forwarding handlers install BEFORE the JVM Popen: a terminal
+    # signal landing in a post-spawn install window would take the
+    # default disposition and kill this guard without forwarding,
+    # orphaning the JVM. A signal recorded while the child is mid-spawn
+    # is delivered by the loop's first iteration.
     pending_signals = []
 
     def forward(signum, _frame):
@@ -77,6 +81,13 @@ def run(command: list[str], writable: Path, readable: list[str], *, parent=None,
     signal.signal(signal.SIGTERM, forward)
     signal.signal(signal.SIGINT, forward)
     signal.signal(signal.SIGHUP, forward)
+
+    if pending_signals:
+        # Asked to die before the JVM exists: honour the signal exit
+        # convention without booting a server only to kill it.
+        return 128 + pending_signals[0]
+
+    child = subprocess.Popen(command, pass_fds=tuple(keep_fds))
     while True:
         signals, pending_signals = pending_signals, []
         for signum in signals:
