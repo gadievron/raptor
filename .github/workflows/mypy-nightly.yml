@@ -5,6 +5,13 @@ name: Nightly (mypy)
 # [tool.mypy] section owns the config (ignore_missing_imports
 # overrides, excludes).
 #
+# Targets are derived from the runtime universe
+# (.github/scripts/runtime_universe.py) by check_mypy_universe.py, so
+# every runtime root — engine/, libexec/, plugin hooks and the
+# repo-root entry modules included — is covered, with the pre-existing
+# error debt in the later-adopted roots frozen in
+# mypy_universe_baseline.json (may shrink, never grow).
+#
 # Runs against the full venv so type-checking can resolve imports from
 # installed dependencies.
 
@@ -45,7 +52,7 @@ jobs:
         with:
           save-on-rebuild: 'true'
 
-      - name: Run mypy
+      - name: Run mypy over the runtime universe
         run: |
           source $VENV_PATH/bin/activate
-          mypy --config-file pyproject.toml core/ packages/
+          python .github/scripts/check_mypy_universe.py
