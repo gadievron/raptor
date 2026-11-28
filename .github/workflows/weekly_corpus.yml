@@ -119,11 +119,23 @@ jobs:
               errors += int(s.get("errors", 0))
           executed = tests - skipped
           print(f"corpus drivers: {tests} collected, "
-                f"{skipped} skipped, {executed} executed")
-          if executed == 0:
-              print("::error::No corpus driver actually ran — toolchain "
-                    "provisioning failed upstream; the measurement tier "
-                    "produced no measurement.")
+                f"{skipped} skipped, {errors} errored, {executed} executed")
+          if errors:
+              print("::error::A corpus driver errored — an error is not "
+                    "a measurement; refusing to report this run green.")
+              sys.exit(1)
+          # Majority floor, not just >0: with five drivers, a single
+          # surviving driver still reads green while most of the tier
+          # rots. Floor of 3 — not higher, because one toolchain family
+          # (an LLVM mirror outage under the continue-on-error install)
+          # can legitimately idle up to two drivers for a week without
+          # invalidating the run; not lower, because 1-2 executed means
+          # the majority of the measurement tier silently produced
+          # nothing.
+          if executed < 3:
+              print(f"::error::Only {executed} corpus driver(s) ran "
+                    "(floor: 3) — toolchain provisioning failed "
+                    "upstream; the measurement tier is mostly idle.")
               sys.exit(1)
           EOF
 
