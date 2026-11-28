@@ -642,7 +642,8 @@ def _drop_binary_suppressed_paths(
 
     def _entry_suppressed(path: dict[str, Any]) -> bool:
         entry = path.get("entry") or {}
-        raw = entry.get("raw") if isinstance(entry.get("raw"), dict) else {}
+        raw_value = entry.get("raw")
+        raw = raw_value if isinstance(raw_value, dict) else {}
         file = str(raw.get("file") or entry.get("file") or "")
         name = str(raw.get("name") or entry.get("name")
                    or entry.get("label") or "")

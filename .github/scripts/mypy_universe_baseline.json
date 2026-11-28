@@ -2,7 +2,7 @@
   "errors": {
     "engine/negative_controls/open_redirect.py::import-not-found": 1,
     "libexec/raptor-audit::arg-type": 4,
-    "libexec/raptor-audit::assignment": 2,
+    "libexec/raptor-audit::assignment": 1,
     "libexec/raptor-audit::attr-defined": 7,
     "libexec/raptor-audit::call-overload": 1,
     "libexec/raptor-audit::var-annotated": 2,
@@ -45,7 +45,7 @@
     "libexec/raptor-validation-helper::var-annotated": 2,
     "raptor.py::arg-type": 1,
     "raptor.py::index": 1,
-    "raptor_agentic.py::arg-type": 13,
+    "raptor_agentic.py::arg-type": 12,
     "raptor_agentic.py::assignment": 14,
     "raptor_agentic.py::attr-defined": 15,
     "raptor_agentic.py::call-overload": 1,

@@ -47,7 +47,7 @@ def _selected_models(llm_config: Any) -> list[tuple[str, str]]:
     """(role, model_name) pairs for the resolved panel, primary first."""
     out: list[tuple[str, str]] = []
     primary = getattr(llm_config, "primary_model", None)
-    if primary is not None and getattr(primary, "model_name", ""):
+    if primary is not None and getattr(primary, "model_name", None):
         out.append((getattr(primary, "role", "") or "analysis",
                     primary.model_name))
     for mc in getattr(llm_config, "fallback_models", None) or []:

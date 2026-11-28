@@ -50,7 +50,7 @@ import logging
 import os
 import struct
 from pathlib import Path
-from typing import BinaryIO, NamedTuple, cast
+from typing import BinaryIO, NamedTuple, Protocol, cast
 
 from core.source.streams import preserving_stream_error
 
@@ -148,8 +148,23 @@ _ZIP64_EOCD_LOCATOR_SIG = b"\x50\x4b\x06\x07"
 _EOCD_SEARCH_BYTES = 65557
 
 
+class SeekableReader(Protocol):
+    """The slice of the binary-stream surface the preflight needs.
+
+    Structural, not nominal: ``BufferedIOBase`` streams and duck-typed
+    range readers (e.g. an HTTP ranged file) qualify without
+    inheriting ``BinaryIO``.
+    """
+
+    def read(self, n: int = ..., /) -> bytes: ...
+
+    def seek(self, offset: int, whence: int = ..., /) -> int: ...
+
+    def tell(self) -> int: ...
+
+
 def peek_eocd(
-    source: "Path | str | bytes | os.PathLike[str] | BinaryIO",
+    source: "Path | str | bytes | os.PathLike[str] | BinaryIO | SeekableReader",
 ) -> EocdSummary | None:
     """Read the EOCD pre-flight from ``source`` and return the zip's
     declared totals (entry count + central-directory size), or
@@ -174,7 +189,7 @@ def peek_eocd(
     summary fires the caller's gate.
     """
     if hasattr(source, "read") and hasattr(source, "seek"):
-        return _peek_from_stream(cast(BinaryIO, source))
+        return _peek_from_stream(cast("BinaryIO | SeekableReader", source))
     if isinstance(source, (bytes, bytearray)):
         return _peek_from_bytes(bytes(source))
     return _peek_from_path(Path(source))
@@ -193,7 +208,7 @@ def peek_total_entries(
     return summary.entries_total if summary is not None else None
 
 
-def _peek_from_stream(fh: BinaryIO) -> EocdSummary | None:
+def _peek_from_stream(fh: "BinaryIO | SeekableReader") -> EocdSummary | None:
     """Preflight the same held file ZipFile will read; preserve its position."""
     original = fh.tell()
     failed = False

@@ -642,6 +642,7 @@ class QueryRunner:
             # Convert pack reference like "codeql/java-queries:codeql-suites/java-security-and-quality.qls"
             # to absolute path like "/path/to/codeql-queries/java/ql/src/codeql-suites/java-security-and-quality.qls"
             if ":" in suite_name:
+                pack_name: str | None
                 pack_name, suite_path = suite_name.split(":", 1)
                 # Map pack names to directories
                 lang_map = {
@@ -738,7 +739,7 @@ class QueryRunner:
             # Auto-download missing query packs (needs network) and retry in sandbox
             if (not success and "cannot be found" in (result.stderr or "").lower()
                     and not RaptorConfig.CODEQL_OFFLINE):
-                pack_name = _extract_missing_pack(result.stderr)  # type: ignore[assignment]
+                pack_name = _extract_missing_pack(result.stderr)
                 if pack_name and pack_name not in _declared_pack_names(
                         suite_name, language):
                     # Repo-influenced diagnostics must not steer

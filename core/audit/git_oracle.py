@@ -51,6 +51,7 @@ import subprocess
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from core.git.clone import safe_git_readonly_command
 from core.git.security_fixes import (
@@ -163,7 +164,7 @@ class GitCorroboration:
         Carries an explicit not-a-verdict note and a ``kind`` that no
         evidence-grading path recognises as a tool stamp.
         """
-        payload = {
+        payload: dict[str, Any] = {
             "kind": "corroboration",
             "source": CORROBORATION_KIND,
             "note": NOT_A_VERDICT_NOTE,

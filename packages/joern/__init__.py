@@ -128,7 +128,7 @@ def joern_session(
         tunables = JoernTunables.from_tuning()
 
     borrowed = server is not None
-    if borrowed:
+    if server is not None:
         srv = server
     else:
         srv = JoernServer.from_tunables(tunables)

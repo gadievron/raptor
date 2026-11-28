@@ -133,12 +133,16 @@ class SageFuzzingMemory(FuzzingMemory):
             self._sage_available_checked_at = now
         return self._sage_available
 
-    def save(self) -> None:
-        """Save to JSON (always) and SAGE (when available)."""
-        super().save()
+    def save(self) -> bool:
+        """Save to JSON (always) and SAGE (when available).
+
+        Returns the JSON layer's verdict (the supertype contract);
+        SAGE sync is best-effort either way.
+        """
+        saved = super().save()
 
         if not self._is_sage_available():
-            return
+            return saved
 
         stored = 0
         for key, k in self.knowledge.items():
@@ -156,6 +160,7 @@ class SageFuzzingMemory(FuzzingMemory):
 
         if stored > 0:
             logger.debug("Synced %d/%d knowledge entries to SAGE", stored, len(self.knowledge))
+        return saved
 
     def remember(self, knowledge: FuzzingKnowledge) -> None:
         """Store knowledge locally and in SAGE."""

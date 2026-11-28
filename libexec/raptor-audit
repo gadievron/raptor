@@ -671,27 +671,27 @@ def cmd_record(args: argparse.Namespace) -> int:
     last_record_status = None
     last_sweep_idx = None
     last_executed_sweep_idx = None
-    for i, e in enumerate(audit_log):
-        entry_key = e.get("key") or (
-            f"{e.get('file')}:{e.get('function')}"
-            if e.get("file") and e.get("function") else None
+    for i, log_entry in enumerate(audit_log):
+        entry_key = log_entry.get("key") or (
+            f"{log_entry.get('file')}:{log_entry.get('function')}"
+            if log_entry.get("file") and log_entry.get("function") else None
         )
         if entry_key != func_key:
             continue
-        if e.get("action") == "sweep":
+        if log_entry.get("action") == "sweep":
             last_sweep_idx = i
             # An EXECUTED sweep carries the tool's own outcome. Manual
             # rows either attest an outcome (tagged manual-attestation
             # by the producer) or log no outcome at all — neither is
             # execution evidence. An "error" outcome means the tool
             # never completed: also not execution evidence.
-            if (e.get("outcome")
-                    and e.get("outcome") != "error"
-                    and e.get("rule_source") != "manual-attestation"):
+            if (log_entry.get("outcome")
+                    and log_entry.get("outcome") != "error"
+                    and log_entry.get("rule_source") != "manual-attestation"):
                 last_executed_sweep_idx = i
-        elif e.get("status") and e.get("action") != "context":
+        elif log_entry.get("status") and log_entry.get("action") != "context":
             last_record_idx = i
-            last_record_status = e.get("status")
+            last_record_status = log_entry.get("status")
 
     if last_record_idx is not None:
         if last_sweep_idx is None or last_sweep_idx < last_record_idx:
@@ -1911,6 +1911,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     # (a hard error surfaces as "lifecycle start failed").
     if getattr(args, "project", None) is not None:
         lifecycle_cmd += ["--project", args.project]
+    out_dir: Path | None = None
     if args.out:
         out_dir = Path(args.out)
         out_dir.mkdir(parents=True, exist_ok=True)

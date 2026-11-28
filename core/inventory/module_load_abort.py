@@ -908,10 +908,11 @@ def _detect_php(content: str) -> ModuleLoadAbort | None:
             # ``for ($i = 0; $cond; exit)`` the ``exit`` follows a ``;``
             # but sits inside the header's parens — it runs only after a
             # true condition, never unconditionally at load.
-            m = _PHP_ABORT.match(stripped, i)  # type: ignore[assignment]
-            if m:
+            abort_match = _PHP_ABORT.match(stripped, i)
+            if abort_match:
                 line_no = stripped.count("\n", 0, i) + 1
-                return ModuleLoadAbort(line=line_no, summary=m.group(0))
+                return ModuleLoadAbort(
+                    line=line_no, summary=abort_match.group(0))
         if not c.isspace():
             last_significant = c
         i += 1

@@ -609,7 +609,7 @@ def _close_teardown_streams(proc, *, failure: BaseException | None = None) -> tu
     return tuple(pending)
 
 
-def _timeout_snapshot(failure, proc, out=None, err=None,
+def _timeout_snapshot(failure, proc, out=None, err=None, *,
                       truncated: "tuple[bool, bool] | None" = None) -> None:
     """Keep the longest compatible cumulative snapshot, without duplication.
 
