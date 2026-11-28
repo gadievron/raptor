@@ -84,6 +84,45 @@ def _sage_afl_prior_enabled() -> bool:
     return env_flag("RAPTOR_SAGE_AFL_PRIOR", True)
 
 
+def _make_fuzzing_memory(memory_file: Path | None):
+    """Build the fuzzing memory, preferring the SAGE-backed variant.
+
+    ``SageFuzzingMemory`` extends the JSON-file memory with SAGE
+    persistence and semantic recall, and itself degrades to JSON-only
+    behaviour when the sidecar is absent or ``SAGE_ENABLED`` is unset —
+    so the only reason to fall back here is an import/constructor
+    failure. Fuzzing must never block on the memory substrate.
+    """
+    try:
+        from core.sage.memory import SageFuzzingMemory
+        return SageFuzzingMemory(memory_file)
+    except Exception as e:  # noqa: BLE001 — memory substrate is best-effort
+        logger.debug("SAGE fuzzing memory unavailable, JSON-only: %s", e)
+        from packages.autonomous import FuzzingMemory
+        return FuzzingMemory(memory_file)
+
+
+def _recall_fuzzing_priors(memory: object, binary_name: str,
+                           top_k: int = 3) -> list[dict]:
+    """Recall prior campaign knowledge for a similar target from SAGE.
+
+    Returns at most ``top_k`` rows (3 by default: enough to surface the
+    strongest priors in the campaign log without flooding it — the full
+    row set remains queryable via /sage recall). Empty when the memory
+    has no semantic recaller (plain ``FuzzingMemory``) or SAGE is down.
+    """
+    recall = getattr(memory, "recall_similar", None)
+    if not callable(recall):
+        return []
+    try:
+        rows = recall(
+            f"fuzzing strategy and crash patterns for binary {binary_name}")
+    except Exception as e:  # noqa: BLE001 — recall is best-effort
+        logger.debug("SAGE fuzzing recall skipped: %s", e)
+        return []
+    return list(rows or [])[:top_k]
+
+
 # Documented CLI flags only the legacy AFL++ path consumes. The
 # orchestrator's execute() has no equivalents, and the orchestrator is
 # often AUTO-selected (directory target, or AFL++ missing on the host)
@@ -871,7 +910,6 @@ Examples:
         from packages.autonomous import (
             CorpusGenerator,
             ExploitValidator,
-            FuzzingMemory,
             FuzzingPlanner,
             FuzzingState,
             GoalPlanner,
@@ -889,7 +927,7 @@ Examples:
         # ``~/.raptor/fuzzing_memory.json`` ends up in the wrong
         # tree without warning).
         memory_file = Path(args.memory_file) if args.memory_file else None
-        memory = FuzzingMemory(memory_file)
+        memory = _make_fuzzing_memory(memory_file)
         try:
             resolved_memory_path = memory_file.expanduser().resolve() if memory_file else None
         except (OSError, RuntimeError):
@@ -927,6 +965,21 @@ Examples:
         best_strategy = memory.get_best_strategy(binary_hash)
         if best_strategy:
             logger.info("Found best strategy from memory: %s", best_strategy)
+
+        # SAGE semantic recall — prior campaign/crash knowledge for
+        # similar targets, surfaced as planning context (advisory:
+        # logged for the operator and the LLM transcript, never a
+        # gate). Only the SAGE-backed memory implements recall_similar;
+        # the JSON-only fallback has no recaller and skips silently.
+        prior_rows = _recall_fuzzing_priors(memory, binary_path.name)
+        if prior_rows:
+            from core.security.log_sanitisation import sanitise_for_terminal
+            for row in prior_rows:
+                logger.info(
+                    "SAGE prior campaign knowledge: %s",
+                    sanitise_for_terminal(str(row.get("content", "")),
+                                          max_len=400),
+                )
 
         planner = FuzzingPlanner()
 
