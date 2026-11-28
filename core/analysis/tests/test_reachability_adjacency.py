@@ -702,15 +702,24 @@ def test_cache_identity_check_rejects_collision():
         "    flask.run('/')\n"
     ))
     b_id = id(inv_b)
-    # Replace cache[b_id] with the OTHER inventory's entry — this
-    # simulates the post-eviction id-reuse race.
-    r._INDEX_CACHE[b_id] = cached_a
-    # Query inv_b. The identity check should detect the stale
-    # entry, drop it, and rebuild from inv_b's own data.
-    result = callers_of(inv_b, ExternalFunction("flask.run"))
-    assert result.definitive == (
-        InternalFunction("src/b.py", "g", 2),
-    )
+    try:
+        # Replace cache[b_id] with the OTHER inventory's entry — this
+        # simulates the post-eviction id-reuse race.
+        r._INDEX_CACHE[b_id] = cached_a
+        # Query inv_b. The identity check should detect the stale
+        # entry, drop it, and rebuild from inv_b's own data.
+        result = callers_of(inv_b, ExternalFunction("flask.run"))
+        assert result.definitive == (
+            InternalFunction("src/b.py", "g", 2),
+        )
+    finally:
+        # The forged entry (and this test's natural ones) must not
+        # outlive the test: the production cache is module-global and
+        # shared with every later test in the worker, and an id()-keyed
+        # leftover becomes a live id-reuse hazard once inv_a / inv_b
+        # are garbage collected.
+        r._INDEX_CACHE.pop(a_id, None)
+        r._INDEX_CACHE.pop(b_id, None)
 
 
 def test_cache_lru_eviction():
