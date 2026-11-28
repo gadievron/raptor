@@ -63,9 +63,10 @@ def _git(repo_dir: Path, *args: str, untrusted: bool = False) -> str | None:
     ``untrusted=True`` MUST be passed when ``repo_dir`` is a SCANNED TARGET
     (attacker-controlled). A hostile ``.git/config`` (``core.fsmonitor``,
     ``core.hooksPath``, …) can otherwise turn a plain ``git status`` into RCE
-    (CVE-2024-32002 family). It layers ``safe_git_command``'s per-invocation
-    overrides that neutralise those vectors. RAPTOR's own checkout is trusted,
-    so ``source_control_snapshot`` leaves it False.
+    (CVE-2024-32002 family). It routes through ``core.git.run.run_git``,
+    whose per-invocation overrides neutralise those vectors (and whose
+    capture is byte-bounded). RAPTOR's own checkout is trusted, so
+    ``source_control_snapshot`` leaves it False.
     """
     # safe_subprocess_env is the canonical env chokepoint: get_safe_env()'s
     # allowlist when core.config is importable, else a minimal fail-CLOSED
@@ -81,22 +82,36 @@ def _git(repo_dir: Path, *args: str, untrusted: bool = False) -> str | None:
         # raises: degrade to unknowable rather than spawn un-sanitised.
         return None
     if untrusted:
-        # Inside the never-raise envelope: core.git.clone imports
-        # core.config at module top, so the same degraded install the env
-        # chokepoint's fallback survives would otherwise raise out of
-        # _git right here. Without the safe per-invocation overrides a
-        # hostile .git/config must not be probed at all — skip the probe
-        # and record nothing.
+        # Inside the never-raise envelope: core.git.run rides
+        # core.git.clone, which imports core.config at module top, so
+        # the same degraded install the env chokepoint's fallback
+        # survives would otherwise raise out of _git right here.
+        # Without the safe per-invocation overrides a hostile
+        # .git/config must not be probed at all — skip the probe and
+        # record nothing. run_git adds the strict read-only argv, the
+        # sanitised git env, and byte-bounded capture (the SCANNED
+        # TARGET controls the output size).
         try:
-            from core.git.clone import safe_git_command
+            from core.git.run import run_git
         except Exception:  # noqa: BLE001 — never-raise contract
             logger.warning(
-                "safe_git_command unavailable; skipping git probe of "
+                "core.git.run unavailable; skipping git probe of "
                 "untrusted repo (provenance degrades to None)")
             return None
-        cmd = safe_git_command("-C", str(repo_dir), *args)
-    else:
-        cmd = ["git", "-C", str(repo_dir), *args]
+        try:
+            result = run_git(list(args), repo=repo_dir,
+                             timeout=_GIT_TIMEOUT_S)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if result.returncode != 0:
+            return None
+        return result.stdout.strip()
+    # RAPTOR's OWN checkout (trusted): bare git over the chokepoint env.
+    # Deliberately NOT routed through core.git.run — this branch must
+    # keep answering on degraded installs where core.config (and
+    # therefore the git env helper) cannot import, and the framework
+    # repo does not adversarially control its own output size.
+    cmd = ["git", "-C", str(repo_dir), *args]
     try:
         result = subprocess.run(
             cmd,

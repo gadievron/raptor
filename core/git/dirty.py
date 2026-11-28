@@ -52,7 +52,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from core.git.clone import get_safe_git_env, safe_git_readonly_command
+from core.git.run import run_git
+from core.sandbox._capture import capture_truncated
 
 logger = logging.getLogger(__name__)
 
@@ -102,21 +103,26 @@ class WorktreeDirt:
 
 def _run_git(repo: Path, args: tuple[str, ...],
              timeout: float) -> bytes | None:
-    """One read-only git listing against the target; None on failure."""
+    """One read-only git listing against the target; None on failure.
+
+    Rides :func:`core.git.run.run_git` — strict read-only argv,
+    sanitised env, byte-bounded capture (the TARGET controls the
+    listing size, so the capture must be bounded).
+    """
     try:
-        proc = subprocess.run(
-            safe_git_readonly_command(*args),
-            cwd=repo,
-            capture_output=True,
-            timeout=timeout,
-            check=False,
-            env=get_safe_git_env(),
-        )
+        proc = run_git(list(args), repo=repo, timeout=timeout, text=False)
     except (subprocess.SubprocessError, OSError) as exc:
         logger.debug("git dirty probe: %s failed for %s: %s",
                      args[0], repo, exc)
         return None
     if proc.returncode != 0:
+        return None
+    if any(capture_truncated(proc)):
+        # A clipped listing is not a complete answer — treat it as a
+        # failed probe (unknowable, never a guessed subset), and never
+        # let the in-band truncation marker be parsed as a path token.
+        logger.debug("git dirty probe: %s output truncated for %s",
+                     args[0], repo)
         return None
     return proc.stdout
 

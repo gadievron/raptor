@@ -132,22 +132,16 @@ def _stderr_tail(result: subprocess.CompletedProcess, n: int = 3) -> str:
 
 
 def _run_git(args, *, timeout_s: int) -> subprocess.CompletedProcess:
-    from core.git import get_safe_git_env, safe_git_command
+    from core.git.run import run_git
 
-    # preserve_proxy: these invocations dial the upstream remote
+    # network=True: these invocations dial the upstream remote
     # directly (clone/fetch of pinned sources) — git resolves its
     # route from HTTP(S)_PROXY, and on mandatory-egress-proxy hosts a
     # fetch has no route without it.  Same opt-in contract as the
     # dataflow walkers' targeted fetches (core.git.clone.
-    # get_safe_git_env docstring).
-    return subprocess.run(
-        safe_git_command(*args),
-        capture_output=True,
-        text=True,
-        timeout=timeout_s,
-        env=get_safe_git_env(preserve_proxy=True),
-        check=False,
-    )
+    # get_safe_git_env docstring). run_git also byte-bounds the
+    # capture — the fetched repo controls the output size.
+    return run_git(args, network=True, timeout=timeout_s)
 
 
 def _clone_at_ref(

@@ -40,6 +40,12 @@ Public entry points:
     transport (``protocol.allow=never``) — use it for local-only reads;
     never for network operations.
 
+  - ``run_git(args, *, repo=None, network=False, ...)``: the one
+    plain-subprocess git runner — the safety argv above, the
+    sanitised env, and byte-bounded capture in a single call. Modules
+    that shell out to git directly should ride this instead of
+    re-wrapping ``subprocess.run`` (see ``core.git.run``).
+
   - ``probe_worktree_dirt(repo)`` / ``WorktreeDirt``: the one way to
     ask whether a TARGET repo's working tree is dirty. ``git status``
     and even worktree-side plumbing (``diff-index HEAD``,
@@ -69,6 +75,7 @@ from core.git.clone import (
     safe_git_readonly_command,
 )
 from core.git.dirty import WorktreeDirt, probe_worktree_dirt
+from core.git.run import run_git
 from core.git.validate import validate_repo_url
 
 __all__ = [
@@ -78,6 +85,7 @@ __all__ = [
     "get_safe_git_env",
     "ls_remote",
     "probe_worktree_dirt",
+    "run_git",
     "safe_git_command",
     "safe_git_readonly_command",
     "validate_repo_url",

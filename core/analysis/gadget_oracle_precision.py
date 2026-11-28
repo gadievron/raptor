@@ -53,7 +53,6 @@ import logging
 import os
 import re
 import shutil
-import subprocess
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -1912,20 +1911,24 @@ LIBRARY_ROSTER: tuple[LibrarySpec, ...] = (
 
 
 def _git(args: list[str], cwd: Path | None = None) -> str:
-    """Run one git command (list-args only; never a shell string)."""
-    from core.git.clone import (
-        get_safe_git_env,
-        safe_git_command,
-        safe_git_readonly_command,
+    """Run one git command (list-args only; never a shell string).
+
+    Rides :func:`core.git.run.run_git` — hardened argv (network pins
+    only for the clone step), sanitised env (the clone keeps the
+    operator's proxy vars; it dials the remote directly), and
+    byte-bounded capture (the cloned repo controls output sizes).
+    Raises ``CalledProcessError`` on a non-zero exit, matching the
+    previous ``check=True`` contract.
+    """
+    from core.git.run import run_git
+
+    result = run_git(
+        args,
+        repo=cwd,
+        network=bool(args and args[0] == "clone"),
+        timeout=600,
     )
-    if args and args[0] == "clone":
-        cmd = safe_git_command(*args)
-    else:
-        cmd = safe_git_readonly_command(*args)
-    result = subprocess.run(
-        cmd, cwd=cwd, capture_output=True, text=True,
-        timeout=600, check=True, env=get_safe_git_env(),
-    )
+    result.check_returncode()
     return result.stdout.strip()
 
 

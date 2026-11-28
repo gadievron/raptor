@@ -52,13 +52,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from core.atomic_fs.fs_lock import artifact_lock
-from core.git.clone import (
-    get_safe_git_env,
-    safe_git_command,
-    safe_git_readonly_command,
-)
+from core.git.run import run_git
 from core.json import dumps_artifact, load_json
-from core.sandbox._capture import BoundedCommunicator, record_truncation
 
 #: Shipped pack location (the taxonomy loads it at import).
 PACK_PATH = (
@@ -199,37 +194,19 @@ def _filter_api_names(
 def _run_git(
     args: list[str], *, allow_promisor_fetch: bool = False,
 ) -> subprocess.CompletedProcess[str]:
-    if allow_promisor_fetch:
-        argv = safe_git_command(*args)
-        env = get_safe_git_env(preserve_proxy=True)
-    else:
-        argv = safe_git_readonly_command(*args)
-        env = get_safe_git_env()
-    # Byte-bounded capture (never plain ``capture_output=True`` here —
-    # the repo controls the output size). The child still runs to
-    # completion: overflow is drained and discarded, never blocking the
-    # pipe; retained output past the cap carries an explicit truncation
-    # marker. ``TimeoutExpired`` kills the child and propagates,
-    # matching the ``subprocess.run`` semantics the callers catch.
-    proc = subprocess.Popen(
-        argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        text=True, errors="replace", env=env,
-    )
-    capture = BoundedCommunicator(_GIT_CAPTURE_BYTES)
-    capture.attach(proc)
-    try:
-        out, err = capture.communicate(timeout=_GIT_TIMEOUT)
-    except BaseException:
-        proc.kill()
-        proc.wait()
-        raise
-    result = subprocess.CompletedProcess(argv, proc.returncode, out, err)
-    # Clip facts ride the result OUT OF BAND (readable via
+    # Byte-bounded capture via the shared runner (never plain
+    # ``capture_output=True`` here — the repo controls the output
+    # size). Clip facts ride the result OUT OF BAND (readable via
     # core.sandbox.capture_truncated): the in-band marker is
     # display-only, and the repo controls the stream it sits in.
-    out_t, err_t = capture.truncated_flags()
-    record_truncation(result, stdout=out_t, stderr=err_t)
-    return result
+    # ``TimeoutExpired`` kills the child and propagates, matching the
+    # ``subprocess.run`` semantics the callers catch.
+    return run_git(
+        args,
+        network=allow_promisor_fetch,
+        timeout=_GIT_TIMEOUT,
+        capture_cap=_GIT_CAPTURE_BYTES,
+    )
 
 
 def _validate_max_commits(max_commits: int) -> None:

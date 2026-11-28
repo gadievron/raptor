@@ -44,7 +44,7 @@ def database(tmp_path, monkeypatch):
         pytest.fail('empty metadata control dispatched target or git work')
 
     monkeypatch.setattr(walker, 'sqlite3', SimpleNamespace(**{**vars(sqlite3), 'connect': connect}))
-    for name in ('process_pair', 'safe_git_command', 'safe_git_readonly_command'):
+    for name in ('process_pair', 'run_git'):
         monkeypatch.setattr(walker, name, forbidden)
     state.run = lambda entry: (
         walker.walk(metadata, results, work_dir=tmp_path / 'work', log=lambda *a: None)

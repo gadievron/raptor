@@ -35,11 +35,7 @@ from core.run.scratch import scratch_dir
 from core.source.streams import preserving_stream_error
 from core.config import RaptorConfig
 from core.dataflow.cvefix_loader import INJECTION_CWES, CveFixPair, _validate_pair_limit, load_pairs
-from core.git.clone import (
-    get_safe_git_env,
-    safe_git_command,
-    safe_git_readonly_command,
-)
+from core.git.run import run_git
 from core.sarif.parser import SARIF_MAX_BYTES, get_run_execution_diagnostics
 from core.security.log_sanitisation import sanitise_for_terminal
 
@@ -275,13 +271,13 @@ def _run_git(args, timeout, *, network: bool = False) -> bool:
     operator's proxy vars (git honours proxy env, and on mandatory-
     egress-proxy hosts the remote has no route without them; local
     invocations never dial out, so they get the fully-stripped env).
+
+    All of that — plus byte-bounded capture (the repo controls the
+    output size) — rides :func:`core.git.run.run_git`; this shim keeps
+    only the bool contract the walk steps consume.
     """
-    cmd = safe_git_command(*args) if network else safe_git_readonly_command(*args)
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
-                           check=False,
-                           env=get_safe_git_env(preserve_proxy=network))
-        return r.returncode == 0
+        return run_git(args, network=network, timeout=timeout).returncode == 0
     except (subprocess.TimeoutExpired, OSError):
         return False
 

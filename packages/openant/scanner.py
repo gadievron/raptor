@@ -201,14 +201,13 @@ def checkout_provenance(core_path: Path) -> dict[str, Any]:
         "matches": None,
     }
     try:
-        from core.git import get_safe_git_env, safe_git_readonly_command
+        from core.git.run import run_git
 
         def _git(*args: str) -> "subprocess.CompletedProcess[str]":
-            return subprocess.run(
-                safe_git_readonly_command("-C", str(core_path), *args),
-                capture_output=True, text=True, timeout=30, check=False,
-                env=get_safe_git_env(),
-            )
+            # core.git.run.run_git: strict read-only argv, sanitised
+            # env, byte-bounded capture (the checkout controls the
+            # output size).
+            return run_git(list(args), repo=core_path, timeout=30)
 
         # Layout guard: `git -C` discovers UPWARD, so a non-git
         # openant-core (tarball extract) sitting inside an unrelated
@@ -253,11 +252,12 @@ def checkout_provenance(core_path: Path) -> dict[str, Any]:
             return _warn_unpinned_provenance(result, core_path)
         if size_proc.returncode != 0 or size > _OBJECT_MAX_BYTES:
             return _warn_unpinned_provenance(result, core_path)
-        raw = subprocess.run(
-            safe_git_readonly_command(
-                "-C", str(core_path), "cat-file", "commit", head),
-            capture_output=True, timeout=30, check=False,
-            env=get_safe_git_env(),
+        # capture_cap above the size-gated maximum: the gate (not the
+        # clip) is the DoS bound here, and a clipped payload would
+        # only fail the self-hash with a confusing mismatch.
+        raw = run_git(
+            ["cat-file", "commit", head], repo=core_path, timeout=30,
+            text=False, capture_cap=_OBJECT_MAX_BYTES + 4096,
         )
     except (OSError, subprocess.SubprocessError):
         return _warn_unpinned_provenance(result, core_path)
@@ -490,14 +490,18 @@ def _pinned_tree_deviations(core_path: Path) -> dict[str, int] | None:
     # larger fails closed without a read.
     max_hash_bytes = 64 * 1024 * 1024
     try:
-        from core.git import get_safe_git_env, safe_git_readonly_command
+        from core.git.run import run_git
 
         def _git(cwd: Path, *args: str) -> "subprocess.CompletedProcess[bytes]":
-            return subprocess.run(
-                safe_git_readonly_command("-C", str(cwd), *args),
-                capture_output=True, timeout=120, check=False,
-                env=get_safe_git_env(),
-            )
+            # core.git.run.run_git: strict read-only argv, sanitised
+            # env, byte-bounded capture. The cap sits above the
+            # survey's size-gated object maximum — every content read
+            # is preceded by a ``cat-file -s`` gate (the real DoS
+            # bound), and a clipped payload would only fail its
+            # self-hash with a confusing mismatch.
+            return run_git(list(args), repo=cwd, timeout=120,
+                           text=False,
+                           capture_cap=_OBJECT_MAX_BYTES + 4096)
 
         fmt = _git(core_path, "rev-parse", "--show-object-format")
         algo = fmt.stdout.decode("ascii", "replace").strip() or "sha1"

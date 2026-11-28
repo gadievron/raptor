@@ -528,47 +528,50 @@ def test_walk_limit(monkeypatch, tmp_path: Path):
 # ---------------------------------------------------------------------------
 
 
-def _capture_subprocess(monkeypatch):
-    """Record every subprocess.run call in the walker, faking success."""
+def _capture_run_git(monkeypatch):
+    """Record every ``run_git`` call the walker makes, faking success.
+
+    Argv hardening, env sanitisation, and byte-bounded capture are
+    ``core.git.run.run_git``'s own contract (pinned in
+    core/git/tests/test_run_git.py); the walker-level facts under test
+    here are WHICH git args run and WHETHER the network posture was
+    requested for each step.
+    """
     calls: list[dict] = []
 
-    def fake_run(cmd, **kw):
-        calls.append({"cmd": list(cmd), **kw})
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
+    def fake_run_git(args, *, network=False, timeout=None, **kw):
+        calls.append({"args": list(args), "network": network,
+                      "timeout": timeout})
+        return subprocess.CompletedProcess(["git", *args], 0, "", "")
 
-    patch_module_attribute(monkeypatch, cvefix_walk, "subprocess", "run", fake_run)
+    monkeypatch.setattr(cvefix_walk, "run_git", fake_run_git)
     return calls
 
 
 def test_fetch_pair_argv_is_hardened(monkeypatch, tmp_path: Path):
-    """Every git invocation carries the shared per-invocation hardening
-    (a hostile clone's .git/config must never execute code): local steps
-    get the STRICT read-only posture, the fetch keeps the network-capable
-    posture (it genuinely needs a transport).  Asserted via the shared
-    helpers, not duplicated literals."""
-    calls = _capture_subprocess(monkeypatch)
+    """Every git invocation rides the shared hardened runner (a hostile
+    clone's .git/config must never execute code): local steps request
+    the STRICT read-only posture, only the fetch opts in to the
+    network-capable posture (it genuinely needs a transport)."""
+    calls = _capture_run_git(monkeypatch)
     sha = "f" * 40
     assert cvefix_walk._fetch_pair(
         "https://github.com/o/r", sha, tmp_path / "d", 60)
     assert len(calls) == 3
-    ro_prefix = safe_git_readonly_command()
-    net_prefix = safe_git_command()
-    init_cmd, remote_cmd, fetch_cmd = (c["cmd"] for c in calls)
-    for cmd in (init_cmd, remote_cmd):
-        assert cmd[:len(ro_prefix)] == ro_prefix
-        assert "protocol.allow=never" in cmd
-    assert fetch_cmd[:len(net_prefix)] == net_prefix
-    assert "protocol.allow=never" not in fetch_cmd  # fetch needs a transport
-    assert fetch_cmd[len(net_prefix):] == [
+    init_call, remote_call, fetch_call = calls
+    assert init_call["args"][0] == "init"
+    assert remote_call["args"][2:4] == ["remote", "add"]
+    assert init_call["network"] is False
+    assert remote_call["network"] is False
+    assert fetch_call["network"] is True  # fetch needs a transport
+    assert fetch_call["args"] == [
         "-C", str(tmp_path / "d"), "fetch", "-q",
         "--depth", "2", "origin", "--", sha,
     ]
     for c in calls:
         # List argv only — never a shell string.
-        assert isinstance(c["cmd"], list)
-        assert all(isinstance(a, str) for a in c["cmd"])
-        assert not c.get("shell")
-        assert c.get("env") is not None
+        assert isinstance(c["args"], list)
+        assert all(isinstance(a, str) for a in c["args"])
 
 
 def test_fetch_pair_rejects_non_hex_hash_before_any_git_call(
@@ -614,30 +617,50 @@ def test_build_db_rejects_non_hex_hash_before_any_git_call(
     assert len(git_calls) == 1
 
 
+@needs_git
 def test_run_git_builds_argv_from_shared_helpers(monkeypatch):
-    """_run_git must emit exactly what core.git's helpers build — one
-    source of truth, no local flag lists to drift."""
-    calls = _capture_subprocess(monkeypatch)
-    assert cvefix_walk._run_git(["rev-parse", "HEAD"], 5)
-    assert cvefix_walk._run_git(["fetch", "origin", "x"], 5, network=True)
-    assert calls[0]["cmd"] == safe_git_readonly_command("rev-parse", "HEAD")
-    assert calls[1]["cmd"] == safe_git_command("fetch", "origin", "x")
+    """_run_git delegates to core.git.run.run_git, which emits exactly
+    what core.git's helpers build — one source of truth, no local flag
+    lists to drift. Asserted at the real subprocess chokepoint over a
+    purely local invocation (``git version`` dials nothing)."""
+    import core.git.run as git_run
+
+    cmds: list[list[str]] = []
+    real_popen = git_run.subprocess.Popen
+
+    def spy(cmd, *a, **kw):
+        cmds.append(list(cmd))
+        return real_popen(cmd, *a, **kw)
+
+    patch_module_attribute(monkeypatch, git_run, "subprocess", "Popen", spy)
+    assert cvefix_walk._run_git(["version"], 5)
+    assert cvefix_walk._run_git(["version"], 5, network=True)
+    assert cmds[0] == safe_git_readonly_command("version")
+    assert cmds[1] == safe_git_command("version")
 
 
+@needs_git
 def test_run_git_env_from_safe_git_env(monkeypatch):
     """Env comes from the shared sanitised git env; proxy vars are kept
     only for the network path (the remote has no route without them on
     mandatory-egress-proxy hosts; local git ops never dial out)."""
-    envs = {False: {"GIT_KIND": "local"}, True: {"GIT_KIND": "net"}}
-    monkeypatch.setattr(
-        cvefix_walk, "get_safe_git_env",
-        lambda *, preserve_proxy=False: envs[preserve_proxy],
-    )
-    calls = _capture_subprocess(monkeypatch)
-    cvefix_walk._run_git(["rev-parse", "HEAD"], 5)
-    cvefix_walk._run_git(["fetch"], 5, network=True)
-    assert calls[0]["env"] == {"GIT_KIND": "local"}
-    assert calls[1]["env"] == {"GIT_KIND": "net"}
+    import core.git.run as git_run
+
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.invalid:3128")
+    monkeypatch.setenv("LD_PRELOAD", "/nonexistent/evil.so")
+    envs: list[dict] = []
+    real_popen = git_run.subprocess.Popen
+
+    def spy(cmd, *a, **kw):
+        envs.append(kw["env"])
+        return real_popen(cmd, *a, **kw)
+
+    patch_module_attribute(monkeypatch, git_run, "subprocess", "Popen", spy)
+    cvefix_walk._run_git(["version"], 5)
+    cvefix_walk._run_git(["version"], 5, network=True)
+    assert "HTTPS_PROXY" not in envs[0]  # local git never dials out
+    assert envs[1].get("HTTPS_PROXY") == "http://proxy.invalid:3128"
+    assert all("LD_PRELOAD" not in e for e in envs)  # stripped on both
 
 
 def test_build_db_checkout_routes_through_run_git(monkeypatch, tmp_path: Path):
@@ -706,9 +729,11 @@ def test_fetch_pair_functional_outputs_unchanged(monkeypatch, tmp_path: Path):
     """Hermetic end-to-end pin: the hardened substrate must not change
     WHAT is fetched — fix + parent both present after the depth-2 fetch,
     and the (strict-variant) checkout yields the right tree for each."""
+    import core.git.run as git_run
+
     src, fix, parent = _make_src_repo(tmp_path)
     monkeypatch.setattr(
-        cvefix_walk, "get_safe_git_env",
+        git_run, "get_safe_git_env",
         lambda **kw: _hermetic_git_env(tmp_path),
     )
     dest = tmp_path / "clone"

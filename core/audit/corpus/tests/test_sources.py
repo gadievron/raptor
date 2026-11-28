@@ -190,15 +190,20 @@ class TestRunGitEnv:
 
     def test_proxy_vars_preserved(self, monkeypatch):
         import core.audit.corpus.sources as sources_mod
+        import core.git.run as git_run
 
         monkeypatch.setenv("HTTPS_PROXY", "http://proxy.invalid:3128")
         captured = {}
+        real_popen = git_run.subprocess.Popen
 
-        def fake_run(cmd, **kw):
+        def spy_popen(cmd, *a, **kw):
+            # _run_git rides core.git.run.run_git now — capture the env
+            # at that chokepoint, then run the real (local) `git version`.
             captured["env"] = kw["env"]
-            return subprocess.CompletedProcess(cmd, 0, "", "")
+            return real_popen(cmd, *a, **kw)
 
-        patch_module_attribute(monkeypatch, sources_mod, "subprocess", "run", fake_run)
+        patch_module_attribute(monkeypatch, git_run, "subprocess", "Popen",
+                               spy_popen)
         sources_mod._run_git(["version"], timeout_s=5)
         assert captured["env"].get("HTTPS_PROXY") == (
             "http://proxy.invalid:3128"

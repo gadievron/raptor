@@ -34,13 +34,12 @@ from __future__ import annotations
 
 import argparse
 import random
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from core.git import get_safe_git_env
+from core.git.run import run_git
 from core.json import save_json
 from core.recall.manifest import SCHEMA_VERSION
 from core.source.lines import split_lines
@@ -270,11 +269,11 @@ def _emit_case(repo: Path, seed: int, sc: SinkClass, index: int, *,
 
 
 def _git(repo: Path, *args: str) -> str:
-    env = get_safe_git_env()
-    env.update(_GIT_IDENT)
-    proc = subprocess.run(
-        ["git", "-C", str(repo), *args], capture_output=True,
-        text=True, timeout=120, check=False, env=env)
+    # core.git.run.run_git: hardened argv (the hooksPath/pager pins
+    # also keep fixture commits deterministic), sanitised env with the
+    # pinned identity laid on top, byte-bounded capture.
+    proc = run_git(list(args), repo=repo, timeout=120,
+                   env_overrides=_GIT_IDENT)
     if proc.returncode != 0:
         msg = f"git {args[0]} failed in {repo}: {proc.stderr.strip()}"
         raise CrossfileFixtureError(msg)
@@ -282,12 +281,8 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def _commit_fixture_repo(repo: Path, seed: int) -> str:
-    env = get_safe_git_env()
-    env.update(_GIT_IDENT)
-    proc = subprocess.run(
-        ["git", "init", "-q", "-b", "main", str(repo)],
-        capture_output=True, text=True, timeout=120, check=False,
-        env=env)
+    proc = run_git(["init", "-q", "-b", "main", str(repo)],
+                   timeout=120, env_overrides=_GIT_IDENT)
     if proc.returncode != 0:
         msg = f"git init failed in {repo}: {proc.stderr.strip()}"
         raise CrossfileFixtureError(msg)

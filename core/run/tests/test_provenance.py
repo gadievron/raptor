@@ -293,18 +293,21 @@ class TestTargetSnapshot(unittest.TestCase):
         # SECURITY REGRESSION: the target is attacker-controlled — every git
         # invocation must carry the safe overrides that neutralise config-based
         # RCE (core.fsmonitor / core.hooksPath / credential.helper, CVE-2024-32002
-        # family). Spy on the argv git is actually invoked with. Works even on a
-        # non-git dir — the first (rev-parse) call already carries the overrides.
+        # family). The untrusted branch rides core.git.run.run_git, so spy on
+        # the argv git is actually invoked with at that chokepoint. Works even
+        # on a non-git dir — the first (rev-parse) call carries the overrides.
+        import core.git.run as git_run
         import core.run.provenance as prov
         seen = []
-        real_run = prov.subprocess.run
+        real_popen = git_run.subprocess.Popen
 
         def spy(cmd, *a, **k):
             seen.append(cmd)
-            return real_run(cmd, *a, **k)
+            return real_popen(cmd, *a, **k)
 
         with TemporaryDirectory() as d, \
-                mock_module_attribute(prov, 'subprocess', "run", side_effect=spy):
+                mock_module_attribute(git_run, 'subprocess', "Popen",
+                                      side_effect=spy):
             prov.target_snapshot(Path(d))
         joined = " ".join(" ".join(map(str, c)) for c in seen)
         self.assertTrue(seen, "no git invocation captured")
