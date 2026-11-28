@@ -309,6 +309,15 @@
       ]
     },
     {
+      "source": "engine/semgrep/tools/cache-packs.py",
+      "entrypoints": [
+        "cmd_check"
+      ],
+      "contracts": [
+        "engine/semgrep/tests/test_cache_packs.py::test_check_is_strict_local_scan_with_network_denied"
+      ]
+    },
+    {
       "source": "libexec/raptor-bq-query",
       "entrypoints": [
         "_run_sandboxed"
@@ -753,6 +762,17 @@
       ],
       "contracts": [
         "packages/zkpox/tests/test_reproduce.py::test_replay_uses_run_untrusted_with_hardened_defaults"
+      ]
+    },
+    {
+      "source": "raptor_agentic.py",
+      "entrypoints": [
+        "_replay_fuzz_crashes",
+        "main"
+      ],
+      "contracts": [
+        "packages/fuzzing/tests/test_raptor_agentic_replay_except.py::TestReplaySandboxIsolation::test_restrict_reads_engaged",
+        "packages/fuzzing/tests/test_raptor_agentic_replay_except.py::TestReplaySandboxIsolation::test_network_blocked_and_output_set"
       ]
     }
   ],

@@ -3,14 +3,14 @@ from __future__ import annotations
 
 import ast
 import json
-import os
 import unicodedata
 from pathlib import Path
+
+from runtime_universe import runtime_file_universe
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = ROOT / '.github/sandbox-wrapper-tests.json'
 _EXECUTORS = {'run', 'sandbox', 'run_untrusted', 'run_untrusted_networked'}
-_SKIP_PARTS = {'tests', 'scripts', 'calibration', '__pycache__', 'fixtures'}
 
 
 def policy_entrypoints(path: Path) -> list[str]:
@@ -86,21 +86,26 @@ def policy_entrypoints(path: Path) -> list[str]:
 
 
 def discover_wrappers(root: Path) -> dict[str, list[str]]:
+    """Wrapper call sites across the runtime universe.
+
+    The walk is DERIVED from ``runtime_universe`` (all five runtime
+    roots plus the repo-root entry modules) rather than a local root
+    list — a hand-rooted copy once covered only core/packages/libexec,
+    so a sandboxed-dispatch call site under ``engine/`` or ``plugins/``
+    joined no acceptance contract. ``calibration`` stays excluded as
+    this census's gate-specific legitimate home (measurement
+    harnesses); ``core/sandbox/`` backends keep their own enforcement
+    suites.
+    """
     found = {}
-    for directory in ('core', 'packages', 'libexec'):
-        base = root / directory
-        for parent, directories, filenames in os.walk(base):
-            directories[:] = sorted(name for name in directories if name not in _SKIP_PARTS)
-            for filename in sorted(filenames):
-                path = Path(parent) / filename
-                rel = path.relative_to(root)
-                if (str(rel).startswith('core/sandbox/')
-                        or (directory != 'libexec' and path.suffix != '.py')
-                        or filename.startswith('test_')):
-                    continue
-                entries = policy_entrypoints(path)
-                if entries:
-                    found[rel.as_posix()] = entries
+    for path in runtime_file_universe(root,
+                                      extra_excluded_parts=('calibration',)):
+        rel = path.relative_to(root)
+        if str(rel).startswith('core/sandbox/') or rel.name.startswith('test_'):
+            continue
+        entries = policy_entrypoints(path)
+        if entries:
+            found[rel.as_posix()] = entries
     return found
 
 

@@ -239,3 +239,31 @@ def test_normalized_unregistered_wrapper_fails_census(tmp_path):
     source.write_text('from core.ｓａｎｄｂｏｘ import run\ndef invoke():\n    run(["true"])\n')
     assert 'packages/new.py: unregistered sandbox wrapper; add an owned test case' in (
         inventory.registry_errors(tmp_path, registry))
+
+
+def test_discovery_walks_the_full_runtime_universe(tmp_path):
+    """The walk is derived from runtime_universe — a wrapper under
+    engine/, plugins/ (launcher form), or a repo-root entry module
+    joins the acceptance contract; a hand-rooted core/packages/libexec
+    copy once missed all three."""
+    body = 'from core.sandbox import run as confined\ndef dispatch():\n    return confined(["true"])\n'
+    (tmp_path / 'engine/semgrep').mkdir(parents=True)
+    (tmp_path / 'engine/semgrep/tool.py').write_text(body)
+    (tmp_path / 'plugins/coverage/libexec').mkdir(parents=True)
+    (tmp_path / 'plugins/coverage/libexec/raptor-hook').write_text(
+        '#!/usr/bin/env python3\n' + body)
+    (tmp_path / 'raptor_entry.py').write_text(body)
+    found = inventory.discover_wrappers(tmp_path)
+    assert set(found) == {'engine/semgrep/tool.py',
+                          'plugins/coverage/libexec/raptor-hook',
+                          'raptor_entry.py'}
+
+
+def test_discovery_keeps_the_declared_legitimate_homes_out(tmp_path):
+    body = 'from core.sandbox import run as confined\ndef dispatch():\n    return confined(["true"])\n'
+    for home in ('core/sandbox', 'packages/sca/calibration',
+                 'packages/sca/tests', 'packages/sca/scripts'):
+        (tmp_path / home).mkdir(parents=True)
+        (tmp_path / home / 'mod.py').write_text(body)
+    (tmp_path / 'packages/sca/test_mod.py').write_text(body)
+    assert inventory.discover_wrappers(tmp_path) == {}
