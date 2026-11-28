@@ -54,7 +54,7 @@ def build_operator_summary(context: ReportContext, *, limit: int = 12, show_supp
     eligible = [(i, f) for i, f in indexed if show_suppressed or not f.get("suppressed")]
     rows = []
     for i, f in eligible[:limit]:
-        rows.append({"ref": f"F{i:05d}", "occurrence_ref": f["occurrence_ref"],
+        rows.append({"ref": f"F{i:05d}", "occurrence_ref": f.get("occurrence_ref", ""),
                      "tool": f.get("tool", ""), "rule": f.get("rule_id", ""),
                      "location": f"{f.get('file') or 'unknown'}" + (f":{f['line']}" if f.get("line") else ""),
                      "status": status(f), "level": f.get("scanner_level") or f.get("severity") or "unknown"})

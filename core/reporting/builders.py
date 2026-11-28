@@ -34,7 +34,8 @@ def build_document(context: ReportContext, *, title: str | None = None,
                 content.append(Block("code", text=f["snippet"]))
             if f.get("dataflow_path"):
                 content.append(Block("code", title="Recorded data flow", text=json.dumps(f["dataflow_path"], ensure_ascii=True, indent=2), language="json"))
-            details.append(Block("section", title=f"F{i:05d}: {f.get('rule_id', 'unknown')}", children=content, source_refs=[f["occurrence_ref"]]))
+            # .get: a finding that missed the adapters' ref-minting contract must degrade to an unresolvable ref, not crash the whole report build.
+            details.append(Block("section", title=f"F{i:05d}: {f.get('rule_id', 'unknown')}", children=content, source_refs=[f.get("occurrence_ref", "")]))
         sections.append(Block("section", title="Finding details", children=details))
     if context.stages:
         sections.append(Block("table", title="Stage Results", columns=["Stage", "State", "Reason", "Duration seconds"],
@@ -58,7 +59,7 @@ def build_document(context: ReportContext, *, title: str | None = None,
                           diagnostics=list(dict.fromkeys([*context.diagnostics, *summary.diagnostics,
                                                          *(note for stage in context.stages for note in stage.diagnostics)])),
                           extensions={"raptor.summary": summary.to_dict(), "raptor.artifacts": context.artifacts,
-                                      "raptor.references": {f"F{i:05d}": f["occurrence_ref"] for i, f in enumerate(context.findings, 1)}})
+                                      "raptor.references": {f"F{i:05d}": f.get("occurrence_ref", "") for i, f in enumerate(context.findings, 1)}})
 
 
 def document_from_spec(spec: ReportSpec, context: ReportContext) -> ReportDocument:
