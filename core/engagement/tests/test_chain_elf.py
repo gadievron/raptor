@@ -12,6 +12,11 @@ condition present AND absent.
 from __future__ import annotations
 
 import os
+import signal
+import subprocess
+import sys
+import time
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +48,7 @@ from core.engagement.ledger import (
 )
 from core.hash import sha256_file
 from core.json import load_json, save_json
+from core.testing.module_bindings import patch_module_attribute
 
 ART = "sha256-aabbccdd"
 
@@ -1324,6 +1330,117 @@ class TestRunChild:
         err = capsys.readouterr().err
         assert "\x1b" not in err
         assert "boom" in err
+
+    @pytest.mark.skipif(sys.platform == "win32",
+                        reason="start_new_session/killpg are POSIX")
+    def test_non_timeout_exception_kills_detached_child_tree(
+            self, tmp_path: Path, monkeypatch: Any) -> None:
+        """Regression: cleanup used to run only on ``TimeoutExpired``;
+        any other exception landing in ``proc.wait()`` (a
+        KeyboardInterrupt, say) propagated without touching the
+        detached ``start_new_session`` tree — the child AND its
+        grandchild kept running outside the supervisor's own process
+        group with the ``Popen`` never reaped. Every exit path that
+        leaves the child alive must killpg-and-reap first."""
+        grand_pid_file = tmp_path / "grandchild.pid"
+        # The child spawns a grandchild in the same (new) process
+        # group — the one only killpg can reach — publishes its pid,
+        # then sleeps: the wedged-tool shape _run_child must bound.
+        child_code = (
+            "import pathlib, subprocess, sys, time\n"
+            "g = subprocess.Popen("
+            "[sys.executable, '-c', 'import time; time.sleep(120)'])\n"
+            f"pathlib.Path({str(grand_pid_file)!r})"
+            ".write_text(str(g.pid))\n"
+            "time.sleep(120)\n"
+        )
+
+        spawned: list[subprocess.Popen[bytes]] = []
+
+        class InterruptingPopen(subprocess.Popen[bytes]):
+            """Raises KeyboardInterrupt in the STAGE wait (the long
+            timeout) once the grandchild verifiably exists; the
+            cleanup path's own short bounded wait passes through."""
+
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                super().__init__(*args, **kwargs)
+                spawned.append(self)
+
+            def wait(self, timeout: float | None = None) -> int:
+                if timeout is not None and timeout > 60:
+                    # Generous bound, load-robust: the asserted
+                    # invariant is "grandchild exists before the
+                    # interrupt", never a timing measurement.
+                    deadline = time.monotonic() + 30
+                    while not grand_pid_file.exists():
+                        assert time.monotonic() < deadline, (
+                            "grandchild never started")
+                        time.sleep(0.05)
+                    raise KeyboardInterrupt
+                return super().wait(timeout=timeout)
+
+        patch_module_attribute(monkeypatch, chain_elf, "subprocess",
+                               "Popen", InterruptingPopen)
+
+        with pytest.raises(KeyboardInterrupt):
+            chain_elf._run_child(
+                [sys.executable, "-c", child_code], timeout_s=7200)
+
+        assert spawned, "the stage child was never spawned"
+        child = spawned[0]
+        grand_pid = int(grand_pid_file.read_text())
+        try:
+            # The cleanup must have reaped the child before the
+            # exception propagated — no zombie, no leaked Popen.
+            assert child.poll() is not None, (
+                "child left unreaped after a non-timeout exception")
+            # The grandchild — reachable only via killpg on the
+            # new-session group — must be gone too. Signal-0 polling
+            # with a generous bound; a reparented-but-not-yet-reaped
+            # zombie counts as dead (the SIGKILL landed).
+            assert _tree_member_dies(grand_pid, bound_s=30.0), (
+                "grandchild outlived _run_child's exception exit — "
+                "the detached tree leaked")
+        finally:
+            # Belt-and-braces: reap the exact, verified pids this
+            # test created if an assertion fired while they survived.
+            if child.poll() is None:
+                with suppress(OSError):
+                    os.killpg(child.pid, signal.SIGKILL)
+                with suppress(subprocess.TimeoutExpired):
+                    child.wait(timeout=10)
+            if not _gone_or_zombie(grand_pid):
+                with suppress(OSError):
+                    os.kill(grand_pid, signal.SIGKILL)
+
+
+def _gone_or_zombie(pid: int) -> bool:
+    """True once ``pid`` no longer runs: unsignalable, or a zombie
+    awaiting its reaper (SIGKILL already landed)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        # Signalable-but-foreign would mean pid reuse by another
+        # user's process — the original is gone.
+        return True
+    try:
+        with open(f"/proc/{pid}/stat") as fh:
+            stat = fh.read()
+    except OSError:
+        return True
+    return stat.rpartition(")")[2].split()[0] == "Z"
+
+
+def _tree_member_dies(pid: int, *, bound_s: float) -> bool:
+    """Poll ``_gone_or_zombie`` for up to ``bound_s`` seconds."""
+    deadline = time.monotonic() + bound_s
+    while time.monotonic() < deadline:
+        if _gone_or_zombie(pid):
+            return True
+        time.sleep(0.1)
+    return _gone_or_zombie(pid)
 
 
 # ── all-pending sweep ────────────────────────────────────────────────

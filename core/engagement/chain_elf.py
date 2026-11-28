@@ -220,17 +220,38 @@ def _run_child(cmd: list[str], *, llm: bool = False,
     except subprocess.TimeoutExpired:
         _say(f"child produced no exit within {timeout_s}s — killing "
              "its process group")
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except (OSError, ProcessLookupError):
-            proc.kill()
-        try:
-            proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            for pipe in (proc.stdout, proc.stderr, proc.stdin):
-                if pipe is not None and not pipe.closed:
-                    pipe.close()
         return 1
+    finally:
+        # EVERY exit path that leaves the child alive cleans up — not
+        # just TimeoutExpired: a KeyboardInterrupt (or any other
+        # exception) landing in proc.wait() previously propagated
+        # with no cleanup, leaking the detached start_new_session
+        # tree outside the supervisor's own process group (where the
+        # supervisor's group-kill cannot reach it) with the Popen
+        # never reaped.
+        if proc.poll() is None:
+            _kill_child_group(proc)
+
+
+def _kill_child_group(proc: "subprocess.Popen[bytes]") -> None:
+    """Kill an owned, still-unreaped ``start_new_session`` child's
+    process group, then reap it with a bounded wait.
+
+    The killpg target is the new-session leader this module spawned,
+    checked alive-and-unreaped by the caller immediately before the
+    call, so the pid cannot have been recycled (the unreaped zombie
+    pins it).
+    """
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, ProcessLookupError):
+        proc.kill()
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        for pipe in (proc.stdout, proc.stderr, proc.stdin):
+            if pipe is not None and not pipe.closed:
+                pipe.close()
 
 
 # ── Chain context / state ────────────────────────────────────────────
