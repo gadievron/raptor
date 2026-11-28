@@ -1022,8 +1022,15 @@ def _bind_mounts(
             if len(parts) < 2:
                 continue
             source = parts[0].strip()
-            if not source.startswith(("/", ".")):
-                continue  # named volume
+            # Same PATH-vs-named-volume discriminator as
+            # _filter_volumes: any '/'-bearing source is a path (names
+            # are [a-zA-Z0-9._-]). The old leading-char test classified
+            # `www/html:/x` as a named volume here while the filter
+            # kept it as a bind — so the overlap gate below never saw
+            # it, and a relative slash-bearing writable bind dodged
+            # the TOCTOU refusal its `./www/html` spelling gets.
+            if not (source.startswith(("/", ".", "~")) or "/" in source):
+                continue  # named volume (no path separator)
             writable = True
             if len(parts) >= 3:
                 writable = "ro" not in parts[-1].split(",")

@@ -1203,6 +1203,37 @@ def test_same_service_overlap_with_restart_refused(tmp_path: Path) -> None:
         })
 
 
+def test_bind_without_dot_prefix_joins_overlap_gate(tmp_path: Path) -> None:
+    """``www/html:/x`` (relative, no ``./`` prefix) is the SAME bind as
+    ``./www/html:/x`` — the sanitizer keeps it as a bind, so the
+    overlap pass must judge it too. The old leading-char discriminator
+    classified it a named volume there, letting the nested writable
+    layout dodge the refusal its ``./`` spelling gets."""
+    (tmp_path / "www" / "html" / "conf").mkdir(parents=True)
+    with pytest.raises(cco.ComposeError, match="writable bind"):
+        _sanitize(tmp_path, {
+            "services": {
+                "a": {"image": "x", "volumes": ["www/html:/var/www"]},
+                "b": {"image": "y",
+                      "volumes": ["www/html/conf:/etc/nginx:ro"]},
+            },
+        })
+
+
+def test_named_volume_still_skipped_by_overlap_gate(tmp_path: Path) -> None:
+    """A slash-free source stays a named volume (compose names are
+    [a-zA-Z0-9._-]): it carries no host path and must not be dragged
+    into the bind-overlap refusal."""
+    (tmp_path / "www").mkdir()
+    doc = _sanitize(tmp_path, {
+        "services": {
+            "a": {"image": "x", "volumes": ["./www:/w"]},
+            "b": {"image": "y", "volumes": ["wwwdata:/var/lib/data"]},
+        },
+    })
+    assert "wwwdata:/var/lib/data" in doc["services"]["b"]["volumes"]
+
+
 def test_secret_file_under_cross_service_writable_bind_refused(
     tmp_path: Path,
 ) -> None:
