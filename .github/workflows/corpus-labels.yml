@@ -93,6 +93,11 @@ jobs:
       # Reuse earlier label caches only within the same source registry
       # and fetch implementation. A changed URL or cache layout must not
       # seed a new key with checkouts belonging to the previous namespace.
+      # Exact-key restore only (the idiom every other workflow uses): a
+      # prefix restore-keys fallback let a label-changing PR reuse trees
+      # fetched for the previous label set, so a pin verdict could ride a
+      # stale checkout for up to the cache's 7-day lifetime. A label edit
+      # now starts cold and fetches its pinned trees fresh.
       - name: Cache pinned-source sparse checkouts
         id: source_cache
         continue-on-error: true
@@ -100,8 +105,6 @@ jobs:
         with:
           path: ${{ env.LINT_CACHE }}
           key: corpus-lint-v2-${{ hashFiles('core/audit/corpus/sources.json', 'core/audit/corpus/sources.py') }}-${{ hashFiles('core/audit/corpus/labels/**/*.label.json') }}
-          restore-keys: |
-            corpus-lint-v2-${{ hashFiles('core/audit/corpus/sources.json', 'core/audit/corpus/sources.py') }}-
 
       - name: Discard incomplete sparse cache restore
         if: steps.source_cache.outcome == 'failure'
