@@ -230,3 +230,120 @@ class TestEdgeCases:
         # Both signals fire — concurrency for mutex_lock,
         # memory_management for kfree.
         assert "## Strategy:" in r.stdout
+
+
+# ---------------------------------------------------------------------------
+# File-mediated inputs — the channel for scanned-repo-derived values
+# ---------------------------------------------------------------------------
+
+
+def _write_findings(tmp_path, findings):
+    import json
+    path = tmp_path / "findings.json"
+    path.write_text(json.dumps({"findings": findings}), encoding="utf-8")
+    return path
+
+
+class TestFindingIdChannel:
+    def test_finding_lookup_matches_inline_equivalent(self, tmp_path):
+        findings = _write_findings(tmp_path, [
+            {"id": "FIND-1", "cwe_id": "CWE-416",
+             "file": "a.c", "function": "f"},
+            {"id": "FIND-2", "cwe_id": "CWE-89",
+             "file": "src/auth/login.py", "function": "check_credentials"},
+        ])
+        via_file = _run("--finding-id", "FIND-2",
+                        "--findings-json", str(findings))
+        inline = _run("--cwe", "CWE-89", "--file", "src/auth/login.py",
+                      "--function", "check_credentials")
+        assert via_file.returncode == 0, via_file.stderr
+        assert via_file.stdout == inline.stdout
+
+    def test_hostile_finding_values_stay_data(self, tmp_path):
+        # Attacker-chosen repo names carrying shell metacharacters must
+        # ride as data: the shim receives them from the file, never a
+        # shell line, and simply treats them as match inputs.
+        findings = _write_findings(tmp_path, [
+            {"id": "FIND-1", "cwe_id": "CWE-78",
+             "file": "src/$(touch /tmp/pwn)/parser.c",
+             "function": "`id`; parse_request"},
+        ])
+        r = _run("--finding-id", "FIND-1", "--findings-json", str(findings))
+        assert r.returncode == 0, r.stderr
+        assert "## Strategy: input_handling" in r.stdout
+
+    def test_bare_list_document_accepted(self, tmp_path):
+        import json
+        path = tmp_path / "findings.json"
+        path.write_text(json.dumps(
+            [{"id": "FIND-1", "cwe_id": "CWE-362"}]), encoding="utf-8")
+        r = _run("--finding-id", "FIND-1", "--findings-json", str(path))
+        assert r.returncode == 0
+        assert "## Strategy: concurrency" in r.stdout
+
+    def test_unknown_finding_id_errors(self, tmp_path):
+        findings = _write_findings(tmp_path, [{"id": "FIND-1"}])
+        r = _run("--finding-id", "FIND-9", "--findings-json", str(findings))
+        assert r.returncode == 1
+        assert "FIND-9" in r.stderr
+
+    def test_finding_id_requires_findings_json(self):
+        r = _run("--finding-id", "FIND-1")
+        assert r.returncode == 1
+        assert "together" in r.stderr
+
+    def test_file_channel_excludes_inline_flags(self, tmp_path):
+        findings = _write_findings(tmp_path, [{"id": "FIND-1"}])
+        r = _run("--finding-id", "FIND-1", "--findings-json", str(findings),
+                 "--cwe", "CWE-78")
+        assert r.returncode == 1
+        assert "mutually exclusive" in r.stderr
+
+    def test_missing_findings_file_errors(self, tmp_path):
+        r = _run("--finding-id", "FIND-1",
+                 "--findings-json", str(tmp_path / "missing.json"))
+        assert r.returncode == 1
+
+
+class TestParamsFileChannel:
+    def test_params_file_matches_inline_equivalent(self, tmp_path):
+        import json
+        params = tmp_path / "params.json"
+        params.write_text(json.dumps({
+            "cwe": "CWE-119", "file": "net/foo/parser.c",
+            "function": "parse_request",
+            "includes": ["linux/skbuff.h", "linux/spinlock.h"],
+            "calls": "mutex_lock,skb_pull",
+        }), encoding="utf-8")
+        via_file = _run("--params-file", str(params))
+        inline = _run("--cwe", "CWE-119", "--file", "net/foo/parser.c",
+                      "--function", "parse_request",
+                      "--includes", "linux/skbuff.h,linux/spinlock.h",
+                      "--calls", "mutex_lock,skb_pull")
+        assert via_file.returncode == 0, via_file.stderr
+        assert via_file.stdout == inline.stdout
+
+    def test_unknown_key_refused(self, tmp_path):
+        import json
+        params = tmp_path / "params.json"
+        params.write_text(json.dumps({"functon": "typo"}), encoding="utf-8")
+        r = _run("--params-file", str(params))
+        assert r.returncode == 1
+        assert "functon" in r.stderr
+
+    def test_non_object_document_refused(self, tmp_path):
+        params = tmp_path / "params.json"
+        params.write_text('["not", "an", "object"]', encoding="utf-8")
+        r = _run("--params-file", str(params))
+        assert r.returncode == 1
+        assert "object" in r.stderr
+
+    def test_params_file_excludes_finding_id(self, tmp_path):
+        import json
+        params = tmp_path / "params.json"
+        params.write_text(json.dumps({"cwe": "CWE-78"}), encoding="utf-8")
+        findings = _write_findings(tmp_path, [{"id": "FIND-1"}])
+        r = _run("--params-file", str(params),
+                 "--finding-id", "FIND-1", "--findings-json", str(findings))
+        assert r.returncode == 1
+        assert "mutually exclusive" in r.stderr

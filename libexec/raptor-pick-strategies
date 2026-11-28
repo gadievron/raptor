@@ -9,6 +9,19 @@ Usage:
                          [--max-strategies N]
                          [--no-general]
                          [--target TARGET_ROOT] [--profile NAME]
+  raptor-pick-strategies --finding-id ID --findings-json PATH
+                         [--target TARGET_ROOT] [...]
+  raptor-pick-strategies --params-file PATH [--target TARGET_ROOT] [...]
+
+File-mediated inputs (for agents): the file/function/CWE values of a
+finding are scanned-repo-derived text and must never be retyped onto a
+shell command line (the shell would expand $(...) or backticks an
+attacker-chosen name carries). Instead pass the run's findings.json
+plus the finding id (`--finding-id FIND-3 --findings-json
+<out>/findings.json` — both values are run-controlled tokens), or
+write the parameters as a JSON object (keys: cwe, file, function,
+calls, includes) with the Write tool and pass `--params-file`. The
+file channels are mutually exclusive with the inline value flags.
 
 Outputs the matching strategies as a markdown block ready to inject
 into reasoning. Used by /validate stage skills, /audit's driver, and
@@ -62,6 +75,95 @@ def _split_csv(value):
     return [v.strip() for v in value.split(",") if v.strip()]
 
 
+def _str_field(obj: dict, *names: str) -> str:
+    """First string-typed value among *names* in *obj*, else ''."""
+    for name in names:
+        value = obj.get(name)
+        if isinstance(value, str):
+            return value
+    return ""
+
+
+def _load_finding(findings_json: str, finding_id: str) -> dict:
+    """Look up *finding_id* in a findings.json document.
+
+    Accepts the pipeline container shape (``{"findings": [...]}``)
+    and a bare list. Raises ValueError with a precise reason when the
+    document or the id does not resolve to a finding object.
+    """
+    import json
+    raw = Path(findings_json).read_text(encoding="utf-8")
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"{findings_json}: not valid JSON: {e}") from e
+    findings = data.get("findings") if isinstance(data, dict) else data
+    if not isinstance(findings, list):
+        raise ValueError(
+            f"{findings_json}: expected a findings list "
+            f"(bare or under a 'findings' key)"
+        )
+    for finding in findings:
+        if isinstance(finding, dict) and finding.get("id") == finding_id:
+            return finding
+    raise ValueError(
+        f"{findings_json}: no finding with id {finding_id!r}"
+    )
+
+
+# Keys a --params-file object may carry — exactly the inline value
+# flags the file channel replaces. Unknown keys are refused so a typo
+# ('functon') degrades loudly instead of silently weakening the match.
+_PARAMS_FILE_KEYS = frozenset(
+    {"cwe", "file", "function", "calls", "includes"})
+
+
+def _load_params(params_file: str) -> dict:
+    """Load a --params-file JSON object, validating key set and types.
+
+    ``calls``/``includes`` may be a list of strings or a
+    comma-separated string; other values must be strings.
+    """
+    import json
+    raw = Path(params_file).read_text(encoding="utf-8")
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"{params_file}: not valid JSON: {e}") from e
+    if not isinstance(data, dict):
+        raise ValueError(
+            f"{params_file}: expected a JSON object with keys "
+            f"{sorted(_PARAMS_FILE_KEYS)}"
+        )
+    unknown = sorted(set(data) - _PARAMS_FILE_KEYS)
+    if unknown:
+        raise ValueError(
+            f"{params_file}: unknown keys {unknown}; allowed keys are "
+            f"{sorted(_PARAMS_FILE_KEYS)}"
+        )
+    params: dict = {}
+    for key, value in data.items():
+        if key in ("calls", "includes"):
+            if isinstance(value, list):
+                if not all(isinstance(v, str) for v in value):
+                    raise ValueError(
+                        f"{params_file}: {key!r} list members must be "
+                        f"strings")
+                params[key] = [v.strip() for v in value if v.strip()]
+            elif isinstance(value, str):
+                params[key] = _split_csv(value)
+            else:
+                raise ValueError(
+                    f"{params_file}: {key!r} must be a list of strings "
+                    f"or a comma-separated string")
+        elif isinstance(value, str):
+            params[key] = value
+        else:
+            raise ValueError(
+                f"{params_file}: {key!r} must be a string")
+    return params
+
+
 def main():
     p = argparse.ArgumentParser(
         prog="raptor-pick-strategies",
@@ -101,7 +203,71 @@ def main():
         help="explicit signal-profile name (e.g. linux_kernel) — "
              "merged regardless of target detection",
     )
+    p.add_argument(
+        "--findings-json", default="",
+        help="path to the run's findings.json; with --finding-id, the "
+             "finding's cwe_id/file/function are read from the file so "
+             "scanned-repo values never ride a shell line",
+    )
+    p.add_argument(
+        "--finding-id", default="",
+        help="finding id (e.g. FIND-3) to look up in --findings-json",
+    )
+    p.add_argument(
+        "--params-file", default="",
+        help="JSON object file carrying the match parameters (keys: "
+             "cwe, file, function, calls, includes); the file-safe "
+             "alternative to the inline value flags",
+    )
     args = p.parse_args()
+
+    # The file channels exist so untrusted-derived values never appear
+    # on the command line — mixing them with inline value flags would
+    # make precedence ambiguous and re-open the inline lane. Refuse.
+    inline_used = [name for name, value in (
+        ("--file", args.file), ("--function", args.function),
+        ("--cwe", args.cwe), ("--calls", args.calls),
+        ("--includes", args.includes)) if value]
+    file_channels = [name for name, value in (
+        ("--finding-id", args.finding_id),
+        ("--params-file", args.params_file)) if value]
+    if len(file_channels) > 1:
+        sys.stderr.write(
+            "raptor-pick-strategies: --finding-id and --params-file "
+            "are mutually exclusive\n")
+        return 1
+    if file_channels and inline_used:
+        sys.stderr.write(
+            f"raptor-pick-strategies: {file_channels[0]} is mutually "
+            f"exclusive with inline value flags "
+            f"({', '.join(inline_used)})\n")
+        return 1
+    if bool(args.finding_id) != bool(args.findings_json):
+        sys.stderr.write(
+            "raptor-pick-strategies: --finding-id and --findings-json "
+            "must be supplied together\n")
+        return 1
+
+    if args.finding_id:
+        try:
+            finding = _load_finding(args.findings_json, args.finding_id)
+        except (OSError, ValueError) as e:
+            sys.stderr.write(f"raptor-pick-strategies: {e}\n")
+            return 1
+        args.cwe = _str_field(finding, "cwe_id", "cwe")
+        args.file = _str_field(finding, "file")
+        args.function = _str_field(finding, "function")
+    elif args.params_file:
+        try:
+            params = _load_params(args.params_file)
+        except (OSError, ValueError) as e:
+            sys.stderr.write(f"raptor-pick-strategies: {e}\n")
+            return 1
+        args.cwe = params.get("cwe", "")
+        args.file = params.get("file", "")
+        args.function = params.get("function", "")
+        args.calls = ",".join(params.get("calls", []))
+        args.includes = ",".join(params.get("includes", []))
 
     try:
         from core.llm.cwe_strategies import (
