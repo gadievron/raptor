@@ -22,14 +22,23 @@ behind its ``| tee``. Protection is any of:
   short-flag cluster ends in ``o`` followed by ``pipefail``, e.g.
   ``set -euo pipefail``).
 * an explicit ``PIPESTATUS`` inspection — the author is reading the
-  per-stage exit codes by hand.
+  per-stage exit codes by hand. Only EXECUTABLE text earns this
+  credit: ``PIPESTATUS`` inside a comment or a single-quoted literal
+  never expands, so it proves nothing about the step's rc handling.
 
 CI semantics (baseline pattern, cf. ``check_vocab_lists.py``):
 findings are keyed ``<workflow>::<job>::<step name|index>`` and
 compared against ``workflow_pipefail_baseline.json`` next to this
 script. A key not in the baseline fails the run — protect the step,
-or (deliberately, with a note) add the key to the baseline. Baseline
-entries that no longer fire warn as stale.
+or (deliberately, with a note) add the key to the baseline. Each
+baseline row also records the step's unprotected PIPE COUNT: a
+baselined step that gains a new pipe fails (the note reviewed the
+pipes that existed when it was written, not ones added later behind
+the step's standing exemption); a count above the observed one warns
+as silent headroom. Baseline entries that no longer fire warn as
+stale. A row without a recorded count is treated as count 0 — any
+pipe fails until a note-preserving ``--write-baseline`` refresh
+records the reviewed number.
 
 The detector is line-based, not a full shell parse: quoted spans and
 ``${{ ... }}`` expressions are removed first (jq filters and GHA
@@ -153,6 +162,9 @@ class Step:
         self.name = ""
         self.shell = ""
         self.run_body: list[str] = []
+        #: Unprotected pipe count, filled by step_findings for every
+        #: finding — the per-step magnitude the baseline records.
+        self.pipes = 0
 
     @property
     def key(self) -> str:
@@ -391,7 +403,7 @@ def parse_action_steps(action_name: str, text: str) -> list[Step]:
     return steps
 
 
-def _has_pipe(line: str) -> bool:
+def _pipe_count(line: str) -> int:
     code = _EXPR_RE.sub("", line)
     code = _SQUOTE_RE.sub("''", code)
     code = _DQUOTE_RE.sub('""', code)
@@ -402,18 +414,51 @@ def _has_pipe(line: str) -> bool:
     if m is not None:
         code = code[:m.start()]
     code = code.replace("||", "")
-    return "|" in code
+    return code.count("|")
 
 
-def _unprotected_pipe(step: Step) -> bool:
-    """True when the step's body pipes without protection IN EFFECT
+def _has_pipe(line: str) -> bool:
+    return _pipe_count(line) > 0
+
+
+def _mask(match: re.Match[str]) -> str:
+    """Length-preserving quote-span fill, so comment positions found in
+    the masked text map back onto the original line."""
+    s = match.group()
+    return s[0] + "x" * (len(s) - 2) + s[-1]
+
+
+def _pipestatus_credit(line: str) -> bool:
+    """True when the line reads ``PIPESTATUS`` in EXECUTABLE text.
+
+    The whole-body substring test credited a step whose only mention
+    was a comment (``# TODO: check PIPESTATUS``) or a single-quoted
+    literal that never expands — documentation of the gap passed as
+    its fix. Single-quoted spans are masked out (``$`` is literal
+    there); double-quoted content stays (``"${PIPESTATUS[0]}"``
+    expands); the line is truncated at an unquoted comment. The quote
+    masking is the same sequential approximation as :func:`_pipe_count`
+    and errs toward masking, i.e. toward withholding the credit — a
+    wrongly uncredited step flags loudly rather than passing silently.
+    """
+    squote_masked = _SQUOTE_RE.sub(_mask, line)
+    comment_scan = _DQUOTE_RE.sub(_mask, squote_masked)
+    m = _COMMENT_RE.search(comment_scan)
+    executable = squote_masked[:m.start()] if m else squote_masked
+    return "PIPESTATUS" in executable
+
+
+def _unprotected_pipes(step: Step) -> int:
+    """Count of pipes in the step's body without protection IN EFFECT
     at the pipe. The pipefail credit is line-ordered: a ``set -o
     pipefail`` AFTER the pipeline (or revoked by ``set +o pipefail``
     before it) protected nothing. PIPESTATUS stays a whole-body
-    credit — an rc capture legitimately reads it after the pipe.
+    credit — an rc capture legitimately reads it after the pipe — but
+    only from executable text (see :func:`_pipestatus_credit`).
     """
-    if "PIPESTATUS" in "\n".join(step.run_body):
-        return False
+    if any(_pipestatus_credit(ln) for ln in step.run_body):
+        return 0
+    pipes = 0
     pipefail_on = False
     for ln in step.run_body:
         if _PIPEFAIL_RE.match(ln):
@@ -422,9 +467,9 @@ def _unprotected_pipe(step: Step) -> bool:
         if _PIPEFAIL_OFF_RE.match(ln):
             pipefail_on = False
             continue
-        if not pipefail_on and _has_pipe(ln):
-            return True
-    return False
+        if not pipefail_on:
+            pipes += _pipe_count(ln)
+    return pipes
 
 
 def step_findings(steps: list[Step]) -> list[Step]:
@@ -442,7 +487,9 @@ def step_findings(steps: list[Step]) -> list[Step]:
             # no pipefail equivalent — native-command exit codes are
             # the author's job ($LASTEXITCODE) either way.
             continue
-        if _unprotected_pipe(step):
+        pipes = _unprotected_pipes(step)
+        if pipes:
+            step.pipes = pipes
             findings.append(step)
     return findings
 
@@ -484,10 +531,11 @@ def load_baseline(path: Path) -> dict:
 
 def write_baseline(path: Path, findings: list[Step]) -> None:
     """Note-preserving refresh, same contract as the other gates: for
-    every key that survives, fields other than nothing (there is no
-    regenerated field here — the row is the review note) carry over;
-    new keys start bare, awaiting their note. A present-but-unreadable
-    baseline refuses the rewrite."""
+    every key that survives, every field other than the regenerated
+    ``pipes`` count carries over (the ``note`` a reviewer attached, and
+    any field a future schema adds); new keys start with only their
+    count, awaiting their note. A present-but-unreadable baseline
+    refuses the rewrite."""
     old_entries: dict[str, dict] = {}
     if path.exists():
         try:
@@ -505,7 +553,12 @@ def write_baseline(path: Path, findings: list[Step]) -> None:
                 k: v for k, v in loaded.items() if isinstance(v, dict)
             }
     entries = {
-        f.key: dict(old_entries.get(f.key, {})) for f in findings
+        f.key: {
+            **{k: v for k, v in old_entries.get(f.key, {}).items()
+               if k != "pipes"},
+            "pipes": f.pipes,
+        }
+        for f in findings
     }
     path.write_text(
         json.dumps(entries, indent=2, sort_keys=True) + "\n",
@@ -542,29 +595,59 @@ def main() -> int:
 
     baseline = load_baseline(args.baseline)
     new = [f for k, f in sorted(by_key.items()) if k not in baseline]
+    # A baselined step that GAINS a pipe fails: the review note vouches
+    # for the pipes that existed when it was written, not for new ones
+    # riding in behind the step's standing exemption. A row without a
+    # recorded count compares as 0 — fail-closed until a refresh
+    # records the reviewed number.
+    grown = [
+        (f, baseline[k].get("pipes", 0))
+        for k, f in sorted(by_key.items())
+        if k in baseline and f.pipes > baseline[k].get("pipes", 0)
+    ]
+    # Symmetric headroom warn (cf. check_vocab_lists.py's shrunk lane):
+    # a recorded count above the observed one lets the step grow back
+    # with no tripwire.
+    shrunk = [
+        (f, baseline[k].get("pipes", 0))
+        for k, f in sorted(by_key.items())
+        if k in baseline and f.pipes < baseline[k].get("pipes", 0)
+    ]
     stale = sorted(set(baseline) - set(by_key))
 
+    for f, recorded in shrunk:
+        print(f"[pipefail] WARN shrunk: {f.key} ({recorded} -> {f.pipes} "
+              f"pipes) — the recorded count is silent growth headroom; "
+              f"run --write-baseline (review notes are preserved) and "
+              f"commit the refresh")
     for k in stale:
         print(f"[pipefail] WARN stale baseline entry (no longer fires): {k}")
 
-    if new:
-        print(f"[pipefail] {len(new)} workflow step(s) contain a shell "
-              f"pipeline without pipefail protection:")
-        for f in new:
-            print(f"  {f.key}")
+    if new or grown:
+        if new:
+            print(f"[pipefail] {len(new)} workflow step(s) contain a shell "
+                  f"pipeline without pipefail protection:")
+            for f in new:
+                print(f"  {f.key} ({f.pipes} pipe(s))")
+        for f, recorded in grown:
+            print(f"[pipefail] baselined step gained pipe(s): {f.key} "
+                  f"({recorded} -> {f.pipes}) — the review note covers "
+                  f"only the recorded pipes")
         print(
             "[pipefail] The default GHA shell is bash -e only — a pipe "
             "swallows the left side's exit code. Set `shell: bash` on "
             "the step (the built-in keyword adds -o pipefail) or open "
             "the script with `set -euo pipefail`; if the pipeline's "
-            "exit code is deliberately non-gating, add the key to "
+            "exit code is deliberately non-gating, record the step in "
             ".github/scripts/workflow_pipefail_baseline.json with a "
-            "review note.",
+            "review note (--write-baseline refreshes counts and "
+            "preserves notes).",
         )
         return 1
 
     print(f"[pipefail] clean: no unprotected pipeline steps "
-          f"({len(baseline)} baselined, {len(stale)} stale).")
+          f"({len(baseline)} baselined, {len(stale)} stale, "
+          f"{len(shrunk)} shrunk).")
     return 0
 
 

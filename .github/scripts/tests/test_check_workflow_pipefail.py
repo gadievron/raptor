@@ -140,6 +140,59 @@ class TestDetection:
         ))
         assert lint.scan_tree(root) == []
 
+    def test_pipestatus_in_comment_does_not_protect(self, lint, tmp_path):
+        """The credit demands EXECUTABLE text: a comment mentioning
+        PIPESTATUS documents the gap, it does not close it."""
+        root = _tree(tmp_path, _wf(
+            "      - name: Run gate\n"
+            "        run: |\n"
+            "          # TODO: inspect PIPESTATUS here\n"
+            "          python3 gate.py | tee gate.log\n"
+        ))
+        assert [f.key for f in lint.scan_tree(root)] == [
+            "wf.yml::build::Run gate",
+        ]
+
+    def test_pipestatus_in_single_quotes_does_not_protect(
+        self, lint, tmp_path,
+    ):
+        """A single-quoted literal never expands — printing the word
+        PIPESTATUS reads nothing."""
+        root = _tree(tmp_path, _wf(
+            "      - name: Run gate\n"
+            "        run: |\n"
+            "          python3 gate.py | tee gate.log\n"
+            "          echo 'PIPESTATUS unavailable here'\n"
+        ))
+        assert [f.key for f in lint.scan_tree(root)] == [
+            "wf.yml::build::Run gate",
+        ]
+
+    def test_pipestatus_in_double_quotes_still_protects(
+        self, lint, tmp_path,
+    ):
+        """${PIPESTATUS[0]} expands inside double quotes — the other
+        direction of the executable-text rule."""
+        root = _tree(tmp_path, _wf(
+            "      - name: Run gate\n"
+            "        run: |\n"
+            "          python3 gate.py | tee gate.log\n"
+            '          echo "gate rc: ${PIPESTATUS[0]}"\n'
+        ))
+        assert lint.scan_tree(root) == []
+
+    def test_pipe_counts_recorded_on_findings(self, lint, tmp_path):
+        root = _tree(tmp_path, _wf(
+            "      - name: Run gate\n"
+            "        run: |\n"
+            "          python3 gate.py | tee gate.log | wc -l\n"
+            "          other | tee other.log\n"
+        ))
+        findings = lint.scan_tree(root)
+        assert [(f.key, f.pipes) for f in findings] == [
+            ("wf.yml::build::Run gate", 3),
+        ]
+
     def test_single_line_run_value_scanned(self, lint, tmp_path):
         root = _tree(tmp_path, _wf(
             "      - name: Run gate\n"
@@ -356,10 +409,66 @@ class TestBaselineSemantics:
         root = _tree(tmp_path, UNPROTECTED_TEE)
         baseline = tmp_path / "b.json"
         baseline.write_text(
-            json.dumps({"wf.yml::build::Run gate": {"note": "reviewed"}}),
+            json.dumps({
+                "wf.yml::build::Run gate": {"note": "reviewed", "pipes": 1},
+            }),
             encoding="utf-8",
         )
         assert self._main(lint, monkeypatch, root, baseline) == 0
+
+    def test_baselined_step_gaining_a_pipe_fails(
+        self, lint, tmp_path, monkeypatch, capsys,
+    ):
+        """The review note vouches for the pipes that existed when it
+        was written — a NEW pipe behind the standing exemption fails."""
+        root = _tree(tmp_path, _wf(
+            "      - name: Run gate\n"
+            "        run: |\n"
+            "          python3 gate.py | tee gate.log\n"
+            "          summarize | tee summary.log\n"
+        ))
+        baseline = tmp_path / "b.json"
+        baseline.write_text(
+            json.dumps({
+                "wf.yml::build::Run gate": {"note": "reviewed", "pipes": 1},
+            }),
+            encoding="utf-8",
+        )
+        assert self._main(lint, monkeypatch, root, baseline) == 1
+        out = capsys.readouterr().out
+        assert "gained pipe(s)" in out
+        assert "1 -> 2" in out
+
+    def test_legacy_row_without_count_fails_closed(
+        self, lint, tmp_path, monkeypatch, capsys,
+    ):
+        """A row without a recorded count compares as 0: any pipe fails
+        until a note-preserving refresh records the reviewed number —
+        missing data must not grant unlimited headroom."""
+        root = _tree(tmp_path, UNPROTECTED_TEE)
+        baseline = tmp_path / "b.json"
+        baseline.write_text(
+            json.dumps({"wf.yml::build::Run gate": {"note": "reviewed"}}),
+            encoding="utf-8",
+        )
+        assert self._main(lint, monkeypatch, root, baseline) == 1
+        assert "0 -> 1" in capsys.readouterr().out
+
+    def test_shrunk_count_warns_but_passes(
+        self, lint, tmp_path, monkeypatch, capsys,
+    ):
+        root = _tree(tmp_path, UNPROTECTED_TEE)
+        baseline = tmp_path / "b.json"
+        baseline.write_text(
+            json.dumps({
+                "wf.yml::build::Run gate": {"note": "reviewed", "pipes": 3},
+            }),
+            encoding="utf-8",
+        )
+        assert self._main(lint, monkeypatch, root, baseline) == 0
+        out = capsys.readouterr().out
+        assert "WARN shrunk" in out
+        assert "3 -> 1" in out
 
     def test_stale_entry_warns_but_passes(
         self, lint, tmp_path, monkeypatch, capsys,
@@ -382,7 +491,9 @@ class TestBaselineSemantics:
         root = _tree(tmp_path, UNPROTECTED_TEE)
         baseline = tmp_path / "b.json"
         baseline.write_text(
-            json.dumps({"wf.yml::build::Run gate": {"note": "reviewed"}}),
+            json.dumps({
+                "wf.yml::build::Run gate": {"note": "reviewed", "pipes": 9},
+            }),
             encoding="utf-8",
         )
         monkeypatch.setattr("sys.argv", [
@@ -391,7 +502,9 @@ class TestBaselineSemantics:
         ])
         assert lint.main() == 0
         data = json.loads(baseline.read_text(encoding="utf-8"))
-        assert data == {"wf.yml::build::Run gate": {"note": "reviewed"}}
+        assert data == {
+            "wf.yml::build::Run gate": {"note": "reviewed", "pipes": 1},
+        }
 
 
 class TestRealRepoProtectedSites:
@@ -421,6 +534,19 @@ class TestRealRepoProtectedSites:
         )
         assert baseline - findings == set(), (
             "stale baseline row(s) — refresh workflow_pipefail_baseline.json"
+        )
+
+    def test_live_tree_counts_match_shipped_baseline(self, lint):
+        observed = {
+            f.key: f.pipes for f in lint.scan_tree(REPO_ROOT)
+        }
+        recorded = {
+            k: v.get("pipes", 0)
+            for k, v in lint.load_baseline(lint.DEFAULT_BASELINE).items()
+        }
+        assert observed == recorded, (
+            "pipe counts drifted from workflow_pipefail_baseline.json — "
+            "review the change and refresh with --write-baseline"
         )
 
 

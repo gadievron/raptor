@@ -1,14 +1,18 @@
 {
   "ci-deps-image.yml::build-push::Log in to GHCR": {
-    "note": "left side is an env-var echo (cannot fail); the pipeline's exit code is docker login's own, which already propagates"
+    "note": "left side is an env-var echo (cannot fail); the pipeline's exit code is docker login's own, which already propagates",
+    "pipes": 1
   },
   "dockerhub-publish.yml::build-push::Log in to Docker Hub": {
-    "note": "left side is an env-var echo (cannot fail); the pipeline's exit code is docker login's own, which already propagates"
+    "note": "left side is an env-var echo (cannot fail); the pipeline's exit code is docker login's own, which already propagates",
+    "pipes": 1
   },
   "release.yml::release::Validate tag": {
-    "note": "pipe feeds a grep whose verdict is the tested condition (if ! echo | grep); the env-var echo cannot fail and pipefail would not change the branch taken"
+    "note": "pipe feeds a grep whose verdict is the tested condition (if ! echo | grep); the env-var echo cannot fail and pipefail would not change the branch taken",
+    "pipes": 1
   },
   "sandbox-matrix-image.yml::build-push::Log in to GHCR": {
-    "note": "left side is an env-var echo (cannot fail); the pipeline's exit code is docker login's own, which already propagates"
+    "note": "left side is an env-var echo (cannot fail); the pipeline's exit code is docker login's own, which already propagates",
+    "pipes": 1
   }
 }
