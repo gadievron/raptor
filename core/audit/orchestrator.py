@@ -16879,7 +16879,8 @@ class StudyQueue:
 
     def __init__(self) -> None:
         self._queue: list[StudyRequest | KnowledgeRequest] = []
-        self._lock = _threading.Lock()
+        # All state is synchronised on the _not_empty condition's own
+        # lock; a separate Lock here was dead state no method acquired.
         self._not_empty = _threading.Condition(_threading.Lock())
         self._producer_done = False
         self._pending_concepts: set[str] = set()
