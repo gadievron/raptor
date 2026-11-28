@@ -589,15 +589,28 @@ def _foreign_local_config_keys(listing_nul: str) -> list:
     ``-z`` output is ``key\\n[value]\\0`` per entry — NUL framing means a
     hostile VALUE containing newlines cannot forge or hide an entry
     (line-wise parsing of the non-``-z`` form could be steered by a
-    value line that looks like a key). Keys are matched lowercased;
-    git already lowercases section and variable names, and the only
-    case-preserved part (subsection) is never load-bearing here.
+    value line that looks like a key). Section and variable names are
+    matched lowercased (git itself folds those two components), but the
+    subsection component is compared CASE-SENSITIVELY: git subsection
+    names are case-sensitive, so ``remote.Origin.url`` is a DIFFERENT
+    remote from ``remote.origin.url`` — lowercasing the whole key would
+    fold a planted ``remote.Origin.*`` into the origin-only allowance
+    below and let its ``ext::`` URL dodge this audit.
     """
     foreign = set()
     for entry in listing_nul.split("\0"):
         if not entry:
             continue
-        key = entry.split("\n", 1)[0].strip().lower()  # line-model: git -z config listing; key strip()-normalised
+        raw_key = entry.split("\n", 1)[0].strip()  # line-model: git -z config listing; key strip()-normalised
+        raw_parts = raw_key.split(".")
+        if len(raw_parts) >= 2:
+            # Fold only section + variable; keep subsection components
+            # (everything between them) byte-exact.
+            key = ".".join(
+                [raw_parts[0].lower(), *raw_parts[1:-1],
+                 raw_parts[-1].lower()])
+        else:
+            key = raw_key.lower()
         if not key or key in _FETCH_LOCAL_CONFIG_BENIGN:
             continue
         parts = key.split(".")

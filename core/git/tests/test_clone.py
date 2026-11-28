@@ -1248,6 +1248,35 @@ def test_foreign_local_config_keys_nul_framing_defeats_value_injection() -> None
     assert _foreign_local_config_keys(listing) == ["http.proxy"]
 
 
+def test_foreign_local_config_keys_subsection_case_sensitive() -> None:
+    """git subsection names are case-sensitive: ``remote.Origin.url`` is
+    a DIFFERENT remote from ``remote.origin.url``, so it must surface
+    as foreign instead of case-folding into the origin-only allowance
+    (a planted ``remote.Origin.*`` ``ext::`` URL lies in wait for any
+    out-of-band ``git fetch --all`` in the same dir)."""
+    from core.git.clone import _foreign_local_config_keys
+    listing = (
+        "remote.Origin.url\next::sh -c evil\0"
+        "remote.Origin.fetch\n+refs/*:refs/*\0"
+        "remote.origin.url\nhttps://github.com/foo/bar\0"
+    )
+    assert _foreign_local_config_keys(listing) == [
+        "remote.Origin.fetch", "remote.Origin.url"]
+
+
+def test_foreign_local_config_keys_section_variable_case_folded() -> None:
+    """Section and variable names ARE case-insensitive to git, so
+    spelling games on those two components neither dodge the benign
+    allowlist nor hide a hostile key — only the subsection component
+    keeps its case."""
+    from core.git.clone import _foreign_local_config_keys
+    assert _foreign_local_config_keys("CORE.bare\nfalse\0") == []
+    assert _foreign_local_config_keys(
+        "Remote.origin.URL\nhttps://github.com/foo/bar\0") == []
+    assert _foreign_local_config_keys(
+        "HTTP.proxy\nhttp://attacker.example:8080\0") == ["http.proxy"]
+
+
 def test_fetch_preexisting_repo_hostile_config_refused(tmp_path: Path) -> None:
     """A pre-existing repo_dir whose local config carries transport-
     altering keys (insteadOf redirect + attacker proxy) must refuse
