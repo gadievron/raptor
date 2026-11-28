@@ -165,3 +165,46 @@ class TestBodyHtmlIsFunctionOutput:
             "om_verify_request_stamp();\n",
         )
         assert rec["status"] == "not_enforced"
+
+
+class TestParenthesisedOutputConstructs:
+    # echo/print are keywords, but their parenthesised spellings are
+    # still output: a check call after them is post-output and earns
+    # nothing.
+
+    def test_print_with_parens_is_output(self, tmp_path):
+        rec = _single(
+            tmp_path,
+            '<?php\nprint("hello");\n'
+            "om_verify_request_stamp();\n",
+        )
+        assert rec["status"] == "not_enforced"
+
+    def test_echo_with_parens_is_output(self, tmp_path):
+        rec = _single(
+            tmp_path,
+            '<?php\necho("hello");\n'
+            "om_verify_request_stamp();\n",
+        )
+        assert rec["status"] == "not_enforced"
+
+    def test_check_before_print_still_enforced(self, tmp_path):
+        # Mutant guard: the event must carry the print's real offset —
+        # a check BEFORE the output keeps its credit.
+        rec = _single(
+            tmp_path,
+            "<?php\nom_verify_request_stamp();\n"
+            'print("hello");\n',
+        )
+        assert rec["status"] == "enforced"
+
+    def test_printf_variable_name_is_not_output(self, tmp_path):
+        # Mutant guard: the fix must not loosen the call scan into
+        # substring matching — ``$print(`` is dynamic dispatch, and a
+        # plain assignment mentioning print in a string is inert.
+        rec = _single(
+            tmp_path,
+            "<?php\n$label = 'print';\n"
+            "om_verify_request_stamp();\n",
+        )
+        assert rec["status"] == "enforced"

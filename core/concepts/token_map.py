@@ -523,7 +523,12 @@ def _span_events(unit: _PhpUnit, spans: list[tuple[int, int]]) -> list[_Event]:
             ))
         for m in _CALL_RE.finditer(segment):
             name = m.group(1)
-            if name in _PHP_KEYWORDS:
+            if name in _PHP_KEYWORDS and name not in _OUTPUT_CALLS:
+                # echo/print are keywords AND output constructs: the
+                # parenthesised spelling ``print("x")`` must still mint
+                # an output event (the construct scan below excludes it
+                # via its no-paren lookahead, so there is no double
+                # mint).
                 continue
             kind = "output" if name in _OUTPUT_CALLS else "call"
             events.append(_Event(
