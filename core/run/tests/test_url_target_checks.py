@@ -61,3 +61,44 @@ class TestUrlIdentityNormaliser:
             "HTTPS://Example.test/app", "webapp",
             "https://example.test/app",
         )
+
+
+class TestNonAbsoluteProjectTargets:
+    """Imported/legacy records can carry the '(imported)' sentinel or an
+    archive-supplied relative target string. Neither is a path identity:
+    consumers must refuse to cwd-resolve them (a same-named directory in
+    the cwd would otherwise read as the project target)."""
+
+    def test_mismatch_check_skips_sentinel_without_cwd_resolution(
+        self, tmp_path, monkeypatch, caplog,
+    ):
+        # A directory named '(imported)' in the cwd must not become the
+        # comparison baseline (nor make unrelated targets "mismatch").
+        (tmp_path / "(imported)").mkdir()
+        monkeypatch.chdir(tmp_path)
+        _check_target_mismatch(str(tmp_path / "real"), "proj", "(imported)")
+        assert "no absolute target" in caplog.text
+
+    def test_mismatch_check_skips_relative_target(self, tmp_path, monkeypatch):
+        (tmp_path / "src").mkdir()
+        monkeypatch.chdir(tmp_path)
+        # Old behavior resolved 'src' against the cwd and compared with it.
+        _check_target_mismatch(str(tmp_path / "elsewhere"), "proj", "src")
+
+    def test_volatile_reason_flags_sentinel_even_when_cwd_sibling_exists(
+        self, tmp_path, monkeypatch,
+    ):
+        planted = tmp_path / "(imported)"
+        planted.mkdir()
+        (planted / "code.c").write_text("int main;")
+        monkeypatch.chdir(tmp_path)
+        reason = volatile_target_reason("(imported)")
+        assert reason is not None
+        assert "absolute" in reason
+
+    def test_volatile_reason_flags_relative_path(self):
+        assert volatile_target_reason("src/app") is not None
+
+    def test_volatile_reason_keeps_absolute_checkout_fine(self, tmp_path):
+        (tmp_path / "code.c").write_text("int main;")
+        assert volatile_target_reason(str(tmp_path)) is None

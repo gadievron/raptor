@@ -15,6 +15,27 @@ from .registry_home import refuse_registry_overlap
 
 logger = get_logger()
 
+#: Non-path sentinel persisted when an import carries no portable target
+#: identity. Consumers must never Path-resolve it (it is deliberately
+#: relative); the identity consumers refuse non-absolute targets outright.
+IMPORTED_TARGET_SENTINEL = '(imported)'
+
+
+def _portable_target(metadata: dict) -> str:
+    """The archive's target when it is a portable identity, else the sentinel.
+
+    An archive-supplied RELATIVE target would persist verbatim and later
+    cwd-resolve in consumers — a same-named directory in the operator's
+    cwd would silently read as the project's target. Only an absolute
+    path or a URL survives the import.
+    """
+    target = metadata.get('target')
+    if isinstance(target, str) and target.strip():
+        from core.run.output import _URL_SCHEME_RE
+        if os.path.isabs(target) or _URL_SCHEME_RE.match(target):
+            return target
+    return IMPORTED_TARGET_SENTINEL
+
 
 def _identity(path: Path) -> tuple[int, int] | None:
     try:
@@ -133,7 +154,7 @@ def publish_import(manager: ProjectManager, name: str, metadata: dict,
                 if pinned != old_output_id:
                     raise OSError('output changed while pinning import ownership')
             project = manager._make_project(
-                name=name, target=metadata.get('target', '(imported)'),
+                name=name, target=_portable_target(metadata),
                 description=metadata.get('description', ''), output_dir=str(output),
                 resolve_target=False, created=metadata.get('created'), binaries=None)
             project.notes = metadata.get('notes', '')

@@ -124,6 +124,11 @@ def volatile_target_reason(target: str | None) -> str | None:
         # A URL project target is fine for /web but is not a
         # filesystem default for code-scanning commands.
         return "is a URL — filesystem commands need a path (use /web for URL targets)"
+    if not os.path.isabs(str(target)):
+        # The '(imported)' sentinel and archive-supplied relative strings
+        # resolve against the cwd — for these callers always the RAPTOR
+        # repo dir, the exact fallback the default-target doctrine forbids.
+        return "is not an absolute path — it would resolve against the RAPTOR repo dir, not a real target"
     try:
         resolved = Path(target).resolve()
     except (OSError, ValueError):
@@ -378,6 +383,19 @@ def _check_target_mismatch(target_path: str, project_name: str,
                     f"project's target '{sp}'. Use --out to "
                     "direct the run elsewhere, or switch projects."
                 )
+        return
+
+    if not os.path.isabs(project_target):
+        # Imported/legacy project records can carry the '(imported)'
+        # sentinel or a relative string: not a path identity. Resolving it
+        # against the cwd would compare the run target against whatever
+        # same-named directory happens to live there — skip the check
+        # (as for a target-less project) instead of inventing an identity.
+        logger.warning(
+            "active project '%s' has no absolute target (%s) — cannot "
+            "validate the run target against it",
+            sanitise_for_terminal(str(project_name), max_len=120),
+            sanitise_for_terminal(str(project_target), max_len=256))
         return
 
     resolved = Path(target_path).resolve()

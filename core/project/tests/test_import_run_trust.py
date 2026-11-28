@@ -401,3 +401,48 @@ class TestImportedLivenessNeutralised(unittest.TestCase):
                  / ".raptor-run.json").read_text())
             self.assertEqual(meta["status"], "completed")
             self.assertNotIn("import_liveness_neutralised", meta)
+
+
+class TestImportedTargetIdentity(unittest.TestCase):
+    """Only a portable identity (absolute path or URL) survives an import
+    as the project target. A relative archive-supplied string would later
+    cwd-resolve in consumers — a same-named directory in the operator's
+    cwd would silently read as the project's target — so it becomes the
+    non-path sentinel instead."""
+
+    def _import_with_target(self, d: Path, target) -> dict:
+        src = d / "src-out"
+        (src / "run-1").mkdir(parents=True)
+        (src / "run-1" / "findings.json").write_text("[]")
+        meta = {"name": "tproj", "output_dir": str(src)}
+        if target is not None:
+            meta["target"] = target
+        zip_path = d / "tproj.zip"
+        project_json = d / "tproj.json"
+        project_json.write_text(json.dumps(meta))
+        export_project(src, zip_path, project_json_path=project_json)
+        projects_dir = d / "projects"
+        import_project(zip_path, projects_dir, output_base=d / "imported")
+        return json.loads((projects_dir / "tproj.json").read_text())
+
+    def test_relative_target_becomes_sentinel(self):
+        with TemporaryDirectory() as td:
+            record = self._import_with_target(Path(td), "src/app")
+            self.assertEqual(record["target"], "(imported)")
+
+    def test_missing_target_becomes_sentinel(self):
+        with TemporaryDirectory() as td:
+            record = self._import_with_target(Path(td), None)
+            self.assertEqual(record["target"], "(imported)")
+
+    def test_absolute_target_survives(self):
+        with TemporaryDirectory() as td:
+            target = str(Path(td) / "the-checkout")
+            record = self._import_with_target(Path(td), target)
+            self.assertEqual(record["target"], target)
+
+    def test_url_target_survives(self):
+        with TemporaryDirectory() as td:
+            record = self._import_with_target(
+                Path(td), "https://example.test/app")
+            self.assertEqual(record["target"], "https://example.test/app")

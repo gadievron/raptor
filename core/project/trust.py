@@ -276,6 +276,12 @@ def run_target_matches_project(target_path: str | Path | None,
             return (url_norm_for_identity(str(target_path))
                     == url_norm_for_identity(str(project_target)))
         return False
+    if not os.path.isabs(str(project_target)):
+        # Imported/legacy records can carry the '(imported)' sentinel or an
+        # archive-supplied relative string: not a path identity. Resolving
+        # it against the cwd would let a same-named directory there read as
+        # the project target — a trust marker must never apply on that.
+        return False
     try:
         run_res = Path(target_path).resolve()
         proj_res = Path(project_target).resolve()

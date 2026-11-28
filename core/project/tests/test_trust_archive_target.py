@@ -324,3 +324,35 @@ class TestUrlTargetsShareTheResolverNormaliser(ArchiveProjectFixture):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestNonAbsoluteProjectTargetsNeverMatch(ArchiveProjectFixture):
+    """The '(imported)' sentinel / relative project targets are not path
+    identities: a cwd directory of the same name must not make the trust
+    marker apply (fail closed)."""
+
+    def _raw_target_project(self, target: str) -> Path:
+        self.mgr.create("imp", target, output_dir=str(self.root / "out-imp"),
+                        resolve_target=False)
+        self.mgr.set_active("imp")
+        run_dir = self.root / "out-imp" / "run"
+        run_dir.mkdir(parents=True, exist_ok=True)
+        return run_dir
+
+    def test_sentinel_target_never_matches_cwd_sibling(self):
+        import contextlib
+        run_dir = self._raw_target_project("(imported)")
+        planted = self.root / "(imported)"
+        planted.mkdir()
+        with contextlib.chdir(self.root):
+            self.assertFalse(
+                run_target_matches_project(str(planted), str(run_dir)))
+
+    def test_relative_target_never_matches_cwd_sibling(self):
+        import contextlib
+        run_dir = self._raw_target_project("src")
+        planted = self.root / "src"
+        planted.mkdir()
+        with contextlib.chdir(self.root):
+            self.assertFalse(
+                run_target_matches_project(str(planted), str(run_dir)))
