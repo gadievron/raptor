@@ -244,6 +244,13 @@ def discover_project_verbs(
 
     results: list[tuple[frozenset[str], frozenset[str], ContractKind]] = []
     seen: set[tuple[str, str]] = set()
+    # Anchored discoveries, keyed by (discovered_verb, its_role) with
+    # the kind of the FIRST anchor seen. The anchor verbs accumulate:
+    # a pair spec needs BOTH sides populated (consumers cross
+    # producer_verbs × consumer_verbs, so an empty side matches
+    # nothing), and the discovered verb's counterpart side is exactly
+    # the static-table anchors it co-occurred with.
+    anchored: dict[tuple[str, str], tuple[ContractKind, set[str]]] = {}
 
     for (v1, v2), nouns in pair_nouns.items():
         if len(nouns) < min_nouns:
@@ -266,23 +273,13 @@ def discover_project_verbs(
         if v1_role and not v2_role:
             kind, role = v1_role
             opposite = "consumer" if role == "producer" else "producer"
-            key = (v2, opposite)
-            if key not in seen:
-                seen.add(key)
-                if opposite == "producer":
-                    results.append((frozenset({v2}), frozenset(), kind))
-                else:
-                    results.append((frozenset(), frozenset({v2}), kind))
+            _, anchors = anchored.setdefault((v2, opposite), (kind, set()))
+            anchors.add(v1)
         elif v2_role and not v1_role:
             kind, role = v2_role
             opposite = "consumer" if role == "producer" else "producer"
-            key = (v1, opposite)
-            if key not in seen:
-                seen.add(key)
-                if opposite == "producer":
-                    results.append((frozenset({v1}), frozenset(), kind))
-                else:
-                    results.append((frozenset(), frozenset({v1}), kind))
+            _, anchors = anchored.setdefault((v1, opposite), (kind, set()))
+            anchors.add(v2)
         else:
             key_pair = (v1, v2)
             if key_pair not in seen:
@@ -292,5 +289,11 @@ def discover_project_verbs(
                     frozenset({v2}),
                     ContractKind.DISCOVERED,
                 ))
+
+    for (verb, role), (kind, anchors) in anchored.items():
+        if role == "producer":
+            results.append((frozenset({verb}), frozenset(anchors), kind))
+        else:
+            results.append((frozenset(anchors), frozenset({verb}), kind))
 
     return results

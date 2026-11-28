@@ -112,6 +112,58 @@ class TestDiscoverProjectVerbs:
             _, _, kind = release_entries[0]
             assert kind != ContractKind.DISCOVERED
 
+    def test_anchored_pair_has_both_sides_populated(self):
+        # A pair spec with an empty side is dead downstream: consumers
+        # cross producer_verbs x consumer_verbs, so the anchor verb
+        # must be synthesised into the discovered verb's counterpart
+        # side.
+        funcs = [
+            _func("alloc_skb"), _func("kfree_skb"),
+            _func("alloc_sock"), _func("kfree_sock"),
+        ]
+        discovered = discover_project_verbs(funcs)
+        entries = [
+            (p, c, k) for p, c, k in discovered if "kfree" in c
+        ]
+        assert entries
+        for producers, consumers, kind in entries:
+            assert producers and consumers
+            assert "alloc" in producers
+            assert kind == ContractKind.ALLOC_FREE
+
+    def test_anchored_discovery_as_producer_side(self):
+        funcs = [
+            _func("mk_widget"), _func("free_widget"),
+            _func("mk_gadget"), _func("free_gadget"),
+        ]
+        discovered = discover_project_verbs(funcs)
+        entries = [
+            (p, c, k) for p, c, k in discovered if "mk" in p
+        ]
+        assert entries
+        for producers, consumers, _ in entries:
+            assert "free" in consumers
+
+    def test_anchored_accumulates_every_anchor(self):
+        # kfree co-occurs with alloc on two nouns and with create on
+        # two others: both anchors must bind, not just the first.
+        funcs = [
+            _func("alloc_skb"), _func("kfree_skb"),
+            _func("alloc_sock"), _func("kfree_sock"),
+            _func("create_conn"), _func("kfree_conn"),
+            _func("create_pool"), _func("kfree_pool"),
+        ] + [
+            # Filler with distinct first words: keeps kfree's share of
+            # the inventory under the module-prefix fraction.
+            _func(f"use{i}_thing{i}") for i in range(24)
+        ]
+        discovered = discover_project_verbs(funcs)
+        anchors: set[str] = set()
+        for producers, consumers, _ in discovered:
+            if "kfree" in consumers:
+                anchors |= set(producers)
+        assert {"alloc", "create"} <= anchors
+
     def test_verb_blowup_is_capped(self):
         """Thousands of distinct verbs on ONE noun stay bounded.
 
