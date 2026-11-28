@@ -213,8 +213,17 @@ def discover_project_verbs(
     prefix_words: set[str] = set()
     if total_with_parts > 0:
         # Floor of 3: never treat a verb that appears ≤3 times as a
-        # prefix, even in tiny inventories.
-        cap = max(min(total_with_parts * max_verb_frequency, 10), 3)
+        # prefix, even in tiny inventories (lower, and two-use verbs in
+        # a ten-function inventory would start vanishing; higher, and
+        # a genuine module prefix in a tiny inventory slips through).
+        # No absolute ceiling on top of the fraction: the threshold is
+        # a FRACTION precisely because module prefixes dominate by
+        # share of the inventory, and a fixed ceiling (an earlier 10)
+        # switched the knob off past ~67 functions — any verb leading
+        # a mere 1% of a large inventory was rejected as a "prefix",
+        # though verbs like alloc legitimately lead hundreds of
+        # functions at scale.
+        cap = max(total_with_parts * max_verb_frequency, 3)
         prefix_words = {
             w for w, c in first_word_counts.items() if c > cap
         }

@@ -164,6 +164,26 @@ class TestDiscoverProjectVerbs:
                 anchors |= set(producers)
         assert {"alloc", "create"} <= anchors
 
+    def test_prefix_threshold_scales_with_inventory_size(self):
+        # The module-prefix threshold is a fraction of the inventory.
+        # In a 120-function inventory a verb leading 15 functions is
+        # 12.5% — a real verb family, not a module prefix — while a
+        # word leading 40 (33%) is a prefix. A fixed absolute ceiling
+        # (an earlier 10) rejected the verb family too.
+        funcs = (
+            [_func(f"alloc_widget{i}") for i in range(15)]
+            + [_func(f"kfree_widget{i}") for i in range(15)]
+            + [_func(f"mod_operation{i}") for i in range(40)]
+            + [_func(f"use{i}_thing{i}") for i in range(50)]
+        )
+        discovered = discover_project_verbs(funcs)
+        assert any(
+            "alloc" in p and "kfree" in c for p, c, _ in discovered
+        )
+        assert not any(
+            "mod" in p or "mod" in c for p, c, _ in discovered
+        )
+
     def test_verb_blowup_is_capped(self):
         """Thousands of distinct verbs on ONE noun stay bounded.
 
