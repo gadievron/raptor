@@ -6677,6 +6677,27 @@ def _compute_audit_prep(config, *, joern_server=None, on_progress=None,
     except Exception:
         logger.debug("SCA advisory enrichment failed", exc_info=True)
 
+    # /cve-diff fix localization: gaps in files a same-target cve-diff
+    # run saw changed by a CVE fix commit get a boost, the root-cause
+    # CWE's strategy hint and a defanged variant-hunt note (see
+    # core.audit.cvediff_bridge). Applied before the budget cap so
+    # boosted gaps compete for review slots.
+    try:
+        from .cvediff_bridge import apply_cvediff_advisories
+
+        if apply_cvediff_advisories(gaps, config.out_dir):
+            gaps.sort(
+                key=lambda g: (
+                    g["priority"],
+                    -(g.get("priority_score") or 0),
+                    -g.get("sloc", 0),
+                    g["file"],
+                    g["name"],
+                )
+            )
+    except Exception:
+        logger.debug("cve-diff advisory enrichment failed", exc_info=True)
+
     # Opt-in LLM re-rank of the queue head, strictly within priority
     # tiers (core.audit.gap_ranking). Placed after every mechanical
     # re-sort above, and before hoist_pins + the budget cut so
