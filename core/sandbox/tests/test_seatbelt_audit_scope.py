@@ -21,6 +21,7 @@ import pytest
 from core.sandbox import evidence as evidence_mod
 from core.sandbox import seatbelt_audit
 from core.testing.module_bindings import patch_module_attribute
+from core.testing.spawn_kwargs import spawn_kwargs
 
 ROOT = 5_000_001  # fake workload root (the shim pid)
 
@@ -312,12 +313,11 @@ def test_spawn_registers_child_pid_with_streamer(
     out_dir = tmp_path / "out"
     out_dir.mkdir()
     result = _macos_spawn.run_sandboxed(
-        [_TRUE],
+        [_TRUE], **spawn_kwargs(
         output=str(out_dir),
         audit_mode=True,
         audit_run_dir=str(out_dir),
-        capture_output=True, text=True, timeout=30,
-    )
+        capture_output=True, text=True, timeout=30,))
     assert result.returncode == 0
     assert len(stub.registered_pids) == 1
     assert stub.registered_pids[0] > 0
@@ -345,13 +345,12 @@ def test_spawn_fails_closed_when_scoping_cannot_be_established(
     out_dir.mkdir()
     with pytest.raises(SandboxSetupError):
         _macos_spawn.run_sandboxed(
-            [_TRUE],
+            [_TRUE], **spawn_kwargs(
             output=str(out_dir),
             audit_mode=True,
             audit_run_dir=str(out_dir),
             capture_output=True, text=True, timeout=30,
-            **mode_kwargs,
-        )
+            **mode_kwargs,))
     assert stub.stopped is True  # streamer still cleaned up
 
 
@@ -402,13 +401,12 @@ def test_fail_closed_refusal_survives_stdio_fd_invalidation(
     out_dir.mkdir()
     with pytest.raises(SandboxSetupError):
         _macos_spawn.run_sandboxed(
-            [_TRUE],
+            [_TRUE], **spawn_kwargs(
             output=str(out_dir),
             audit_mode=True,
             audit_run_dir=str(out_dir),
             capture_output=True, text=True, timeout=30,
-            audit_required=True,
-        )
+            audit_required=True,))
     assert stub.stopped is True  # streamer still cleaned up
     # Vacuity guard: teardown step 3 swallows sweep exceptions
     # (Exception → logged warning), so a broken shim-argv match or an
@@ -430,12 +428,11 @@ def test_success_path_still_delivers_captured_output(
     out_dir = tmp_path / "out"
     out_dir.mkdir()
     result = _macos_spawn.run_sandboxed(
-        ["/bin/echo", "raptor-stream-pin"],
+        ["/bin/echo", "raptor-stream-pin"], **spawn_kwargs(
         output=str(out_dir),
         audit_mode=True,
         audit_run_dir=str(out_dir),
-        capture_output=True, text=True, timeout=30,
-    )
+        capture_output=True, text=True, timeout=30,))
     assert result.returncode == 0
     assert "raptor-stream-pin" in result.stdout
 
@@ -454,11 +451,10 @@ def test_spawn_proceeds_with_warning_when_scoping_optional(
     out_dir = tmp_path / "out"
     out_dir.mkdir()
     result = _macos_spawn.run_sandboxed(
-        [_TRUE],
+        [_TRUE], **spawn_kwargs(
         output=str(out_dir),
         audit_mode=True,
         audit_run_dir=str(out_dir),
-        capture_output=True, text=True, timeout=30,
-    )
+        capture_output=True, text=True, timeout=30,))
     assert result.returncode == 0
     assert stub.stopped is True

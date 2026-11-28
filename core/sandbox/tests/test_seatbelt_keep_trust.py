@@ -24,6 +24,7 @@ from unittest import mock
 import pytest
 
 from core.sandbox import _macos_spawn
+from core.testing.spawn_kwargs import spawn_kwargs
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="POSIX-only",
@@ -59,11 +60,10 @@ class TestSpawnLevel:
         out = tmp_path / "out"
         out.mkdir()
         r = _macos_spawn.run_sandboxed(
-            list(_MARKER_DUMP), output=str(out),
+            list(_MARKER_DUMP), **spawn_kwargs(output=str(out),
             env=dict(_DISPATCH_ENV),
             keep_trust_markers=True,
-            capture_output=True, text=True, timeout=15,
-        )
+            capture_output=True, text=True, timeout=15,))
         assert r.returncode == 0
         assert r.stdout == ("CC=1 RT=1 SP=12345 ST=tok-under-test"), (
             f"keep-trust dispatch lost markers: {r.stdout!r}")
@@ -76,10 +76,9 @@ class TestSpawnLevel:
         out = tmp_path / "out"
         out.mkdir()
         r = _macos_spawn.run_sandboxed(
-            list(_MARKER_DUMP), output=str(out),
+            list(_MARKER_DUMP), **spawn_kwargs(output=str(out),
             env=dict(_DISPATCH_ENV),
-            capture_output=True, text=True, timeout=15,
-        )
+            capture_output=True, text=True, timeout=15,))
         assert r.returncode == 0
         assert r.stdout == "CC=ABSENT RT=ABSENT SP=ABSENT ST=ABSENT", (
             f"default seatbelt run leaked trust markers: {r.stdout!r}")
@@ -94,10 +93,9 @@ class TestSpawnLevel:
         out = tmp_path / "out"
         out.mkdir()
         r = _macos_spawn.run_sandboxed(
-            list(_MARKER_DUMP), output=str(out),
+            list(_MARKER_DUMP), **spawn_kwargs(output=str(out),
             env={**_DISPATCH_ENV, "_RAPTOR_KEEP_TRUST_MARKERS": "1"},
-            capture_output=True, text=True, timeout=15,
-        )
+            capture_output=True, text=True, timeout=15,))
         assert r.returncode == 0
         assert r.stdout == "CC=ABSENT RT=ABSENT SP=ABSENT ST=ABSENT"
 

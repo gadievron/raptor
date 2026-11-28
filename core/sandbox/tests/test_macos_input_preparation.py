@@ -9,6 +9,7 @@ import pytest
 
 from core.sandbox import _macos_spawn as mac
 from core.testing.module_views import module_function_view
+from core.testing.spawn_kwargs import spawn_kwargs
 
 
 @pytest.mark.parametrize("input_value,stdin_value", [
@@ -41,8 +42,8 @@ def test_conflicting_input_is_refused_before_pipe_or_child_acquisition(
     try:
         with pytest.raises(ValueError, match="stdin and input"):
             private.run_sandboxed(
-                [sys.executable, "-c", "pass"], env={}, nproc_limit=0,
-                input=input_value, stdin=stdin_value)
+                [sys.executable, "-c", "pass"], **spawn_kwargs(env={}, nproc_limit=0,
+                input=input_value, stdin=stdin_value))
         live = []
         for fd, identity in owned.items():
             try:
@@ -76,7 +77,7 @@ def test_conflicting_input_is_refused_before_audit_evidence_preparation(tmp_path
     })
     with pytest.raises(ValueError, match="stdin and input"):
         private.run_sandboxed(
-            [sys.executable, "-c", "pass"], env={}, nproc_limit=0,
+            [sys.executable, "-c", "pass"], **spawn_kwargs(env={}, nproc_limit=0,
             audit_mode=True, audit_run_dir=str(tmp_path),
-            input=b"owned", stdin=subprocess.DEVNULL)
+            input=b"owned", stdin=subprocess.DEVNULL))
     assert not (tmp_path / ".audit").exists()

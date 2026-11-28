@@ -29,6 +29,7 @@ import pytest
 
 from core.sandbox import _macos_spawn
 from core.testing.module_bindings import patch_module_attribute
+from core.testing.spawn_kwargs import spawn_kwargs
 
 SHIM_PATH = (
     Path(__file__).resolve().parents[3] / "libexec" / "raptor-seatbelt-shim"
@@ -260,7 +261,7 @@ class TestRunSandboxedSweepWiring:
 
     def test_sweep_runs_on_normal_completion(self, monkeypatch):
         sweeps, _ = self._invoke(monkeypatch, "normal")
-        result = _macos_spawn.run_sandboxed(["/usr/bin/true"], env={})
+        result = _macos_spawn.run_sandboxed(["/usr/bin/true"], **spawn_kwargs(env={}))
         assert result.returncode == 0
         assert [pid for pid, _kw in sweeps] == [FAKE_SHIM_PID]
 
@@ -268,7 +269,7 @@ class TestRunSandboxedSweepWiring:
         sweeps, killpgs = self._invoke(monkeypatch, "timeout")
         with pytest.raises(subprocess.TimeoutExpired):
             _macos_spawn.run_sandboxed(
-                ["/usr/bin/true"], env={}, timeout=1)
+                ["/usr/bin/true"], **spawn_kwargs(env={}, timeout=1))
         assert [pid for pid, _kw in sweeps] == [FAKE_SHIM_PID]
         # Timeout teardown snapshots the tree while alive and hands the
         # snapshot to the sweep (post-kill, setsid escapees reparent
@@ -280,7 +281,7 @@ class TestRunSandboxedSweepWiring:
     def test_sweep_runs_on_exception(self, monkeypatch):
         sweeps, _ = self._invoke(monkeypatch, "raise")
         with pytest.raises(RuntimeError, match="mid-run abort"):
-            _macos_spawn.run_sandboxed(["/usr/bin/true"], env={})
+            _macos_spawn.run_sandboxed(["/usr/bin/true"], **spawn_kwargs(env={}))
         assert [pid for pid, _kw in sweeps] == [FAKE_SHIM_PID]
         assert sweeps[0][1].get("live_snapshot") == self.LIVE_SENTINEL
 
@@ -291,7 +292,7 @@ class TestRunSandboxedSweepWiring:
             raise OSError("ps exploded")
 
         monkeypatch.setattr(_macos_spawn, "_sweep_descendants", boom)
-        result = _macos_spawn.run_sandboxed(["/usr/bin/true"], env={})
+        result = _macos_spawn.run_sandboxed(["/usr/bin/true"], **spawn_kwargs(env={}))
         assert result.returncode == 0
 
 
@@ -685,7 +686,7 @@ class TestParentBackstopGroupReport:
 
         monkeypatch.setattr(
             _macos_spawn, "_sweep_descendants", record_sweep)
-        result = _macos_spawn.run_sandboxed(["/usr/bin/true"], env={})
+        result = _macos_spawn.run_sandboxed(["/usr/bin/true"], **spawn_kwargs(env={}))
         assert result.returncode == 0
         assert getattr(result, "_setup_status", "missing") is None
         assert [pid for pid, _kw in sweeps] == [FAKE_SHIM_PID]

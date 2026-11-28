@@ -27,6 +27,7 @@ import pytest
 
 from core.sandbox import _macos_spawn
 from core.testing.module_bindings import patch_module_attribute
+from core.testing.spawn_kwargs import spawn_kwargs
 
 
 @pytest.mark.darwin_native
@@ -237,10 +238,9 @@ def test_timeout_kills_whole_sandbox_tree(tmp_path, monkeypatch):
         try:
             with pytest.raises(subprocess.TimeoutExpired):
                 _macos_spawn.run_sandboxed(
-                    ["/bin/sleep", marker],
+                    ["/bin/sleep", marker], **spawn_kwargs(
                     output=str(out_dir),
-                    capture_output=True, text=True, timeout=1.5,
-                )
+                    capture_output=True, text=True, timeout=1.5,))
             # Teardown runs synchronously before the raise; poll
             # briefly for the process table to reflect it.
             deadline = time.monotonic() + 5
@@ -338,11 +338,10 @@ def test_audit_streamer_scoped_to_run_process_tree(tmp_path, monkeypatch):
         # Sleep long enough that the registration observably happens
         # while the workload is alive; short enough to keep the suite
         # quick.
-        ["/bin/sh", "-c", "sleep 0.4"],
+        ["/bin/sh", "-c", "sleep 0.4"], **spawn_kwargs(
         output=str(out_dir),
         capture_output=True, text=True, timeout=15,
-        audit_mode=True, audit_run_dir=str(audit_dir),
-    )
+        audit_mode=True, audit_run_dir=str(audit_dir),))
     assert r.returncode == 0
 
     kinds = [e[0] for e in events]
@@ -387,15 +386,14 @@ def test_tmpdir_steered_into_output_scratch_under_write_isolation(
     out_dir.mkdir()
 
     r = _macos_spawn.run_sandboxed(
-        ["/bin/sh", "-c", 'printf %s "$TMPDIR"'],
+        ["/bin/sh", "-c", 'printf %s "$TMPDIR"'], **spawn_kwargs(
         output=str(out_dir),
         # A host-default-style TMPDIR rides the safe-env allowlist
         # into every child env — the steer must override it, not
         # merely fill an absent value.
         env={"PATH": "/usr/bin:/bin",
              "TMPDIR": "/var/folders/zz/host-default/T/"},
-        capture_output=True, text=True, timeout=15,
-    )
+        capture_output=True, text=True, timeout=15,))
     assert r.returncode == 0
     expected_tmp = os.path.join(str(out_dir), ".tmp")
     assert r.stdout == expected_tmp
@@ -443,11 +441,10 @@ def test_tmpdir_not_steered_without_write_isolation(tmp_path,
     monkeypatch.setattr(_macos_spawn, "SANDBOX_EXEC", str(fake))
 
     r = _macos_spawn.run_sandboxed(
-        ["/bin/sh", "-c", 'printf %s "${TMPDIR-unset}"'],
+        ["/bin/sh", "-c", 'printf %s "${TMPDIR-unset}"'], **spawn_kwargs(
         block_network=True,
         env={"PATH": "/usr/bin:/bin", "SENTINEL": "1"},
-        capture_output=True, text=True, timeout=15,
-    )
+        capture_output=True, text=True, timeout=15,))
     assert r.returncode == 0
     assert r.stdout == "unset"
 
@@ -477,10 +474,9 @@ def test_file_trust_anchors_injected_under_mach_restriction(
     if caller_value:
         env["NIX_SSL_CERT_FILE"] = caller_value
     r = _macos_spawn.run_sandboxed(
-        ["/bin/sh", "-c", 'printf %s "${NIX_SSL_CERT_FILE-unset}"'],
+        ["/bin/sh", "-c", 'printf %s "${NIX_SSL_CERT_FILE-unset}"'], **spawn_kwargs(
         block_network=True, seccomp_profile=seccomp_profile,
-        env=env, capture_output=True, text=True, timeout=15,
-    )
+        env=env, capture_output=True, text=True, timeout=15,))
     assert r.returncode == 0, r.stderr
     assert r.stdout == (str(bundle) if expected == "BUNDLE" else expected)
 
@@ -513,10 +509,9 @@ def test_parent_egress_proxy_marker_minted_only_by_spawn_layer(
     kw = {"use_egress_proxy": True, "proxy_port": 43210} if use_proxy \
         else {"block_network": True}
     r = _macos_spawn.run_sandboxed(
-        ["/bin/sh", "-c", f'printf %s "${{{name}-unset}}"'],
+        ["/bin/sh", "-c", f'printf %s "${{{name}-unset}}"'], **spawn_kwargs(
         env=env, keep_trust_markers=keep,
-        capture_output=True, text=True, timeout=15, **kw,
-    )
+        capture_output=True, text=True, timeout=15, **kw,))
     assert r.returncode == 0, r.stderr
     assert r.stdout == expected
 
@@ -535,10 +530,9 @@ def test_sandbox_check_reports_seatbelt_child(tmp_path):
         "print(_process_is_sandboxed())"
     )
     r = _macos_spawn.run_sandboxed(
-        [sys.executable, "-I", "-c", script],
+        [sys.executable, "-I", "-c", script], **spawn_kwargs(
         output=str(tmp_path), block_network=True, seccomp_profile="full",
-        capture_output=True, text=True, timeout=30,
-    )
+        capture_output=True, text=True, timeout=30,))
     assert r.stdout.strip() == "True", (r.stdout, r.stderr)
 
 
@@ -556,7 +550,7 @@ def test_file_trust_anchors_readable_under_hardened_read_restriction(
         '/usr/bin/grep -c "BEGIN CERTIFICATE" "$NIX_SSL_CERT_FILE"'
     )
     r = _macos_spawn.run_sandboxed(
-        ["/bin/sh", "-c", script],
+        ["/bin/sh", "-c", script], **spawn_kwargs(
         output=str(tmp_path), block_network=True, restrict_reads=True,
         seccomp_profile="full",
         strict_env=True,
@@ -566,8 +560,7 @@ def test_file_trust_anchors_readable_under_hardened_read_restriction(
             "SSL_CERT_FILE": "/caller/openssl-ca.pem",
             "SSL_CERT_DIR": "/caller/openssl-certs",
         },
-        capture_output=True, text=True, timeout=20,
-    )
+        capture_output=True, text=True, timeout=20,))
     assert r.returncode == 0, r.stderr
     assert int(r.stdout.strip()) > 0
 
@@ -577,14 +570,13 @@ def test_file_trust_override_replaced_under_broker_floor(tmp_path):
     from core.sandbox import seatbelt
 
     r = _macos_spawn.run_sandboxed(
-        ["/bin/sh", "-c", 'printf %s "${NIX_SSL_CERT_FILE-unset}"'],
+        ["/bin/sh", "-c", 'printf %s "${NIX_SSL_CERT_FILE-unset}"'], **spawn_kwargs(
         output=str(tmp_path), block_network=True, strict_env=True,
         env={
             "PATH": "/usr/bin:/bin",
             "NIX_SSL_CERT_FILE": "/caller/nix-ca.pem",
         },
-        capture_output=True, text=True, timeout=20,
-    )
+        capture_output=True, text=True, timeout=20,))
     assert r.returncode == 0, r.stderr
     expected = seatbelt.file_trust_anchor_env().get("NIX_SSL_CERT_FILE", "unset")
     assert r.stdout == expected
@@ -598,11 +590,10 @@ def test_smoke_test_invocation_succeeds(tmp_path):
     Confirms sandbox-exec invocation works AND our kwarg threading
     doesn't break the simplest possible invocation."""
     r = _macos_spawn.run_sandboxed(
-        ["/usr/bin/true"],
+        ["/usr/bin/true"], **spawn_kwargs(
         output=str(tmp_path),
         capture_output=True,
-        timeout=10,
-    )
+        timeout=10,))
     assert r.returncode == 0
     assert r.sandbox_info["backend"] == "macos-seatbelt"
 
@@ -625,10 +616,9 @@ def test_write_outside_output_blocked(tmp_path):
         f"    print('BLOCKED', e.errno)\n"
     )
     r = _macos_spawn.run_sandboxed(
-        ["/usr/bin/python3", "-c", py],
+        ["/usr/bin/python3", "-c", py], **spawn_kwargs(
         output=str(output),
-        capture_output=True, text=True, timeout=10,
-    )
+        capture_output=True, text=True, timeout=10,))
     # The process should still run successfully (returncode 0); the
     # WRITE inside should fail. If sandbox-exec totally blocked exec
     # we'd see rc != 0; that's a different bug.
@@ -647,10 +637,9 @@ def test_write_inside_output_allowed(tmp_path):
     target_file = output / "allowed"
     py = f"open({str(target_file)!r}, 'w').write('ok')"
     r = _macos_spawn.run_sandboxed(
-        ["/usr/bin/python3", "-c", py],
+        ["/usr/bin/python3", "-c", py], **spawn_kwargs(
         output=str(output),
-        capture_output=True, text=True, timeout=10,
-    )
+        capture_output=True, text=True, timeout=10,))
     assert r.returncode == 0
     assert target_file.exists()
     assert target_file.read_text() == "ok"
@@ -670,9 +659,8 @@ def test_write_to_private_tmp_allowed():
         "print('OK')\n"
     )
     r = _macos_spawn.run_sandboxed(
-        ["/usr/bin/python3", "-c", py],
-        capture_output=True, text=True, timeout=10,
-    )
+        ["/usr/bin/python3", "-c", py], **spawn_kwargs(
+        capture_output=True, text=True, timeout=10,))
     assert r.returncode == 0
     assert "OK" in r.stdout
 
@@ -693,11 +681,10 @@ def test_block_network_actually_blocks(tmp_path):
         "    print('BLOCKED', e.errno)\n"
     )
     r = _macos_spawn.run_sandboxed(
-        ["/usr/bin/python3", "-c", py],
+        ["/usr/bin/python3", "-c", py], **spawn_kwargs(
         output=str(tmp_path),
         block_network=True,
-        capture_output=True, text=True, timeout=10,
-    )
+        capture_output=True, text=True, timeout=10,))
     assert "BLOCKED" in r.stdout
     assert "LEAK" not in r.stdout
 
@@ -717,12 +704,11 @@ def test_audit_mode_writes_jsonl(tmp_path):
     target_file = output / "audited"
     py = f"open({str(target_file)!r}, 'w').write('x')"
     r = _macos_spawn.run_sandboxed(
-        ["/usr/bin/python3", "-c", py],
+        ["/usr/bin/python3", "-c", py], **spawn_kwargs(
         output=str(output),
         audit_mode=True,
         audit_run_dir=str(audit_dir),
-        capture_output=True, text=True, timeout=15,
-    )
+        capture_output=True, text=True, timeout=15,))
     assert r.returncode == 0
     # Allow the kernel→log→stream pipeline a moment to flush. Spike
     # #4 measured ~1.5s end-to-end; the LogStreamer.stop() drain
@@ -765,11 +751,10 @@ def test_fake_home_redirects_HOME(tmp_path):
     output.mkdir()
     py = "import os; print(os.environ.get('HOME'))"
     r = _macos_spawn.run_sandboxed(
-        ["/usr/bin/python3", "-c", py],
+        ["/usr/bin/python3", "-c", py], **spawn_kwargs(
         output=str(output),
         fake_home=True,
-        capture_output=True, text=True, timeout=10,
-    )
+        capture_output=True, text=True, timeout=10,))
     assert r.returncode == 0
     expected = os.path.realpath(str(output / ".home"))
     actual = os.path.realpath(r.stdout.strip())
@@ -786,11 +771,10 @@ def test_rlimits_applied(tmp_path):
         "print(soft)\n"
     )
     r = _macos_spawn.run_sandboxed(
-        ["/usr/bin/python3", "-c", py],
+        ["/usr/bin/python3", "-c", py], **spawn_kwargs(
         output=str(tmp_path),
         limits={"max_file_mb": 10},
-        capture_output=True, text=True, timeout=10,
-    )
+        capture_output=True, text=True, timeout=10,))
     assert r.returncode == 0
     soft = int(r.stdout.strip())
     # 10 MB cap — let preexec set it; assert the child SEES the cap.
@@ -829,13 +813,12 @@ def test_audit_verbose_records_extended_categories(tmp_path):
         f"capture_output=True)\n"
     )
     r = _macos_spawn.run_sandboxed(
-        ["/usr/bin/python3", "-c", py],
+        ["/usr/bin/python3", "-c", py], **spawn_kwargs(
         output=str(output),
         audit_mode=True,
         audit_verbose=True,
         audit_run_dir=str(audit_dir),
-        capture_output=True, text=True, timeout=15,
-    )
+        capture_output=True, text=True, timeout=15,))
     assert r.returncode == 0, (
         f"workload failed: stderr={r.stderr!r}"
     )
@@ -880,12 +863,11 @@ def test_audit_summary_record_emitted(tmp_path):
     target_file = output / "audited"
     py = f"open({str(target_file)!r}, 'w').write('x')"
     _macos_spawn.run_sandboxed(
-        ["/usr/bin/python3", "-c", py],
+        ["/usr/bin/python3", "-c", py], **spawn_kwargs(
         output=str(output),
         audit_mode=True,
         audit_run_dir=str(audit_dir),
-        capture_output=True, text=True, timeout=10,
-    )
+        capture_output=True, text=True, timeout=10,))
     # Poll-loop instead of flat sleep — same pattern as the
     # other tests in this file. 3s budget (this assertion needs
     # less than the kernel→log path because the audit summary
@@ -976,12 +958,11 @@ def test_seccomp_kwargs_silently_ignored(tmp_path):
     accepted on macOS for signature parity but must NOT raise.
     Catches accidental kwarg-rejection."""
     r = _macos_spawn.run_sandboxed(
-        ["/usr/bin/true"],
+        ["/usr/bin/true"], **spawn_kwargs(
         output=str(tmp_path),
         seccomp_profile="full",
         seccomp_block_udp=True,
-        capture_output=True, timeout=10,
-    )
+        capture_output=True, timeout=10,))
     assert r.returncode == 0
 
 
@@ -1009,11 +990,12 @@ def test_full_profile_parent_can_watch_and_signal_own_child(tmp_path):
         f"sys.path.insert(0, {str(repo)!r})\n"
         "from core.sandbox import _macos_spawn\n"
         f"script = {other_script!r}\n"
+        "from core.testing.spawn_kwargs import spawn_kwargs\n"
         "result = _macos_spawn.run_sandboxed(\n"
         "    [sys.executable, '-I', '-c', script],\n"
-        f"    output={str(tmp_path)!r}, block_network=True,\n"
-        "    seccomp_profile='full', capture_output=True, text=True,\n"
-        "    timeout=40,\n"
+        f"    **spawn_kwargs(output={str(tmp_path)!r}, block_network=True,\n"
+        "                    seccomp_profile='full', capture_output=True,\n"
+        "                    text=True, timeout=40),\n"
         ")\n"
         "raise SystemExit(result.returncode)\n"
     )
@@ -1071,12 +1053,11 @@ def test_full_profile_parent_can_watch_and_signal_own_child(tmp_path):
             "c.wait()\n"
         )
         r = _macos_spawn.run_sandboxed(
-            [sys.executable, "-I", "-c", script],
+            [sys.executable, "-I", "-c", script], **spawn_kwargs(
             output=str(tmp_path),
             block_network=True,
             seccomp_profile="full",
-            capture_output=True, text=True, timeout=20,
-        )
+            capture_output=True, text=True, timeout=20,))
         for line in ("child-info-ok", "child-signal-ok",
                      "host-info-denied", "host-signal-denied",
                      "sandbox-info-denied", "sandbox-signal-denied"):
@@ -1107,10 +1088,9 @@ def test_setup_status_none_on_successful_engage(tmp_path):
     the applied profile (this also confirms python starts under the profile,
     the one macOS-specific risk of the unified shim design)."""
     r = _macos_spawn.run_sandboxed(
-        ["/usr/bin/true"],
+        ["/usr/bin/true"], **spawn_kwargs(
         output=str(tmp_path),
-        capture_output=True, timeout=10,
-    )
+        capture_output=True, timeout=10,))
     assert r.returncode == 0
     assert getattr(r, "_setup_status", "missing") is None
 
@@ -1120,10 +1100,9 @@ def test_exit_code_mirrored_through_shim(tmp_path):
     """The outer+inner shim layering must mirror the target's exit code
     unchanged (regression guard on status propagation)."""
     r = _macos_spawn.run_sandboxed(
-        ["/bin/sh", "-c", "exit 7"],
+        ["/bin/sh", "-c", "exit 7"], **spawn_kwargs(
         output=str(tmp_path),
-        capture_output=True, timeout=10,
-    )
+        capture_output=True, timeout=10,))
     assert r.returncode == 7
     assert getattr(r, "_setup_status", "missing") is None
 

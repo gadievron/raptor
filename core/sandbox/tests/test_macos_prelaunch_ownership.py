@@ -12,6 +12,7 @@ import pytest
 from core.sandbox import _macos_spawn as mac
 from core.sandbox.errors import SandboxSetupError
 from core.testing.module_views import module_function_view
+from core.testing.spawn_kwargs import spawn_kwargs
 
 
 def exercise(tmp_path, stage, failure_type=OSError, *, cleanup_fault=False):
@@ -130,8 +131,8 @@ def exercise(tmp_path, stage, failure_type=OSError, *, cleanup_fault=False):
 
     def invoke():
         return private.run_sandboxed(
-            [sys.executable, "-c", "pass"], env={}, nproc_limit=0,
-            output=str(out), audit_mode=True, audit_run_dir=str(tmp_path))
+            [sys.executable, "-c", "pass"], **spawn_kwargs(env={}, nproc_limit=0,
+            output=str(out), audit_mode=True, audit_run_dir=str(tmp_path)))
 
     try:
         if stage == "normal":

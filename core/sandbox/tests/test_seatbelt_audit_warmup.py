@@ -25,6 +25,7 @@ from core.sandbox.seatbelt import SANDBOX_KEXT_SENDER
 
 
 from core.testing.module_bindings import mock_module_attribute
+from core.testing.spawn_kwargs import spawn_kwargs
 
 def _kext_line(*, pid: int, name: str = "sandbox-exec",
                action: str = "file-read-data",
@@ -402,13 +403,12 @@ def test_spawn_fails_closed_on_warm_up_miss_when_audit_required(
     out_dir.mkdir()
     with pytest.raises(SandboxSetupError):
         _macos_spawn.run_sandboxed(
-            ["/bin/true"],
+            ["/bin/true"], **spawn_kwargs(
             output=str(out_dir),
             audit_mode=True,
             audit_run_dir=str(out_dir),
             audit_required=True,
-            capture_output=True, text=True, timeout=30,
-        )
+            capture_output=True, text=True, timeout=30,))
     assert captured_kwargs.get("warm_up_required") is True
     # The refused degradation is still marker-documented for the
     # operator inspecting the run dir.

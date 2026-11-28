@@ -33,6 +33,7 @@ if __name__ == "__main__":
 from core.http import HttpError, default_client
 from core.http.egress_backend import EgressClient
 from core.http.urllib_backend import UrllibClient
+from core.testing.spawn_kwargs import spawn_kwargs
 
 
 # ---------------------------------------------------------------------------
@@ -310,14 +311,13 @@ class TestSeatbeltParentProxy:
                 "    print('disallowed-reached')\n"
             )
             result = _macos_spawn.run_sandboxed(
-                [sys.executable, "-I", "-c", child_script],
+                [sys.executable, "-I", "-c", child_script], **spawn_kwargs(
                 output=str(tmp_path), block_network=True,
                 seccomp_profile="full", use_egress_proxy=True,
                 proxy_port=proxy_port, keep_trust_markers=True,
                 env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                      "HTTPS_PROXY": proxy_url},
-                capture_output=True, text=True, timeout=30,
-            )
+                capture_output=True, text=True, timeout=30,))
             assert result.returncode == 0, (result.stdout, result.stderr)
             assert result.stdout.splitlines() == [
                 "allowed-ok", "disallowed-denied",

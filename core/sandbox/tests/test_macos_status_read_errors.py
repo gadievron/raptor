@@ -7,6 +7,7 @@ import pytest
 
 from core.sandbox import _macos_spawn as mac
 from core.testing.module_views import module_function_view
+from core.testing.spawn_kwargs import spawn_kwargs
 
 pytestmark = pytest.mark.skipif(os.name != 'posix', reason='owned POSIX status pipes')
 
@@ -85,8 +86,8 @@ def test_parent_refuses_incomplete_status_after_read_error(tmp_path, payload, fa
     output = tmp_path / 'output'
     output.mkdir()
     try:
-        result = private.run_sandboxed(['/bin/true'], env={}, nproc_limit=0,
-                                      output=str(output), capture_output=True, timeout=1)
+        result = private.run_sandboxed(['/bin/true'], **spawn_kwargs(env={}, nproc_limit=0,
+                                      output=str(output), capture_output=True, timeout=1))
         actual = result._setup_status
         if category is None:
             assert actual is None

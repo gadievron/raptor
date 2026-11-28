@@ -45,6 +45,7 @@ import sys
 import pytest
 
 from core.sandbox import _macos_spawn
+from core.testing.spawn_kwargs import spawn_kwargs
 
 # Every test here does a real setrlimit through the shim, with the
 # REAL kernel clamp (captured below) folded into its expectations —
@@ -106,11 +107,10 @@ def test_ceiling_is_count_plus_budget_clamped(tmp_path, monkeypatch):
     out = tmp_path / "out"
     out.mkdir()
     r = _macos_spawn.run_sandboxed(
-        list(_SOFT_DUMP), output=str(out),
+        list(_SOFT_DUMP), **spawn_kwargs(output=str(out),
         nproc_limit=budget,
         env={"PATH": "/usr/bin:/bin"},
-        capture_output=True, text=True, timeout=20,
-    )
+        capture_output=True, text=True, timeout=20,))
     assert r.returncode == 0, r.stderr
     soft = int(r.stdout.strip())
     # The REAL kernel-clamp helper: None on Linux (platform-gated),
@@ -190,11 +190,10 @@ def test_kernel_clamp_bounds_the_request(tmp_path, monkeypatch):
     out = tmp_path / "out"
     out.mkdir()
     r = _macos_spawn.run_sandboxed(
-        list(_SOFT_DUMP), output=str(out),
+        list(_SOFT_DUMP), **spawn_kwargs(output=str(out),
         nproc_limit=budget,
         env={"PATH": "/usr/bin:/bin"},
-        capture_output=True, text=True, timeout=20,
-    )
+        capture_output=True, text=True, timeout=20,))
     if (r.returncode != 0
             and "Resource temporarily unavailable" in (r.stderr or "")):
         # The census-sized clamp is a SNAPSHOT: same-UID task load
@@ -256,11 +255,10 @@ def test_clamp_above_ceiling_keeps_relative_arithmetic(tmp_path,
     out = tmp_path / "out"
     out.mkdir()
     r = _macos_spawn.run_sandboxed(
-        list(_SOFT_DUMP), output=str(out),
+        list(_SOFT_DUMP), **spawn_kwargs(output=str(out),
         nproc_limit=budget,
         env={"PATH": "/usr/bin:/bin"},
-        capture_output=True, text=True, timeout=20,
-    )
+        capture_output=True, text=True, timeout=20,))
     assert r.returncode == 0, r.stderr
     soft = int(r.stdout.strip())
     expected = _expected_soft(fake_count + budget, fake_clamp)
@@ -292,11 +290,10 @@ def test_count_unavailable_skips_cap_with_warning(tmp_path, monkeypatch,
     inherited_soft, _ = resource.getrlimit(resource.RLIMIT_NPROC)
     with caplog.at_level(logging.WARNING, logger="core.sandbox._macos_spawn"):
         r = _macos_spawn.run_sandboxed(
-            list(_SOFT_DUMP), output=str(out),
+            list(_SOFT_DUMP), **spawn_kwargs(output=str(out),
             nproc_limit=64,
             env={"PATH": "/usr/bin:/bin"},
-            capture_output=True, text=True, timeout=20,
-        )
+            capture_output=True, text=True, timeout=20,))
     assert r.returncode == 0, r.stderr
     assert int(r.stdout.strip()) == inherited_soft
     assert any("skipping the RLIMIT_NPROC" in rec.message
@@ -316,10 +313,9 @@ def test_no_budget_means_no_count_and_no_cap(tmp_path, monkeypatch):
     out.mkdir()
     inherited_soft, _ = resource.getrlimit(resource.RLIMIT_NPROC)
     r = _macos_spawn.run_sandboxed(
-        list(_SOFT_DUMP), output=str(out),
+        list(_SOFT_DUMP), **spawn_kwargs(output=str(out),
         nproc_limit=0,
         env={"PATH": "/usr/bin:/bin"},
-        capture_output=True, text=True, timeout=20,
-    )
+        capture_output=True, text=True, timeout=20,))
     assert r.returncode == 0, r.stderr
     assert int(r.stdout.strip()) == inherited_soft

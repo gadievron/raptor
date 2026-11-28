@@ -7,6 +7,7 @@ import pytest
 
 from core.sandbox import _macos_spawn as mac
 from core.testing.module_views import module_function_view
+from core.testing.spawn_kwargs import spawn_kwargs
 
 
 @pytest.mark.parametrize('fault', ['snapshot', 'grace', 'group', 'kill', 'sweep', 'stdout'])
@@ -158,8 +159,8 @@ def _driver(tmp_path, primary, fault=None, error_type=KeyboardInterrupt):
                     os.close(fd)
     def run():
         try:
-            return private.run_sandboxed(['/bin/true'], env={}, nproc_limit=0,
-                                        output=str(output), capture_output=True, timeout=1)
+            return private.run_sandboxed(['/bin/true'], **spawn_kwargs(env={}, nproc_limit=0,
+                                        output=str(output), capture_output=True, timeout=1))
         finally:
             for pair in pairs:
                 for fd in pair:

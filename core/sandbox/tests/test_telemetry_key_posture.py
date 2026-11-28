@@ -21,6 +21,7 @@ from core.sandbox import triage as triage_mod
 from core.sandbox.tests.capability import requires_landlock
 
 from core.testing.sandbox_state_scope import isolated_summary_state
+from core.testing.spawn_kwargs import spawn_kwargs
 
 
 @pytest.fixture(autouse=True)
@@ -311,8 +312,8 @@ class TestMacosSpawnWiring:
         # signals from this test (the sweep has its own dedicated tests).
         monkeypatch.setattr(_macos_spawn, "_ps_snapshot", lambda: [])
         return _macos_spawn.run_sandboxed(
-            ["/usr/bin/true"], env={}, audit_run_dir=str(tmp_path),
-            **kwargs)
+            ["/usr/bin/true"], **spawn_kwargs(env={}, audit_run_dir=str(tmp_path),
+            **kwargs))
 
     def test_read_unrestricted_run_records_exposed_key(
             self, tmp_path, monkeypatch):

@@ -7,6 +7,7 @@ import pytest
 
 from core.sandbox import _macos_spawn as mac
 from core.testing.module_views import module_function_view
+from core.testing.spawn_kwargs import spawn_kwargs
 
 
 @pytest.mark.parametrize('ambient', [False, True])
@@ -119,8 +120,8 @@ def _backend(tmp_path, primary, cleanup):
     })
     output = tmp_path / 'output'
     output.mkdir()
-    return (lambda: private.run_sandboxed(['/bin/true'], env={}, nproc_limit=0,
-                                         output=str(output), capture_output=True, timeout=1),
+    return (lambda: private.run_sandboxed(['/bin/true'], **spawn_kwargs(env={}, nproc_limit=0,
+                                         output=str(output), capture_output=True, timeout=1)),
             endpoints, identities)
 
 

@@ -25,6 +25,7 @@ import sys
 import pytest
 
 from core.sandbox import _macos_spawn
+from core.testing.spawn_kwargs import spawn_kwargs
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="POSIX-only",
@@ -40,12 +41,11 @@ def _fake_sandbox_exec(tmp_path):
 
 def _run(out_dir: str, **kw):
     return _macos_spawn.run_sandboxed(
-        ["/bin/echo", "ok"],
+        ["/bin/echo", "ok"], **spawn_kwargs(
         output=out_dir,
         env={"PATH": "/usr/bin:/bin"},
         capture_output=True, text=True, timeout=30,
-        **kw,
-    )
+        **kw,))
 
 
 def test_symlinked_fake_home_refuses_and_writes_nothing(tmp_path):

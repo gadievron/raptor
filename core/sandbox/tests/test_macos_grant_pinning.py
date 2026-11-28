@@ -36,6 +36,7 @@ import pytest
 from core.sandbox import _macos_spawn
 from core.sandbox.errors import SandboxSetupError
 from core.testing.module_bindings import patch_module_attribute
+from core.testing.spawn_kwargs import spawn_kwargs
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="POSIX-only",
@@ -96,11 +97,10 @@ class TestPinTeardown:
         th = _swap_when_running(str(out), swap)
         started = time.monotonic()
         r = _macos_spawn.run_sandboxed(
-            _writer_loop(str(out)),
+            _writer_loop(str(out)), **spawn_kwargs(
             output=str(out),
             env={"PATH": "/usr/bin:/bin"},
-            capture_output=True, text=True, timeout=30,
-        )
+            capture_output=True, text=True, timeout=30,))
         th.join(timeout=10)
         status = getattr(r, "_setup_status", None)
         assert status is not None and status[0] == "P", status
@@ -127,11 +127,10 @@ class TestPinTeardown:
 
         th = _swap_when_running(str(out), swap)
         r = _macos_spawn.run_sandboxed(
-            _writer_loop(str(out)),
+            _writer_loop(str(out)), **spawn_kwargs(
             output=str(out),
             env={"PATH": "/usr/bin:/bin"},
-            capture_output=True, text=True, timeout=30,
-        )
+            capture_output=True, text=True, timeout=30,))
         th.join(timeout=10)
         status = getattr(r, "_setup_status", None)
         assert status is not None and status[0] == "P", status
@@ -145,11 +144,10 @@ class TestPinTeardown:
         out = tmp_path / "out"
         out.mkdir()
         r = _macos_spawn.run_sandboxed(
-            ["/bin/sh", "-c", "echo ok"],
+            ["/bin/sh", "-c", "echo ok"], **spawn_kwargs(
             output=str(out),
             env={"PATH": "/usr/bin:/bin"},
-            capture_output=True, text=True, timeout=15,
-        )
+            capture_output=True, text=True, timeout=15,))
         assert r.returncode == 0
         assert r.stdout.strip() == "ok"
         assert getattr(r, "_setup_status", "missing") is None
@@ -163,11 +161,10 @@ class TestPinTeardown:
         out = tmp_path / "out"
         out.mkdir()
         r = _macos_spawn.run_sandboxed(
-            ["/bin/sh", "-c", 'printf %s "${_RAPTOR_GRANT_PINS:-ABSENT}"'],
+            ["/bin/sh", "-c", 'printf %s "${_RAPTOR_GRANT_PINS:-ABSENT}"'], **spawn_kwargs(
             output=str(out),
             env={"PATH": "/usr/bin:/bin"},
-            capture_output=True, text=True, timeout=15,
-        )
+            capture_output=True, text=True, timeout=15,))
         assert r.returncode == 0
         assert r.stdout == "ABSENT"
 
@@ -197,11 +194,10 @@ class TestPinTeardown:
         monkeypatch.setattr(seatbelt_mod, "build_profile", swapping_build)
         with pytest.raises(SandboxSetupError) as excinfo:
             _macos_spawn.run_sandboxed(
-                ["/bin/sh", "-c", "echo never"],
+                ["/bin/sh", "-c", "echo never"], **spawn_kwargs(
                 output=str(out),
                 env={"PATH": "/usr/bin:/bin"},
-                capture_output=True, text=True, timeout=15,
-            )
+                capture_output=True, text=True, timeout=15,))
         assert excinfo.value.setup_category == "P"
         assert "pin violated before spawn" in str(excinfo.value)
 
@@ -266,11 +262,10 @@ raise SystemExit(main())
         monkeypatch.setattr(_macos_spawn, "SANDBOX_EXEC",
                             _fake_sandbox_exec(tmp_path))
         r = _macos_spawn.run_sandboxed(
-            ["/bin/sh", "-c", "echo ok"],
+            ["/bin/sh", "-c", "echo ok"], **spawn_kwargs(
             block_network=True,
             env={"PATH": "/usr/bin:/bin"},
-            capture_output=True, text=True, timeout=15,
-        )
+            capture_output=True, text=True, timeout=15,))
         assert r.returncode == 0
         assert getattr(r, "_setup_status", "missing") is None
 
@@ -339,11 +334,10 @@ class TestPinAuthorityAndProtocol:
         stale = json.dumps([{"path": str(pinned), "dev": int(st.st_dev),
                              "ino": int(st.st_ino) + 1}])
         r = _macos_spawn.run_sandboxed(
-            ["/bin/sh", "-c", 'printf %s "${_RAPTOR_GRANT_PINS:-ABSENT}"'],
+            ["/bin/sh", "-c", 'printf %s "${_RAPTOR_GRANT_PINS:-ABSENT}"'], **spawn_kwargs(
             block_network=True,  # no grants → no minted pins
             env={"PATH": "/usr/bin:/bin", "_RAPTOR_GRANT_PINS": stale},
-            capture_output=True, text=True, timeout=15,
-        )
+            capture_output=True, text=True, timeout=15,))
         assert r.returncode == 0
         assert r.stdout == "ABSENT"
         assert getattr(r, "_setup_status", "missing") is None
@@ -362,12 +356,11 @@ class TestPinAuthorityAndProtocol:
         replacement.write_text("v2")
         r = _macos_spawn.run_sandboxed(
             ["/bin/sh", "-c",
-             f'mv "{replacement}" "{granted_file}"; sleep 0.4; echo ok'],
+             f'mv "{replacement}" "{granted_file}"; sleep 0.4; echo ok'], **spawn_kwargs(
             output=str(out),
             writable_paths=[str(granted_file), str(tmp_path)],
             env={"PATH": "/usr/bin:/bin"},
-            capture_output=True, text=True, timeout=15,
-        )
+            capture_output=True, text=True, timeout=15,))
         assert r.returncode == 0, (r.stdout, r.stderr)
         assert getattr(r, "_setup_status", "missing") is None
         assert granted_file.read_text() == "v2"
@@ -416,7 +409,7 @@ class TestPinAuthorityAndProtocol:
         )
         monkeypatch.setattr(_macos_spawn, "subprocess", fake_subprocess)
         monkeypatch.setattr(_macos_spawn, "_ps_snapshot", lambda: [])
-        r = _macos_spawn.run_sandboxed(["/usr/bin/true"], env={})
+        r = _macos_spawn.run_sandboxed(["/usr/bin/true"], **spawn_kwargs(env={}))
         status = getattr(r, "_setup_status", None)
         assert status is not None and status[0] == "B", status
         assert "unrecognised bytes" in status[1]
@@ -442,11 +435,10 @@ class TestBirthTimeWitness:
         if getattr(os.stat(out), "st_birthtime", None) is not None:
             pytest.skip("host stat reports a birth time")
         r = _macos_spawn.run_sandboxed(
-            ["/bin/sh", "-c", "echo ok"],
+            ["/bin/sh", "-c", "echo ok"], **spawn_kwargs(
             output=str(out),
             env={"PATH": "/usr/bin:/bin"},
-            capture_output=True, text=True, timeout=15,
-        )
+            capture_output=True, text=True, timeout=15,))
         assert r.returncode == 0
         assert r.sandbox_info.get("grant_pin_identity_degraded") == [
             os.path.realpath(str(out))]
@@ -487,8 +479,7 @@ class TestBirthTimeWitness:
         patch_module_attribute(monkeypatch, _macos_spawn, "os", "stat", stat_with_birthtime)
         with pytest.raises(SandboxSetupError, match="birth time"):
             _macos_spawn.run_sandboxed(
-                ["/bin/sh", "-c", "echo never"],
+                ["/bin/sh", "-c", "echo never"], **spawn_kwargs(
                 output=str(out),
                 env={"PATH": "/usr/bin:/bin"},
-                capture_output=True, text=True, timeout=15,
-            )
+                capture_output=True, text=True, timeout=15,))

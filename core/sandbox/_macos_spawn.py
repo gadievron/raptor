@@ -602,14 +602,25 @@ def _refuse_hijacked_scratch_dir(paths: Iterable[str]) -> None:
 
 
 def run_sandboxed(cmd: list[str], *,
-                  target: str | None = None,
-                  output: str | None = None,
-                  block_network: bool = False,
-                  nproc_limit: int | None = None,
-                  limits: dict | None = None,
-                  writable_paths: Iterable[str] | None = None,
-                  readable_paths: Iterable[str] | None = None,
-                  allowed_tcp_ports: Iterable[int] | None = None,
+                  # The security-critical kwargs below (through
+                  # ``timeout``) are REQUIRED, mirroring the Linux
+                  # ``_spawn.run_sandboxed``: a new direct caller that
+                  # forgets ``block_network`` must get the same loud
+                  # TypeError on both platforms, never a silent
+                  # no-network-blocking run. The earlier signature
+                  # defaulted every one of them permissively
+                  # (``block_network=False``), so this entry point
+                  # failed OPEN exactly where the Linux twin fails
+                  # closed. Parity is pinned by
+                  # tests/test_run_sandboxed_signature_parity.py.
+                  target: str | None,
+                  output: str | None,
+                  block_network: bool,
+                  nproc_limit: int | None,
+                  limits: dict | None,
+                  writable_paths: Iterable[str] | None,
+                  readable_paths: Iterable[str] | None,
+                  allowed_tcp_ports: Iterable[int] | None,
                   # seccomp_profile: macOS has no direct equivalent
                   # to Linux's libseccomp filter, but we use the
                   # profile NAME as a coarse "harden" signal — when
@@ -620,24 +631,25 @@ def run_sandboxed(cmd: list[str], *,
                   # seccomp_block_udp: Linux-only (no UDP-specific
                   # SBPL primitive). Use block_network=True for the
                   # macOS equivalent of "no UDP egress".
-                  seccomp_profile: str | None = None,
+                  seccomp_profile: str | None,
                   # sandbox_profile: the PROFILE NAME ("full"/"strict"/
                   # "debug"/...). seccomp_profile alone cannot
                   # distinguish strict from full (both map to "full");
                   # seatbelt layers the probe-validated macos-strict
                   # extras only for the strict name.
                   sandbox_profile: str | None = None,
-                  seccomp_block_udp: bool = False,
+                  seccomp_block_udp: bool,
                   # map_root: Linux-only (`unshare --map-root-user`
                   # remaps caller UID to 0 inside the user-ns). macOS
                   # sandbox-exec keeps caller UID; there's no
                   # unprivileged way to remap. Accepted for signature
                   # parity, ignored.
                   map_root: bool = False,
-                  env: dict | None = None,
-                  cwd: str | None = None,
-                  timeout: float | None = None,
-                  # Defaults match core/sandbox/_spawn.run_sandboxed
+                  env: dict | None,
+                  cwd: str | None,
+                  timeout: float | None,
+                  # Required block ends here; from capture_output on,
+                  # defaults match core/sandbox/_spawn.run_sandboxed
                   # so callers reaching either entry point with the
                   # same arg list get the same result. (Earlier
                   # signatures defaulted these to False, diverging

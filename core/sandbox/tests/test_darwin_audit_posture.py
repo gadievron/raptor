@@ -24,6 +24,7 @@ import pytest
 
 from core.sandbox import _macos_spawn
 from core.sandbox import summary as summary_mod
+from core.testing.spawn_kwargs import spawn_kwargs
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="POSIX-only",
@@ -79,7 +80,7 @@ def _spawn(tmp_path, monkeypatch, **kwargs):
     monkeypatch.setattr(seatbelt_audit, "start_log_streamer",
                         lambda *a, **kw: _FakeStreamer())
     return _macos_spawn.run_sandboxed(
-        ["/usr/bin/true"], env={}, audit_run_dir=str(tmp_path), **kwargs)
+        ["/usr/bin/true"], **spawn_kwargs(env={}, audit_run_dir=str(tmp_path), **kwargs))
 
 
 class TestSpawnLayerStamp:

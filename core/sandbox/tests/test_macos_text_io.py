@@ -11,6 +11,7 @@ import pytest
 from core.sandbox import context, _macos_spawn as mac
 import core.sandbox as package
 from core.testing.module_views import module_function_view
+from core.testing.spawn_kwargs import spawn_kwargs
 
 
 def test_darwin_dispatch_keeps_explicit_codecs(tmp_path):
@@ -79,9 +80,9 @@ def test_seatbelt_parent_uses_explicit_input_and_output_codecs(tmp_path, errors,
         '_sweep_descendants': lambda *args, **kwargs: set(),
     })
     try:
-        result = private.run_sandboxed(['/bin/cat'], env={}, nproc_limit=0,
+        result = private.run_sandboxed(['/bin/cat'], **spawn_kwargs(env={}, nproc_limit=0,
                                       output=str(output), capture_output=True, text=False,
-                                      encoding='ascii', errors=errors, input='owned \u03bb', timeout=5)
+                                      encoding='ascii', errors=errors, input='owned \u03bb', timeout=5))
         assert result.returncode == 0, result.stderr
         assert result.stdout == expected
         assert result._setup_status is None  # synthetic readiness, not Darwin enforcement
