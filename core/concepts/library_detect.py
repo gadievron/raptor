@@ -619,9 +619,11 @@ def _map_headers_to_subtrees(
             continue
 
         escaped = _glob_escape(header)
-        matches = list(source_root.glob(f"*/{escaped}"))
+        # glob order is filesystem order; sorted so the picked match
+        # (and thus the mapped subtree) is stable across runs.
+        matches = sorted(source_root.glob(f"*/{escaped}"))
         if not matches:
-            matches = list(source_root.glob(f"**/{escaped}"))
+            matches = sorted(source_root.glob(f"**/{escaped}"))
         if matches:
             rel = matches[0].relative_to(source_root)
             subtree = rel.parts[0] if len(rel.parts) > 1 else ""
