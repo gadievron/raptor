@@ -586,6 +586,10 @@ def _read_dynsym_imports(
     for _ in range(entries):
         buf = f.read(record_size)
         if len(buf) < record_size:
+            # Partial walk accepted silently HERE (unlike the ElfFacts
+            # walks, which mark truncation in caps_hit): ElfMetadata
+            # states no completeness contract and its import set is a
+            # capability hint, not suppression-grade evidence.
             break
         if bits == 64:
             (st_name, _st_info, _st_other, st_shndx,
@@ -1135,6 +1139,12 @@ def _read_dynamic_linkage(
         for _ in range(total):
             buf = f.read(record_size)
             if len(buf) < record_size:
+                # Declared sh_size extends past EOF: the walk ends with
+                # fewer records than computed. Per the ElfFacts
+                # contract the cut must be record-visible — a silent
+                # break left a crafted 3-entry table indistinguishable
+                # from an honest 1-entry one.
+                caps.add("dynamic_truncated")
                 break
             d_tag, d_val = struct.unpack(fmt, buf)
             if d_tag == _DT_NULL:
@@ -1197,6 +1207,12 @@ def _read_dynsym_exports(
         for _ in range(entries):
             buf = f.read(record_size)
             if len(buf) < record_size:
+                # Declared sh_size extends past EOF: the walk ends with
+                # fewer records than computed. Per the ElfFacts
+                # contract the cut must be record-visible — a silent
+                # break left a crafted 3-entry table indistinguishable
+                # from an honest 1-entry one.
+                caps.add("dynsym_truncated")
                 break
             if bits == 64:
                 (st_name, st_info, _st_other, st_shndx,
