@@ -2569,8 +2569,16 @@ def invariant_violations_for_hypothesis(
     hyp_lower = hypothesis.lower()
     results: list[dict[str, str]] = []
 
-    for inv in model.get("invariants", []):
-        inv_id = inv.get("id", "")
+    # The model is tolerant-parsed JSON: the invariants container and
+    # its records can carry any writer's shape and must degrade, not
+    # crash hypothesis enrichment.
+    invariants = model.get("invariants", [])
+    if not isinstance(invariants, list):
+        return []
+    for inv in invariants:
+        if not isinstance(inv, dict):
+            continue
+        inv_id = str(inv.get("id") or "")
 
         if _match_pass_cwe(inv, finding_cwe):
             results.append(_inv_to_result(inv, match_pass="cwe"))

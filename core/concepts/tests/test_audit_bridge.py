@@ -573,6 +573,42 @@ class TestInvariantViolations:
             tmp_path, "anything")
         assert results == []
 
+    def test_malformed_invariant_records_skipped(self, tmp_path):
+        # Sibling-run models are tolerant-parsed: a non-dict record
+        # must skip, not crash, and well-formed siblings still match.
+        (tmp_path / "domain-model.json").write_text(json.dumps({
+            "version": "1",
+            "invariants": [
+                "stray string",
+                7,
+                {
+                    "id": "sg_no_write_shared_pages",
+                    "statement": "Scatterlist pages must not be "
+                                 "modified while aliased",
+                    "negation": "Writing through an aliased "
+                                "scatterlist corrupts shared page "
+                                "cache data",
+                    "confidence": "corroborated",
+                },
+            ],
+        }), encoding="utf-8")
+        results = invariant_violations_for_hypothesis(
+            tmp_path,
+            "Writing through aliased scatterlist corrupts page cache",
+        )
+        assert [r["invariant_id"] for r in results] == [
+            "sg_no_write_shared_pages",
+        ]
+
+    def test_non_list_invariants_container_degrades(self, tmp_path):
+        (tmp_path / "domain-model.json").write_text(json.dumps({
+            "version": "1",
+            "invariants": {"id": "not_a_list"},
+        }), encoding="utf-8")
+        results = invariant_violations_for_hypothesis(
+            tmp_path, "anything at all")
+        assert results == []
+
 
 class TestEnrichedMatching:
     def test_cwe_match_crossfile(self, enriched_dir):
