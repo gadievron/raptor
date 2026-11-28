@@ -1152,16 +1152,32 @@ def _whole_array_taint_free_reason(
             fold_expr_at,
         )
         rd = reaching_defs(graph)
-        by_line = {}
+        # Line → CFG node anchoring each element write's fold context.
+        # A line hosting MULTIPLE CFG nodes is ambiguous: anchoring at
+        # the line's first node folds with reaching-defs that exclude
+        # a same-line def textually BEFORE the write
+        # (``x = taint(t); arr[0] = x;`` would fold ``x`` to an
+        # earlier constant definer and claim the element taint-free).
+        # No column information survives into the CFG nodes, so the
+        # write cannot be re-anchored precisely — refuse the fold leg
+        # for writes on such lines (a missed suppression, never a
+        # false one). Catalog-call writes stay eligible: that check is
+        # positional (the write IS the sanitizer call), no fold needed.
+        by_line: dict[int, Any] = {}
+        multi_stmt_lines: set[int] = set()
         for n in graph.nodes():
             ln = getattr(n, "lineno", 0)
-            if ln > 0 and ln not in by_line:
-                by_line[ln] = n
+            if ln > 0:
+                if ln in by_line:
+                    multi_stmt_lines.add(ln)
+                else:
+                    by_line[ln] = n
         for w in writes:
             if arr.write_is_catalog_call(w, candidate_callables):
                 continue
             at = by_line.get(w.lineno)
-            if at is None or w.rhs is None:
+            if at is None or w.rhs is None \
+                    or w.lineno in multi_stmt_lines:
                 return None
             val = fold_expr_at(
                 rd, at, w.rhs, index, array_resolver=table_resolver,

@@ -669,3 +669,75 @@ class TestTaintFreeMintDangerDiscipline:
         from core.analysis.const_fold_java import all_definers_constant
         rd, sink, index = self._rd_setup(line)
         assert all_definers_constant(rd, sink, "v", index) is not None
+
+
+class TestWholeArraySameLineWrites:
+    """Whole-array taint-freedom anchors each element write's fold at
+    a CFG node keyed by LINE. A line hosting multiple statements is
+    ambiguous (no column info survives into the nodes): folding at the
+    line's first node sees reaching-defs that exclude a same-line def
+    textually before the write, so ``x = taint(t); arr[0] = x;`` used
+    to fold ``x`` to an earlier constant definer and claim the tainted
+    element taint-free. Such writes must refuse (a missed suppression,
+    never a false one); single-statement lines keep suppressing."""
+
+    def _reason(self, src: str):
+        from core.analysis.cfg_builder_java import (
+            build_java_intraproc_cfg,
+        )
+        from core.analysis.sanitizer_cut import (
+            _whole_array_taint_free_reason,
+        )
+        graph = build_java_intraproc_cfg(src, "m")
+        assert graph is not None
+        sink = next(n for n in graph.nodes() if "exec" in n.label)
+        return _whole_array_taint_free_reason(
+            graph, set(), sink, "arr", (), frozenset(), src,
+        )
+
+    def test_same_line_taint_def_refuses(self):
+        src = (
+            "class A {\n"
+            "    void m(String t) {\n"
+            "        String x = \"safe\";\n"
+            "        String[] arr = new String[2];\n"
+            "        x = taint(t); arr[0] = x;\n"
+            "        arr[1] = \"ok\";\n"
+            "        exec(arr);\n"
+            "    }\n"
+            "}\n"
+        )
+        assert self._reason(src) is None
+
+    def test_separate_lines_taint_def_still_refuses(self):
+        # Control in the other direction: with the def on its own
+        # line the taint is VISIBLE to reaching-defs and must refuse
+        # through the ordinary fold path, not the multi-stmt guard.
+        src = (
+            "class A {\n"
+            "    void m(String t) {\n"
+            "        String x = \"safe\";\n"
+            "        String[] arr = new String[2];\n"
+            "        x = taint(t);\n"
+            "        arr[0] = x;\n"
+            "        arr[1] = \"ok\";\n"
+            "        exec(arr);\n"
+            "    }\n"
+            "}\n"
+        )
+        assert self._reason(src) is None
+
+    def test_single_statement_lines_still_suppress(self):
+        # The guard must stay narrow: constant element writes on
+        # single-statement lines keep minting the taint-free reason.
+        src = (
+            "class A {\n"
+            "    void m(String t) {\n"
+            "        String[] arr = new String[2];\n"
+            "        arr[0] = \"a\";\n"
+            "        arr[1] = \"b\";\n"
+            "        exec(arr);\n"
+            "    }\n"
+            "}\n"
+        )
+        assert self._reason(src) is not None
