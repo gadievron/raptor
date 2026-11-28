@@ -114,8 +114,11 @@ def render_console_table(
     # cell — the box-drawing pipe column landed mid-character on
     # the next row.
     widths = [_display_width(h) for h in safe_columns]
+    # Cells beyond the column spec have no column to land in: clamp
+    # rather than IndexError-ing the whole table render on one
+    # malformed row.
     for row in safe_rows:
-        for j, cell in enumerate(row):
+        for j, cell in enumerate(row[:len(widths)]):
             widths[j] = max(widths[j], _display_width(cell))
 
     # Apply caps. Every column gets a ceiling: an explicit per-column
@@ -162,7 +165,7 @@ def render_console_table(
     def fmt_row(cols):
         return "  │ " + " │ ".join(
             _pad_to_width(_truncate_to_width(str(c), widths[j]), widths[j])
-            for j, c in enumerate(cols)
+            for j, c in enumerate(cols[:len(widths)])
         ) + " │"
 
     def separator(left, mid, right):
