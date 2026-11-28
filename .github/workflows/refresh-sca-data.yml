@@ -78,13 +78,33 @@ jobs:
           # but nothing else from the dev set — keep this fast.
           pip install 'urllib3==2.7.0,<3.0'
 
+
+      - name: Restore refresh-source failure ledger
+        # Carries each source's consecutive-failure count between
+        # weekly runs for the streak alarm below. The run-scoped key
+        # never hits exactly; the prefix restore-key pulls the newest
+        # prior ledger. Cache eviction merely resets the counts —
+        # degraded (the streak restarts), never a stale verdict.
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/refresh-streaks
+          key: refresh-streaks-data-${{ github.run_id }}
+          restore-keys: refresh-streaks-data-
+
       - name: Run refresh
         # ``-v`` emits per-ecosystem ``updated/unchanged/skipped``
         # lines so the PR body can quote them verbatim. The script
         # exits 0 when at least one fetcher succeeded; a hard failure
         # surface here means EVERY upstream source is down — usually a
         # transient global event, retried at the next schedule.
-        run: python -m packages.sca.refresh_typosquat_lists -v
+        # ``shell: bash`` sets pipefail so the script's exit code
+        # propagates through the ``tee`` capturing the per-source lines
+        # for the streak check below (GHA's DEFAULT shell is ``bash -e``
+        # only, which would let tee swallow it).
+        shell: bash
+        run: |
+          python -m packages.sca.refresh_typosquat_lists -v 2>&1 \
+            | tee "$RUNNER_TEMP/refresh.log"
 
       - name: Diff?
         # ``git diff --quiet`` exits non-zero when there are changes.
@@ -211,3 +231,25 @@ jobs:
             gh pr edit --repo "$GITHUB_REPOSITORY" "$BRANCH" --add-label "$lbl" 2>/dev/null \
               || echo "label '$lbl' not in repo; skipping (create it under Settings → Labels to auto-apply)"
           done
+
+      - name: Enforce per-source failure streaks
+        # A single drifted source is tolerated per-run BY DESIGN (one
+        # feed must not discard the others' refresh), and an unchanged
+        # corpus opens no PR to carry the FAILED line — so a
+        # persistently dead source was invisible. This cross-run
+        # backstop reds the job once any one source has failed enough
+        # consecutive runs.
+        run: |
+          python3 .github/scripts/check_refresh_source_streaks.py \
+            --log "$RUNNER_TEMP/refresh.log" \
+            --format typosquat \
+            --ledger "$RUNNER_TEMP/refresh-streaks/typosquat.json"
+
+      - name: Save refresh-source failure ledger
+        # always(): the ledger must persist on the alarm run too, or a
+        # red week would reset the streak it just reported.
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/refresh-streaks
+          key: refresh-streaks-data-${{ github.run_id }}

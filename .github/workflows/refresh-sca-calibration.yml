@@ -66,6 +66,19 @@ jobs:
           # bundled corpus — no pytest required. Keep this fast.
           pip install 'urllib3==2.7.0,<3.0'
 
+
+      - name: Restore refresh-source failure ledger
+        # Carries each source's consecutive-failure count between
+        # weekly runs for the streak alarm below. The run-scoped key
+        # never hits exactly; the prefix restore-key pulls the newest
+        # prior ledger. Cache eviction merely resets the counts —
+        # degraded (the streak restarts), never a stale verdict.
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/refresh-streaks
+          key: refresh-streaks-calibration-${{ github.run_id }}
+          restore-keys: refresh-streaks-calibration-
+
       - name: Refresh corpus
         # ``-v`` emits per-source ``updated/unchanged`` (and
         # ``FAILED``) lines; we capture them to refresh.log and embed
@@ -291,3 +304,25 @@ jobs:
             gh pr edit --repo "$GITHUB_REPOSITORY" "$BRANCH" --add-label "$lbl" 2>/dev/null \
               || echo "label '$lbl' not in repo; skipping (create it under Settings → Labels to auto-apply)"
           done
+
+      - name: Enforce per-source failure streaks
+        # A single drifted source is tolerated per-run BY DESIGN (one
+        # feed must not discard the others' refresh), and an unchanged
+        # corpus opens no PR to carry the FAILED line — so a
+        # persistently dead source was invisible. This cross-run
+        # backstop reds the job once any one source has failed enough
+        # consecutive runs.
+        run: |
+          python3 .github/scripts/check_refresh_source_streaks.py \
+            --log "$RUNNER_TEMP/refresh.log" \
+            --format build-corpus \
+            --ledger "$RUNNER_TEMP/refresh-streaks/build-corpus.json"
+
+      - name: Save refresh-source failure ledger
+        # always(): the ledger must persist on the alarm run too, or a
+        # red week would reset the streak it just reported.
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ${{ runner.temp }}/refresh-streaks
+          key: refresh-streaks-calibration-${{ github.run_id }}
