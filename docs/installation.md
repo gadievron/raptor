@@ -25,7 +25,7 @@ guide](python-cli.md#running-fully-standalone-no-claude-code).
   -- optional if you only need the standalone CLIs, see [standalone CLI
   setup](python-cli.md#running-fully-standalone-no-claude-code).
 - **[uv](https://docs.astral.sh/uv/)** for Python dependency management, **Python
-  3.12+**, and **Node.js 18+**.
+  3.13+**, and **Node.js 18+**.
 - **Semgrep** (`uv tool install semgrep`) for source scanning. Standalone SCA does not
   require it. CodeQL is optional but recommended.
 
@@ -47,12 +47,7 @@ git clone --branch v3.1.0 https://github.com/gadievron/raptor.git
 cd raptor
 
 # Install the checkout's Python dependencies with uv
-if [ -f uv.lock ]; then
-  uv sync --locked
-else
-  uv venv
-  uv pip install -r requirements.txt
-fi
+uv sync --locked
 source .venv/bin/activate
 
 # Install Claude Code (if you don't already have it)
@@ -241,6 +236,7 @@ Naming is optional. Hook errors, timeouts, unavailable storage and contended loc
 never prevent launch or a user turn. A requested title is not marked confirmed
 until Claude reports it back; retries are bounded to three per desired title.
 Concurrent conversations use distinct frontend session IDs and separate locks.
-Bookkeeping lives in `sessions.d/.titles` under the operator registry and honors
-`RAPTOR_REGISTRY_HOME`. No project settings, run identities or session credentials
-are changed by naming.
+Bookkeeping lives in `.session-titles` under the operator registry (default
+`~/.raptor/.session-titles`) and honors `RAPTOR_REGISTRY_HOME`; the older
+`sessions.d/.titles` location is consulted as a read-only legacy fallback. No
+project settings, run identities or session credentials are changed by naming.

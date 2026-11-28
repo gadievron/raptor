@@ -76,6 +76,7 @@ source .venv/bin/activate                                         # use the inst
 
 | Package | Licence | Purpose |
 |---------|---------|---------|
+| idna | BSD-3-Clause | IDNA hostname encoding (`core/http/hosts.py`; also a requests transitive, pinned directly) |
 | requests | Apache 2.0 | HTTP client |
 | urllib3 | MIT | Connection pooling, proxy handling |
 | pydantic | MIT | Data validation and settings |
@@ -98,12 +99,12 @@ source .venv/bin/activate                                         # use the inst
 | beautifulsoup4 | MIT | HTML parsing (web scanning) |
 | orjson | MPL-2.0 AND (Apache-2.0 OR MIT) | Faster JSON parse and serialise (transparent fallback to stdlib `json`) |
 | cvss | LGPL-3.0-or-later | Optional CVSS v4 scoring for SCA (`[cvss]` extra) |
-| pwntools | MIT | Binary exploit analysis (ELF parsing, gadget search) — used if present, not in pyproject.toml |
+| pwntools | MIT | Binary exploit analysis (ELF parsing, gadget search) — optional at runtime; pinned in the `sandbox-wrappers` dependency group |
 | r2pipe | MIT | Python bridge for radare2 (binary disassembly, call-graph extraction, `--binary-edges`) |
 | pyghidra | Apache 2.0 | Ghidra bridge — in-process analysis via pyghidra's sandboxed JVM worker |
 | frida | wxWindows | Dynamic instrumentation (Frida validation bridge, coverage bridge) |
 | jsonschema | MIT | SARIF full-schema validation and orchestrated-report contract checking |
-| atheris | Apache 2.0 | Coverage-guided Python fuzzing engine — used if present, not in pyproject.toml |
+| atheris | Apache 2.0 | Coverage-guided Python fuzzing engine — used if present, not a declared dependency (it appears in pyproject.toml only as a mypy override) |
 | playwright | Apache 2.0 | Browser automation for web scanning (`[web]` optional extra) |
 | z3-solver | MIT | SMT-based constraint analysis (one-gadget feasibility, path validation) |
 | angr | BSD-2-Clause; transitive PyVEX includes GPL-2.0-only VEX | Binary symbolic execution (overflow witnesses, path constraints) — Python >=3.12; conflicts with standalone z3 pin |
