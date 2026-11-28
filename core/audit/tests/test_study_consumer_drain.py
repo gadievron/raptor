@@ -30,6 +30,7 @@ from core.audit.orchestrator import (
     StudyQueue,
     StudyRequest,
     _drain_study_consumer,
+    _kill_study_prep_group,
     _LockedOutcomes,
     _run_study_prep,
     _study_consumer_loop,
@@ -38,11 +39,20 @@ from core.audit.orchestrator import (
 
 
 class _FakeProc:
-    """Killable stand-in for a study-prep subprocess."""
+    """Killable stand-in for a study-prep subprocess.
 
-    def __init__(self):
+    The default pid exceeds every Linux pid_max (2^22), so even an
+    unpatched ``os.killpg`` could only ever see ESRCH — a fake handle
+    must never be able to signal a live process group.
+    """
+
+    def __init__(self, pid: int = 2**31 - 1):
+        self.pid = pid
         self.killed = threading.Event()
         self.returncode = None
+
+    def poll(self):
+        return self.returncode
 
     def kill(self):
         self.killed.set()
@@ -50,6 +60,18 @@ class _FakeProc:
 
     def wait(self, timeout=None):
         return self.returncode
+
+
+@pytest.fixture
+def killpg_calls(monkeypatch):
+    """Record (pgid, sig) pairs instead of signalling anything real."""
+    import core.audit.orchestrator as _orch
+
+    calls = []
+    monkeypatch.setattr(
+        _orch.os, "killpg", lambda pgid, sig: calls.append((pgid, sig)),
+    )
+    return calls
 
 
 def _capture(monkeypatch, level):
@@ -122,19 +144,76 @@ class TestStudyQueueStop:
         q.request_stop()
         assert q.is_done()
 
-    def test_stop_kills_registered_inflight_proc(self):
+    def test_stop_kills_registered_inflight_proc(self, killpg_calls):
+        import signal
+
         q = StudyQueue()
         proc = _FakeProc()
         q.register_inflight(proc)
         q.request_stop()
+        assert proc.killed.is_set()
+        # The prep child is a session leader with live helper
+        # grandchildren: the stop must kill the whole group, not just
+        # the leader, or the helpers outlive the drain holding the
+        # output pipes open.
+        assert killpg_calls == [(proc.pid, signal.SIGKILL)]
+
+    def test_stop_racing_ahead_of_registration_still_kills(self, killpg_calls):
+        import signal
+
+        q = StudyQueue()
+        q.request_stop()
+        proc = _FakeProc()
+        q.register_inflight(proc)
+        assert proc.killed.is_set()
+        assert killpg_calls == [(proc.pid, signal.SIGKILL)]
+
+
+class TestKillStudyPrepGroup:
+    def test_unreaped_child_gets_group_kill_then_backstop(
+            self, killpg_calls):
+        import signal
+
+        proc = _FakeProc()
+        assert proc.poll() is None  # unreaped: pid still pinned by us
+        _kill_study_prep_group(proc)
+        assert killpg_calls == [(proc.pid, signal.SIGKILL)]
         assert proc.killed.is_set()
 
-    def test_stop_racing_ahead_of_registration_still_kills(self):
-        q = StudyQueue()
-        q.request_stop()
+    def test_reaped_child_never_gets_group_kill(self, killpg_calls):
+        # Once the child is reaped its pid (== pgid) can be recycled
+        # to an unrelated process group: the group kill must be
+        # skipped. The reap-safe Popen.kill backstop still fires (it
+        # no-ops inside a real Popen once waited).
         proc = _FakeProc()
-        q.register_inflight(proc)
+        proc.returncode = 0  # reaped: poll() reports the exit
+        _kill_study_prep_group(proc)
+        assert killpg_calls == []
         assert proc.killed.is_set()
+
+    def test_group_kill_oserror_never_blocks_the_backstop(
+            self, monkeypatch):
+        import core.audit.orchestrator as _orch
+
+        def _boom(pgid, sig):
+            raise OSError("no such process group")
+
+        monkeypatch.setattr(_orch.os, "killpg", _boom)
+        proc = _FakeProc()
+        _kill_study_prep_group(proc)  # must not raise
+        assert proc.killed.is_set()
+
+    def test_prep_child_is_spawned_as_a_session_leader_in_source(self):
+        # start_new_session makes the child a group leader (pgid ==
+        # pid), which is what entitles _kill_study_prep_group to
+        # killpg(proc.pid, ...) at all — without it the group kill
+        # would signal whatever group the orchestrator itself runs in.
+        import inspect
+
+        import core.audit.orchestrator as _orch
+
+        source = inspect.getsource(_orch._run_study_prep)
+        assert "start_new_session=True" in source
 
 
 class TestRunStudyPrepInterruptible:

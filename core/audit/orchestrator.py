@@ -17109,8 +17109,12 @@ class StudyQueue:
             proc = self._inflight_proc
             self._not_empty.notify_all()
         if proc is not None:
-            with contextlib.suppress(OSError):
-                proc.kill()
+            # Group kill: the registered prep child is a session
+            # leader (start_new_session) still owned (unreaped or
+            # about to be reaped) by the consumer thread; its helper
+            # grandchildren must die with it or the drain's
+            # communicate() never sees pipe EOF.
+            _kill_study_prep_group(proc)
 
     @property
     def stop_requested(self) -> bool:
@@ -17124,9 +17128,11 @@ class StudyQueue:
             self._inflight_proc = proc
             kill_now = self._stop_requested
         if kill_now and proc is not None:
-            # A stop raced ahead of registration — honour it.
-            with contextlib.suppress(OSError):
-                proc.kill()
+            # A stop raced ahead of registration — honour it, with the
+            # same group kill request_stop would have issued: a bare
+            # Popen.kill() here left the prep child's helper
+            # grandchildren alive holding the output pipes.
+            _kill_study_prep_group(proc)
 
     def clear_inflight(self) -> None:
         with self._not_empty:
@@ -18563,6 +18569,27 @@ class _StudyStopRequested(Exception):
 _STUDY_PREP_POLL_S = 5.0
 
 
+def _kill_study_prep_group(proc: subprocess.Popen) -> None:
+    """SIGKILL the prep child's whole process group, then the child.
+
+    The child is spawned with ``start_new_session=True``, so it is a
+    session (and group) leader whose pgid equals its pid. The group
+    kill only fires while the handle is unreaped — ``poll()`` reaping
+    an already-exited child returns non-None — so the zombie pins the
+    pid and the pgid still names our own leader, never a recycled
+    one. Helpers the prep command spawned (compilers, pip, git) die
+    with the group instead of surviving the drain holding the output
+    pipes open. ``Popen.kill`` afterwards is the reap-safe backstop
+    (it no-ops once the child is waited on).
+    """
+    import signal as _signal
+    if proc.poll() is None:
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, _signal.SIGKILL)
+    with contextlib.suppress(OSError):
+        proc.kill()
+
+
 def _run_study_prep(
     cmd: list[str],
     *,
@@ -18590,6 +18617,10 @@ def _run_study_prep(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        # Own session: the prep command spawns helpers (compilers,
+        # pip, git); a group kill must reach them or they survive the
+        # drain holding the output pipes open and burning CPU.
+        start_new_session=True,
     )
     if study_queue is not None:
         study_queue.register_inflight(proc)
@@ -18597,14 +18628,14 @@ def _run_study_prep(
         deadline = time.monotonic() + timeout
         while True:
             if study_queue is not None and study_queue.stop_requested:
+                _kill_study_prep_group(proc)
                 with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-                    proc.kill()
                     proc.wait(timeout=10)
                 raise _StudyStopRequested
             remaining = deadline - time.monotonic()
             if remaining <= 0:
+                _kill_study_prep_group(proc)
                 with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-                    proc.kill()
                     proc.wait(timeout=10)
                 raise subprocess.TimeoutExpired(cmd, timeout)
             try:
