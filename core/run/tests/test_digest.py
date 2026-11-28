@@ -141,6 +141,33 @@ class TestReader:
         d = read_run_digest(tmp_path)
         assert d.max_cost_usd == 50.0
         assert d.spend_usd == 12.5
+        # Raw (unstamped) config: the cap displays but is not vouched.
+        assert d.max_cost_verified is False
+
+    def test_stamped_cap_reads_verified(self, tmp_path):
+        from core.run.resume_state_provenance import stamp_cost_cap
+        _meta(tmp_path)
+        cfg = {"max_cost_usd": 50.0}
+        stamp_cost_cap(cfg, tmp_path)
+        (tmp_path / "audit-run-config.json").write_text(
+            json.dumps(cfg), encoding="utf-8")
+        d = read_run_digest(tmp_path)
+        assert d.max_cost_usd == 50.0
+        assert d.max_cost_verified is True
+
+    def test_rewritten_cap_reads_unverified(self, tmp_path):
+        # The monitor-blinding vector: a child rewriting the cap huge
+        # under the stale stamp must not render as authoritative.
+        from core.run.resume_state_provenance import stamp_cost_cap
+        _meta(tmp_path)
+        cfg = {"max_cost_usd": 50.0}
+        stamp_cost_cap(cfg, tmp_path)
+        cfg["max_cost_usd"] = 999999.0
+        (tmp_path / "audit-run-config.json").write_text(
+            json.dumps(cfg), encoding="utf-8")
+        d = read_run_digest(tmp_path)
+        assert d.max_cost_usd == 999999.0
+        assert d.max_cost_verified is False
 
     def test_exploitable_split_by_verification(self, tmp_path,
                                                monkeypatch):
@@ -337,6 +364,28 @@ class TestRendering:
             json.dumps({"spend_usd": 2.5}), encoding="utf-8")
         out = render_run_status(read_run_digest(tmp_path))
         assert "$2.50 of $10.00 cap (25%)" in out
+        # Unstamped config → the operator sees the cap is unvouched.
+        assert "(cap unverified)" in out
+
+    def test_verified_cap_renders_without_caveat(self, tmp_path):
+        from core.run.resume_state_provenance import stamp_cost_cap
+        _meta(tmp_path)
+        cfg = {"max_cost_usd": 10.0}
+        stamp_cost_cap(cfg, tmp_path)
+        (tmp_path / "audit-run-config.json").write_text(
+            json.dumps(cfg), encoding="utf-8")
+        (tmp_path / "spend-floor.json").write_text(
+            json.dumps({"spend_usd": 2.5}), encoding="utf-8")
+        out = render_run_status(read_run_digest(tmp_path))
+        assert "$2.50 of $10.00 cap (25%)" in out
+        assert "(cap unverified)" not in out
+
+    def test_unverified_cap_flagged_when_nothing_booked(self, tmp_path):
+        _meta(tmp_path)
+        (tmp_path / "audit-run-config.json").write_text(
+            json.dumps({"max_cost_usd": 10.0}), encoding="utf-8")
+        out = render_run_status(read_run_digest(tmp_path))
+        assert "none booked of $10.00 cap (cap unverified)" in out
 
     def test_to_dict_round_trips_json(self, tmp_path):
         _meta(tmp_path)

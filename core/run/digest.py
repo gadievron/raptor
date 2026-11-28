@@ -83,6 +83,7 @@ class RunDigest:
     spend_usd: float | None = None
     spend_note: str = ""
     max_cost_usd: float | None = None
+    max_cost_verified: bool = False
     # telemetry counters
     llm_calls: int = 0
     llm_failed_attempts: int = 0
@@ -210,6 +211,15 @@ def _read_spend(digest: RunDigest) -> None:
         cap = _finite_number(cfg.get("max_cost_usd"))
         if cap is not None and cap > 0:
             digest.max_cost_usd = cap
+            # Same discipline as the resume reader: the pinned run
+            # config lives in the child-writable run dir, so the cap
+            # only renders as authoritative under its authorship
+            # stamp. An unverified cap still displays — flagged — so
+            # a rewritten huge cap cannot silently hide exhaustion
+            # from the one surface an operator watches.
+            from core.run.resume_state_provenance import verify_cost_cap
+            digest.max_cost_verified = verify_cost_cap(
+                cfg, digest.run_dir)
     except Exception:  # noqa: BLE001 — layer readers degrade to absent
         logger.debug("digest: spend layer unreadable", exc_info=True)
         return
@@ -697,12 +707,17 @@ def render_run_status(digest: RunDigest) -> str:
         if digest.max_cost_usd:
             pct = 100.0 * digest.spend_usd / digest.max_cost_usd
             spend += f" of ${digest.max_cost_usd:.2f} cap ({pct:.0f}%)"
+            if not digest.max_cost_verified:
+                spend += " (cap unverified)"
         if digest.spend_note:
             spend += f"  [{_line(digest.spend_note, max_len=80)}]"
         lines.append(spend)
     elif digest.max_cost_usd:
-        lines.append(f"Spend:     none booked of "
-                     f"${digest.max_cost_usd:.2f} cap")
+        cap_line = (f"Spend:     none booked of "
+                    f"${digest.max_cost_usd:.2f} cap")
+        if not digest.max_cost_verified:
+            cap_line += " (cap unverified)"
+        lines.append(cap_line)
 
     if digest.llm_calls or digest.llm_failed_attempts \
             or digest.breaker_trips:
