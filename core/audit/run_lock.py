@@ -78,6 +78,7 @@ import logging
 import os
 import stat
 import sys
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -150,7 +151,7 @@ class RunLockHandle:
                     if not failed:
                         raise
         finally:
-            with contextlib.suppress(ValueError):
+            with _HELD_LOCK, contextlib.suppress(ValueError):
                 _HELD.remove(self)
 
 
@@ -167,6 +168,28 @@ class RunLockHandle:
 #: orchestrator top-level and never fork before re-acquiring).
 _HELD: list[RunLockHandle] = []
 
+#: Guards every ``_HELD`` mutation and the scan that treats the
+#: registry as the self-held authority. The GIL makes the bare list
+#: ops atomic today, but the registry is consulted on every re-entry
+#: and nothing else enforces single-threaded acquisition — a future
+#: threaded acquirer racing ``release()`` against the self-held scan
+#: must not corrupt the very state that prevents self-refusal.
+_HELD_LOCK = threading.Lock()
+
+
+def _reset_held_lock_after_fork() -> None:
+    # A fork() child inherits ``_HELD`` (deliberately — see above) and
+    # whatever state ``_HELD_LOCK`` was in. A lock held at fork time by
+    # a parent thread that does not exist in the child would wedge the
+    # child's first release or self-held check forever; re-mint it
+    # (the registered at-fork reset idiom the LLM adapter uses).
+    global _HELD_LOCK
+    _HELD_LOCK = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):  # POSIX only
+    os.register_at_fork(after_in_child=_reset_held_lock_after_fork)
+
 
 def _held_by_this_process(lock_path: Path) -> bool:
     """True when a handle registered by THIS process still holds the
@@ -175,10 +198,11 @@ def _held_by_this_process(lock_path: Path) -> bool:
     itself is never a symlink — planted symlinks refuse before any
     handle is registered)."""
     wanted = os.path.realpath(lock_path)
-    return any(
-        handle.held and os.path.realpath(handle.lock_path) == wanted
-        for handle in _HELD
-    )
+    with _HELD_LOCK:
+        return any(
+            handle.held and os.path.realpath(handle.lock_path) == wanted
+            for handle in _HELD
+        )
 
 
 def run_lock_path(out_dir: Path,
@@ -573,7 +597,8 @@ def acquire_run_lock(out_dir: Path, operation: str, *,
     # fails (logged, not raised) — otherwise a later in-process
     # re-entry would refuse against its own orchestrator.
     handle = RunLockHandle(fd, lock_path)
-    _HELD.append(handle)
+    with _HELD_LOCK:
+        _HELD.append(handle)
     _stamp(fd, operation)
     return handle
 
