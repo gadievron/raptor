@@ -57,7 +57,11 @@ def test_primary_probe_policy_survives_close_error(owned_probe, primary_type, cl
     primary = primary_type('owned probe failure')
     state.update(primary=primary, secondary=close_type('owned close failure'))
     if primary_type is OSError:
-        assert gadget_oracle._skipped_dir_has_php(str(directory)) is False
+        # OSError is absorbed into the fail-closed verdict: an
+        # unreadable candidate within budget could be the PHP-like
+        # file this probe exists to detect, so the dir counts as
+        # possibly-PHP (True) rather than silently passing as clean.
+        assert gadget_oracle._skipped_dir_has_php(str(directory)) is True
     else:
         with pytest.raises(primary_type) as caught:
             gadget_oracle._skipped_dir_has_php(str(directory))
@@ -70,7 +74,11 @@ def test_fresh_close_policy_is_unchanged(owned_probe, close_type):
     secondary = close_type('fresh close failure')
     state['secondary'] = secondary
     if close_type is OSError:
-        assert gadget_oracle._skipped_dir_has_php(str(directory)) is False
+        # A close-time OSError after a clean read follows the same
+        # fail-closed policy as a read error: the probe did not
+        # complete soundly, so the dir counts as possibly-PHP (True)
+        # instead of silently passing as clean.
+        assert gadget_oracle._skipped_dir_has_php(str(directory)) is True
     else:
         with pytest.raises(close_type) as caught:
             gadget_oracle._skipped_dir_has_php(str(directory))

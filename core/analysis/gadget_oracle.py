@@ -454,7 +454,12 @@ def _skipped_dir_has_php(path: str) -> bool:
                 with preserving_stream_error(open(full, "rb")) as fh:
                     head = fh.read(_SKIP_PROBE_BYTES)
             except OSError:
-                continue
+                # Fail closed, like budget exhaustion above: an
+                # unreadable candidate within budget could be the
+                # PHP-like file this probe exists to detect, so the
+                # dir must count as possibly-PHP (break completeness)
+                # rather than silently pass as clean.
+                return True
             if b"\0" in head:
                 continue  # binary — cannot be PHP source
             if _PHP_OPEN_TAG_RE.search(head):
@@ -2516,11 +2521,13 @@ def scan_tree(
     parsed_clean = 0
     parse_error_count = 0
     read_error_count = 0
+    probe_error_count = 0
     oversized_count = 0
     php_like_unscanned_count = 0
     unresolved_trait_count = 0
     parse_error_files: list[str] = []
     read_error_files: list[str] = []
+    probe_error_files: list[str] = []
     oversized_files: list[str] = []
     php_like_listed: list[str] = []
     chains: list[dict[str, Any]] = []
@@ -2565,6 +2572,17 @@ def scan_tree(
                 read_error_count += 1
                 if len(read_error_files) < MAX_CENSUS_PATHS_LISTED:
                     read_error_files.append(rel)
+            else:
+                # The open-tag probe could not read the file, so the
+                # census cannot know whether it is PHP-like — an
+                # unreadable ``legacy.inc`` can hide a gadget class
+                # PHP will happily include at runtime. Skips are never
+                # silent: count it as its own completeness-breaking
+                # reason (fail toward withholding the absence claim,
+                # never toward minting it over an unread file).
+                probe_error_count += 1
+                if len(probe_error_files) < MAX_CENSUS_PATHS_LISTED:
+                    probe_error_files.append(rel)
             continue
         facts = analyze_php_source(content)
         if facts is None:
@@ -2646,6 +2664,11 @@ def scan_tree(
         incomplete.append("parse-errors")
     if read_error_count:
         incomplete.append("read-errors")
+    if probe_error_count:
+        # A non-PHP-extension file the open-tag probe could not read
+        # may be PHP-like content the census never saw — the absence
+        # claim cannot survive it.
+        incomplete.append("probe-read-errors")
     if oversized_count:
         incomplete.append("oversized-files")
     if php_like_unscanned_count:
@@ -2680,6 +2703,7 @@ def scan_tree(
         "parsed_clean": parsed_clean,
         "parse_error_count": parse_error_count,
         "read_error_count": read_error_count,
+        "probe_error_count": probe_error_count,
         "oversized_count": oversized_count,
         "php_like_unscanned_count": php_like_unscanned_count,
         "symlink_skipped_count": walk_stats["symlink_skipped"],
@@ -2696,6 +2720,7 @@ def scan_tree(
     report["census_detail"] = {
         "parse_error_files": parse_error_files,
         "read_error_files": read_error_files,
+        "probe_error_files": probe_error_files,
         "oversized_files": oversized_files,
         "php_like_unscanned_files": php_like_listed,
         "unresolved_parents": sorted(

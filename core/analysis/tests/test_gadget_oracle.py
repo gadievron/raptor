@@ -4050,3 +4050,71 @@ class TestDynamicDefinitionLegacyForms:
         assert go._preg_pattern_has_e("/x/E") is False  # PCRE is cased
         assert go._preg_pattern_has_e("") is False
         assert go._preg_pattern_has_e("ex") is False
+
+
+def _make_unreadable(p: Path) -> None:
+    """chmod 0 and verify the file is really unreadable (a privileged
+    uid reads through mode 000 — skip rather than mis-pin)."""
+    p.chmod(0)
+    try:
+        with open(p, "rb"):
+            pass
+    except OSError:
+        return
+    pytest.skip("cannot create an unreadable file (privileged uid)")
+
+
+@_GRAMMAR
+class TestProbeReadErrors:
+    def test_unreadable_candidate_breaks_completeness(self, tmp_path):
+        # A gadget class can hide in a non-PHP-extension module the
+        # open-tag probe cannot read; PHP at runtime (different uid,
+        # later chmod) can still include it. The census must break —
+        # an unread file can never support the absence claim.
+        root = _tree(tmp_path, {
+            "safe.php": _NO_GADGET,
+            "legacy.inc": _DESTRUCT_UNLINK,
+        })
+        _make_unreadable(root / "legacy.inc")
+        report = scan_tree(root)
+        census = report["census"]
+        assert census["complete"] is False
+        assert "probe-read-errors" in census["incomplete_reasons"]
+        assert census["probe_error_count"] == 1
+        assert ("legacy.inc"
+                in report["census_detail"]["probe_error_files"])
+        assert not absence_earns_suppression(report)
+
+    def test_readable_inc_still_reports_php_like_unscanned(
+            self, tmp_path):
+        # Control: the same tree readable keeps the pre-existing
+        # php-like-unscanned reason — the new counter stays narrow.
+        root = _tree(tmp_path, {
+            "safe.php": _NO_GADGET,
+            "legacy.inc": _DESTRUCT_UNLINK,
+        })
+        report = scan_tree(root)
+        census = report["census"]
+        assert census["complete"] is False
+        assert "php-like-unscanned" in census["incomplete_reasons"]
+        assert census["probe_error_count"] == 0
+
+
+class TestSkipProbeFailClosed:
+    def test_unreadable_candidate_counts_as_php(self, tmp_path):
+        # The skipped-dir probe exists to prove a never-walked dir
+        # holds no PHP-like content. An unreadable candidate within
+        # budget could BE that content — fail closed (dir counts as
+        # possibly-PHP), like budget exhaustion.
+        d = tmp_path / "skipped"
+        d.mkdir()
+        f = d / "data.txt"
+        f.write_text("plain text\n")
+        _make_unreadable(f)
+        assert go._skipped_dir_has_php(str(d)) is True
+
+    def test_readable_non_php_dir_stays_clean(self, tmp_path):
+        d = tmp_path / "skipped"
+        d.mkdir()
+        (d / "data.txt").write_text("plain text\n")
+        assert go._skipped_dir_has_php(str(d)) is False
