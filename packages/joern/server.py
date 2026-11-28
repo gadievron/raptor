@@ -2131,6 +2131,34 @@ class JoernServer:
             self._restarting.clear()
             self._restart_lock.release()
 
+    def _stop_for_cancel(self) -> None:
+        """Stop the worker after a query cancellation, under the
+        restart interlock.
+
+        The cancel path tears down a server that concurrent queries
+        may be mid-flight against: raising ``_restarting`` for the
+        stop's duration makes them fail fast with
+        ``_RESTARTING_ERROR`` instead of surfacing raw connection
+        errors from a half-stopped REPL — the same contract
+        ``restart()`` provides. Non-blocking: a contended
+        ``_restart_lock`` means a restart (or another cancellation)
+        already owns the teardown, and a duplicate ``stop()`` here
+        would race its replacement boot — skipping it is safe because
+        the holder's own stop covers this cancellation too.
+        """
+        if not self._restart_lock.acquire(blocking=False):
+            logger.debug(
+                "cancel-path stop skipped — a concurrent restart "
+                "already owns the teardown",
+            )
+            return
+        self._restarting.set()
+        try:
+            self.stop()
+        finally:
+            self._restarting.clear()
+            self._restart_lock.release()
+
     def cpg_size_bytes(self) -> int | None:
         """Serialized size of the loaded CPG file, or None.
 
@@ -2890,8 +2918,10 @@ class JoernServer:
                 # Poll cancellation alone leaves the REPL running the query.
                 # A controller serializes this generation change and reports
                 # queued requests as interrupted rather than replaying them.
+                # Direct JoernServer users get the same fail-fast
+                # contract via the restart interlock inside the helper.
                 if not isolate_scope:
-                    self.stop()
+                    self._stop_for_cancel()
                 elapsed_ms = int((time.monotonic() - t0) * 1000)
                 return JoernResult(
                     query=cpgql, errors=["cancelled"],

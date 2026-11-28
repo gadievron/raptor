@@ -528,3 +528,96 @@ class TestPostErrorClassificationRace:
         assert results["a"].errors == ["query timed out after 10s"]
         assert restarts == [1]
         assert not results["b"].errors
+
+
+class TestCancelStopUnderRestartInterlock:
+    """Cancelling an async query stops the worker (the single-threaded
+    REPL is still chewing on the cancelled query); that stop runs
+    under the restart interlock so a concurrent query fails fast with
+    the restarting error instead of surfacing a raw connection error
+    from the half-stopped REPL."""
+
+    def _server(self) -> JoernServer:
+        srv = JoernServer()
+        srv._cpg_loaded = True
+        srv._base_url = "http://127.0.0.1:9999"
+        return srv
+
+    def test_concurrent_query_fails_fast_during_cancel_stop(self):
+        srv = self._server()
+        observed = {}
+
+        def observing_stop():
+            # What a concurrent query sees while the cancel-path stop
+            # is tearing the server down.
+            observed["during"] = srv.query("cpg.method.l")
+            observed["restarting"] = srv.restarting
+            observed["lock_held"] = srv._restart_lock.locked()
+            return True
+
+        with patch.object(srv, "_post_async", return_value="uuid-1"), \
+             patch.object(srv, "stop", side_effect=observing_stop), \
+             patch.object(srv, "_post_sync",
+                          side_effect=AssertionError(
+                              "query must not post during the cancel stop")):
+            result = srv.query_cancellable(
+                "cpg.method.l", timeout=5, cancel_check=lambda: True,
+            )
+
+        assert result.errors == ["cancelled"]
+        assert observed["restarting"] is True
+        assert observed["lock_held"] is True
+        assert observed["during"].errors == [_RESTARTING_ERROR]
+
+    def test_interlock_released_after_cancel_stop(self):
+        srv = self._server()
+        with patch.object(srv, "_post_async", return_value="uuid-1"), \
+             patch.object(srv, "stop", return_value=True):
+            result = srv.query_cancellable(
+                "cpg.method.l", timeout=5, cancel_check=lambda: True,
+            )
+        assert result.errors == ["cancelled"]
+        assert srv.restarting is False
+        assert srv._restart_lock.acquire(blocking=False), (
+            "cancel-path stop must release the restart interlock"
+        )
+        srv._restart_lock.release()
+
+    def test_contended_interlock_skips_the_duplicate_stop(self):
+        # A restart already holds the lock: its own stop() covers the
+        # teardown, and a duplicate stop here would race the
+        # replacement boot — the cancel path must skip it without
+        # blocking or raising.
+        srv = self._server()
+        assert srv._restart_lock.acquire(blocking=False)
+        try:
+            with patch.object(
+                srv, "stop",
+                side_effect=AssertionError(
+                    "duplicate stop must be skipped while a restart "
+                    "owns the teardown"),
+            ):
+                t0 = time.monotonic()
+                srv._stop_for_cancel()
+                waited = time.monotonic() - t0
+            assert waited < 1.0, (
+                f"contended cancel-stop blocked for {waited:.1f}s — "
+                f"must fail fast, not queue behind the restart"
+            )
+            assert srv.restarting is False
+        finally:
+            srv._restart_lock.release()
+
+    def test_isolated_scope_cancel_never_stops(self):
+        # locally{}-wrapped queries do not saturate the shared REPL
+        # binding; cancelling one must not tear the server down.
+        srv = self._server()
+        with patch.object(srv, "_post_async", return_value="uuid-1"), \
+             patch.object(srv, "stop",
+                          side_effect=AssertionError(
+                              "isolated-scope cancel must not stop")):
+            result = srv.query_cancellable(
+                "cpg.method.l", timeout=5, cancel_check=lambda: True,
+                isolate_scope=True,
+            )
+        assert result.errors == ["cancelled"]
