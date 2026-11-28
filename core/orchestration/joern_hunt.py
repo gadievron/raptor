@@ -34,7 +34,8 @@ logger = logging.getLogger(__name__)
 # imports core.analysis._joern_lines), so this cross-package import is
 # cycle-free; the canonical Scala-side escape definition must come from
 # its single authority rather than a drifting local copy.
-from packages.joern.runner import SCALA_JSON_ESC_DEF, _escape_scala_string
+from packages.joern.escaping import escape_scala_string
+from packages.joern.runner import SCALA_JSON_ESC_DEF
 
 _IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _CALL_NAME_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
@@ -118,7 +119,7 @@ def find_sink_callsites(
     # Identifier validation already excludes quotes/backslashes; the
     # escape is defence in depth for the Scala literal context.
     query = _CALLSITE_QUERY_TEMPLATE.replace(
-        "__SINK__", _escape_scala_string(sink_call))
+        "__SINK__", escape_scala_string(sink_call))
     def _run_query() -> Any:
         return server.query(
             query, timeout=timeout, validate=True, check_length=False,

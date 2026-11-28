@@ -247,8 +247,8 @@ def scala_string_list(names: tuple[str, ...]) -> str:
     caller with a quote-bearing name would otherwise splice arbitrary
     Scala into the query it lands in.
     """
-    from .runner import _escape_scala_string
-    return ", ".join(f'"{_escape_scala_string(n)}"' for n in names)
+    from .escaping import escape_scala_string
+    return ", ".join(f'"{escape_scala_string(n)}"' for n in names)
 
 
 def profile_for(language: str) -> LangProfile:

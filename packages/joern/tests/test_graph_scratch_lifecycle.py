@@ -183,7 +183,7 @@ def test_query_setup_and_execution_always_release_private_graphs(owned, monkeypa
                 raise failure
         monkeypatch.setattr(artifacts, "FrozenGraph", FailAfterCopy)
     elif phase == "wrapper":
-        monkeypatch.setattr(runner, "_escape_scala_string", fail)
+        monkeypatch.setattr(runner, "escape_scala_string", fail)
     elif phase == "write":
         class FailingPath(type(owned.runtime)):
             def write_text(self, *args, **kwargs):

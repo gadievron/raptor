@@ -55,9 +55,9 @@ def safe_joern_name(value: str) -> str | None:
     if not value:
         return None
     try:
-        from packages.joern.runner import (
-            _escape_scala_string,
-            _validate_substitution_value,
+        from packages.joern.escaping import (
+            escape_scala_string,
+            validate_substitution_value,
         )
     except ImportError:
         if not _IDENTIFIER_QUALIFIED_RE.match(value):
@@ -66,9 +66,9 @@ def safe_joern_name(value: str) -> str | None:
             value.replace("\\", "\\\\")
             .replace('"', '\\"')
         )
-    if not _validate_substitution_value(value):
+    if not validate_substitution_value(value):
         return None
-    return _escape_scala_string(value)
+    return escape_scala_string(value)
 
 
 def safe_joern_name_lenient(value: str) -> str | None:
@@ -87,9 +87,9 @@ def safe_joern_name_lenient(value: str) -> str | None:
     change deliberately not taken during consolidation.
     """
     try:
-        from packages.joern.runner import (
-            _escape_scala_string,
-            _validate_substitution_value,
+        from packages.joern.escaping import (
+            escape_scala_string,
+            validate_substitution_value,
         )
     except ImportError:
         # Fallback: basic validation
@@ -100,9 +100,9 @@ def safe_joern_name_lenient(value: str) -> str | None:
             return None
         return value.replace("\\", "\\\\").replace('"', '\\"')
 
-    if not _validate_substitution_value(value):
+    if not validate_substitution_value(value):
         return None
-    return _escape_scala_string(value)
+    return escape_scala_string(value)
 
 
 def find_function_in_checklist(

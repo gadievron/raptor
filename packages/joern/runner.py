@@ -45,6 +45,7 @@ try:
 except ImportError:  # non-POSIX: artifact_lock(required=True) refuses builds there too
     _HAS_FCNTL = False
 
+from .escaping import escape_scala_string, validate_substitution_value
 from .heap_ledger import heap_admission, reservation_fds, reservation_paths
 from .models import FlowStep, JoernCPG, JoernMethodSummary, JoernResult, TaintFlow
 from .prereqs import _joern_parse_path, _joern_path, joern_tool_paths
@@ -67,7 +68,8 @@ _QUERY_MAX_LEN = 4096
 # (netns hides only the network; the JVM keeps full user-privilege
 # filesystem access). The real contract is that every in-tree query
 # author composes from static templates whose slots go through
-# _validate_substitution_value (identifier/qualified-name only) —
+# escaping.validate_substitution_value (identifier/qualified-name
+# only) —
 # never pass composed or LLM-authored text to run_query()/query(),
 # with or without validate=True.
 _DANGEROUS_QUERY_PATTERNS = re.compile(
@@ -87,11 +89,6 @@ _DANGEROUS_QUERY_PATTERNS = re.compile(
     re.IGNORECASE,
 )
 
-_IDENTIFIER_QUALIFIED_RE = re.compile(
-    r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$"
-)
-
-
 def _validate_query(query: str, *, check_length: bool = True) -> str | None:
     """Validate a query string. Returns error message or None if clean."""
     if check_length and len(query) > _QUERY_MAX_LEN:
@@ -100,29 +97,6 @@ def _validate_query(query: str, *, check_length: bool = True) -> str | None:
     if m:
         return f"query contains blocked pattern: {m.group()}"
     return None
-
-
-def _validate_substitution_value(value: str) -> bool:
-    """Validate a value to be substituted into a query template.
-
-    Bare identifiers: is_valid_identifier().
-    Qualified names (a.b.c): each segment must be a valid identifier.
-    fullmatch, not match — a ``$`` anchor alone admits a trailing
-    newline.
-    """
-    if not value:
-        return False
-    return bool(_IDENTIFIER_QUALIFIED_RE.fullmatch(value))
-
-
-def _escape_scala_string(value: str) -> str:
-    """Escape a value for Scala string literal context."""
-    return (
-        value.replace("\\", "\\\\")
-        .replace('"', '\\"')
-        .replace("\n", "\\n")
-        .replace("\r", "\\r")
-    )
 
 
 #: The one Scala-side escape helper for CPG text interpolated into a
@@ -1251,7 +1225,7 @@ def _run_query_admitted(
         # versions is `--script` plus the importCpg predef, so wrap every
         # query in a temporary script that loads the CPG itself.
         wrapper = (
-            f'importCpg("{_escape_scala_string(str(frozen.path))}")\n'
+            f'importCpg("{escape_scala_string(str(frozen.path))}")\n'
             f"{script_body}\n"
         )
         wrapper_path = query_dir / "query.sc"
@@ -1365,7 +1339,7 @@ def run_taint_query_result(
     Verdict-bearing callers must check ``result.errors`` before
     reading an empty ``result.flows`` as a refutation.
     """
-    if not _validate_substitution_value(source_method):
+    if not validate_substitution_value(source_method):
         logger.warning(
             "rejecting source_method %r: fails identifier validation",
             source_method[:80],
@@ -1375,7 +1349,7 @@ def run_taint_query_result(
             f"{source_method[:80]!r}",
         ])
 
-    if not _validate_substitution_value(sink_call):
+    if not validate_substitution_value(sink_call):
         logger.warning(
             "rejecting sink_call %r: fails identifier validation",
             sink_call[:80],
@@ -1384,7 +1358,7 @@ def run_taint_query_result(
             f"sink_call fails identifier validation: {sink_call[:80]!r}",
         ])
 
-    if source_param and not _validate_substitution_value(source_param):
+    if source_param and not validate_substitution_value(source_param):
         logger.warning(
             "rejecting source_param %r: fails identifier validation",
             source_param[:80],
@@ -1394,8 +1368,8 @@ def run_taint_query_result(
             f"{source_param[:80]!r}",
         ])
 
-    safe_source = _escape_scala_string(source_method)
-    safe_sink = _escape_scala_string(sink_call)
+    safe_source = escape_scala_string(source_method)
+    safe_sink = escape_scala_string(sink_call)
 
     query = _build_taint_query(safe_source, safe_sink, source_param,
                               max_call_depth=max_call_depth)
@@ -1456,7 +1430,7 @@ def _build_taint_query(
 ) -> str:
     """Build an inline CPGQL taint query string."""
     if source_param:
-        safe_param = _escape_scala_string(source_param)
+        safe_param = escape_scala_string(source_param)
         source_filter = (
             f'cpg.method.name("{source_method}")'
             f'.parameter.name("{safe_param}")'
@@ -2773,8 +2747,8 @@ def _build_summary_batch_query(method_names: list[str]) -> str | None:
     if not method_names:
         return None
     # fullmatch, not match — the module's own anchoring rule (see
-    # _validate_substitution_value): a `$` anchor alone admits a
-    # trailing newline, and one admitted name with a raw newline
+    # escaping.validate_substitution_value): a `$` anchor alone admits
+    # a trailing newline, and one admitted name with a raw newline
     # breaks the List(...) literal's compile — the WHOLE batch then
     # returns {} for one bad name.
     safe = [n for n in method_names

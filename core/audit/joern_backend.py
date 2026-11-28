@@ -911,10 +911,10 @@ def joern_name_queryable(function_name: str) -> bool:
     error farms the health breaker on ordinary C++ inventories).
     """
     try:
-        from packages.joern.runner import _validate_substitution_value
+        from packages.joern.escaping import validate_substitution_value
     except ImportError:
         return False
-    return bool(_validate_substitution_value(function_name))
+    return bool(validate_substitution_value(function_name))
 
 
 def joern_function_in_cpg(
@@ -952,13 +952,13 @@ def joern_function_in_cpg(
     echo unparseable" (a genuine channel error).
     """
     try:
-        from packages.joern.runner import (
-            _escape_scala_string,
-            _validate_substitution_value,
+        from packages.joern.escaping import (
+            escape_scala_string,
+            validate_substitution_value,
         )
     except ImportError:
         return None
-    if not _validate_substitution_value(function_name):
+    if not validate_substitution_value(function_name):
         return None
     query_fn = getattr(server, "query", None)
     if query_fn is None:
@@ -1015,7 +1015,7 @@ def joern_function_in_cpg(
         '.filter(_.block.astChildren.nonEmpty).l'
     )
     if file_path is not None:
-        fp = _escape_scala_string(file_path)
+        fp = escape_scala_string(file_path)
         query = (
             'import io.shiftleft.semanticcpg.language._\n'
             f'val raptorCov = {cov_expr}\n'
@@ -1106,9 +1106,9 @@ def joern_live_query(
     not "no flow" — verdict-bearing callers must account the two
     differently (degradation is never a verdict).
     """
-    from packages.joern.runner import _validate_substitution_value
+    from packages.joern.escaping import validate_substitution_value
 
-    if not _validate_substitution_value(function_name):
+    if not validate_substitution_value(function_name):
         return []
 
     depth_kwargs: dict[str, int] = {}
@@ -1118,7 +1118,7 @@ def joern_live_query(
     sink_names: list[str] = []
     for sink in sinks:
         sink_name = sink.split(".")[-1] if "." in sink else sink
-        if not _validate_substitution_value(sink_name):
+        if not validate_substitution_value(sink_name):
             continue
         # Duplicate names would only re-run identical dataflow work in
         # the same submission; first occurrence keeps the caller order.
@@ -1274,11 +1274,11 @@ def enrich_joern_evidence(
             rec.joern_unguarded_sinks = unguarded
 
     if not rec.joern_sink_args:
-        from packages.joern.runner import _validate_substitution_value
+        from packages.joern.escaping import validate_substitution_value
         sink_names: list[str] = []
         for sink in sinks:
             sink_name = sink.split(".")[-1] if "." in sink else sink
-            if not _validate_substitution_value(sink_name):
+            if not validate_substitution_value(sink_name):
                 continue
             if sink_name not in sink_names:
                 sink_names.append(sink_name)

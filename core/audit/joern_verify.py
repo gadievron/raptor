@@ -677,13 +677,13 @@ def _guard_matches_kind(code: str, identifier: str, kind: str) -> bool:
 
 
 def _escape(value: str) -> str:
-    from packages.joern.runner import _escape_scala_string
-    return _escape_scala_string(value)
+    from packages.joern.escaping import escape_scala_string
+    return escape_scala_string(value)
 
 
 def _valid_sub(value: str) -> bool:
-    from packages.joern.runner import _validate_substitution_value
-    return _validate_substitution_value(value)
+    from packages.joern.escaping import validate_substitution_value
+    return validate_substitution_value(value)
 
 
 def build_guard_dominance_query(

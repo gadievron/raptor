@@ -42,8 +42,8 @@ from .netns_forwarder import (
 )
 from .models import JoernMethodSummary, JoernResult, TaintFlow
 from .prereqs import _joern_path
+from .escaping import escape_scala_string
 from .runner import (
-    _escape_scala_string,
     _parse_dark_methods,
     _parse_output,
     _validate_query,
@@ -2197,7 +2197,7 @@ class JoernServer:
             logger.error("CPG file not found: %s", cpg_path)
             return False
 
-        safe_path = _escape_scala_string(str(cpg_path))
+        safe_path = escape_scala_string(str(cpg_path))
         # Import and lease declaration in ONE compilation unit: the
         # REPL executes units atomically, so there is no window where
         # the new graph is bound while the val still carries a
@@ -2305,7 +2305,7 @@ class JoernServer:
             logger.error("target not a directory: %s", target_path)
             return False
 
-        safe_path = _escape_scala_string(str(target_path))
+        safe_path = escape_scala_string(str(target_path))
         # One compilation unit with the lease declaration — see
         # import_cpg for the atomicity argument.
         lease = secrets.token_hex(16)
@@ -3118,21 +3118,18 @@ class JoernServer:
         """
         if timeout is None:
             timeout = self._query_timeout_s
-        from .runner import (
-            _build_taint_query,
-            _escape_scala_string,
-            _validate_substitution_value,
-        )
+        from .escaping import escape_scala_string, validate_substitution_value
+        from .runner import _build_taint_query
 
-        if not _validate_substitution_value(source_method):
+        if not validate_substitution_value(source_method):
             return []
-        if not _validate_substitution_value(sink_call):
+        if not validate_substitution_value(sink_call):
             return []
-        if source_param and not _validate_substitution_value(source_param):
+        if source_param and not validate_substitution_value(source_param):
             return []
 
-        safe_source = _escape_scala_string(source_method)
-        safe_sink = _escape_scala_string(sink_call)
+        safe_source = escape_scala_string(source_method)
+        safe_sink = escape_scala_string(sink_call)
         query = _build_taint_query(safe_source, safe_sink, source_param,
                                    max_call_depth=max_call_depth)
 
@@ -3170,19 +3167,16 @@ class JoernServer:
         """
         if timeout is None:
             timeout = self._query_timeout_s
-        from .runner import (
-            _build_taint_exists_query,
-            _escape_scala_string,
-            _validate_substitution_value,
-        )
+        from .escaping import escape_scala_string, validate_substitution_value
+        from .runner import _build_taint_exists_query
 
-        if not _validate_substitution_value(source_method):
+        if not validate_substitution_value(source_method):
             return False
-        if not _validate_substitution_value(sink_call):
+        if not validate_substitution_value(sink_call):
             return False
 
-        safe_source = _escape_scala_string(source_method)
-        safe_sink = _escape_scala_string(sink_call)
+        safe_source = escape_scala_string(source_method)
+        safe_sink = escape_scala_string(sink_call)
         query = _build_taint_exists_query(safe_source, safe_sink,
                                           max_call_depth=max_call_depth)
 
@@ -3222,12 +3216,12 @@ class JoernServer:
         if not pairs:
             return []
 
-        from .runner import _escape_scala_string, _validate_substitution_value
+        from .escaping import escape_scala_string, validate_substitution_value
 
         valid_pairs = []
         for src, sink in pairs:
-            if _validate_substitution_value(src) and _validate_substitution_value(sink):
-                valid_pairs.append((_escape_scala_string(src), _escape_scala_string(sink)))
+            if validate_substitution_value(src) and validate_substitution_value(sink):
+                valid_pairs.append((escape_scala_string(src), escape_scala_string(sink)))
             else:
                 logger.warning("batch: skipping invalid pair (%r, %r)", src[:40], sink[:40])
 
@@ -3371,7 +3365,7 @@ class JoernServer:
         # this render point takes ANY lang_profile — convention is not
         # a contract (same rule as lang_config.scala_string_list).
         sink_items = ", ".join(
-            f'"{_escape_scala_string(s)}"' for s in lang_profile.sinks
+            f'"{escape_scala_string(s)}"' for s in lang_profile.sinks
         )
         content = content.replace("__DANGEROUS_SINKS__", f"List({sink_items})")
         content = content.replace(

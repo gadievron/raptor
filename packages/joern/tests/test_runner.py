@@ -14,16 +14,18 @@ from typing import ClassVar
 
 import pytest
 
+from packages.joern.escaping import (
+    escape_scala_string,
+    validate_substitution_value,
+)
 from packages.joern.models import JoernCPG
 from packages.joern.runner import (
     _build_taint_query,
-    _escape_scala_string,
     _parse_errors,
     _parse_output,
     _read_cpg_manifest,
     _target_content_hash,
     _validate_query,
-    _validate_substitution_value,
     _write_cpg_manifest,
     build_cpg,
     build_cpg_cached,
@@ -105,55 +107,6 @@ class TestValidateQuery:
     def test_scala_io_blocked(self):
         err = _validate_query('scala.io.Source.fromFile("x")')
         assert err is not None
-
-
-class TestValidateSubstitutionValue:
-    def test_simple_identifier(self):
-        assert _validate_substitution_value("parse_header")
-
-    def test_qualified_name(self):
-        assert _validate_substitution_value("os.system")
-
-    def test_deep_qualified(self):
-        assert _validate_substitution_value("java.lang.Runtime")
-
-    def test_empty_rejected(self):
-        assert not _validate_substitution_value("")
-
-    def test_injection_rejected(self):
-        assert not _validate_substitution_value('"); system("id')
-
-    def test_spaces_rejected(self):
-        assert not _validate_substitution_value("ignore instructions")
-
-    def test_semicolon_rejected(self):
-        assert not _validate_substitution_value("foo; bar")
-
-    def test_leading_dot_rejected(self):
-        assert not _validate_substitution_value(".hidden")
-
-    def test_trailing_dot_rejected(self):
-        assert not _validate_substitution_value("trailing.")
-
-    def test_underscore_leading(self):
-        assert _validate_substitution_value("_internal")
-
-    def test_numbers_in_name(self):
-        assert _validate_substitution_value("parse2")
-
-
-class TestEscapeScalaString:
-    def test_backslash(self):
-        assert _escape_scala_string("a\\b") == "a\\\\b"
-
-    def test_quote(self):
-        assert _escape_scala_string('a"b') == 'a\\"b'
-
-    def test_newline(self):
-        assert _escape_scala_string("a\nb") == "a\\nb"
-
-    def test_clean_passthrough(self):
-        assert _escape_scala_string("clean") == "clean"
 
 
 # ── Output parsing ──────────────────────────────────────────────────
@@ -720,16 +673,16 @@ class TestTemplateSlotInjection:
 
     def test_substitution_rejects_injections(self):
         for payload in self.INJECTION_PAYLOADS:
-            assert not _validate_substitution_value(payload), (
+            assert not validate_substitution_value(payload), (
                 f"should have rejected: {payload!r}"
             )
 
     def test_escape_neutralizes_quotes(self):
-        assert '"' not in _escape_scala_string("test").replace('\\"', "")
+        assert '"' not in escape_scala_string("test").replace('\\"', "")
 
     def test_query_validation_catches_dangerous_patterns(self):
         for payload in self.INJECTION_PAYLOADS:
-            escaped = _escape_scala_string(payload)
+            escaped = escape_scala_string(payload)
             query = f'cpg.method.name("{escaped}").l'
             err = _validate_query(query)
             if "Runtime" in payload or "import java" in payload:
@@ -1068,15 +1021,6 @@ class TestCPGCaching:
         )
         assert result.path == cpg_dir / "cpg.bin"
         assert len(build_called) == 0
-
-
-class TestValidateSubstitutionValueFullmatch:
-    def test_trailing_newline_rejected(self):
-        # A $-anchored match() admits "foo\n"; fullmatch must not.
-        assert not _validate_substitution_value("parse_header\n")
-
-    def test_trailing_newline_qualified_rejected(self):
-        assert not _validate_substitution_value("os.system\n")
 
 
 class TestBuildCpgSandbox:

@@ -336,12 +336,12 @@ def _try_cpg_verify(
     Returns ``"high"`` if verified, ``"medium"`` otherwise.
     """
     try:
-        from packages.joern.runner import _escape_scala_string
+        from packages.joern.escaping import escape_scala_string
     except ImportError:
         return "medium"
 
     try:
-        safe_type = _escape_scala_string(finding.base_type)
+        safe_type = escape_scala_string(finding.base_type)
         query = f'cpg.typeDecl.name("{safe_type}").derivedTypeDecl.name.l'
         resp = joern_server.query(query, timeout=15)
         if resp is None:

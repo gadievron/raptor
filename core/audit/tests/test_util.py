@@ -180,7 +180,7 @@ class TestSafeJoernNameLenient:
 
     def _force_fallback(self, monkeypatch):
         import sys
-        monkeypatch.setitem(sys.modules, "packages.joern.runner", None)
+        monkeypatch.setitem(sys.modules, "packages.joern.escaping", None)
 
     def test_fallback_accepts_dotted_and_underscored(self, monkeypatch):
         self._force_fallback(monkeypatch)

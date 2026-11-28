@@ -33,7 +33,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, TYPE_CHECKING
 
-from .runner import _escape_scala_string, _validate_substitution_value
+from .escaping import escape_scala_string, validate_substitution_value
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
@@ -72,7 +72,7 @@ class SemanticRow:
 
 def validate_row(row: SemanticRow) -> str | None:
     """Return an error string for an unusable row, or None when valid."""
-    if not _validate_substitution_value(row.method):
+    if not validate_substitution_value(row.method):
         return f"invalid method name {row.method!r}"
     if row.kind not in _KINDS:
         return f"unknown kind {row.kind!r}"
@@ -177,8 +177,8 @@ def render_semantics_decl(rows: Sequence[SemanticRow]) -> str:
     for row in rows:
         name = row.method
         last = name.rsplit(".", 1)[-1]
-        safe_last = _escape_scala_string(last)
-        safe_full = _escape_scala_string(name)
+        safe_last = escape_scala_string(last)
+        safe_full = escape_scala_string(name)
         maps = ", ".join(f"({a}, {b})" for a, b in row.mappings)
         qualified = "true" if "." in name else "false"
         tuples.append(

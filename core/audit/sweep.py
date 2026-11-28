@@ -5605,9 +5605,9 @@ def run_joern_pre_sweep(
                 local_timeout, (cpg_bytes or 0) / (1024 * 1024),
                 query_timeout,
             )
-        from packages.joern.runner import _escape_scala_string
+        from packages.joern.escaping import escape_scala_string
         sink_items = ", ".join(
-            f'"{_escape_scala_string(s)}"' for s in lang_profile.sinks
+            f'"{escape_scala_string(s)}"' for s in lang_profile.sinks
         )
         tiered_subst = {
             "__DANGEROUS_SINKS__": f"List({sink_items})",
