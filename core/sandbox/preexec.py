@@ -338,10 +338,15 @@ def _make_preexec_fn(limits: dict, writable_paths: list | None = None,
     (ABI >= 6) the payload cannot signal it. The payload re-arms
     PR_SET_PDEATHSIG against the sweeper, so a kill aimed at the
     direct child (subprocess timeout) still takes the payload down.
-    The cell is also stamped ``signal_scoped`` (bool) at build time —
-    True only when a Landlock ruleset engages for the payload AND the
-    kernel has signal scoping — which context.run() surfaces as the
-    per-run ``teardown_sweep_signal_unscoped`` posture stamp.
+    The cell is also stamped at build time: ``sweeper_engaged`` (bool)
+    — whether ``_reaper_split`` will actually fork a sweeper (it bails
+    without libc, post-fork where no stamp can reach the parent, so
+    the parent probes the SAME sticky ``_get_libc`` cache the child
+    reads) — and ``signal_scoped`` (bool), True only when the sweeper
+    exists, a Landlock ruleset engages for the payload AND the kernel
+    has signal scoping. context.run() surfaces these as the per-run
+    ``teardown_sweep_sweeper_unavailable`` /
+    ``teardown_sweep_signal_unscoped`` posture stamps.
 
     `host_nproc_cap` is the no-user-namespace substitute for the
     prlimit/unshare NPROC containment: on the Landlock-only path the
@@ -425,8 +430,21 @@ def _make_preexec_fn(limits: dict, writable_paths: list | None = None,
         # marker backstop. Computed HERE — the one place that knows
         # whether a ruleset engages — so the stamp can never drift
         # from the engagement predicate above.
+        #
+        # ``sweeper_engaged``: _reaper_split bails without libc —
+        # post-fork, where no cell write can reach the parent — so
+        # the parent probes the SAME sticky _get_libc cache the child
+        # will read (primed here; failure is cached and never retried
+        # in a child, so the two verdicts cannot diverge). Without
+        # libc there is no sweeper and no child pdeathsig at all, so
+        # ``signal_scoped`` must not claim the sweeper is protected
+        # from payload signals either.
+        _sweeper_engaged = (sys.platform == "linux"
+                            and _get_libc() is not None)
+        reaper_cell["sweeper_engaged"] = _sweeper_engaged
         reaper_cell["signal_scoped"] = bool(
-            landlock_fn is not None and _get_landlock_abi() >= 6)
+            _sweeper_engaged and landlock_fn is not None
+            and _get_landlock_abi() >= 6)
 
     seccomp_fn = (
         _make_seccomp_preexec(seccomp_profile, block_udp=seccomp_block_udp,

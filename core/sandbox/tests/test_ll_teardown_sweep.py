@@ -300,6 +300,30 @@ class TestSweeperSignalScopeStamp(unittest.TestCase):
                                           reaper_cell=None)
         self.assertTrue(callable(fn))
 
+    def test_sweeper_engaged_stamped_with_libc(self):
+        # Test hosts resolve libc; the cell must say the sweeper will
+        # actually fork.
+        cell = self._build_cell(abi=6)
+        self.assertIs(cell.get("sweeper_engaged"), True)
+
+    def test_libc_unavailable_flips_both_stamps(self):
+        """Without libc _reaper_split bails before the fork — there is
+        no sweeper at all, so the build-time stamps must say so (the
+        bail-out itself is post-fork and cannot reach the parent; the
+        parent probes the same sticky libc cache)."""
+        from core.sandbox import preexec as preexec_mod
+        cell: dict = {"death_fd": None}
+        with patch.object(preexec_mod, "check_landlock_available",
+                          return_value=True), \
+             patch.object(preexec_mod, "_get_landlock_abi",
+                          return_value=6), \
+             patch.object(preexec_mod, "_get_libc", return_value=None):
+            preexec_mod._make_preexec_fn(
+                {}, writable_paths=["/tmp"], reaper_cell=cell)
+        self.assertIs(cell.get("sweeper_engaged"), False)
+        # An absent sweeper cannot be signal-protected either.
+        self.assertIs(cell.get("signal_scoped"), False)
+
     def _run_true(self):
         from core.sandbox import sandbox
         out = tempfile.mkdtemp(prefix="raptor-sweep-stamp-")
@@ -349,6 +373,30 @@ class TestSweeperSignalScopeStamp(unittest.TestCase):
             r = self._run_true()
         if not r.sandbox_info.get("teardown_sweep"):
             self.skipTest("run did not take the no-namespace posture")
+        self.assertIs(
+            r.sandbox_info.get("teardown_sweep_signal_unscoped"),
+            True)
+        # Scoping degradation alone: the sweeper itself still forked.
+        self.assertNotIn("teardown_sweep_sweeper_unavailable",
+                         r.sandbox_info)
+
+    @requires_landlock
+    def test_stamp_present_when_libc_unavailable(self):
+        """Force the no-libc view at the preexec seam: _reaper_split
+        cannot fork a sweeper, so the run must carry the
+        sweeper-unavailable stamp (and unscoped — an absent sweeper
+        has no signal protection)."""
+        if not os.path.exists(_SYS_PY):
+            self.skipTest("system python3 not present")
+        with patch("core.sandbox.preexec._get_libc",
+                   return_value=None):
+            r = self._run_true()
+        if not r.sandbox_info.get("teardown_sweep"):
+            self.skipTest("run did not take the no-namespace posture")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIs(
+            r.sandbox_info.get("teardown_sweep_sweeper_unavailable"),
+            True)
         self.assertIs(
             r.sandbox_info.get("teardown_sweep_signal_unscoped"),
             True)

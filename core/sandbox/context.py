@@ -9182,6 +9182,17 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             # the per-run posture. ``signal_scoped`` is recorded by
             # _make_preexec_fn next to the ruleset-engagement
             # predicate so the stamp cannot drift from it.
+            if not _reaper_cell.get("sweeper_engaged"):
+                # libc never resolved: _reaper_split bails before the
+                # fork, so NO subreaper sweeper (and no child
+                # pdeathsig) existed — teardown containment was the
+                # env-marker backstop alone. Recorded from the
+                # parent-side build-time probe of the same sticky
+                # libc cache the child reads (the bail-out itself is
+                # post-fork and cannot stamp anything). A missing key
+                # (legacy cell) stamps degraded too — posture stamps
+                # understate, never overstate.
+                _sweep_info["teardown_sweep_sweeper_unavailable"] = True
             if not _reaper_cell.get("signal_scoped"):
                 _sweep_info["teardown_sweep_signal_unscoped"] = True
         # Landlock metadata gap (kernel limitation, stamped honestly):
