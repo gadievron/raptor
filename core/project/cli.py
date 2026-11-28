@@ -2592,7 +2592,11 @@ def _handle_threat_model(mgr, args: argparse.Namespace) -> None:
         return
 
     if args.action == "sync":
-        markdown_path.write_text(render_markdown(model), encoding="utf-8")
+        # Atomic like save_model's markdown leg: the rename replaces —
+        # never follows — a planted symlink/FIFO at the destination,
+        # and a reader mid-write never observes a truncated file.
+        from core.atomic_fs import write_text_atomically
+        write_text_atomically(markdown_path, render_markdown(model))
         mgr.update_threat_model_stamp(
             name, updated_at=datetime.now(timezone.utc).isoformat())
         print(_green(f"Threat model markdown synced: {markdown_path}"))
