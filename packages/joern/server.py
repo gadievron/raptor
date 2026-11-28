@@ -32,6 +32,7 @@ try:
 except ImportError:
     _httpx = None  # type: ignore[assignment]
 
+from core.analysis._joern_lines import strip_ansi
 from core.atomic_fs import rmtree_hardened
 from core.run.tmp_ownership import sweep_dead_owner_dirs, write_owner_marker
 
@@ -192,7 +193,6 @@ def sweep_stale_workspaces(exclude: str | None = None) -> list[Path]:
 # the proxy instead of the server.
 _NO_PROXY_OPENER = build_opener(ProxyHandler({}))
 
-_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 # Record / sentinel markers used by the query protocol.  A line
 # carrying one is query OUTPUT whose payload embeds scanned-repo text
 # (C code routinely contains "error:") — never a compiler diagnostic,
@@ -640,10 +640,6 @@ def _find_jvm_member(pgid: int | None) -> tuple[int, int, str] | None:
     return candidates[0]
 
 
-def _strip_ansi(text: str) -> str:
-    return _ANSI_RE.sub("", text)
-
-
 def _has_scala_error(stdout: str) -> bool:
     """Detect Scala compilation errors in stdout.
 
@@ -663,7 +659,7 @@ def _has_scala_error(stdout: str) -> bool:
     if not stdout:
         return False
     for raw_line in stdout.splitlines():
-        line = _strip_ansi(raw_line)
+        line = strip_ansi(raw_line)
         if line.lstrip().startswith(_RECORD_LINE_MARKERS):
             continue
         if _SCALA_ERROR_LINE_RE.match(line) or _RUNTIME_ERROR_LINE_RE.match(line.lstrip()):
@@ -1314,7 +1310,7 @@ class JoernServer:
 
                 joern_cmd = [binary] + heap_flags + tuning_flags + [
                     # RAPTOR strips ANSI from every response anyway
-                    # (_strip_ansi); emitting it just bloats payloads.
+                    # (strip_ansi); emitting it just bloats payloads.
                     "--nocolors",
                     "--server",
                     "--server-host", "127.0.0.1",
@@ -2455,7 +2451,7 @@ class JoernServer:
                 detail = stderr[:500] or stdout[:500]
                 errors.append(f"query failed: {detail}")
             elif _has_scala_error(stdout + "\n" + stderr):
-                errors.append(f"query failed: {_strip_ansi(stdout)[:500]}")
+                errors.append(f"query failed: {strip_ansi(stdout)[:500]}")
 
             flows, parse_errors = _parse_output(stdout)
             errors.extend(parse_errors)
@@ -2539,7 +2535,7 @@ class JoernServer:
         tier, from one string constant in the analysed code.
         """
         for raw_line in f"{stdout}\n{stderr}".splitlines():
-            line = _strip_ansi(raw_line)
+            line = strip_ansi(raw_line)
             if any(marker in line for marker in _RECORD_LINE_MARKERS):
                 continue
             if (
@@ -2973,7 +2969,7 @@ class JoernServer:
                     detail = stderr[:500] or stdout[:500]
                     errors.append(f"query failed: {detail}")
                 elif _has_scala_error(stdout + "\n" + stderr):
-                    errors.append(f"query failed: {_strip_ansi(stdout)[:500]}")
+                    errors.append(f"query failed: {strip_ansi(stdout)[:500]}")
                 flows, parse_errors = _parse_output(stdout)
                 errors.extend(parse_errors)
                 dark = _parse_dark_methods(stdout)

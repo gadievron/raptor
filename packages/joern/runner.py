@@ -31,6 +31,7 @@ from core.analysis._joern_lines import (
     FLOW_RECORD_CHUNK_CHARS,
     MarkerChunkAssembler,
     parse_marker_records,
+    strip_ansi,
 )
 from core.atomic_fs.fs_lock import (
     _CONTENTION_ERRNOS,
@@ -2620,8 +2621,6 @@ def _infer_call(code: str) -> str:
     return m.group(1) if m else ""
 
 
-_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*m")
-
 # Bound on the first-failure excerpt carried by the aggregated
 # "failed to parse flow:" entry. Lower cuts into the failure's own
 # message (payload excerpts upstream are !r-escaped and 200-bounded,
@@ -2693,7 +2692,7 @@ def _parse_output(stdout: str) -> tuple[list[TaintFlow], list[str]]:
                     flows.append(flow)
 
     for raw_line in stdout.splitlines():
-        line = _ANSI_ESCAPE_RE.sub("", raw_line)
+        line = strip_ansi(raw_line)
         framing = line.strip()
         # Sentinel lines are framing, never content. This filter runs
         # BEFORE the assembler, so a chunk fragment whose content ends

@@ -51,7 +51,11 @@ import json
 import re
 from typing import Any
 
-_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+#: ANSI SGR (colour) sequences in Joern REPL output. The ONE copy —
+#: every Joern transport/parsing consumer imports this (or
+#: :func:`strip_ansi`) rather than recompiling the pattern, so a
+#: future widening (e.g. to non-SGR CSI sequences) lands everywhere.
+ANSI_SGR_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 #: Emit-side chunking threshold AND chunk payload size, in characters
 #: of the record's ``[...]`` JSON text.  Records at or under it emit as
@@ -105,7 +109,7 @@ _LIST_ECHO_LINE_RE = re.compile(r'^\s*"|^val \w+: \S+ = \w+\(')
 
 def strip_ansi(text: str) -> str:
     """Remove ANSI colour codes."""
-    return _ANSI_RE.sub("", text)
+    return ANSI_SGR_RE.sub("", text)
 
 
 def _unescape_echo_body(body: str) -> str | None:

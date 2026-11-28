@@ -41,6 +41,8 @@ import re
 from pathlib import Path
 from typing import Any, TYPE_CHECKING
 
+from core.analysis._joern_lines import strip_ansi
+
 from ._util import is_valid_identifier
 from .sweep import SweepResult, _check_path_containment
 
@@ -927,12 +929,10 @@ def _depth_probe_scala(max_call_depth: int, *, nonce: str) -> str:
 
 # ── output parsing ───────────────────────────────────────────────────
 
-_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
-
 
 def _sentinel_lines(raw: str) -> list[str]:
     """De-ANSI and strip REPL echo noise, keeping sentinel payloads."""
-    lines = [_ANSI_RE.sub("", raw_line).strip() for raw_line in (raw or "").splitlines()]
+    lines = [strip_ansi(raw_line).strip() for raw_line in (raw or "").splitlines()]
     return lines
 
 

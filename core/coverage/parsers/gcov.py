@@ -15,12 +15,12 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from core.analysis._joern_lines import strip_ansi
 from core.source.streams import preserving_stream_error
 
 _NEVER = ("-", "#####", "=====")
 _SOURCE_RE = re.compile(r"Source:(.*)")
 _COUNT_RE = re.compile(r"(?P<number>[0-9]+(?:\.[0-9]+)?)(?P<unit>[kMGTPEZY])?\*?")
-_SGR_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 # Coverage artifacts scale with the instrumented tree — same budget
 # class as the sibling coverage_py parser (_MAX_REPORT_BYTES there).
@@ -94,7 +94,7 @@ def _parse_one_gcov(gcov_file: Path, out: dict[str, set[int]]) -> None:
         # GCC emits integers, optional partial-execution '*', and -H
         # counts with k/M/... suffixes (integer or decimal mantissas).
         # Colour options wrap the count in SGR escapes, including zero.
-        token = _SGR_RE.sub("", count_s).strip()
+        token = strip_ansi(count_s).strip()
         count = _COUNT_RE.fullmatch(token)
         if (count is None
                 or ("." in count["number"] and not count["unit"])

@@ -35,6 +35,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from core.analysis._joern_lines import strip_ansi
+
 logger = logging.getLogger(__name__)
 
 ARTIFACT_NAME = "joern-binary-scan.json"
@@ -85,11 +87,10 @@ class JoernBinaryScanOutcome:
 # sequences around each token) — a naive digit scrape concatenates the
 # colour-code digits into nonsense, so strip SGR first, then take the
 # value after the final '='.
-_ANSI_SGR_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def _parse_count(raw: str) -> int | None:
-    m = re.search(r"=\s*(\d+)\s*$", _ANSI_SGR_RE.sub("", raw).strip())
+    m = re.search(r"=\s*(\d+)\s*$", strip_ansi(raw).strip())
     return int(m.group(1)) if m else None
 
 
