@@ -331,7 +331,11 @@ Merges function-level runtime observations (which functions were called, how
 many times, with what arguments) from frida `events.jsonl` into the
 context-map's entry points and sinks. Entry points and sinks that frida
 confirmed at runtime get a `runtime_confirmed: true` annotation. Idempotent.
-Skip-silent when no frida evidence is discoverable.
+Skip-silent when no frida evidence is discoverable. This step never launches
+instrumentation itself — it only scavenges evidence a prior `/frida` session
+left behind. If the operator wants runtime confirmation on the map and none
+exists yet, tell them: run `/frida` against the target first, then re-run
+this enrichment (or the map) to pick the evidence up.
 
 **[MAP-5f] Enrich with mechanically-discovered sinks and framework APIs**
 
