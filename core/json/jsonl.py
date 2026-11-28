@@ -28,6 +28,12 @@ symlink); best-effort callers wrap it. ``load_jsonl`` is best-effort
 by contract: missing/unreadable/symlinked files load as ``[]`` and
 malformed lines are skipped, because a partial trailing line (writer
 killed mid-append) must not lose every well-formed record before it.
+
+Torn-tail confinement: a mid-record write failure (ENOSPC/EFBIG after
+partial progress) best-effort terminates the partial line, and every
+append first repairs a newline-less tail left by an earlier failed
+writer — otherwise the NEXT healthy record would concatenate onto the
+torn tail and both would be skipped as one malformed line on read.
 """
 
 from __future__ import annotations
@@ -101,24 +107,52 @@ def _append_jsonl_bytes(
     remain shared with append_jsonl.
     """
     # O_NONBLOCK: trail paths live inside run dirs a sandboxed child
-    # holds (or held) write on — an O_WRONLY open of a planted
+    # holds (or held) write on — an append-mode open of a planted
     # reader-less FIFO would otherwise wedge the appender forever.
     # With the flag it fails fast (ENXIO); a FIFO that HAS a reader
     # opens fine, so the post-open fstat refusal below is the second
     # half of the same defence (O_NONBLOCK is a no-op on the regular
     # files every legitimate trail is).
-    flags = (
-        os.O_WRONLY | os.O_CREAT | os.O_APPEND
-        | _O_NOFOLLOW | _O_CLOEXEC | _O_NONBLOCK
+    base_flags = (
+        os.O_CREAT | os.O_APPEND | _O_NOFOLLOW | _O_CLOEXEC | _O_NONBLOCK
     )
-    fd = os.open(str(path), flags, mode)
-    write_failed = False
+    # O_RDWR (not O_WRONLY): the torn-tail probe below has to READ the
+    # trail's final byte. A pre-existing write-only trail keeps its
+    # historical append path via the O_WRONLY fallback — minus the
+    # probe, which needs read permission it does not have.
+    _pread = getattr(os, "pread", None)
+    probe_tail = _pread is not None
     try:
-        if not _stat.S_ISREG(os.fstat(fd).st_mode):
+        fd = os.open(str(path), os.O_RDWR | base_flags, mode)
+    except PermissionError:
+        fd = os.open(str(path), os.O_WRONLY | base_flags, mode)
+        probe_tail = False
+    write_failed = False
+    view = memoryview(line)
+    written = 0
+    try:
+        st = os.fstat(fd)
+        if not _stat.S_ISREG(st.st_mode):
             raise OSError(
                 f"refusing to append to {path}: not a regular file "
                 "(planted FIFO/device at the trail path?)",
             )
+        if probe_tail and _pread is not None and st.st_size > 0:
+            # Torn-tail recovery: a writer that failed mid-record
+            # (ENOSPC/EFBIG after partial progress, SIGKILL) can leave
+            # a newline-less tail. Appending straight onto it would
+            # merge the torn tail and THIS healthy record into one
+            # malformed line the reader then skips — one old write
+            # failure silently destroying a later healthy record.
+            # Terminating the tail first confines the loss to the
+            # already-torn line. Concurrent appenders may both repair
+            # (two newlines → one blank line); readers skip blanks.
+            try:
+                tail = _pread(fd, 1, st.st_size - 1)
+            except OSError:
+                tail = b"\n"  # cannot probe — append as before
+            if tail not in (b"", b"\n"):
+                os.write(fd, b"\n")
         # ``os.write`` may return a SHORT count (RLIMIT_FSIZE, quota,
         # signal after partial progress). Ignoring it reported a
         # truncated record as success — and the read side deliberately
@@ -127,8 +161,6 @@ def _append_jsonl_bytes(
         # instead of spinning. Records are far below PIPE_BUF-ish
         # sizes, so the first write is whole-line in practice and
         # concurrent-append line-atomicity is unaffected.
-        view = memoryview(line)
-        written = 0
         while written < len(view):
             n = os.write(fd, view[written:])
             if n <= 0:
@@ -138,6 +170,16 @@ def _append_jsonl_bytes(
             written += n
     except BaseException:
         write_failed = True
+        if 0 < written < len(view):
+            # A partial record is already in the file. Best-effort
+            # terminate it so the torn tail stays ONE malformed line
+            # the reader skips, instead of poisoning the next healthy
+            # append (the probe above is the recovery when this write
+            # cannot land either, e.g. hard ENOSPC).
+            try:
+                os.write(fd, b"\n")
+            except OSError:
+                pass
         raise
     finally:
         try:

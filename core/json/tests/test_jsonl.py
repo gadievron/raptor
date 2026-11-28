@@ -6,6 +6,7 @@ reachability-suppression, audit-log): a symlink planted at the trail
 path must be refused, not followed.
 """
 
+import errno
 import json
 import os
 from pathlib import Path
@@ -113,6 +114,62 @@ class TestAppendJsonl:
         p = tmp_path / "trail.jsonl"
         append_jsonl(p, {"a": 1}, mode=0o600)
         assert (p.stat().st_mode & 0o777) <= 0o600
+
+    def test_failed_append_terminates_torn_tail(
+            self, tmp_path: Path, monkeypatch):
+        """A mid-record write failure must not leave a newline-less
+        tail that a later healthy append would concatenate onto —
+        losing BOTH records as one malformed line on read."""
+        trail = tmp_path / "trail.jsonl"
+        append_jsonl(trail, {"rec": 1})
+        real_write = os.write
+        calls = {"n": 0}
+
+        def fail_after_partial(fd: int, data: bytes) -> int:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                # Land half the record, then fail the retry.
+                return real_write(fd, bytes(data)[: len(bytes(data)) // 2])
+            if calls["n"] == 2:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return real_write(fd, data)
+
+        patch_module_attribute(
+            monkeypatch, _os_fault_consumer, "os", "write",
+            fail_after_partial)
+        with pytest.raises(OSError):
+            append_jsonl(trail, {"rec": 2, "pad": "x" * 64})
+        monkeypatch.undo()
+        # The torn tail was terminated, so it is one self-contained
+        # malformed line...
+        assert trail.read_bytes().endswith(b"\n")
+        # ...and the next healthy record survives the read.
+        append_jsonl(trail, {"rec": 3})
+        assert load_jsonl(trail) == [{"rec": 1}, {"rec": 3}]
+
+    def test_append_repairs_foreign_torn_tail(self, tmp_path: Path):
+        """A newline-less tail left by a writer that could not run its
+        own failure path (SIGKILL, hard ENOSPC) is terminated by the
+        NEXT append, so the new record never merges into it."""
+        trail = tmp_path / "trail.jsonl"
+        trail.write_bytes(b'{"rec": 1}\n{"rec": 2, "pad": "x')
+        append_jsonl(trail, {"rec": 3})
+        assert load_jsonl(trail) == [{"rec": 1}, {"rec": 3}]
+
+    @pytest.mark.skipif(
+        not hasattr(os, "geteuid") or os.geteuid() == 0,
+        reason="permission checks are bypassed as root")
+    def test_write_only_trail_still_appends(self, tmp_path: Path):
+        """A pre-existing write-only trail keeps its historical append
+        path (the torn-tail probe needs read and is skipped)."""
+        trail = tmp_path / "trail.jsonl"
+        append_jsonl(trail, {"rec": 1})
+        trail.chmod(0o200)
+        try:
+            append_jsonl(trail, {"rec": 2})
+        finally:
+            trail.chmod(0o644)
+        assert load_jsonl(trail) == [{"rec": 1}, {"rec": 2}]
 
 
 class TestLoadJsonl:
