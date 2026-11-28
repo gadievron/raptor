@@ -444,3 +444,36 @@ def test_tracking_diagnostics_are_bounded_and_escaped_in_listing(owned, capsys):
     assert 'errno=13' in text
     assert '\x1b' not in text
     assert '\nforged' not in text
+
+
+def test_fork_failure_closes_both_gate_pipe_fds(monkeypatch):
+    """``os.fork()`` itself raising (EAGAIN under pid pressure) must
+    not leak the gate-pipe descriptors: no child exists, so no
+    post-fork path will ever close them — ``_spawn`` has to close both
+    ends before re-raising."""
+    created: list[int] = []
+    closed: list[int] = []
+    real_pipe = os.pipe
+    real_close = os.close
+
+    def recording_pipe():
+        read, write = real_pipe()
+        created.extend((read, write))
+        return read, write
+
+    def recording_close(fd):
+        closed.append(fd)
+        real_close(fd)
+
+    def failing_fork():
+        raise OSError(errno.EAGAIN, 'resource temporarily unavailable')
+
+    patch_module_attribute(monkeypatch, supervisor, 'os', 'pipe', recording_pipe)
+    patch_module_attribute(monkeypatch, supervisor, 'os', 'close', recording_close)
+    patch_module_attribute(monkeypatch, supervisor, 'os', 'fork', failing_fork)
+    with pytest.raises(OSError) as excinfo:
+        supervisor._spawn(['/never-execute'])
+    assert excinfo.value.errno == errno.EAGAIN  # the fork error propagates
+    assert len(created) == 2
+    assert sorted(closed) == sorted(created), (
+        'both gate-pipe ends must be closed when fork itself fails')

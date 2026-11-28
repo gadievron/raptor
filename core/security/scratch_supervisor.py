@@ -107,7 +107,15 @@ class LaunchNotStarted(OSError):
 
 def _spawn(command: list[str], scope=None, *, service_scratch: Path | None = None) -> int:
     read, write = os.pipe()
-    child = os.fork()
+    try:
+        child = os.fork()
+    except OSError:
+        # fork itself failed (EAGAIN/ENOMEM): no child exists, so no
+        # post-fork path will ever close the gate pipe — close both
+        # ends here or they leak into the raising caller.
+        os.close(read)
+        os.close(write)
+        raise
     if child == 0:
         os.close(write)
         try:
