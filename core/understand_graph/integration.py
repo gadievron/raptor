@@ -98,6 +98,11 @@ def agentic_graph_groups(run_dir: Path, target_path: str, findings: list[dict]) 
 
     Two findings sharing a path can still be distinct vulnerabilities. Group
     them for review while preserving every original finding and verdict.
+
+    Groups keep the chain query's ordering (CodeQL-taint-corroborated
+    chains first) and carry the ``taint_corroborated`` flag so reviewers
+    can tell a mechanically proved shared flow from the LLM-authored
+    ``REACHES`` heuristic.
     """
     try:
         graph = ingest_agentic_findings(run_dir, target_path, findings=findings)
@@ -115,6 +120,7 @@ def agentic_graph_groups(run_dir: Path, target_path: str, findings: list[dict]) 
                     "criterion": "graph_path_hint",
                     "criterion_value": f"{chain['entry_id']}->{chain['sink_id']}",
                     "finding_ids": refs,
+                    "taint_corroborated": bool(chain.get("taint_corroborated")),
                 })
         return groups
     except Exception:  # noqa: BLE001 — optional memory never prevents analysis

@@ -757,7 +757,14 @@ def scan_dedup_chains(
     run_dir: Optional[Path] = None,
     scan_snapshot: Optional[str] = None,
 ) -> list[dict[str, Any]]:
-    """Group scan findings that share the same entry-to-sink path."""
+    """Group scan findings that share the same entry-to-sink path.
+
+    Chains whose entry function also appears on a CodeQL-proved taint
+    flow (a ``TAINTS`` edge from the SARIF codeFlows ingest, matched by
+    the function's stable key so cross-snapshot writes still join) are
+    flagged ``taint_corroborated`` and ordered first — mechanically
+    proved flows outrank the LLM-authored ``REACHES`` heuristic.
+    """
     if target_path is None:
         # The CLI's unscoped view aggregates targets, but every constituent
         # query still selects that target's own current /understand revision.
@@ -805,7 +812,13 @@ def scan_dedup_chains(
                    fn.file AS file,
                    sink.file AS sink_file,
                    COUNT(*) AS chain_size,
-                   MAX(json_extract(sf.props_json, '$.severity')) AS max_severity
+                   MAX(json_extract(sf.props_json, '$.severity')) AS max_severity,
+                   MAX(EXISTS(
+                       SELECT 1 FROM edges t
+                       JOIN nodes tsrc ON tsrc.id = t.src_id
+                       WHERE t.kind = 'TAINTS' AND t.stale = 0
+                         AND tsrc.stable_key = fn.stable_key
+                   )) AS taint_corroborated
             FROM nodes sf
             {target_join}
             JOIN edges a ON a.src_id = sf.id AND a.kind = 'AFFECTS'
@@ -823,7 +836,7 @@ def scan_dedup_chains(
               {run_filter}
             GROUP BY e.src_id, e.dst_id
             HAVING chain_size > 1
-            ORDER BY chain_size DESC
+            ORDER BY taint_corroborated DESC, chain_size DESC
             """,  # noqa: S608 — join fragment is a literal, values bound
             params,
         ).fetchall()
@@ -836,6 +849,7 @@ def scan_dedup_chains(
                 "finding_refs": [str(ref) for ref in json_loads(row["finding_refs"]) if ref is not None],
                 "chain_size": row["chain_size"],
                 "max_severity": row["max_severity"],
+                "taint_corroborated": bool(row["taint_corroborated"]),
             }
             for row in rows
             if row["file"] not in stale and row["sink_file"] not in stale

@@ -32,7 +32,9 @@ def load_json(path, **kwargs):
 
 
 from .schema import (
+    EDGE_KINDS,
     EDGE_PROVENANCE_LLM,
+    NODE_KINDS,
     content_hash,
     function_ref,
     json_dumps,
@@ -168,7 +170,31 @@ def _target_hash(checklist: dict[str, Any]) -> str:
     return _hash_json(file_hashes)
 
 
+# Warn once per unknown kind per process: a producer drifting off the
+# schema vocabulary degrades loudly, not per-row.
+_UNKNOWN_KINDS_WARNED: set[str] = set()
+
+
+def _validate_kind(kind: str, vocabulary: set[str], what: str) -> None:
+    """Warn-tier write validation against the schema vocabulary.
+
+    The row is still written — breaking ingest (or silently dropping
+    rows) over a vocabulary miss would be worse than the miss — but an
+    unqueryable kind no longer enters the store silently.
+    """
+    if kind in vocabulary or kind in _UNKNOWN_KINDS_WARNED:
+        return
+    _UNKNOWN_KINDS_WARNED.add(kind)
+    print(
+        f"graph: {what} kind {kind!r} is not in the schema vocabulary; "
+        "written but no query reads it — extend core.understand_graph."
+        "schema or fix the producer",
+        file=sys.stderr,
+    )
+
+
 def _upsert_node(conn, snapshot_id: str, kind: str, key: str, props: dict[str, Any]) -> str:
+    _validate_kind(kind, NODE_KINDS, "node")
     file = str(props.get("file") or props.get("path") or "")
     line = _int_or_none(props.get("line") or props.get("line_start") or props.get("start_line"))
     line_end = _int_or_none(props.get("line_end") or props.get("end_line"))
@@ -205,6 +231,7 @@ def _upsert_edge(conn, snapshot_id: str, kind: str, src_id: str, dst_id: str, *,
     consumers additionally require a verifying integrity token, which
     only the batched call-edge lane mints.
     """
+    _validate_kind(kind, EDGE_KINDS, "edge")
     edge_id = stable_edge_id(kind, src_id, dst_id, evidence or props or "")
     conn.execute(
         """

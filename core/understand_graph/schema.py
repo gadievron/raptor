@@ -27,6 +27,12 @@ EDGE_PROVENANCES = {
     EDGE_PROVENANCE_IMPORTED,
 }
 
+# The write vocabulary. Ingest's node/edge upserts validate every
+# dynamically chosen kind against these sets (warn-tier: an unknown
+# kind is logged loudly and still written, so a new producer degrades
+# visibly instead of breaking ingest or silently growing an
+# unqueryable vocabulary). Keep each entry backed by a real writer —
+# kinds with no producer are dead vocabulary and get deleted.
 NODE_KINDS = {
     "asset",
     "file",
@@ -55,13 +61,10 @@ EDGE_KINDS = {
     "CALLS",
     "REACHES",
     "TAINTS",
-    "CROSSES_BOUNDARY",
     "HAS_SOURCE",
     "HAS_SINK",
     "CONFIRMED_BY",
-    "BLOCKED_BY",
     "DERIVED_FROM",
-    "IMPORTS_DEP",
     "IMPORTS",
     "AFFECTS",
     "TESTED_BY",
