@@ -4420,6 +4420,112 @@ def _surface_environment_advisory(out_dir: Path, no_bridge: bool) -> None:
               f" — see {ENV_ADVISORY_FILENAME}")
 
 
+ANNOTATION_CONTEXT_FILENAME = "annotation-context.json"
+
+#: Bound on the operator-note excerpt carried per finding.
+_MAX_ANNOTATION_NOTE_CHARS = 1200
+#: Bound on the number of findings annotated per run.
+_MAX_ANNOTATION_NOTES = 64
+
+
+def _annotations_base_dir(out_dir: Path) -> "Path | None":
+    """The run's project annotation tree (run pin first, then the
+    ambient active project — same order as every project-scoped
+    read)."""
+    try:
+        from core.run.pin import pin_project_dir
+        proj = pin_project_dir(out_dir)
+        if proj is not None:
+            return Path(proj) / "annotations"
+    except Exception:  # noqa: BLE001 — fall through to ambient
+        pass
+    try:
+        from core.project.project import ProjectManager
+        mgr = ProjectManager()
+        name = mgr.get_active()
+        if name:
+            project = mgr.load(name)
+            if project:
+                return Path(project.output_dir) / "annotations"
+    except Exception:  # noqa: BLE001 — no project, no annotations
+        pass
+    return None
+
+
+def _attach_annotation_context(out_dir: Path) -> None:
+    """Attach human-grade operator annotations as ruling context.
+
+    /annotate notes with verdict statuses never reached the validation
+    pipeline — an operator who had manually reviewed a function watched
+    /validate re-derive (or silently contradict) that conclusion.
+    Stage 0 looks up each imported finding's (file, function) in the
+    project's annotation tree and writes the HUMAN-GRADE notes
+    (``source=human`` with an interactive-TTY stamp — the
+    ``is_human_grade`` gate; agent/non-tty notes are hint tier and
+    stay out) to a bounded ``annotation-context.json``
+    (fresh-or-absent). Context only: a note is a documented prior the
+    Stage D ruling must address, never a verdict — tool output stays
+    the verdict.
+    """
+    ctx_path = Path(out_dir) / ANNOTATION_CONTEXT_FILENAME
+    with contextlib.suppress(OSError):
+        ctx_path.unlink()
+    try:
+        container = load_json(Path(out_dir) / "findings.json")
+        findings = (container.get("findings")
+                    if isinstance(container, dict) else None)
+        if not isinstance(findings, list) or not findings:
+            return
+        base_dir = _annotations_base_dir(Path(out_dir))
+        if base_dir is None or not base_dir.is_dir():
+            return
+        from core.annotations import is_human_grade
+        from core.annotations.storage import (
+            annotation_file_mtime,
+            read_annotation,
+        )
+        mtimes: "dict[str, float | None]" = {}
+        notes: "dict[str, dict]" = {}
+        for finding in findings:
+            if not isinstance(finding, dict):
+                continue
+            if len(notes) >= _MAX_ANNOTATION_NOTES:
+                break
+            fid = finding.get("id")
+            file = finding.get("file")
+            function = finding.get("function")
+            if not (isinstance(fid, str) and isinstance(file, str)
+                    and isinstance(function, str) and file and function):
+                continue
+            try:
+                # A hostile file value (absolute path, traversal) fails
+                # the storage layer's path validation — skip the one
+                # finding, never the whole context pass.
+                ann = read_annotation(base_dir, file, function)
+            except ValueError:
+                continue
+            if ann is None:
+                continue
+            if file not in mtimes:
+                mtimes[file] = annotation_file_mtime(base_dir, file)
+            if not is_human_grade(ann.metadata, note_mtime=mtimes[file]):
+                continue
+            notes[fid] = {
+                "file": file,
+                "function": function,
+                "status": str(ann.metadata.get("status", "")),
+                "note": _excerpt(ann.body,
+                                 max_len=_MAX_ANNOTATION_NOTE_CHARS),
+            }
+        if not notes:
+            return
+        save_json(ctx_path, {"annotations": notes})
+        print(f"  Annotations: {len(notes)} human-reviewed finding(s) "
+              f"carry operator notes — see {ANNOTATION_CONTEXT_FILENAME}")
+    except Exception:  # noqa: BLE001 — context only, never fatal
+        return
+
+
 def _reenrich_attack_paths(out_dir: "str | Path",
                            target: "str | None" = None) -> None:
     """Re-run the audit bridge's attack-path enrichment once paths exist.
@@ -4800,6 +4906,13 @@ def prepare_0(workdir_unused, target=None, explicit_out=None, no_bridge=False,
         # environments recorded by sibling runs become a Stage-E
         # dynamic-verification substrate hint.
         _surface_environment_advisory(out_dir, no_bridge)
+
+        # Operator annotations (context-only): human-grade /annotate
+        # notes on imported findings become documented priors the
+        # Stage D ruling must address. Not gated by --no-bridge —
+        # these are operator-authored project notes, not sibling-run
+        # artifacts.
+        _attach_annotation_context(out_dir)
 
         # Durable bridge opt-out marker, rewritten to THIS
         # invocation's truth BOTH ways: later stage boundaries re-run
