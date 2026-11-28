@@ -180,6 +180,19 @@ def finding_rule_id(finding: dict[str, Any]) -> str:
     return str(finding.get("rule_id") or finding.get("check_id") or "")
 
 
+def _override_identity(finding: dict[str, Any]) -> tuple[str, str, str]:
+    """``(file, function, vuln_type)`` — the record coordinates an
+    override claim binds (``core.run.verdict_mac.override_claim``;
+    the line is deliberately not part of the claim). A set edit
+    stamps only records whose identity matches the snapshot the
+    operator resolved: finding IDs are attacker-chosen bytes, so a
+    planted duplicate record sharing a real finding's id must never
+    ride the operator's edit into a genuine install-key MAC over
+    attacker-chosen coordinates."""
+    rel, fn, _line = finding_coords(finding)
+    return rel, fn, str(finding.get("vuln_type") or "")
+
+
 def set_manual_override(
     refs: list[FindingRef],
     value: bool,
@@ -204,11 +217,23 @@ def set_manual_override(
     until re-applied under a working key. Clearing removes the token
     with the keys.
 
+    A set edit binds to record IDENTITY, not just id: tokens are
+    minted only onto records whose ``(file, function, vuln_type)``
+    match the resolved snapshot (:func:`_override_identity`). A
+    wanted id whose resolved refs already disagree on identity is
+    refused outright (the resolution was ambiguous — stamping either
+    would sign coordinates the operator did not examine), and a
+    same-id record found at rewrite time with FOREIGN coordinates is
+    left untouched and reported via ``failed`` — both are the planted
+    -duplicate laundering shape. Clearing (``value=False``) stays
+    id-wide: removing authority is safe in every direction.
+
     Writes each touched artifact once (atomic ``save_json``).
     Returns ``(changed, failed)`` — artifacts rewritten, and
     artifacts where an edit could NOT be applied (became unreadable /
-    over-budget / write error / a wanted record no longer present —
-    all between resolution and rewrite). An artifact where some
+    over-budget / write error / a wanted record no longer present /
+    a same-id record with foreign coordinates — all between
+    resolution and rewrite). An artifact where some
     records landed and others vanished appears in BOTH lists.
     Callers must surface ``failed`` — an edit that silently did not
     happen reads as "force-through set" to the operator. Read-only
@@ -227,6 +252,23 @@ def set_manual_override(
             continue
         by_artifact.setdefault(ref.artifact, []).append(ref)
 
+    # Identity snapshot per wanted id, taken from the records the
+    # operator actually resolved (a finding legitimately appearing in
+    # several runs/artifacts carries the SAME coordinates everywhere).
+    # Ids whose own refs disagree are contested: refuse them — minting
+    # over either candidate would operator-sign coordinates that were
+    # never disambiguated.
+    identity_by_fid: dict[str, tuple[str, str, str]] = {}
+    contested: set[str] = set()
+    if value:
+        for ref in refs:
+            if not ref.editable:
+                continue
+            ident = _override_identity(ref.finding)
+            prev = identity_by_fid.setdefault(ref.finding_id, ident)
+            if prev != ident:
+                contested.add(ref.finding_id)
+
     changed: list[Path] = []
     failed: list[Path] = []
     for artifact, artifact_refs in by_artifact.items():
@@ -244,14 +286,39 @@ def set_manual_override(
             failed.append(artifact)
             continue
         wanted_ids = {r.finding_id for r in artifact_refs}
+        if value and wanted_ids & contested:
+            blocked = sorted(wanted_ids & contested)
+            logger.warning(
+                "verdicts: %d finding id(s) in %s resolve to records "
+                "with DIFFERING coordinates (file/function/vuln_type) "
+                "— refusing to set manual_override on them: a planted "
+                "duplicate sharing a real finding's id must not be "
+                "operator-signed. Remove the conflicting record(s) "
+                "and re-run.", len(blocked), artifact,
+            )
+            art_failed = True
+            wanted_ids -= contested
+            if not wanted_ids:
+                failed.append(artifact)
+                continue
+        else:
+            art_failed = False
         found_ids: set[str] = set()
         mutated = False
         unstamped = 0
+        foreign = 0
         for f in findings_list:
             if not isinstance(f, dict):
                 continue
             fid = get_finding_id(f)
             if fid not in wanted_ids:
+                continue
+            if value and _override_identity(f) != identity_by_fid[fid]:
+                # Same id, foreign coordinates: a record the operator
+                # never resolved (planted duplicate, or rewritten
+                # under us). Never stamped, never counted as found —
+                # the missing/failed accounting surfaces it.
+                foreign += 1
                 continue
             found_ids.add(fid)
             if value:
@@ -301,6 +368,14 @@ def set_manual_override(
                 "them until re-applied under a working key",
                 unstamped, artifact,
             )
+        if foreign:
+            logger.warning(
+                "verdicts: %d record(s) in %s share a wanted finding "
+                "id but carry different coordinates — not stamped "
+                "(the override MAC binds the record the operator "
+                "resolved, not the id)", foreign, artifact,
+            )
+            art_failed = True
         missing = wanted_ids - found_ids
         if missing:
             # The record vanished between resolution and rewrite (the
@@ -311,6 +386,10 @@ def set_manual_override(
                 "verdicts: %d finding id(s) no longer present in %s — "
                 "edit not applied for them", len(missing), artifact,
             )
+            art_failed = True
+        if art_failed:
+            # One failed entry per artifact however many of the
+            # contested / foreign-identity / vanished shapes hit it.
             failed.append(artifact)
         if not mutated:
             continue

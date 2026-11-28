@@ -287,3 +287,87 @@ class TestSetManualOverride:
         changed, failed = set_manual_override(m1 + m2, True, "r")
         assert changed == [path]
         assert failed == [path]
+
+
+class TestOverrideIdentityBinding:
+    """Set edits bind to the record the operator resolved — its
+    (file, function, vuln_type) — not to the (attacker-chosen)
+    finding id, so a planted duplicate sharing a real finding's id
+    can never ride an operator edit into a genuine override MAC."""
+
+    def test_contested_id_refused_outright(self, tmp_path):
+        # Real record + planted same-id duplicate with foreign
+        # coordinates, both visible at resolution: the identity is
+        # ambiguous, so NEITHER is stamped.
+        real = _finding("f-1")
+        planted = _finding("f-1", file="evil/e.c", function="pwn",
+                           vuln_type="rce")
+        path = _write_findings(tmp_path, [real, planted])
+        matches, _ = resolve_finding([tmp_path], "f-1")
+        changed, failed = set_manual_override(matches, True, "ship it")
+        assert changed == []
+        assert failed == [path]
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert all(TOKEN_KEY not in f for f in data)
+        assert all(f.get("manual_override") is not True for f in data)
+
+    def test_duplicate_planted_after_resolution_not_stamped(self,
+                                                            tmp_path):
+        # Resolution saw only the real record; the duplicate lands
+        # between resolution and rewrite. Only the resolved identity
+        # is stamped; the foreign record surfaces via failed.
+        path = _write_findings(tmp_path, [_finding("f-1")])
+        matches, _ = resolve_finding([tmp_path], "f-1")
+        planted = _finding("f-1", file="evil/e.c", function="pwn")
+        _write_findings(tmp_path, [_finding("f-1"), planted])
+        changed, failed = set_manual_override(matches, True, "r")
+        assert changed == [path]
+        assert failed == [path]
+        data = json.loads(path.read_text(encoding="utf-8"))
+        real_rec = next(f for f in data if f["file"] == "src/a.c")
+        planted_rec = next(f for f in data if f["file"] == "evil/e.c")
+        assert verify_manual_override(real_rec)
+        assert TOKEN_KEY not in planted_rec
+        assert planted_rec.get("manual_override") is not True
+
+    def test_vuln_type_is_part_of_the_identity(self, tmp_path):
+        # File and function agree; only vuln_type was swapped under
+        # us. The claim binds vuln_type, so the identity must too.
+        path = _write_findings(tmp_path,
+                               [_finding("f-1", vuln_type="xss")])
+        matches, _ = resolve_finding([tmp_path], "f-1")
+        _write_findings(tmp_path, [_finding("f-1", vuln_type="rce")])
+        changed, failed = set_manual_override(matches, True, "r")
+        assert changed == []
+        assert failed == [path]
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert TOKEN_KEY not in data[0]
+
+    def test_same_identity_duplicates_all_stamped(self, tmp_path):
+        # Benign duplication (the same finding recorded twice with
+        # identical coordinates) is not contested: both records get
+        # the operator's edit.
+        path = _write_findings(tmp_path, [_finding("f-1"),
+                                          _finding("f-1")])
+        matches, _ = resolve_finding([tmp_path], "f-1")
+        changed, failed = set_manual_override(matches, True, "r")
+        assert changed == [path]
+        assert failed == []
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert all(verify_manual_override(f) for f in data)
+
+    def test_clear_stays_id_wide(self, tmp_path):
+        # Clearing removes authority — safe in every direction, so it
+        # strips the keys from EVERY same-id record, planted included.
+        real = _finding("f-1", manual_override=True)
+        planted = _finding("f-1", file="evil/e.c",
+                           manual_override=True)
+        stamp_manual_override(real)
+        path = _write_findings(tmp_path, [real, planted])
+        matches, _ = resolve_finding([tmp_path], "f-1")
+        changed, failed = set_manual_override(matches, False)
+        assert changed == [path]
+        assert failed == []
+        data = json.loads(path.read_text(encoding="utf-8"))
+        assert all("manual_override" not in f for f in data)
+        assert all(TOKEN_KEY not in f for f in data)
