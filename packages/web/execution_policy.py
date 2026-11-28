@@ -175,19 +175,29 @@ class WebExecutionPolicy:
             })
 
     def report(self) -> dict:
+        # One-shot snapshot under the same lock _record mutates with:
+        # report() runs while the common-paths pool is still
+        # authorizing, and an unlocked read tears — the summary sums
+        # iterate the Counter several times while it changes (allowed +
+        # denied drifting from total), and iterating the deque during a
+        # concurrent append is a RuntimeError. Formatting stays outside
+        # the lock; only the copies are taken under it.
+        with self._record_lock:
+            counts = dict(self._counts)
+            recent = list(self._audit)
         return {
             "scope_receipt": self.receipt.to_dict(),
             "summary": {
-                "total_actions": sum(self._counts.values()),
+                "total_actions": sum(counts.values()),
                 "allowed_actions": sum(
-                    count for key, count in self._counts.items()
+                    count for key, count in counts.items()
                     if key.startswith("allowed:")
                 ),
                 "denied_actions": sum(
-                    count for key, count in self._counts.items()
+                    count for key, count in counts.items()
                     if key.startswith("denied:")
                 ),
-                "by_tool": dict(self._counts),
+                "by_tool": counts,
             },
-            "recent_decisions": list(self._audit),
+            "recent_decisions": recent,
         }

@@ -111,3 +111,58 @@ def test_audit_recording_is_atomic_under_concurrent_authorizers():
             thread.join(timeout=30)
 
     assert policy.report()["summary"]["total_actions"] == 4000
+
+
+def test_report_is_consistent_while_authorize_runs_concurrently():
+    """report() is called mid-scan while pool threads are still
+    authorizing. It must take the record lock for a one-shot snapshot:
+    the unlocked read iterated the live Counter several times (allowed
+    + denied drifting away from total) and iterating the audit deque
+    during a concurrent append raises RuntimeError. Asserts the real
+    invariant (conservation per report, exact final totals) — never
+    timing-dependent win counts."""
+    import threading
+
+    policy = WebExecutionPolicy.for_target("https://example.test")
+    threads = 8
+    actions_per_thread = 50
+    start = threading.Event()
+    errors: list[BaseException] = []
+
+    def worker(worker_id: int) -> None:
+        start.wait()
+        try:
+            for n in range(actions_per_thread):
+                policy.authorize(
+                    tool_id=f"tool-{worker_id}-{n}",
+                    url="https://example.test/path",
+                    risk="active",
+                    action="http_request",
+                )
+        except BaseException as exc:  # pragma: no cover - failure detail
+            errors.append(exc)
+
+    pool = [
+        threading.Thread(target=worker, args=(t,), daemon=True)
+        for t in range(threads)
+    ]
+    for t in pool:
+        t.start()
+    start.set()
+    try:
+        for _ in range(200):
+            summary = policy.report()["summary"]
+            assert (
+                summary["allowed_actions"] + summary["denied_actions"]
+                == summary["total_actions"]
+            )
+    finally:
+        for t in pool:
+            t.join(timeout=30)
+
+    assert not errors
+    assert all(not t.is_alive() for t in pool)
+    final = policy.report()["summary"]
+    assert final["total_actions"] == threads * actions_per_thread
+    assert final["allowed_actions"] == threads * actions_per_thread
+    assert final["denied_actions"] == 0
