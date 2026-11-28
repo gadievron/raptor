@@ -34,8 +34,15 @@ complete while execution bypasses it):
   recorded in :attr:`JavaCFG.build_notes`.
 * ``try`` / ``catch`` / ``finally`` is modelled with LIBERAL edges:
   every statement in a ``try`` body gets an edge to every catch
-  handler's entry (any statement may throw). Extra edges only add
-  paths, which can only make suppression harder — conservative.
+  handler's entry (any statement may throw). A ``finally`` is wired
+  like a catch-all handler for ABRUPT completion too, not just the
+  normal-completion tails: every statement under the try (body,
+  resources, catch bodies) gets an edge into the finally's entry,
+  ``break`` / ``continue`` route through the finally to their jump
+  targets, and the finally's tails get edges to the method exit
+  (covering in-flight exceptions and ``return`` / ``throw`` routed
+  through it). Extra edges only add paths, which can only make
+  suppression harder — conservative.
 * Labeled ``break`` / ``continue`` refuse the build (rare, and a
   mis-targeted jump edge is a missing-path hazard); the unlabeled
   forms target the innermost loop like the C builder.
@@ -1054,6 +1061,22 @@ class _RefusedConstruct(Exception):
     """Internal: body contains a construct the builder refuses."""
 
 
+@dataclass
+class _FinallyFrame:
+    """One enclosing ``finally`` during try-region construction.
+
+    ``entry`` is the synthetic node abrupt completions flow into;
+    ``jump_targets`` collects the real targets of ``break`` /
+    ``continue`` statements seen while the frame was open, so the
+    finally's tails can be wired onward to them (control that jumps
+    out of a ``try`` runs the finally FIRST, then lands on the jump
+    target — modelling the jump without the finally leg would hide
+    the finally's statements from every jump path)."""
+
+    entry: JavaCFGNode
+    jump_targets: list[JavaCFGNode]
+
+
 class _JavaCFGBuilder:
     def __init__(self, function_name: str, file_path: str,
                  resolver: _NameResolver,
@@ -1090,6 +1113,17 @@ class _JavaCFGBuilder:
         self._break_targets: list[JavaCFGNode] = []
         # Ambient catch entries for liberal try-edge wiring.
         self._catch_entry_stack: list[list[JavaCFGNode]] = []
+        # Enclosing ``finally`` frames for liberal abrupt-completion
+        # wiring: every statement that may complete abruptly
+        # (exception, return, throw, break, continue) gets an edge
+        # into each enclosing finally's entry node, and the finally's
+        # tails get edges to the abrupt completions' targets. Missing
+        # any of these edges is the false-suppression direction: the
+        # only modelled path into the finally would be the try body's
+        # normal tail, so a sanitizer on that tail would look like a
+        # cut vertex over a sink inside (or after) the finally that
+        # real exceptional flow reaches unsanitized.
+        self._finally_frames: list[_FinallyFrame] = []
         self._dedupe_counter = 0
         # (cond_node, disc_ts_node, [(entry, label_nodes, is_default)],
         #  join_node) per modelled switch — consumed by the post-build
@@ -1150,10 +1184,31 @@ class _JavaCFGBuilder:
 
     def _ambient_catch_link(self, node: JavaCFGNode) -> None:
         """Liberal try-edge: any statement inside a try body may
-        transfer to each enclosing catch handler."""
+        transfer to each enclosing catch handler, and an exception
+        (caught or not) runs each enclosing ``finally`` — so the
+        statement also gets an edge into every open finally frame."""
         for handlers in self._catch_entry_stack:
             for h in handlers:
                 self._link(node, h)
+        self._ambient_finally_link(node)
+
+    def _ambient_finally_link(self, node: JavaCFGNode) -> None:
+        """Liberal abrupt-completion edge: a statement that may leave
+        its ``try`` abruptly (exception, return, throw, break,
+        continue) transfers control into each enclosing finally."""
+        for frame in self._finally_frames:
+            self._link(node, frame.entry)
+
+    def _finally_route(self, node: JavaCFGNode, target: JavaCFGNode) -> None:
+        """Route a jump (break/continue, or break-to-exit fallback)
+        through every open finally: the jump node flows into each
+        frame's entry, and each frame records the jump's real target
+        so its tails are wired onward when the finally body is built.
+        ``return`` / ``throw`` need no recording — the finally tails
+        are always wired to the method exit."""
+        for frame in self._finally_frames:
+            self._link(node, frame.entry)
+            frame.jump_targets.append(target)
 
     # ----- statements -----
 
@@ -1459,6 +1514,26 @@ class _JavaCFGBuilder:
         catches = [c for c in stmt.children if c.type == "catch_clause"]
         finally_clause = next(
             (c for c in stmt.children if c.type == "finally_clause"), None)
+        fbody = None
+        if finally_clause is not None:
+            fbody = next(
+                (c for c in finally_clause.children if c.type == _BLOCK),
+                None,
+            )
+        # Open the finally frame FIRST: resource acquisition, try-body
+        # statements, catch bodies, and abrupt completions inside any
+        # of them all run the finally on their way out, so every node
+        # built while the frame is open needs its liberal edge into
+        # the finally entry. The entry node is synthetic (payload-free,
+        # lineno -1 like the other join nodes) so it never collides
+        # with line-keyed consumers.
+        finally_frame: _FinallyFrame | None = None
+        if fbody is not None:
+            finally_frame = _FinallyFrame(
+                entry=self._make_node(lineno=-1, label="finally-entry"),
+                jump_targets=[],
+            )
+            self._finally_frames.append(finally_frame)
         # Catch entry nodes first, so try-body statements can link.
         catch_entries: list[JavaCFGNode] = []
         for cl in catches:
@@ -1513,13 +1588,31 @@ class _JavaCFGBuilder:
             catch_outs.extend(outs)
 
         join = body_out + catch_outs
-        if finally_clause is not None:
-            fbody = next(
-                (c for c in finally_clause.children if c.type == _BLOCK),
-                None,
-            )
-            if fbody is not None:
-                join = self._build_stmts(fbody, join)
+        if finally_frame is not None:
+            # Close the frame before building the finally body: the
+            # finally's own statements must not loop back into this
+            # frame's entry (outer frames stay open — an exception
+            # thrown FROM a finally does run enclosing finallys).
+            self._finally_frames.pop()
+            fouts = self._build_stmts(
+                fbody, join + [finally_frame.entry])
+            # The finally completes three ways and needs an onward
+            # edge for each — a missing one hides the real
+            # continuation path (false-suppression direction):
+            #   * normal completion → the statement after the try
+            #     (the returned join);
+            #   * an in-flight exception / a return or throw routed
+            #     through the finally → method exit;
+            #   * a break/continue routed through the finally → that
+            #     jump's real target. jump_targets over-approximates
+            #     (a jump that stays inside the try records here too);
+            #     the extra edges only add paths, which can only make
+            #     suppression harder.
+            for out in fouts:
+                self._link(out, self.exit)
+                for tgt in finally_frame.jump_targets:
+                    self._link(out, tgt)
+            join = fouts
         return join
 
     def _build_break(self, stmt, incoming):
@@ -1529,6 +1622,7 @@ class _JavaCFGBuilder:
         node = self._straight_node(stmt)
         self._link_many(incoming, node)
         if not self._break_targets:
+            self._finally_route(node, self.exit)
             self._link(node, self.exit)
             return []
         # break exits the innermost loop OR switch. For while/for
@@ -1541,6 +1635,7 @@ class _JavaCFGBuilder:
         # invent condition dominance over post-loop code; do-while
         # therefore pushes its payload-free after-loop join instead.
         # A switch pushes its join node.
+        self._finally_route(node, self._break_targets[-1])
         self._link(node, self._break_targets[-1])
         return []
 
@@ -1551,8 +1646,10 @@ class _JavaCFGBuilder:
         node = self._straight_node(stmt)
         self._link_many(incoming, node)
         if not self._loop_stack:
+            self._finally_route(node, self.exit)
             self._link(node, self.exit)
             return []
+        self._finally_route(node, self._loop_stack[-1][1])
         self._link(node, self._loop_stack[-1][1])
         return []
 
