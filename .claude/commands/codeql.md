@@ -35,6 +35,7 @@ python3 raptor.py codeql --repo <path> [options]
 | `--extended` | Use extended security suites (more rules, slower) |
 | `--force` | Force database recreation |
 | `--max-findings <n>` | Max findings to analyse (with `--analyze`) |
+| `--taint-crossfile-mad` | Stage the taint seed packs (plus the project's operator-grade IRIS taint specs) as models-as-data extension packs on the standard python/javascript suites; writes `taint-mad-augmentation.json` naming the augmented sink surfaces. Additive detection only; default off. |
 | `--project <name>` | Pin the run to a named project (or `-` for explicitly projectless). Wins over the session binding and the last-activated default; invalid names are a hard error, never a fallback. |
 
 ## SMT Dataflow Pre-Check

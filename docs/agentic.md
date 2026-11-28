@@ -67,6 +67,16 @@ scan  →  dedup  →  prep  →  analyse (per finding)
    `--compiler-scan-max-tus`, default 2000), and `--expanded-semgrep`
    re-runs the ruleset over preprocessor-expanded views of macro-heavy
    TUs.
+   `--taint-crossfile` runs the mechanical cross-file taint engine after
+   the scan phase (spec packs → per-function taint summaries →
+   interprocedural propagation → SARIF with codeFlows; zero LLM calls)
+   and merges its candidate findings into the same dedup/classifier/
+   validation pipeline as every other producer.  `--taint-crossfile-mad`
+   stages the taint seed packs (plus the project's operator-grade IRIS
+   taint specs) as CodeQL models-as-data extension packs on the standard
+   python/javascript suites; the CodeQL agent records the augmented sink
+   surfaces in `taint-mad-augmentation.json`.  Additive detection only;
+   default off.
    External SARIF can be imported with `--sarif` instead of scanning
    (repeatable; add `--also-scan` to merge with a fresh scan).
    URI bases resolve relative report locations before source-path rebasing.
