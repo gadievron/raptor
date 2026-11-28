@@ -168,6 +168,16 @@ VALID_TARGET_KINDS = ("library", "hybrid", "application", "auto")
 # own operator consent surface on `raptor-audit journal compact`).
 VALID_JOURNAL_CHECKPOINT = ("on", "off")
 
+# ``target-provenance``: where the project's ``target`` string came
+# from. ``imported`` is stamped by the project-import pipeline — the
+# one lane that persists an archive-authored target verbatim — and
+# default-target resolution refuses such a target until the operator
+# confirms it (``/project set target-provenance operator``); passing
+# a target path explicitly always bypasses the gate. Machinery must
+# never set ``operator``: like trust markers, the confirmation is an
+# operator assertion about a value they have seen.
+VALID_TARGET_PROVENANCE = ("imported", "operator")
+
 # VALID_SANDBOX_FLOORS (imported above from core/sandbox/tiers.py —
 # single source of truth, tiny and dependency-free): the untrusted
 # containment-floor consent values. ``none`` is deliberately NOT
@@ -193,13 +203,18 @@ SETTINGS_REGISTRY = {
                            + "|".join(VALID_JOURNAL_CHECKPOINT)
                            + " (default on; per-run "
                              "--no-journal-checkpoint overrides)"),
+    "target-provenance": ("provenance of the project's target path, "
+                          "one of: " + "|".join(VALID_TARGET_PROVENANCE)
+                          + " (project import stamps 'imported'; "
+                            "setting 'operator' confirms the target "
+                            "for default-target resolution)"),
 }
 
 # Keys persisted in the ``settings`` dict (the others map to existing
 # top-level Project fields).
 _DICT_SETTINGS_KEYS = (
     "target-kind", "build-command", "sandbox-floor",
-    "journal-checkpoint",
+    "journal-checkpoint", "target-provenance",
 )
 
 # Language slot names for ``build-command.<lang>``.
@@ -532,6 +547,14 @@ class Project:
             # DROPPED here — consumers fall back to the default-ON
             # behaviour rather than guessing what a bogus label meant.
             settings["journal-checkpoint"] = checkpoint
+        provenance = raw.get("target-provenance")
+        if (isinstance(provenance, str)
+                and provenance in VALID_TARGET_PROVENANCE):
+            # Values outside the vocabulary (hand-edited JSON) are
+            # DROPPED like the other settings. The archive itself can
+            # never author this key — project import does not restore
+            # settings; the import machinery stamps it fresh.
+            settings["target-provenance"] = provenance
         return settings
 
     def is_expired_machine_project(self, now: datetime | None = None) -> bool:
@@ -639,6 +662,13 @@ class Project:
                     + ", ".join(VALID_JOURNAL_CHECKPOINT)
                     + f" (got {value!r})")
             self.settings["journal-checkpoint"] = value
+        elif base == "target-provenance":
+            if value not in VALID_TARGET_PROVENANCE:
+                raise ValueError(
+                    "target-provenance must be one of: "
+                    + ", ".join(VALID_TARGET_PROVENANCE)
+                    + f" (got {value!r})")
+            self.settings["target-provenance"] = value
         else:  # pragma: no cover — split_setting_key guards this
             msg = f"Unknown setting {key!r}"
             raise ValueError(msg)
@@ -667,6 +697,9 @@ class Project:
         if base == "journal-checkpoint":
             return self.settings.pop(
                 "journal-checkpoint", None) is not None
+        if base == "target-provenance":
+            return self.settings.pop(
+                "target-provenance", None) is not None
         if base == "build-command":
             commands = self.settings.get("build-command")
             if not isinstance(commands, dict):
@@ -695,6 +728,8 @@ class Project:
             return self.settings.get("sandbox-floor")
         if base == "journal-checkpoint":
             return self.settings.get("journal-checkpoint")
+        if base == "target-provenance":
+            return self.settings.get("target-provenance")
         if base == "build-command":
             commands = self.settings.get("build-command")
             if not isinstance(commands, dict):

@@ -158,6 +158,16 @@ def publish_import(manager: ProjectManager, name: str, metadata: dict,
                 description=metadata.get('description', ''), output_dir=str(output),
                 resolve_target=False, created=metadata.get('created'), binaries=None)
             project.notes = metadata.get('notes', '')
+            # The archive-supplied target is the one authority-bearing
+            # string this pipeline would otherwise restore verbatim
+            # (runs are prefixed, annotations demoted, trust markers
+            # and settings never restored) — yet after activation it
+            # steers no-path commands' default target. Stamp its
+            # provenance so default-target resolution refuses it until
+            # an operator confirms. Settings are never restored from
+            # the archive, so the zip can neither carry nor clear this
+            # stamp.
+            project.settings['target-provenance'] = 'imported'
             # Hold old and destination operation locks before judging liveness.
             resolved_output = output.resolve()
             if existing and existing.output_path.resolve() != resolved_output:

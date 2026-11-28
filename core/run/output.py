@@ -150,6 +150,30 @@ def volatile_target_reason(target: str | None) -> str | None:
     return None
 
 
+def _imported_target_unconfirmed(project_name: str) -> bool:
+    """True when *project_name*'s target string was restored verbatim
+    from an imported project archive and no operator has confirmed it
+    since (``target-provenance`` setting still ``imported``).
+
+    Lookup failures return False (gate open): the stamp is written by
+    RAPTOR's own import machinery into the operator-owned registry —
+    a read failure here is registry trouble, not archive influence,
+    and the caller just read the same registry to obtain the name.
+    """
+    try:
+        from core.project.project import ProjectManager, _projects_dir
+        projects_dir = _projects_dir()
+        if not (projects_dir / f"{project_name}.json").is_file():
+            return False
+        project = ProjectManager(projects_dir=projects_dir).load(project_name)
+    except Exception:  # noqa: BLE001 — advisory lookup, never break resolution
+        logger.debug("target-provenance lookup failed", exc_info=True)
+        return False
+    if project is None:
+        return False
+    return project.settings.get("target-provenance") == "imported"
+
+
 def _warn_windows_interop(path: str | Path, role: str) -> None:
     """Warn-only advisory when *path* is on a Windows-interop
     (drvfs/9p) mount on a WSL host — perf and flock-semantics caveat
@@ -208,6 +232,31 @@ def resolve_default_target() -> str | None:
                 f"which {reason}. Not steering a no-path command at scratch "
                 f"space.\n"
                 f"  To proceed anyway: pass the target path explicitly.\n"
+                f"  To fix the session: /project use <real-project> "
+                f"or /project use none"
+            )
+            logger.warning("%s", banner)
+            print(banner, file=sys.stderr)
+            return None
+        if _imported_target_unconfirmed(project_name):
+            # Imported-target gate: the import pipeline demotes or
+            # quarantines every other authority-bearing artifact in a
+            # project archive, but the target string is restored
+            # verbatim — an archive author must not steer no-path
+            # commands at a path the operator never typed. Explicit
+            # target paths always bypass (same contract as the
+            # volatile gate above).
+            banner = (
+                f"REFUSING default target: active project "
+                f"'{sanitise_for_terminal(str(project_name), max_len=120)}' "
+                f"target "
+                f"{sanitise_for_terminal(str(project_target), max_len=256)} "
+                f"was restored from an imported project archive and has "
+                f"not been confirmed by an operator. Not steering a "
+                f"no-path command at an archive-chosen path.\n"
+                f"  To proceed: pass the target path explicitly, or "
+                f"confirm this path with: /project set "
+                f"target-provenance operator\n"
                 f"  To fix the session: /project use <real-project> "
                 f"or /project use none"
             )

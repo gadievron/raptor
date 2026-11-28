@@ -1817,6 +1817,11 @@ def main() -> None:
             result = import_project(zip_path, mgr.projects_dir,
                                     force=args.force)
             print(f"Imported project '{result['name']}'")
+            print("  Note: the archive's target path is stamped "
+                  "target-provenance=imported; no-path commands will "
+                  "refuse to default to it until you confirm with "
+                  "'/project set target-provenance operator' (or pass "
+                  "a target path explicitly).")
             for field, label in (("orphaned_output", "previous output"),
                                  ("retained_backup", "output recovery backup"),
                                  ("retained_registry_backup", "registration recovery backup")):

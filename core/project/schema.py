@@ -82,6 +82,7 @@ def _validate_project(data: dict[str, Any]) -> tuple[bool, list[str]]:
                 VALID_JOURNAL_CHECKPOINT,
                 VALID_SANDBOX_FLOORS,
                 VALID_TARGET_KINDS,
+                VALID_TARGET_PROVENANCE,
             )
             for key, value in settings.items():
                 if key == "target-kind":
@@ -101,6 +102,12 @@ def _validate_project(data: dict[str, Any]) -> tuple[bool, list[str]]:
                             "settings['journal-checkpoint'] must be "
                             "one of "
                             + ", ".join(VALID_JOURNAL_CHECKPOINT))
+                elif key == "target-provenance":
+                    if value not in VALID_TARGET_PROVENANCE:
+                        errors.append(
+                            "settings['target-provenance'] must be "
+                            "one of "
+                            + ", ".join(VALID_TARGET_PROVENANCE))
                 elif key == "build-command":
                     if not isinstance(value, dict):
                         errors.append(
@@ -119,7 +126,8 @@ def _validate_project(data: dict[str, Any]) -> tuple[bool, list[str]]:
                     errors.append(
                         f"settings key '{key}' invalid; valid: "
                         "build-command, journal-checkpoint, "
-                        "sandbox-floor, target-kind")
+                        "sandbox-floor, target-kind, "
+                        "target-provenance")
 
     return len(errors) == 0, errors
 
