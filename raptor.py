@@ -1895,6 +1895,8 @@ def main():
     # If no arguments provided, show help
     if len(sys.argv) == 1:
         parser = argparse.ArgumentParser(
+            prog="raptor.py",
+            usage="raptor.py <mode> [options]",
             description="RAPTOR - Unified Security Testing Launcher",
             formatter_class=argparse.RawDescriptionHelpFormatter,
             epilog=_HELP_EPILOG,
@@ -1917,6 +1919,8 @@ def main():
     # Handle --help or -h as first argument (show main help)
     if mode in ['-h', '--help']:
         parser = argparse.ArgumentParser(
+            prog="raptor.py",
+            usage="raptor.py <mode> [options]",
             description="RAPTOR - Unified Security Testing Launcher",
             formatter_class=argparse.RawDescriptionHelpFormatter,
             epilog=_HELP_EPILOG,

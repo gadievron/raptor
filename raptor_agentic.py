@@ -2175,6 +2175,7 @@ def build_parser() -> argparse.ArgumentParser:
     re-declaring look-alike parsers.
     """
     parser = argparse.ArgumentParser(
+        prog="raptor agentic",
         description="RAPTOR Agentic Security Testing - Scan, Analyse, Exploit, Patch",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""

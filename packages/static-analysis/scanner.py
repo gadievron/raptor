@@ -3665,7 +3665,10 @@ def _require_existing_repo(repo_arg: str) -> Path:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="RAPTOR Automated Code Security Agent with parallel scanning")
+    ap = argparse.ArgumentParser(
+        prog="raptor scan",
+        description="RAPTOR Automated Code Security Agent with parallel scanning",
+    )
     ap.add_argument("--repo", required=True, help="Path or Git URL")
     # Argparse accepts BOTH the hyphenated (`--policy-version`,
     # `--policy-groups`) and underscore (`--policy_version`,

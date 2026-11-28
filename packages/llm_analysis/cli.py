@@ -6,7 +6,8 @@ from pathlib import Path
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        description="RAPTOR Autonomous Security Agent"
+        prog="raptor analyze",
+        description="RAPTOR Autonomous Security Agent",
     )
     ap.add_argument("--repo", required=True, help="Repository path")
     ap.add_argument("--sarif", nargs="+", help="SARIF files")

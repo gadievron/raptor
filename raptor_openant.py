@@ -82,6 +82,7 @@ def _report_selection(findings: list, max_findings: int) -> list:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
+        prog="raptor openant",
         description="OpenAnt LLM-powered source-code vulnerability scan",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

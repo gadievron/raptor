@@ -3205,6 +3205,7 @@ def build_arg_parser():
     import argparse
 
     parser = argparse.ArgumentParser(
+        prog="raptor web",
         description="RAPTOR Web Application Security Scanner",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""

@@ -293,6 +293,7 @@ def _campaign_execs(afl_runner: AFLRunner) -> int:
 def main() -> None:
     # So much more needed here but this is a start for us. :-)
     ap = argparse.ArgumentParser(
+        prog="raptor fuzz",
         description="RAPTOR Fuzzing Mode - Binary fuzzing with LLM analysis",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""\

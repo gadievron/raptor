@@ -372,6 +372,7 @@ def run_autonomous_workflow(args: argparse.Namespace) -> None:
 def main() -> None:
     """CLI entry point."""
     parser = argparse.ArgumentParser(
+        prog="raptor codeql",
         description="RAPTOR CodeQL - Fully Autonomous Security Analysis",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
