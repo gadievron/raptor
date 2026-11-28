@@ -3683,6 +3683,9 @@ def main() -> None:
         "--policy-version", "--policy_version",
         default=RaptorConfig.DEFAULT_POLICY_VERSION,
         dest="policy_version",
+        help="Policy version label recorded in scan-manifest.json for "
+             "provenance; does not change which rules run "
+             f"(default: {RaptorConfig.DEFAULT_POLICY_VERSION})",
     )
     ap.add_argument(
         "--policy-groups", "--policy_groups",
