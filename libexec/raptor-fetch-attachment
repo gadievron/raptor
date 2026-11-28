@@ -106,6 +106,9 @@ def _attachment_urls(report: object) -> set:
 
 
 def main() -> int:
+    if sys.argv[1:2] and sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
     if len(sys.argv) != 4:
         print(f"Usage: {sys.argv[0]} <bug-report.json> <url> <dest-file>",
               file=sys.stderr)

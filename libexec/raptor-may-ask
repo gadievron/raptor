@@ -80,6 +80,9 @@ import core.startup.process_init  # noqa: E402,F401
 
 
 def main() -> int:
+    if sys.argv[1:2] and sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
     from core.ux.interactivity import session_interactivity
     print(session_interactivity())
     return 0

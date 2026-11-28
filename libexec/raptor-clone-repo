@@ -42,6 +42,9 @@ import core.startup.process_init  # noqa: E402,F401
 
 def main() -> int:
     args = sys.argv[1:]
+    if args[:1] and args[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
     depth = None
     full = "--full" in args
     if full:

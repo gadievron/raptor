@@ -35,6 +35,9 @@ import core.startup.process_init  # noqa: E402,F401
 
 
 def main() -> int:
+    if sys.argv[1:2] and sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
     if len(sys.argv) != 3:
         print("Usage: raptor-teach-store <target> <teach-json-file>",
               file=sys.stderr)

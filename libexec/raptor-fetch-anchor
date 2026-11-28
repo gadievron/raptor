@@ -69,6 +69,9 @@ def main() -> int:
               "| path", file=sys.stderr)
         return 1
     cmd = sys.argv[1]
+    if cmd in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
     anchor = _anchor_path()
 
     if cmd == "path":

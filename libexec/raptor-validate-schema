@@ -267,6 +267,9 @@ def _run_lint(schema_type, filepath):
 
 def main():
     args = sys.argv[1:]
+    if args[:1] and args[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return
     lint_mode = "--lint" in args
     args = [a for a in args if a != "--lint"]
 

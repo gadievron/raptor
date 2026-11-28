@@ -1164,6 +1164,9 @@ def _filter_response(line: bytes, state: _State, surfaces) -> bytes:
 
 
 def main(argv) -> int:
+    if argv[:1] and argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
     authorized_path = None
     child_argv = None
     i = 0

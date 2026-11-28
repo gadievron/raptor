@@ -81,6 +81,12 @@ for arg in "$@"; do
         --)
             end_of_flags=1
             ;;
+        -h|--help)
+            echo "usage: raptor-cc-trust-check [--dry-run] [--trust] [--] <target_path>"
+            echo "Pre-flight check for dangerous Claude Code config in the target repo."
+            echo "Exit codes: 0 safe/trusted/dry-run, 2 dangerous config or unreadable target, 3 internal error."
+            exit 0
+            ;;
         --dry-run|--dry-run=*)
             v="${arg#*=}"
             # bare `--dry-run` (no `=`): v == "--dry-run" — treat as enable.

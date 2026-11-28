@@ -99,6 +99,9 @@ def main():
     # forgotten positional (e.g. output_dir becoming the literal
     # string "--vuln-type"), sending artifacts to a wrong directory.
     args = sys.argv[1:]
+    if args[:1] and args[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return
     positionals: list[str] = []
     flag_values: dict[str, str] = {}
     i = 0

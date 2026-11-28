@@ -221,6 +221,9 @@ def _too_young_to_judge(meta: dict) -> bool:
 
 
 def main():
+    if sys.argv[1:2] and sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        sys.exit(0)
     if len(sys.argv) < 2 or sys.argv[1] not in ("stop", "session-end", "tool-failure"):
         print(f"Usage: {Path(__file__).name} stop|session-end|tool-failure",
               file=sys.stderr)

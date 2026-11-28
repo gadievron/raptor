@@ -66,6 +66,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not argv:
         print(_USAGE, file=sys.stderr)
         return 1
+    if argv[0] in ("-h", "--help"):
+        print(_USAGE)
+        return 0
     out_dir = Path(argv[0])
     force = "--force" in argv
     stdout = "--stdout" in argv

@@ -5784,6 +5784,9 @@ def _flag_value(args, flag):
 
 def main():
     args = sys.argv[1:]
+    if args[:1] and args[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return
     if args and args[0] == "parts":
         _parts_main(args[1:])
         return

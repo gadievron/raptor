@@ -101,6 +101,10 @@ def main():
 
     action = sys.argv[1]
 
+    if action in ("-h", "--help"):
+        print(__doc__.strip())
+        sys.exit(0)
+
     if action == "start":
         # Use argparse instead of the hand-rolled walker. Pre-fix the
         # walker had three subtle gaps:

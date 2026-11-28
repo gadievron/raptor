@@ -49,6 +49,9 @@ from core.orchestration.understand_bridge import normalize_context_map  # noqa: 
 
 
 def main() -> int:
+    if sys.argv[1:2] and sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
     if len(sys.argv) != 2:
         print("Usage: raptor-normalize-context-map <understand_dir>",
               file=sys.stderr)

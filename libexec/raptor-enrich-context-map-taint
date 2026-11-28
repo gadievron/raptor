@@ -66,6 +66,9 @@ def _find_cached_cpg(target: Path, understand_dir: Path):
 
 
 def main() -> int:
+    if sys.argv[1:2] and sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
     if len(sys.argv) != 2:
         print(f"usage: {sys.argv[0]} WORKDIR", file=sys.stderr)
         return 2
