@@ -11,7 +11,7 @@ Follow a single data flow from untrusted input to a dangerous operation. Show ev
 ## Input
 
 - An entry point: HTTP route path, function name, or `EP-xxx` ID from context-map.json
-- Optionally: a target sink type (`--to db|shell|file|deserialize|network`)
+- Optionally: a target sink type to steer the trace toward (`db`, `shell`, `file`, `deserialize`, `network`), stated in the trace request prose — there is no `--to` flag on the command surface
 
 **Disambiguation:** `EP-xxx` → look up by ID in context-map.json. String starting with an HTTP method (e.g. `"POST /api/v2/query"`) → match against route entry points. Anything else → treat as a function name and search the codebase.
 

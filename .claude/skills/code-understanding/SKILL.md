@@ -32,8 +32,8 @@ Complements scanning by building ground-truth knowledge of how code actually wor
 | **Map** | `--map` | Build high-level context: entry points, trust model, data paths |
 | **Trace** | `--trace <entry>` | Follow one flow source → sink with full call chain |
 | **Hunt** | `--hunt <pattern>` | Find all variants of a pattern across the codebase |
-| **Study** | `--study <subject>` | Deep-read a subsystem — extract invariants, contracts, assumptions |
-| **Teach** | `--teach` | Explain unfamiliar code, frameworks, or patterns in depth |
+| **Study** | `--study <scope>` | Deep-read a subsystem — extract invariants, contracts, assumptions |
+| **Teach** | `--teach <subject>` | Explain unfamiliar code, frameworks, or patterns in depth |
 
 Modes can be combined. Map → Study → Trace → Hunt is the natural attack progression.
 
@@ -59,7 +59,7 @@ flow_format: source → transform(s) → sink
 3. When tracing a flow, follow it until it terminates — don't stop at the first interesting function.
 4. When hunting variants, search the full codebase. Do not stop at the first match.
 5. When teaching, explain the mechanism, not just the name. Show the code that implements it.
-6. Produce structured output (context-map.json, flow-trace.json, variants.json) for integration with validation pipeline.
+6. Produce structured output (context-map.json, flow-trace-<id>.json, variants.json) for integration with validation pipeline.
 7. **libexec scripts:** Run `libexec/` scripts exactly as shown in the prompts — do not prepend `bash`, `export` commands, absolute paths, or additional shell logic. Pre-approved commands are enumerated in `.claude/settings.json` (not the whole `libexec/raptor-*` family) and are matched only when run in this exact form; commands off that list prompt for permission (closure: `.github/tests/test_settings_libexec_allowlist_closure.py`).
 
 ---
@@ -117,6 +117,7 @@ Output schemas are aligned with the validation pipeline's formats (`attack-surfa
 | **Map** | `--map` | U1, U2 | `context-map.json` |
 | **Trace** | `--trace` | U1, U2, U3, U5 | `flow-trace-<id>.json` |
 | **Hunt** | `--hunt` | U1, U4, U5 | `variants.json` |
+| **Study** | `--study` | U1, U5 | `study-list.json`, `domain-model.json` |
 | **Teach** | `--teach` | U1, U5 | none --- inline output |
 
 See stage-specific files for detailed instructions.

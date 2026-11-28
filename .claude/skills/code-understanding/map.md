@@ -357,9 +357,11 @@ libexec/raptor-enrich-context-map-sinks "$WORKDIR"
 
 Language-agnostic: uses call graphs from any language extractor
 (Python, JS, C, C++, Lua, Go, Java). Complements MAP-3 (LLM's sink
-catalog) with mechanical ground truth. Limitation: reverse
-reachability is intra-file only (same-file call edges); cross-file
-call chains are visible to the LLM but not to this enricher.
+catalog) with mechanical ground truth. Reverse reachability follows
+same-file AND cross-file call edges (cross-file via bare-name
+matching). Limitation: bare-name matching over-joins — a common
+function name defined in several files attributes callers to all of
+them, so treat cross-file chains as candidates, not proof.
 Idempotent. Skip if `$WORKDIR/checklist.json` lacks `target_path`.
 
 **[MAP-5g] Enrich sinks with target-mitigation context (optional)**
@@ -402,8 +404,11 @@ The script takes only the understand dir — it reads the target path
 from `$WORKDIR/checklist.json` and resolves the cache directory itself,
 so run it after MAP-0 has built the inventory.
 
-Opt-in — skipped when Joern is not installed or the target has no
-supported source files. Writes `cpg-cache-manifest.json` to `$WORKDIR`.
+Opt-in — skipped when Joern is not installed, the target has no
+supported source files, or no project is active (standalone run dirs
+are skipped). Caches the CPG under the active project's `joern-cpg*`
+slot directory (`cpg.bin` plus `manifest.json`) and prints the cache
+path; nothing is written to `$WORKDIR`.
 
 **[MAP-5i] Enrich with Joern taint-flow confirmation (optional)**
 
@@ -422,7 +427,7 @@ Idempotent. Downstream consumers: `/validate` Stage B imports
 `has_taint_flow` via the understand bridge, pre-confirming B-3.1
 reachability. `/diagram` renders confirmed flows as solid edges.
 
-**[MAP-5j] Enrich with mechanically-extracted imports** *(not yet on the settings allowlist — a permission prompt here is expected, not an error; do not fall back to manual enumeration)*
+**[MAP-5j] Enrich with mechanically-extracted imports**
 
 After normalisation, populate the `imports` key from `checklist.json`'s
 per-file `call_graph.imports` data. Ground-truth module names extracted by
@@ -446,7 +451,7 @@ checks) to `$WORKDIR/map-examined-items.json`, then run the coverage recorder **
 
 Record coverage using the understand command's Step 3:
 ```bash
-libexec/raptor-coverage-summary "$WORKDIR" --mark src/routes/query.py:handle_query src/db/query.py:run_query --map-grade
+libexec/raptor-coverage-summary "$WORKDIR" --mark-file "$WORKDIR/map-examined-items.json" --map-grade
 ```
 
 `--map-grade` is mandatory here: mapping a function is not reviewing it.
