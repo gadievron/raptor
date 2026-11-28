@@ -38,6 +38,7 @@ import contextlib
 import logging
 import os
 import secrets
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -152,6 +153,46 @@ def _mkdir_private(path: Path) -> None:
             os.chmod(created, 0o700)
 
 
+# Reaper freshness threshold for crash-orphaned staging tempfiles.
+# Too low and a concurrent writer's in-flight staging file gets
+# unlinked mid-write (the write loop + fsync completes in milliseconds
+# even on slow storage, so 60s is a generous in-flight window); too
+# high and crash orphans linger across sessions eating pool quota for
+# no benefit (they are pure hygiene — never read). Matches the shared
+# JSON cache reaper's window.
+_TMP_REAP_FRESHNESS_S = 60.0
+
+
+def _reap_stale_tmp(directory: Path) -> None:
+    """Best-effort unlink of crash-orphaned staging tempfiles.
+
+    A writer killed between staging-file creation and its ``finally``
+    cleanup leaves ``.<name>.<pid>.<hex>.tmp`` orphans that nothing
+    else reaps. Called per write against the single signature
+    directory being written (small by construction), so no sentinel /
+    rate limit is needed. Fresh tempfiles are left alone — they may
+    be another live writer's in-flight staging file.
+    """
+    try:
+        entries = list(os.scandir(directory))
+    except OSError:
+        return
+    now = time.time()
+    for entry in entries:
+        name = entry.name
+        if not (name.startswith(".") and name.endswith(".tmp")):
+            continue
+        try:
+            if not entry.is_file(follow_symlinks=False):
+                continue
+            if now - entry.stat(follow_symlinks=False).st_mtime \
+                    < _TMP_REAP_FRESHNESS_S:
+                continue
+            os.unlink(entry.path)
+        except OSError:
+            continue
+
+
 def _write_atomic(path: Path, payload: str, *, max_retries: int = 5) -> Path:
     """Write ``payload`` to ``path`` with O_EXCL semantics so a
     racing writer can't silently clobber us. On collision (same
@@ -196,6 +237,12 @@ def _write_atomic(path: Path, payload: str, *, max_retries: int = 5) -> Path:
                     msg = f"short write to {tmp} (os.write returned {n})"
                     raise OSError(msg)
                 view = view[n:]
+            # Flush to stable storage BEFORE publishing: os.link makes
+            # the record visible under its final name, and without the
+            # fsync a crash after publish could surface a truncated
+            # record at the final name — exactly what stage-then-link
+            # exists to prevent (same ordering as core.atomic_fs).
+            os.fsync(fd)
         for _attempt_n in range(max_retries):
             try:
                 os.link(tmp, path)
@@ -229,6 +276,16 @@ def write(
 
     Returns the list of paths written (1 element if project-only,
     2 if also_global=True).
+
+    Dual-pool ordering (accepted divergence): the project pool is
+    authoritative and written FIRST; the global pool is an opt-in
+    advisory corpus. A global-pool failure after a committed project
+    record therefore raises with the authoritative copy safely
+    persisted, and the pools diverge by that one advisory record. A
+    caller retry mints a duplicate project record under a fresh
+    random suffix — harmless in an append-only pool whose readers
+    aggregate per signature. Writing global-first would invert the
+    risk onto the authoritative copy, which is strictly worse.
     """
     paths: list[Path] = []
 
@@ -237,6 +294,7 @@ def write(
 
     project_dir_root = project_pool_path(project_dir) / attempt.finding_signature
     _mkdir_private(project_dir_root)
+    _reap_stale_tmp(project_dir_root)
     project_file = _write_atomic(
         project_dir_root / _record_filename(attempt), payload,
     )
@@ -245,6 +303,7 @@ def write(
     if also_global:
         global_root = global_pool_path() / attempt.finding_signature
         _mkdir_private(global_root)
+        _reap_stale_tmp(global_root)
         global_file = _write_atomic(
             global_root / _record_filename(attempt), payload,
         )

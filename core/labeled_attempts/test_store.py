@@ -150,6 +150,56 @@ def test_write_also_global_writes_two_paths(project_dir, isolated_global):
     assert any(isolated_global in p.parents for p in paths)
 
 
+def test_write_fsyncs_staging_file_before_publish(project_dir, monkeypatch):
+    # The record becomes visible under its final name at os.link time;
+    # without an fsync first, a crash after publish could surface a
+    # truncated record at the final name — the exact failure
+    # stage-then-link exists to prevent.
+    import os as os_mod
+    calls: list[str] = []
+    real_fsync = os_mod.fsync
+    real_link = os_mod.link
+
+    def _rec_fsync(fd: int) -> None:
+        calls.append("fsync")
+        real_fsync(fd)
+
+    def _rec_link(src, dst, **kw) -> None:
+        calls.append("link")
+        real_link(src, dst, **kw)
+
+    monkeypatch.setattr(os_mod, "fsync", _rec_fsync)
+    monkeypatch.setattr(os_mod, "link", _rec_link)
+    write(_make_attempt(), project_dir=project_dir)
+    assert "fsync" in calls and "link" in calls
+    assert calls.index("fsync") < calls.index("link")
+
+
+def test_stale_tmp_orphans_reaped_on_next_write(project_dir):
+    # A writer killed between staging-file creation and its cleanup
+    # leaves .<name>.<pid>.<hex>.tmp orphans; the next write to the
+    # same signature dir reaps stale ones but leaves fresh ones (a
+    # live concurrent writer's in-flight staging file) alone.
+    import os as os_mod
+    import time as time_mod
+
+    a = _make_attempt()
+    sig_dir = project_pool_path(project_dir) / a.finding_signature
+    sig_dir.mkdir(parents=True)
+    stale = sig_dir / ".rec.json.12345.deadbeef.tmp"
+    stale.write_text("{ torn")
+    old = time_mod.time() - 3600
+    os_mod.utime(stale, (old, old))
+    fresh = sig_dir / ".rec.json.12346.cafecafe.tmp"
+    fresh.write_text("{ in-flight")
+
+    write(a, project_dir=project_dir)
+    assert not stale.exists(), "stale orphan must be reaped"
+    assert fresh.exists(), "fresh staging file must survive"
+    # Real records are untouched.
+    assert any(p.suffix == ".json" for p in sig_dir.iterdir())
+
+
 # --------------------------------------------------------------------------
 # Read — pool resolution
 # --------------------------------------------------------------------------
