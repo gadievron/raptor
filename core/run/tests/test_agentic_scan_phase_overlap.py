@@ -473,6 +473,65 @@ class TestOverlapOrderingContracts:
         call = self.source[start:start + 160]
         assert "overlap=_overlap_scan_lanes" in call
 
+    def test_understand_lane_starts_before_scanner_collection(self):
+        # Without --threat-model the map has no scanner consumer: the
+        # pre-pass rides a lane beside the scanner children under the
+        # shared determinism gate, never blocking their launch.
+        start = self.source.index(
+            '"understand-prepass", _understand_prepass_lane')
+        collect = self.source.index("# ---- Collect Semgrep results ----")
+        assert start < collect
+        call = self.source[start:start + 160]
+        assert "overlap=_overlap_scan_lanes" in call
+
+    def test_understand_serial_only_with_threat_model(self):
+        # --threat-model consumes the context map BEFORE the scanners
+        # launch (candidate SARIF joins all_sarif_files); only that
+        # path keeps the pre-scan serial execution. The lane path is
+        # guarded by the same flag's negation.
+        assert ("_understand_serial = bool(args.understand and "
+                "args.threat_model)") in self.source
+        serial_guard = self.source.index("if _understand_serial:")
+        serial_run = self.source.index(
+            "prepass_result = run_understand_prepass(")
+        sarif_join = self.source.index(
+            'threat_candidate_sarif = threat_model_phase.get(')
+        assert serial_guard < serial_run < sarif_join
+        assert ("if args.understand and not _understand_serial:"
+                in self.source)
+
+    def test_understand_collection_before_reachability(self):
+        # Collection order is load-bearing on the all-deferred path:
+        # a deferred understand lane must run inline BEFORE the
+        # deferred reachability lane so the map's priority upgrades
+        # land before the dead-code demotion reads them.
+        understand_consume = self.source.index("_understand_bg.result()")
+        reach_consume = self.source.index("_reachability_bg.result()")
+        codeql_collect = self.source.index(
+            "# ---- Collect CodeQL results ----")
+        assert codeql_collect < understand_consume < reach_consume
+
+    def test_reachability_lane_waits_for_understand(self):
+        # Overlapped path of the same ordering: the reachability lane
+        # body waits for the understand worker before any work — and
+        # before booting its Joern server, so the JVM never idles for
+        # the whole map run.
+        lane_def = self.source.index("def _reachability_prepass_lane")
+        lane_end = self.source.index("all_sarif_files = []", lane_def)
+        lane_body = self.source[lane_def:lane_end]
+        wait = lane_body.index("_understand_bg.wait_completed()")
+        boot = lane_body.index("joern_srv = _try_cached_joern(")
+        run = lane_body.index("return run_reachability_prepass(")
+        assert wait < boot < run
+
+    def test_understand_lane_body_is_print_free(self):
+        lane_def = self.source.index("def _understand_prepass_lane")
+        lane_end = self.source.index("_understand_bg = _BackgroundPhase(",
+                                     lane_def)
+        lane_body = self.source[lane_def:lane_end]
+        assert "print(" not in lane_body
+        assert "run_understand_prepass(" in lane_body
+
     def test_wait_completed_safe_from_other_lane_thread(self):
         # Lane-on-lane ordering: a lane may wait for another lane's
         # worker from its own thread without touching the main-thread

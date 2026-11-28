@@ -3525,7 +3525,17 @@ def main() -> int:
 
     prepass_result = None
     threat_model_phase = {"enabled": bool(args.threat_model), "completed": False}
-    if args.understand:
+    # Serial pre-scan execution is required ONLY when --threat-model
+    # consumes the context map before the scanners launch (the phase's
+    # candidate SARIF joins all_sarif_files ahead of the scanner spawn).
+    # Without --threat-model the map has no scanner consumer — its
+    # readers are the checklist enrichment chain (reachability pre-pass,
+    # Phase 3 prompts) and the post-analysis bridge — so the pre-pass
+    # runs as a concurrent phase lane beside the scanners instead
+    # (defined with the other lanes below, collected before the
+    # reachability pre-pass that reads its priority upgrades).
+    _understand_serial = bool(args.understand and args.threat_model)
+    if _understand_serial:
         from core.orchestration import run_understand_prepass
         print("\n" + "=" * 70)
         print("UNDERSTAND PRE-PASS")
@@ -3679,6 +3689,11 @@ def main() -> int:
         before PHASE 1c, the next checklist WRITER in the pipeline.
         """
         from core.orchestration import run_reachability_prepass
+        if _understand_bg is not None:
+            # Map-before-demotion ordering (see the understand lane
+            # comment). Waiting BEFORE the Joern boot keeps the JVM
+            # from idling for the whole map run.
+            _understand_bg.wait_completed()
         joern_srv = _try_cached_joern(original_repo_path, out_dir)
         try:
             return run_reachability_prepass(
@@ -4099,6 +4114,45 @@ def main() -> int:
         _openant_bg = _BackgroundPhase("openant", _openant_lane,
                                        overlap=_overlap_scan_lanes)
         _scan_lanes.append(_openant_bg)
+
+    # Understand pre-pass lane (opt-in via --understand, auto-enabled by
+    # --gap-audit; serial-only when --threat-model consumes the map
+    # pre-scan — that path already ran above). The claude -p map run
+    # only READS the target tree and writes its own run dir plus
+    # flock-guarded checklist priority upgrades, so it overlaps the
+    # scanners under the same determinism gate as every other lane.
+    # Ordering with the reachability pre-pass is load-bearing: the
+    # dead-code demotion skips functions the map marked priority=high,
+    # while the map's enrichment upgrades unconditionally — map first,
+    # demotion second (the shipped serial order). The reachability lane
+    # waits for this worker; when both are deferred, the collection
+    # points below run them inline in the same order.
+    _understand_bg: _BackgroundPhase | None = None
+    if args.understand and not _understand_serial:
+        if _overlap_scan_lanes:
+            print("\n[*] Starting understand pre-pass (concurrent with "
+                  "the scanners)...")
+
+        def _understand_prepass_lane():
+            """Lane body for the understand pre-pass (print-free; the
+            dispatch logs via logger only). ``run_understand_prepass``
+            never raises by contract; collection still guards —
+            best-effort pre-pass, never breaks the base pipeline."""
+            from core.orchestration import run_understand_prepass
+            return run_understand_prepass(
+                target=original_repo_path,
+                agentic_out_dir=out_dir,
+                max_cost_usd=helper_max_cost_usd,
+                # Re-check at dispatch time — the pre-scan verdict may
+                # be stale by the time the lane actually dispatches.
+                block_cc_dispatch=check_repo_claude_trust(
+                    original_repo_path),
+            )
+
+        _understand_bg = _BackgroundPhase(
+            "understand-prepass", _understand_prepass_lane,
+            overlap=_overlap_scan_lanes)
+        _scan_lanes.append(_understand_bg)
 
     # Reachability pre-pass lane (lane body defined with its inputs at
     # the PRE-PASS block above): always-on checklist enrichment with no
@@ -4828,6 +4882,35 @@ def main() -> int:
             openant_metrics["error"] = openant_hard_error
             openant_metrics["hard_error"] = True
             logger.warning("OpenAnt scan failed (continuing): %s", e)
+
+    # ---- Collect the understand pre-pass lane ----
+    # Before the reachability collection: a deferred understand lane
+    # runs inline HERE, so the deferred reachability lane right below
+    # still executes after it — the map-before-demotion order holds on
+    # the all-deferred path too. ``prepass_result`` feeds the end-of-run
+    # cost join and the summary; downstream map readers (gap-audit,
+    # /validate bridge) rediscover the run dir from disk.
+    if _understand_bg is not None:
+        try:
+            prepass_result = _understand_bg.result()
+            if prepass_result.ran:
+                logger.info(
+                    "Pre-pass wrote %s in %s (checklist enriched: %s, "
+                    "took %.1fs)",
+                    prepass_result.context_map_path,
+                    prepass_result.understand_dir,
+                    prepass_result.checklist_enriched,
+                    prepass_result.duration_s,
+                )
+            else:
+                logger.warning("Pre-pass skipped: %s",
+                               prepass_result.skipped_reason)
+        except Exception:
+            prepass_result = None
+            logger.warning(
+                "Understand pre-pass failed; continuing without it",
+                exc_info=True,
+            )
 
     # ---- Collect the reachability pre-pass lane ----
     # Latest safe point: the marks' first reader is the Phase 3
