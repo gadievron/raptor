@@ -1060,6 +1060,13 @@ def _build_cpg_with_stall_monitor(
             for pipe in (proc.stdout, proc.stderr, proc.stdin):
                 if pipe is not None and not pipe.closed:
                     pipe.close()
+            # A SIGKILLed multi-GB JVM can outlive the grace above in
+            # kernel-side address-space teardown. Abandoning the handle
+            # here left it unobserved (a zombie, or a still-dying JVM
+            # nobody waits on) for the parent's lifetime — hand it to
+            # the same background reaper stop() uses for this case.
+            from .server import _reap_in_background
+            _reap_in_background(proc)
         logger.warning("joern-parse timed out after %ds", timeout)
         return _failed_build_cpg(cpg_path, target)
 
