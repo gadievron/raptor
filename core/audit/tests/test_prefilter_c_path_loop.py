@@ -79,6 +79,64 @@ def test_toctou_rebuilds_matcher_after_a_different_check():
     assert 'check at line 3 (second)' in result.hits[0].message
 
 
+def test_post_loop_allman_brace_body_is_inside_the_loop():
+    """An Allman '{' on its own line opens the loop body.
+
+    Consuming it as the braceless single-statement body left the real
+    body judged as post-loop code, so a bounds-guarded write inside the
+    loop emitted a false post-loop-oob-write hit.
+    """
+    source = (
+        'void f(char *buf, int cap)\n'
+        '{\n'
+        '    int i;\n'
+        '    for (i = 0; i < cap; i++)\n'
+        '    {\n'
+        "        buf[i] = 'x';\n"
+        '    }\n'
+        '}\n'
+    )
+    result = prefilter.PrefilterResult(file='f.c', function='f', language='c')
+    prefilter._check_c_post_loop_oob(
+        result, source, 1, prefilter._GuardViews(result, source),
+    )
+    assert result.hits == []
+
+
+def test_post_loop_allman_still_flags_a_real_post_loop_write():
+    source = (
+        'void f(char *buf, int cap)\n'
+        '{\n'
+        '    int i;\n'
+        '    for (i = 0; i < cap; i++)\n'
+        '    {\n'
+        "        buf[i] = 'x';\n"
+        '    }\n'
+        "    buf[i] = 0;\n"
+        '}\n'
+    )
+    result = prefilter.PrefilterResult(file='f.c', function='f', language='c')
+    prefilter._check_c_post_loop_oob(
+        result, source, 1, prefilter._GuardViews(result, source),
+    )
+    assert [hit.rule_id for hit in result.hits] == ['post-loop-oob-write']
+    assert result.hits[0].line == 8
+
+
+def test_post_loop_braceless_single_statement_body_still_consumed():
+    source = (
+        'for (i = 0; i < cap; i++)\n'
+        '    a[i] = 0;\n'
+        'do_other_work();\n'
+        'a[i] = 1;\n'
+    )
+    result = prefilter.PrefilterResult(file='f.c', function='f', language='c')
+    prefilter._check_c_post_loop_oob(
+        result, source, 1, prefilter._GuardViews(result, source),
+    )
+    assert [hit.line for hit in result.hits] == [4]
+
+
 @pytest.mark.parametrize('indices', [('i', 'j'), ('i', 'i')])
 def test_post_loop_matchers_follow_the_current_index(indices):
     source = '\n'.join(

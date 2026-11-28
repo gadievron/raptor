@@ -4309,8 +4309,21 @@ def _check_c_post_loop_oob(
         stripped = line.strip()
 
         if braceless_body:
+            if not stripped:
+                continue
             braceless_body = False
-            continue
+            if stripped.startswith('{'):
+                # Allman style: the loop's '{' sits on its own line.
+                # Consuming it as "the braceless single-statement body"
+                # left the real body classified as post-loop code and
+                # minted false post-loop-oob hits on bounds-guarded
+                # writes inside the loop. Enter brace tracking instead;
+                # the accounting below counts this line's braces.
+                in_loop = True
+                loop_brace_depth = brace_depth + 1
+            else:
+                # True braceless loop: this line is the whole body.
+                continue
 
         if not in_loop:
             m = loop_search(stripped)
