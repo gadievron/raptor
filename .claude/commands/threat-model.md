@@ -27,6 +27,7 @@ and `/validate`.
 | `report [project] [--context-map <path>]` | Write `threat-model-report.md` with threats, evidence, drift and quality gates |
 | `add --field <field> --value <text>` | Add a value to a string-list field (e.g. focus_areas, assets) |
 | `remove --field <field> --value <text>` | Remove a value from a string-list field |
+| `prompt-block <target>` | Print the LLM prompt block for a target's project threat model (prints a "No project threat model found." line when absent) |
 | `build [agentic args]` | Run the `/understand`-backed threat-model-only phase |
 | `refresh [agentic args]` | Rebuild and overwrite the project model |
 | `use-stale [agentic args]` | Build while explicitly allowing stale `/understand` fallback |

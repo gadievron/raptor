@@ -41,8 +41,8 @@ You are helping the user analyse a project's third-party dependencies for known 
    - Surface critical and KEV-listed CVEs first; the report orders them that way.
 
 4. **Help apply fixes**:
-   - Run `fix` to generate `proposed/` rewrites (or `--apply` for in-place).
-   - Show the diff (`git diff proposed/`) so the operator can review before applying.
+   - Bare `fix` shows the plan only (no files modified). Run `fix --out <dir>` to generate `proposed/` rewrites under that directory, or `--apply` for in-place (mutually exclusive).
+   - Show the operator what would change before applying — e.g. `diff -ru <manifest-dir> <dir>/proposed/` against the originals (`git diff` can't compare the out-of-tree `proposed/` copies).
    - Note which deps got skipped and why (Maven property references, npm git URLs, etc.).
 
 ## Example commands

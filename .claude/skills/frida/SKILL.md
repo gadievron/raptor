@@ -61,6 +61,7 @@ raptor frida --list-templates
 | `call-edges` | Dynamic call graph (Stalker); owned callees become `frida_call_edge` REACHABLE witnesses — rescues indirect-call/vtable targets from dead-code verdicts. |
 | `heap-trace` | Heap lifecycle evidence: double-free / invalid-free / UAF candidates at libc boundaries (target-attributed, budgeted) + leak-candidate sites in the flush summary; anomalies feed the validation bridge. |
 | `jni-trace` | Android/ART: RegisterNatives mapping — native method name/signature → native module + offset (bridges jadx to native analysis; class names need the Java bridge, unbundled on Frida 17). |
+| `memory-scan` | Scans anonymous RW memory (or one module via `--module NAME`) for injected executable images — ELF, Mach-O, DEX, WASM magic patterns (budgeted; limits reported in the flush summary). |
 
 Operator-supplied scripts via `--script ./hook.js` - same `send(...)` capture path.
 

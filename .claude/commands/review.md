@@ -23,6 +23,10 @@ operator annotations.
 /review history <file> <fn>         # all reviews over time
 /review stats                       # entry counts, costs, coverage %
 /review compact                     # compact project journal index
+/review edges                       # edge obligations, verdicts, blind spots
+/review diff [run1 run2]            # verdict changes between two runs (default: two most recent)
+/review live                        # tail-follow a running audit's journal
+/review tools                       # per-function tool/gate engagement — what could not run and why
 /review verdict <id> fp|tp|retest   # record a human FP/TP/retest verdict on a finding (-m "reason", --target <repo>; fp --ceremony = typed operator consent at the operator's own terminal)
 /review digest [run-dir]            # ranked end-of-run summary (default: latest run)
 ```

@@ -54,7 +54,7 @@ When a `/command` fires:
 /audit - Hypothesis-driven code audit with tool verification — `dispatch: skill` (mode routing in `.claude/commands/audit.md`). The LLM forms hypotheses; deterministic tools (Semgrep, Coccinelle, CodeQL, SMT, Joern) validate — the LLM never directly classifies code as vulnerable, tool output is the verdict. Flags: `--model <name>`, `--max-cost <usd>`, `--review-passes N`, `--adversarial`, `--local`. Full pipeline, gates, strategies, tool menu: `docs/audit.md`.
 /review - Navigate audit results across all four layers (coverage, journal, context-map, annotations) — `libexec/raptor-review $ARGUMENTS`
 /annotate - Per-function prose annotations (human notes get authority; agent notes are hint-tier) — `libexec/raptor-annotate <subcommand> [args]` (see ANNOTATIONS)
-/tune - Resource tuning (show / max / balanced / default) — `libexec/raptor-tune [profile]`
+/tune - Resource tuning (no-arg show / max / balanced / default) — `libexec/raptor-tune [profile]`
 /sage - SAGE persistent memory: status, recall, list, remember, forget, domains, timeline, backlog, task, link, corroborate, get
 /crash-analysis - Autonomous crash root-cause analysis for C/C++ — `dispatch: skill`; usage `/crash-analysis <bug-tracker-url> <git-repo-url>`; requires rr, gcc/clang (with ASAN), gdb, gcov; agents + skills: `.claude/commands/crash-analysis.md`
 /oss-forensics - Evidence-backed GitHub forensic investigation — `dispatch: skill`; usage `/oss-forensics <prompt> [--max-followups 3] [--max-retries 3]`; requires `GOOGLE_APPLICATION_CREDENTIALS` for BigQuery; output `.out/oss-forensics-<timestamp>/forensic-report.md` (hidden `.out/` directory, not the usual `out/`); agents + skills: `.claude/commands/oss-forensics.md`
@@ -62,7 +62,7 @@ When a `/command` fires:
 /ask - Send a prompt to any configured LLM model (routing below)
 /create-skill - Save approaches (alpha)
 /describe - Describe a target (language mix, build system, cost estimate) — `libexec/raptor-describe --target <path>`
-/binary - Black-box binary investigation (rank, map, fuzz, graph, report) — `libexec/raptor-binary <command> [args]`
+/binary - Black-box binary investigation (investigate, map, fuzz, graph, report) — `libexec/raptor-binary <command> [args]`
 /ghidra - Ghidra RE bridge (attach, import, diff, decompile, export) — `libexec/raptor-ghidra <subcommand> [args]`
 /sca - Software Composition Analysis (vulnerable deps, CI gate, fix/pin) — `dispatch: skill`
 /frida - Dynamic instrumentation via Frida (alpha) — `dispatch: skill`
@@ -90,7 +90,7 @@ Projects are opt-in named workspaces that corral analysis runs into a shared dir
 
 Activate with `/project use <name>` in-session, or at launch with `-p <name>` (auto-detect activates for the session only). While a project is active, analysis commands write output to the project directory, and every RUN is pinned to its project at start — a mid-run project switch never moves an in-flight run's output, trust markers, or stores. Analysis commands also accept `--project <name>` to pin a single run explicitly (`--project -` = explicitly projectless); invalid values are a hard error, never a fallback. Without a project, commands behave as before (timestamped dirs under `out/`). `/project sessions` shows which live sessions are bound to what.
 
-Subcommand surface: `create`, `use`, `none`, `status`, `list`, `show`, `findings`, `coverage`, `provenance`, `annotations`, `report`, `correlate`, `adopt`, `binary …`, `ghidra …`, `graph …`, `ledger`, `threat-model`, `trust`/`untrust`, `set`/`unset`/`get`, `clean --keep N`, `sessions`, `delete`, `rename`. Full table with per-subcommand semantics (including the `sandbox-floor` containment-floor setting): `.claude/commands/project.md`, or `/project help`.
+Subcommand surface: `create`, `use`, `none`, `status`, `list`, `show`, `findings`, `coverage`, `provenance`, `annotations`, `annotations-diff`, `notes`, `report`, `correlate`, `add`, `adopt`, `remove`, `diff`, `merge`, `binary …`, `ghidra …`, `graph …`, `ledger`, `threat-model`, `trust`/`untrust`, `set`/`unset`/`get`, `clean --keep N`, `export`/`import`, `sessions`, `delete`, `rename`. Full table with per-subcommand semantics (including the `sandbox-floor` containment-floor setting): `.claude/commands/project.md`, or `/project help`.
 
 **Trust markers** (`config` / `build` / `dynamic`) are operator assertions persisted on the project — never auto-set, never read from the scanned repo. Per-run flags always win in both directions where they exist, and `build` does NOT imply `config`. Full consumer doctrine: `.claude/commands/project.md` § Trust markers — consumer doctrine.
 

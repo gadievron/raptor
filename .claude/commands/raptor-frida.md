@@ -15,7 +15,7 @@ Runtime instrumentation substrate. Attach to (or spawn) a target, load a hook sc
               (--template <name>[+<name>] | --script <path> | --sink-watch <file>)
               [--host HOST[:PORT]] [--usb]
               [--duration N] [--stdin FILE] [--spawn] [--unsafe-attach]
-              [--follow-children]
+              [--follow-children] [--module NAME]
 ```
 
 Equivalent shell:
@@ -49,6 +49,7 @@ libexec/raptor-frida --target ... --template ...
 | `jni-trace` | Android/ART RegisterNatives mapping: Java method → native module + offset. |
 | `call-edges` | Dynamic call-graph edges (Stalker) → `frida_call_edge` reachability witness. |
 | `heap-trace` | Heap lifecycle: double-free / invalid-free / freed-memory-use candidates + leak sites. |
+| `memory-scan` | Scan anonymous RW memory (or one module via `--module NAME`) for injected executable images: ELF, Mach-O, DEX, WASM magic patterns. |
 
 List dynamically: `raptor frida --list-templates`. Combine templates
 in one session with `--template a+b` (e.g.

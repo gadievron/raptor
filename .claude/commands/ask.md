@@ -19,7 +19,7 @@ tool.
 | `--model <name>` | Which configured model answers |
 | `--system <text>` | System prompt |
 | `--file <path>` | Prepend file as context |
-| `--json-schema <schema>` | Structured output |
+| `--json-schema <schema-file>` | Structured output (takes a PATH to a JSON schema file — inline JSON is a file-not-found error) |
 | `--raw` | With `--json-schema`: compact (unindented) JSON output |
 | `--system-file <path>` | Load system prompt from a file |
 | `--max-tokens <n>` | Maximum output tokens (default: 4096) |

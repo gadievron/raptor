@@ -33,7 +33,7 @@ The slash command is for **research and ops**, not a routing API. The actual rou
 
 **On a bare `/scorecard` (no args), run `libexec/raptor-llm-scorecard` directly — the CLI now defaults to `list`. Do NOT deliberate or interpret; treat the input as a natural-language question only when the user actually types one.** (Keeps `/scorecard` instant instead of pausing on an LLM round-trip.)
 
-`list` flags: `--by-savings` `--by-miss-rate` `--by-cost` `--untrusted` `--learning` `--prefix <prefix>` (filter by decision_class prefix) `--event-type <type>` `--since <Nd|Nh>` `--freshness <days>` (weight recent behaviour more heavily, halving an observation's weight every N days).
+`list` flags: `--by-savings` `--by-miss-rate` `--by-cost` `--untrusted` `--learning` `--prefix <prefix>` (filter by decision_class prefix) `--event-type <type>` `--since <Nd|Nh>` `--freshness <days>` (weight recent behaviour more heavily, halving an observation's weight every N days), plus the portable-report trio `--report-format <fmt>` / `--report-output <path>` / `--no-report` (also accepted by `summary`, `compare`, and `samples`).
 
 A `calls` column shows per-model usage volume. Models appear here once used — even before any reliability outcome is scored — via the run-end usage flush; a `_usage` decision_class row is the pure usage signal (no reliability data yet).
 
