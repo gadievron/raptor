@@ -365,5 +365,61 @@ class TestBinaryDominantTargets(unittest.TestCase):
                 self.assertNotIn("Recommended pipeline:", out)
 
 
+class TestRefusalLockDiscipline(unittest.TestCase):
+    """The require-target-type refusal cleans up the lock-minted
+    output dir. The lock file must be RELEASED before it is unlinked:
+    unlinking a held lock inode lets a contender re-mint a fresh
+    inode at the same path — two "exclusive" holders."""
+
+    def test_lock_released_before_lock_file_unlinked(self):
+        import fcntl
+        import os
+
+        events: dict = {}
+        orig_unlink = Path.unlink
+
+        def probing_unlink(self, missing_ok=False):
+            # Empirical probe: flock conflicts across open file
+            # descriptions even in one process, so a fresh fd can
+            # tell whether the lock is still held at unlink time.
+            if self.name == ".op.lock" and self.exists():
+                fd = os.open(self, os.O_RDWR)
+                try:
+                    try:
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        events["free_at_unlink"] = True
+                    except OSError:
+                        events["free_at_unlink"] = False
+                finally:
+                    os.close(fd)
+            return orig_unlink(self, missing_ok=missing_ok)
+
+        with TemporaryDirectory() as d, TemporaryDirectory() as base:
+            target = Path(d)
+            (target / "manage.py").write_text("")
+            (target / "settings.py").write_text("")
+            (target / "urls.py").write_text("")
+            out_dir = Path(base) / "proj-x"
+            argv = [
+                "raptor-project", "create", "x",
+                "--target", str(target),
+                "--output-dir", str(out_dir),
+                "--require-target-type", "c.userspace-daemon",
+            ]
+            buf = io.StringIO()
+            with patch("sys.argv", argv), \
+                    patch.object(Path, "unlink", probing_unlink), \
+                    contextlib.redirect_stdout(buf):
+                with self.assertRaises(SystemExit) as ctx:
+                    main()
+            self.assertEqual(int(ctx.exception.code or 0), 1)
+            self.assertIn("mismatch", buf.getvalue())
+            # The probe fired, and the lock was already free.
+            self.assertIn("free_at_unlink", events)
+            self.assertTrue(events["free_at_unlink"])
+            # Cleanup still complete: no half-created dir remains.
+            self.assertFalse(out_dir.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

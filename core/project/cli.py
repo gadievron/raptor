@@ -862,8 +862,18 @@ def main() -> None:
                     # for its .op.lock — "refuses without leaving a
                     # half-created project on disk" must include that:
                     # a leftover dir reads as a project output dir to
-                    # is_project_output_dir. We hold the lock, so
-                    # removing our own lock file races nothing.
+                    # is_project_output_dir. Release the flock and
+                    # close its fd FIRST: unlinking a HELD lock inode
+                    # is the unlink-split the lock modules forbid — a
+                    # contender re-mints a fresh inode at the same
+                    # path and two "exclusive" holders coexist. After
+                    # release, a contender that squeezes in merely
+                    # re-creates the dir (benign: nothing was created
+                    # under OUR lock, and oplock's verify-after-lock
+                    # re-mints across the removal).
+                    if _op_guard is not None:
+                        _op_guard.__exit__(None, None, None)
+                        _op_guard = None
                     _out = Path(args.output_dir or str(
                         DEFAULT_OUTPUT_BASE / args.name))
                     with contextlib.suppress(OSError):
