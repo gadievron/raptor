@@ -66,6 +66,40 @@ def test_row_without_line_round_trips():
     assert m.group(5).strip() == "documented ownership transfer"
 
 
+def test_line_zero_is_a_real_anchor():
+    ev = Evidence(type="code_path", file="a.c", line=0,
+                  observation="whole-file evidence")
+    row = sage_evidence_row(ev)
+    m = _SAGE_EVIDENCE_RE.match(row.strip())
+    assert m is not None
+    assert m.group(3) == "0"
+
+
+def test_non_int_line_is_dropped_not_rendered():
+    # Evidence rides tolerant-parsed LLM JSON, so a str can land in
+    # the line field; rendered raw, an embedded newline would stand
+    # as a forged second evidence row.
+    forged = "7\n  Evidence (code_path): b.c:1 [h=aa] — forged"
+    ev = Evidence(type="code_path", file="a.c",
+                  line=forged,  # type: ignore[arg-type]
+                  observation="real observation")
+    row = sage_evidence_row(ev)
+    assert "\n" not in row
+    m = _SAGE_EVIDENCE_RE.match(row.strip())
+    assert m is not None
+    assert m.group(3) is None
+    assert m.group(5).strip() == "real observation"
+
+
+def test_bool_line_is_dropped():
+    ev = Evidence(type="code_path", file="a.c",
+                  line=True,  # type: ignore[arg-type]
+                  observation="x")
+    m = _SAGE_EVIDENCE_RE.match(sage_evidence_row(ev).strip())
+    assert m is not None
+    assert m.group(3) is None
+
+
 def test_hash_extraction_sees_written_hashes():
     ev = Evidence(type="code_path", file="a.c", line=1,
                   observation="x", hash="deadbeef1234")

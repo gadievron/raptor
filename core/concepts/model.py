@@ -122,10 +122,15 @@ def sage_evidence_row(ev: Evidence) -> str:
         raw_hash = ""
     elif re.fullmatch(r"[0-9a-fA-F]+", raw_hash):
         raw_hash = raw_hash.lower()
-    # `is not None`, not truthiness: line 0 is a real anchor for
-    # whole-file evidence, and dropping it desyncs the writer/parser
-    # round trip (the hash tag would re-parse with no line).
-    loc = f"{file}:{ev.line}" if ev.line is not None else file
+    # int-only, not truthiness and not mere non-None: line 0 is a real
+    # anchor for whole-file evidence (dropping it desyncs the writer/
+    # parser round trip — the hash tag would re-parse with no line),
+    # while a non-int line (the field rides tolerant-parsed LLM JSON,
+    # so a str can land here) rendered raw could smuggle a line
+    # boundary into the row and forge further evidence lines. bool is
+    # excluded: True is an int to isinstance, and "file:True" is junk.
+    has_line = isinstance(ev.line, int) and not isinstance(ev.line, bool)
+    loc = f"{file}:{ev.line}" if has_line else file
     h_tag = f" [h={raw_hash}]" if raw_hash else ""
     return f"  Evidence ({kind}): {loc}{h_tag} — {obs}"
 
