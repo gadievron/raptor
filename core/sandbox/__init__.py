@@ -718,7 +718,7 @@ from ._attestation import (
     PIDNS_ATTEST_UNATTESTED,
     pidns_attestation,
 )
-from ._capture import capture_truncated
+from ._capture import capture_truncated, is_synthetic
 from .cli import (
     add_cli_args,
     apply_cli_args,
@@ -853,6 +853,9 @@ __all__ = [
     "disable_from_cli",
     # Consented-exec staging for 0444 run-dir artifacts
     "executable_stage",
+    # Out-of-band synthetic-result fact (EBADF teardown race mints a
+    # fabricated rc=-9; crash/evidence consumers exclude on this)
+    "is_synthetic",
     "parse_observe_log",
     "python_runtime_tool_paths",
     "run",

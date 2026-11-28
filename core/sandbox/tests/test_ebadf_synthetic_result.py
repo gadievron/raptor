@@ -69,3 +69,69 @@ def test_genuine_result_carries_no_synthetic_marker(monkeypatch):
     res = context.run(["/bin/echo", "ok"], capture_output=True, text=True)
     assert res.returncode == 0
     assert "synthetic_result" not in (res.sandbox_info or {})
+
+
+class TestIsSyntheticAccessor:
+    """``core.sandbox.is_synthetic`` — the capture_truncated-style
+    out-of-band accessor consumers are expected to call, so no reader
+    has to know the private attribute / stamp spelling."""
+
+    def test_package_reexport(self):
+        import core.sandbox as pkg
+        assert callable(pkg.is_synthetic)
+        assert "is_synthetic" in pkg.__all__
+
+    def test_plain_result_is_not_synthetic(self):
+        from core.sandbox import is_synthetic
+        res = subprocess.CompletedProcess(["x"], returncode=-9)
+        assert is_synthetic(res) is False
+
+    def test_attribute_carrier_detected(self):
+        # The handler-side form: parked on the result at fabrication
+        # time, before sandbox_info exists.
+        from core.sandbox import is_synthetic
+        res = subprocess.CompletedProcess(["x"], returncode=-9)
+        res._synthetic_ebadf = True  # type: ignore[attr-defined]
+        assert is_synthetic(res) is True
+
+    def test_sandbox_info_carrier_detected(self):
+        # The epilogue-transferred form: what forensic readers keyed
+        # off sandbox_info see (and what a reconstructed result would
+        # carry if the private attribute were lost).
+        from core.sandbox import is_synthetic
+        res = subprocess.CompletedProcess(["x"], returncode=-9)
+        res.sandbox_info = {  # type: ignore[attr-defined]
+            "synthetic_result": "ebadf-teardown-race"}
+        assert is_synthetic(res) is True
+
+    def test_non_dict_sandbox_info_is_safe(self):
+        from core.sandbox import is_synthetic
+        res = subprocess.CompletedProcess(["x"], returncode=0)
+        res.sandbox_info = None  # type: ignore[attr-defined]
+        assert is_synthetic(res) is False
+
+    def test_live_ebadf_result_reads_synthetic(self, monkeypatch):
+        from core.sandbox import context, is_synthetic, state
+
+        monkeypatch.setattr(state, "_cli_sandbox_profile", "none")
+        monkeypatch.setattr(state, "_cli_sandbox_disabled", True)
+
+        real_run = subprocess.run
+        mark = "__ebadf_accessor_target__"
+
+        def selective(cmd, *args, **kwargs):
+            if (isinstance(cmd, (list, tuple))
+                    and mark in " ".join(map(str, cmd))):
+                raise OSError(errno.EBADF, "Bad file descriptor")
+            return real_run(cmd, *args, **kwargs)
+
+        patch_module_attribute(
+            monkeypatch, context, "subprocess", "run", selective)
+
+        res = context.run(["/bin/echo", mark],
+                          capture_output=True, text=True)
+        assert is_synthetic(res) is True
+
+        genuine = context.run(["/bin/echo", "ok"],
+                              capture_output=True, text=True)
+        assert is_synthetic(genuine) is False

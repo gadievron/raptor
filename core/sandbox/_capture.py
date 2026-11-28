@@ -42,6 +42,30 @@ def capture_truncated(result: Any) -> tuple[bool, bool]:
     return (bool(flags[0]), bool(flags[1]))
 
 
+def is_synthetic(result: Any) -> bool:
+    """True when *result* was fabricated by sandbox infrastructure.
+
+    The plain-lane EBADF teardown race mints a
+    ``CompletedProcess(returncode=-9)`` whose rc reflects NO real
+    signal — the target's execution state is unknown and no output was
+    captured. Crash oracles and observe readers treating rc<0 as
+    mechanical signal-death evidence must exclude that shape, and
+    (like :func:`capture_truncated`) the fact rides out-of-band: only
+    the fabricating code sets the attribute/stamp, so a result
+    carrying neither was really produced by the child.
+
+    Both carriers are honoured: the ``_synthetic_ebadf`` attribute the
+    handler parks on the result (present from the moment of
+    fabrication), and the ``sandbox_info["synthetic_result"]`` stamp
+    the epilogue transfers it onto (the form that survives into
+    forensic records keyed off ``sandbox_info``).
+    """
+    if getattr(result, "_synthetic_ebadf", False):
+        return True
+    info = getattr(result, "sandbox_info", None)
+    return bool(isinstance(info, dict) and info.get("synthetic_result"))
+
+
 def _clip(value, cap: int, label: str, *, truncated: bool = False):
     """``(bounded value, data lost?)`` — prefix plus one loss marker."""
     if value is None:

@@ -8934,9 +8934,11 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # Synthetic-result stamp transfer (EBADF teardown race): the
         # handler minted a CompletedProcess whose rc=-9 reflects no
         # real signal — evidence consumers (crash oracles, observe
-        # readers) must be able to exclude it. sandbox_info is only
-        # attached by _interpret_result above, so the handler parks
-        # the stamp on the result object.
+        # readers) must be able to exclude it via the package accessor
+        # ``core.sandbox.is_synthetic`` (reads both carriers; never
+        # parse the attribute/stamp spelling directly). sandbox_info
+        # is only attached by _interpret_result above, so the handler
+        # parks the stamp on the result object.
         if getattr(result, "_synthetic_ebadf", False):
             result.sandbox_info["synthetic_result"] = (  # type: ignore[attr-defined]
                 "ebadf-teardown-race")
