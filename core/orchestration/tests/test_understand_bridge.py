@@ -484,6 +484,53 @@ class TestHashFreshness:
     def test_rank_empty_candidates(self):
         assert _rank_candidates([], None) is None
 
+    def test_rank_unreadable_checklist_never_beats_readable(self, tmp_path):
+        """An unreadable-checklist candidate is skipped, not scored.
+
+        Pre-fix it was scored as one stale file with an EMPTY stale set,
+        so a newer corrupt-checklist run out-ranked a readable run with
+        two stale files — and the empty set then made the filter import
+        every entry unfiltered ("fully stale" read as "nothing stale").
+        """
+        target = tmp_path / "target"
+        target.mkdir()
+        (target / "a.py").write_text("current")
+        (target / "b.py").write_text("current")
+
+        readable = tmp_path / "readable"
+        corrupt = tmp_path / "corrupt"
+        readable.mkdir()
+        corrupt.mkdir()
+        # Readable candidate: two stale hashes (score 2).
+        _write_json(readable / "checklist.json", {
+            "files": [
+                {"path": "a.py", "sha256": "STALE"},
+                {"path": "b.py", "sha256": "STALE"},
+            ],
+        })
+        # Corrupt candidate: unreadable checklist, newer mtime.
+        (corrupt / "checklist.json").write_text("{not valid json")
+        os.utime(readable, (1000, 1000))
+        os.utime(corrupt, (2000, 2000))
+
+        result = _rank_candidates([corrupt, readable], str(target))
+        assert result is not None
+        best_dir, stale = result
+        assert best_dir == readable
+        assert stale == {"a.py", "b.py"}
+
+    def test_rank_all_checklists_unreadable_returns_none(self, tmp_path):
+        """No readable checklist anywhere → nothing verifiable to import."""
+        target = tmp_path / "target"
+        target.mkdir()
+        (target / "a.py").write_text("current")
+
+        d1 = tmp_path / "d1"
+        d1.mkdir()
+        (d1 / "checklist.json").write_text("[not an object")
+
+        assert _rank_candidates([d1], str(target)) is None
+
 
 # ---------------------------------------------------------------------------
 # load_understand_context — attack-surface.json

@@ -340,7 +340,8 @@ def _rank_candidates(
     share a single file and the validate rebuild overwrites understand
     hashes.
 
-    Returns (path, stale_files) or None if candidates is empty.
+    Returns (path, stale_files) or None if candidates is empty or no
+    candidate has a readable checklist (freshness unverifiable).
     """
     if not candidates:
         return None
@@ -385,15 +386,30 @@ def _rank_candidates(
         # non-object (an array-shaped checklist.json pre-fix crashed
         # _extract_hashes and took down three-tier discovery for
         # every later run), and integrity-refused sharded layouts all
-        # read as {} — treat as fully stale (can't verify any file).
+        # read as {} — fully stale (can't verify any file). Drop the
+        # candidate entirely: a fully-stale run has nothing verifiably
+        # importable. Pre-fix it was scored as "1 stale file" with an
+        # EMPTY stale set, so it could out-rank a readable candidate
+        # with two stale files and then — because _filter_context_map
+        # treats an empty stale set as "nothing stale" — import EVERY
+        # entry unfiltered, the opposite of fully stale. Skipping fails
+        # toward importing less unverified context, never more.
         u_checklist = read_checklist(d)
         if not u_checklist:
-            scored.append((1, _safe_mtime_ns(d), d, set()))
+            logger.warning(
+                "understand_bridge: candidate %s has no readable checklist"
+                " — freshness unverifiable, candidate skipped", d.name,
+            )
             continue
         u_hashes = _extract_hashes(u_checklist)
         stale = _find_stale_files(u_hashes, target_path, disk_hash_cache)
         # fresh = 0 stale files → sort key 0 (best)
         scored.append((len(stale), _safe_mtime_ns(d), d, stale))
+
+    # Every candidate's checklist was unreadable — nothing verifiable
+    # to import (same outcome as having no candidates at all).
+    if not scored:
+        return None
 
     # Sort descending: fewest stale (negated), then newest mtime_ns, then
     # directory name (timestamp-based names sort chronologically).
