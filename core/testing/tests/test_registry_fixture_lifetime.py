@@ -39,6 +39,11 @@ def _assert_pin(base):
     assert sessions._sessions_dir() == base / "sessions.d"
     assert registry_home.registry_home() == base
     assert sessions.resolve_session_pid() is None
+    # Lazily-resolved XDG homes (MAC keys under the data home, the
+    # persistent reachability cache under the cache home) must point
+    # into the owned scratch too, or tests spill into the real ~.
+    assert os.environ["XDG_DATA_HOME"] == str(base / "xdg-data")
+    assert os.environ["XDG_CACHE_HOME"] == str(base / "xdg-cache")
 
 
 @pytest.mark.parametrize("owner,key", VIRTUAL, ids=[m.__name__ + "." + k for m, k in VIRTUAL])
@@ -141,6 +146,30 @@ def test_owned_pin_does_not_resolve_malformed_caller_override(value, tmp_path, m
     assert os.environ[registry_home.ENV_REGISTRY_HOME] == value
     for owner, key in VIRTUAL:
         assert key not in vars(owner)
+
+
+@pytest.mark.parametrize("initial", [None, "caller-cache"])
+def test_reach_cache_resolves_under_the_pin_and_restores(initial, tmp_path, monkeypatch):
+    # The persistent reachability cache resolves $XDG_CACHE_HOME lazily
+    # at call time (defaulting to the REAL ~/.cache): under a pin it
+    # must land in the owned scratch, and undo must hand back exactly
+    # the caller's env — present value or absence.
+    from core.analysis import _reach_cache
+
+    if initial is None:
+        monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    else:
+        monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / initial))
+    base = tmp_path / "owned"
+    with pytest.MonkeyPatch.context() as patch:
+        pin_user_state_dirs(patch, base)
+        assert _reach_cache.cache_dir() == (
+            base / "xdg-cache" / "raptor" / "reachability")
+        assert not base.exists(), "resolution must not allocate the dir"
+    if initial is None:
+        assert "XDG_CACHE_HOME" not in os.environ
+    else:
+        assert os.environ["XDG_CACHE_HOME"] == str(tmp_path / initial)
 
 
 def test_restored_lazy_getters_follow_a_later_registry_home(tmp_path, monkeypatch):

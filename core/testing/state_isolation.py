@@ -57,10 +57,11 @@ def pin_user_state_dirs(monkeypatch: "pytest.MonkeyPatch",
     Mirrors the root conftest's ``_sessions_registry_in_tmp`` /
     ``_projects_registry_in_tmp`` redirect surface: the projects
     registry (manager path AND the ``core.startup`` light-reader
-    copies), the sessions registry, and session-pid resolution (env
+    copies), the sessions registry, session-pid resolution (env
     credential vars deleted, ancestor walk pinned to ``None`` — a
     claude-shaped ancestor of the test process must never be adopted
-    as the owning session).
+    as the owning session), and the XDG data and cache homes (MAC
+    keys and the persistent reachability cache resolve there lazily).
     """
     base = Path(base).resolve()
     # Hard-stop: the pin target must be scratch, never the real home
@@ -126,6 +127,17 @@ def pin_user_state_dirs(monkeypatch: "pytest.MonkeyPatch",
     # into scratch; suites that exercise key handling directly layer
     # their own XDG pin innermost as before.
     monkeypatch.setenv("XDG_DATA_HOME", str(base / "xdg-data"))
+    # The persistent reachability cache (core.analysis._reach_cache)
+    # and its siblings resolve ``$XDG_CACHE_HOME/raptor/...`` lazily
+    # at call time, defaulting to the REAL ``~/.cache``. Any test that
+    # builds a reachability index over a fingerprintable inventory
+    # would otherwise write its fixture index into — and evict live
+    # entries from — the operator's real cache, and a pre-existing
+    # host entry with a matching fingerprint silently swaps the code
+    # path under test from fresh-build to cache-load. Pin the whole
+    # XDG cache home into scratch; suites that exercise cache-path
+    # resolution directly layer their own innermost pin as before.
+    monkeypatch.setenv("XDG_CACHE_HOME", str(base / "xdg-cache"))
     monkeypatch.setattr(sessions, "_walk_session_pid", lambda: None)
     # Register absence too: entry points can write credentials directly.
     for name in (sessions.ENV_SESSION_PID, sessions.ENV_SESSION_TOKEN):
