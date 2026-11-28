@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # pragma: no cover — typing only
@@ -137,6 +138,27 @@ def pin_user_state_dirs(monkeypatch: "pytest.MonkeyPatch",
     # path under test from fresh-build to cache-load. Pin the whole
     # XDG cache home into scratch; suites that exercise cache-path
     # resolution directly layer their own innermost pin as before.
+    #
+    # The cache home is ALSO where the playwright browser registry
+    # lives: playwright resolves ``$XDG_CACHE_HOME/ms-playwright``
+    # (``~/Library/Caches/ms-playwright`` on darwin, ``~/.cache``
+    # fallback elsewhere), and the browser-containment path discovers
+    # executables through that same resolution. Browser builds are
+    # installed artefacts, not per-test state — a scratch pin would
+    # strand discovery in an empty scratch registry. Carry the
+    # pre-pin registry across the pin via playwright's own override
+    # variable; an operator-set override always wins, and a host
+    # without an installed registry keeps today's not-found shape.
+    if "PLAYWRIGHT_BROWSERS_PATH" not in os.environ:
+        if sys.platform == "darwin":
+            _pw_registry = Path.home() / "Library/Caches/ms-playwright"
+        else:
+            _pw_registry = Path(os.environ.get(
+                "XDG_CACHE_HOME", str(Path.home() / ".cache"),
+            )) / "ms-playwright"
+        if _pw_registry.is_dir():
+            monkeypatch.setenv(
+                "PLAYWRIGHT_BROWSERS_PATH", str(_pw_registry))
     monkeypatch.setenv("XDG_CACHE_HOME", str(base / "xdg-cache"))
     monkeypatch.setattr(sessions, "_walk_session_pid", lambda: None)
     # Register absence too: entry points can write credentials directly.
