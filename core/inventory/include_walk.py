@@ -441,6 +441,11 @@ def walk_entries(
             for u in cached["unresolved"]:
                 if len(state.unresolved) < MAX_WALK_UNRESOLVED:
                     state.unresolved.append(dict(u))
+                else:
+                    # Same census as the live path: a replay-dropped
+                    # record must not vanish silently.
+                    state.unresolved_overflow = True
+                    _bump("walk_unresolved_overflow")
             for pth, edge, target in cached["resolutions"]:
                 _note_env_resolution(pth, edge, target, entry)
                 state.resolutions.append((pth, edge, target))
@@ -542,7 +547,12 @@ def walk_entries(
             p for p in state.skipped[skipped_before:]
             if p not in subtree_files
         ]
+        # unresolved_overflow joins the refusal set: once the entry's
+        # unresolved list is at cap, later subtree slices silently
+        # miss the dropped records, and a replay would present a
+        # partial unresolved list as complete.
         if (not state.truncated and not outer_skips
+                and not state.unresolved_overflow
                 and len(memo) < MAX_MEMO_ENTRIES):
             sub_members = []
             for m in state.members[members_before:]:

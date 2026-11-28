@@ -576,6 +576,59 @@ class TestWalkBudget:
         assert p["unresolved_overflow"] is True
         assert out["outcomes"]["walk_unresolved_overflow"] == 4
 
+    def test_replay_drop_past_cap_sets_overflow_marker(self, monkeypatch):
+        # A memo-replayed unresolved record dropped at the cap must
+        # census exactly like a live-path drop.
+        import core.inventory.include_walk as iw
+        monkeypatch.setattr(iw, "MAX_WALK_UNRESOLVED", 3)
+        edges = {
+            "e1.php": [_edge(2, "literal", literal_tail="lib/u.php",
+                             target="lib/u.php")],
+            "e2.php": [
+                _edge(1, "dynamic", raw="$a"),
+                _edge(2, "dynamic", raw="$b"),
+                _edge(3, "literal", literal_tail="lib/u.php",
+                      target="lib/u.php"),
+            ],
+            "lib/u.php": [
+                _edge(1, "dynamic", raw="$x"),
+                _edge(2, "dynamic", raw="$y"),
+            ],
+        }
+        out = _walk(edges, entries=["e1.php", "e2.php"])
+        assert out["outcomes"].get("walk_memo_hits", 0) >= 1
+        assert out["prefixes"]["e1.php"]["unresolved_overflow"] is False
+        p2 = out["prefixes"]["e2.php"]
+        assert len(p2["unresolved"]) == 3
+        assert p2["unresolved_overflow"] is True
+        assert out["outcomes"]["walk_unresolved_overflow"] >= 1
+
+    def test_overflowed_walk_does_not_memoise_partial_slices(
+        self, monkeypatch,
+    ):
+        # Once an entry's unresolved list hit the cap, a subtree slice
+        # captured afterwards is missing the dropped records — storing
+        # it would hand a replaying entry a partial list as complete.
+        import core.inventory.include_walk as iw
+        monkeypatch.setattr(iw, "MAX_WALK_UNRESOLVED", 3)
+        edges = {
+            "eo.php": [
+                _edge(1, "dynamic", raw="$a"),
+                _edge(2, "dynamic", raw="$b"),
+                _edge(3, "dynamic", raw="$c"),
+                _edge(4, "dynamic", raw="$d"),
+                _edge(5, "literal", literal_tail="lib/ok.php",
+                      target="lib/ok.php"),
+            ],
+            "ec.php": [_edge(2, "literal", literal_tail="lib/ok.php",
+                             target="lib/ok.php")],
+            "lib/ok.php": [_edge(1, "dynamic", raw="$x")],
+        }
+        out = _walk(edges, entries=["eo.php", "ec.php"])
+        pc = out["prefixes"]["ec.php"]
+        assert len(pc["unresolved"]) == 1
+        assert pc["unresolved_overflow"] is False
+
     def test_full_class_ids_no_truncated_prefix(self):
         edges = {"a.php": [], "b.php": []}
         out = _walk(edges, entries=["a.php", "b.php"])
