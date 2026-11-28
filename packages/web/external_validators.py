@@ -423,9 +423,22 @@ class ExternalValidatorRunner:
 
     def _attribute_target(self, matched_at: str, targets: dict[str, Any]) -> str:
         """Attribute a JSONL record to the batch target that produced it."""
+        # Longest URL-boundary prefix wins. A bare startswith over dict
+        # order mis-filed evidence between batch targets: a match at
+        # http://h:8080/login attributed to batch sibling http://h, and
+        # http://h/apple/x to http://h/app — one target reported
+        # "matched" while the actually-matched one read "no_match".
+        best: str | None = None
         for target_url in targets:
-            if matched_at.startswith(target_url):
-                return target_url
+            if not matched_at.startswith(target_url):
+                continue
+            if not ExternalValidatorRunner._url_boundary_match(
+                    matched_at, target_url):
+                continue
+            if best is None or len(target_url) > len(best):
+                best = target_url
+        if best is not None:
+            return best
         # nuclei's matched-at is often a bare "host:port" — urlparse
         # reads that as scheme "host" with no hostname, so host-based
         # attribution silently failed and the match survived only in
@@ -438,6 +451,21 @@ class ExternalValidatorRunner:
             if (urlparse(target_url).hostname or "").lower() == matched_host:
                 return target_url
         return matched_at or "unattributed"
+
+    @staticmethod
+    def _url_boundary_match(matched_at: str, target_url: str) -> bool:
+        """True when *target_url* prefixes *matched_at* on a URL boundary.
+
+        Exact match, or the next character starts a path/query/fragment.
+        ``:`` only counts when the target carries no explicit port —
+        otherwise http://h would swallow http://h:8080/login's match.
+        """
+        if len(matched_at) == len(target_url):
+            return True
+        nxt = matched_at[len(target_url)]
+        if nxt in "/?#":
+            return True
+        return nxt == ":" and urlparse(target_url).port is None
 
     @staticmethod
     def _write_private(path: Path, content: str) -> Path:

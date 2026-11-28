@@ -434,3 +434,41 @@ def test_bare_host_port_matched_at_attributes_to_its_target():
     # hostname; the attribution must still find the batch target so
     # the match lands on its row instead of only in the raw jsonl.
     assert owner == "http://127.0.0.1:8080/app"
+
+
+def test_attribution_respects_port_boundary():
+    # Bare startswith attributed the :8080 match to batch sibling
+    # http://example.com (dict order), reporting the wrong target
+    # "matched" and the actually-matched one "no_match".
+    targets = {"http://example.com": [], "http://example.com:8080": []}
+    owner = ExternalValidatorRunner._attribute_target(
+        None, "http://example.com:8080/login", targets,
+    )
+    assert owner == "http://example.com:8080"
+
+
+def test_attribution_respects_path_segment_boundary():
+    targets = {"http://host/app": [], "http://host/apple": []}
+    owner = ExternalValidatorRunner._attribute_target(
+        None, "http://host/apple/x", targets,
+    )
+    assert owner == "http://host/apple"
+    # Both directions: the shorter target still owns its own matches.
+    owner = ExternalValidatorRunner._attribute_target(
+        None, "http://host/app/x", targets,
+    )
+    assert owner == "http://host/app"
+
+
+def test_attribution_mismatched_port_falls_back_to_host():
+    # http://h:80 must not swallow http://h:8080's match mid-digits;
+    # with no port-exact batch target the host fallback owns it.
+    targets = {"http://host:80/a": [], "http://host:8081/b": []}
+    owner = ExternalValidatorRunner._attribute_target(
+        None, "http://host:8080/x", targets,
+    )
+    assert owner in targets  # host fallback, never a mid-port prefix
+    owner_exact = ExternalValidatorRunner._attribute_target(
+        None, "http://host:8081/b/x", targets,
+    )
+    assert owner_exact == "http://host:8081/b"
