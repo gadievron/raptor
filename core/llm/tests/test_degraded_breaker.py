@@ -137,6 +137,76 @@ class TestTripAndTaxonomy:
         assert b.tripped
 
 
+class TestAnnounceOutsideLock:
+    """The trip announcement (operator log line + telemetry emit) must
+    run AFTER ``record`` releases the breaker lock: a blocking log
+    handler or telemetry sink — or one that re-enters the breaker —
+    must never stall or deadlock concurrent recorders."""
+
+    def test_log_and_emit_fire_with_the_lock_released(self, monkeypatch):
+        import logging as _logging
+        from core.llm import telemetry
+
+        clock = FakeClock()
+        b = _breaker(clock)
+        lock_free_during: dict[str, bool] = {}
+        emits: list[dict] = []
+
+        def _probe_emit(**kwargs) -> None:
+            emits.append(kwargs)
+            # Non-blocking probe (never hangs the suite): with the old
+            # under-lock emission this acquire fails; a re-entrant
+            # sink would have deadlocked instead.
+            got = b._lock.acquire(blocking=False)
+            if got:
+                b._lock.release()
+            lock_free_during["emit"] = got
+
+        class _ProbeHandler(_logging.Handler):
+            def emit(self, record: _logging.LogRecord) -> None:
+                if "breaker tripped" not in record.getMessage():
+                    return
+                got = b._lock.acquire(blocking=False)
+                if got:
+                    b._lock.release()
+                lock_free_during["log"] = got
+
+        monkeypatch.setattr(telemetry, "emit", _probe_emit)
+        handler = _ProbeHandler()
+        breaker_logger = breaker_mod.logger
+        breaker_logger.addHandler(handler)
+        try:
+            _feed(b, clock, ["retryable"] * 10)
+        finally:
+            breaker_logger.removeHandler(handler)
+
+        assert b.tripped
+        assert lock_free_during == {"emit": True, "log": True}
+        # Exactly one announcement for one trip (the transition is
+        # observed under the lock by a single thread).
+        assert len(emits) == 1
+        assert emits[0]["event"] == "breaker_tripped"
+
+    def test_reentrant_record_from_announcement_does_not_deadlock(
+            self, monkeypatch):
+        from core.llm import telemetry
+
+        clock = FakeClock()
+        b = _breaker(clock)
+        reentrant: list[bool] = []
+
+        def _reenter_emit(**kwargs) -> None:
+            # Pathological sink that feeds an outcome back into the
+            # breaker. Pre-fix this re-acquired the non-reentrant lock
+            # held by the announcing record() call and deadlocked.
+            reentrant.append(b.record("ok"))
+
+        monkeypatch.setattr(telemetry, "emit", _reenter_emit)
+        _feed(b, clock, ["retryable"] * 10)
+        assert b.tripped
+        assert reentrant == [True]
+
+
 class TestThresholdBothDirections:
     """Two-direction regression pairs for every tuned limit."""
 

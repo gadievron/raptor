@@ -301,8 +301,18 @@ class DegradedModeBreaker:
                 (now, label, label in COUNTED_DISPOSITIONS),
             )
             self._evict_locked(now)
-            self._evaluate_locked(now)
-            return self._tripped
+            newly_tripped = self._evaluate_locked(now)
+            tripped = self._tripped
+        if newly_tripped:
+            # Announce OUTSIDE the lock: logging handlers and the
+            # telemetry sink can block (wedged pipe, slow disk), and a
+            # stall there must not hold up every concurrent recorder.
+            # Exactly one thread observes the False→True transition
+            # (it happens under the lock and never resets), so the
+            # announcement fires once; the trip message/stats are
+            # write-once before the release, safe to read after it.
+            self._announce_trip()
+        return tripped
 
     def _evict_locked(self, now: float) -> None:
         cutoff = now - self._window_s
@@ -310,23 +320,30 @@ class DegradedModeBreaker:
         while entries and entries[0][0] < cutoff:
             entries.popleft()
 
-    def _evaluate_locked(self, now: float) -> None:
+    def _evaluate_locked(self, now: float) -> bool:
         """Trip condition — reads the tuned thresholds together; see
-        their definition-site trade-off comments above."""
+        their definition-site trade-off comments above.
+
+        Returns True when THIS evaluation tripped the breaker. Only
+        mutates state; the operator log line and the telemetry emit
+        happen in :meth:`_announce_trip` after the caller releases
+        ``self._lock`` — both can block, and neither may stall
+        concurrent recorders.
+        """
         samples = len(self._entries)
         if samples < self._min_samples:
-            return
+            return False
         counted = sum(1 for _, _, c in self._entries if c)
         # A zero-failure window is never degraded, whatever the
         # configured fraction (a direct construction may pass 0.0).
         if counted == 0:
-            return
+            return False
         fraction = counted / samples
         if fraction < self._failure_fraction:
-            return
+            return False
         span = now - self._entries[0][0]
         if span < self._sustain_s:
-            return
+            return False
         dominant, dominant_n = Counter(
             label for _, label, c in self._entries if c
         ).most_common(1)[0]
@@ -363,6 +380,16 @@ class DegradedModeBreaker:
             "RAPTOR_LLM_BREAKER_SUSTAIN_S; RAPTOR_LLM_BREAKER=0 disables "
             "the breaker for a run."
         )
+        return True
+
+    def _announce_trip(self) -> None:
+        """Log + persist a just-happened trip. Called WITHOUT
+        ``self._lock`` held (see :meth:`record`): both the log handler
+        and the telemetry sink may block, and neither is allowed to
+        serialise concurrent recorders behind the breaker lock.
+        ``_trip_message``/``_trip_stats`` are write-once under the
+        lock before the tripping thread releases it, so the unlocked
+        reads here are safe."""
         # Operator-facing: ERROR (unlike the budget stop's INFO — that
         # one is a designed cap working; this is a provider incident).
         logger.error("%s", self._trip_message)
