@@ -12,9 +12,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import List, Optional
 
+from core.schema_constants import severity_rank
 from packages.sca.harden import (
     _RankedCandidate,
-    _SEVERITY_ORDINAL,
     _advisory_in_kev,
     _cve_aliases,
     _max_epss,
@@ -47,17 +47,17 @@ class _FakeKev:
 
 
 # ---------------------------------------------------------------------------
-# Severity ordinal
+# Severity ranking (shared core.schema_constants.severity_rank)
 # ---------------------------------------------------------------------------
 
-def test_severity_ordinal_known_keys() -> None:
-    assert _SEVERITY_ORDINAL["none"] == 0
-    assert _SEVERITY_ORDINAL["critical"] == 4
+def test_severity_rank_known_keys() -> None:
+    assert severity_rank("none") == 0
+    assert severity_rank("critical") == 4
     # Strict monotone.
     for a, b in zip(["none", "low", "medium", "high", "critical"],
                     ["low", "medium", "high", "critical"],
                     strict=False):
-        assert _SEVERITY_ORDINAL[a] < _SEVERITY_ORDINAL[b]
+        assert severity_rank(a) < severity_rank(b)
 
 
 def test_max_severity_empty_is_zero() -> None:
@@ -70,12 +70,12 @@ def test_max_severity_picks_highest() -> None:
         _Advisory("CVE-2", [], _CVSS("critical")),
         _Advisory("CVE-3", [], _CVSS("low")),
     ]
-    assert _max_severity(advs) == _SEVERITY_ORDINAL["critical"]
+    assert _max_severity(advs) == severity_rank("critical")
 
 
 def test_max_severity_missing_treated_as_medium() -> None:
     advs = [_Advisory("CVE-1", [], None)]
-    assert _max_severity(advs) == _SEVERITY_ORDINAL["medium"]
+    assert _max_severity(advs) == severity_rank("medium")
 
 
 # ---------------------------------------------------------------------------

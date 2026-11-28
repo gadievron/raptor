@@ -38,6 +38,7 @@ from typing import Any
 
 from core.cve import EpssClient, KevClient
 from core.cve.vulnrichment import SSVCDecision, VulnrichmentClient
+from core.schema_constants import SEVERITY_RANKS, severity_rank
 
 from .kinds import (
     HYGIENE_PREFIX,
@@ -64,10 +65,11 @@ from .versions import compare as version_compare
 
 logger = logging.getLogger(__name__)
 
-_SEVERITY_RANK: dict[str, int] = {
-    "info": 0, "none": 0,
-    "low": 1, "medium": 2, "high": 3, "critical": 4,
-}
+# The shared ascending ranking (``none == info == 0`` — this producer's
+# equality is the adjudicated repo-wide convention). Local alias for the
+# direct-index call sites below, whose inputs come from
+# ``_severity_for_advisory`` (always within the table's key set).
+_SEVERITY_RANK: dict[str, int] = SEVERITY_RANKS
 
 _DEFAULT_REACHABILITY = Reachability(
     verdict="not_evaluated",
@@ -1315,23 +1317,11 @@ def _json_default(obj: Any) -> Any:
     raise TypeError(msg)
 
 
-# ---------------------------------------------------------------------------
-# Severity helpers (re-exported for the report layer)
-# ---------------------------------------------------------------------------
-
-def severity_rank(severity: str) -> int:
-    """Return the rank for a severity string. Case-insensitive — LLM
-    verdicts and hand-edited findings frequently capitalise (``Critical``,
-    ``HIGH``); a case-sensitive lookup would silently treat them as 0
-    and let CI gates pass when they shouldn't. Typed ``str`` (not the
-    ``Severity`` literal) for the same reason: read-side values are
-    untrusted row content, and unknown labels rank 0.
-    """
-    if not severity:
-        return 0
-    return _SEVERITY_RANK.get(severity.lower(), 0)
-
-
+# ``severity_rank`` (imported from core.schema_constants above) stays
+# re-exported here for the report/threshold layer: case-insensitive,
+# ascending, unknown/empty labels rank 0 — read-side severity values
+# are untrusted row content, and unknown labels must never outrank
+# real ones.
 __all__ = [
     "build_vuln_findings",
     "severity_rank",

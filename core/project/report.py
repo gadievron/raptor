@@ -16,6 +16,7 @@ from core.atomic_fs.fs_lock import artifact_lock
 from core.run.scratch import scratch_dir
 from core.atomic_fs import rename_without_replace
 from core.json import dumps_artifact, dumps_display, save_json
+from core.schema_constants import severity_rank
 from core.security.prompt_output_sanitise import (
     sanitise_code,
     sanitise_inline,
@@ -74,18 +75,6 @@ _DETAIL_FIELDS = (
     ("patch_path", "Patch path"),
     ("recommendation", "Recommendation"),
 )
-
-_SEVERITY_ORDER = {
-    "critical": 0,
-    "high": 1,
-    "medium": 2,
-    "moderate": 2,
-    "low": 3,
-    "info": 4,
-    "informational": 4,
-    "unknown": 5,
-}
-
 
 def _finding_status(finding: dict[str, Any]) -> str:
     """Return the normalized validation status for a finding."""
@@ -216,8 +205,11 @@ def render_finding_markdown(finding: dict[str, Any], *, index: int = 1) -> str:
 
 
 def _severity_key(finding: dict[str, Any]) -> tuple[int, str]:
+    # Shared ascending ranking, negated for the worst-first report;
+    # unknown labels rank lowest, tie-broken by the label string so
+    # grouping stays deterministic.
     severity = str(finding.get("severity") or "unknown").strip().lower()
-    return (_SEVERITY_ORDER.get(severity, _SEVERITY_ORDER["unknown"]), severity)
+    return (-severity_rank(severity), severity)
 
 
 def render_grouped_findings_markdown(
@@ -263,7 +255,7 @@ def render_grouped_findings_markdown(
 
     for severity in sorted(
         grouped,
-        key=lambda item: (_SEVERITY_ORDER.get(item, _SEVERITY_ORDER["unknown"]), item),
+        key=lambda item: (-severity_rank(item), item),
     ):
         # severity/status are finding-derived strings: route them
         # through the same heading sanitiser as every other

@@ -262,6 +262,41 @@ def normalise_vuln_type(vuln_type: str) -> str:
 # Severity assessment levels.
 SEVERITY_LEVELS = ["critical", "high", "medium", "low", "informational"]
 
+# Severity ranking for ordered comparisons — ascending, 0 = weakest,
+# so ``max(labels, key=severity_rank)`` picks the worst finding and a
+# worst-first display sort uses ``-severity_rank(label)``. ONE ranking
+# truth for gates and display: the per-consumer copies drifted (one
+# table ranked ``none`` ABOVE ``info``, flipping the SCA producer's
+# equality for the same findings; alias coverage differed per table).
+#   * ``none``/``info``/``informational`` rank EQUAL (0) — adjudicated
+#     to match the SCA producer, where both mean "no scoreable
+#     severity".
+#   * ``moderate`` is the GHSA/NVD spelling of ``medium``.
+SEVERITY_RANKS: dict[str, int] = {
+    "info": 0, "informational": 0, "none": 0,
+    "low": 1,
+    "medium": 2, "moderate": 2,
+    "high": 3,
+    "critical": 4,
+}
+
+
+def severity_rank(severity: str) -> int:
+    """Ascending rank for a severity label (0 = weakest).
+
+    Case-insensitive — LLM verdicts and hand-edited findings
+    frequently capitalise (``Critical``, ``HIGH``); a case-sensitive
+    lookup would silently rank them 0 and let CI gates pass when they
+    shouldn't. Unknown or empty labels rank lowest (0): read-side
+    severity values are untrusted row content, and an unrecognised
+    label must never outrank a real one (it would jump the display
+    queue and could trip a severity-gated threshold).
+    """
+    if not severity:
+        return 0
+    return SEVERITY_RANKS.get(severity.strip().lower(), 0)
+
+
 # Agentic ruling values (single-pass categorised verdict).
 # "validated" = confirmed real vulnerability.
 # The rest are categories of dismissal, each with a specific reason.

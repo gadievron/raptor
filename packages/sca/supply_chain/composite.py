@@ -76,6 +76,8 @@ from collections import defaultdict
 from dataclasses import replace
 from collections.abc import Mapping
 
+from core.schema_constants import severity_rank
+
 from ..models import (
     Dependency,
     Severity,
@@ -171,17 +173,6 @@ _HARD_PAIRS: frozenset[frozenset[str]] = frozenset({
 })
 
 
-# Severity rank for ordered comparisons.  Mirrors the order in
-# :data:`packages.sca.models.Severity` (``Literal``); kept hand-coded
-# rather than ``Literal.__args__``-derived because the literal's
-# order is the source of truth for displayed severity but the
-# RANKING is a separate semantic decision.
-_SEVERITY_ORDER: tuple[Severity, ...] = (
-    "info", "low", "medium", "high", "critical",
-)
-_RANK: Mapping[Severity, int] = {s: i for i, s in enumerate(_SEVERITY_ORDER)}
-
-
 def _dep_key(dep: Dependency) -> tuple[str, str, str | None]:
     """Per-version grouping key.  An attacker who spreads payload
     across multiple versions deliberately fragments the composite
@@ -265,7 +256,9 @@ def _promoted(
     NEVER demotes.  Original severity is preserved in evidence for
     audit / explainability.
     """
-    if _RANK[new_floor] <= _RANK[finding.severity]:
+    # Shared ascending ranking (core.schema_constants.severity_rank)
+    # over the Severity literal values.
+    if severity_rank(new_floor) <= severity_rank(finding.severity):
         # Floor doesn't lift this finding; still stamp evidence so
         # operators can see WHY this finding is in a composite-eligible
         # group even when no promotion was needed for THIS row.

@@ -63,6 +63,7 @@ from typing import Any
 from core.atomic_fs import write_text_atomically
 from core.json import JsonCache, save_json
 from core.logging import configure_cli_logging
+from core.schema_constants import severity_rank
 from core.security.log_sanitisation import sanitise_for_terminal
 
 from . import sca_cache_root, default_client
@@ -1159,13 +1160,6 @@ def _bounded_downgrade(
         lambda a, b: version_compare(eco, a, b)))  # type: ignore[arg-type]
 
 
-# Severity ordinal: lower is less bad. ``None`` (advisory has no scored
-# severity) is treated as ``medium`` — conservative but not pessimistic.
-_SEVERITY_ORDINAL = {
-    "none": 0, "low": 1, "medium": 2, "high": 3, "critical": 4,
-}
-
-
 @dataclass
 class _RankedCandidate:
     """One annotated harden candidate, ready for safety ranking.
@@ -1185,7 +1179,7 @@ class _RankedCandidate:
 
     version: str
     advisory_ids: list[str]
-    max_severity: int        # ``_SEVERITY_ORDINAL`` value; 0 if no advs
+    max_severity: int        # shared ``severity_rank`` value; 0 if no advs
     any_in_kev: bool         # at least one advisory is KEV-listed
     max_epss: float          # 0.0 if no EPSS data or no advs
     # True when the candidate's OSV lookup failed transiently: the
@@ -1197,13 +1191,18 @@ class _RankedCandidate:
 
 
 def _max_severity(advisories) -> int:
-    """Highest severity ordinal across an advisory list. 0 = none."""
+    """Highest severity rank across an advisory list. 0 = none.
+
+    ``None`` (advisory has no scored severity) is treated as
+    ``medium`` — conservative but not pessimistic; the ranking itself
+    is the shared :func:`core.schema_constants.severity_rank`.
+    """
     if not advisories:
         return 0
     out = 0
     for a in advisories:
         sev_lit = (a.severity.severity if a.severity is not None else "medium")
-        out = max(out, _SEVERITY_ORDINAL.get(sev_lit, 2))
+        out = max(out, severity_rank(sev_lit))
     return out
 
 

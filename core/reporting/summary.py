@@ -5,6 +5,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 import shutil
 
+from core.schema_constants import severity_rank
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.security.markdown_render import md_inline, md_prose
 from .document import ReportContext
@@ -46,9 +47,10 @@ def build_operator_summary(context: ReportContext, *, limit: int = 12, show_supp
         value = finding.get("status")
         return "Unknown" if value is None else value
 
-    priority = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+    # Shared ascending severity ranking, negated for the worst-first
+    # summary; unknown labels sink to the bottom tier.
     indexed = list(enumerate(context.findings, 1))
-    indexed.sort(key=lambda pair: (priority.get(str(pair[1].get("severity", "")).lower(), 5),
+    indexed.sort(key=lambda pair: (-severity_rank(str(pair[1].get("severity", ""))),
                                   str(pair[1].get("tool", "")), str(pair[1].get("file", "")),
                                   pair[1].get("line") or 0, pair[0]))
     eligible = [(i, f) for i, f in indexed if show_suppressed or not f.get("suppressed")]

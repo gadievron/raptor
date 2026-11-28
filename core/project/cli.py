@@ -17,6 +17,7 @@ import json
 from core.json import save_json as _save_summary_json
 from core.run.output import unique_run_suffix
 from core.run.scratch import temporary_text
+from core.schema_constants import severity_rank
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.source.gated import open_regular_gated
 from core.source.streams import preserving_stream_error
@@ -3207,12 +3208,6 @@ def _print_code_findings(merged, detailed: bool=False) -> None:
         print()
 
 
-_SCA_SEVERITY_RANK = {
-    "critical": 0, "high": 1, "medium": 2, "low": 3,
-    "none": 4, "info": 5, "": 6,
-}
-
-
 def _sca_finding_kind(finding):
     """Human label for an SCA finding's class/kind, from its
     ``vuln_type`` tag (``sca:<class>:<kind>``)."""
@@ -3254,7 +3249,10 @@ def _print_sca_findings_section(sca_findings, detailed: bool=False) -> None:
     because these are dep-level (no source file:line).
     """
     def _sev_rank(finding):
-        return _SCA_SEVERITY_RANK.get((finding.get("severity") or "").lower(), 6)
+        # Shared ascending ranking, negated for the worst-first table;
+        # none/info/unlabelled tie at the bottom (the SCA producer's
+        # equality) and break on the package-name key below.
+        return -severity_rank(finding.get("severity") or "")
 
     ordered = sorted(sca_findings, key=lambda f: (_sev_rank(f), _sca_finding_package(f)))
 
