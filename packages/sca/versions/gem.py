@@ -77,8 +77,14 @@ def _segments(version: str) -> list[_Segment]:
     if _ANCHORED_VERSION_RE.fullmatch(version) is None:
         msg = f"not a RubyGems version: {version!r}"
         raise ValueError(msg)
+    # Gem::Version rewrites "-" to ".pre." at construction, so
+    # "1.0.0-1" ≡ "1.0.0.pre.1" and sorts BEFORE "1.0.0". Dropping the
+    # dash instead (the old behaviour) made the tail a plain numeric
+    # segment — the prerelease compared NEWER than its release and an
+    # installed prerelease predating an advisory's fixed version was
+    # reported not vulnerable.
     out: list[_Segment] = []
-    for part in version.strip().split("."):
+    for part in version.strip().replace("-", ".pre.").split("."):
         for sub in re.findall(r"\d+|[A-Za-z]+", part):
             if sub.isdigit():
                 out.append(int(sub))

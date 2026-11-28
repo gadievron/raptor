@@ -35,6 +35,20 @@ def test_gem_prerelease_sorts_before_release() -> None:
     assert gem_cmp("1.0.0.alpha", "1.0.0.beta") == -1
 
 
+def test_gem_dash_prerelease_sorts_before_release() -> None:
+    """Gem::Version rewrites ``-`` to ``.pre.`` at construction, so
+    ``1.0.0-1`` ≡ ``1.0.0.pre.1`` and sorts BEFORE ``1.0.0``."""
+    assert gem_cmp("1.0.0-1", "1.0.0") == -1
+    assert gem_cmp("5.2.1-1", "5.2.1") == -1
+    assert gem_cmp("1.0.0-1", "1.0.0-2") == -1
+
+
+def test_gem_dash_prerelease_in_range() -> None:
+    """An installed prerelease predating the fix IS vulnerable."""
+    events = [{"introduced": "0"}, {"fixed": "1.0.0"}]
+    assert in_range("RubyGems", "1.0.0-1", events) is True
+
+
 def test_gem_in_range_via_dispatcher() -> None:
     """``versions.in_range`` should dispatch to the gem comparator."""
     events = [{"introduced": "1.0.0"}, {"fixed": "2.0.0"}]
