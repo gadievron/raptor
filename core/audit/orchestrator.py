@@ -10236,6 +10236,13 @@ def _run_audit_body(
         composition_active=config.open_discovery,
     )
 
+    # Bound BEFORE the post-pass try: the finally below retires the
+    # dark-probe executor, so these names must exist on every exit
+    # path — including an exception raised before the submit point.
+    _dark_outcomes: list[ReviewOutcome] = []
+    _dark_futures: list = []
+    _dark_executor = None
+
     try:
         if config.out_dir is not None:
             knowledge_runtime.write_artifacts(config.out_dir)
@@ -10868,10 +10875,6 @@ def _run_audit_body(
 
         _pass_ledger.end_phase()  # live_sink_requeue (when it ran)
 
-        _dark_outcomes: list[ReviewOutcome] = []
-        _dark_futures: list = []
-        _dark_executor = None
-
         if config.sweep_validate_findings:
             _pass_ledger.start_phase("sweep_promotion")
             pre_sweep = {
@@ -11209,6 +11212,21 @@ def _run_audit_body(
                 logger.debug("layer disagreement persistence failed", exc_info=True)
 
     finally:
+        # Retire the dark-probe executor on EVERY exit path: an
+        # exception between the early submit and the 5c drain (the IHV
+        # lane pool's error re-raise sits between them) abandoned a
+        # live pool of LLM probes whose non-daemon threads are joined
+        # at interpreter exit — trailing wall-clock and spend after the
+        # run already failed. Idempotent: the successful drain already
+        # shut it down, and shutdown() tolerates repeats.
+        if _dark_executor is not None:
+            try:
+                _dark_executor.shutdown(wait=False, cancel_futures=True)
+            except Exception:
+                logger.debug(
+                    "dark concurrent: executor retirement failed",
+                    exc_info=True,
+                )
         if review_resources is None:
             knowledge_runtime.close("review_context_deepen_and_disagreement_complete")
         else:
@@ -37644,7 +37662,9 @@ def _submit_dark_probes_early(
     try:
         futures = [executor.submit(_probe, o) for o in dark_outcomes]
     except Exception:
-        executor.shutdown(wait=False)
+        # cancel_futures: probes already queued before the failing
+        # submit must not start (and spend) behind the raise.
+        executor.shutdown(wait=False, cancel_futures=True)
         raise
     logger.info(
         "dark concurrent: submitted %d probes pre-Phase I",

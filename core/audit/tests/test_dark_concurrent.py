@@ -323,3 +323,95 @@ class TestDarkHandledSkip:
             include_diagnostics=True,
         )
         assert "f1" not in probed
+
+
+class TestExecutorLifetime:
+    def test_submit_failure_shuts_down_and_cancels_queued(
+            self, tmp_path, monkeypatch):
+        """A failing submit must not leave earlier-queued probes
+        runnable behind the raise: shutdown with cancel_futures."""
+        import concurrent.futures as cf
+
+        import pytest
+
+        calls: dict[str, Any] = {}
+
+        class _Boom(Exception):
+            pass
+
+        class _FakeExecutor:
+            def __init__(self, max_workers: int) -> None:
+                self.submits = 0
+
+            def submit(self, fn: Any, *args: Any) -> Any:
+                self.submits += 1
+                if self.submits == 2:
+                    raise _Boom("second submit fails")
+                return cf.Future()
+
+            def shutdown(self, wait: bool = True, *,
+                         cancel_futures: bool = False) -> None:
+                calls["shutdown"] = {
+                    "wait": wait, "cancel_futures": cancel_futures,
+                }
+
+        monkeypatch.setattr(cf, "ThreadPoolExecutor", _FakeExecutor)
+        o1 = _outcome(file="a.c", function="f1")
+        o2 = _outcome(file="b.c", function="f2")
+        result = OrchestratorResult(outcomes=[o1, o2])
+        with pytest.raises(_Boom):
+            _submit_dark_probes_early(
+                result, _config(tmp_path),
+                llm_client=lambda p, s: "response",
+                include_diagnostics=True,
+            )
+        assert calls["shutdown"] == {"wait": False, "cancel_futures": True}
+
+    def test_post_pass_finally_retires_dark_executor(self):
+        """The post-pass finally must retire the executor on EVERY
+        exit path (an exception between the early submit and the 5c
+        drain abandoned a live LLM-probe pool), and the executor name
+        must be bound BEFORE that try so the finally can never
+        NameError on an early exception."""
+        import ast
+        import inspect
+
+        import core.audit.orchestrator as _orch
+
+        tree = ast.parse(inspect.getsource(_orch))
+        retiring = None
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Try) and node.finalbody:
+                dumped = ast.dump(
+                    ast.Module(body=node.finalbody, type_ignores=[]))
+                if "_dark_executor" in dumped and "shutdown" in dumped:
+                    retiring = node
+                    break
+        assert retiring is not None, (
+            "no finally retires the dark-probe executor"
+        )
+        # cancel_futures: queued probes must not start behind the exit.
+        shutdown_calls = [
+            n for n in ast.walk(retiring)
+            if isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "shutdown"
+            and isinstance(n.func.value, ast.Name)
+            and n.func.value.id == "_dark_executor"
+        ]
+        assert shutdown_calls, "finally does not call _dark_executor.shutdown"
+        kw = {k.arg: getattr(k.value, "value", None)
+              for k in shutdown_calls[0].keywords}
+        assert kw.get("cancel_futures") is True
+        inits = [
+            n.lineno for n in ast.walk(tree)
+            if isinstance(n, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "_dark_executor"
+                    for t in n.targets)
+            and isinstance(n.value, ast.Constant)
+            and n.value.value is None
+        ]
+        assert inits, "no `_dark_executor = None` initialisation found"
+        assert min(inits) < retiring.lineno, (
+            "_dark_executor must be initialised before the retiring try"
+        )
