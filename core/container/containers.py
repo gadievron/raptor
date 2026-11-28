@@ -301,6 +301,18 @@ def launch_container(
     binding and reports the container's own address on that network as
     the endpoint: ``host_ip`` = container IP, ``host_port`` =
     ``container_port``.
+
+    Strand recovery contract: the container exists daemon-side the
+    moment ``docker run`` succeeds, which is necessarily BEFORE this
+    function returns and before any caller can register cleanup — a
+    crash (or a failure leg here, which still reports the id in
+    ``LaunchResult.container_id``) can therefore strand a container.
+    That window cannot be closed from inside a launcher that has no
+    caller teardown to hook into, so the sanctioned recovery is the
+    label-keyed sweep: pass ``labels`` identifying the owning run and
+    reap strands with
+    :func:`core.container.lifecycle.remove_labeled_containers`, which
+    removes exactly the labelled containers and nothing else.
     """
     # Reject env keys containing '=' — a caller-controlled key like
     # "FOO=BAR" would produce `-e FOO=BAR=value`, creating misnamed env
