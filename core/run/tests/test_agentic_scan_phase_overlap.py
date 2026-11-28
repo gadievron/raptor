@@ -381,6 +381,52 @@ class TestOverlapOrderingContracts:
         region = self.source[collect:phase_1a]
         assert region.count("_join_scan_lanes(_scan_lanes)") >= 5
 
+    def test_reachability_lane_starts_before_scanner_collection(self):
+        # The pre-pass has no scanner consumer: it must ride a lane
+        # started beside the scanner children, not block their launch.
+        start = self.source.index('"reachability-prepass", '
+                                  "_reachability_prepass_lane")
+        collect = self.source.index("# ---- Collect Semgrep results ----")
+        assert start < collect
+
+    def test_reachability_collection_before_first_checklist_writer(self):
+        # Latest safe collection point: after both scanner collections,
+        # BEFORE the cross-file taint phase — the next checklist writer
+        # — so the shipped writer ordering (prepass marks first) holds.
+        consume = self.source.index("_reachability_bg.result()")
+        codeql_collect = self.source.index(
+            "# ---- Collect CodeQL results ----")
+        taint_phase = self.source.index(
+            "# PHASE 1c: CROSS-FILE TAINT")
+        assert codeql_collect < consume < taint_phase
+
+    def test_reachability_overlap_honors_gates(self):
+        # The lane defers (shipped serial behavior) under the traced-
+        # build determinism gate, when the joern-scan lane already runs
+        # a JVM, and when the tuning-driven JVM concurrency gate
+        # refuses — never an unconditional overlap.
+        decision = self.source.index(
+            "_prepass_overlap = _overlap_scan_lanes")
+        block = self.source[decision:decision + 1800]
+        assert "_joern_bg is not None" in block
+        assert "joern_concurrency_gate" in block
+        start = self.source.index('"reachability-prepass", '
+                                  "_reachability_prepass_lane")
+        call = self.source[start:start + 160]
+        assert "overlap=_prepass_overlap" in call
+
+    def test_reachability_serial_execution_removed(self):
+        # The old pre-scan execution (assignment form) must be gone;
+        # the only run_reachability_prepass call is the lane body's.
+        assert ("reachability_prepass_result = run_reachability_prepass"
+                not in self.source)
+        lane_def = self.source.index("def _reachability_prepass_lane")
+        lane_end = self.source.index("all_sarif_files = []", lane_def)
+        lane_body = self.source[lane_def:lane_end]
+        assert "return run_reachability_prepass(" in lane_body
+        # Lane bodies are print-free by the _BackgroundPhase contract.
+        assert "print(" not in lane_body
+
     def test_cli_entry_interrupt_reaps_before_backstop(self):
         # The Ctrl-C arm of _cli_entry must reap still-live scan lanes
         # BEFORE closing the lifecycle marker: the collection-region

@@ -3606,6 +3606,9 @@ def main() -> int:
     # benefits from the dead-code signal even without context-map upgrades.
     # The returned inventory is threaded through to downstream consumers
     # (codeql analyzer, /validate post-pass) so they don't re-walk the tree.
+    # EXECUTION moved to the concurrent phase lanes below: only the lane
+    # body and its inputs are defined here — no scanner consumes the
+    # pre-pass output, so it no longer blocks the scanner launch.
     # ========================================================================
     reachability_prepass_result = None
     scan_inventory = None
@@ -3652,11 +3655,20 @@ def main() -> int:
                          exc_info=True)
             return None
 
-    try:
+    def _reachability_prepass_lane():
+        """Lane body for the reachability pre-pass (print-free; logs only).
+
+        Runs as a _BackgroundPhase beside the scanner children: no
+        scanner consumes its output — the checklist marks are first
+        read by the Phase 3 analysis child, and the checklist write
+        rides update_checklist's flock (atomic read-modify-write
+        against any concurrent writer in the run family). Collected
+        before PHASE 1c, the next checklist WRITER in the pipeline.
+        """
         from core.orchestration import run_reachability_prepass
         joern_srv = _try_cached_joern(original_repo_path, out_dir)
         try:
-            reachability_prepass_result = run_reachability_prepass(
+            return run_reachability_prepass(
                 target=original_repo_path,
                 agentic_out_dir=out_dir,
                 allow_unreachable=getattr(args, "allow_unreachable", False),
@@ -3666,24 +3678,6 @@ def main() -> int:
         finally:
             if joern_srv is not None:
                 joern_srv.stop()
-        if reachability_prepass_result.ran:
-            logger.info(
-                "Reachability pre-pass marked "
-                "%s dead-code "
-                "function(s) priority=low "
-                "(took %.1fs)",
-                reachability_prepass_result.marked_count,
-                reachability_prepass_result.duration_s,
-            )
-        else:
-            logger.debug(
-                "Reachability pre-pass skipped: %s", reachability_prepass_result.skipped_reason
-            )
-    except Exception:
-        logger.warning(
-            "Reachability pre-pass failed; continuing without it",
-            exc_info=True,
-        )
 
     all_sarif_files = []
     semgrep_metrics = {}
@@ -4092,6 +4086,52 @@ def main() -> int:
         _openant_bg = _BackgroundPhase("openant", _openant_lane,
                                        overlap=_overlap_scan_lanes)
         _scan_lanes.append(_openant_bg)
+
+    # Reachability pre-pass lane (lane body defined with its inputs at
+    # the PRE-PASS block above): always-on checklist enrichment with no
+    # scanner consumer — collected before PHASE 1c below, the next
+    # checklist writer in the pipeline. JVM pressure: with a cached CPG
+    # the pre-pass boots its own Joern server, so overlap defers to the
+    # lane's collection point (the shipped serial behavior) when the
+    # explicit joern-scan lane already runs a JVM beside the scanners,
+    # or when the tuning-driven concurrency gate says the host cannot
+    # fund another JVM beside the scanner children. Any decision
+    # failure also keeps serial ordering — always correct (same
+    # doctrine as the joern-scan lane's gate).
+    _prepass_overlap = _overlap_scan_lanes
+    if _prepass_overlap and _joern_bg is not None:
+        _prepass_overlap = False
+        logger.info(
+            "reachability prepass overlap refused: joern-scan lane "
+            "already runs a JVM beside the scanners")
+    elif _prepass_overlap:
+        try:
+            from packages.joern.prereqs import is_available as _joern_avail
+            if _joern_avail():
+                # A cached-CPG JVM boot is possible — same RAM gate as
+                # the joern-scan lane. (When no cached CPG exists the
+                # lane boots nothing and the gate was conservative;
+                # probing the cache here would re-add the serial cost
+                # this lane removes.)
+                from core.orchestration.joern_scan import (
+                    joern_concurrency_gate as _prepass_jvm_gate,
+                )
+                _pp_allowed, _pp_gate_reason = _prepass_jvm_gate(
+                    codeql_running=bool(run_codeql))
+                if not _pp_allowed:
+                    _prepass_overlap = False
+                    logger.info(
+                        "reachability prepass overlap refused: %s",
+                        _pp_gate_reason)
+        except Exception:
+            _prepass_overlap = False
+            logger.debug(
+                "reachability prepass overlap decision failed; "
+                "keeping serial ordering", exc_info=True)
+    _reachability_bg: _BackgroundPhase = _BackgroundPhase(
+        "reachability-prepass", _reachability_prepass_lane,
+        overlap=_prepass_overlap)
+    _scan_lanes.append(_reachability_bg)
 
     # ---- Collect Semgrep results ----
     if semgrep_proc:
@@ -4699,6 +4739,36 @@ def main() -> int:
             openant_metrics["error"] = openant_hard_error
             openant_metrics["hard_error"] = True
             logger.warning("OpenAnt scan failed (continuing): %s", e)
+
+    # ---- Collect the reachability pre-pass lane ----
+    # Latest safe point: the marks' first reader is the Phase 3
+    # analysis child, and the next checklist WRITER is the cross-file
+    # taint phase directly below — collecting here keeps the shipped
+    # writer ordering (prepass marks land before taint's). A deferred
+    # lane runs inline here; failure surface matches the original
+    # serial block verbatim.
+    try:
+        reachability_prepass_result = _reachability_bg.result()
+        if reachability_prepass_result.ran:
+            logger.info(
+                "Reachability pre-pass marked "
+                "%s dead-code "
+                "function(s) priority=low "
+                "(took %.1fs)",
+                reachability_prepass_result.marked_count,
+                reachability_prepass_result.duration_s,
+            )
+        else:
+            logger.debug(
+                "Reachability pre-pass skipped: %s",
+                reachability_prepass_result.skipped_reason,
+            )
+    except Exception:
+        reachability_prepass_result = None
+        logger.warning(
+            "Reachability pre-pass failed; continuing without it",
+            exc_info=True,
+        )
 
     # ========================================================================
     # PHASE 1c: CROSS-FILE TAINT (opt-in via --taint-crossfile)
