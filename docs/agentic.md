@@ -87,7 +87,8 @@ scan  →  dedup  →  prep  →  analyse (per finding)
    `--openant` adds the [OpenAnt](commands.md#openant) LLM semantic scan
    as a further channel alongside the pattern scanners.  `--openant-only`
    replaces Semgrep/CodeQL entirely with OpenAnt (combining it with
-   `--codeql`/`--codeql-only` is refused at parse time).  Configure it
+   `--codeql`/`--codeql-only` or `--joern-scan` is refused at parse
+   time).  Configure it
    with `--openant-core`, `--openant-model`, and `--openant-level`.
    `--openant-core` is consent-gated: a core that is not a clean
    checkout of the pinned commit (wrong commit, modified/untracked
@@ -102,9 +103,12 @@ scan  →  dedup  →  prep  →  analyse (per finding)
 4. **Analyse** -- each finding runs the exploitation-validator chain (Stages
    A--D) in a single pass.
 
-`--max-findings` caps the analysis set at 10 by default (each finding runs the
-full multi-pass chain, so the cap is deliberately low).  Use `--prefer <glob>`
-to push attack-surface files to the front of the queue before the cap applies.
+`--max-findings` caps the analysis set.  The default is provider-aware: a
+local primary (Ollama or a loopback endpoint — free inference) analyses ALL
+findings, while a cloud primary defaults to 10 (each finding runs the full
+multi-pass chain, so that cap is deliberately low).  Pass an explicit value
+to override either way; `0` means no cap.  Use `--prefer <glob>` to push
+attack-surface files to the front of the queue before the cap applies.
 
 
 ### Runtime and spend
@@ -392,8 +396,10 @@ with a verdict naming the check, and per-check counters join the report:
 
 ## Output
 
-Everything lands in the run's output directory (`out/agentic_<target>_<timestamp>/`
-or this session's project directory).
+Everything lands in the run's output directory
+(`out/agentic_<target>_<timestamp>_pid<N>_<seq>/`, or
+`agentic-<timestamp>-pid<N>-<seq>/` inside this session's project
+directory).
 
 | File | Contents |
 |------|----------|

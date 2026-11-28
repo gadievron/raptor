@@ -109,7 +109,7 @@ patches.
 
 | Flag | Description |
 |------|-------------|
-| `--max-findings <n>` | Maximum findings to analyse (default 10) |
+| `--max-findings <n>` | Maximum findings to analyse (provider-aware default: a local primary analyses all findings, a cloud primary defaults to 10; `0` = no cap) |
 | `--prefer <glob>` | Prioritise findings matching glob (repeatable) |
 | `--exclude-dir <glob>` | Exclude directories matching glob (repeatable) |
 | `--policy-groups <groups>` | Semgrep policy groups |
@@ -222,7 +222,7 @@ patches.
 
 | Flag | Description |
 |------|-------------|
-| `--sandbox <mode>` | Sandbox mode: `debug`, `frida`, `full`, `network-only`, `none`, `strict`, `target_run` |
+| `--sandbox <mode>` | Sandbox mode: `chromium`, `debug`, `frida`, `full`, `network-only`, `none`, `rr`, `strict`, `target_run` |
 | `--no-sandbox` | Disable sandbox entirely ([consent-gated](sandbox.md#disabling-the-sandbox)) |
 
 **Audit layer** (sandbox syscall audit)
@@ -777,6 +777,8 @@ Find vulnerable dependencies, gate CI, fix and pin.  Alias: `/raptor-sca`.
 /sca bump <path> ...
 /sca fingerprint <path-or-image-ref> [--save|--check]
 /sca triage <path>
+/sca fix-diff <path> ...
+/sca sbom <inspect|notices|stats|diff|why|collect|plan|verify-plan> ...
 ```
 
 **Scan flags** (default subcommand)
@@ -822,7 +824,11 @@ harness generation, and fuzzing.
 /binary runtime <binary>
 /binary trace-parser <run-dir>
 /binary harness <run-dir>
+/binary corpus <dir>
+/binary hunt <run-dir>
+/binary siblings <run-dir>
 /binary fuzz <binary>
+/binary joern <run-dir>
 /binary graph <run-dir>
 /binary report <run-dir>
 /binary handoff <run-dir>
@@ -936,8 +942,9 @@ Dynamic instrumentation via Frida.  Skill-dispatched.
 
 **Bundled templates:** `api-trace`, `ssl-unpin`, `binary-flow-trace`,
 `bb-coverage`, `seed-harvest`, `exec-and-load`, `sink-watch`,
-`jni-trace`, `call-edges`, `heap-trace` (authoritative list:
-`--list-templates`; combine with `--template a+b`).
+`jni-trace`, `call-edges`, `heap-trace`, `memory-scan` (authoritative
+list: `--list-templates`; combine with `--template a+b`; `--module
+<name>` scopes `memory-scan` to one loaded module).
 
 See the [Frida guide](frida.md) for installation and platform-specific
 setup.
@@ -961,6 +968,7 @@ Named workspaces that corral analysis runs into a shared directory.
 /project rename <old> <new>
 /project notes <name> [<text>] [--file <path>]
 /project add <name> <dir> [--target <path>]
+/project adopt <name> <run-or-directory>... [--target <path>]
 /project remove <name> <run> --to <path>
 /project report [<name>]
 /project diff <name> <run1> <run2>
@@ -971,6 +979,8 @@ Named workspaces that corral analysis runs into a shared directory.
 /project provenance [<name>]
 /project show <run>
 /project threat-model <action> [args]
+/project graph <status|stats|clear|rebuild> [<name>]
+/project ledger <build|status|show> [<artifact>] [<name>]
 /project annotations [<name>]
 /project annotations-diff <run-a> <run-b>
 /project clean [<name>] [--keep <n>] [--dedup] [--dry-run] [--yes]
@@ -1002,6 +1012,7 @@ Named workspaces that corral analysis runs into a shared directory.
 | `rename` | Rename a project (a name-derived default output dir moves with it; custom dirs never move; existing/claimed destination refused; `--force` past live runs keeps the old path, warning) |
 | `notes` | View or set project notes (inline text or `--file`) |
 | `add` | Add a run directory to the project |
+| `adopt` | Retro-create a project around existing run(s) (create-if-missing + add; target inferred from the run) |
 | `remove` | Remove a run, moving it to `--to <path>` |
 | `report` | Generate a merged report across all runs |
 | `diff` | Diff two runs within a project |
@@ -1012,6 +1023,8 @@ Named workspaces that corral analysis runs into a shared directory.
 | `provenance` | Provenance rollup across all runs (SHAs, engines, models, reproducibility) |
 | `show` | Show one run's provenance detail |
 | `threat-model` | Manage the project threat-model artefact (init/show/export/sync/lint/diff/report/add/remove) |
+| `graph` | Manage the persistent /understand graph store (status/stats/clear/rebuild) |
+| `ledger` | Engagement artifact ledger — enumerate the project target into per-artifact rows with coverage denominators (build/status/show) |
 | `annotations` | Show annotations across runs |
 | `annotations-diff` | Diff annotations between two runs |
 | `clean` | Delete old runs (`--keep <n>` retains the N most recent, `--dry-run` previews) |
@@ -1023,7 +1036,7 @@ Named workspaces that corral analysis runs into a shared directory.
 | `binary clear` | Clear all persisted binaries |
 | `trust` | List trust assertions (markers + persisted binaries count), or set a marker (`config`/`build`/`dynamic`) |
 | `untrust` | Remove a trust marker |
-| `set` | List settings, or set a registry key (`description`, `notes`, `threat-model`, `target-kind`, `build-command[.<lang>]`, `sandbox-floor`) |
+| `set` | List settings, or set a registry key (`description`, `notes`, `threat-model`, `target-kind`, `build-command[.<lang>]`, `sandbox-floor`, `journal-checkpoint`) |
 | `unset` | Remove a setting |
 | `get` | Print one setting's bare value (exit 1 when unset — script-friendly) |
 
@@ -1178,7 +1191,7 @@ Markdown files mirroring the source tree, with `## function_name` sections.
 
 | Flag | Description |
 |------|-------------|
-| `--status {clean,suspicious,finding,dormant,error,sink,entry_point}` | Annotation status (`sink`/`entry_point` are role markers consumed by IRIS spec promotion) |
+| `--status {clean,suspicious,finding,dormant,error,sink,entry_point,trust_boundary}` | Annotation status (`sink`/`entry_point`/`trust_boundary` are role markers consumed by IRIS spec promotion and role binding) |
 | `--cwe <CWE-XX>` | Associated CWE identifier |
 | `-m` / `--body <text>` | Annotation body text |
 | `--body-file <path>` | Read annotation body from file |
@@ -1461,6 +1474,7 @@ operator annotations.
 /review live                         # follow a running audit journal
 /review diff [run1 run2]              # compare verdicts across runs
 /review edges                        # edge obligations and blind spots
+/review tools                        # per-function tool/gate engagement
 /review verdict <id> tp|retest        # record an operator verdict
 ```
 
@@ -1477,6 +1491,7 @@ operator annotations.
 | `stale` | Source-drifted operator notes |
 | `stats` | Entry counts, costs, coverage % |
 | `compact` | Compact project journal index |
+| `tools` | Per-function tool/gate engagement — what could not run and why |
 
 For standing false-positive suppression, run
 `raptor review verdict <id> fp --ceremony` at your own terminal. The command
@@ -1510,7 +1525,7 @@ Send a free-form prompt to any configured LLM model and print the response.  Dev
 | `--temperature F` | model default | Sampling temperature |
 | `--json-schema PATH` | *(none)* | Path to a JSON schema file for structured output |
 | `--system-file PATH` | *(none)* | Load system prompt from a file |
-| `--raw` | off | Print response text only (compact JSON for structured output) |
+| `--raw` | off | With `--json-schema`: print the structured output as compact JSON; without it, no effect (free-form text prints as-is) |
 | `--debug` | off | Show model metadata, cost, and provider logging |
 | `--show-primary` | off | Print the default primary model (`provider/model`) a run without `--model` resolves, then exit without sending a prompt |
 
@@ -1567,10 +1582,10 @@ No flags.  Version is derived at render time via `git describe`.
 
 ## Python CLI (raptor.py)
 
-The `raptor.py` entry point supports 11 modes directly: `scan`, `sca`,
+The `raptor.py` entry point supports 12 modes directly: `scan`, `sca`,
 `binary`, `fuzz`, `web`, `agentic`, `codeql`, `analyze`, `doctor`, `describe`,
-and `frida`.  Most slash commands dispatch to either `raptor.py` or a
-`libexec/` script.
+`frida`, and `openant`.  Most slash commands dispatch to either `raptor.py`
+or a `libexec/` script.
 
 See [Python CLI](python-cli.md) for the full `raptor.py` reference including
 all mode-specific arguments and environment variables.

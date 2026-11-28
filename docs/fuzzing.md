@@ -350,6 +350,7 @@ python3 raptor.py fuzz --binary <path> [flags]
 | `--rank-crashes` | off | LLM re-rank of collected crashes before the analysis cap (ordering only; runs the campaign to a 3× pool and backfills past stack-hash duplicates; needs an external analysis model) |
 | `--timeout <ms>` | 1000 | Per-execution timeout in milliseconds |
 | `--out <dir>` | auto | Output directory |
+| `--project <name>` | none | Pin this run to the named project (precedence over the session binding and the last-activated default); `-` = explicitly projectless; invalid values are a hard error, never a fallback |
 | `--input-mode <mode>` | stdin | `stdin` or `file` (uses `@@`) |
 | `--dict <path>` | none | AFL dictionary file |
 
@@ -359,6 +360,7 @@ python3 raptor.py fuzz --binary <path> [flags]
 |------|-------------|
 | `--autonomous` | Enable intelligent corpus generation |
 | `--goal <text>` | Goal-directed fuzzing objective (e.g. "find heap overflow") |
+| `--memory-file <path>` | Learning-persistence memory file (default resolves to `${HOME}/.raptor/fuzzing_memory.json` — note: under `sudo -E`, `HOME` expands to root's home, not the operator's) |
 
 ### Orchestrator flags
 
@@ -394,7 +396,7 @@ python3 raptor.py fuzz --binary <path> [flags]
 | `--use-showmap` | Run `afl-showmap` after fuzzing for coverage analysis |
 | `--export-seed-corpus <dir>` | Export RAPTOR's built-in seed corpus to a directory and exit |
 | `--seed-profile <name>` | Select a built-in seed corpus profile (default: `default`) |
-| `--from-smt-witness <dir>` | Synthesize AFL seeds and dictionary tokens from an audit/validate run's SMT witnesses |
+| `--from-smt-witness <dir>` | Synthesize AFL seeds and dictionary tokens from a `/validate` or `/agentic` run's SMT witnesses (`attack-paths.json` `smt_model`, `autonomous_analysis_report.json` `smt_witness`; an `/audit` run dir yields zero seeds — it writes neither artifact) |
 | `--prepare-corpus` / `--seed-out <dir>` / `--seed-max-size <n>` / `--seed-include-lockfiles` | Build a seed corpus from the target repo without fuzzing |
 
 ### Goal options
@@ -637,7 +639,7 @@ LLVM (`brew install llvm`) and RAPTOR will auto-detect it.
 ## Output Structure
 
 ```
-out/fuzz_<binary>_<timestamp>/
+out/fuzz_<binary>_<timestamp>_pid<N>_<seq>/
   autonomous_corpus/          -- Generated seeds (--autonomous only)
     seed_basic_NNN            -- Universal seeds
     seed_json_NNN             -- Format-specific seeds
