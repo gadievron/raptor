@@ -548,6 +548,32 @@ def _reaper_split(reaper_cell: dict) -> None:
     _sweeper_main(pid, death_fd)  # never returns
 
 
+def _fallback_fd_sweep_candidates() -> list[int]:
+    """Candidate fds (3..bound) for the sweep when ``/proc/self/fd``
+    is unlistable.
+
+    Bounded by the NOFILE soft limit, mapped to 4096 when the limit
+    is unknown OR unlimited: ``RLIM_INFINITY`` is ``-1`` on Linux, so
+    feeding it straight to ``min()`` produced ``range(3, -1)`` — an
+    empty range that silently turned the whole fallback sweep into a
+    no-op (the inherited subprocess errpipe then stayed open in the
+    sweeper, blocking the parent's exec-status read until teardown).
+    An unlimited limit carries no usable bound, so it degrades to the
+    same 4096 the getrlimit-failure arm uses: high enough to cover
+    any realistically inherited descriptor table, low enough that the
+    fallback stays a bounded burst of close() calls. The 65536 cap
+    guards the other direction — a huge-but-finite soft limit must
+    not turn the sweep into millions of syscalls.
+    """
+    try:
+        _max = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+    except (ValueError, OSError):
+        _max = 4096
+    if _max < 0 or _max == resource.RLIM_INFINITY:
+        _max = 4096
+    return list(range(3, min(int(_max), 65536)))
+
+
 def _sweeper_main(payload_pid: int, death_fd) -> None:
     # Detach from the parent's stdio pipes so communicate() EOF is
     # governed by the payload tree alone; keep fd 2 for warnings.
@@ -573,11 +599,7 @@ def _sweeper_main(payload_pid: int, death_fd) -> None:
     try:
         _open = [int(_n) for _n in os.listdir("/proc/self/fd")]
     except (OSError, ValueError):
-        try:
-            _max = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
-        except (ValueError, OSError):
-            _max = 4096
-        _open = list(range(3, min(int(_max), 65536)))
+        _open = _fallback_fd_sweep_candidates()
     for _fd in _open:
         if _fd <= 2 or (death_fd is not None and _fd == death_fd):
             continue

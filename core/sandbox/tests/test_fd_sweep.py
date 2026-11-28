@@ -187,3 +187,52 @@ def test_range_sweep_has_no_numeric_ceiling(monkeypatch):
     monkeypatch.setattr(_fd_sweep, '_close_range', close_range)
     _fd_sweep.close_fds_except((7, 70001))
     assert ranges == [(3, 6, 0), (8, 70000, 0), (70002, 0xffffffff, 0)]
+
+
+class TestFallbackFdSweepCandidates:
+    """Unit pins for the /proc-unlistable fallback range.
+
+    The range must stay non-empty under EVERY soft-limit shape:
+    ``RLIM_INFINITY`` is ``-1`` on Linux, and ``min(-1, 65536)`` made
+    ``range(3, -1)`` — an empty sweep, silently.
+    """
+
+    def _candidates_with_soft_limit(self, monkeypatch, soft):
+        from core.sandbox import preexec
+        from core.testing.module_bindings import patch_module_attribute
+
+        patch_module_attribute(
+            monkeypatch, preexec, 'resource', 'getrlimit',
+            lambda res: (soft, soft))
+        return preexec._fallback_fd_sweep_candidates()
+
+    def test_unlimited_soft_limit_maps_to_the_bounded_fallback(
+            self, monkeypatch):
+        candidates = self._candidates_with_soft_limit(
+            monkeypatch, resource.RLIM_INFINITY)
+        assert candidates == list(range(3, 4096)), (
+            "RLIM_INFINITY must degrade to the 4096 fallback, not an "
+            "empty range")
+
+    def test_finite_soft_limit_bounds_the_range(self, monkeypatch):
+        assert self._candidates_with_soft_limit(
+            monkeypatch, 1024) == list(range(3, 1024))
+
+    def test_huge_finite_soft_limit_is_capped(self, monkeypatch):
+        # Counter-direction: a huge-but-finite limit must not turn the
+        # sweep into millions of close() calls.
+        assert self._candidates_with_soft_limit(
+            monkeypatch, 10**9) == list(range(3, 65536))
+
+    def test_getrlimit_failure_uses_the_bounded_fallback(
+            self, monkeypatch):
+        from core.sandbox import preexec
+        from core.testing.module_bindings import patch_module_attribute
+
+        def refuse(res):
+            raise OSError('no rlimit introspection')
+
+        patch_module_attribute(
+            monkeypatch, preexec, 'resource', 'getrlimit', refuse)
+        assert preexec._fallback_fd_sweep_candidates() == list(
+            range(3, 4096))
