@@ -214,6 +214,24 @@ class TestBaselineGate:
         assert rc == 0
         assert "STALE" in capsys.readouterr().out
 
+    def test_unparseable_runtime_file_fails_closed(self, tmp_path, capsys):
+        # The planted file spells a census target ("open") so the text
+        # prescreen admits it; the parse failure must then surface as
+        # the infrastructure exit, not drop the file from the census.
+        root = _plant(tmp_path, {
+            "core/broken.py": "fh = open(\ndef broken(:\n",
+        })
+        baseline = tmp_path / "baseline.json"
+        baseline.write_text(json.dumps({"keys": []}))
+        rc = main(["--root", str(root), "--baseline", str(baseline)])
+        assert rc == 2
+        assert "cannot parse runtime file core/broken.py" in \
+            capsys.readouterr().err
+
+    def test_census_file_raises_on_syntax_error(self):
+        with pytest.raises(ValueError, match="cannot parse runtime file"):
+            census_module.census_file("x.py", "fh = open(\n")
+
     def test_write_baseline_round_trips(self, tmp_path, capsys):
         root = self._tree(tmp_path)
         baseline = tmp_path / "baseline.json"

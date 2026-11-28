@@ -279,8 +279,13 @@ def scan_tree(root: Path) -> list[_Finding]:
         try:
             tree = ast.parse(p.read_text(encoding="utf-8",
                                          errors="replace"))
-        except SyntaxError:
-            continue
+        except SyntaxError as exc:
+            # Fail closed (check_transcript_seam's posture): a runtime
+            # file that stops parsing would otherwise exit this census
+            # silently, taking its vocabularies with it. main() maps
+            # this to the infrastructure exit (2).
+            msg = f"cannot parse runtime file {rel}: {exc}"
+            raise ValueError(msg) from exc
         scanner = _Scanner(rel)
         scanner.visit(tree)
         findings.extend(scanner.findings)
@@ -354,7 +359,11 @@ def main() -> int:
         print(f"[vocab] bad --root: {args.root}", file=sys.stderr)
         return 2
 
-    findings = scan_tree(args.root)
+    try:
+        findings = scan_tree(args.root)
+    except ValueError as exc:
+        print(f"[vocab] {exc}", file=sys.stderr)
+        return 2
     by_key = {f.key: f for f in findings}
 
     if args.json:

@@ -340,11 +340,16 @@ def _expr_head(node: ast.AST) -> str:
     return "?"
 
 
-def census_file(rel: str, source: str) -> _Visitor | None:
+def census_file(rel: str, source: str) -> _Visitor:
     try:
         tree = ast.parse(source)
-    except SyntaxError:
-        return None
+    except SyntaxError as exc:
+        # Fail closed (check_transcript_seam's posture): a runtime file
+        # that stops parsing would otherwise exit this census silently,
+        # taking its raw-read sites with it. main() maps this to the
+        # infrastructure exit (2).
+        msg = f"cannot parse runtime file {rel}: {exc}"
+        raise ValueError(msg) from exc
     # AST locations count physical CR/LF lines, not Unicode string separators.
     lines = source.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     v = _Visitor(rel, lines)
@@ -372,8 +377,6 @@ def run_census(root: Path) -> tuple[list[dict], list[dict]]:
         if not target_pattern.search(unicodedata.normalize("NFKC", source)):
             continue
         v = census_file(rel, source)
-        if v is None:
-            continue
         for lineno, art, prim in v.raw:
             raw.append({"file": rel, "artifact": art,
                         "primitive": prim, "line": lineno})
@@ -401,7 +404,11 @@ def main(argv: list[str] | None = None) -> int:
     baseline_path = (args.baseline if args.baseline
                      else Path(__file__).resolve().parent / BASELINE_NAME)
 
-    raw, hardened = run_census(root)
+    try:
+        raw, hardened = run_census(root)
+    except ValueError as exc:
+        print(f"[run-dir-reads] {exc}", file=sys.stderr)
+        return 2
 
     if args.json:
         args.json.write_text(json.dumps(

@@ -346,8 +346,16 @@ def scan(root: Path) -> tuple[dict[str, int], set[str]]:
             if not root_pattern.search(unicodedata.normalize("NFKC", text)):
                 continue
             tree = ast.parse(text)
-        except (OSError, SyntaxError):
+        except OSError:
             continue
+        except SyntaxError as exc:
+            # Fail closed (check_transcript_seam's posture): a test
+            # file that stops parsing would otherwise exit this census
+            # silently, taking its optional imports with it. main()
+            # maps this to the infrastructure exit (2).
+            rel = path.relative_to(root).as_posix()
+            msg = f"cannot parse test file {rel}: {exc}"
+            raise ValueError(msg) from exc
         visitor = _ImportScan(mods)
         visitor.visit(tree)
         skipif_conditions: list[str] | None = None
@@ -385,7 +393,11 @@ def main() -> int:
         print(f"error: root {root} is not a directory", file=sys.stderr)
         return 2
 
-    findings, mods = scan(root)
+    try:
+        findings, mods = scan(root)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
     if args.list_modules:
         for m in sorted(mods):

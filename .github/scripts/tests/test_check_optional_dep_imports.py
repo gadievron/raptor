@@ -408,3 +408,15 @@ def test_discovery_preserves_file_links_without_following_directory_links(det, t
     (root / "core/linked_tests").symlink_to(root / "outside", target_is_directory=True)
     findings, _ = det.scan(root)
     assert findings == {"core/test_link.py::anthropic": 1}
+
+
+def test_unparseable_test_file_fails_closed(det, tmp_path):
+    # The file spells an optional root, so the text prescreen admits it;
+    # the parse failure must then surface, not drop the file from the
+    # census.
+    root = _tree(tmp_path, {
+        "core/llm/tests/test_broken.py":
+            "import botocore.session\ndef broken(:\n",
+    })
+    with pytest.raises(ValueError, match="cannot parse test file"):
+        det.scan(root)

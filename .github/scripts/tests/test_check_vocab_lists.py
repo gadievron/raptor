@@ -117,6 +117,31 @@ class TestAllowedPaths:
         assert det.scan_tree(root) == []
 
 
+class TestFailClosedParsing:
+    def test_unparseable_runtime_file_raises(self, det, tmp_path):
+        root = _tree(tmp_path, "core/broken.py", "def broken(:\n")
+        with pytest.raises(ValueError, match="cannot parse runtime file"):
+            det.scan_tree(root)
+
+    def test_unparseable_runtime_file_exits_infrastructure(
+            self, det, tmp_path, capsys):
+        root = _tree(tmp_path, "core/broken.py", "def broken(:\n")
+        baseline = tmp_path / "baseline.json"
+        baseline.write_text("{}", encoding="utf-8")
+        argv = sys.argv
+        sys.argv = [
+            "check_vocab_lists.py", "--root", str(root),
+            "--baseline", str(baseline),
+        ]
+        try:
+            rc = det.main()
+        finally:
+            sys.argv = argv
+        assert rc == 2
+        assert "cannot parse runtime file core/broken.py" in \
+            capsys.readouterr().err
+
+
 class TestBaselineSemantics:
     def _run(self, det, root, baseline, capsys):
         import sys
