@@ -32,7 +32,7 @@ from __future__ import annotations
 import logging
 from core.source.streams import preserving_stream_error
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -3012,6 +3012,33 @@ _WRAPPER_EXCLUSION_RE = re.compile(
 )
 
 
+def _iter_wrapper_code_lines(source_lines: Iterable[str]) -> Iterator[str]:
+    """Stripped code lines for the thin-wrapper SLOC test.
+
+    Block-comment interiors are skipped by STATE, not by a leading-'*'
+    convention: a line starting with '*' outside a comment is real code
+    (a store through a dereferenced pointer, ``*out = v;``), not a
+    comment continuation. Dropping such lines undercounted the body and
+    let multi-statement functions pass the trivial-wrapper SLOC test —
+    when a line's class is ambiguous this iterator keeps it, so the
+    refutation refuses rather than retires a finding on a miscount.
+    """
+    in_block_comment = False
+    for line in source_lines:
+        text = line.strip()
+        if in_block_comment:
+            if "*/" in text:
+                in_block_comment = False
+            continue
+        if text.startswith("/*"):
+            if "*/" not in text:
+                in_block_comment = True
+            continue
+        if not text or text.startswith(("//", "#")) or text in ("{", "}"):
+            continue
+        yield text
+
+
 def _refute_by_callee_inheritance(
     outcome,
     source: str,
@@ -3046,10 +3073,7 @@ def _refute_by_callee_inheritance(
         # Keep short inputs on the cheaper C splitter; large bodies can stop
         # at the SLOC limit without allocating their full line list.
         source_lines = source.splitlines() if len(source) < 16 * 1024 else iter_splitlines(source)
-        for line in source_lines:
-            text = line.strip()
-            if not text or text.startswith(("//", "/*", "*", "#")) or text in ("{", "}"):
-                continue
+        for text in _iter_wrapper_code_lines(source_lines):
             code_lines.append(text)
             # The first retained line is the signature. Twelve retained
             # lines already exceed the ten-body-line limit, regardless of
@@ -3057,15 +3081,9 @@ def _refute_by_callee_inheritance(
             if len(code_lines) > 11:
                 return None
     else:
-        code_lines = [
-            ln.strip() for ln in source.strip().splitlines()
-            if ln.strip()
-            and not ln.strip().startswith("//")
-            and not ln.strip().startswith("/*")
-            and not ln.strip().startswith("*")
-            and not ln.strip().startswith("#")
-            and ln.strip() not in ("{", "}")
-        ]
+        code_lines = list(
+            _iter_wrapper_code_lines(source.strip().splitlines())
+        )
     body_lines = code_lines[1:] if code_lines else []
 
     if len(body_lines) > 10:

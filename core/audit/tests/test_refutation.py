@@ -2296,6 +2296,45 @@ class TestCalleeInheritance:
         )
         assert r is None
 
+    def test_leading_star_stores_count_toward_sloc(self):
+        """`*dst++ = ...;` body lines are code, not comment continuations.
+
+        The leading-'*' skip undercounted pointer-store bodies, so a
+        12-statement function passed the <=10 SLOC thin-wrapper test
+        and the refutation retired a finding on a miscount.
+        """
+        lines = ["void big_copy(int *dst, struct src *s)", "{"]
+        for i in range(12):
+            lines.append(f"    *dst++ = inner(s->v{i});")
+        lines.append("}")
+        source = "\n".join(lines)
+        outcome = _Outcome(
+            hypothesis="calls vulnerable function inner",
+        )
+        r = _refute_by_callee_inheritance(
+            outcome, source, ["inner"],
+        )
+        assert r is None
+
+    def test_block_comment_lines_do_not_count_toward_sloc(self):
+        """A long /* ... */ doc block never defeats the SLOC test."""
+        comment = ["/* wrapper doc:"]
+        for i in range(12):
+            comment.append(f" * line {i} of prose")
+        comment.append(" */")
+        source = (
+            "\n".join(comment) + "\n"
+            + self._THIN_WRAPPER
+        )
+        outcome = _Outcome(
+            hypothesis="calls vulnerable function aead_sendmsg",
+        )
+        r = _refute_by_callee_inheritance(
+            outcome, source, ["aead_sendmsg"],
+        )
+        assert r is not None
+        assert r.gate == "callee_inheritance"
+
     def test_integrated_via_refute_hypothesis(self):
         """Gate 6 fires through the main refute_hypothesis entry point."""
         checklist = {

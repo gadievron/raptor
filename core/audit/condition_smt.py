@@ -6359,11 +6359,33 @@ def check_race_protection(
     # (base, field) -> covering-lock-object sets, one per lock-kind access
     expr_lock_objs: dict[tuple[str, str], list[set[str]]] = {}
 
+    # Block-comment interiors are skipped by STATE, not by a leading-'*'
+    # convention: a line starting with '*' outside a comment is real code
+    # (a store through a dereferenced pointer, `*out = p->field;`).
+    # Treating every leading-'*' line as a comment continuation hid such
+    # accesses from the count and minted false protected=True verdicts —
+    # the suppressing direction this checker must avoid (its verdict can
+    # retire a shared-writer-race receipt). Comment spans are blanked
+    # with spaces so regex match positions stay aligned with the raw line.
+    in_block_comment = False
     for i, line in enumerate(lines):
+        if in_block_comment:
+            end = line.find("*/")
+            if end == -1:
+                continue
+            line = " " * (end + 2) + line[end + 2:]
+            in_block_comment = False
+        opener = line.find("/*")
+        while opener != -1:
+            closer = line.find("*/", opener + 2)
+            if closer == -1:
+                line = line[:opener]
+                in_block_comment = True
+                break
+            line = line[:opener] + " " * (closer + 2 - opener) + line[closer + 2:]
+            opener = line.find("/*", closer + 2)
         stripped = line.lstrip()
-        if stripped.startswith(("//", "/*")):
-            continue
-        if stripped.startswith("*") and not stripped.startswith("*/"):
+        if stripped.startswith("//"):
             continue
 
         accesses = list(field_re.finditer(line))

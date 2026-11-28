@@ -1014,6 +1014,47 @@ class TestCheckRaceProtection:
         assert r.protected is False
         assert r.unprotected_accesses > 0
 
+    def test_leading_star_store_counts_as_access(self):
+        """`*out = p->field;` is code, not a comment continuation.
+
+        The leading-'*' line skip hid stores through a dereferenced
+        pointer from the access count and reported protected=True for
+        a function with an unprotected access.
+        """
+        from core.audit.condition_smt import check_race_protection
+        src = (
+            "static void f(struct s *p, int *out)\n"
+            "{\n"
+            "    int v;\n"
+            "    spin_lock(&p->lock);\n"
+            "    v = p->field;\n"
+            "    spin_unlock(&p->lock);\n"
+            "    *out = p->field;\n"
+            "}\n"
+        )
+        r = check_race_protection(src)
+        assert r.protected is False
+        assert r.total_accesses == 4
+        assert r.unprotected_accesses == 1
+
+    def test_block_comment_continuation_still_skipped(self):
+        """Field mentions inside /* ... */ never count as accesses."""
+        from core.audit.condition_smt import check_race_protection
+        src = (
+            "void foo(struct bar *b) {\n"
+            "    /* reads b->count under the lock;\n"
+            "     * b->count is also touched by the writer\n"
+            "     */\n"
+            "    spin_lock(&b->lock);\n"
+            "    b->count++;\n"
+            "    spin_unlock(&b->lock);\n"
+            "}\n"
+        )
+        r = check_race_protection(src)
+        assert r.protected is True
+        # lock, count++, unlock — the two comment mentions never count.
+        assert r.total_accesses == 3
+
     def test_raw_spinlock_scope_recognised(self):
         """raw_spin_lock_irqsave has no `\\b` match inside its unlock
         twin, so it needs its own seed pair — without it fully locked
