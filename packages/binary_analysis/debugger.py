@@ -152,11 +152,18 @@ class GDBDebugger:
         # blocks, namespace net/pid isolation, and Landlock active.
         try:
             if input_file:
-                with Path(input_file).open("rb") as f:
+                # The crash input rides on stdin; the sandbox audits
+                # the descriptor against its read allowlist, so grant
+                # the (resolved) input path explicitly rather than
+                # waiving the fd — the child is meant to read exactly
+                # this file.
+                input_path = Path(input_file).resolve()
+                with input_path.open("rb") as f:
                     result = _sandbox_run(
                         cmd, profile="debug",
                         **crash_execution_policy(self.binary.parent),
                         target=binary_dir_str, output=script_dir,
+                        readable_paths=[str(input_path)],
                         stdin=f,
                         capture_output=True,
                         text=True,

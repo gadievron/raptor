@@ -634,11 +634,17 @@ class CrashAnalyser:
             # profile='debug' permits ptrace; all other seccomp blocks remain.
             cmd = gdb_command(cmd_file, self.binary)
             binary_dir = str(self.binary.parent.resolve())
-            with Path(input_file).open("rb") as f:
+            # The crash input rides on stdin; the sandbox audits the
+            # descriptor against its read allowlist, so grant the
+            # (resolved) input path explicitly rather than waiving the
+            # fd — the child is meant to read exactly this file.
+            input_path = Path(input_file).resolve()
+            with input_path.open("rb") as f:
                 result = _sandbox_run(
                     cmd, profile="debug",
                     **crash_execution_policy(self.binary.parent),
                     target=binary_dir, output=binary_dir,
+                    readable_paths=[str(input_path)],
                     stdin=f,
                     capture_output=True,
                     text=True,
@@ -816,12 +822,16 @@ class CrashAnalyser:
             # Run LLDB with longer timeout — debugger needs ptrace.
             try:
                 binary_dir = str(self.binary.parent.resolve())
-                with Path(input_file).open("rb") as stdin_f:
+                # stdin fd audited against the read allowlist — grant
+                # the resolved input path (see the GDB path above).
+                input_path = Path(input_file).resolve()
+                with input_path.open("rb") as stdin_f:
                     result = _sandbox_run(
                         lldb_command(cmd_file, self.binary),
                         profile="debug",
                         **crash_execution_policy(self.binary.parent),
                         target=binary_dir, output=binary_dir,
+                        readable_paths=[str(input_path)],
                         stdin=stdin_f,
                         capture_output=True,
                         text=True,
@@ -931,13 +941,17 @@ class CrashAnalyser:
 
             # LLDB fallback — also a debugger, needs ptrace (profile='debug').
             binary_dir = str(self.binary.parent.resolve())
-            with Path(input_file).open("rb") as fh_in:
+            # stdin fd audited against the read allowlist — grant the
+            # resolved input path (see the GDB path above).
+            input_path = Path(input_file).resolve()
+            with input_path.open("rb") as fh_in:
                 result = _sandbox_run(
                     lldb_command(cmd_file, self.binary),
                     stdin=fh_in,
                     profile="debug",
                     **crash_execution_policy(self.binary.parent),
                     target=binary_dir, output=binary_dir,
+                    readable_paths=[str(input_path)],
                     capture_output=True,
                     text=True,
                     timeout=30,
@@ -1709,12 +1723,16 @@ class CrashAnalyser:
             # the default `full` profile (seccomp incl. ptrace
             # block, Landlock, net block) is appropriate.
             binary_dir = str(self.binary.parent.resolve())
-            with Path(input_file).open("rb") as fh_in:
+            # stdin fd audited against the read allowlist — grant the
+            # resolved input path (see the GDB path above).
+            input_path = Path(input_file).resolve()
+            with input_path.open("rb") as fh_in:
                 result = _sandbox_run(
                     [str(self.binary)],
                     stdin=fh_in,
                     **crash_execution_policy(self.binary.parent),
                     target=binary_dir, output=binary_dir,
+                    readable_paths=[str(input_path)],
                     capture_output=True,
                     text=True,
                     timeout=30,

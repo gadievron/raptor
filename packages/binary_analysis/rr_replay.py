@@ -72,6 +72,15 @@ def replay(trace_dir=None, *, commands: bytes | None = None, timeout=60):
             kwargs.update(input=commands, capture_output=True)
         else:
             kwargs.update(stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
+            # Interactive replay exists to hand the operator's own
+            # terminal to the debugger; the sandbox audits stdin
+            # descriptors (a read-capable fd is a capability that
+            # outlives Landlock), so declare this grant explicitly
+            # instead of letting the audit refuse the session.
+            try:
+                kwargs['pass_fds_declared'] = [sys.stdin.fileno()]
+            except (OSError, ValueError, AttributeError):
+                pass
         result = run(command, **kwargs)
         # rr can return GDB's zero status after its replay server aborts.
         # Captured automation must not promote a fatal/divergent replay to
