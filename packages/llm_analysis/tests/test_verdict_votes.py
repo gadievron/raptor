@@ -48,10 +48,33 @@ class TestTallyVerdictVotes:
         assert tally_verdict_votes([True, None]).unanimous is True
         assert tally_verdict_votes([True, False]).disputed is True
 
-    def test_truthy_values_are_boolean_coerced(self):
-        t = tally_verdict_votes([1, 0, "yes"])
-        assert t.exploitable == 2
+    def test_non_bool_shapes_are_abstentions(self):
+        # Strict tri-state, same as read_verdict: boolean coercion
+        # let the string "false" cast an EXPLOITABLE vote — a
+        # two-model panel voting [False, "false"] (schema drift from
+        # a less-sanitized producer) read as a dispute with a
+        # one-sided "tie" instead of a clean high-negative agreement.
+        t = tally_verdict_votes([1, 0, "yes", "false", 0.0, [], {}])
+        assert t.exploitable == 0
+        assert t.not_exploitable == 0
+        assert t.abstained == 7
+
+    def test_real_bools_still_count(self):
+        # Both directions: strictness must not eat genuine votes.
+        t = tally_verdict_votes([True, False, "false", None])
+        assert t.exploitable == 1
         assert t.not_exploitable == 1
+        assert t.abstained == 2
+        assert t.disputed is True
+
+    def test_string_false_never_manufactures_a_dispute(self):
+        # The repro scenario end-to-end at the tally level: model A
+        # False + model B "false" is a unanimous negative with one
+        # abstainer, never a disputed tie.
+        t = tally_verdict_votes([False, "false"])
+        assert t.disputed is False
+        assert t.tie is False
+        assert t.majority() is False
 
 
 def _consensus(fid: str, is_exploitable, model: str = "m2") -> dict:

@@ -426,3 +426,47 @@ class TestTieHandling:
         assert insights[0]["model"] == "m3"
         assert insights[0]["verdict"] is False
         assert "tie" not in insights[0]
+
+
+class TestJunkVerdictShapes:
+    def test_string_false_does_not_manufacture_a_dispute(self):
+        # Schema drift from a less-sanitized producer (cached/merged
+        # multi_model_analyses JSON): model B's verdict arrives as the
+        # STRING "false". Boolean coercion in the tally counted it as
+        # an EXPLOITABLE vote while the strict model lists in the same
+        # function read it as an abstention — the output claimed a
+        # "disputed" finding with a one-sided tie listing only model
+        # A. Honest answer: one real False vote, one abstainer —
+        # high-negative.
+        results = {
+            "f1": {
+                "analysed_by": "model-a",
+                "is_exploitable": False,
+                "multi_model_analyses": [
+                    {"model": "model-a", "is_exploitable": False,
+                     "reasoning": "clean"},
+                    {"model": "model-b", "is_exploitable": "false",
+                     "reasoning": "clean too"},
+                ],
+            },
+        }
+        out = correlate_results(results)
+        assert out["confidence_signals"]["f1"] == "high-negative"
+        assert out["unique_insights"] == []
+        assert out["summary"]["disputed"] == 0
+
+    def test_junk_true_shape_never_casts_an_exploitable_vote(self):
+        # Same rule on the other side: "true"/1 is not a vote either.
+        results = {
+            "f1": {
+                "analysed_by": "model-a",
+                "is_exploitable": False,
+                "multi_model_analyses": [
+                    {"model": "model-a", "is_exploitable": False},
+                    {"model": "model-b", "is_exploitable": "true"},
+                    {"model": "model-c", "is_exploitable": 1},
+                ],
+            },
+        }
+        out = correlate_results(results)
+        assert out["confidence_signals"]["f1"] == "high-negative"

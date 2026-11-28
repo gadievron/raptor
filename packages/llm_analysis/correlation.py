@@ -76,18 +76,23 @@ class VoteTally:
 def tally_verdict_votes(votes: Iterable[Any]) -> VoteTally:
     """Count raw ``is_exploitable`` values into a :class:`VoteTally`.
 
-    ``None`` (the response-validation null for a missing/failed
-    verdict) is an abstention; every other value is boolean-coerced
-    into a real vote.
+    Strict tri-state, matching ``read_verdict``: only a genuine bool
+    is a vote; everything else — ``None`` (the response-validation
+    null) and any junk shape that bypassed validation (``"false"``,
+    ``0.0``, ``[]``) — is an abstention. Boolean coercion let the
+    string ``"false"`` cast an EXPLOITABLE vote, manufacturing
+    disputes (and one-sided "ties") between models that in fact
+    agreed, while every strict consumer of the same tally read the
+    identical value as a non-vote.
     """
     exploitable = not_exploitable = abstained = 0
     for v in votes:
-        if v is None:
-            abstained += 1
-        elif v:
+        if v is True:
             exploitable += 1
-        else:
+        elif v is False:
             not_exploitable += 1
+        else:
+            abstained += 1
     return VoteTally(
         exploitable=exploitable,
         not_exploitable=not_exploitable,
