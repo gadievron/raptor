@@ -7,6 +7,27 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
+# The publish step must gate on the outcome of every evidence-PRODUCING
+# step in the verification chain. Retention-only steps (signature over the
+# evidence bundle, artifact upload) are deliberately warn-only.
+CHAIN_OUTCOME_VARS = (
+    "INVENTORY_OUTCOME",
+    "NOTICE_EVIDENCE_OUTCOME",
+    "LICENSE_REPORT_OUTCOME",
+    "UV_BINDING_OUTCOME",
+    "UV_ATTESTATION_OUTCOME",
+    "EVIDENCE_CHECKSUMS_OUTCOME",
+)
+CHAIN_STEP_IDS = {
+    "INVENTORY_OUTCOME": "inventory",
+    "NOTICE_EVIDENCE_OUTCOME": "notice_evidence",
+    "LICENSE_REPORT_OUTCOME": "license_report",
+    "UV_BINDING_OUTCOME": "uv_binding",
+    "UV_ATTESTATION_OUTCOME": "uv_attestation",
+    "EVIDENCE_CHECKSUMS_OUTCOME": "evidence_checksums",
+}
+RETENTION_ONLY_STEP_IDS = {"evidence_attestation", "retain_attestation"}
+
 
 def test_publication_reports_gaps_without_gating_the_exact_image():
     workflow = (ROOT / ".github/workflows/dockerhub-publish.yml").read_text()
@@ -87,7 +108,8 @@ def test_publication_allows_gap_reports_but_rejects_changed_image_bytes(tmp_path
                IMAGE_INPUTS="a" * 64, TEST_FINGERPRINT="a" * 64,
                TEST_SCOPE_CALLS=str(scope_calls), TEST_SCOPE_STATUS=str(scope_status),
                TEST_MANIFEST=str(manifest), TEST_COPIES=str(copied),
-               GITHUB_OUTPUT=str(tmp_path / "outputs"))
+               GITHUB_OUTPUT=str(tmp_path / "outputs"),
+               **{name: "success" for name in CHAIN_OUTCOME_VARS})
     remote_manifest = tmp_path / "remote-manifest.json"
     env["TEST_REMOTE_MANIFEST"] = str(remote_manifest)
     outputs = tmp_path / "outputs"
@@ -122,6 +144,79 @@ def test_publication_allows_gap_reports_but_rejects_changed_image_bytes(tmp_path
             calls = copied.read_text().splitlines()
             assert len(calls) == 2
             assert all("--preserve-digests" in call and "container-oci:verified" in call for call in calls)
+
+
+@pytest.mark.parametrize("broken", list(CHAIN_OUTCOME_VARS))
+@pytest.mark.parametrize("bad_outcome", ["failure", "skipped"])
+def test_publication_refuses_when_any_verification_chain_step_broke(tmp_path, broken, bad_outcome):
+    import hashlib
+    import os
+
+    binary_dir = tmp_path / "bin"
+    binary_dir.mkdir()
+    skopeo = binary_dir / "skopeo"
+    skopeo.write_text("#!/bin/sh\nset -eu\ncase \"$1\" in\ninspect) cat \"$TEST_MANIFEST\" ;;\ncopy) printf '%s\\n' \"$*\" >> \"$TEST_COPIES\" ;;\n*) exit 42 ;;\nesac\n")
+    skopeo.chmod(0o755)
+    runtime = tmp_path / "runner"
+    evidence = runtime / "container-sbom"
+    evidence.mkdir(parents=True)
+    raw = b'{"schemaVersion":2}'
+    (evidence / "image-digest.txt").write_text("sha256:" + hashlib.sha256(raw).hexdigest() + "\n")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_bytes(raw)
+    copied = tmp_path / "copied.txt"
+    outputs = tmp_path / "outputs"
+    env = dict(os.environ, PATH=str(binary_dir) + os.pathsep + os.environ["PATH"],
+               RUNNER_TEMP=str(runtime), TAGS="example.invalid/image:a",
+               DOCKER_CONFIG=str(tmp_path / "docker-auth"), INPUT_TAG="v1.2.3",
+               IMAGE_INPUTS="a" * 64,
+               TEST_MANIFEST=str(manifest), TEST_COPIES=str(copied),
+               GITHUB_OUTPUT=str(outputs),
+               **{name: "success" for name in CHAIN_OUTCOME_VARS})
+    env[broken] = bad_outcome
+    result = subprocess.run(["bash", "-c", publication_script()], env=env, text=True, capture_output=True)
+    assert result.returncode != 0
+    assert "refusing to publish" in result.stdout
+    assert not copied.exists()
+    assert not outputs.exists()
+
+
+def test_publication_gate_covers_every_evidence_producing_step():
+    """Closure: a new continue-on-error evidence step must join the publish gate.
+
+    Every step in the build-push job that carries both an `id:` and
+    `continue-on-error: true` must either be gated by the publish step
+    (its outcome exported into the publish env) or sit on the explicit
+    retention-only allowlist. Steps without an id cannot be referenced
+    at all, so the only tolerated id-less continue-on-error step is the
+    artifact upload.
+    """
+    workflow = (ROOT / ".github/workflows/dockerhub-publish.yml").read_text()
+    builder = workflow.split("  update-image-docs:\n", 1)[0]
+    steps = re.findall(r"^      - name: ([^\n]+)\n(.*?)(?=^      - name: |\Z)", builder, re.MULTILINE | re.DOTALL)
+    assert steps, "no steps parsed from the build-push job"
+    swallowing_ids = set()
+    for name, body in steps:
+        if "continue-on-error: true" not in body:
+            continue
+        id_match = re.search(r"^        id: (\S+)$", body, re.MULTILINE)
+        if id_match is None:
+            assert "uses: actions/upload-artifact" in body, (
+                f"continue-on-error step {name!r} has no id and is not an artifact "
+                "upload; give it an id and gate it in the publish step"
+            )
+            continue
+        swallowing_ids.add(id_match.group(1))
+    gated_ids = set(CHAIN_STEP_IDS.values())
+    assert swallowing_ids == gated_ids | RETENTION_ONLY_STEP_IDS
+    publish_body = dict(steps)["Publish verified image"]
+    for env_var, step_id in CHAIN_STEP_IDS.items():
+        assert f"{env_var}: ${{{{ steps.{step_id}.outcome }}}}" in publish_body, (
+            f"publish step does not import {step_id}'s outcome"
+        )
+        assert f'"${env_var}" == success' in publish_body, (
+            f"publish step does not check {env_var}"
+        )
 
 
 def test_documentation_updates_only_follow_verified_latest_publication():

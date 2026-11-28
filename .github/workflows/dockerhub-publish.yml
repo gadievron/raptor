@@ -444,6 +444,12 @@ jobs:
           INPUT_TAG: ${{ github.event.inputs.tag }}
           IMAGE_INPUTS: ${{ needs.scope.outputs.fingerprint }}
           TAGS: ${{ steps.tags.outputs.tags }}
+          INVENTORY_OUTCOME: ${{ steps.inventory.outcome }}
+          NOTICE_EVIDENCE_OUTCOME: ${{ steps.notice_evidence.outcome }}
+          LICENSE_REPORT_OUTCOME: ${{ steps.license_report.outcome }}
+          UV_BINDING_OUTCOME: ${{ steps.uv_binding.outcome }}
+          UV_ATTESTATION_OUTCOME: ${{ steps.uv_attestation.outcome }}
+          EVIDENCE_CHECKSUMS_OUTCOME: ${{ steps.evidence_checksums.outcome }}
         run: |
           set -euo pipefail
           if [[ -z "$INPUT_TAG" ]]; then
@@ -451,6 +457,27 @@ jobs:
             python3 .github/scripts/dockerhub_scope.py --check-main || rc=$?
             if [[ "$rc" -eq 1 ]]; then exit 0; fi
             if [[ "$rc" -ne 0 ]]; then exit "$rc"; fi
+          fi
+          # "Verified" must mean the verification chain actually ran, not
+          # just digest equality. The evidence steps run continue-on-error
+          # so a broken chain still uploads partial evidence for diagnosis;
+          # this gate is what stops a broken chain from shipping an image
+          # that claims verification. A reported coverage GAP still
+          # publishes (the report says so); a crashed or skipped evidence
+          # STEP does not. Retention-only steps (the actions/attest
+          # signature and the artifact upload) stay warn-only: they
+          # authenticate and retain the evidence bundle but produce none
+          # of the verification evidence itself.
+          failed=""
+          [[ "$INVENTORY_OUTCOME" == success ]] || failed="$failed inventory"
+          [[ "$NOTICE_EVIDENCE_OUTCOME" == success ]] || failed="$failed notice-evidence"
+          [[ "$LICENSE_REPORT_OUTCOME" == success ]] || failed="$failed license-report"
+          [[ "$UV_BINDING_OUTCOME" == success ]] || failed="$failed uv-binding"
+          [[ "$UV_ATTESTATION_OUTCOME" == success ]] || failed="$failed uv-attestation"
+          [[ "$EVIDENCE_CHECKSUMS_OUTCOME" == success ]] || failed="$failed evidence-checksums"
+          if [[ -n "$failed" ]]; then
+            echo "::error::refusing to publish: verification-chain step(s) did not succeed:${failed}"
+            exit 1
           fi
           source="oci:${RUNNER_TEMP}/container-oci:verified"
           exported_digest=$(cat "${RUNNER_TEMP}/container-sbom/image-digest.txt")
