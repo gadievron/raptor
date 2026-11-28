@@ -2469,9 +2469,14 @@ _SMT_JSON_ARRAY_ARGS = frozenset({"forbidden"})
 
 
 def is_vacuous_smt_verb(verb: str) -> bool:
-    """True when *verb* (bare or ``smt:``-prefixed) is in the vacuous set."""
-    bare = verb.rsplit(":", maxsplit=1)[-1] if verb.startswith("smt:") else verb
-    return bare.split(":")[0] in VACUOUS_SMT_VERBS
+    """True when *verb* (bare or ``smt:``-prefixed) is in the vacuous set.
+
+    Strip the transport prefix only, then classify on the first verb
+    segment — rsplit kept just the LAST segment, so a suffixed
+    ``smt:check-overflow:v2`` escaped the vacuity policy and its
+    guardless SAT could mint a "confirmed".
+    """
+    return verb.removeprefix("smt:").split(":")[0] in VACUOUS_SMT_VERBS
 
 
 def run_smt_sweep(
