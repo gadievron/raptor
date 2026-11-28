@@ -4356,8 +4356,12 @@ def _build_sink_reachability(
     for ep in context_map.get("entry_points", []):
         sinks = ep.get("reachable_sinks")
         if sinks:
+            # Entry points carry either "name" or "function" (the
+            # LLM-produced context map uses both spellings); reading
+            # one key drops the other spelling's sink reachability.
             key = make_function_key(
-                ep.get('file', ''), ep.get('name', ''))
+                ep.get('file', ''),
+                ep.get('name') or ep.get('function') or '')
             result[key] = list(sinks)
 
     for sink in context_map.get("sinks", []):

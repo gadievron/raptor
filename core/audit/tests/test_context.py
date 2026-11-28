@@ -213,6 +213,21 @@ class TestExtractSinks:
         assert "os.system" in result
         assert "subprocess.Popen" in result
 
+    def test_function_spelled_entry_point_finds_sinks(self):
+        """The context map carries either "name" or "function" for an
+        entry point — the "function" spelling must not lose its sinks."""
+        context_map = {
+            "entry_points": [
+                {
+                    "file": "src/handler.py",
+                    "function": "dispatch",
+                    "reachable_sinks": ["os.system"],
+                },
+            ],
+        }
+        result = _extract_sinks(context_map, "src/handler.py", "dispatch")
+        assert result == ["os.system"]
+
     def test_no_sinks(self):
         context_map = {
             "entry_points": [

@@ -4832,7 +4832,11 @@ def _extract_sinks(
         return []
 
     for ep in context_map.get("entry_points", []):
-        if ep.get("file") == file_path and ep.get("name") == function_name:
+        # Entry points carry either "name" or "function" (the
+        # LLM-produced context map uses both spellings); matching one
+        # key drops the other spelling's sink context.
+        if (ep.get("file") == file_path
+                and (ep.get("name") or ep.get("function")) == function_name):
             sinks = ep.get("reachable_sinks", [])
             if sinks:
                 return sinks

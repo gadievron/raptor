@@ -13,6 +13,7 @@ from core.audit.gaps import (
     PRIORITY_FULLY_COVERED,
     PRIORITY_NO_TOOL_COVERAGE,
     PRIORITY_PARTIAL_TOOL_COVERAGE,
+    _build_sink_reachability,
     compute_gaps,
     load_checklist,
     load_context_map,
@@ -1049,3 +1050,22 @@ class TestFindChecklistItem:
         ]}]}
         item = find_checklist_item(cl, "src/a.c", "foo")
         assert item is not None
+
+
+class TestBuildSinkReachability:
+    def test_name_spelled_entry_point(self):
+        cm = {"entry_points": [
+            {"file": "src/a.c", "name": "handler",
+             "reachable_sinks": ["system"]},
+        ]}
+        assert _build_sink_reachability(cm) == {"src/a.c:handler": ["system"]}
+
+    def test_function_spelled_entry_point(self):
+        """The context map carries either "name" or "function" for an
+        entry point — the "function" spelling must keep its sinks
+        keyed to the function, not to an empty name."""
+        cm = {"entry_points": [
+            {"file": "src/a.c", "function": "handler",
+             "reachable_sinks": ["system"]},
+        ]}
+        assert _build_sink_reachability(cm) == {"src/a.c:handler": ["system"]}
