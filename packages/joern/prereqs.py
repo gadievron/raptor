@@ -10,6 +10,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 from core.run.toolprobe import probe
@@ -27,6 +28,15 @@ _joern_resolved: bool = False
 
 _resolved_joern_parse: str | None = None
 _joern_parse_resolved: bool = False
+
+# Serialises the lazy path resolutions below (double-checked under the
+# lock). The resolvers are idempotent — same PATH, same result — so an
+# unlocked first call only risked duplicate which()/realpath work and a
+# benign value/flag interleaving; the lock makes "resolved once, then
+# cached" actually hold, which _java_path's docstring relies on for its
+# mid-run PATH-mutation guarantee. Reentrant because the resolutions
+# NEST (_java_path and _joern_parse_path both call _joern_path).
+_resolve_lock = threading.RLock()
 
 
 def _homebrew_install_root(launcher: str) -> Path | None:
@@ -92,28 +102,32 @@ def _homebrew_version(launcher: str) -> str | None:
 def _joern_path() -> str | None:
     global _resolved_joern, _joern_resolved
     if not _joern_resolved:
-        for name in _JOERN_NAMES:
-            found = shutil.which(name)
-            if found:
-                real = os.path.realpath(found)
-                _resolved_joern = (_homebrew_entry(real, "repl-bridge")
-                                   or _homebrew_entry(real, "joern-cli") or real)
-                break
-        _joern_resolved = True
+        with _resolve_lock:
+            if not _joern_resolved:
+                for name in _JOERN_NAMES:
+                    found = shutil.which(name)
+                    if found:
+                        real = os.path.realpath(found)
+                        _resolved_joern = (_homebrew_entry(real, "repl-bridge")
+                                           or _homebrew_entry(real, "joern-cli") or real)
+                        break
+                _joern_resolved = True
     return _resolved_joern
 
 
 def _joern_parse_path() -> str | None:
     global _resolved_joern_parse, _joern_parse_resolved
     if not _joern_parse_resolved:
-        found = shutil.which(_JOERN_PARSE_BIN)
-        if found:
-            real = os.path.realpath(found)
-            _resolved_joern_parse = _homebrew_entry(real, "joern-parse") or real
-        else:
-            launcher = _joern_path()
-            _resolved_joern_parse = _homebrew_entry(launcher, "joern-parse") if launcher else None
-        _joern_parse_resolved = True
+        with _resolve_lock:
+            if not _joern_parse_resolved:
+                found = shutil.which(_JOERN_PARSE_BIN)
+                if found:
+                    real = os.path.realpath(found)
+                    _resolved_joern_parse = _homebrew_entry(real, "joern-parse") or real
+                else:
+                    launcher = _joern_path()
+                    _resolved_joern_parse = _homebrew_entry(launcher, "joern-parse") if launcher else None
+                _joern_parse_resolved = True
     return _resolved_joern_parse
 
 
@@ -132,24 +146,26 @@ def _java_path() -> str | None:
     diverge from the next after a mid-run PATH mutation."""
     global _resolved_java, _java_resolved
     if not _java_resolved:
-        found = shutil.which("java")
-        _resolved_java = os.path.realpath(found) if found else None
-        launcher = _joern_path()
-        if launcher and _homebrew_install_root(launcher) is not None:
-            # Homebrew wrappers choose JAVA_HOME on both Linux and macOS.
-            # Resolve that choice explicitly before bypassing the wrapper.
-            selected = os.environ.get("JAVA_HOME")
-            if selected:
-                _resolved_java = _java_in_home(selected)
-            else:
-                home = _homebrew_java_home(launcher)
-                _resolved_java = str(home / "bin/java") if home is not None else None
-            if _resolved_java is None:
-                logging.getLogger(__name__).warning(
-                    "Joern Homebrew JDK unavailable; check JAVA_HOME and the installed OpenJDK dependency")
-        elif sys.platform == "darwin" and (found == "/usr/bin/java" or _resolved_java == "/usr/bin/java"):
-            _resolved_java = _darwin_java_path()
-        _java_resolved = True
+        with _resolve_lock:
+            if not _java_resolved:
+                found = shutil.which("java")
+                _resolved_java = os.path.realpath(found) if found else None
+                launcher = _joern_path()
+                if launcher and _homebrew_install_root(launcher) is not None:
+                    # Homebrew wrappers choose JAVA_HOME on both Linux and macOS.
+                    # Resolve that choice explicitly before bypassing the wrapper.
+                    selected = os.environ.get("JAVA_HOME")
+                    if selected:
+                        _resolved_java = _java_in_home(selected)
+                    else:
+                        home = _homebrew_java_home(launcher)
+                        _resolved_java = str(home / "bin/java") if home is not None else None
+                    if _resolved_java is None:
+                        logging.getLogger(__name__).warning(
+                            "Joern Homebrew JDK unavailable; check JAVA_HOME and the installed OpenJDK dependency")
+                elif sys.platform == "darwin" and (found == "/usr/bin/java" or _resolved_java == "/usr/bin/java"):
+                    _resolved_java = _darwin_java_path()
+                _java_resolved = True
     return _resolved_java
 
 
@@ -357,12 +373,13 @@ def reset_path_cache() -> None:
     global _resolved_joern, _joern_resolved
     global _resolved_joern_parse, _joern_parse_resolved
     global _resolved_java, _java_resolved
-    _resolved_joern = None
-    _joern_resolved = False
-    _resolved_joern_parse = None
-    _joern_parse_resolved = False
-    _resolved_java = None
-    _java_resolved = False
+    with _resolve_lock:
+        _resolved_joern = None
+        _joern_resolved = False
+        _resolved_joern_parse = None
+        _joern_parse_resolved = False
+        _resolved_java = None
+        _java_resolved = False
 
 
 def is_available() -> bool:

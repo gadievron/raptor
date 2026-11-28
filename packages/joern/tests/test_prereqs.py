@@ -451,3 +451,81 @@ def test_homebrew_ambiguous_jdk_dependencies_require_explicit_selection(tmp_path
         assert prereqs._java_path() is None
     finally:
         prereqs.reset_path_cache()
+
+
+class TestResolverConcurrency:
+    """The lazy resolvers run at most once per cache reset, even when
+    first touched by concurrent threads, and nested resolutions
+    (_java_path -> _joern_path) never self-deadlock."""
+
+    def test_concurrent_first_calls_resolve_once(self, monkeypatch):
+        import threading
+
+        calls = []
+        calls_lock = threading.Lock()
+        entered = threading.Event()
+        release = threading.Event()
+
+        def gated_which(name):
+            with calls_lock:
+                calls.append(name)
+            entered.set()
+            # Park the first resolver mid-resolution so a second
+            # caller demonstrably arrives while it is in flight.
+            assert release.wait(10), "resolver never released"
+            return None
+
+        patch_module_attribute(monkeypatch, prereqs, "shutil", "which",
+                               gated_which)
+        prereqs.reset_path_cache()
+        results = []
+
+        def resolve():
+            results.append(prereqs._joern_path())
+
+        first = threading.Thread(target=resolve)
+        second = threading.Thread(target=resolve)
+        try:
+            first.start()
+            assert entered.wait(5)
+            second.start()
+            # Give the second caller a chance to reach the resolver; a
+            # serialized caller parks on the lock instead (timing out
+            # here is the EXPECTED post-fix outcome, not a failure).
+            second.join(timeout=0.5)
+        finally:
+            release.set()
+            first.join(10)
+            second.join(10)
+            try:
+                assert not first.is_alive() and not second.is_alive()
+                assert results == [None, None]
+                assert calls.count("joern") == 1, (
+                    "concurrent first calls each ran the resolution"
+                )
+            finally:
+                prereqs.reset_path_cache()
+
+    def test_nested_resolution_does_not_self_deadlock(self, monkeypatch):
+        import threading
+
+        patch_module_attribute(monkeypatch, prereqs, "shutil", "which",
+                               lambda name: None)
+        prereqs.reset_path_cache()
+        outcome = []
+
+        # _java_path calls _joern_path INSIDE its own locked section; a
+        # non-reentrant resolver lock would park this thread forever.
+        worker = threading.Thread(
+            target=lambda: outcome.append(prereqs._java_path()),
+            daemon=True,
+        )
+        try:
+            worker.start()
+            worker.join(timeout=30)
+            assert not worker.is_alive(), (
+                "nested path resolution deadlocked on the resolver lock"
+            )
+            assert outcome == [None]
+        finally:
+            prereqs.reset_path_cache()
