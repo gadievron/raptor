@@ -32,8 +32,9 @@ def scanner():
 
     for name in ("_DECL_RE", "_OF_DECL_RE", "_EXPORT_MACRO_RE"):
         ns[name] = Boundary()
-    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "scan_public_api")
-    module = ast.Module(body=ast.parse("from __future__ import annotations").body + [node], type_ignores=[])
+    defs = [n for n in tree.body if isinstance(n, ast.FunctionDef)
+            and n.name in ("_strip_comments", "scan_public_api")]
+    module = ast.Module(body=ast.parse("from __future__ import annotations").body + defs, type_ignores=[])
     exec(compile(ast.fix_missing_locations(module), "<owned-public-header-reader>", "exec"), ns)
     return ns, seen
 
