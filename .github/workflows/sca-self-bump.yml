@@ -287,12 +287,31 @@ jobs:
         id: changes
         run: |
           set -euo pipefail
+          # Always state the run's outcome in the step summary: a green
+          # run with no PR was previously indistinguishable at a glance
+          # from a bumper that silently stopped proposing. Both phases
+          # run under ``set -euo pipefail`` so a crashed bumper still
+          # reds the job; the summary makes the deliberate no-op
+          # legible ("analysed, nothing safe to bump") instead of
+          # silent.
           if [[ -n "$(git status --porcelain)" ]]; then
             echo "changes=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "## SCA self-bump outcome"
+              echo "Clean-verdict changes detected — a PR will be opened or updated."
+            } >> "$GITHUB_STEP_SUMMARY"
           else
             echo "changes=false" >> "$GITHUB_OUTPUT"
             echo "No safe bumps to propose this week."
+            {
+              echo "## SCA self-bump outcome"
+              echo "Both passes completed and proposed no Clean-verdict change this week (no-op, not a failure — a crashed pass fails the job)."
+              echo ""
+              echo "Phase 1 hardening patch present: ${HARDEN_PATCH_PRESENT:-unknown}"
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
+        env:
+          HARDEN_PATCH_PRESENT: ${{ steps.harden.outputs.patch_present }}
 
       - name: Configure git identity
         if: steps.changes.outputs.changes == 'true'
@@ -399,3 +418,4 @@ jobs:
             gh pr edit --repo "$GITHUB_REPOSITORY" "$pr_ref" --add-label "$lbl" 2>/dev/null \
               || echo "label '$lbl' not in repo; skipping (create it under Settings → Labels to auto-apply)"
           done
+          echo "PR: $pr_ref" >> "$GITHUB_STEP_SUMMARY"
