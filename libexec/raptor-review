@@ -166,6 +166,7 @@ import core.startup.process_init  # noqa: E402,F401
 from core.security.log_sanitisation import sanitise_for_terminal as _sft  # noqa: E402
 from core.json import load_json, load_jsonl, loads  # noqa: E402
 from core.security.prompt_output_sanitise import sanitise_string  # noqa: E402
+from core.schema_constants import POSITIVE_STATUSES  # noqa: E402
 
 # Byte budgets for run artifacts this CLI renders: context maps /
 # gaps / obligations are audit-artifact class; run metadata and the
@@ -719,12 +720,12 @@ def cmd_findings(args):
 
     all_findings = {}
     for e in entries:
-        if e.verdict in ("finding", "suspicious"):
+        if e.verdict in POSITIVE_STATUSES:
             existing = all_findings.get(e.key)
             if not existing or e.ts > existing.ts:
                 all_findings[e.key] = e
     for key, e in index.items():
-        if e.verdict in ("finding", "suspicious") and key not in all_findings:
+        if e.verdict in POSITIVE_STATUSES and key not in all_findings:
             all_findings[key] = e
 
     if getattr(args, "raw", False):

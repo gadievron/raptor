@@ -18,10 +18,11 @@ from collections import defaultdict
 from pathlib import Path
 
 from core.source.streams import preserving_stream_error
+from core.schema_constants import POSITIVE_STATUSES
 
 logger = logging.getLogger(__name__)
 
-_POSITIVE_STATUSES = frozenset({"finding", "suspicious"})
+_POSITIVE_STATUSES = POSITIVE_STATUSES
 _NEGATIVE_STATUSES = frozenset({"clean"})
 
 

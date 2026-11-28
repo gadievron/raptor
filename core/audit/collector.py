@@ -26,6 +26,7 @@ from .journal import (
     flush_journal,
     now_iso,
 )
+from core.schema_constants import READY_STATUSES
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -805,8 +806,7 @@ def append_journal_for_outcome(
                 continue
             callee = str(ev.get("callee") or "")
             verdict = str(ev.get("verdict") or "")
-            if callee in listed and verdict in (
-                    "clean", "suspicious", "finding"):
+            if callee in listed and verdict in READY_STATUSES:
                 row = {"callee": callee, "verdict": verdict}
                 if isinstance(ev.get("call_line"), int):
                     row["call_line"] = ev["call_line"]

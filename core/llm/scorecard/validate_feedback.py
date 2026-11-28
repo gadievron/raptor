@@ -33,10 +33,11 @@ from . import _MAX_REASONING_CHARS
 from ._batch import record_event_batch
 from .cwe import audit_decision_class
 from .scorecard import EventType, ModelScorecard
+from core.schema_constants import POSITIVE_STATUSES
 
 logger = logging.getLogger(__name__)
 
-_POSITIVE_VERDICTS = frozenset({"finding", "suspicious"})
+_POSITIVE_VERDICTS = POSITIVE_STATUSES
 
 
 def _decision_class(cwe: str | None) -> str:

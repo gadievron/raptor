@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 from core.llm.scorecard.cwe import extract_cwe
+from core.schema_constants import POSITIVE_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +89,7 @@ _TIE_EPSILON = 1e-9
 
 # Statuses that cast a vote. dormant/error/unknown variants are kept in
 # the panel annotations but do not move the posterior.
-_POSITIVE_STATUSES = frozenset({"finding", "suspicious"})
+_POSITIVE_STATUSES = POSITIVE_STATUSES
 _NEGATIVE_STATUSES = frozenset({"clean"})
 
 

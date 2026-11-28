@@ -29,6 +29,7 @@ from typing import IO, Any, Union, get_args, get_origin, get_type_hints
 
 from core.atomic_fs.fs_lock import acquire_flock_bounded, sidecar_flock
 from core.json import load_json, loads
+from core.schema_constants import POSITIVE_STATUSES, AUDIT_STATUSES
 
 try:
     import fcntl
@@ -389,13 +390,11 @@ _AGGREGATE_PATH_CHARS = 256
 # excess keeps the detail reachable at debug level.
 _ROW_WARN_LIMIT = 20
 
-VALID_VERDICTS = frozenset({
-    "clean", "suspicious", "finding", "error", "dormant",
-    # Gate-resolution bucket: tool-blind, needs concrete verification.
-    # Journaled when the end-of-run resolution passes re-journal final
-    # statuses (entries were committed mid-loop, pre-resolution).
-    "dark",
-})
+# The full audit status vocabulary — single-homed in
+# core.schema_constants. Includes the "dark" gate-resolution bucket
+# (tool-blind, needs concrete verification; journaled when the
+# end-of-run resolution passes re-journal final statuses).
+VALID_VERDICTS = AUDIT_STATUSES
 
 
 # ── file:function key encoding ───────────────────────────────────────
@@ -2524,7 +2523,7 @@ def _reemission_identity(entry: ReviewJournalEntry) -> tuple | None:
         return None
     if entry.validate_verdict or entry.lesson or entry.provisional:
         return None
-    if entry.verdict in ("finding", "suspicious"):
+    if entry.verdict in POSITIVE_STATUSES:
         return None
     return (
         entry.key, entry.line_start or 0, entry.source_hash,

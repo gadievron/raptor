@@ -23,6 +23,7 @@ from core.security.prompt_output_sanitise import sanitise_string
 from core.source.streams import preserving_stream_error
 
 from .review_availability import REVIEW_DEFERRAL_LIMITATIONS
+from core.schema_constants import BENIGN_STATUSES
 
 # Byte budgets for the report's artifact reads: 1 MiB for run
 # metadata, 8 MiB for small state files, 64 MiB for findings-class
@@ -860,7 +861,7 @@ def _load_review_state(out_dir: Path) -> dict[str, Any]:
     }
 
 
-_BENIGN_VERDICTS = frozenset({"clean", "dormant"})
+_BENIGN_VERDICTS = BENIGN_STATUSES
 
 
 def _as_line(value: Any) -> int:

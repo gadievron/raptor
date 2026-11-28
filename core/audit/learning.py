@@ -22,6 +22,7 @@ from typing import Any
 from core.json import load_json, save_json
 
 from .strategy_stats import _safe_mtime
+from core.schema_constants import POSITIVE_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +109,7 @@ def extract_fp_patterns(
         r for r in results
         if not r.get("correct", True)
         and r.get("expected") in ("clean", "dormant")
-        and r.get("actual") in ("suspicious", "finding")
+        and r.get("actual") in POSITIVE_STATUSES
     ]
 
     if not fps:

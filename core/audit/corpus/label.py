@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from core.json import load_json
+from core.schema_constants import ASSESSMENT_STATUSES, AuditStatus
 
 
 # Channel tags share the mechanism-token charset (the ``[a-z0-9_]``
@@ -52,9 +53,10 @@ VALID_PROVENANCE_KINDS = frozenset({"", "synthetic_mutant"})
 # ``finding`` too — the suspicious/finding split is verification-
 # depth noise, mirroring the leniency that lets a ``finding``
 # expectation accept ``suspicious``.
-VALID_EXPECTED_STATUSES = frozenset({
-    "finding", "clean", "dormant", "suspicious",
-})
+# Derived from the canonical vocabulary: every assessment grade a
+# label may expect — ``dark`` (no verification channel) and ``error``
+# (transport failure) are run outcomes, never label-able expectations.
+VALID_EXPECTED_STATUSES = ASSESSMENT_STATUSES - {AuditStatus.DARK.value}
 
 # How much source the reviewer must be shown for the label's verdict
 # to be adjudicable.  ``function`` (default) — the pinned span alone;

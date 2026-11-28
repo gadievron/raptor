@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from core.run.finding_status import read_verdict
+from core.schema_constants import POSITIVE_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -273,7 +274,7 @@ def collect_journal_findings(out_dir: Path) -> List[Dict[str, Any]]:
 
     entries = list(load_entries(out_dir))
     finding_entries = [
-        e for e in entries if e.verdict in ("finding", "suspicious")
+        e for e in entries if e.verdict in POSITIVE_STATUSES
     ]
 
     # Clips mirror the agentic collector: the journal is a LOCAL
@@ -323,7 +324,7 @@ def collect_annotation_findings(out_dir: Path) -> List[Dict[str, Any]]:
         "dormant": "Dormant",
         "error": "Error",
     }
-    _BOOKMARK_STATUSES = {"finding", "suspicious"}
+    _BOOKMARK_STATUSES = POSITIVE_STATUSES
 
     findings = []
     for ann in annotations:

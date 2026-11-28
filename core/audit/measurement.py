@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from typing import Any, TYPE_CHECKING
 
 from core.json import load_json, save_json
+from core.schema_constants import POSITIVE_STATUSES
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -159,7 +160,7 @@ def evaluate_run(
         # rows too, and counting them deflated fp_rate's denominator.
         total_findings=sum(
             1 for f in findings
-            if f.get("status", "") in ("finding", "suspicious")
+            if f.get("status", "") in POSITIVE_STATUSES
         ),
         total_ground_truth=len(ground_truth),
     )
@@ -177,7 +178,7 @@ def evaluate_run(
         key = f"{finding.get('file', '')}:{finding.get('function', '')}"
         status = finding.get("status", "")
 
-        if status not in ("finding", "suspicious"):
+        if status not in POSITIVE_STATUSES:
             continue
 
         entries = truth_keys.get(key)

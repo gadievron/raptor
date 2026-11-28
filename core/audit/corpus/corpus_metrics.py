@@ -38,6 +38,7 @@ from typing import Any
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.json import load_json
 from core.source.streams import preserving_stream_error
+from core.schema_constants import POSITIVE_STATUSES
 
 
 @dataclass
@@ -87,7 +88,7 @@ class ClassMetrics:
 # otherwise a suspicious hit shows match=yes in the detail table while
 # the same row counts as FN (and a suspicious alarm on a clean label
 # counted as TN, flattering precision).
-CLAIM_STATUSES = frozenset({"finding", "suspicious"})
+CLAIM_STATUSES = POSITIVE_STATUSES
 
 # results files track corpus size — the checklist budget class.
 _MAX_RESULTS_BYTES = 256 * 1024 * 1024
@@ -105,7 +106,7 @@ def _classify(expected: str, actual: str) -> str:
     is_positive = actual in CLAIM_STATUSES
     # A ``suspicious`` expectation is a real defect: claiming it is a
     # true positive, grading it clean is a miss.
-    expected_positive = expected in ("finding", "suspicious")
+    expected_positive = expected in POSITIVE_STATUSES
 
     if expected_positive and is_positive:
         return "tp"
@@ -165,9 +166,9 @@ def status_matches(expected: str, actual: str) -> bool:
     ``dormant`` the same way dormant does.
     """
     if expected == "finding":
-        return actual in ("finding", "suspicious")
+        return actual in POSITIVE_STATUSES
     if expected == "suspicious":
-        return actual in ("suspicious", "finding")
+        return actual in POSITIVE_STATUSES
     if expected == "clean":
         return actual in ("clean", "dormant", "dark")
     if expected == "dormant":

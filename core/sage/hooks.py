@@ -33,6 +33,7 @@ from . import rowmac
 from .client import SageClient
 from .config import SageConfig
 from .server_identity import server_identity_ok
+from core.schema_constants import BENIGN_STATUSES
 
 logger = get_logger()
 
@@ -1800,7 +1801,7 @@ def recall_verified_proven_rules(engine: str, cwe: str) -> list[dict[str, Any]]:
 
 _AUDIT_DOMAIN = "raptor-audit"
 
-_AUDIT_SKIP_STATUSES = frozenset({"clean", "dormant"})
+_AUDIT_SKIP_STATUSES = BENIGN_STATUSES
 
 
 def _audit_domain(repo_path: str) -> str:

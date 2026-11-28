@@ -21,6 +21,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from core.json import load_json, save_json
+from core.schema_constants import POSITIVE_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -227,7 +228,7 @@ def _detect_fp(
     finding/suspicious verdict, signalling a false-positive pattern."""
     source_file = ann.file
 
-    if journal is not None and journal.verdict in ("finding", "suspicious"):
+    if journal is not None and journal.verdict in POSITIVE_STATUSES:
         return FPPattern(
             file_pattern=_file_extension_glob(source_file),
             function=ann.function,

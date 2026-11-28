@@ -315,6 +315,16 @@ POSITIVE_STATUSES = frozenset((
 # caller context. dormant/dark/error outcomes are not ready context.
 READY_STATUSES = frozenset((AuditStatus.CLEAN.value, *POSITIVE_STATUSES))
 
+# Statuses that carry an assessment of the code — everything except the
+# transport-failure marker (a recorded review basis, corpus rows, and
+# journal grades may carry any of these).
+ASSESSMENT_STATUSES = AUDIT_STATUSES - frozenset((AuditStatus.ERROR.value,))
+
+# Benign resolutions — nothing actionable for the operator.
+BENIGN_STATUSES = frozenset((
+    AuditStatus.CLEAN.value, AuditStatus.DORMANT.value,
+))
+
 
 def is_dark_row(finding: dict) -> bool:
     """True when a finding row carries the audit "dark" grade — no

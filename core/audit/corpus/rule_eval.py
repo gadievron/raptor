@@ -62,6 +62,7 @@ from collections.abc import Callable, Iterable
 
 from core.json import load_json, save_json
 from core.source import read_text_gated
+from core.schema_constants import POSITIVE_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -1240,7 +1241,7 @@ def evaluate(
                 continue
             has_hit = bool(joined.get((label.source.repo, label.function_id, rule.key)))
             targets = rule_targets_label(rule, label)
-            if label.expected_status in ("finding", "suspicious"):
+            if label.expected_status in POSITIVE_STATUSES:
                 exact = rule.rule_id in _expected_rule_ids(label).get(rule.engine, [])
                 if exact and has_hit:
                     tp.append(label.function_id)
@@ -1287,7 +1288,7 @@ def evaluate(
             "finding_confirmed": 0, "finding_candidate_hit": 0,
             "clean_total": 0, "clean_false_alarmed": 0,
         })
-        if label.expected_status in ("finding", "suspicious"):
+        if label.expected_status in POSITIVE_STATUSES:
             cls["finding_total"] += 1
             if row["confirmed_by"]:
                 cls["finding_confirmed"] += 1
@@ -1307,7 +1308,7 @@ def evaluate(
     # Rule-coverage gaps — the actionable list for rule authoring.
     gaps: list[dict[str, Any]] = []
     for label, row in zip(labels, label_rows, strict=True):
-        if label.expected_status not in ("finding", "suspicious"):
+        if label.expected_status not in POSITIVE_STATUSES:
             continue
         if not row["targeted_by"]:
             gaps.append({
@@ -1373,7 +1374,7 @@ def format_summary(report: dict[str, Any]) -> str:
         lines.append(f"  Labels with engine exposure: {sum(bool(r['engines_exposed']) for r in rows)}")
         lines.append(f"  Labels with a complete engine: {sum(bool(r.get('engines_complete')) for r in rows)}")
         lines.append(f"  Finding labels confirmed by exact rule expectations: "
-                     f"{sum(bool(r.get('confirmed_by')) for r in rows if r['expected'] in ('finding', 'suspicious'))}")
+                     f"{sum(bool(r.get('confirmed_by')) for r in rows if r['expected'] in POSITIVE_STATUSES)}")
     lines.append("  CWE matches are candidates, not confirmation of the labeled mechanism.")
     per_class = report.get("per_class", {})
     if per_class:

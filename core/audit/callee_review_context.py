@@ -1,5 +1,6 @@
 """Shared rendering of advisory prior callee assessments."""
 from __future__ import annotations
+from core.schema_constants import READY_STATUSES
 
 
 def render_callee_context(value, *, defend_identifier) -> str:
@@ -43,7 +44,7 @@ def _render_assessment_bundle(value, *, defend_identifier) -> str:
         if (not isinstance(row, dict) or not isinstance(row.get("file"), str) or not row["file"]
                 or not isinstance(row.get("function"), str) or not row["function"]
                 or type(row.get("line_start")) is not int or row["line_start"] <= 0
-                or row.get("status") not in ("clean", "finding", "suspicious")
+                or row.get("status") not in READY_STATUSES
                 or not isinstance(row.get("assumptions", ()), (list, tuple))
                 or len(row.get("assumptions", ())) > MAX_CALLEE_ASSUMPTIONS
                 or any(not isinstance(assumption, str) for assumption in row.get("assumptions", ()))):

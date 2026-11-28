@@ -25,8 +25,8 @@ from __future__ import annotations
 
 import logging
 from typing import Any
-
 from core.schema_constants import POSITIVE_STATUSES
+
 
 logger = logging.getLogger(__name__)
 

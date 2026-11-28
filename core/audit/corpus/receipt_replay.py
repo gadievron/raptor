@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from core.json import load_json, save_json
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.audit.receipt_resolution import receipt_override
+from core.schema_constants import POSITIVE_STATUSES
 
 
 DEFAULT_CASES = Path(__file__).with_name("replay_cases") / "receipt_floors.json"
@@ -103,7 +104,7 @@ def replay(cases: list[dict]) -> dict:
         rows.append({
             "id": case["id"], "expected": case["expected"],
             "actual": actual, "match": actual == case["expected"],
-            "label_gap": case.get("label_expected") in ("finding", "suspicious")
+            "label_gap": case.get("label_expected") in POSITIVE_STATUSES
             and actual["status"] == "clean",
         })
     audit_dir = Path(__file__).resolve().parents[1]

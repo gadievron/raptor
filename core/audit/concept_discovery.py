@@ -16,6 +16,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
+from core.schema_constants import POSITIVE_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +139,7 @@ def discover_invariants(
 
     for key, outcome in outcomes.items():
         status = _get_status(outcome)
-        if status not in ("finding", "suspicious"):
+        if status not in POSITIVE_STATUSES:
             continue
 
         cwe = _get_cwe(outcome)

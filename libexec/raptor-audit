@@ -64,6 +64,7 @@ from core.json import load_json  # noqa: E402
 # rule metadata) is escaped per-field before it reaches the operator
 # terminal; RAPTOR's own framing stays raw.
 from core.security.log_sanitisation import sanitise_for_terminal  # noqa: E402
+from core.schema_constants import POSITIVE_STATUSES  # noqa: E402
 
 # Byte budgets: checklists / inventories / journal indexes track
 # target size (the checklist budget class); scope-coverage is a
@@ -713,7 +714,7 @@ def cmd_record(args: argparse.Namespace) -> int:
         # minting a finding is already receipt-gated by G2.
         _rank = {"finding": 3, "suspicious": 2, "error": 1,
                  "dormant": 0, "clean": 0}
-        if (last_record_status in ("finding", "suspicious")
+        if (last_record_status in POSITIVE_STATUSES
                 and _rank.get(args.status, 0)
                 < _rank[last_record_status]):  # noqa: SIM102
             if (last_executed_sweep_idx is None

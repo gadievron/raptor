@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 from .integer_abi import IntegerABIInput
+from core.schema_constants import POSITIVE_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -904,7 +905,7 @@ def dampen_file_pileup(outcomes, records: list | None = None) -> int:
     # Evidence-free suspicious/finding outcomes per file.
     file_groups: dict[str, list[int]] = defaultdict(list)
     for i, o in enumerate(outcomes):
-        if _get_status(o) in ("suspicious", "finding") and not _has_mechanical(i):
+        if _get_status(o) in POSITIVE_STATUSES and not _has_mechanical(i):
             file_groups[_get_file(o)].append(i)
             tokens[i] = _hypothesis_tokens(o)
 

@@ -305,6 +305,7 @@ if TYPE_CHECKING:
     from .binary_review_scope import BinaryReviewPublicationScope
 
 from .integer_abi import IntegerABIInput, integer_abi_record as _integer_abi_record, integer_abi_key as _integer_abi_key
+from core.schema_constants import POSITIVE_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -1465,7 +1466,7 @@ class ReviewOutcome:
                 return VerificationTier.TOOL_BACKED.value
             return VerificationTier.SPECULATIVE.value
 
-        if self.status not in ("finding", "suspicious"):
+        if self.status not in POSITIVE_STATUSES:
             return VerificationTier.SPECULATIVE.value
         if not self.evidence_tool:
             return VerificationTier.SPECULATIVE.value
@@ -4426,7 +4427,7 @@ def _review_one_function_impl(
                 )
 
     # ── Proactive validation ──────────────────────────────────────────
-    if outcome.status in ("finding", "suspicious") and not config.blind_first_pass:
+    if outcome.status in POSITIVE_STATUSES and not config.blind_first_pass:
         outcome = _proactive_validate(
             outcome,
             config,
@@ -4574,11 +4575,11 @@ def _review_one_function_impl(
         )
 
     # ── Speculative race gate ────────────────────────────────────────
-    if outcome.status in ("finding", "suspicious"):
+    if outcome.status in POSITIVE_STATUSES:
         outcome = _apply_speculative_race_demotion(outcome)
 
     # ── Caller attribution annotation ──────────────────────────────
-    if outcome.status in ("finding", "suspicious"):
+    if outcome.status in POSITIVE_STATUSES:
         outcome = _apply_caller_attribution(outcome, ctx.get("callers", []))
 
     # ── Finding gates ─────────────────────────────────────────────────
@@ -4603,7 +4604,7 @@ def _review_one_function_impl(
             )
 
     # ── Semantic confidence classification ──────────────────────────
-    if outcome.status in ("finding", "suspicious") and not outcome.semantic_confidence:
+    if outcome.status in POSITIVE_STATUSES and not outcome.semantic_confidence:
         with contextlib.suppress(*_ENRICH_ERRORS):
             from .semantic_confidence import classify_semantic_confidence
             _sc = classify_semantic_confidence(
@@ -4617,7 +4618,7 @@ def _review_one_function_impl(
     # ── Refutation gates ──────────────────────────────────────────────
     # Cheap mechanical checks that kill false-positive hypotheses.
     # Runs after G2 finding gates, before suspicious-demotion.
-    if outcome.status in ("finding", "suspicious"):
+    if outcome.status in POSITIVE_STATUSES:
         # Binary items: journal which gates could actually run
         # (records only — a gate blocked on missing inputs must be
         # distinguishable from a gate that ran and passed). Own try:
@@ -4781,7 +4782,7 @@ def _review_one_function_impl(
     # OBSERVED_RUNTIME / REPLAYED_CRASH evidence from a prior /validate
     # run on unchanged source stamps the re-confirmed finding so
     # compute_tier() reaches CONFIRMED instead of LLM_ONLY.
-    if outcome.status in ("finding", "suspicious") and evidence_index:
+    if outcome.status in POSITIVE_STATUSES and evidence_index:
         with contextlib.suppress(*_ENRICH_ERRORS):
             from .validate_bridge import validate_runtime_stamp
 
@@ -10858,7 +10859,7 @@ def _run_audit_body(
                                 continue
                             reservation = _ls_owner.reservation(idx)
                             retain_unbound_advisory_input_limit(outcome, reservation)
-                            if outcome.status in ("finding", "suspicious"):
+                            if outcome.status in POSITIVE_STATUSES:
                                 disposition = _publish_study_outcome(
                                     config, result, knowledge_runtime, reservation, prior, outcome, target_gap)
                             else:
@@ -10868,7 +10869,7 @@ def _run_audit_body(
                                 _ls_owner.fail(idx, disposition)
                             else:
                                 _ls_owner.complete(idx, (outcome.status
-                                    if outcome.status in ("finding", "suspicious") else prior.status))
+                                    if outcome.status in POSITIVE_STATUSES else prior.status))
                     finally:
                         _ls_owner.close()
             except Exception:
@@ -15191,7 +15192,7 @@ def _record_acknowledged_outcome(
     # verdict — the oracle has no outcome and its stamp is not tool
     # evidence (see core.audit.git_oracle).  Best-effort and cached
     # per file inside the module.
-    if outcome.status in ("finding", "suspicious"):
+    if outcome.status in POSITIVE_STATUSES:
         try:
             from .git_oracle import corroboration_for_journal
 
@@ -15425,7 +15426,7 @@ def _check_finding_gates(
             for e in audit_log
             if _bare_key(e.get("key", "")) == key
             and e.get("action") in ("record", "orchestrator_review")
-            and e.get("status") in ("finding", "suspicious")
+            and e.get("status") in POSITIVE_STATUSES
             # Edge-contract records review one outgoing EDGE — a prior
             # edge suspicion must not make the caller's own function
             # review count as re-recording (same screen as
@@ -15437,7 +15438,7 @@ def _check_finding_gates(
 
     # G4: EVIDENCE-IN-ANNOTATION — findings require a non-empty body
     body = outcome.body or ""
-    if outcome.status in ("finding", "suspicious") and not body.strip():
+    if outcome.status in POSITIVE_STATUSES and not body.strip():
         violations.append("G4: finding/suspicious with empty annotation body")
 
     # G5: LANGUAGE-CWE — memory-corruption CWEs in memory-safe languages
@@ -20789,7 +20790,7 @@ def _triage_rule_hits(
     """
     if outcome.status == "error":
         return
-    _rule_is_tp = outcome.status in ("finding", "suspicious")
+    _rule_is_tp = outcome.status in POSITIVE_STATUSES
     if (
         pf_result
         and pf_result.hits
@@ -21077,7 +21078,7 @@ def _apply_caller_attribution(
     Mentioning a caller in review prose does not establish that the defect
     belongs to it. Keep the legacy annotation fields informational only.
     """
-    if outcome.status not in ("finding", "suspicious"):
+    if outcome.status not in POSITIVE_STATUSES:
         return outcome
     if not callers:
         return outcome
@@ -22015,7 +22016,7 @@ def _apply_caller_contract_gate(
     refutes a current, reachable defect of this tree — not the
     fragile-API observation, which still ships at confidence=low.
     """
-    if outcome.status not in ("finding", "suspicious"):
+    if outcome.status not in POSITIVE_STATUSES:
         return False
     if outcome.file.startswith(BINARY_PATH_PREFIX):
         return False
@@ -22250,7 +22251,7 @@ def _apply_gadget_absence_gate(
         # self-demotes — the model already controls its own
         # confidence field.)
         review.pop("gadget_absence", None)
-    if outcome.status not in ("finding", "suspicious"):
+    if outcome.status not in POSITIVE_STATUSES:
         return False
     if outcome.file.startswith(BINARY_PATH_PREFIX):
         return False
@@ -26978,7 +26979,7 @@ def _sweep_validate(
     _OVERFLOW_KW = ("overflow", "underflow", "wraparound", "integer")
     hyp_lower = hypothesis.lower()
     if (
-        outcome.status in ("finding", "suspicious")
+        outcome.status in POSITIVE_STATUSES
         and any(kw in hyp_lower for kw in _OVERFLOW_KW)
         and not _is_tool_confirmed(evidence_tool)
     ):
@@ -27132,7 +27133,7 @@ def _proactive_validate(
     Uses CWE_TO_TOOL_DISPATCH to determine which tools apply.
     Skips tools already dispatched in step 1e.
     """
-    if outcome.status not in ("finding", "suspicious"):
+    if outcome.status not in POSITIVE_STATUSES:
         return outcome
 
     review = outcome.review_result or {}
@@ -28756,7 +28757,7 @@ def _deepen_suspicious(
             # admission as the study continuation, without granting proof
             # authority to a source-grounded model judgment.
             withdrawing = (outcome.status == "clean"
-                           and prior_outcome.status in ("finding", "suspicious"))
+                           and prior_outcome.status in POSITIVE_STATUSES)
             clean_adjudicated = not withdrawing
             remaining_concerns = False
             if withdrawing:
@@ -28866,7 +28867,7 @@ def _deepen_suspicious(
                         continuation_owner.fail(idx, "deepen_claim_withdrawal_not_admitted")
                 continue
             else:
-                if outcome.status in ("finding", "suspicious"):
+                if outcome.status in POSITIVE_STATUSES:
                     if config.immediate_verify:
                         outcome = _verify_hypotheses_immediate(
                             outcome,
@@ -28924,8 +28925,8 @@ def _deepen_suspicious(
                 # own tool stamp (e.g. sweep-validated finding) keeps it.
                 if (
                     continuation_owner is None
-                    and outcome.status in ("finding", "suspicious")
-                    and prior_outcome.status in ("finding", "suspicious")
+                    and outcome.status in POSITIVE_STATUSES
+                    and prior_outcome.status in POSITIVE_STATUSES
                     and prior_outcome.evidence_tool
                     and _is_tool_confirmed(prior_outcome.evidence_tool)
                     and not _is_tool_confirmed(outcome.evidence_tool or "")
@@ -29105,7 +29106,7 @@ def _run_disagreement_continuations(result, config, review_fn, prepared, runtime
                 # owned fitting receipts. It stays cold-nonreusable without
                 # pretending that the view is a source-language translation.
                 outcome.review_result = {**(outcome.review_result or {}), "review_claims": history}
-            if outcome.status in ("finding", "suspicious"):
+            if outcome.status in POSITIVE_STATUSES:
                 disposition = _publish_study_outcome(
                     config, result, runtime, reservation, prior, outcome, gap)
             else:
@@ -29115,7 +29116,7 @@ def _run_disagreement_continuations(result, config, review_fn, prepared, runtime
                 runtime.fail(reservation, disposition, ctx=ctx)
             else:
                 runtime.complete(reservation, ctx, published_status=(outcome.status
-                    if outcome.status in ("finding", "suspicious") else prior.status),
+                    if outcome.status in POSITIVE_STATUSES else prior.status),
                     reason="disagreement_context_reviewed")
             settled = True
         except Exception:
@@ -29442,7 +29443,7 @@ def _iterative_re_review(
         new_findings = [
             o
             for o in result.outcomes
-            if o.status in ("finding", "suspicious")
+            if o.status in POSITIVE_STATUSES
             and not getattr(o, "_propagated", False)
         ]
         logger.debug(
@@ -29868,7 +29869,7 @@ def _collect_chain_findings(
         seen.add(neighbour)
 
         prior = reviewed_outcomes.get(neighbour)
-        if prior and prior.status in ("finding", "suspicious"):
+        if prior and prior.status in POSITIVE_STATUSES:
             if occurrence is not None and (
                 type(prior.line) is not int or prior.line <= 0
                 or occurrences.get((prior.file, prior.function)) != prior.line
@@ -32759,7 +32760,7 @@ def _dispatch_secondary_hypotheses(
     from copy import deepcopy
 
     for i, outcome in enumerate(result.outcomes):
-        if outcome.status not in ("finding", "suspicious"):
+        if outcome.status not in POSITIVE_STATUSES:
             continue
         if outcome.body.startswith(_GATE_DEMOTION_BODY_PREFIXES):
             continue
@@ -33212,7 +33213,7 @@ def _adversarial_refute_pass(
 
     candidates: list[tuple[int, ReviewOutcome, str]] = []
     for i, outcome in enumerate(result.outcomes):
-        if outcome.status not in ("finding", "suspicious"):
+        if outcome.status not in POSITIVE_STATUSES:
             continue
         # Gate-stamped bodies already carry a mechanical resolution —
         # re-attacking them wastes refuter budget.
@@ -35090,7 +35091,7 @@ def _review_flow_traces(
             logger.debug("flow trace review failed: %s", exc)
             continue
 
-        if outcome.status in ("finding", "suspicious"):
+        if outcome.status in POSITIVE_STATUSES:
             outcome.file = sf or skf
             outcome.function = f"flow:{source.get('name', '?')}→{sink.get('name', '?')}"
             outcome.line = source.get("line", 0)
@@ -35687,7 +35688,7 @@ def _restore_screen_receipt(
     under ``llm-claimed:``: this never grants tool-evidence status to
     a tool the run did not actually run.
     """
-    if outcome.status not in ("finding", "suspicious"):
+    if outcome.status not in POSITIVE_STATUSES:
         return outcome
     receipt = (pre_evidence or "").strip()
     if not receipt or not _screen_receipt_confirms(receipt):
@@ -36138,7 +36139,7 @@ def _re_review_joern_enriched(
                     result.total_cost_usd += outcome.cost_usd
                 continue
 
-            if outcome.status in ("finding", "suspicious"):
+            if outcome.status in POSITIVE_STATUSES:
                 if outcome.status == "finding" and config.sweep_validate_findings:
                     outcome = _sweep_validate(
                         outcome,
@@ -36244,7 +36245,7 @@ def _re_review_joern_enriched(
                     result.total_cost_usd += outcome.cost_usd
 
             if continuation_owner is not None:
-                continuation_owner.complete(idx, outcome.status if outcome.status in ("finding", "suspicious")
+                continuation_owner.complete(idx, outcome.status if outcome.status in POSITIVE_STATUSES
                                             else prior_outcome.status)
 
     finally:
@@ -36341,7 +36342,7 @@ def _run_callee_continuations(result, config, review_fn, prepared, runtime, *, e
                     [("target", origin.file, origin.source_identity.sha256)], complete=False)
                 history["source_inputs"] = merge_context_inputs(history.get("source_inputs"), incomplete)
                 outcome.review_result = {**(outcome.review_result or {}), "review_claims": history}
-            if outcome.status in ("finding", "suspicious"):
+            if outcome.status in POSITIVE_STATUSES:
                 disposition = _publish_study_outcome(config, result, runtime, reservation,
                                                      prior, outcome, gap)
             else:
@@ -36351,9 +36352,9 @@ def _run_callee_continuations(result, config, review_fn, prepared, runtime, *, e
                 runtime.fail(reservation, disposition, ctx=ctx)
             else:
                 runtime.complete(reservation, ctx, published_status=(outcome.status
-                    if outcome.status in ("finding", "suspicious") else prior.status),
+                    if outcome.status in POSITIVE_STATUSES else prior.status),
                     reason="callee_context_reviewed")
-                published += int(disposition == "published" and outcome.status in ("finding", "suspicious"))
+                published += int(disposition == "published" and outcome.status in POSITIVE_STATUSES)
             settled = True
         except Exception:
             logger.warning("callee continuation failed for %s:%s", gap.get("file"),
@@ -36502,7 +36503,7 @@ def _callee_contract_requeue(
             if not callee_name:
                 continue
             co = resolve_callee(callee_name, dep)
-            if co is not None and co.status in ("finding", "suspicious"):
+            if co is not None and co.status in POSITIVE_STATUSES:
                 co_ev = getattr(co, "evidence_tool", "") or ""
                 if knowledge_runtime is None and (not co_ev or co_ev.startswith(("prefilter:", "llm-claimed:"))):
                     continue
@@ -36619,7 +36620,7 @@ def _callee_contract_requeue(
             cost_usd=outcome.cost_usd,
             wall_time_s=outcome.duration_s,
         )
-        if outcome.status in ("finding", "suspicious"):
+        if outcome.status in POSITIVE_STATUSES:
             _untally_outcome(result, prior_outcome)
             try:
                 oi = result.outcomes.index(prior_outcome)
@@ -37288,7 +37289,7 @@ def _re_review_study_enriched(
             if receipts:
                 outcome.review_result["study_receipts"] = receipts
 
-        if outcome.status in ("finding", "suspicious"):
+        if outcome.status in POSITIVE_STATUSES:
             if config.immediate_verify:
                 outcome = _verify_hypotheses_immediate(
                     outcome,
@@ -37342,7 +37343,7 @@ def _re_review_study_enriched(
 
         withdrawing = (
             prior_outcome.status == "finding" and outcome.status != "finding"
-            or prior_outcome.status == "suspicious" and outcome.status not in ("finding", "suspicious")
+            or prior_outcome.status == "suspicious" and outcome.status not in POSITIVE_STATUSES
         )
         if withdrawing:
             # Source explanations can change an assessment, but cannot erase
@@ -37529,7 +37530,7 @@ def _check_layer_disagreement(outcome, ctx, gap):
             has_flow=mech_reachable,
         )
 
-    llm_finding = outcome.status in ("finding", "suspicious")
+    llm_finding = outcome.status in POSITIVE_STATUSES
     llm_evasion = review_result.get("evasion_mechanism", "")
     llm_claim = LayerClaim(
         layer=LayerVerdict.LLM,

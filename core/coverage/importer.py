@@ -40,6 +40,7 @@ from .record import (
 from .registry import category_of
 from .schema import _opt_int, iter_file_entries, iter_item_entries
 from .summary import _inventory_name_index, _match_to_inventory
+from core.schema_constants import POSITIVE_STATUSES
 
 if TYPE_CHECKING:
     from .store import CoverageStore
@@ -604,9 +605,7 @@ def import_annotations(
         lo, hi = rng
         label = tool if human_grade else f"{tool}:machine"
         store.mark(ann.file, lo, hi if hi is not None else lo, label)
-        if human_grade and ann.metadata.get("status") in (
-            "finding", "suspicious",
-        ):
+        if human_grade and ann.metadata.get("status") in POSITIVE_STATUSES:
             store.link_finding(
                 ann.file, f"annotation:{ann.file}:{ann.function}",
                 line=lo, retained=True,

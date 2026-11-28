@@ -36,6 +36,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
+from core.schema_constants import POSITIVE_STATUSES
 
 if TYPE_CHECKING:
     from .journal import ReviewJournalEntry
@@ -44,7 +45,7 @@ logger = logging.getLogger(__name__)
 
 # Journal verdicts that constitute an audit claim /validate can
 # adjudicate.  ``clean`` / ``dormant`` are non-claims.
-CLAIM_VERDICTS = frozenset({"finding", "suspicious"})
+CLAIM_VERDICTS = POSITIVE_STATUSES
 
 # Channel bucket for claims recorded without any evidence tool.
 NO_CHANNEL = "(none)"

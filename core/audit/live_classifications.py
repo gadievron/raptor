@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
+from core.schema_constants import POSITIVE_STATUSES
 
 logger = logging.getLogger(__name__)
 
@@ -148,7 +149,7 @@ def extract_from_outcome(
                         added += 1
 
     hypothesis = review.get("hypothesis", "")
-    if hypothesis and getattr(outcome, "status", "") in ("finding", "suspicious"):
+    if hypothesis and getattr(outcome, "status", "") in POSITIVE_STATUSES:
         _extract_sinks_from_hypothesis(hypothesis, source, live)
 
     return added
@@ -244,7 +245,7 @@ def find_sanitizer_re_review_targets(
 
     targets = []
     for outcome in outcomes:
-        if getattr(outcome, "status", "") not in ("finding", "suspicious"):
+        if getattr(outcome, "status", "") not in POSITIVE_STATUSES:
             continue
         review = getattr(outcome, "review_result", None)
         if not review or not isinstance(review, dict):

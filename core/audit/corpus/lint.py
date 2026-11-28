@@ -66,6 +66,7 @@ from .label import FunctionLabel, compute_span_sha, load_label
 from .sources import FIXTURES_DIR
 from .definitions import definitions, function_name
 from core.source.lines import split_lines
+from core.schema_constants import POSITIVE_STATUSES
 
 LABELS_DIR = Path(__file__).parent / "labels"
 
@@ -233,7 +234,7 @@ def schema_check(pairs: Sequence[tuple[Path, FunctionLabel]]) -> list[str]:
 # Labels whose expected grade asserts a real defect: these need PUBLIC
 # provenance (a CVE or an upstream fix commit) — the corpus must never
 # carry an undisclosed vulnerability as ground truth.
-_VULNERABLE_STATUSES = frozenset({"finding", "suspicious"})
+_VULNERABLE_STATUSES = POSITIVE_STATUSES
 
 
 def provenance_check(

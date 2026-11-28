@@ -75,6 +75,7 @@ from .provenance import (
     valid_tty_value,
 )
 from typing import TYPE_CHECKING
+from core.schema_constants import AUDIT_STATUSES, AuditStatus
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -742,10 +743,13 @@ _VALID_ANNOTATION_SOURCES = frozenset({"human", "llm", "agent"})
 # consumer that branches on the value. The CLI restricts --status to
 # this same set; the library check closes the direct-API and --meta
 # routes.
-_VALID_ANNOTATION_STATUSES = frozenset({
-    "clean", "suspicious", "finding", "dormant", "error",
-    "sink", "entry_point", "trust_boundary",
-})
+_VALID_ANNOTATION_STATUSES = (
+    # Review verdicts annotators may assert — "dark" is a machine
+    # channel grade (no tool had a channel), never something a human
+    # or agent annotates, so it stays excluded — plus the role markers.
+    (AUDIT_STATUSES - {AuditStatus.DARK.value})
+    | {"sink", "entry_point", "trust_boundary"}
+)
 
 
 def _parse_meta(comment_body: str) -> dict[str, str]:
