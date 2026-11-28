@@ -142,12 +142,37 @@ def harvest_system_includes(target_path: Path) -> set[str]:
 
 # ── Package resolver abstraction ─────────────────────────────────
 
+# Package names parsed out of package-manager output get daisy-chained
+# into further package-manager argv (dpkg-query, rpm -q) and into
+# filesystem glob patterns (_probe_src_dir). The gate keeps them to the
+# conservative union of Debian and RPM naming policy: leading
+# alphanumeric (so a crafted name can never parse as a flag), then
+# alphanumerics plus "+._-" (no "/", whitespace, glob metacharacters,
+# or control bytes).
+_PKG_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+._-]*$")
+
+
+def _safe_pkg_name(name: str) -> str | None:
+    """Return *name* if it is a plausible package name, else None."""
+    name = name.strip()
+    if name and _PKG_NAME_RE.fullmatch(name):
+        return name
+    if name:
+        logger.warning(
+            "library_detect: discarding implausible package name %r",
+            name[:256],
+        )
+    return None
+
+
 def _run_quiet(
     cmd: list[str], *, timeout: int = 10,
 ) -> subprocess.CompletedProcess[str] | None:
+    from core.config import RaptorConfig
     try:
         return subprocess.run(
             cmd, capture_output=True, text=True, timeout=timeout,
+            env=RaptorConfig.get_safe_env(),
         )
     except (subprocess.TimeoutExpired, OSError, FileNotFoundError):
         return None
@@ -198,15 +223,15 @@ class _AptResolver(_PackageResolver):
         out = _run_quiet(["dpkg", "-S", include_path])
         if out is None or out.returncode != 0:
             return None
-        binary_pkg = out.stdout.strip().split(":")[0]
-        if not binary_pkg:
+        binary_pkg = _safe_pkg_name(out.stdout.strip().split(":")[0])
+        if binary_pkg is None:
             return None
         out2 = _run_quiet(
             ["dpkg-query", "-W", "-f=${source:Package}", binary_pkg],
         )
         if out2 is None or out2.returncode != 0:
             return None
-        return out2.stdout.strip() or None
+        return _safe_pkg_name(out2.stdout.strip())
 
     def find_source_tarball(self, source_pkg: str) -> Path | None:
         deb_pkg = f"{source_pkg}-source"
@@ -236,8 +261,8 @@ class _DnfResolver(_PackageResolver):
         out = _run_quiet(["rpm", "-qf", include_path])
         if out is None or out.returncode != 0:
             return None
-        binary_pkg = out.stdout.strip()
-        if not binary_pkg:
+        binary_pkg = _safe_pkg_name(out.stdout.strip())
+        if binary_pkg is None:
             return None
         out2 = _run_quiet(
             ["rpm", "-q", "--qf", "%{SOURCERPM}", binary_pkg],
@@ -249,7 +274,9 @@ class _DnfResolver(_PackageResolver):
             return None
         # "glibc-2.38-16.fc40.src.rpm" → "glibc"
         parts = srpm.rsplit("-", 2)
-        return parts[0] if len(parts) >= 3 else srpm.split("-")[0]
+        return _safe_pkg_name(
+            parts[0] if len(parts) >= 3 else srpm.split("-")[0],
+        )
 
     def find_source_tarball(self, source_pkg: str) -> Path | None:
         return _probe_src_dir(source_pkg)
@@ -277,7 +304,7 @@ class _PacmanResolver(_PackageResolver):
         parts = out.stdout.strip().rsplit(" is owned by ", 1)
         if len(parts) < 2:
             return None
-        return parts[1].strip().rsplit(" ", 1)[0]
+        return _safe_pkg_name(parts[1].strip().rsplit(" ", 1)[0])
 
     def find_source_tarball(self, source_pkg: str) -> Path | None:
         return _probe_src_dir(source_pkg)
@@ -309,7 +336,7 @@ class _ApkResolver(_PackageResolver):
         parts2 = name.rsplit("-", 1)
         if len(parts2) == 2 and parts2[1] and parts2[1][0].isdigit():
             name = parts2[0]
-        return name
+        return _safe_pkg_name(name)
 
     def find_source_tarball(self, source_pkg: str) -> Path | None:
         return _probe_src_dir(source_pkg)
@@ -331,8 +358,8 @@ class _ZypperResolver(_PackageResolver):
         out = _run_quiet(["rpm", "-qf", include_path])
         if out is None or out.returncode != 0:
             return None
-        binary_pkg = out.stdout.strip()
-        if not binary_pkg:
+        binary_pkg = _safe_pkg_name(out.stdout.strip())
+        if binary_pkg is None:
             return None
         out2 = _run_quiet(
             ["rpm", "-q", "--qf", "%{SOURCERPM}", binary_pkg],
@@ -343,7 +370,9 @@ class _ZypperResolver(_PackageResolver):
         if not srpm or srpm == "(none)":
             return None
         parts = srpm.rsplit("-", 2)
-        return parts[0] if len(parts) >= 3 else srpm.split("-")[0]
+        return _safe_pkg_name(
+            parts[0] if len(parts) >= 3 else srpm.split("-")[0],
+        )
 
     def find_source_tarball(self, source_pkg: str) -> Path | None:
         return _probe_src_dir(source_pkg)
