@@ -9,6 +9,7 @@ background thread so both children make progress concurrently.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import time
@@ -59,10 +60,59 @@ class PipeDrainerTests(unittest.TestCase):
             stdout, stderr = drainer.collect(timeout=10)
             self.assertEqual(len(stdout), 512 * 1024)
             self.assertEqual(len(stderr), 256 * 1024)
+            # Healthy drain: no truncation note on the clean path.
+            self.assertNotIn("[pipe-drain]", stderr)
         finally:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait(timeout=5)
+
+    def test_collect_is_bounded_and_notes_truncation_on_stuck_reader(self):
+        """A reader that never sees EOF (a grandchild inherited the
+        pipe write end) must not wedge collect(): the join is bounded,
+        the already-drained output is snapshotted and returned, and
+        the truncation is surfaced as a note in the returned stderr.
+        Pre-fix, collect() joined the chunk lists with no snapshot and
+        no notice while the reader was still alive."""
+        read_fd, write_fd = os.pipe()
+        reader = os.fdopen(read_fd, "r")
+
+        class _FakeProc:
+            """Exited child whose stdout pipe is still held open (as
+            by a live grandchild). Only the attributes _PipeDrainer
+            touches: .stdout/.stderr streams and .wait()."""
+            stdout = reader
+            stderr = None
+
+            @staticmethod
+            def wait(timeout: float | None = None) -> int:
+                return 0
+
+        try:
+            drainer = _PipeDrainer(_FakeProc())
+            os.write(write_fd, b"early output\n")
+            # Load-robust: wait for the reader to consume the line
+            # instead of assuming a scheduling deadline.
+            deadline = time.monotonic() + 10
+            while (not drainer._chunks["stdout"]
+                   and time.monotonic() < deadline):
+                time.sleep(0.01)
+            self.assertEqual(drainer._chunks["stdout"], ["early output\n"])
+            # Small bound so the test proves boundedness quickly; the
+            # production value only changes how long the wait is.
+            drainer._READER_JOIN_S = 0.2
+            start = time.monotonic()
+            stdout, stderr = drainer.collect(timeout=10)
+            self.assertLess(time.monotonic() - start, 8)
+            self.assertEqual(stdout, "early output\n")
+            self.assertIn("[pipe-drain]", stderr)
+            self.assertIn("pipe-drain-stdout", stderr)
+            self.assertIn("truncated", stderr)
+        finally:
+            # EOF the stuck reader so the daemon thread exits instead
+            # of leaking into the rest of the test session.
+            os.close(write_fd)
+            reader.close()
 
     def test_collect_raises_timeout_expired_like_communicate(self):
         proc = subprocess.Popen(

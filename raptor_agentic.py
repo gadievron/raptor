@@ -1438,19 +1438,50 @@ class _PipeDrainer:
             # Pipe closed under us (child killed) — keep what we have.
             pass
 
+    # Per-reader join bound at collection. Too low: a healthy reader
+    # mid-drain of a large final burst after child exit is misreported
+    # as truncated. Too high: every post-kill collect() stalls the
+    # pipeline behind a grandchild that inherited the pipe write end
+    # and never EOFs. 10s comfortably drains any realistic post-exit
+    # burst (OS pipe buffers are ~64KB) while keeping aborts bounded.
+    _READER_JOIN_S: float = 10.0
+
     def collect(self, timeout: float | None = None) -> tuple[str, str]:
         """Wait for child exit and return (stdout, stderr).
 
         Raises subprocess.TimeoutExpired like communicate(); safe to
         call again after killing the child.
+
+        Bounded: each reader is joined for at most ``_READER_JOIN_S``.
+        A reader still alive after that (a grandchild inherited the
+        pipe write end, so it never sees EOF) is left behind as a
+        daemon thread; its stream is snapshotted at this moment —
+        later appends are dropped — and the truncation is surfaced
+        both on the logger and as a note appended to the returned
+        stderr so it lands in captured artifacts.
         """
         self._proc.wait(timeout=timeout)
+        stuck: list[str] = []
         for t in self._threads:
-            t.join(timeout=10)
-        return (
-            "".join(self._chunks["stdout"]),
-            "".join(self._chunks["stderr"]),
-        )
+            t.join(timeout=self._READER_JOIN_S)
+            if t.is_alive():
+                stuck.append(t.name)
+        # Snapshot AFTER the joins: a still-alive reader keeps
+        # appending concurrently, and "".join over a list mutated
+        # mid-call can silently drop entries appended after its
+        # internal size snapshot.
+        stdout = "".join(tuple(self._chunks["stdout"]))
+        stderr = "".join(tuple(self._chunks["stderr"]))
+        if stuck:
+            note = (
+                "[pipe-drain] reader(s) still running at collection: "
+                + ", ".join(stuck)
+                + " — captured output is truncated at this point (a "
+                "grandchild likely still holds the pipe write end)"
+            )
+            logger.warning("%s", note)
+            stderr += f"\n{note}\n"
+        return (stdout, stderr)
 
 
 _PhaseResultT = TypeVar("_PhaseResultT")
