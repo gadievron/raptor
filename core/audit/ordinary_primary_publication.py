@@ -3708,7 +3708,7 @@ def register_original_late_dark():
     _DARK_STATE_CUSTODY=tuple((name,dict.get(namespace,name)) for name in (
         '_LOCK','_REGISTERED','_ORIGINAL','_ORIGINAL_CODE','_PROBE_CODE','_RESULT_LAYOUT',
         '_CLOSED','_SCOPE_VAR','_Late','_NAMES','_LAYOUT','_TRANSITIONS','_WORKER_CODE','_CALLBACK_CODES',
-        '_LATE_STORAGE_MODULE','_OBSERVATION_CUSTODY'))
+        '_LATE_STORAGE_MODULE','_OBSERVATION_CUSTODY','_FOLD_CODE'))
     _DARK_LAYOUT_CUSTODY=tuple(dict.items(namespace['_CLOSED']))
     from . import knowledge_calls
     function=knowledge_calls._call_original_dark_scope
@@ -3749,7 +3749,7 @@ def register_original_late_dark():
 
 def _original_dark_bound(name):
     if type(name) is not str or name not in ('original_late_probe','dark_dispatch_current',
-            'bind_original_dark_scope','invoke_original_dark_scope_callback'):
+            'bind_original_dark_scope','invoke_original_dark_scope_callback','original_late_fold'):
         raise ValueError('original_dark_unknown_endpoint')
     selected=None
     if (_DARK_POLICY_CUSTODY is not _DARK_POLICY_ORIGINAL

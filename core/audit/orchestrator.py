@@ -40095,15 +40095,6 @@ def _run_dark_verification(
         )
         if spec is None:
             return None
-        if native_dark_runtime is not None:
-            # First slice grants auxiliary attempt custody only. A parsed
-            # witness cannot execute or correct G until retained publication is
-            # independently implemented and qualified.
-            append_audit_log(config.out_dir, {"action":"late_dark_publication_deferred",
-                "file":outcome.file,"function":outcome.function,"line_start":outcome.line,
-                "reason":"original_retained_witness_publication_unavailable",
-                "authoritative":False})
-            return None
         if not include_diagnostics and not witness_requests_defect_oracle(spec):
             logger.debug("dark witness skipped %s:%s: prediction requests no defect oracle", outcome.file, outcome.function)
             return None
@@ -40134,6 +40125,7 @@ def _run_dark_verification(
     staged: dict[int, tuple[ReviewOutcome, str, str]] = {}
     counter_deltas = {"findings": 0, "dormant": 0, "suspicious": 0,
                       "clean": 0, "errors": 0}
+    fold_records: dict[int, dict[str, Any]] = {}
 
     def _projected_state(outcome: ReviewOutcome) -> tuple[str, str]:
         pending = staged.get(id(outcome))
@@ -40184,7 +40176,7 @@ def _run_dark_verification(
             logger.info("dark witness did not reproduce %s:%s; verdict unchanged",
                         outcome.file, outcome.function)
 
-        return {
+        record = {
             "file": outcome.file,
             "function": outcome.function,
             "status": status,
@@ -40193,10 +40185,100 @@ def _run_dark_verification(
             "violation_observed": getattr(verify_result, "violation_observed", False) is True,
             "match_detail": verify_result.match_detail,
         }
+        if native_dark_runtime is not None and id(outcome) in staged:
+            fold_records[id(outcome)] = record
+        return record
+
+    def _demote_staged_fold(
+        outcome_identity: int,
+        record: dict[str, Any] | None,
+        disposition: str,
+        error: BaseException,
+    ) -> None:
+        # Staged mutations have not applied yet, so the live outcome still
+        # holds the exact prior state _apply charged its deltas against;
+        # popping the stage and reversing those increments restores the
+        # pre-witness tallies without touching the live outcome.
+        outcome, _status, _evidence_tool = staged.pop(outcome_identity)
+        prior = outcome.status
+        if prior != "finding":
+            counter_deltas["findings"] -= 1
+            if prior in ("dark", "dormant"):
+                counter_deltas["dormant"] += 1
+            elif prior == "suspicious":
+                counter_deltas["suspicious"] += 1
+            elif prior == "clean":
+                counter_deltas["clean"] += 1
+            elif prior == "error":
+                counter_deltas["errors"] += 1
+        if record is not None:
+            record["status"] = outcome.status
+            record["evidence_tool"] = outcome.evidence_tool
+            record["late_fold"] = disposition
+            record["late_fold_error"] = type(error).__name__
+        append_audit_log(config.out_dir, {
+            "action": "late_dark_fold_" + disposition,
+            "file": outcome.file, "function": outcome.function,
+            "line_start": outcome.line, "reason": type(error).__name__,
+            "authoritative": False})
+        logger.info(
+            "dark witness fold %s for %s:%s (%s); staged confirmation demoted",
+            disposition, outcome.file, outcome.function, type(error).__name__)
+
+    def _fold_native_staged() -> None:
+        # Native parsed-witness reconciliation: every staged confirmation
+        # folds into a durable predecessor-linked successor record BEFORE
+        # its staged mutation applies. A stale or unpersistable fold
+        # demotes that one entry; the rest of the batch proceeds.
+        from .knowledge_calls import KnowledgeCallRefused
+        from .primary_review_input import SourceFoundationUnavailable
+        for outcome_identity in tuple(staged):
+            outcome = staged[outcome_identity][0]
+            record = fold_records.pop(outcome_identity, None)
+            try:
+                from .ordinary_primary_publication import (_DARK_LOOKUP_BINDING,_DARK_ORIGINAL_BINDING,
+                    _original_scalar_function_binding_current)
+                if (_DARK_LOOKUP_BINDING is not _DARK_ORIGINAL_BINDING
+                        or not _original_scalar_function_binding_current(_DARK_LOOKUP_BINDING,None)):
+                    raise ValueError('original_dark_lookup_changed')
+                dark_endpoint=_DARK_LOOKUP_BINDING[2]('original_late_fold')
+                # Retained immutable binding, checked AFTER the last getter return.
+                if (type(dark_endpoint) is not tuple or len(dark_endpoint)!=6
+                        or type(dark_endpoint[0]) is not dict
+                        or any(type(key) is not str for key in dict.keys(dark_endpoint[0]))
+                        or type(dark_endpoint[1]) is not str or dark_endpoint[1]!='original_late_fold'
+                        or type(dark_endpoint[2]) is not _DarkFunctionType
+                        or dict.get(dark_endpoint[0],dark_endpoint[1]) is not dark_endpoint[2]
+                        or dark_endpoint[2].__code__ is not dark_endpoint[3]
+                        or dark_endpoint[2].__globals__ is not dark_endpoint[0]
+                        or dark_endpoint[2].__defaults__ is not dark_endpoint[4] or dark_endpoint[4] is not None
+                        or dark_endpoint[2].__kwdefaults__ is not dark_endpoint[5] or dark_endpoint[5] is not None):
+                    raise ValueError('original_dark_endpoint_changed_after_lookup')
+                fold = dark_endpoint[2](native_dark_runtime, result, config, outcome)
+            except (KnowledgeCallRefused, SourceFoundationUnavailable) as error:
+                _demote_staged_fold(outcome_identity, record, "stale_refused", error)
+            except Exception as error:  # noqa: BLE001
+                _demote_staged_fold(outcome_identity, record, "publication_failed", error)
+            else:
+                if record is not None:
+                    record["late_fold"] = "selected"
+                    record["late_successor"] = fold
+                append_audit_log(config.out_dir, {
+                    "action": "late_dark_fold_selected",
+                    "file": outcome.file, "function": outcome.function,
+                    "line_start": outcome.line,
+                    "predecessor_commit": fold["predecessor_commit"],
+                    "successor_record": fold["successor_record"],
+                    "authoritative": False})
 
     def _retain_and_apply() -> None:
         # Retain the projected batch before exposing any stronger assessment.
         # Apply deltas to the live objects so callers retain their identities.
+        # A native pass folds staged parsed witnesses into durable successor
+        # records first; an entry that fails to fold is demoted here and
+        # never reaches the live outcome or the tallies below.
+        if native_dark_runtime is not None and staged:
+            _fold_native_staged()
         destination = config.out_dir / "dark-verify-results.json"
         try:
             save_json(destination, records)
@@ -40214,6 +40296,7 @@ def _run_dark_verification(
             if delta:
                 setattr(result, field, getattr(result, field) + delta)
         staged.clear()
+        fold_records.clear()
         for field in counter_deltas:
             counter_deltas[field] = 0
 

@@ -1,7 +1,8 @@
 """Original late auxiliary SDK custody, no witness correction issuer yet.
 
-Only cold original G assessments qualify. Parsed positive witnesses remain
-explicitly deferred until original retained-observation/publication is selected.
+Only cold original G assessments qualify. A parsed positive witness folds in
+only through the original fold endpoint against a verified durable predecessor
+commit; its retained successor record stays non-authoritative DATA.
 """
 from dataclasses import dataclass
 from threading import RLock, Event
@@ -16,6 +17,7 @@ _REGISTERED = {}  # type: dict[int, tuple[ReferenceType[object], tuple[object, .
 _ORIGINAL = None
 _ORIGINAL_CODE = None
 _PROBE_CODE = None
+_FOLD_CODE = None
 _RESULT_LAYOUT = None
 _CLOSED = {}  # type: dict[str, tuple[object, ...]]
 _SCOPE_VAR = None
@@ -72,7 +74,7 @@ def _transition(value, **changes):
         ((_dark_dependency_args_6 := (_REGISTERED, value, ((_dark_dependency_args_5 := (value,)), (_dark_dependency_keywords_5 := {}), (_dark_dependency_binding_5 := _DEPENDENCY_BINDING), _dark_dependency_binding_5[2]('_proof', _dark_dependency_args_5, _dark_dependency_keywords_5) if _dark_dependency_binding_5 is _DEPENDENCY_ORIGINAL and type(_dark_dependency_binding_5) is tuple and (len(_dark_dependency_binding_5) == 6) and (type(_dark_dependency_binding_5[0]) is dict) and all((type(key) is str for key in dict.keys(_dark_dependency_binding_5[0]))) and (dict.get(_dark_dependency_binding_5[0], '_DARK_DEPENDENCY_ORIGINAL') is _dark_dependency_binding_5) and (type(_dark_dependency_binding_5[1]) is str) and (_dark_dependency_binding_5[1] == '_invoke_original_dark_dependency') and (type(_dark_dependency_binding_5[2]) is _DarkFunctionType) and (dict.get(_dark_dependency_binding_5[0], _dark_dependency_binding_5[1]) is _dark_dependency_binding_5[2]) and (_dark_dependency_binding_5[2].__code__ is _dark_dependency_binding_5[3]) and (_dark_dependency_binding_5[2].__globals__ is _dark_dependency_binding_5[0]) and (_dark_dependency_binding_5[2].__defaults__ is None) and (_dark_dependency_binding_5[2].__kwdefaults__ is None) else (_ for _ in ()).throw(ValueError('original_dark_dependency_invoker_changed')))[3])), (_dark_dependency_keywords_6 := {}), (_dark_dependency_binding_6 := _DEPENDENCY_BINDING), _dark_dependency_binding_6[2]('_identity_set', _dark_dependency_args_6, _dark_dependency_keywords_6) if _dark_dependency_binding_6 is _DEPENDENCY_ORIGINAL and type(_dark_dependency_binding_6) is tuple and (len(_dark_dependency_binding_6) == 6) and (type(_dark_dependency_binding_6[0]) is dict) and all((type(key) is str for key in dict.keys(_dark_dependency_binding_6[0]))) and (dict.get(_dark_dependency_binding_6[0], '_DARK_DEPENDENCY_ORIGINAL') is _dark_dependency_binding_6) and (type(_dark_dependency_binding_6[1]) is str) and (_dark_dependency_binding_6[1] == '_invoke_original_dark_dependency') and (type(_dark_dependency_binding_6[2]) is _DarkFunctionType) and (dict.get(_dark_dependency_binding_6[0], _dark_dependency_binding_6[1]) is _dark_dependency_binding_6[2]) and (_dark_dependency_binding_6[2].__code__ is _dark_dependency_binding_6[3]) and (_dark_dependency_binding_6[2].__globals__ is _dark_dependency_binding_6[0]) and (_dark_dependency_binding_6[2].__defaults__ is None) and (_dark_dependency_binding_6[2].__kwdefaults__ is None) else (_ for _ in ()).throw(ValueError('original_dark_dependency_invoker_changed')))[3]
 
 def bind_original_late_runner(original):
-    global _ORIGINAL, _ORIGINAL_CODE, _PROBE_CODE, _RESULT_LAYOUT, _SCOPE_VAR, _WORKER_CODE, _CALLBACK_CODES
+    global _ORIGINAL, _ORIGINAL_CODE, _PROBE_CODE, _FOLD_CODE, _RESULT_LAYOUT, _SCOPE_VAR, _WORKER_CODE, _CALLBACK_CODES
     global _DEPENDENCY_BINDING, _DEPENDENCY_ORIGINAL
     module = sys.modules.get('core.audit.orchestrator')
     frame = sys._getframe(1)
@@ -82,6 +84,10 @@ def bind_original_late_runner(original):
     if len(nested) != 1:
         raise ValueError('late_dark_original_probe_unavailable')
     _ORIGINAL, _ORIGINAL_CODE, _PROBE_CODE = (original, original.__code__, nested[0])
+    folds = [value for value in original.__code__.co_consts if type(value) is CodeType and value.co_name == '_fold_native_staged']
+    if len(folds) != 1:
+        raise ValueError('late_dark_original_fold_unavailable')
+    _FOLD_CODE = folds[0]
     _RESULT_LAYOUT = _capture_g_layout(vars(module)['OrchestratorResult'], ('outcomes', '_lock'))
     from .knowledge_runtime import AuditKnowledgeRuntime, _IssuedUnitLease, _OwnedUnitLease
     from .assessment_publication import AssessmentOwner, AssessmentOwners
@@ -539,3 +545,127 @@ def invoke_original_dark_scope_callback(scope, name, arguments):
         raise ValueError('original_dark_scope_callback_changed')
     return function(*arguments)
 _TRANSITIONS = (original_late_probe.__code__, next((value for value in original_late_probe.__code__.co_consts if type(value) is CodeType and value.co_name == 'worker')), bind_original_dark_scope.__code__)
+
+def original_late_fold(runtime, result, config, outcome):
+    """Fold one retained parsed witness into a durable successor record.
+
+    Called only by the lexical original fold; re-verifies the staged
+    confirmation against the live result and the verified durable predecessor
+    commit before retaining DATA. The successor record never becomes an
+    authoritative assessment or a correction grant.
+    """
+    observation_bindings = _OBSERVATION_CUSTODY
+    frame = sys._getframe(1)
+    if not ((_dark_dependency_args_68 := ()), (_dark_dependency_keywords_68 := {}), (_dark_dependency_binding_68 := _DEPENDENCY_BINDING), _dark_dependency_binding_68[2]('_runner_current', _dark_dependency_args_68, _dark_dependency_keywords_68) if _dark_dependency_binding_68 is _DEPENDENCY_ORIGINAL and type(_dark_dependency_binding_68) is tuple and (len(_dark_dependency_binding_68) == 6) and (type(_dark_dependency_binding_68[0]) is dict) and all((type(key) is str for key in dict.keys(_dark_dependency_binding_68[0]))) and (dict.get(_dark_dependency_binding_68[0], '_DARK_DEPENDENCY_ORIGINAL') is _dark_dependency_binding_68) and (type(_dark_dependency_binding_68[1]) is str) and (_dark_dependency_binding_68[1] == '_invoke_original_dark_dependency') and (type(_dark_dependency_binding_68[2]) is _DarkFunctionType) and (dict.get(_dark_dependency_binding_68[0], _dark_dependency_binding_68[1]) is _dark_dependency_binding_68[2]) and (_dark_dependency_binding_68[2].__code__ is _dark_dependency_binding_68[3]) and (_dark_dependency_binding_68[2].__globals__ is _dark_dependency_binding_68[0]) and (_dark_dependency_binding_68[2].__defaults__ is None) and (_dark_dependency_binding_68[2].__kwdefaults__ is None) else (_ for _ in ()).throw(ValueError('original_dark_dependency_invoker_changed')))[3] or frame.f_code is not _FOLD_CODE or frame.f_globals is not _ORIGINAL.__globals__ or (frame.f_locals.get('outcome') is not outcome) or (frame.f_locals.get('native_dark_runtime') is not runtime) or (frame.f_locals.get('config') is not config) or (frame.f_locals.get('result') is not result):
+        raise ValueError('late_dark_fold_not_original')
+    from pathlib import Path
+    from . import ordinary_primary_publication as g
+    from .knowledge_calls import KnowledgeCallRefused
+    ticket = g._ticket(outcome)
+    if ticket is None or g._g_read(ticket, 'past') is not None or g._g_read(ticket, 'failure') is not None or (g._g_read(ticket, 'generation_projection') is not None) or (g._g_read(ticket, 'postprocessing') is not None):
+        raise KnowledgeCallRefused('late_dark_fold_native_assessment_unavailable')
+    committed = g.require_original_completion_or_publication(outcome)
+    receipt = g._g_read(ticket, 'receipt')
+    from .ordinary_primary_native import _evidence_fields
+    evidence = _evidence_fields(g._g_read(ticket, 'evidence'))
+    if evidence is None or evidence['receipt'] is not receipt or evidence['outcome'] is not g._g_read(ticket, 'native'):
+        raise KnowledgeCallRefused('late_dark_fold_cold_source_evidence_unavailable')
+    receipt_fields = ((_dark_dependency_args_69 := (receipt, 'receipt')), (_dark_dependency_keywords_69 := {}), (_dark_dependency_binding_69 := _DEPENDENCY_BINDING), _dark_dependency_binding_69[2]('_closed', _dark_dependency_args_69, _dark_dependency_keywords_69) if _dark_dependency_binding_69 is _DEPENDENCY_ORIGINAL and type(_dark_dependency_binding_69) is tuple and (len(_dark_dependency_binding_69) == 6) and (type(_dark_dependency_binding_69[0]) is dict) and all((type(key) is str for key in dict.keys(_dark_dependency_binding_69[0]))) and (dict.get(_dark_dependency_binding_69[0], '_DARK_DEPENDENCY_ORIGINAL') is _dark_dependency_binding_69) and (type(_dark_dependency_binding_69[1]) is str) and (_dark_dependency_binding_69[1] == '_invoke_original_dark_dependency') and (type(_dark_dependency_binding_69[2]) is _DarkFunctionType) and (dict.get(_dark_dependency_binding_69[0], _dark_dependency_binding_69[1]) is _dark_dependency_binding_69[2]) and (_dark_dependency_binding_69[2].__code__ is _dark_dependency_binding_69[3]) and (_dark_dependency_binding_69[2].__globals__ is _dark_dependency_binding_69[0]) and (_dark_dependency_binding_69[2].__defaults__ is None) and (_dark_dependency_binding_69[2].__kwdefaults__ is None) else (_ for _ in ()).throw(ValueError('original_dark_dependency_invoker_changed')))[3]
+    owner = receipt_fields['owner']
+    owner_fields = ((_dark_dependency_args_70 := (owner, 'owner')), (_dark_dependency_keywords_70 := {}), (_dark_dependency_binding_70 := _DEPENDENCY_BINDING), _dark_dependency_binding_70[2]('_closed', _dark_dependency_args_70, _dark_dependency_keywords_70) if _dark_dependency_binding_70 is _DEPENDENCY_ORIGINAL and type(_dark_dependency_binding_70) is tuple and (len(_dark_dependency_binding_70) == 6) and (type(_dark_dependency_binding_70[0]) is dict) and all((type(key) is str for key in dict.keys(_dark_dependency_binding_70[0]))) and (dict.get(_dark_dependency_binding_70[0], '_DARK_DEPENDENCY_ORIGINAL') is _dark_dependency_binding_70) and (type(_dark_dependency_binding_70[1]) is str) and (_dark_dependency_binding_70[1] == '_invoke_original_dark_dependency') and (type(_dark_dependency_binding_70[2]) is _DarkFunctionType) and (dict.get(_dark_dependency_binding_70[0], _dark_dependency_binding_70[1]) is _dark_dependency_binding_70[2]) and (_dark_dependency_binding_70[2].__code__ is _dark_dependency_binding_70[3]) and (_dark_dependency_binding_70[2].__globals__ is _dark_dependency_binding_70[0]) and (_dark_dependency_binding_70[2].__defaults__ is None) and (_dark_dependency_binding_70[2].__kwdefaults__ is None) else (_ for _ in ()).throw(ValueError('original_dark_dependency_invoker_changed')))[3]
+    key = owner_fields['occurrence']
+    config_fields = ((_dark_dependency_args_71 := (config, 'config')), (_dark_dependency_keywords_71 := {}), (_dark_dependency_binding_71 := _DEPENDENCY_BINDING), _dark_dependency_binding_71[2]('_closed', _dark_dependency_args_71, _dark_dependency_keywords_71) if _dark_dependency_binding_71 is _DEPENDENCY_ORIGINAL and type(_dark_dependency_binding_71) is tuple and (len(_dark_dependency_binding_71) == 6) and (type(_dark_dependency_binding_71[0]) is dict) and all((type(key) is str for key in dict.keys(_dark_dependency_binding_71[0]))) and (dict.get(_dark_dependency_binding_71[0], '_DARK_DEPENDENCY_ORIGINAL') is _dark_dependency_binding_71) and (type(_dark_dependency_binding_71[1]) is str) and (_dark_dependency_binding_71[1] == '_invoke_original_dark_dependency') and (type(_dark_dependency_binding_71[2]) is _DarkFunctionType) and (dict.get(_dark_dependency_binding_71[0], _dark_dependency_binding_71[1]) is _dark_dependency_binding_71[2]) and (_dark_dependency_binding_71[2].__code__ is _dark_dependency_binding_71[3]) and (_dark_dependency_binding_71[2].__globals__ is _dark_dependency_binding_71[0]) and (_dark_dependency_binding_71[2].__defaults__ is None) and (_dark_dependency_binding_71[2].__kwdefaults__ is None) else (_ for _ in ()).throw(ValueError('original_dark_dependency_invoker_changed')))[3]
+    if receipt_fields['runtime'] is not runtime or receipt_fields['config'] is not config:
+        raise KnowledgeCallRefused('late_dark_fold_namespace_unavailable')
+    material = g._material(outcome)
+    results = ((_dark_dependency_args_72 := (result, _RESULT_LAYOUT)), (_dark_dependency_keywords_72 := {}), (_dark_dependency_binding_72 := _DEPENDENCY_BINDING), _dark_dependency_binding_72[2]('_read_g_fields', _dark_dependency_args_72, _dark_dependency_keywords_72) if _dark_dependency_binding_72 is _DEPENDENCY_ORIGINAL and type(_dark_dependency_binding_72) is tuple and (len(_dark_dependency_binding_72) == 6) and (type(_dark_dependency_binding_72[0]) is dict) and all((type(key) is str for key in dict.keys(_dark_dependency_binding_72[0]))) and (dict.get(_dark_dependency_binding_72[0], '_DARK_DEPENDENCY_ORIGINAL') is _dark_dependency_binding_72) and (type(_dark_dependency_binding_72[1]) is str) and (_dark_dependency_binding_72[1] == '_invoke_original_dark_dependency') and (type(_dark_dependency_binding_72[2]) is _DarkFunctionType) and (dict.get(_dark_dependency_binding_72[0], _dark_dependency_binding_72[1]) is _dark_dependency_binding_72[2]) and (_dark_dependency_binding_72[2].__code__ is _dark_dependency_binding_72[3]) and (_dark_dependency_binding_72[2].__globals__ is _dark_dependency_binding_72[0]) and (_dark_dependency_binding_72[2].__defaults__ is None) and (_dark_dependency_binding_72[2].__kwdefaults__ is None) else (_ for _ in ()).throw(ValueError('original_dark_dependency_invoker_changed')))[3]['outcomes']
+    if type(results) is not list or len(results) > 100000:
+        raise KnowledgeCallRefused('late_dark_fold_result_association_changed')
+    rows = tuple(results)
+    if sum((item is outcome for item in rows)) != 1:
+        raise KnowledgeCallRefused('late_dark_fold_result_association_changed')
+    occurrences = 0
+    for item in rows:
+        if type(item) is not g._OUTCOME_TYPE:
+            raise KnowledgeCallRefused('late_dark_fold_result_association_changed')
+        observed = (g._g_read(item, 'file'), g._g_read(item, 'function'), g._g_read(item, 'line'))
+        if not ((_dark_dependency_args_73 := (observed,)), (_dark_dependency_keywords_73 := {}), (_dark_dependency_binding_73 := _DEPENDENCY_BINDING), _dark_dependency_binding_73[2]('_unit_key', _dark_dependency_args_73, _dark_dependency_keywords_73) if _dark_dependency_binding_73 is _DEPENDENCY_ORIGINAL and type(_dark_dependency_binding_73) is tuple and (len(_dark_dependency_binding_73) == 6) and (type(_dark_dependency_binding_73[0]) is dict) and all((type(key) is str for key in dict.keys(_dark_dependency_binding_73[0]))) and (dict.get(_dark_dependency_binding_73[0], '_DARK_DEPENDENCY_ORIGINAL') is _dark_dependency_binding_73) and (type(_dark_dependency_binding_73[1]) is str) and (_dark_dependency_binding_73[1] == '_invoke_original_dark_dependency') and (type(_dark_dependency_binding_73[2]) is _DarkFunctionType) and (dict.get(_dark_dependency_binding_73[0], _dark_dependency_binding_73[1]) is _dark_dependency_binding_73[2]) and (_dark_dependency_binding_73[2].__code__ is _dark_dependency_binding_73[3]) and (_dark_dependency_binding_73[2].__globals__ is _dark_dependency_binding_73[0]) and (_dark_dependency_binding_73[2].__defaults__ is None) and (_dark_dependency_binding_73[2].__kwdefaults__ is None) else (_ for _ in ()).throw(ValueError('original_dark_dependency_invoker_changed')))[3]:
+            raise KnowledgeCallRefused('late_dark_fold_result_association_changed')
+        if observed == key:
+            occurrences += 1
+    if occurrences != 1:
+        raise KnowledgeCallRefused('late_dark_fold_result_association_changed')
+    if not (g._processed_pure(ticket, outcome) and g._g_read(ticket, 'stage') == 'acknowledged' and (g._g_read(ticket, 'past') is None) and (g._g_read(ticket, 'failure') is None) and g._same_material(outcome, material)):
+        raise KnowledgeCallRefused('late_dark_fold_publication_state_changed')
+    pending = g._g_read(committed, 'pending')
+    entry = g._g_read(pending, 'entry')
+    snapshot = ((_dark_dependency_args_74 := (entry,)), (_dark_dependency_keywords_74 := {'out_dir': config_fields['out_dir']}), (_dark_dependency_binding_74 := _DEPENDENCY_BINDING), _dark_dependency_binding_74[2]('committed_snapshot', _dark_dependency_args_74, _dark_dependency_keywords_74) if _dark_dependency_binding_74 is _DEPENDENCY_ORIGINAL and type(_dark_dependency_binding_74) is tuple and (len(_dark_dependency_binding_74) == 6) and (type(_dark_dependency_binding_74[0]) is dict) and all((type(key) is str for key in dict.keys(_dark_dependency_binding_74[0]))) and (dict.get(_dark_dependency_binding_74[0], '_DARK_DEPENDENCY_ORIGINAL') is _dark_dependency_binding_74) and (type(_dark_dependency_binding_74[1]) is str) and (_dark_dependency_binding_74[1] == '_invoke_original_dark_dependency') and (type(_dark_dependency_binding_74[2]) is _DarkFunctionType) and (dict.get(_dark_dependency_binding_74[0], _dark_dependency_binding_74[1]) is _dark_dependency_binding_74[2]) and (_dark_dependency_binding_74[2].__code__ is _dark_dependency_binding_74[3]) and (_dark_dependency_binding_74[2].__globals__ is _dark_dependency_binding_74[0]) and (_dark_dependency_binding_74[2].__defaults__ is None) and (_dark_dependency_binding_74[2].__kwdefaults__ is None) else (_ for _ in ()).throw(ValueError('original_dark_dependency_invoker_changed')))[3]
+    if snapshot is None:
+        raise KnowledgeCallRefused('late_dark_fold_durable_commit_unavailable')
+    from core.coverage import journal_mac
+    from core.coverage.ordinary_commit import descriptor
+    value = descriptor(snapshot)
+    run_binding = journal_mac.audit_log_run_binding(config_fields['out_dir'])
+    if type(value) is not dict or value.get('run_binding') != run_binding or value.get('occurrence') != [key[0], key[1], key[2]]:
+        raise KnowledgeCallRefused('late_dark_fold_durable_commit_unavailable')
+    successor = {'schema_version': 1, 'role': 'original-late-dark-successor-v1', 'disposition': 'late_witness_confirmation', 'predecessor_commit': value['commit_id'], 'run_binding': run_binding, 'pass_id': owner_fields['pass_id'], 'primary_attempt_id': owner_fields['attempt_id'], 'attempt_id_role': 'primary_owner_association_not_auxiliary_invoice', 'generation': owner_fields['generation'], 'occurrence': [key[0], key[1], key[2]], 'material': material[0], 'authoritative': False, 'billing_owner': 'original_runtime'}
+    token = journal_mac.mint_audit_log_row(successor, run_binding)
+    if token is not None and not journal_mac.verify_audit_log_row(successor, token, run_binding):
+        token = None
+    signed = dict(successor)
+    if token is not None:
+        signed['integrity'] = token
+    destination = ((observation_args := (config_fields['out_dir'],)), (observation_keywords := {'pass_id': owner_fields['pass_id'], 'attempt_id': owner_fields['attempt_id'], 'generation': owner_fields['generation'], 'occurrence': key, 'material': material[0], 'successor': signed, '_bindings': observation_bindings}),
+    [row[2] for row in observation_bindings[1]
+     if row[0] is observation_bindings[0] and row[1] == 'retain_late_successor'][0](
+         *observation_args, **observation_keywords)
+    if (_OBSERVATION_CUSTODY is observation_bindings
+                and (type(observation_bindings) is tuple and len(observation_bindings) == 6
+        and type(observation_bindings[0]) is dict and type(observation_bindings[5]) is dict
+        and all([type(key) is str for key in dict.keys(observation_bindings[0])])
+        and all([type(key) is str for key in dict.keys(observation_bindings[5])])
+        and dict.get(observation_bindings[0], '_STORAGE_DEFINITIONS') is observation_bindings
+        and type(observation_bindings[1]) is tuple and type(observation_bindings[2]) is tuple
+        and all([type(row) is tuple and len(row) == 11
+            and type(row[0]) is dict
+            and all([type(key) is str for key in dict.keys(row[0])])
+            and type(row[1]) is str and type(row[2]) is _DarkFunctionType
+            and dict.get(row[0], row[1]) is row[2]
+            and row[2].__code__ is row[3] and row[2].__globals__ is row[4]
+            and row[2].__defaults__ is row[5]
+            and (row[5] is None or (type(row[5]) is tuple
+                and len(row[5]) == len(row[6])
+                and all([item is original for item, original in zip(row[5], row[6])])))
+            and row[2].__kwdefaults__ is row[7]
+            and (row[7] is None or (type(row[7]) is dict
+                and all([type(key) is str for key in dict.keys(row[7])])
+                and len(row[7]) == len(row[8])
+                and all([dict.get(row[7], key) is original for key, original in row[8]])))
+            and row[2].__closure__ is row[9]
+            and (row[9] is None or (type(row[9]) is tuple
+                and len(row[9]) == len(row[10])
+                and all([cell.cell_contents is original
+                         for cell, original in zip(row[9], row[10])])))
+            for row in observation_bindings[1]])
+        and all([type(row) is tuple and len(row) == 3
+            and type(row[0]) is dict
+            and all([type(key) is str for key in dict.keys(row[0])])
+            and type(row[1]) is str and dict.get(row[0], row[1]) is row[2]
+            for row in observation_bindings[2]])
+        and type(observation_bindings[3]) is type
+        and len(type.__getattribute__(observation_bindings[3], '__dict__')) == len(observation_bindings[4])
+        and all([type(key) is str
+            and type.__getattribute__(observation_bindings[3], '__dict__').get(key) is original
+            for key, original in observation_bindings[4]]))
+                and type(_LATE_STORAGE_MODULE) is ModuleType
+                and vars(_LATE_STORAGE_MODULE) is observation_bindings[0])
+    else (_ for _ in ()).throw(KnowledgeCallRefused('late_storage_definition_changed')))[2]
+    if not (g.require_original_completion_or_publication(outcome) is committed and g._processed_pure(ticket, outcome) and g._g_read(ticket, 'stage') == 'acknowledged' and (g._g_read(ticket, 'past') is None) and (g._g_read(ticket, 'failure') is None) and g._same_material(outcome, material)):
+        raise KnowledgeCallRefused('late_dark_fold_publication_state_changed')
+    out_root = Path(config_fields['out_dir'])
+    record = Path(destination)
+    try:
+        record_path = record.relative_to(out_root).as_posix()
+    except ValueError:
+        record_path = record.as_posix()
+    return {'predecessor_commit': value['commit_id'], 'successor_record': record_path, 'successor_stamped': token is not None}
