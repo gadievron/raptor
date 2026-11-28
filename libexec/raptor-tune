@@ -219,6 +219,12 @@ def main() -> int:
         print(__doc__.strip())
         return 0
 
+    # The command index documents "/tune show" alongside the profile
+    # names; alias it to the no-argument display.
+    if profile == "show":
+        _show()
+        return 0
+
     if profile not in _PROFILES:
         print(f"Unknown profile: {profile}", file=sys.stderr)
         print(f"Available: {', '.join(_PROFILES)}", file=sys.stderr)

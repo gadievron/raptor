@@ -134,3 +134,15 @@ def test_main_help_and_unknown_profile(tune_mod, monkeypatch, capsys):
     assert tune_mod.main() == 1
     err = capsys.readouterr().err
     assert "Unknown profile" in err
+
+
+def test_main_show_aliases_the_no_arg_display(tune_mod, monkeypatch, capsys):
+    # The command index documents "/tune show"; it must behave exactly
+    # like the bare invocation (display, exit 0, no write).
+    path = tune_mod._TUNING_PATH
+    monkeypatch.setattr("sys.argv", ["raptor-tune", "show"])
+    assert tune_mod.main() == 0
+    out = capsys.readouterr().out
+    assert out.strip(), "show printed nothing"
+    assert "Unknown profile" not in out
+    assert not path.exists(), "show must not write tuning.json"
