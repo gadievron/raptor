@@ -4379,6 +4379,47 @@ def _find_fuzz_crash_findings(out_dir, target=None):
     return (best / FUZZ_CRASH_FINDINGS_FILENAME) if best else None
 
 
+ENV_ADVISORY_FILENAME = "environment-advisory.json"
+
+
+def _surface_environment_advisory(out_dir: Path, no_bridge: bool) -> None:
+    """Surface cve-env-verified environments as a Stage-E substrate hint.
+
+    A successful ``/cve-env build`` records the verified vulnerable
+    environment as ``environment-spec*.json`` in its run dir; until
+    this bridge the validation pipeline never looked. Stage 0 writes a
+    bounded ``environment-advisory.json`` (fresh-or-absent: a stale
+    advisory from a previous run on the same out dir is removed first)
+    naming each verified spec so Stage E can offer
+    ``libexec/raptor-cve-env up <cve-id>`` as the dynamic-verification
+    substrate. Advisory-only: nothing here provisions, gates, or
+    rules — the recorded verify plan re-adjudicates at `up` time.
+    Honors --no-bridge like every other sibling-run consumer.
+    """
+    advisory_path = Path(out_dir) / ENV_ADVISORY_FILENAME
+    with contextlib.suppress(OSError):
+        advisory_path.unlink()
+    if no_bridge:
+        return
+    try:
+        from core.env.store import list_recorded_specs
+        specs = list_recorded_specs(out_dir)
+    except Exception:  # noqa: BLE001 — advisory only, never fatal
+        return
+    if not specs:
+        return
+    try:
+        save_json(advisory_path, {"specs": specs})
+    except (OSError, TypeError, ValueError):
+        return
+    for spec in specs:
+        label = _sft(str(spec.get("cve_id") or spec.get("name") or "?"),
+                     max_len=60)
+        print(f"  Env bridge: verified vulnerable environment recorded "
+              f"for {label} (endpoint: libexec/raptor-cve-env up {label})"
+              f" — see {ENV_ADVISORY_FILENAME}")
+
+
 def _reenrich_attack_paths(out_dir: "str | Path",
                            target: "str | None" = None) -> None:
     """Re-run the audit bridge's attack-path enrichment once paths exist.
@@ -4754,6 +4795,11 @@ def prepare_0(workdir_unused, target=None, explicit_out=None, no_bridge=False,
         except Exception as e:  # noqa: BLE001 — warning-only, never fatal
             print(f"  ⚠️  capability preflight skipped: "
                   f"{_sft(str(e), max_len=200)}", file=sys.stderr)
+
+        # cve-env bridge (advisory-only): verified vulnerable
+        # environments recorded by sibling runs become a Stage-E
+        # dynamic-verification substrate hint.
+        _surface_environment_advisory(out_dir, no_bridge)
 
         # Durable bridge opt-out marker, rewritten to THIS
         # invocation's truth BOTH ways: later stage boundaries re-run

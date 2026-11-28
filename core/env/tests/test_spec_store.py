@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import json
 
 import pytest
@@ -16,6 +18,7 @@ from core.env.spec import (
     ToolchainSpec,
 )
 from core.env.store import (
+    list_recorded_specs,
     RUN_SPEC_FILENAME,
     SpecStore,
     load_run_spec,
@@ -170,3 +173,65 @@ def test_same_name_resave_stays_quiet(tmp_path) -> None:
     store.save(_spec("foo-bar"))
     msgs = _with_store_warnings(lambda: store.save(_spec("foo-bar")))
     assert not msgs
+
+
+def _verified_spec(cve_id: str = "CVE-2023-0001",
+                   name: str | None = None) -> EnvironmentSpec:
+    return EnvironmentSpec(
+        name=name or f"{cve_id}-replay",
+        cve_id=cve_id,
+        version="7.0.11",
+        source=SourceSpec(kind="image",
+                          image_ref="redis@sha256:" + "a" * 64),
+        markers={"origin": {"tool": "cve-env", "verified": True}},
+    )
+
+
+class TestListRecordedSpecs:
+    """list_recorded_specs: the /validate + /fuzz advisory enumerator."""
+
+    def test_own_dir_and_verified_sibling_listed(self, tmp_path) -> None:
+        own = tmp_path / "validate_run"
+        own.mkdir()
+        sibling = tmp_path / "cve_env_run"
+        sibling.mkdir()
+        save_run_spec(_verified_spec(), sibling)
+
+        specs = list_recorded_specs(own)
+        assert len(specs) == 1
+        assert specs[0]["cve_id"] == "CVE-2023-0001"
+        assert specs[0]["name"] == "CVE-2023-0001-replay"
+        assert specs[0]["version"] == "7.0.11"
+        assert specs[0]["source_run"] == str(sibling)
+        assert Path(specs[0]["spec_path"]).is_file()
+
+    def test_unverified_spec_ignored(self, tmp_path) -> None:
+        own = tmp_path / "validate_run"
+        own.mkdir()
+        sibling = tmp_path / "manual_run"
+        sibling.mkdir()
+        # No origin.verified marker — operator-authored library copy.
+        save_run_spec(_spec(), sibling)
+        assert list_recorded_specs(own) == []
+
+    def test_broken_spec_file_skipped(self, tmp_path) -> None:
+        own = tmp_path / "validate_run"
+        own.mkdir()
+        sibling = tmp_path / "broken_run"
+        sibling.mkdir()
+        (sibling / RUN_SPEC_FILENAME).write_text("{not json")
+        good = tmp_path / "good_run"
+        good.mkdir()
+        save_run_spec(_verified_spec("CVE-2024-0002"), good)
+        specs = list_recorded_specs(own)
+        assert [s["cve_id"] for s in specs] == ["CVE-2024-0002"]
+
+    def test_duplicate_cve_listed_once(self, tmp_path) -> None:
+        own = tmp_path / "validate_run"
+        own.mkdir()
+        for run in ("run_a", "run_b"):
+            d = tmp_path / run
+            d.mkdir()
+            save_run_spec(_verified_spec(), d)
+        specs = list_recorded_specs(own)
+        assert len(specs) == 1

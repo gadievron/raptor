@@ -252,6 +252,30 @@ def _emit_validate_handoff(
     return Path(findings_path) if findings_path else None
 
 
+def _surface_env_advisory(out_dir: Path) -> None:
+    """Name any cve-env-verified vulnerable environment in the summary.
+
+    A successful ``/cve-env build`` records a runtime-verified
+    vulnerable environment spec in its run dir; a fuzz run on the same
+    project never learned about it. Advisory only — one summary line
+    per recorded spec naming ``cve-env up`` as the provisioned crash
+    reproduction substrate. Best-effort: discovery failure is silent
+    and never degrades the fuzz run.
+    """
+    try:
+        from core.env.store import list_recorded_specs
+        from core.security.log_sanitisation import sanitise_for_terminal
+        specs = list_recorded_specs(out_dir)
+    except Exception:  # noqa: BLE001 — advisory only
+        return
+    for spec in specs:
+        label = sanitise_for_terminal(
+            str(spec.get("cve_id") or spec.get("name") or "?"), max_len=60)
+        print(f"   Env advisory: verified vulnerable environment "
+              f"recorded for {label} — `libexec/raptor-cve-env up "
+              f"{label}` provisions it as a reproduction substrate")
+
+
 def _campaign_execs(afl_runner: AFLRunner) -> int:
     """Executions-done from the campaign's AFL stats, 0 when absent.
 
@@ -1660,6 +1684,10 @@ Examples:
         binary_path, crashes_dir, out_dir, args.max_crashes)
     if handoff_path:
         print(f"   Validate handoff: {handoff_path}")
+
+    # cve-env advisory: a verified vulnerable container recorded by a
+    # sibling run is the ideal crash-reproduction substrate — name it.
+    _surface_env_advisory(out_dir)
 
     if args.autonomous and memory:
         print("\n Autonomous Learning:")
