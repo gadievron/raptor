@@ -17,9 +17,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from core.atomic_fs import rmtree_hardened, write_text_atomically
+from core.atomic_fs import rmtree_hardened
 from core.config import RaptorConfig
-from core.json import load_json
+from core.json import load_json, save_json
 from core.logging import get_logger
 from core.run.scratch import scratch_dir
 
@@ -1447,7 +1447,6 @@ def _settle_gateway(gateway: dict[str, Any], out_dir: Path) -> None:
         spend.get("requests_made", "?"), gateway["token_id"],
     )
     try:
-        from core.json import save_json
         # save_json is atomic (tempfile + rename) — a child-planted
         # symlink at this name is replaced, never followed.
         save_json(out_dir / "openant-gateway-spend.json", {
@@ -1619,8 +1618,9 @@ def _stage_llm_config(
         cfg_dir = tree / "openant"
         cfg_dir.mkdir()
         # Private directory before any content lands, then 0600 atomic
-        # file write. Setup failure also removes partial credentials.
-        write_text_atomically(cfg_dir / "config.json", json.dumps(raw, indent=2), mode=0o600)
+        # file write (save_json). Setup failure also removes partial
+        # credentials.
+        save_json(cfg_dir / "config.json", raw, mode=0o600)
         os.rename(tree, xdg_home)
     return xdg_home
 

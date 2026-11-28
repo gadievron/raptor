@@ -198,11 +198,9 @@ def write_sweep_payload(
     """
     if not seeds:
         return None, False
-    import json
-
     from core.artifacts.provenance import stamp_provenance
-    from core.atomic_fs import write_text_atomically
     from core.audit.hypothesis_intake import SEEDS_FILENAME
+    from core.json import save_json
 
     payload: dict[str, Any] = {
         "schema_version": 1,
@@ -216,5 +214,5 @@ def write_sweep_payload(
     target = canonical if not canonical.exists() else (
         out_dir / FALLBACK_SEEDS_FILENAME
     )
-    write_text_atomically(target, json.dumps(payload, indent=2) + "\n")
+    save_json(target, payload)
     return target, target == canonical

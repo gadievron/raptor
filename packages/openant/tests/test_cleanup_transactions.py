@@ -163,7 +163,7 @@ def test_failed_credential_stage_leaves_no_partial_config(
             path.write_text("partial secret")
             raise error("write failed")
 
-        monkeypatch.setattr(scanner, "write_text_atomically", fail)
+        monkeypatch.setattr(scanner, "save_json", fail)
     else:
 
         def fail(*args, **kwargs):
@@ -198,14 +198,14 @@ def test_credential_scrub_unlinks_replacement_file(out):
 
 def test_config_is_private_before_it_is_published(out, monkeypatch):
     stage = out / scanner._XDG_STAGE_DIRNAME
-    write = scanner.write_text_atomically
+    write = scanner.save_json
 
     def observe(path, *args, **kwargs):
         assert not stage.exists()
         assert path.parent.parent.stat().st_mode & 0o777 == 0o700
         return write(path, *args, **kwargs)
 
-    monkeypatch.setattr(scanner, "write_text_atomically", observe)
+    monkeypatch.setattr(scanner, "save_json", observe)
     assert scanner._stage_llm_config(out, "sonnet") == stage
     assert (stage / "openant" / "config.json").stat().st_mode & 0o777 == 0o600
     assert list(out.iterdir()) == [stage]

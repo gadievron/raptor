@@ -44,7 +44,6 @@ files/dirs (see :func:`seed_scan_dir`).
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import shutil
 import stat
@@ -54,8 +53,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from core.atomic_fs import write_text_atomically
-from core.json import load_json
+from core.json import load_json, save_json
 from core.logging import get_logger
 from core.run.scratch import scratch_dir
 
@@ -716,7 +714,11 @@ def rebase_gateway_fingerprints(scan_dir: Path, new_base_url: str) -> int:
         updated.update(key)
         updated["key_digest"] = _key_digest(key)
         try:
-            _atomic_write_json(sidecar, updated)
+            # save_json, not a private dumps+write: the shared helper
+            # owns non-finite-float rejection and Path/datetime
+            # stringification on top of the same atomic-write substrate
+            # (a bare NaN here would fail load_json at adopt time).
+            save_json(sidecar, updated, mode=0o600)
         except OSError as e:
             logger.warning(
                 "openant resume: fingerprint rebase failed for %s (%s) "
@@ -729,7 +731,3 @@ def rebase_gateway_fingerprints(scan_dir: Path, new_base_url: str) -> int:
             "to this run's gateway port (endpoint identity otherwise "
             "unchanged)", rebased)
     return rebased
-
-
-def _atomic_write_json(path: Path, data: dict) -> None:
-    write_text_atomically(path, json.dumps(data, indent=2), mode=0o600)

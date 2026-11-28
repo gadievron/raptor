@@ -264,12 +264,11 @@ def finalize_egress_summary(output_dir: Path) -> dict[str, Any] | None:
         if summary is None:
             return None
 
-        from core.atomic_fs import write_text_atomically
+        from core.json import save_json
         out_path = output_dir / EGRESS_SUMMARY_FILE
-        write_text_atomically(
-            out_path,
-            json.dumps(summary, indent=2, default=str) + "\n",
-        )
+        # save_json's encoder stringifies non-JSON types, matching the
+        # previous explicit default=str.
+        save_json(out_path, summary)
 
         if summary.get("input_incomplete"):
             log.warning(

@@ -12010,19 +12010,17 @@ def _run_audit_body(
                     if _composed:
                         _leads_path = config.out_dir / "composition-leads.json"
                         _leads_data = [h.to_dict() for h in _comp_leads]
-                        # Atomic write: predictable artifact name in the
-                        # reused, sandbox-writable run dir — a bare
-                        # write_text follows a planted symlink.
-                        write_text_atomically(_leads_path, json.dumps(
-                            {
-                                "total_weaknesses": len(_comp_inv),
-                                "total_composed": len(_composed),
-                                "verifiable": len(_comp_verifiable),
-                                "leads": len(_comp_leads),
-                                "items": _leads_data,
-                            },
-                            indent=2,
-                        ))
+                        # save_json: atomic write (predictable artifact
+                        # name in the reused, sandbox-writable run dir —
+                        # a bare write_text follows a planted symlink)
+                        # plus non-finite-float rejection.
+                        save_json(_leads_path, {
+                            "total_weaknesses": len(_comp_inv),
+                            "total_composed": len(_composed),
+                            "verifiable": len(_comp_verifiable),
+                            "leads": len(_comp_leads),
+                            "items": _leads_data,
+                        })
                         logger.info(
                             "composition: %d composed (%d verifiable, "
                             "%d leads) from %d weakness records",

@@ -46,7 +46,6 @@ from __future__ import annotations
 
 import bisect
 import hashlib
-import json
 import logging
 import re
 from dataclasses import dataclass, field
@@ -1101,10 +1100,10 @@ def _post_output_check(
 # ------------------------------------------------------------------
 
 def save_token_map(payload: dict[str, Any], output_dir: Path) -> Path:
-    from core.atomic_fs import write_text_atomically
+    from core.json import save_json
 
     out_path = Path(output_dir) / TOKEN_MAP_FILENAME
-    write_text_atomically(out_path, json.dumps(payload, indent=2) + "\n")
+    save_json(out_path, payload)
     return out_path
 
 

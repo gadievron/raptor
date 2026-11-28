@@ -26,12 +26,11 @@ Output: ``report.json`` + stdout summary. Exit 3 when the toolchain
 from __future__ import annotations
 
 import argparse
-import json
 import shutil
 import subprocess
 import sys
 
-from core.atomic_fs import write_text_atomically
+from core.json import save_json
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -250,10 +249,9 @@ def run_measurement(out_dir: Path) -> Report:
         },
     )
     out_dir.mkdir(parents=True, exist_ok=True)
-    # Atomic write (planted-symlink defence at the predictable
-    # artifact name in the reused out dir).
-    write_text_atomically(
-        out_dir / "report.json", json.dumps(report.to_dict(), indent=2))
+    # Atomic write via save_json (planted-symlink defence at the
+    # predictable artifact name in the reused out dir).
+    save_json(out_dir / "report.json", report.to_dict())
     return report
 
 

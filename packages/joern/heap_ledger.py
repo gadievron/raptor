@@ -29,7 +29,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
-from core.atomic_fs import write_text_atomically
+from core.json import save_json
 from core.atomic_fs.fs_lock import artifact_lock
 from core.security.file_policy import validate_file_permissions
 from core.source.gated import open_regular_gated
@@ -247,12 +247,9 @@ def _read_rows(path: Path, *, required=False) -> list[dict]:
 
 
 def _write_rows(path: Path, rows: list[dict]) -> None:
-    # Serialize before allocating scratch; the shared writer owns the fd
+    # save_json rides the shared atomic writer, which owns the fd
     # through every failure, including interruption and short writes.
-    write_text_atomically(
-        path, json.dumps({"version": 1, "rows": rows}),
-        tmp_prefix=".heap-ledger-", mode=0o600,
-    )
+    save_json(path, {"version": 1, "rows": rows}, mode=0o600)
 
 
 @dataclass

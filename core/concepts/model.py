@@ -7,7 +7,6 @@ domain model.  Serialise to / from ``domain-model.json``.
 from __future__ import annotations
 
 import dataclasses
-import json
 import re
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
@@ -433,15 +432,13 @@ class DomainModel:
     # ----- persistence -------------------------------------------
 
     def save(self, path: Path) -> None:
-        # Shared atomic writer: unique tempfile in the destination
-        # directory + fsync + os.replace. A fixed '<path>.tmp' name
-        # let two concurrent studies interleave their temp writes and
-        # rename a torn model into place.
-        from core.atomic_fs import write_text_atomically
+        # save_json rides the shared atomic writer: unique tempfile in
+        # the destination directory + fsync + os.replace. A fixed
+        # '<path>.tmp' name let two concurrent studies interleave
+        # their temp writes and rename a torn model into place.
+        from core.json import save_json
 
-        write_text_atomically(
-            path, json.dumps(asdict(self), indent=2) + "\n",
-        )
+        save_json(path, asdict(self))
 
     @classmethod
     def load(cls, path: Path) -> DomainModel:
