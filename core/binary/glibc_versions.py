@@ -80,9 +80,11 @@ def parse_version(raw: str) -> tuple[int, ...]:
     Kept for hardening.py's predicate evaluator which compares
     variable-depth versions. Distro / vendor suffixes on any component
     (``"2.35-0ubuntu3.4"`` → ``(2, 35, 4)``, ``"2.32-9.fc35"`` →
-    ``(2, 32, 9)``) are stripped by keeping the leading digit run of
-    each dotted component. A component with no leading digits collapses
-    to ``0``. Empty input returns ``()``.
+    ``(2, 32, 0)``) are stripped by keeping the leading digit run of
+    each dotted component — the ``-9`` release suffix is part of the
+    ``32-9`` component and is dropped with it, and ``fc35`` has no
+    leading digits so it collapses to ``0``. Empty input returns
+    ``()``.
 
     Suffix-stripping matters at the hardening-branch boundary: without
     it, a real-world glibc-2.35 target reports as ``(2, 0, 4)`` and
