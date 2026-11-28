@@ -7,6 +7,7 @@ Task subclasses define semantics: what prompt, what schema, which model.
 
 import logging
 import sys
+import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
@@ -28,6 +29,23 @@ from core.run.finding_status import read_verdict
 from core.security.log_sanitisation import escape_nonprintable
 
 logger = logging.getLogger(__name__)
+
+# Serializes progress-line emission across concurrently-draining
+# dispatch stages (the orchestrator overlaps the independent
+# post-judge stages on threads). ``print()`` issues two stream
+# writes — text, then the newline — which can interleave mid-line
+# between threads; a single locked write keeps every operator
+# progress line whole. Module-level so concurrent dispatch_task
+# calls serialize against EACH OTHER, not just within one call.
+_EMIT_LOCK = threading.Lock()
+
+
+def _emit(line: str, *, err: bool = False) -> None:
+    """Write one whole progress line atomically to stdout or stderr."""
+    stream = sys.stderr if err else sys.stdout
+    with _EMIT_LOCK:
+        stream.write(line + "\n")
+        stream.flush()
 
 # Corpora checked by dispatch preflight.  Excludes "structural_injection"
 # because the assembled prompt contains RAPTOR's own JSON fields
@@ -326,7 +344,7 @@ def dispatch_task(
             is_cc=not named_models,
         )
         if skip:
-            print(f"\n  {task.name}: skipped ({len(selected)} items) — "
+            _emit(f"\n  {task.name}: skipped ({len(selected)} items) — "
                   f"budget > {int(task.budget_cutoff * 100)}%"
                   f"; raise --max-cost to include")
             return []
@@ -336,7 +354,7 @@ def dispatch_task(
     for model in models:
         work.extend((model, item) for item in selected)
 
-    print(f"\n  {task.name}: {len(selected)} items"
+    _emit(f"\n  {task.name}: {len(selected)} items"
           + (f" x {len(models)} models" if len(models) > 1 else "")
           + f" (max {max_parallel} parallel)")
 
@@ -384,10 +402,9 @@ def _dispatch_inner(
     _per_model_dead: set = set()
     _per_model_state: dict[str, dict[str, int]] = {}
 
-    import threading as _th
     # Guards _per_model_dead: the drain loop (main thread) adds dead
     # models while worker threads check membership in _do_one.
-    _dead_lock = _th.Lock()
+    _dead_lock = threading.Lock()
     # Key by (item_id, model_key) tuple — NOT just item_id. With N
     # models analysing the same item (multi-model orchestration),
     # all N writes land on the same `iid` key and last-writer-
@@ -400,8 +417,8 @@ def _dispatch_inner(
     # (item, model) pair must hold its own nonce to its own
     # completion.
     _nonces: dict[tuple, str] = {}
-    _nonces_lock = _th.Lock()
-    task._tls_budget = _th.local()
+    _nonces_lock = threading.Lock()
+    task._tls_budget = threading.local()
 
     def _model_key(m) -> str:
         """Stable hashable identity for a model object — same
@@ -612,12 +629,15 @@ def _dispatch_inner(
                     cost_str = f"  ${float(cost):.2f}" if cost else ""
                 except (ValueError, TypeError):
                     cost_str = ""
+                # Task name in the bracket: concurrent post-judge
+                # stages interleave their per-item lines on one
+                # stream — unlabeled counters would be ambiguous.
                 prefix = (
-                    f"  [{completed}/{total} "
+                    f"  [{task.name} {completed}/{total} "
                     f"{_format_elapsed(elapsed)} "
                     f"${running_cost:.2f}]"
                 )
-                print(f"{prefix} {display} {status}{cost_str}")
+                _emit(f"{prefix} {display} {status}{cost_str}")
 
             except _ModelCircuitOpen:
                 # The worker short-circuited a pre-submitted future
@@ -634,11 +654,11 @@ def _dispatch_inner(
                 })
                 display = escape_nonprintable(task.get_item_display(item))
                 prefix = (
-                    f"  [{completed}/{total} "
+                    f"  [{task.name} {completed}/{total} "
                     f"{_format_elapsed(elapsed)} "
                     f"${running_cost:.2f}]"
                 )
-                print(f"{prefix} {display} skipped — model circuit-broken")
+                _emit(f"{prefix} {display} skipped — model circuit-broken")
 
             except Exception as e:  # noqa: BLE001 — per-item isolation: one failed dispatch must not sink the batch
                 err_str = str(e)
@@ -654,14 +674,14 @@ def _dispatch_inner(
                                 "analysed_by": model_name})
                 display = escape_nonprintable(task.get_item_display(item))
                 prefix = (
-                    f"  [{completed}/{total} "
+                    f"  [{task.name} {completed}/{total} "
                     f"{_format_elapsed(elapsed)} "
                     f"${running_cost:.2f}]"
                 )
                 # err_str can embed response excerpts on the external
                 # LLM path (the CC path pre-escapes; this one is the
                 # chokepoint for everything else).
-                print(f"{prefix} {display} FAILED — {escape_nonprintable(err_str)}")
+                _emit(f"{prefix} {display} FAILED — {escape_nonprintable(err_str)}")
 
                 # Record schema failure telemetry (skip auth/network errors)
                 if error_type not in ("auth", "timeout") and profile_name:
@@ -706,10 +726,10 @@ def _dispatch_inner(
                     _per_model_auth_fail.add(model_key)
                     distinct_models = {_model_key(m) for m, _ in work}
                     if _per_model_auth_fail >= distinct_models:
-                        print(
+                        _emit(
                             "\n  All models hit auth/billing"
                             " errors — aborting remaining",
-                            file=sys.stderr,
+                            err=True,
                         )
                         abort = True
                         abort_reason = "auth failure"
@@ -718,10 +738,10 @@ def _dispatch_inner(
                     # Single-model auth failure — keep dispatching
                     # to other models. Surface the per-model
                     # failure but don't kill peers.
-                    print(
+                    _emit(
                         f"  (model {model_key} auth-failed;"
                         " continuing with other models)",
-                        file=sys.stderr,
+                        err=True,
                     )
 
                 # Per-model consecutive_errors. Pre-fix the global
@@ -742,21 +762,21 @@ def _dispatch_inner(
                 pm["completed"] += 1
                 pm["consec"] += 1
                 if _breaker_should_open(pm["consec"], pm["completed"]):
-                    print(
+                    _emit(
                         f"\n  Model {model_key}:"
                         f" {pm['consec']} consecutive"
                         " failures — stopping dispatch"
                         " to this model (others continue)",
-                        file=sys.stderr,
+                        err=True,
                     )
                     with _dead_lock:
                         _per_model_dead.add(model_key)
                     distinct_models = {_model_key(m) for m, _ in work}
                     if _per_model_dead >= distinct_models:
-                        print(
+                        _emit(
                             "\n  All models circuit-broken —"
                             " aborting remaining",
-                            file=sys.stderr,
+                            err=True,
                         )
                         abort = True
                         abort_reason = "all models circuit-broken"

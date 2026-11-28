@@ -1820,40 +1820,50 @@ def orchestrate(
         except Exception as e:  # noqa: BLE001
             logger.warning("dataflow-validation producer failed: %s", e)
 
-    # Final LLM aggregation over independent analysis outputs. This is distinct
-    # from consensus/judge: it produces a downstream artifact instead of
-    # changing per-finding verdicts.
+    # --- Post-judge tail: independent stages, overlapped ---
+    # Aggregation, exploit generation, patch generation, and group
+    # analysis all consume judge-finalized verdicts and never read
+    # each other's output, so their four fan-out/join barriers can
+    # overlap (tail latency becomes the slowest stage instead of the
+    # sum). Independence, per stage:
+    #   - aggregation reads a payload snapshot built BEFORE the tail
+    #     spawns (a pure verdict projection — see
+    #     _build_aggregation_payload) and returns a standalone
+    #     artifact; nothing in the tail reads it back;
+    #   - exploit writes exploit_code / has_exploit per finding; no
+    #     tail stage reads those keys (the merge step does, after
+    #     the join);
+    #   - patch writes patch_code / has_patch / patch_gate; same;
+    #   - group analysis reads is_exploitable / exploitability_score /
+    #     reasoning — judge-finalized fields no tail stage mutates —
+    #     and returns standalone group records.
+    # Exploit and patch insert DISJOINT keys into the same per-finding
+    # dicts; group analysis only does per-key .get() lookups (never
+    # iterates the records), so concurrent insertion is safe.
+    # Stages that mutate verdicts (dataflow-validation reconciliation)
+    # or read the tail's output (merge) stay strictly after the join.
+    #
+    # Final LLM aggregation is distinct from consensus/judge: it
+    # produces a downstream artifact instead of changing per-finding
+    # verdicts.
     aggregate_models = role_resolution.get("aggregate_models", [])
     aggregation = None
+    aggregate_payload: dict[str, Any] | None = None
     if aggregate_models:
         if n_analysis_models < 2:
             print("\n  Aggregate: skipped — requires at least two analysis models")
         else:
             aggregate_payload = _build_aggregation_payload(results_by_id, correlation)
-            # Pass `findings` so AggregationTask can pull SI evidence
-            # per memory-corruption finding for tie-breaking on
-            # disputed cases (see AggregationTask.build_prompt).
-            aggregate_results = dispatch_task(
-                AggregationTask(profile=profile, findings=findings),
-                [aggregate_payload], dispatch_fn,
-                role_resolution, results_by_id, cost_tracker, max_parallel,
-            )
-            for r in aggregate_results:
-                if "error" not in r:
-                    aggregation = {k: v for k, v in r.items()
-                                   if not k.startswith("_") and k != "finding_id"}
-                    _drop_hallucinated_finding_ids(aggregation, results_by_id)
-                    break
 
-    # Exploit/patch generation — after final verdict
-    # CC analysis may produce exploits/patches inline via schema. ExploitTask/PatchTask
-    # only select findings that are exploitable AND missing exploit_code/patch_code,
-    # so this is a no-op when CC already generated them.
-    if not no_exploits:
-        dispatch_task(
-            ExploitTask(profile=profile), findings, dispatch_fn, role_resolution,
-            results_by_id, cost_tracker, max_parallel,
-        )
+    # --- Structural grouping (pure Python, no LLM) --- main thread,
+    # before the tail spawns: cheap, and the group-analysis stage
+    # needs its output as dispatch input.
+    groups = _structural_grouping(findings)
+    from core.understand_graph import agentic_graph_groups
+    groups.extend(agentic_graph_groups(out_dir, str(repo_path), findings))
+    if groups:
+        n = len(groups)
+        print(f"\n  Structural grouping: {n} group{'s' if n != 1 else ''} found")
 
     # checkers_dir lets the patch gate replay synthesized checkers
     # saved by checker synthesis into the run dir (best-effort —
@@ -1864,24 +1874,56 @@ def orchestrate(
     # merge step trusts those records' stored gate annotations and
     # gates everything else (inline CC-schema patches).
     _pre_gated_ids: set[str] = set()
+
+    # Shared LLM-call gate across the tail stages. Each stage's own
+    # dispatch still uses max_parallel workers, but every dispatch_fn
+    # call acquires this semaphore first, so TOTAL in-flight LLM calls
+    # across all overlapped stages stay at max_parallel — the same
+    # operator tuning ceiling the serial order honored, no new
+    # tunable. max(1, ...) because BoundedSemaphore(0) would deadlock
+    # the first acquire; max_parallel < 1 never reaches here in
+    # practice but the clamp keeps the gate total.
+    _tail_gate = threading.BoundedSemaphore(max(1, max_parallel))
+    _gated_dispatch = _gate_dispatch_fn(dispatch_fn, _tail_gate)
+
+    _aggregate_results: list[dict[str, Any]] = []
+    _group_results: list[dict[str, Any]] = []
+    _patch_task: PatchTask | None = None
+    _tail_stages: list[tuple[str, Callable[[], None]]] = []
+
+    if aggregate_payload is not None:
+        def _stage_aggregate() -> None:
+            # Pass `findings` so AggregationTask can pull SI evidence
+            # per memory-corruption finding for tie-breaking on
+            # disputed cases (see AggregationTask.build_prompt).
+            _aggregate_results.extend(dispatch_task(
+                AggregationTask(profile=profile, findings=findings),
+                [aggregate_payload], _gated_dispatch,
+                role_resolution, results_by_id, cost_tracker, max_parallel,
+            ))
+        _tail_stages.append(("aggregate", _stage_aggregate))
+
+    # Exploit/patch generation — after final verdict
+    # CC analysis may produce exploits/patches inline via schema. ExploitTask/PatchTask
+    # only select findings that are exploitable AND missing exploit_code/patch_code,
+    # so this is a no-op when CC already generated them.
+    if not no_exploits:
+        def _stage_exploit() -> None:
+            dispatch_task(
+                ExploitTask(profile=profile), findings, _gated_dispatch,
+                role_resolution, results_by_id, cost_tracker, max_parallel,
+            )
+        _tail_stages.append(("exploit", _stage_exploit))
+
     if not no_patches:
         _patch_task = PatchTask(profile=profile, checkers_dir=_checkers_dir)
-        dispatch_task(
-            _patch_task,
-            findings, dispatch_fn, role_resolution,
-            results_by_id, cost_tracker, max_parallel,
-        )
-        _pre_gated_ids = _patch_task.gated_ids
 
-    elapsed = time.monotonic() - start_time
-
-    # --- Structural grouping (pure Python, no LLM) ---
-    groups = _structural_grouping(findings)
-    from core.understand_graph import agentic_graph_groups
-    groups.extend(agentic_graph_groups(out_dir, str(repo_path), findings))
-    if groups:
-        n = len(groups)
-        print(f"\n  Structural grouping: {n} group{'s' if n != 1 else ''} found")
+        def _stage_patch(task: PatchTask = _patch_task) -> None:
+            dispatch_task(
+                task, findings, _gated_dispatch, role_resolution,
+                results_by_id, cost_tracker, max_parallel,
+            )
+        _tail_stages.append(("patch", _stage_patch))
 
     # --- Group analysis ---
     # Pass `findings` so GroupAnalysisTask can call
@@ -1893,12 +1935,30 @@ def orchestrate(
     group_task = GroupAnalysisTask(
         results_by_id=results_by_id, findings=findings, profile=profile,
     )
-    group_results = dispatch_task(
-        group_task, groups, dispatch_fn, role_resolution,
-        results_by_id, cost_tracker, max_parallel,
-    )
+
+    def _stage_group() -> None:
+        _group_results.extend(dispatch_task(
+            group_task, groups, _gated_dispatch, role_resolution,
+            results_by_id, cost_tracker, max_parallel,
+        ))
+    _tail_stages.append(("group_analysis", _stage_group))
+
+    _run_concurrent_stages(_tail_stages)
+
+    elapsed = time.monotonic() - start_time
+
+    # Post-join consumption, in the original ship order.
+    if aggregate_payload is not None:
+        for r in _aggregate_results:
+            if "error" not in r:
+                aggregation = {k: v for k, v in r.items()
+                               if not k.startswith("_") and k != "finding_id"}
+                _drop_hallucinated_finding_ids(aggregation, results_by_id)
+                break
+    if _patch_task is not None:
+        _pre_gated_ids = _patch_task.gated_ids
     group_analyses = {}
-    for r in group_results:
+    for r in _group_results:
         gid = r.get("finding_id")  # group_id comes through as finding_id
         if gid and "error" not in r:
             group_analyses[gid] = r
@@ -2334,6 +2394,84 @@ def _drop_hallucinated_finding_ids(
                 "Aggregate: dropped %s item%s with unknown finding_id from %s", dropped, ('s' if dropped != 1 else ''), key
             )
         aggregation[key] = kept
+
+
+def _gate_dispatch_fn(
+    dispatch_fn: Callable[..., Any],
+    gate: threading.Semaphore,
+) -> Callable[..., Any]:
+    """Wrap ``dispatch_fn`` so every call holds the shared gate.
+
+    The gate caps TOTAL in-flight LLM calls across concurrently
+    running dispatch stages — each stage's executor still schedules
+    up to its own max_parallel workers, but a worker blocks here
+    until a slot frees, so the sum across stages never exceeds the
+    gate's bound (the operator's existing concurrency ceiling).
+    """
+    def _gated(*args: Any, **kwargs: Any) -> Any:
+        with gate:
+            return dispatch_fn(*args, **kwargs)
+    return _gated
+
+
+def _run_concurrent_stages(
+    stages: list[tuple[str, Callable[[], None]]],
+) -> None:
+    """Run independent post-judge stages on threads and join them all.
+
+    Each stage is a zero-argument closure that performs its own
+    ``dispatch_task`` fan-out and stores its results into caller-owned
+    containers. Callers must only submit stages that are mutually
+    independent — no stage may read another stage's output; the tail
+    block in ``orchestrate`` carries the per-stage proof.
+
+    Every stage runs to completion even when a sibling raises:
+    ``dispatch_task`` already degrades per-item failures to error
+    rows, so a raising stage is a wiring bug, and tearing down
+    siblings mid-LLM-call would lose paid-for results. After the join
+    the first failing stage's exception (in submission order)
+    propagates so orchestration still fails loudly; additional
+    failures are logged.
+
+    A single stage runs inline on the calling thread — identical
+    semantics with no thread overhead, and its exception keeps the
+    original traceback.
+    """
+    if not stages:
+        return
+    if len(stages) == 1:
+        stages[0][1]()
+        return
+
+    errors: list[BaseException | None] = [None] * len(stages)
+
+    def _runner(idx: int, fn: Callable[[], None]) -> None:
+        try:
+            fn()
+        except BaseException as exc:  # noqa: BLE001 — re-raised after the join below
+            errors[idx] = exc
+
+    threads = [
+        threading.Thread(
+            target=_runner, args=(i, fn), name=f"stage-{name}", daemon=True,
+        )
+        for i, (name, fn) in enumerate(stages)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    first: BaseException | None = None
+    for (name, _fn), exc in zip(stages, errors):
+        if exc is None:
+            continue
+        if first is None:
+            first = exc
+        else:
+            logger.warning("concurrent stage %s also failed: %s", name, exc)
+    if first is not None:
+        raise first
 
 
 def _build_aggregation_payload(
