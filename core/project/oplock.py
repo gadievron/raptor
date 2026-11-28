@@ -316,6 +316,21 @@ def project_op_lock(project_dir: Path, operation: str,
         else:
             if required:
                 raise OSError("project operation lock identity did not stabilize")
+            # The final NB flock SUCCEEDED — this fd genuinely holds
+            # the lock even though the inode identity never stabilised.
+            # Release it before the unserialised yield so the yielded
+            # state matches reality: a silently-held flock would block
+            # the very lockers this degrade defers to for the whole
+            # mutation.
+            with contextlib.suppress(OSError):
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            print(
+                f"warning: project op lock {lock_path} identity kept "
+                f"changing (purge/recreate churn) — released the lock; "
+                f"proceeding UNSERIALISED; concurrent project mutations "
+                f"may race",
+                file=sys.stderr,
+            )
             yield
             return
         _stamp_holder(fd, operation)

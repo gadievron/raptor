@@ -217,3 +217,63 @@ def test_remint_residual_oserror_refuses_when_required(
                                  required=True):
                 pass
     assert excinfo.value.errno == errno.EIO
+
+
+class _AlwaysSwappedLstat:
+    """Report a swapped inode on EVERY verify, exhausting the
+    identity-stabilisation loop."""
+
+    def __init__(self, lock_path: Path) -> None:
+        self._lock_path = str(lock_path)
+        self._real = os.lstat
+
+    def __call__(self, path, *args, **kwargs):
+        st = self._real(path, *args, **kwargs)
+        if str(path) == self._lock_path:
+            class _St:
+                st_ino = st.st_ino + 1
+                st_dev = st.st_dev
+
+            return _St()
+        return st
+
+
+def test_identity_exhaustion_releases_flock_and_warns(
+        tmp_path: Path) -> None:
+    """The exhaustion for-else yields "unserialised" — so the fd must
+    not keep holding a real flock: a fresh open file description must
+    be able to take the lock DURING the degraded yield, and the
+    degrade must be loud."""
+    pdir = tmp_path / "proj"
+    pdir.mkdir()
+    lock = op_lock_path(pdir)
+    err = io.StringIO()
+    with mock_module_attribute(
+        _mock_owner(_OPLOCK), "os", "lstat", _AlwaysSwappedLstat(lock),
+    ), contextlib.redirect_stderr(err):
+        with project_op_lock(pdir, "mutate", grace=0.2):
+            probe = os.open(str(lock), os.O_RDWR)
+            try:
+                # flock exclusion is per open file description, so a
+                # still-held lock on the context manager's fd would
+                # refuse this NB attempt even within one process.
+                _real_fcntl.flock(
+                    probe, _real_fcntl.LOCK_EX | _real_fcntl.LOCK_NB)
+                _real_fcntl.flock(probe, _real_fcntl.LOCK_UN)
+            finally:
+                os.close(probe)
+    assert "UNSERIALISED" in err.getvalue()
+
+
+def test_identity_exhaustion_still_refuses_when_required(
+        tmp_path: Path) -> None:
+    pdir = tmp_path / "proj"
+    pdir.mkdir()
+    lock = op_lock_path(pdir)
+    with mock_module_attribute(
+        _mock_owner(_OPLOCK), "os", "lstat", _AlwaysSwappedLstat(lock),
+    ):
+        with pytest.raises(OSError, match="did not stabilize"):
+            with project_op_lock(pdir, "transition", grace=0.2,
+                                 required=True):
+                pass
