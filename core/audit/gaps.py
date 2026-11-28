@@ -192,6 +192,26 @@ def _binary_absent_suppression_grade(bo: Any) -> bool:
     )
 
 
+def _proven_root_alias(root: Path, base: str) -> bool:
+    """True only when the tree PROVES a root-basename scope entry
+    cannot name a real child of the target root.
+
+    Unverifiable (missing root, stat errors) counts as not proven:
+    dropping a scope entry that actually names a real subdirectory
+    excludes that subdirectory's gaps whenever other entries remain,
+    so ambiguity fails toward keeping the entry (toward reporting).
+    """
+    try:
+        if not root.is_dir():
+            return False
+        (root / base).lstat()
+    except FileNotFoundError:
+        return True  # root exists, no such child — proven alias
+    except OSError:
+        return False
+    return False  # a real child spells the same name — keep the entry
+
+
 def compute_gaps(
     checklist: dict[str, Any],
     coverage_records: list[dict[str, Any]],
@@ -642,10 +662,19 @@ def compute_gaps(
         if any(s.rstrip("/") in ("", ".") for s in scope_list):
             scope_list = None
         if scope_list and target_path:
+            # An entry spelling the target root's basename ("zlib" for
+            # /path/to/zlib) usually means the root itself, which the
+            # prefix matcher can never match — kept, it would silently
+            # exclude every gap. But the same spelling can name a REAL
+            # subdirectory (pkg/pkg/ nesting is common), and dropping
+            # that entry excludes the subdirectory's gaps whenever
+            # other scope entries remain. Drop only proven aliases.
+            root = Path(target_path)
             scope_list = [
                 s for s in scope_list
-                if not (normalised.endswith("/" + s.rstrip("/"))
-                        or normalised == s.rstrip("/"))
+                if not ((normalised.endswith("/" + s.rstrip("/"))
+                         or normalised == s.rstrip("/"))
+                        and _proven_root_alias(root, s.rstrip("/")))
             ]
             if not scope_list:
                 scope_list = None

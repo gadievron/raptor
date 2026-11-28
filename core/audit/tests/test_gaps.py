@@ -291,6 +291,46 @@ class TestComputeGaps:
             gaps = compute_gaps(_sample_checklist(), [], scope=scope)
             assert len(gaps) == 4, scope
 
+    def test_scope_root_basename_naming_real_subdir_is_kept(self, tmp_path):
+        """A scope entry spelling the root's basename but naming a REAL
+        subdirectory (pkg/pkg/ nesting) must keep scoping that subdir —
+        dropping it as a root alias silently excluded its gaps whenever
+        other scope entries remained."""
+        root = tmp_path / "zlib"
+        (root / "zlib").mkdir(parents=True)
+        checklist = {
+            "target_path": str(root),
+            "files": [
+                {"path": "zlib/a.c",
+                 "items": [{"name": "inner", "line_start": 1, "line_end": 9}]},
+                {"path": "src/b.c",
+                 "items": [{"name": "outer", "line_start": 1, "line_end": 9}]},
+            ],
+        }
+        gaps = compute_gaps(checklist, [], scope=["zlib", "src"])
+        assert {g["file"] for g in gaps} == {"zlib/a.c", "src/b.c"}
+
+    def test_scope_root_basename_proven_alias_means_whole_tree(self, tmp_path):
+        """When the root exists and provably has no child of that name,
+        the entry is the root alias and still means the whole tree."""
+        root = tmp_path / "zlib"
+        (root / "src").mkdir(parents=True)
+        checklist = {
+            "target_path": str(root),
+            "files": [
+                {"path": "src/b.c",
+                 "items": [{"name": "outer", "line_start": 1, "line_end": 9}]},
+                {"path": "top.c",
+                 "items": [{"name": "main", "line_start": 1, "line_end": 9}]},
+            ],
+        }
+        gaps = compute_gaps(checklist, [], scope=["zlib"])
+        assert {g["file"] for g in gaps} == {"src/b.c", "top.c"}
+
+    def test_root_alias_unverifiable_root_is_not_proven(self, tmp_path):
+        from core.audit.gaps import _proven_root_alias
+        assert _proven_root_alias(tmp_path / "missing-root", "zlib") is False
+
     def test_binary_absent_deprioritized(self):
         checklist = {
             "files": [
