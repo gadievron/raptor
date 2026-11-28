@@ -54,6 +54,75 @@ def test_wedge_on_first_drain_recovers_via_retry(
     assert calls["n"] == 1
 
 
+def test_wedged_pool_torn_down_before_retry_phase(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    """Regression: the wedged pool used to be killed only AFTER the
+    whole retry phase — which burns up to one full stall window PER
+    FILE while the wedged workers keep holding the process's inherited
+    stdout/stderr (the CI-pipe wedge). The teardown must come first;
+    the retry then runs in its own fresh pool and still rescues every
+    file."""
+    real_drain = builder_mod._drain_futures
+    real_teardown = builder_mod._shutdown_pool_nowait
+    real_retry = builder_mod._retry_stalled_files
+    real_make_pool = builder_mod._make_extractor_pool
+
+    events: list[tuple[str, object]] = []
+    pools: list[object] = []
+    calls = {"n": 0}
+
+    def wedge_once(futures, timeout_s, on_done):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            # Simulated wedged pool: full window, zero completions.
+            return set(futures)
+        return real_drain(futures, timeout_s, on_done)
+
+    def recording_make_pool(initargs, *, max_workers=None, contexts=None):
+        pool = real_make_pool(
+            initargs, max_workers=max_workers, contexts=contexts,
+        )
+        pools.append(pool)
+        return pool
+
+    def recording_teardown(pool) -> None:
+        events.append(("teardown", pool))
+        real_teardown(pool)
+
+    def recording_retry(files, initargs, *, _on_retry_done, futures_map):
+        events.append(("retry", None))
+        return real_retry(
+            files, initargs, _on_retry_done=_on_retry_done,
+            futures_map=futures_map,
+        )
+
+    monkeypatch.setattr(builder_mod, "_drain_futures", wedge_once)
+    monkeypatch.setattr(builder_mod, "_make_extractor_pool",
+                        recording_make_pool)
+    monkeypatch.setattr(builder_mod, "_shutdown_pool_nowait",
+                        recording_teardown)
+    monkeypatch.setattr(builder_mod, "_retry_stalled_files",
+                        recording_retry)
+
+    src = _mk_tree(tmp_path)
+    inv = build_inventory(str(src), output_dir=str(tmp_path / "out"))
+
+    # The early teardown must not cost the build anything.
+    assert len({f["path"] for f in inv["files"]}) == 14
+    # The wedged (first) pool's teardown strictly precedes the retry.
+    assert pools, "the main extractor pool was never created"
+    wedged_teardowns = [i for i, ev in enumerate(events)
+                        if ev == ("teardown", pools[0])]
+    retry_idx = events.index(("retry", None))
+    assert wedged_teardowns, "the wedged pool was never torn down"
+    assert wedged_teardowns[0] < retry_idx, (
+        "wedged pool outlived the retry phase: teardown ran after "
+        "_retry_stalled_files")
+    # And exactly once — the finally arm must not double-kill it.
+    assert len(wedged_teardowns) == 1
+
+
 def test_retry_gives_each_file_its_own_window(monkeypatch) -> None:
     """One slow file in the retry batch must not starve the queued
     siblings: the serial retry pool waits PER FILE, so only the file

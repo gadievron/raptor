@@ -1008,6 +1008,7 @@ def build_inventory(
                 skipped += 1
 
         stalled = set()
+        wedged_pool_down = False
         try:
             stalled = _drain_futures(
                 futures, INVENTORY_STALL_TIMEOUT_S, _on_done,
@@ -1030,6 +1031,18 @@ def build_inventory(
                     ", ".join(str(fp) for fp in retry_files[:5])
                     + ("…" if len(retry_files) > 5 else ""),
                 )
+                # Tear the wedged pool down BEFORE the retry phase,
+                # not after it: the retry runs up to one full stall
+                # window PER FILE, and a wedged worker is not inert
+                # while that happens — it holds the process's
+                # inherited stdout/stderr (the CI-pipe wedge the
+                # module teardown helpers document). Nothing here
+                # still needs the old pool: its stalled futures are
+                # cancelled/abandoned above (never consumed again)
+                # and the retry uses a fresh single-worker pool of
+                # its own.
+                _shutdown_pool_nowait(pool)
+                wedged_pool_down = True
                 still_failed = _retry_stalled_files(
                     retry_files, initargs, _on_retry_done=_on_done,
                     futures_map=futures,
@@ -1061,8 +1074,12 @@ def build_inventory(
                 # kill process-pool workers so neither this shutdown
                 # nor interpreter exit waits on them. (Thread-pool
                 # fallback threads can't be killed — the build still
-                # proceeds; the hung thread is abandoned.)
-                _shutdown_pool_nowait(pool)
+                # proceeds; the hung thread is abandoned.) Normally
+                # already done above, before the retry phase; this
+                # arm only covers an exception escaping between the
+                # stall verdict and that teardown.
+                if not wedged_pool_down:
+                    _shutdown_pool_nowait(pool)
             else:
                 # Clean drain: every future resolved (the loop above
                 # exhausted them), so the workers hold nothing the
