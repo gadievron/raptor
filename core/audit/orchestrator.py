@@ -21139,13 +21139,26 @@ _R2_ABI_TABLES: dict[str, list[str]] = {
     "riscv": ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"],
 }
 
+# Narrow-width register aliases, keyed by the canonical slot register
+# they share storage with. r2 lifts a 32-bit assignment to the alias
+# name (``edi = str.fmt``), so an alias must fill the SAME argument
+# slot as its canonical register — appending aliases after the full
+# 64-bit list reordered the reconstructed call's arguments (the
+# second argument's ``rsi`` sorted before the first argument's
+# ``edi``, swapping them).
+_R2_ABI_SLOT_ALIASES: dict[str, dict[str, str]] = {
+    "amd64": {
+        "edi": "rdi", "esi": "rsi", "edx": "rdx",
+        "ecx": "rcx", "r8d": "r8", "r9d": "r9",
+    },
+    "win64": {"ecx": "rcx", "edx": "rdx", "r8d": "r8", "r9d": "r9"},
+    "aarch64": {f"w{i}": f"x{i}" for i in range(8)},
+}
+
 _R2_ARG_REGS_BY_ABI: dict[str, frozenset] = {}
 for _abi, _regs in _R2_ABI_TABLES.items():
     _all = set(_regs)
-    if _abi == "amd64":
-        _all.update(["r8d", "r9d", "edi", "esi", "edx", "ecx"])
-    elif _abi == "aarch64":
-        _all.update([f"w{i}" for i in range(8)])
+    _all.update(_R2_ABI_SLOT_ALIASES.get(_abi, {}))
     _R2_ARG_REGS_BY_ABI[_abi] = frozenset(_all)
 
 
@@ -21177,6 +21190,16 @@ def _detect_r2_abi(source: str) -> str | None:
         return "arm"
     if tokens & {"eax", "ecx", "edx"} and not (tokens & {"rdi", "rsi", "r8"}):
         return "x86"
+    # Pure 32-bit alias lifts (no 64-bit register mentioned at all).
+    # Checked last so they can never steal a match from the explicit
+    # patterns above: r8d/r9d exist only on 64-bit x86, and edi/esi
+    # reach here only when the x86 lift signature (eax/ecx/edx) is
+    # absent — r2's x86 cdecl lifting carries arguments in those, so
+    # edi/esi-as-argument-carriers is the SysV amd64 convention.
+    if tokens & {"r8d", "r9d"}:
+        return "win64" if is_pe else "amd64"
+    if tokens & {"edi", "esi"}:
+        return "amd64"
     return None
 
 
@@ -21199,10 +21222,11 @@ def _normalise_r2_decompilation(source: str) -> str:
         return source
 
     arg_order = list(_R2_ABI_TABLES[abi])
-    if abi == "amd64":
-        arg_order.extend(["r8d", "r9d", "edi", "esi", "edx", "ecx"])
-    elif abi == "aarch64":
-        arg_order.extend([f"w{i}" for i in range(8)])
+    # Argument slots are keyed by canonical register; a narrow-width
+    # alias assignment fills its canonical slot (last write wins), so
+    # mixed-width lifts keep the ABI's argument order.
+    slot_of = {reg: reg for reg in arg_order}
+    slot_of.update(_R2_ABI_SLOT_ALIASES.get(abi, {}))
     arg_regs = _R2_ARG_REGS_BY_ABI[abi]
 
     lines = source.splitlines()
@@ -21241,7 +21265,7 @@ def _normalise_r2_decompilation(source: str) -> str:
             reg, val = m_reg.group(1), m_reg.group(2).strip()
             if reg in arg_regs:
                 resolved = reg_vals.get(val, val)
-                arg_vals[reg] = resolved
+                arg_vals[slot_of[reg]] = resolved
             else:
                 reg_vals[reg] = val
             out.append(line)
