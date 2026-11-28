@@ -15345,7 +15345,77 @@ def _outcome_to_panel_result(
     # The producer may normalise an invalid model status without rewriting
     # the raw review payload. Panel votes use that canonical outcome value.
     result["status"] = outcome.status
+    # Canonical outcome bookkeeping must survive the round-trip through
+    # the panel-result shape: error_class routes error outcomes into the
+    # end-of-run retry pass, context_reduced forces the full-context
+    # re-review, and the token fields feed cost-breakdown's per-phase
+    # columns. Set after the review_result update so the outcome's
+    # stamped values win over any raw-payload leftovers.
+    result["error_class"] = outcome.error_class
+    result["context_reduced"] = outcome.context_reduced
+    result["tokens_in"] = outcome.tokens_in
+    result["tokens_out"] = outcome.tokens_out
+    result["cache_read_tokens"] = outcome.cache_read_tokens
+    result["cache_write_tokens"] = outcome.cache_write_tokens
     return result
+
+
+def _panel_merged_outcome_fields(
+    status: str,
+    primary: dict[str, Any],
+    members: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Canonical bookkeeping for an outcome merged from panel members.
+
+    Without these, merged outcomes lost fields the rest of the run keys
+    on: an error outcome with no ``error_class`` never enters the
+    end-of-run recoverable-error retry pass (a transient provider
+    failure during a panel became a permanently lost review) and left
+    ``errors`` diverging from ``sum(error_counts)``; the token columns
+    in cost-breakdown read zero whenever review_passes > 1.
+
+    - ``error_class``: the primary's class, else the first member's
+      non-empty class, else ``internal`` — never empty on an error
+      status, so the error tallies stay consistent.
+    - ``context_reduced``: True when ANY member verdict came from
+      reduced context — the merged verdict partially rests on stripped
+      context, so deepen must re-review it at full context rather than
+      let it become durable coverage evidence.
+    - token fields: summed across members (the panel's actual spend).
+    """
+    error_class = ""
+    if status == "error":
+        error_class = (
+            str(primary.get("error_class") or "")
+            or next(
+                (
+                    str(m.get("error_class") or "")
+                    for m in members
+                    if m.get("error_class")
+                ),
+                "",
+            )
+            or "internal"
+        )
+
+    def _tok(key: str) -> int:
+        total = 0
+        for m in members:
+            v = m.get(key)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                total += int(v)
+        return total
+
+    return {
+        "error_class": error_class,
+        "context_reduced": any(
+            bool(m.get("context_reduced")) for m in members
+        ),
+        "tokens_in": _tok("tokens_in"),
+        "tokens_out": _tok("tokens_out"),
+        "cache_read_tokens": _tok("cache_read_tokens"),
+        "cache_write_tokens": _tok("cache_write_tokens"),
+    }
 
 
 def _is_budget_exceeded(exc: Exception) -> bool:
@@ -15499,6 +15569,7 @@ def _multi_pass_review(
                     function=function_name,
                     status="error",
                     body="multi-review produced no items",
+                    error_class="internal",
                 )
 
             primary = mr_result.items[0]
@@ -15521,10 +15592,13 @@ def _multi_pass_review(
                 ),
                 default=0,
             )
+            panel_status = (
+                consensus_status(mr_result) or primary.get("status", "error")
+            )
             panel_outcome = ReviewOutcome(
                 file=primary.get("file", file_path),
                 function=primary.get("function", function_name),
-                status=(consensus_status(mr_result) or primary.get("status", "error")),
+                status=panel_status,
                 body=primary.get("body", ""),
                 hypothesis=primary.get("hypothesis", ""),
                 hypotheses=primary.get("hypotheses"),
@@ -15533,6 +15607,9 @@ def _multi_pass_review(
                 model=primary.get("model", model),
                 duration_s=total_duration,
                 review_result=primary,
+                **_panel_merged_outcome_fields(
+                    panel_status, primary, panel_members,
+                ),
             )
             if knowledge_runtime is not None:
                 knowledge_runtime.bind_review_input_scope(panel_outcome, members=panel_members)
@@ -15584,7 +15661,8 @@ def _multi_pass_review(
                 except _ContentFilterError:
                     return {"file": file_path, "function": function_name,
                             "status": "error",
-                            "body": "blocked by content filter"}
+                            "body": "blocked by content filter",
+                            "error_class": "content_filter"}
                 except Exception as exc:
                     if _is_budget_exceeded(exc) or isinstance(exc, KnowledgeCallRefused):
                         raise
@@ -15592,9 +15670,13 @@ def _multi_pass_review(
                         "review_fn pass failed for %s:%s: %s",
                         file_path, function_name, exc,
                     )
+                    # Classify like the direct review path: without an
+                    # error_class a transient failure here would skip
+                    # the end-of-run recoverable-error retry pass.
                     return {"file": file_path, "function": function_name,
                             "status": "error",
-                            "body": f"pass failed: {exc}"}
+                            "body": f"pass failed: {exc}",
+                            "error_class": _classify_error(exc, config)}
                 return _outcome_to_panel_result(outcome, model)
 
             mr_result = run_self_consistency(
@@ -15653,11 +15735,12 @@ def _multi_pass_review(
                     (r.get("duration_s", 0) or 0 for r in all_raw),
                     default=0,
                 )
+                sc_status = (consensus_status(mr_result)
+                             or primary.get("status", "error"))
                 consistency_outcome = ReviewOutcome(
                     file=primary.get("file", file_path),
                     function=primary.get("function", function_name),
-                    status=(consensus_status(mr_result)
-                            or primary.get("status", "error")),
+                    status=sc_status,
                     body=primary.get("body", ""),
                     hypothesis=primary.get("hypothesis", ""),
                     hypotheses=merged_hypotheses or None,
@@ -15667,6 +15750,9 @@ def _multi_pass_review(
                     model=primary.get("model", model),
                     duration_s=total_duration,
                     review_result=primary,
+                    **_panel_merged_outcome_fields(
+                        sc_status, primary, all_raw,
+                    ),
                 )
                 if knowledge_runtime is not None:
                     knowledge_runtime.bind_review_input_scope(consistency_outcome, members=all_raw)
@@ -15697,6 +15783,7 @@ def _multi_pass_review(
             function=function_name,
             status="error",
             body="blocked by content filter",
+            error_class="content_filter",
         )
     except Exception as exc:
         if _is_budget_exceeded(exc) or isinstance(exc, KnowledgeCallRefused):
@@ -15710,7 +15797,14 @@ def _multi_pass_review(
             function=function_name,
             status="error",
             body=f"pass failed: {exc}",
+            error_class=_classify_error(exc, config),
         )
+    # Field-by-field rebuild (evidence_tool re-sanitisation). It must
+    # carry every field downstream passes key on: error_class (the
+    # end-of-run recoverable-error retry), context_reduced (deepen's
+    # full-context re-review), and the token/cache columns
+    # (cost-breakdown) were previously dropped here, silently zeroing
+    # them for every outcome produced by this fallback.
     return ReviewOutcome(
         file=outcome.file,
         function=outcome.function,
@@ -15722,7 +15816,13 @@ def _multi_pass_review(
         cost_usd=outcome.cost_usd,
         model=outcome.model,
         duration_s=outcome.duration_s,
+        tokens_in=outcome.tokens_in,
+        tokens_out=outcome.tokens_out,
+        cache_read_tokens=outcome.cache_read_tokens,
+        cache_write_tokens=outcome.cache_write_tokens,
         review_result=outcome.review_result,
+        error_class=outcome.error_class,
+        context_reduced=outcome.context_reduced,
         review_input_scope=outcome.review_input_scope,
         binary_publication_scope=outcome.binary_publication_scope,
     )
