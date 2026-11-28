@@ -44,8 +44,8 @@
     "skips": 15
   },
   "nightly-default": {
-    "note": "PROVISIONAL: 351 skips in a full local default-tier run; hosted runners carry fewer optional tools, so the seed leaves generous headroom. Reconcile from a nightly junit via --write-baseline.",
-    "skips": 500
+    "note": "PROVISIONAL: 349 skips in a full local default-tier run (down from the 351-skip seed basis after composition un-gated block-review e2e tests); the same absolute hosted-runner headroom is kept. Reconcile from a nightly junit via --write-baseline.",
+    "skips": 498
   },
   "nightly-integration": {
     "note": "PROVISIONAL: 68 skips in a full local integration-marker run; generous headroom for hosted-runner tool gaps. Reconcile from a nightly junit via --write-baseline.",
