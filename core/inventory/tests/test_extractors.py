@@ -1154,6 +1154,17 @@ class TestConstantMacroKind:
         kinds = self._kinds("#define TIMEOUT 30 /* seconds */\n")
         assert kinds["TIMEOUT"] == "constant_macro"
 
+    def test_continuation_backslash_at_eof_clamps_line_end(self):
+        from core.inventory.extractors import _extract_macros_regex
+        # Final line ends in a continuation backslash with nothing
+        # after it: line_end must clamp to the last real line, not
+        # point one past EOF.
+        for content in ("#define BIG \\\n\t42 \\\n", "#define BIG \\"):
+            macros = _extract_macros_regex(content)
+            assert macros[0].name == "BIG"
+            from core.source.lines import split_lines
+            assert macros[0].line_end == len(split_lines(content))
+
 
 # ---------------------------------------------------------------------------
 # LuaExtractor tests

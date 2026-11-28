@@ -4745,9 +4745,11 @@ def _extract_macros_regex(content: str) -> list[CodeItem]:
             # Multi-line macros continue while lines end with a
             # backslash. With line_end pinned to the #define line the
             # body lines were covered by NO item — they fell to
-            # interstitial and out of every reviewer's sight.
+            # interstitial and out of every reviewer's sight. Strict
+            # `<` clamps a continuation backslash on the file's last
+            # line, which otherwise mints a line_end one past EOF.
             end = i
-            while end <= len(lines) and lines[end - 1].rstrip().endswith("\\"):
+            while end < len(lines) and lines[end - 1].rstrip().endswith("\\"):
                 end += 1
             rest = m.group(2)
             # Function-like macros have `(` IMMEDIATELY after the name
