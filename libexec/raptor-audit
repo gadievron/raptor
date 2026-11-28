@@ -143,7 +143,12 @@ def cmd_gaps(args: argparse.Namespace) -> int:
         if target_path and target_path.exists():
             print(f"building checklist from {target_path} ...", file=sys.stderr)
             import subprocess
-            env = dict(os.environ, CLAUDECODE="1")
+            from core.config import RaptorConfig
+            # The child parses the (potentially hostile) target tree;
+            # give it the sanitised allowlist env, not the operator's
+            # full shell (LD_PRELOAD/PYTHONPATH must not ride through).
+            # CLAUDECODE is the child's trust marker.
+            env = dict(RaptorConfig.get_safe_env(), CLAUDECODE="1")
             try:
                 # int() is a taint-neutral coercion for the
                 # report-writer closure: the bound is a computed
