@@ -1619,6 +1619,106 @@ def _pidns_sweep_found_processes() -> bool:
         return True
 
 
+#: Raw-wait-status frame bound (bytes). A genuine frame is ``b"W" +
+#: ASCII digits + b"\n"``; the C wait-status domain is ``[0, 2**32)``,
+#: at most 10 digits, so 12 bytes bound every frame the trusted init
+#: can emit. Why not higher: no genuine frame is ever longer, and any
+#: slack is pure headroom for same-uid injected bytes to hide in. Why
+#: not lower: ``2**32 - 1`` needs all 10 digits plus the two frame
+#: bytes.
+_WSTAT_FRAME_MAX_BYTES = 12
+
+
+def _encode_wstat_frame(status: int) -> bytes:
+    """Encode a raw kernel wait status as one framed line.
+
+    The frame shape (single ``W``-prefixed, newline-terminated line,
+    written exactly once after the target was reaped) is what makes the
+    channel injection-surviving: the write end is same-uid reachable
+    via ``/proc/1/fd/N``, and any bytes a target injects land AHEAD of
+    the genuine frame, so the reader sees a stream that is not exactly
+    one well-formed frame and refuses it (falling back to the 128+sig
+    exit mirror) instead of trusting a forged status.
+    """
+    return b"W%d\n" % status
+
+
+def _decode_wstat_frame(buf: bytes) -> int | None:
+    """Decode a drained wait-status stream; None unless it is EXACTLY
+    one canonical frame.
+
+    Refusal-biased by design (see ``_encode_wstat_frame``): leading or
+    trailing bytes, a second frame, leading zeros, non-digits, or an
+    out-of-domain value all decode to None — injection can only turn a
+    kernel-grade status into a refusal, never into a forged status.
+    """
+    if not 3 <= len(buf) <= _WSTAT_FRAME_MAX_BYTES:
+        return None
+    if buf[:1] != b"W" or buf[-1:] != b"\n":
+        return None
+    digits = buf[1:-1]
+    if not digits.isdigit():  # bytes.isdigit(): ASCII digits only
+        return None
+    if digits[:1] == b"0" and digits != b"0":
+        return None  # non-canonical (the init never writes leading zeros)
+    parsed = int(digits)
+    # Bound to the C wait-status domain: an oversized integer would
+    # OverflowError inside the WIFSIGNALED macro at the consumer.
+    if parsed >= 2 ** 32:
+        return None
+    return parsed
+
+
+def _write_wstat_frame(wstat_w: int, status: int) -> None:
+    """Report the target's raw wait status from the in-ns init.
+
+    Non-blocking: a target that pre-filled the pipe buffer through the
+    ``/proc/1/fd`` re-open route makes this write fail (the reader then
+    refuses the malformed stream) instead of wedging the init — and
+    with it the whole run — in a blocking write until the outer
+    timeout. The frame is far below PIPE_BUF, so a non-blocking pipe
+    write is all-or-nothing: no partial-frame ambiguity.
+    """
+    with contextlib.suppress(OSError):
+        os.set_blocking(wstat_w, False)
+    with contextlib.suppress(OSError):
+        os.write(wstat_w, _encode_wstat_frame(status))
+    with contextlib.suppress(OSError):
+        os.close(wstat_w)
+
+
+def _read_wstat_frame(wstat_r: int) -> tuple[int | None, bool]:
+    """Drain the raw-wait-status pipe to EOF and decode one frame.
+
+    Returns ``(status, saw_bytes)``. ``status`` is None unless the
+    whole stream was exactly one canonical frame — injected bytes
+    (which always precede the genuine frame, written only after the
+    target was reaped) or an overflowed stream yield ``(None, True)``
+    so the caller can warn about possible tampering before falling
+    back to the forgeable 128+sig exit mirror. Closes ``wstat_r``.
+    The drain terminates: every write end died with the namespace.
+    """
+    buf = b""
+    saw_bytes = False
+    overflowed = False
+    with contextlib.suppress(OSError):
+        while True:
+            chunk = os.read(wstat_r, 4096)
+            if not chunk:
+                break
+            saw_bytes = True
+            if not overflowed:
+                buf += chunk
+                if len(buf) > _WSTAT_FRAME_MAX_BYTES:
+                    overflowed = True  # keep draining, stop storing
+                    buf = b""
+    with contextlib.suppress(OSError):
+        os.close(wstat_r)
+    if overflowed:
+        return None, True
+    return _decode_wstat_frame(buf), saw_bytes
+
+
 def _conclude_attestation(attest_w: int, foreign: bool) -> None:
     """Sweep the namespace, then write the single verdict byte.
 
@@ -1671,18 +1771,32 @@ def _pid1_split_for_waiter(
     re-raises a genuinely-signalled status on itself, preserving the
     parent's WIFSIGNALED view (rc < 0, mechanical evidence grade) that
     the target-as-PID-1 layout used to provide for fault signals.
-    The write end exists ONLY here and (briefly, CLOEXEC + swept)
-    in the exec path — the target can never reach it.
+    This fd is held open by this init (pid-ns PID 1) for the target's
+    whole life, and like every fd in this init's table it IS reachable
+    by a same-uid target via ``/proc/1/fd/N`` — the procfs fd re-open
+    is gated by PTRACE_MODE_READ (dumpability), not the Yama attach
+    scope. Two defenses make that reachability non-forging: the caller
+    clears this init's dumpability before the split (closing the
+    ``/proc/1/fd`` route outright where prctl works), and the status
+    travels as a single canonical frame (``_encode_wstat_frame``)
+    written non-blocking only AFTER the target was reaped — injected
+    bytes always precede the genuine frame, so the reader
+    (``_read_wstat_frame``) sees a malformed stream and refuses,
+    falling back to the forgeable 128+sig mirror; a pre-filled pipe
+    fails the non-blocking write instead of wedging this init. Forgery
+    can only degrade the evidence grade, never mint a kernel-grade
+    status.
 
     ``attest_w``: write end of the pid-ns quiescence attestation pipe
     (see ``core.sandbox._attestation``). When set, this init tracks
     whether any process beyond the directly-supervised target ever
     surfaced — an orphan reap here, or a live pid found by the
     post-exit kill sweep — and writes exactly one verdict byte before
-    reporting the wait status. Unlike the wstat pipe, this fd IS
-    reachable by the same-uid target via ``/proc/1/fd/N``, so the
-    channel is designed to survive injection: forgery can only turn
-    the verdict into a refusal, never into trust.
+    reporting the wait status. Like the wstat pipe, this fd is
+    reachable by the same-uid target via ``/proc/1/fd/N`` (absent the
+    dumpability clear), so the channel is designed to survive
+    injection: forgery can only turn the verdict into a refusal,
+    never into trust.
 
     Returns in the CHILD (the exec path). The PID 1 side never returns
     (``os._exit``).
@@ -1736,10 +1850,7 @@ def _pid1_split_for_waiter(
         if attest_w is not None:
             _conclude_attestation(attest_w, foreign_seen)
         if wstat_w is not None:
-            with contextlib.suppress(OSError):
-                os.write(wstat_w, f"{status}".encode("ascii"))
-            with contextlib.suppress(OSError):
-                os.close(wstat_w)
+            _write_wstat_frame(wstat_w, status)
         os._exit(code)
 
     while True:
@@ -3837,15 +3948,27 @@ def run_sandboxed(
                     _status_step = b"S"
                     seccomp_fn()
                 _status_step = b"X"
-                if seccomp_profile == "chromium":
-                    # The init waiter retains a fork of Python's memory and
-                    # wait-status channel. Procfs writes must never permit a
-                    # target to open its mem/fd interfaces. Apply before the
-                    # split so there is no target-vs-init startup race; the
-                    # ordinary Node exec restores its own dumpable posture.
-                    if _libc is None or _libc.prctl(4, 0, 0, 0, 0) != 0:
+                # The init waiter retains a fork of Python's memory and
+                # holds the raw-wait-status + attestation write ends for
+                # the target's whole life. The /proc/<pid>/fd re-open
+                # route is gated by PTRACE_MODE_READ — dumpability, not
+                # the Yama attach scope — so clear dumpability on EVERY
+                # profile, before the split so there is no target-vs-
+                # init startup race; the exec-path child's execve
+                # restores its own dumpable posture. The chromium
+                # profile keeps its original fail-closed contract; the
+                # other profiles warn and continue, because the framed
+                # wstat channel and the refusal-biased attestation stay
+                # non-forgeable even with /proc/1/fd reachable.
+                if _libc is None or _libc.prctl(4, 0, 0, 0, 0) != 0:
+                    if seccomp_profile == "chromium":
                         _write_setup_status(status_w, b"X", "Chromium init dumpability protection failed")
                         os._exit(126)
+                    warn_post_fork(
+                        b"_spawn: init dumpability clear failed; "
+                        b"/proc/1/fd stays same-uid reachable (the "
+                        b"wstat/attest side channels remain "
+                        b"injection-refusing by framing)\n")
                 if not skip_pid_ns:
                     # Split so the target is PID 2 of the pid-ns, not
                     # PID 1: a PID-1 target has kill(2)-delivered
@@ -4058,29 +4181,27 @@ def run_sandboxed(
                 # re-raises the signal, restoring the parent's
                 # WIFSIGNALED view (rc < 0, mechanical evidence
                 # grade). The waiter exited, so the read is a bounded
-                # bytes-then-EOF drain; garbage or absence falls back
-                # to mirroring the waiter's own status below.
+                # bytes-then-EOF drain. The stream must decode as
+                # exactly one canonical frame: injected bytes (the
+                # write end is same-uid reachable via /proc/1/fd when
+                # the dumpability clear could not engage) or absence
+                # fall back to mirroring the waiter's own 128+sig
+                # status below — loudly when bytes were present,
+                # because a malformed stream on this channel means
+                # either tampering or a waiter defect, never a benign
+                # shape.
                 _tgt_status: int | None = None
                 if _tgt_wstat_r >= 0:
-                    _wbuf = b""
-                    with contextlib.suppress(OSError):
-                        while len(_wbuf) < 64:
-                            _chunk = os.read(_tgt_wstat_r, 64)
-                            if not _chunk:
-                                break
-                            _wbuf += _chunk
-                    with contextlib.suppress(OSError):
-                        os.close(_tgt_wstat_r)
-                    with contextlib.suppress(ValueError):
-                        _parsed = int(_wbuf.decode("ascii", "replace"))
-                        # Bound to the C wait-status domain: an
-                        # oversized integer would OverflowError inside
-                        # the WIFSIGNALED macro below. Unreachable from
-                        # the trusted waiter (it writes a real wait
-                        # status); robustness against a future writer.
-                        if 0 <= _parsed < 2 ** 32:
-                            _tgt_status = _parsed
-                if (_tgt_status is not None and _tgt_status >= 0
+                    _tgt_status, _wstat_saw_bytes = _read_wstat_frame(
+                        _tgt_wstat_r)
+                    if _wstat_saw_bytes and _tgt_status is None:
+                        warn_post_fork(
+                            b"_spawn: raw wait-status channel carried "
+                            b"a malformed stream (possible same-uid "
+                            b"injection via /proc/1/fd); signal "
+                            b"evidence degrades to the forgeable "
+                            b"128+sig exit mirror\n")
+                if (_tgt_status is not None
                         and os.WIFSIGNALED(_tgt_status)
                         and os.WIFEXITED(status)):
                     sig = os.WTERMSIG(_tgt_status)
