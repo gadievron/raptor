@@ -22,7 +22,8 @@
 # raptor-run-lifecycle (active project or out/frida_<ts>/).
 #
 # Exit codes: 2 is reserved for the trust-marker refusal below
-# (cc-trust-check convention); usage errors exit 3.
+# (cc-trust-check convention); usage errors and wrapper-internal
+# failures (symlink hop limit) exit 3.
 
 set -euo pipefail
 
@@ -42,7 +43,7 @@ while [ -L "$SCRIPT" ]; do
     _symhops=$((_symhops + 1))
     if [ "$_symhops" -gt 32 ]; then
         echo "raptor-frida: symlink hop limit exceeded resolving $0" >&2
-        exit 1
+        exit 3
     fi
     DIR="$(CDPATH= cd -- "$(dirname "$SCRIPT")" && pwd)"
     SCRIPT="$(readlink "$SCRIPT")"

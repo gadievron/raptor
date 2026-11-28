@@ -353,21 +353,39 @@ unset _symhops''',
         # this pinned one.
     ],
     "bin/raptor-sca": [("raptor-sca", 1, ())],
-    "libexec/raptor-agentic": [("raptor-agentic", 1, ())],
+    # libexec hop-limit convention: exit 3 (cc-trust-check's
+    # infrastructure-failure code) — 2 stays unambiguous for the
+    # trust-marker refusal, and one condition carries one code across
+    # the shims. bin/ entry points keep exit 1: they carry no exit-2
+    # trust refusal, so 1 is their ordinary launcher-failure code.
+    # Deviations are enumerated in HOP_LIMIT_EXIT_EXCEPTIONS below.
+    "libexec/raptor-agentic": [("raptor-agentic", 3, ())],
     "libexec/raptor-cc-trust-check": [
         ("raptor-cc-trust-check", 3, (_CC_TRUST_EXTRA_ECHO,)),
     ],
-    "libexec/raptor-frida": [("raptor-frida", 1, ())],
-    # exit 2: patch-verify's exit codes 0/1/3 are verdict-bearing; 2 is
-    # its reserved non-verdict failure code.
+    "libexec/raptor-frida": [("raptor-frida", 3, ())],
+    # exit 2: patch-verify's exit codes 0/1/3 are verdict-bearing
+    # (3 = Inconclusive); 2 is its reserved non-verdict failure code,
+    # so a symlink cycle MUST NOT exit 3 — it would read as a verdict.
     "libexec/raptor-frida-patch-verify": [
         ("raptor-frida-patch-verify", 2, ()),
     ],
-    "libexec/raptor-llm-scorecard": [("raptor-llm-scorecard", 1, ())],
+    "libexec/raptor-llm-scorecard": [("raptor-llm-scorecard", 3, ())],
     "libexec/raptor-sage-mcp": [("raptor-sage-mcp", 3, ())],
     "libexec/raptor-sage-setup": [("raptor-sage-setup", 3, ())],
-    "libexec/raptor-openant": [("raptor-openant", 1, ())],
-    "libexec/raptor-threat-model": [("raptor-threat-model", 1, ())],
+    "libexec/raptor-openant": [("raptor-openant", 3, ())],
+    "libexec/raptor-threat-model": [("raptor-threat-model", 3, ())],
+}
+
+# Hop-limit exit-code convention for libexec shims (see the comment on
+# SYMLINK_LOOPS). A new shim must either use exit 3 or be enumerated
+# here with the contract that forbids 3.
+HOP_LIMIT_CONVENTION_EXIT = 3
+HOP_LIMIT_EXIT_EXCEPTIONS = {
+    # 0/1/3 are verdict-bearing (3 = Inconclusive); 2 is the reserved
+    # non-verdict failure code — the only code a wrapper-internal
+    # failure may use without impersonating a verdict.
+    "libexec/raptor-frida-patch-verify": 2,
 }
 
 # Dangerous-env-strip sourcing line per carrier. The root-variable
@@ -970,6 +988,41 @@ class BashLauncherSurfaceTests(unittest.TestCase):
                 "_symlink_block; per-script label/exit-code/extra "
                 "message in SYMLINK_LOOPS):\n" + "\n".join(problems)
             ),
+        )
+
+    def test_libexec_hop_limit_exit_codes_follow_convention(self):
+        """One condition, one code: every libexec shim's symlink
+        hop-limit exits with HOP_LIMIT_CONVENTION_EXIT. Pre-fix the
+        copies drifted to three different codes for the same condition
+        (1 / 2 / 3); a declared-in-table deviation would pass the
+        golden-template test above, so the convention is asserted
+        separately. Exceptions must be enumerated (with the exit-code
+        contract that forbids the convention code) in
+        HOP_LIMIT_EXIT_EXCEPTIONS.
+        """
+        problems = []
+        for rel, specs in SYMLINK_LOOPS.items():
+            if not rel.startswith("libexec/"):
+                continue
+            expected = HOP_LIMIT_EXIT_EXCEPTIONS.get(
+                rel, HOP_LIMIT_CONVENTION_EXIT)
+            for spec in specs:
+                if isinstance(spec, str):
+                    continue  # declared singleton block, pinned verbatim
+                _label, exit_code, _extra = spec
+                if exit_code != expected:
+                    problems.append(f"{rel}: exit {exit_code}, "
+                                    f"expected {expected}")
+        stale = sorted(set(HOP_LIMIT_EXIT_EXCEPTIONS) - set(SYMLINK_LOOPS))
+        self.assertEqual(
+            problems, [],
+            msg="libexec hop-limit exit-code drift (convention: exit "
+                f"{HOP_LIMIT_CONVENTION_EXIT}):\n" + "\n".join(problems),
+        )
+        self.assertEqual(
+            stale, [],
+            msg="HOP_LIMIT_EXIT_EXCEPTIONS names scripts not in "
+                f"SYMLINK_LOOPS: {stale}",
         )
 
     def test_cd_substitutions_are_cdpath_immune(self):

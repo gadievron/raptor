@@ -25,7 +25,7 @@ while [ -L "$SCRIPT" ]; do
     _symhops=$((_symhops + 1))
     if [ "$_symhops" -gt 32 ]; then
         echo "raptor-llm-scorecard: symlink hop limit exceeded resolving $0" >&2
-        exit 1
+        exit 3
     fi
     DIR="$(CDPATH= cd -- "$(dirname "$SCRIPT")" && pwd)"
     SCRIPT="$(readlink "$SCRIPT")"
