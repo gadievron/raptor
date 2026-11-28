@@ -3623,9 +3623,15 @@ class AnthropicProvider(LLMProvider):
         # get_stats()`` reports 0 cost / 0 tokens for tool-use even
         # when the loop ran for many turns. Cost via ``compute_cost``
         # so cache multipliers (1.25x write, 0.1x read) apply.
+        # ``tokens`` is cache-inclusive to match what ``generate()``
+        # books into the aggregate total — summing only in+out here
+        # made ``total_tokens`` undercount tool-use turns relative to
+        # single-shot calls on the same traffic.
         cost = self.compute_cost(turn_response)
         self.track_usage(
-            tokens=turn_response.input_tokens + turn_response.output_tokens,
+            tokens=(turn_response.input_tokens + turn_response.output_tokens
+                    + turn_response.cache_read_tokens
+                    + turn_response.cache_write_tokens),
             cost=cost,
             input_tokens=turn_response.input_tokens,
             output_tokens=turn_response.output_tokens,
@@ -3862,7 +3868,8 @@ class AnthropicProvider(LLMProvider):
                         cache_write_tokens=cache_write,
                     ))
                     self.track_usage(
-                        tokens=input_tokens + booked_out,
+                        tokens=(input_tokens + booked_out
+                                + cache_read + cache_write),
                         cost=cost,
                         input_tokens=input_tokens,
                         output_tokens=booked_out,
@@ -3892,8 +3899,11 @@ class AnthropicProvider(LLMProvider):
             input_tokens=input_tokens, output_tokens=output_tokens,
             cache_read_tokens=cache_read, cache_write_tokens=cache_write,
         ))
+        # Cache-inclusive aggregate for the same reason as the
+        # non-streaming ``turn()`` booking: ``generate()`` counts cache
+        # tokens into ``total_tokens``, so the turn paths must too.
         self.track_usage(
-            tokens=input_tokens + output_tokens,
+            tokens=input_tokens + output_tokens + cache_read + cache_write,
             cost=cost,
             input_tokens=input_tokens,
             output_tokens=output_tokens,

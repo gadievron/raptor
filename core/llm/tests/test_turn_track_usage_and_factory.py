@@ -76,6 +76,36 @@ def test_anthropic_turn_calls_track_usage(_anthropic_provider_with_stub) -> None
     assert p.total_cost > 0.0                                       # exact value depends on pricing
 
 
+def test_anthropic_turn_books_cache_inclusive_totals(
+    _anthropic_provider_with_stub,
+) -> None:
+    """``generate()`` counts cache read/write tokens into the
+    ``total_tokens`` aggregate; ``turn()`` must book the same
+    components. Pre-fix it summed only in+out, so the aggregate
+    undercounted tool-use turns relative to single-shot calls on
+    identical traffic (cost was correct in both — only the token
+    telemetry diverged)."""
+    from core.llm.tool_use import Message, TextBlock
+
+    p, c, _StubBlock, _StubResponse, _StubUsage = _anthropic_provider_with_stub
+    c.messages.responses.append(_StubResponse(
+        [_StubBlock("text", text="ok")],
+        stop_reason="end_turn",
+        usage=_StubUsage(input_tokens=100, output_tokens=50,
+                         cache_read_input_tokens=400,
+                         cache_creation_input_tokens=25),
+    ))
+
+    p.turn(
+        messages=[Message(role="user", content=[TextBlock(text="x")])],
+        tools=[],
+    )
+
+    assert p.total_cache_read_tokens == 400
+    assert p.total_cache_write_tokens == 25
+    assert p.total_tokens == 100 + 50 + 400 + 25
+
+
 def test_openai_turn_calls_track_usage() -> None:
     """``OpenAICompatibleProvider.turn`` must track usage symmetrically
     with Anthropic. Same pre-#286 gap."""
