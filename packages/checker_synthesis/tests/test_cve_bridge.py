@@ -156,6 +156,43 @@ class TestDeriveSeeds:
         assert b.positive_text == VULN_C
         assert b.negative_text == FIXED_C
 
+    def test_exotic_line_breaks_keep_lf_line_numbers(self):
+        # A GNU-style form-feed section separator above the vulnerable
+        # region: str.splitlines() counts the \f as a line break and
+        # shifts the seed one line past the memcpy, so every LF-model
+        # consumer (snippet slice, engine in-region checks, fix-mutant
+        # splice) misses the real region. Line numbers must be produced
+        # in the same LF-only model they are consumed in.
+        from packages.checker_synthesis.cve_bridge import _changed_pre_lines
+
+        before = (
+            "int a(void) { return 1; }\n"
+            "\x0c\n"
+            "void vuln(char *d, char *s, int n) {\n"
+            "    memcpy(d, s, n);\n"
+            "}\n"
+        )
+        after = (
+            "int a(void) { return 1; }\n"
+            "\x0c\n"
+            "void vuln(char *d, char *s, int n) {\n"
+            "    if (n < 64)\n"
+            "        memcpy(d, s, n);\n"
+            "}\n"
+        )
+        first, last, count = _changed_pre_lines(before, after)
+        # The memcpy is LF-model line 4 (the \f lives inside line 2).
+        assert (first, last) == (4, 4)
+        assert count == 1
+
+        record = self._record([CveFixFile("src/vuln.c", before, after)])
+        bundles = derive_seeds(record, cwe="CWE-120")
+        assert len(bundles) == 1
+        seed = bundles[0].seed
+        assert seed.line_start == 4
+        assert seed.line_end == 4
+        assert "memcpy" in seed.snippet
+
     def test_test_files_and_unsupported_extensions_skipped(self):
         record = self._record([
             CveFixFile("test/test_copy.c", VULN_C, FIXED_C, is_test=True),

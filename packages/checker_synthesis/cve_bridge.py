@@ -209,8 +209,15 @@ def _changed_pre_lines(before: str, after: str) -> tuple[int, int, int]:
     replaced/deleted line, yet the unguarded pre-image code right at
     the insertion point IS the vulnerable form and must yield a seed.
     """
-    before_lines = before.splitlines()
-    after_lines = after.splitlines()
+    # split_lines, NOT str.splitlines(): the first/last numbers made
+    # here are consumed in the LF-only model — derive_seeds' snippet
+    # slice, synthesise's in-region checks against engine-reported
+    # line numbers, and the fix-mutant splice. splitlines() also
+    # breaks on \f/\v/\x1c/\x85/..., so a form-feed separator above
+    # the region would shift every seed line number by one
+    # (core/source/lines.py doctrine).
+    before_lines = split_lines(before)
+    after_lines = split_lines(after)
     sm = difflib.SequenceMatcher(a=before_lines, b=after_lines, autojunk=False)
     first = last = 0
     count = 0
