@@ -116,7 +116,7 @@ class TestInvocation:
         orch._register_private_joern_reap_hook(
             srv, caller_owns=False, lifecycle_shared=False,
         )
-        orch._sigterm_watchdog(0.0)
+        orch._sigterm_watchdog(0.0, orch._threading.Event())
         assert exits == [130]
         assert srv.stop_fast_calls == 1
 

@@ -138,6 +138,12 @@ class TestHandlerSemantics:
         assert orch.is_shutdown_requested()
         assert len(threads) == 1
         assert threads[0]["daemon"] is True
+        # The armed watchdog's cancel event is published in module
+        # state so drain completion / scope-out can stand it down.
+        cancel = orch._sigterm_state.get("watchdog_cancel")
+        assert cancel is not None
+        assert threads[0]["args"] == (orch._SIGTERM_GRACE_S, cancel)
+        assert not cancel.is_set()
 
     def test_second_term_exits_immediately_after_flush(self, monkeypatch):
         exits = []
@@ -159,7 +165,7 @@ class TestHandlerSemantics:
         order = []
         monkeypatch.setattr(orch.os, "_exit", lambda code: exits.append(code))
         orch._sigterm_flush_hooks.append(lambda: order.append("flush"))
-        orch._sigterm_watchdog(0.0)
+        orch._sigterm_watchdog(0.0, orch._threading.Event())
         assert exits == [130]
         assert order == ["flush"]
 
@@ -171,8 +177,77 @@ class TestHandlerSemantics:
             raise RuntimeError("disk gone")
 
         orch._sigterm_flush_hooks.append(_bad_hook)
-        orch._sigterm_watchdog(0.0)
+        orch._sigterm_watchdog(0.0, orch._threading.Event())
         assert exits == [130]
+
+    def test_cancelled_watchdog_neither_flushes_nor_exits(self, monkeypatch):
+        # A drain that completes inside the grace cancels the watchdog:
+        # no forced exit (which would kill an in-process embedder
+        # hosting other healthy runs), no flush-hook side effects.
+        # Generous grace — the pre-set event returns the wait at once,
+        # so this asserts the cancellation invariant, not timing.
+        exits = []
+        flushed = []
+        monkeypatch.setattr(orch.os, "_exit", lambda code: exits.append(code))
+        orch._sigterm_flush_hooks.append(lambda: flushed.append(True))
+        cancel = orch._threading.Event()
+        cancel.set()
+        orch._sigterm_watchdog(60.0, cancel)
+        assert exits == []
+        assert flushed == []
+
+    def test_cancel_during_flush_rescinds_forced_exit(self, monkeypatch):
+        # The grace expired, but the drain finished while the
+        # best-effort flush hooks ran: the forced exit is rescinded.
+        exits = []
+        monkeypatch.setattr(orch.os, "_exit", lambda code: exits.append(code))
+        cancel = orch._threading.Event()
+        orch._sigterm_flush_hooks.append(cancel.set)
+        orch._sigterm_watchdog(0.0, cancel)
+        assert exits == []
+
+    def test_reset_shutdown_state_stands_down_stale_watchdog(self):
+        cancel = orch._threading.Event()
+        orch._sigterm_state["watchdog_cancel"] = cancel
+        orch._reset_shutdown_state()
+        assert cancel.is_set()
+        assert "watchdog_cancel" not in orch._sigterm_state
+
+    def test_uninstall_stands_down_watchdog(self, monkeypatch):
+        # Embedder scope-out: uninstalling the salvage handler must
+        # also cancel an armed watchdog, or it outlives the uninstall
+        # and os._exit(130)s the host process.
+        monkeypatch.setitem(orch._sigterm_state, "installed", False)
+        prev = signal.getsignal(signal.SIGTERM)
+        assert orch.install_sigterm_grace() is True
+        try:
+            cancel = orch._threading.Event()
+            orch._sigterm_state["watchdog_cancel"] = cancel
+            assert orch.uninstall_sigterm_grace() is True
+            assert cancel.is_set()
+            assert "watchdog_cancel" not in orch._sigterm_state
+        finally:
+            signal.signal(signal.SIGTERM, prev)
+
+    def test_cancel_helper_is_idempotent_and_tolerates_unarmed(self):
+        orch._sigterm_state.pop("watchdog_cancel", None)
+        orch._cancel_sigterm_watchdog()  # unarmed: no-op, no raise
+        cancel = orch._threading.Event()
+        orch._sigterm_state["watchdog_cancel"] = cancel
+        orch._cancel_sigterm_watchdog()
+        orch._cancel_sigterm_watchdog()
+        assert cancel.is_set()
+
+    def test_run_teardown_stands_down_watchdog_in_source(self):
+        # The per-run resource retirement (the one place every run —
+        # salvaged or normal — passes through) must stand the watchdog
+        # down right where it clears the flush hooks.
+        import inspect
+        source = inspect.getsource(orch)
+        body = source[source.index("def _retire_existing_run_resources("):
+                      source.index("RunReviewResources.raise_cleanup_errors")]
+        assert "_sigterm_flush_hooks.clear()" in body
+        assert "_cancel_sigterm_watchdog()" in body
 
 
 # ── E2E: stubbed loop, real SIGTERM ─────────────────────────────────

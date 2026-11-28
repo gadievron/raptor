@@ -545,8 +545,15 @@ def _register_private_joern_reap_hook(
     return True
 
 
-def _sigterm_watchdog(grace_s: float) -> None:
-    time.sleep(grace_s)
+def _sigterm_watchdog(grace_s: float, cancel: _threading.Event) -> None:
+    # Condition-based wait, NOT time.sleep: the watchdog exists to
+    # bound a STALLED drain, so a drain that finishes inside the grace
+    # cancels it. The old uncancellable sleep fired unconditionally and
+    # its os._exit(130) tore down the whole host process — in-process
+    # embedders hosting other healthy runs included — 30s after a
+    # salvage that had already completed gracefully.
+    if cancel.wait(grace_s):
+        return
     logger.warning(
         "SIGTERM grace (%.0fs) expired — forcing exit 130 after "
         "best-effort flush (salvage may be incomplete; resume with "
@@ -554,7 +561,23 @@ def _sigterm_watchdog(grace_s: float) -> None:
         grace_s,
     )
     _run_sigterm_flush_hooks()
+    # The flush hooks take real time; a graceful drain completing in
+    # that window rescinds the forced exit.
+    if cancel.is_set():
+        return
     os._exit(130)
+
+
+def _cancel_sigterm_watchdog() -> None:
+    """Stand down an armed grace watchdog (drain finished / scope-out).
+
+    Idempotent and safe with no watchdog armed. The event stays in
+    ``_sigterm_state`` until the next arm or reset so late callers
+    still hit the set event rather than racing a pop.
+    """
+    cancel = _sigterm_state.get("watchdog_cancel")
+    if cancel is not None:
+        cancel.set()
 
 
 def _handle_sigterm(_signum, _frame) -> None:  # signal-handler API shape
@@ -571,9 +594,11 @@ def _handle_sigterm(_signum, _frame) -> None:  # signal-handler API shape
     )
     _sigterm_event.set()
     request_shutdown()
+    cancel = _threading.Event()
+    _sigterm_state["watchdog_cancel"] = cancel
     _threading.Thread(
         target=_sigterm_watchdog,
-        args=(_SIGTERM_GRACE_S,),
+        args=(_SIGTERM_GRACE_S, cancel),
         daemon=True,
         name="sigterm-watchdog",
     ).start()
@@ -644,6 +669,11 @@ def uninstall_sigterm_grace() -> bool:
         return False
     _sigterm_state["installed"] = False
     _sigterm_state.pop("prev", None)
+    # Scope-out point for embedders: an armed watchdog belongs to the
+    # salvage semantics being uninstalled here — without this, it
+    # outlives the uninstall and os._exit(130)s the host process.
+    _cancel_sigterm_watchdog()
+    _sigterm_state.pop("watchdog_cancel", None)
     return True
 
 
@@ -663,6 +693,10 @@ def _reset_shutdown_state() -> None:
     _shutdown_event.clear()
     _sigterm_event.clear()
     _sigterm_state["count"] = 0
+    # A stale watchdog from a prior in-process run's TERM must not
+    # force-exit the fresh run mid-flight.
+    _cancel_sigterm_watchdog()
+    _sigterm_state.pop("watchdog_cancel", None)
 
 
 # Hard bound on the joern server release during a SIGTERM salvage or
@@ -2589,6 +2623,14 @@ def run_orchestrator(
         finally:
             try:
                 _sigterm_flush_hooks.clear()
+            except BaseException as error:
+                errors.append(error)
+            # Drain over (salvage or normal teardown both land here):
+            # stand down the grace watchdog so it cannot os._exit(130)
+            # a process that finished draining — in-process embedders
+            # host other healthy runs.
+            try:
+                _cancel_sigterm_watchdog()
             except BaseException as error:
                 errors.append(error)
         RunReviewResources.raise_cleanup_errors(errors)
