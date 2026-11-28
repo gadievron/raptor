@@ -331,6 +331,17 @@ def launch_container(
                 reason_class="unknown",
                 stderr=f"env key(s) '='-bearing or flag-shaped: {bad_keys!r}",
             )
+    # The image reference can originate from LLM/agent tool input; it
+    # rides argv so it cannot inject commands, but a flag-shaped value
+    # ("--privileged") would be parsed by docker as an option instead
+    # of the image operand. Refuse loudly, same lane as env keys.
+    if not image or image.startswith("-"):
+        return LaunchResult(
+            ok=False,
+            reason="invalid_image_ref",
+            reason_class="unknown",
+            stderr=f"image reference empty or flag-shaped: {image!r}",
+        )
     if network is not None and not _NETWORK_NAME_RE.fullmatch(network):
         return LaunchResult(
             ok=False,

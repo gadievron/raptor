@@ -116,6 +116,25 @@ def test_arch_decide_manifest_inspect_fails(mock_cli: Any) -> None:
 
 
 @patch("cve_env.utils.run.run_cli")
+def test_arch_decide_flag_shaped_image_never_reaches_docker(
+        mock_cli: Any) -> None:
+    # image_ref can come from LLM/agent tool input; a flag-shaped value
+    # must be treated as unknown without any docker invocation.
+    host = HostArch(arch="arm64", os="linux")
+    d = arch_decide("--insecure-registry=evil", host=host)
+    assert d.decision == "error"
+    mock_cli.assert_not_called()
+
+
+@patch("cve_env.utils.run.run_cli")
+def test_arch_decide_empty_image_never_reaches_docker(mock_cli: Any) -> None:
+    host = HostArch(arch="arm64", os="linux")
+    d = arch_decide("", host=host)
+    assert d.decision == "error"
+    mock_cli.assert_not_called()
+
+
+@patch("cve_env.utils.run.run_cli")
 def test_arch_decide_single_arch_manifest(mock_cli: Any) -> None:
     # Not a manifest list -- single-arch response.
     mock_cli.return_value = RunOutcome(timed_out=False,

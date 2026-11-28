@@ -96,6 +96,26 @@ def test_launch_rejects_flag_shaped_env_keys_loudly() -> None:
     assert "-e" in r.stderr
 
 
+def test_launch_rejects_flag_shaped_image_ref() -> None:
+    """The image ref can come from LLM/agent tool input; a flag-shaped
+    value would be parsed by docker as an option, not the image
+    operand. No docker invocation may happen."""
+    captured: list[list[str]] = []
+    with patch.object(cc, "run_cli", side_effect=_fake_run(captured)):
+        r = cc.launch_container(image="--privileged", container_port=80)
+    assert not r.ok and r.reason == "invalid_image_ref"
+    assert "--privileged" in r.stderr
+    assert captured == []
+
+
+def test_launch_rejects_empty_image_ref() -> None:
+    captured: list[list[str]] = []
+    with patch.object(cc, "run_cli", side_effect=_fake_run(captured)):
+        r = cc.launch_container(image="", container_port=80)
+    assert not r.ok and r.reason == "invalid_image_ref"
+    assert captured == []
+
+
 def test_launch_accepts_plain_env_keys() -> None:
     captured: list[list[str]] = []
     with patch.object(cc, "run_cli", side_effect=_fake_run(captured)):

@@ -77,6 +77,12 @@ def _manifest_inspect(image_ref: str, *, timeout_seconds: int = 30) -> list[str]
     # propagate to the caller rather than treating it as "platforms unknown".)
     from cve_env.utils.run import run_with_timeout
 
+    # image_ref can originate from LLM/agent tool input; a flag-shaped
+    # value would be parsed by docker as an option instead of the image
+    # operand. Unknown is the honest answer for such a reference.
+    if not image_ref or image_ref.startswith("-"):
+        return None
+
     outcome = run_with_timeout(
         ["docker", "manifest", "inspect", image_ref],
         timeout=timeout_seconds,
