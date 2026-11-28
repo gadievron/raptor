@@ -189,6 +189,44 @@ def test_epss_below_display_floor_suppressed() -> None:
     assert "EPSS" not in html
 
 
+def test_html_escapes_severity_and_cvss_slots() -> None:
+    """``severity`` and ``cvss_score`` are allowlist/numeric
+    constrained at construction today, but the renderer must not
+    depend on validation it cannot see (a future parser lane or a
+    direct model construction can bypass it). A severity carrying an
+    attribute-breakout payload must not escape the ``data-severity``
+    attribute, and a hostile cvss value must not inject markup."""
+    d = _dep()
+    findings = build_vuln_findings(
+        [d], [OsvResult(d.key(), [_adv()])],
+    )
+    # Simulate a validation bypass — the dataclass is mutable and
+    # the type annotations are not enforced at runtime.
+    findings[0].severity = '"><script>alert(1)</script>'  # type: ignore[assignment]
+    findings[0].cvss_score = '<img src=x onerror=alert(1)>'  # type: ignore[assignment]
+    html = render_html_report(
+        target=Path("/repo"), deps_analysed=1,
+        vuln_findings=findings, hygiene_findings=[],
+    )
+    assert "<script>alert(1)</script>" not in html
+    assert '"><script>' not in html
+    assert "<img src=x onerror=alert(1)>" not in html
+    assert "&lt;script&gt;alert(1)" in html
+
+
+def test_html_escapes_severity_in_kinded_and_license_rows() -> None:
+    """Same breakout payload through the hygiene (kinded) card —
+    its severity slots were raw f-string interpolations too."""
+    h = _hygiene()
+    h.severity = '"><script>alert(2)</script>'  # type: ignore[assignment]
+    html = render_html_report(
+        target=Path("/repo"), deps_analysed=1,
+        vuln_findings=[], hygiene_findings=[h],
+    )
+    assert "<script>alert(2)</script>" not in html
+    assert "&lt;script&gt;alert(2)" in html
+
+
 def test_html_escapes_dep_name_html_tags() -> None:
     """Dep names that contain HTML metacharacters (e.g. an attacker
     publishes ``<img>`` as a package name) must be escaped."""

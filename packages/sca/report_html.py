@@ -8,8 +8,15 @@ attachments, and any consumer that wants browser-renderable
 output.
 
 Public entry: :func:`render_html_report` — same signature as
-:func:`packages.sca.report.render_markdown_report`. Pipeline
-emits both formats when ``--html`` is passed.
+:func:`packages.sca.report.render_markdown_report`. Note the
+``--html`` CLI flag does NOT route here: it goes through the
+generic document renderer (``core.reporting.renderers``). This
+module is a library-only renderer with no CLI wiring.
+
+Every interpolated field is HTML-escaped at the render site —
+including fields that are allowlist-constrained at construction
+time (``severity``, ``cvss_score``): a renderer must not depend
+on upstream validation it cannot see.
 """
 
 from __future__ import annotations
@@ -299,14 +306,15 @@ def _vuln_card(f: VulnFinding) -> str:
     if primary and primary.aliases:
         search_bits.extend(primary.aliases)
     haystack = " ".join(s for s in search_bits if s).lower()
+    sev = escape(f.severity)
     parts = [
-        (f"<article class=\"finding sev-{f.severity}\""
-         f" data-severity=\"{f.severity}\""
+        (f"<article class=\"finding sev-{sev}\""
+         f" data-severity=\"{sev}\""
          f" data-kev=\"{'1' if f.in_kev else '0'}\""
          f" data-suppressed=\"{'1' if f.suppressed else '0'}\""
          f" data-ecosystem=\"{escape(dep.ecosystem)}\""
          f" data-search=\"{escape(haystack)}\">"
-         f"<h3><span class=\"sev sev-{f.severity}\">"
+         f"<h3><span class=\"sev sev-{sev}\">"
          f"{escape(_SEV_LABEL.get(f.severity, f.severity.title()))}"
          f"</span> {escape(dep.name)} {escape(dep.version or '*')}"),
     ]
@@ -345,7 +353,7 @@ def _vuln_card(f: VulnFinding) -> str:
         )
     if f.cvss_score is not None:
         badges.append(
-            f"<span class=\"badge cvss\">CVSS {f.cvss_score}</span>"
+            f"<span class=\"badge cvss\">CVSS {escape(str(f.cvss_score))}</span>"
         )
     if badges:
         parts.append(f"<li>{' '.join(badges)}</li>")
@@ -403,14 +411,15 @@ def _kinded_section(findings, *, header: str, kind_attr: str) -> str:
         sup = "1" if getattr(f, "suppressed", False) else "0"
         haystack = (f"{dep.name} {dep.version or ''} "
                      f"{kind} {detail}").lower()
+        sev = escape(f.severity)
         parts.append(
-            f"<li class=\"finding sev-{f.severity}\""
-            f" data-severity=\"{f.severity}\""
+            f"<li class=\"finding sev-{sev}\""
+            f" data-severity=\"{sev}\""
             f" data-kev=\"0\""
             f" data-suppressed=\"{sup}\""
             f" data-ecosystem=\"{escape(dep.ecosystem)}\""
             f" data-search=\"{escape(haystack)}\">"
-            f"<span class=\"sev sev-{f.severity}\">"
+            f"<span class=\"sev sev-{sev}\">"
             f"{escape(_SEV_LABEL.get(f.severity, f.severity.title()))}"
             f"</span> "
             f"<code>{escape(kind)}</code> "
@@ -436,14 +445,15 @@ def _license_section(findings) -> str:
         sup = "1" if getattr(f, "suppressed", False) else "0"
         haystack = (f"{dep.name} {dep.version or ''} "
                      f"{kind_label} {spdx}").lower()
+        sev = escape(f.severity)
         parts.append(
-            f"<li class=\"finding sev-{f.severity}\""
-            f" data-severity=\"{f.severity}\""
+            f"<li class=\"finding sev-{sev}\""
+            f" data-severity=\"{sev}\""
             f" data-kev=\"0\""
             f" data-suppressed=\"{sup}\""
             f" data-ecosystem=\"{escape(dep.ecosystem)}\""
             f" data-search=\"{escape(haystack)}\">"
-            f"<span class=\"sev sev-{f.severity}\">"
+            f"<span class=\"sev sev-{sev}\">"
             f"{escape(_SEV_LABEL.get(f.severity, f.severity.title()))}"
             f"</span> <code>{escape(kind_label)}</code> "
             f"<strong>{escape(dep.ecosystem)}:{escape(dep.name)}</strong> "
