@@ -331,3 +331,74 @@ class TestTextBlockDiscriminantRefusesFold:
         succ = _succ_labels(cfg, cond)
         assert any('case "a"' in s for s in succ)
         assert any('case "b"' in s for s in succ)
+
+
+class TestCharIntLabelComparison:
+    """Java compares char discriminants and int labels numerically
+    (JLS 5.6.2 / 14.11): ``switch ('a')`` TAKES ``case 97``. An
+    exact-type label match reads them as unequal, selects ``default``
+    and prunes the really-taken case — the false-prune direction when
+    the pruned arm is the one skipping a sanitizer."""
+
+    def test_char_discriminant_matches_int_label(self):
+        # c == 'a' == 97: `case 97` is taken, so x reaches the sink
+        # UNSANITIZED. The refinement must keep (or select) the
+        # case-97 edge — pruning it makes clean(x) a false cut vertex.
+        cfg, _ = _cfg(
+            "        final char c = 'a';\n"
+            "        switch (c) {\n"
+            "          case 97:\n"
+            "            break;\n"
+            "          default:\n"
+            "            x = Encode.forHtml(x);\n"
+            "            break;\n"
+            "        }\n"
+            "        out.println(x);\n")
+        assert cfg is not None
+        cond = _by_label(cfg, "switch ")
+        succ = _succ_labels(cfg, cond)
+        assert any("case 97" in s for s in succ), (
+            "taken case 97 pruned under a char discriminant")
+        rd = reaching_defs(cfg)
+        sink = _by_label(cfg, "out.println")
+        labels = {d.label for d in rd.at(sink, "x")}
+        assert not labels or any("Encode" not in lb for lb in labels), (
+            "unsanitized param def lost: only the sanitizer reaches")
+
+    def test_int_discriminant_matches_char_label(self):
+        # The mirror image: switch (97) takes `case 'a'`.
+        cfg, _ = _cfg(
+            "        final int k2 = 97;\n"
+            "        switch (k2) {\n"
+            "          case 'a':\n"
+            "            break;\n"
+            "          default:\n"
+            "            x = Encode.forHtml(x);\n"
+            "            break;\n"
+            "        }\n"
+            "        out.println(x);\n")
+        assert cfg is not None
+        cond = _by_label(cfg, "switch ")
+        succ = _succ_labels(cfg, cond)
+        assert any("case 'a'" in s for s in succ)
+
+    def test_incomparable_label_kind_refuses_resolution(self):
+        # A char discriminant against a String label has no defined
+        # comparison — the refinement must refuse the WHOLE switch
+        # (keep every edge) rather than fall through to default.
+        cfg, _ = _cfg(
+            "        final char c = 'a';\n"
+            "        switch (c) {\n"
+            '          case "a":\n'
+            "            break;\n"
+            "          default:\n"
+            "            x = Encode.forHtml(x);\n"
+            "            break;\n"
+            "        }\n"
+            "        out.println(x);\n")
+        assert cfg is not None
+        assert "switch:constant-resolved" not in cfg.build_notes
+        cond = _by_label(cfg, "switch ")
+        succ = _succ_labels(cfg, cond)
+        assert any('case "a"' in s for s in succ)
+        assert any("default" in s for s in succ)

@@ -1951,6 +1951,7 @@ def _refine_constant_switches(
     """
     from core.analysis.const_fold_java import (
         REFUSE,
+        _JavaChar,
         fold_expr,
         fold_expr_at,
     )
@@ -1961,6 +1962,32 @@ def _refine_constant_switches(
 
     def _refuse_names(_name: str, _depth: int):
         return REFUSE
+
+    def _code_point(v: Any) -> int | None:
+        """Numeric view of a folded value for Java's numeric switch
+        comparison: a char label/discriminant compares by code point
+        against int labels (``switch ('a') { case 97: }`` matches).
+        bool is excluded (a Java boolean never numerically compares
+        in a switch); multi-unit strings have no code point."""
+        if isinstance(v, _JavaChar):
+            return ord(v) if len(v) == 1 else None
+        if isinstance(v, int) and not isinstance(v, bool):
+            return v
+        return None
+
+    def _label_match(lv: Any, dv: Any) -> bool | None:
+        """True/False when the comparison is modelled; None when the
+        label/discriminant kinds are incomparable in the value model
+        (e.g. String vs char) — the caller must then refuse the whole
+        resolution: guessing "no match" would select ``default`` and
+        PRUNE the genuinely-taken case edge (the false-suppression
+        direction)."""
+        if type(lv) is type(dv):
+            return lv == dv
+        lc, dc = _code_point(lv), _code_point(dv)
+        if lc is not None and dc is not None:
+            return lc == dc
+        return None
 
     for cond_node, disc, entries, _join, _has_default in \
             builder._switch_records:
@@ -1991,13 +2018,20 @@ def _refine_constant_switches(
             continue
         selected = None
         duplicate = False
+        incomparable = False
         for (entry, _exprs, _is_default), vals in zip(entries, label_vals):
             for lv in vals:
-                if type(lv) is type(dv) and lv == dv:
+                matched = _label_match(lv, dv)
+                if matched is None:
+                    incomparable = True
+                    break
+                if matched:
                     if selected is not None and selected is not entry:
                         duplicate = True
                     selected = entry
-        if duplicate:
+            if incomparable:
+                break
+        if duplicate or incomparable:
             notes.append("switch:all-branches")
             continue
         if selected is None:
