@@ -28,7 +28,7 @@ def test_results_fixture_closes_connection(deny_schema, tmp_path):
     pt = production.read_text()
     assert (
         hashlib.sha256(pt.encode()).hexdigest()
-        == "e4f8eb9090a38ce20567499c4e8af6d8c56d547fb565316cceedcc6afb3d53e1"
+        == "3f2988aceedf257fb6ebb107dd994b9d42047c75d9f3a0347b7e42bbbf9ae487"
     )
     schema_node = next(
         n

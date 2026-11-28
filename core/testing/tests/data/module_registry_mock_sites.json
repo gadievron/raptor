@@ -381,5 +381,14 @@
       "pytest"
     ],
     "original_line": 223
+  },
+  {
+    "file": ".github/scripts/tests/test_preflight_scope.py",
+    "symbol": "test_empty_selection_is_green_only_while_files_still_collect",
+    "ordinal": 0,
+    "names": [
+      "pytest"
+    ],
+    "original_line": 265
   }
 ]

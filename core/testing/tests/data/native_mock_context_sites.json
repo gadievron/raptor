@@ -2862,72 +2862,6 @@
   {
     "file": "packages/frida/tests/test_active.py",
     "anchor": [
-      "TestObserveTarget",
-      "test_invokes_libexec_and_returns_run_dir"
-    ],
-    "owner": "packages.frida.active",
-    "binding": "subprocess",
-    "attribute": "run",
-    "ordinal": 0
-  },
-  {
-    "file": "packages/frida/tests/test_active.py",
-    "anchor": [
-      "TestObserveTarget",
-      "test_returns_none_on_nonzero_exit"
-    ],
-    "owner": "packages.frida.active",
-    "binding": "subprocess",
-    "attribute": "run",
-    "ordinal": 0
-  },
-  {
-    "file": "packages/frida/tests/test_active.py",
-    "anchor": [
-      "TestObserveTarget",
-      "test_returns_none_on_timeout"
-    ],
-    "owner": "packages.frida.active",
-    "binding": "subprocess",
-    "attribute": "run",
-    "ordinal": 0
-  },
-  {
-    "file": "packages/frida/tests/test_active.py",
-    "anchor": [
-      "TestObserveTarget",
-      "test_passes_out_dir_when_provided"
-    ],
-    "owner": "packages.frida.active",
-    "binding": "subprocess",
-    "attribute": "run",
-    "ordinal": 0
-  },
-  {
-    "file": "packages/frida/tests/test_active.py",
-    "anchor": [
-      "TestObserveTarget",
-      "test_forged_stdout_sentinel_never_selects_evidence_dir"
-    ],
-    "owner": "packages.frida.active",
-    "binding": "subprocess",
-    "attribute": "run",
-    "ordinal": 0
-  },
-  {
-    "file": "packages/frida/tests/test_active.py",
-    "anchor": [
-      "TestObserveTarget",
-      "test_enforces_minimum_duration"
-    ],
-    "owner": "packages.frida.active",
-    "binding": "subprocess",
-    "attribute": "run",
-    "ordinal": 0
-  },
-  {
-    "file": "packages/frida/tests/test_active.py",
-    "anchor": [
       "TestObservePaired",
       "test_sends_correct_protocol_to_coordinator"
     ],
@@ -2967,50 +2901,6 @@
     "owner": "packages.frida.active",
     "binding": "subprocess",
     "attribute": "Popen",
-    "ordinal": 0
-  },
-  {
-    "file": "packages/frida/tests/test_active.py",
-    "anchor": [
-      "TestAutoObserve",
-      "test_observes_when_evidence_is_stale"
-    ],
-    "owner": "packages.frida.active",
-    "binding": "subprocess",
-    "attribute": "run",
-    "ordinal": 0
-  },
-  {
-    "file": "packages/frida/tests/test_active.py",
-    "anchor": [
-      "TestAutoObserve",
-      "test_observes_when_no_evidence"
-    ],
-    "owner": "packages.frida.active",
-    "binding": "subprocess",
-    "attribute": "run",
-    "ordinal": 0
-  },
-  {
-    "file": "packages/frida/tests/test_active.py",
-    "anchor": [
-      "TestAutoObserve",
-      "test_skips_evidence_for_different_target"
-    ],
-    "owner": "packages.frida.active",
-    "binding": "subprocess",
-    "attribute": "run",
-    "ordinal": 0
-  },
-  {
-    "file": "packages/frida/tests/test_active.py",
-    "anchor": [
-      "TestAutoObserve",
-      "test_negative_age_triggers_reobservation"
-    ],
-    "owner": "packages.frida.active",
-    "binding": "subprocess",
-    "attribute": "run",
     "ordinal": 0
   },
   {
