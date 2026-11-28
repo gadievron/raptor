@@ -189,7 +189,7 @@ def run_analysis_loop(
             hooks, "store_finding_verdict", lambda *a, **k: False,
         ))
         stack.enter_context(mock.patch.object(
-            agent_mod, "parse_sarif_findings", lambda _p: list(findings),
+            agent_mod, "parse_sarif_findings_cached", lambda _p: list(findings),
         ))
         stack.enter_context(mock.patch.object(
             agent_mod, "deduplicate_findings", lambda fs: fs,
