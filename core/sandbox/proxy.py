@@ -665,6 +665,25 @@ _instance: Optional["EgressProxy"] = None
 # singleton doesn't stack handlers.
 _sigterm_hook_installed = False
 
+# Bound on how long the SIGTERM handler waits for the deferred
+# stop() worker before re-delivering TERM (see _on_sigterm). Longer
+# gives the drain more room to finish closing listeners and unlinking
+# lane sockets on a loaded host; shorter ends the TERM-to-death
+# latency when the teardown is blocked — most notably when TERM
+# landed inside a `with _lanes_lock:` region on this very thread, in
+# which case the lock cannot be released until the handler returns
+# and the worker can never finish. 10s comfortably covers stop()'s
+# own internal bounded join (~4s at drain_timeout=0) plus loaded-host
+# slack, while keeping a wedged teardown's TERM response well under
+# operator/CI escalate-to-KILL horizons.
+_SIGTERM_STOP_GRACE_S = 10.0
+
+
+def _stop_instance_for_signal(inst: "EgressProxy") -> None:
+    """Worker-thread body for the SIGTERM hook's deferred teardown."""
+    with contextlib.suppress(Exception):
+        inst.stop(drain_timeout=0)
+
 
 def _install_sigterm_cleanup() -> None:
     """Best-effort SIGTERM hook so the proxy tears down on TERM.
@@ -674,9 +693,12 @@ def _install_sigterm_cleanup() -> None:
     stop) died without closing listeners or unlinking the unix-lane
     ``.sock`` files, stranding them in output dirs / $TMPDIR. The hook
     runs ``stop(drain_timeout=0)`` (which unbinds + unlinks every unix
-    lane) and then re-delivers the signal so the process still dies
-    with the default TERM disposition, or chains to a pre-existing
-    handler when one was installed before us.
+    lane) on a short-lived worker thread with a bounded join — never
+    inside the signal frame itself, where its untimed ``_lanes_lock``
+    acquires could self-deadlock (see ``_on_sigterm``) — and then
+    re-delivers the signal so the process still dies with the default
+    TERM disposition, or chains to a pre-existing handler when one
+    was installed before us.
 
     Constraints, all deliberate:
 
@@ -710,10 +732,38 @@ def _install_sigterm_cleanup() -> None:
         return
 
     def _on_sigterm(signum, frame) -> None:
+        # Run the teardown OUTSIDE the signal frame. stop() ends in
+        # _release_unix_paths()/_retire_lane(), whose _lanes_lock
+        # acquires are untimed and non-reentrant — signal handlers
+        # run on the main thread between bytecodes, so a TERM landing
+        # while THIS thread is inside a `with _lanes_lock:` region
+        # (lane bind/rollback) would make an in-frame stop() re-enter
+        # the acquire on its own thread and deadlock permanently;
+        # suppress() cannot catch a deadlock, so the re-deliver below
+        # would never run and the process would ignore TERM for good.
+        # A worker thread blocks harmlessly instead, and the BOUNDED
+        # join keeps the re-deliver guaranteed either way: on the
+        # common path the worker finishes the full teardown well
+        # inside the grace; in the lock-held corner the join times
+        # out, lane release is skipped (stale sockets stay bounded by
+        # run-dir/$TMPDIR hygiene, exactly the SIGKILL residual
+        # documented above), and the process still dies by TERM.
         inst = _instance
         if inst is not None:
-            with contextlib.suppress(Exception):
-                inst.stop(drain_timeout=0)
+            worker = None
+            try:
+                worker = threading.Thread(
+                    target=_stop_instance_for_signal, args=(inst,),
+                    name="egress-proxy-sigterm-stop", daemon=True,
+                )
+                worker.start()
+            except (RuntimeError, MemoryError):
+                # Cannot spawn a thread (interpreter shutdown /
+                # resource exhaustion): skip cleanup rather than risk
+                # the in-frame deadlock; the re-deliver still runs.
+                worker = None
+            if worker is not None:
+                worker.join(timeout=_SIGTERM_STOP_GRACE_S)
         if callable(prev) and prev not in (_signal.SIG_DFL,
                                            _signal.SIG_IGN):
             prev(signum, frame)
