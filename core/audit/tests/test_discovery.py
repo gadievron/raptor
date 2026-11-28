@@ -2185,6 +2185,35 @@ class TestFilterGroundedFindings:
         assert "no concurrent access" not in props
 
 
+    def test_property_key_grounds_a_finding(self):
+        """Producers store the property text under "property".
+
+        Reading only the legacy "assumed_property" key left the
+        property leg of the grounding test empty, so a finding grounded
+        solely via its property text was dropped (finding loss).
+        """
+        findings = [
+            {
+                "property": "h->payload_size is initialised before use",
+                "mechanism": "a caller may skip zeroing it",
+            },
+        ]
+        idents = frozenset({"payload_size", "use"})
+        kept = _filter_grounded_findings(findings, idents)
+        assert len(kept) == 1
+
+    def test_legacy_assumed_property_key_still_grounds(self):
+        findings = [
+            {
+                "assumed_property": "h->payload_size is initialised",
+                "mechanism": "a caller may skip zeroing it",
+            },
+        ]
+        idents = frozenset({"payload_size"})
+        kept = _filter_grounded_findings(findings, idents)
+        assert len(kept) == 1
+
+
 class TestNormaliseGuardType:
     """Guard-type normalisation maps LLM synonyms to canonical values."""
 

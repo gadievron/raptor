@@ -1689,7 +1689,12 @@ def _filter_grounded_findings(
     kept = []
     for w in weaknesses:
         mechanism = w.get("mechanism", "")
-        assumed = w.get("assumed_property", "")
+        # Producers store the property text under "property";
+        # "assumed_property" survives as a legacy spelling (the lens
+        # dedup reads both). Reading only the legacy key left this leg
+        # empty, so findings grounded solely via the property text were
+        # dropped as ungrounded.
+        assumed = w.get("assumed_property", w.get("property", ""))
         text = f"{mechanism} {assumed}"
         found = _IDENT_RE.findall(text)
         if any(tok in source_idents for tok in found):
@@ -1697,7 +1702,7 @@ def _filter_grounded_findings(
         else:
             logger.debug(
                 "discovery: dropped ungrounded finding: %s",
-                w.get("assumed_property", "?"),
+                w.get("assumed_property", w.get("property", "?")),
             )
     return kept
 
