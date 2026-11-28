@@ -707,18 +707,11 @@ def _rewrite_tuning(values: dict[str, Any], path: Path) -> None:
             lines.append(entry)
     lines.append("}")
     content = "\n".join(lines) + "\n"
-    tmp = path.with_name(
-        f"{path.name}.tmp.{os.getpid()}.{threading.get_ident()}"
-    )
-    try:
-        tmp.write_text(content, encoding="utf-8")
-        tmp.replace(path)
-    except BaseException:
-        try:
-            tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
+    # The shared atomic writer (fsync before rename, O_EXCL tmp
+    # create, crash-safe cleanup) replaces the previous hand-rolled
+    # write_text + replace, which never fsynced.
+    from core.atomic_fs import write_text_atomically
+    write_text_atomically(path, content)
 
 
 def load_tuning(path: Path | None = None) -> Tuning:
@@ -748,16 +741,17 @@ def load_tuning(path: Path | None = None) -> Tuning:
 def _create_default_file(path: Path) -> None:
     """Write the shipped-default tuning.json for discoverability.
 
-    Uses an atomic write (write to `.tmp.<pid>` sibling, then
-    rename) so that:
+    Uses the shared atomic writer (:func:`core.atomic_fs.
+    write_text_atomically`: exclusive per-writer tempfile, fsync,
+    then rename) so that:
       * A concurrent reader (libexec/raptor-tune, get_tuning's
         re-load) can never observe a half-written file.
       * Crash mid-write doesn't leave a corrupt tuning.json that
         every subsequent get_tuning() trip-falls over.
       * Two concurrent writers (this function + raptor-tune CLI
-        racing) don't share a tempfile path — pid suffix
-        disambiguates so each writer's tmp survives until its own
-        rename, and the final rename is last-writer-wins.
+        racing) don't share a tempfile path — each writer's tmp
+        survives until its own rename, and the final rename is
+        last-writer-wins.
     """
     try:
         import json
@@ -773,24 +767,8 @@ def _create_default_file(path: Path) -> None:
             lines.append(f"{entry:<{col}}// {comment}")
         lines.append("}")
         content = "\n".join(lines) + "\n"
-        # pid+tid suffix — same-process threads can race on save().
-        import threading
-        tmp = path.with_name(
-            f"{path.name}.tmp.{os.getpid()}.{threading.get_ident()}"
-        )
-        try:
-            tmp.write_text(content, encoding="utf-8")
-            tmp.replace(path)
-        except BaseException:
-            # Clean up partial tmp on any failure (including
-            # KeyboardInterrupt mid-write) so the next call doesn't
-            # find an orphan and racers don't see stale tmp files
-            # piling up.
-            try:
-                tmp.unlink(missing_ok=True)
-            except OSError:
-                pass
-            raise
+        from core.atomic_fs import write_text_atomically
+        write_text_atomically(path, content)
     except OSError:
         pass
 

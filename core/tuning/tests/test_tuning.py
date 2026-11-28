@@ -764,3 +764,27 @@ def test_standing_cost_ceiling_is_a_recognized_passthrough(tmp_path, caplog):
     config.write_text(json.dumps({"default_max_cost_usd": 12.5}))
     load_tuning(config)
     assert 'unknown key "default_max_cost_usd"' not in caplog.text
+
+
+def test_rewrite_and_default_file_use_the_shared_atomic_writer(tmp_path):
+    # Both tuning.json writers must route through core.atomic_fs
+    # (fsync-before-rename, exclusive tempfile) rather than a
+    # hand-rolled write_text + replace, and must leave no staging
+    # litter behind.
+    from core.tuning import _DEFAULTS, _create_default_file, _rewrite_tuning
+
+    created = tmp_path / "tuning.json"
+    _create_default_file(created)
+    assert created.is_file()
+    parsed = load_json_with_comments(created)
+    assert isinstance(parsed, dict)
+    assert set(parsed) == set(_DEFAULTS)
+
+    rewritten = tmp_path / "rewrite" / "tuning.json"
+    rewritten.parent.mkdir()
+    _rewrite_tuning({"codeql_threads": 3}, rewritten)
+    parsed = load_json_with_comments(rewritten)
+    assert parsed["codeql_threads"] == 3
+    leftovers = [p.name for p in tmp_path.rglob("*")
+                 if p.is_file() and p.suffix != ".json"]
+    assert leftovers == [], f"staging litter left behind: {leftovers}"
