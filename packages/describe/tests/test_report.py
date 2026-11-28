@@ -581,3 +581,31 @@ class TestFuzzHarnessSection:
         report = build_describe_report(tmp_path)
         assert report.fuzz_census is None
         assert "Target analysis:" in format_text(report)
+
+
+class TestTargetHeader:
+    """The text block names the analysed target (first content line)."""
+
+    def test_plain_directory_target_named(self):
+        out = format_text(_report())
+        assert "Target: /tmp/test" in out
+
+    def test_archive_target_names_the_archive(self):
+        # For archives the extraction dir is deleted right after
+        # rendering — the durable name is the archive itself.
+        report = DescribeReport(
+            target_shape=_shape(target_path=Path("/tmp/extract-gone")),
+            tool_checks=[],
+            target_type_defaults=None,
+            estimate_summary=None,
+            archive_label="pkg.tar.gz",
+            archive_path=Path("/srv/pkg.tar.gz"),
+        )
+        out = format_text(report)
+        assert "Target: /srv/pkg.tar.gz" in out
+
+    def test_hostile_target_path_escaped_at_render(self):
+        report = _report(_shape(target_path=Path("/tmp/evil\x1b]0;pwn\x07dir")))
+        out = format_text(report)
+        assert "\x1b" not in out
+        assert "\x07" not in out

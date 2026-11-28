@@ -225,6 +225,19 @@ def format_text(report: DescribeReport) -> str:
     s = report.target_shape
     lines: list[str] = ["Target analysis:"]
 
+    # Name the analysed target first — without it the block is
+    # ambiguous the moment an operator has more than one run's output
+    # on screen (and /describe resolves a default target when invoked
+    # without a path, so the operator may never have typed one).
+    # For an archive, the archive itself is the durable name: the
+    # extraction dir in target_shape.target_path is deleted right
+    # after rendering. Paths are target-derived — escape before they
+    # land on the operator's terminal.
+    shown_target = report.archive_path or s.target_path
+    lines.append(
+        f"  Target: {sanitise_for_terminal(str(shown_target), max_len=300)}"
+    )
+
     # Pre-flight: when /describe extracted an archive on the
     # fly, surface that fact first so the operator knows the
     # rest of the block describes the extracted tree (not a
