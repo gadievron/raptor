@@ -37,9 +37,11 @@ class Annotation:
     Conventional keys:
       * ``status``: ``clean`` / ``suspicious`` / ``finding`` /
         ``dormant`` / ``error``, plus the ``sink`` / ``entry_point``
-        / ``trust_boundary`` role markers consumed by IRIS spec
-        promotion and audit role binding (enum-validated at write
-        time; matches the CLI's --status choices)
+        / ``trust_boundary`` role markers (enum-validated at write
+        time; matches the CLI's --status choices). All three role
+        markers feed audit role binding; IRIS spec promotion
+        consumes ``sink`` / ``entry_point`` / ``finding`` (it has
+        no trust-boundary role to promote)
       * ``cwe``: e.g. ``CWE-78``
       * ``source``: ``human`` / ``agent`` / ``llm`` — who claims to
         have written the annotation (caller-asserted; readers grade

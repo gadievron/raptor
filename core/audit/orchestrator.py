@@ -9057,6 +9057,28 @@ def _iris_refine_and_bypass(
                             "IRIS refined-spec store persist failed",
                             exc_info=True,
                         )
+                    # Retro-promotion: specs persisted this run never
+                    # saw annotations written before they existed, so
+                    # replay the annotation tree through the single
+                    # promotion chokepoint (read-only on annotations;
+                    # tiers only ever raise, so replays are no-ops).
+                    try:
+                        from core.iris.api import (
+                            sweep_annotation_promotions as _iris_sweep,
+                        )
+
+                        swept = _iris_sweep(config.out_dir)
+                        if swept:
+                            logger.info(
+                                "IRIS: %d annotation(s) promoted "
+                                "persisted specs retroactively",
+                                swept,
+                            )
+                    except Exception:
+                        logger.debug(
+                            "IRIS annotation promotion sweep failed",
+                            exc_info=True,
+                        )
 
             if assumptions:
                 logger.info(

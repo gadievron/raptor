@@ -62,7 +62,7 @@ corruption.
 
 | Option | Purpose |
 |---|---|
-| `--status VALUE` | `clean` / `suspicious` / `finding` / `dormant` / `error`, plus the role markers `sink` / `entry_point` (consumed by IRIS spec promotion) |
+| `--status VALUE` | `clean` / `suspicious` / `finding` / `dormant` / `error`, plus the role markers `sink` / `entry_point` / `trust_boundary`. IRIS spec promotion consumes `sink` / `entry_point` / `finding`; audit role binding consumes all three role markers |
 | `--cwe CWE-XX` | CWE identifier |
 | `-m, --body TEXT` | Annotation prose (operator-typed constants only — see note below) |
 | `--body-file PATH` | Read body from file (`-` for stdin); required channel when the body quotes repo code or tool output |
@@ -178,6 +178,16 @@ works" without arguments.
   lines, captured at add time when `--lines N-M --target REPO_ROOT` is
   provided. Used by `/annotate stale` to detect annotations whose source
   has drifted.
+- **Extra meta keys with readers** (set via `--meta KEY=VALUE`):
+  `hypothesis=TEXT` — the claim being recorded; the audit FP-feedback
+  primer quotes it as the pattern snippet in preference to the body's
+  first line. `rule_id=ID` — the detection rule the note refers to;
+  filterable via `/annotate ls --rule-id`, matched by audit checker
+  synthesis and SAGE finding enrichment. `lines=N-M` — dash form
+  required; the coverage importer falls back to this range when the
+  function is absent from the run's inventory checklist (distinct from
+  the `--lines N-M` add option, which computes the staleness hash and
+  stores `start_line`/`end_line`).
 - **Function names**: top-level functions use bare names (`process`);
   class methods use dotted form (`MyClass.process`).
 - **Path traversal**: `../etc/passwd` is rejected before any filesystem

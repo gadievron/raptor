@@ -9,6 +9,7 @@ from core.iris.api import (
     get_project_sources,
     load_project_specs,
     promote_spec_on_annotation,
+    sweep_annotation_promotions,
 )
 from core.iris.specs import TaintSpec, _parse_one_spec, _specs_from_list
 from core.iris.store import load_specs, save_specs
@@ -329,6 +330,105 @@ class TestResolveOutDir:
         assert resolved is not None
         project = _project_dir(resolved)
         assert project == fake_project_dir
+
+
+class TestSweepAnnotationPromotions:
+    """The retro-promotion sweep: specs persisted after a function was
+    annotated still pick up the note's promotion."""
+
+    @staticmethod
+    def _write_note(base, file, function, metadata):
+        from core.annotations import Annotation, write_annotation
+
+        write_annotation(base, Annotation(
+            file=file, function=function, body="note", metadata=metadata,
+        ))
+
+    def _seed(self, tmp_path, *, tier=EvidenceTier.HEURISTIC):
+        run_dir = tmp_path / "project" / "run_001"
+        run_dir.mkdir(parents=True)
+        save_specs(run_dir, [
+            _make_spec(fn="exec_cmd", file="src/cmd.py", role="sink",
+                       evidence_tier=tier),
+        ])
+        return run_dir
+
+    def test_agent_note_promotes_to_hint_tier(self, tmp_path):
+        run_dir = self._seed(tmp_path)
+        base = run_dir.parent / "annotations"
+        self._write_note(base, "src/cmd.py", "exec_cmd",
+                         {"status": "sink", "source": "agent",
+                          "provenance": "non-tty"})
+        assert sweep_annotation_promotions(run_dir) == 1
+        spec = load_specs(run_dir)[0]
+        assert spec.evidence_tier == EvidenceTier.HEADER_BACKED
+        assert spec.source == "annotation_asserted"
+
+    def test_human_grade_note_promotes_to_operator_tier(self, tmp_path):
+        run_dir = self._seed(tmp_path)
+        base = run_dir.parent / "annotations"
+        # Durable legacy human-grade shape: source=human with the
+        # materialised pre-era tag and no stamp-era keys.
+        self._write_note(base, "src/cmd.py", "exec_cmd",
+                         {"status": "finding", "source": "human",
+                          "provenance": "legacy-pre-era"})
+        assert sweep_annotation_promotions(run_dir) == 1
+        spec = load_specs(run_dir)[0]
+        assert spec.evidence_tier == EvidenceTier.XREF_BACKED
+        assert spec.source == "operator_confirmed"
+
+    def test_human_claim_without_interactive_stamp_stays_hint_tier(
+        self, tmp_path,
+    ):
+        run_dir = self._seed(tmp_path)
+        base = run_dir.parent / "annotations"
+        # source=human but freshly written with no stamp: the legacy
+        # date fence fails (mtime is post-era), so hint tier only.
+        self._write_note(base, "src/cmd.py", "exec_cmd",
+                         {"status": "sink", "source": "human"})
+        assert sweep_annotation_promotions(run_dir) == 1
+        spec = load_specs(run_dir)[0]
+        assert spec.evidence_tier == EvidenceTier.HEADER_BACKED
+        assert spec.source == "annotation_asserted"
+
+    def test_run_level_annotations_base_is_scanned_too(self, tmp_path):
+        run_dir = self._seed(tmp_path)
+        self._write_note(run_dir / "annotations", "src/cmd.py", "exec_cmd",
+                         {"status": "sink", "source": "agent"})
+        assert sweep_annotation_promotions(run_dir) == 1
+        assert load_specs(run_dir)[0].evidence_tier == EvidenceTier.HEADER_BACKED
+
+    def test_non_role_status_is_ignored(self, tmp_path):
+        run_dir = self._seed(tmp_path)
+        self._write_note(run_dir.parent / "annotations", "src/cmd.py",
+                         "exec_cmd", {"status": "clean", "source": "agent"})
+        assert sweep_annotation_promotions(run_dir) == 0
+        assert load_specs(run_dir)[0].evidence_tier == EvidenceTier.HEURISTIC
+
+    def test_no_annotation_tree_returns_zero(self, tmp_path):
+        run_dir = self._seed(tmp_path)
+        assert sweep_annotation_promotions(run_dir) == 0
+
+    def test_replay_is_idempotent(self, tmp_path):
+        run_dir = self._seed(tmp_path)
+        self._write_note(run_dir.parent / "annotations", "src/cmd.py",
+                         "exec_cmd", {"status": "sink", "source": "agent"})
+        assert sweep_annotation_promotions(run_dir) == 1
+        assert sweep_annotation_promotions(run_dir) == 0
+        assert load_specs(run_dir)[0].evidence_tier == EvidenceTier.HEADER_BACKED
+
+    def test_hint_tier_replay_never_touches_operator_confirmed(self, tmp_path):
+        run_dir = self._seed(tmp_path, tier=EvidenceTier.XREF_BACKED)
+        self._write_note(run_dir.parent / "annotations", "src/cmd.py",
+                         "exec_cmd", {"status": "sink", "source": "agent"})
+        assert sweep_annotation_promotions(run_dir) == 0
+        assert load_specs(run_dir)[0].evidence_tier == EvidenceTier.XREF_BACKED
+
+    def test_none_out_dir_without_project_returns_zero(self, monkeypatch):
+        monkeypatch.setattr(
+            "core.run.output._resolve_active_project", lambda: None,
+        )
+        assert sweep_annotation_promotions(None) == 0
 
 
 class TestTaintSpecParamsCoercion:

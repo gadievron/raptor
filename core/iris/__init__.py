@@ -26,7 +26,7 @@ from .scorecard_bridge import (
     record_refinement_outcomes,
 )
 
-from .api import promote_spec_on_annotation
+from .api import promote_spec_on_annotation, sweep_annotation_promotions
 
 from .assumptions import (
     AssumptionCategory,
@@ -62,4 +62,5 @@ __all__ = [
     "record_refinement_outcomes",
     "specs_from_json",
     "specs_to_json",
+    "sweep_annotation_promotions",
 ]

@@ -311,6 +311,66 @@ def promote_spec_on_annotation(
         return None
 
 
+def sweep_annotation_promotions(out_dir: Path | None = None) -> int:
+    """Replay existing annotations through IRIS spec promotion.
+
+    ``promote_spec_on_annotation`` fires at annotate-CLI write time,
+    so a spec synthesised AFTER a function was annotated never sees
+    the note. This sweep closes that ordering gap: called after a run
+    persists refined specs, it re-reads the annotation tree(s) the
+    project already has and replays each role-marking note through
+    the same promotion chokepoint.
+
+    Read-only on annotations (machinery never writes them). The IRIS
+    store is the only thing mutated, and only via
+    :func:`promote_spec_on_annotation`, so the authority doctrine is
+    enforced in exactly one place: ``human_grade`` is re-derived from
+    each note's provenance stamp (with the date-fenced legacy mtime
+    clause), and promotion only ever raises tiers — replaying the
+    same note twice is a no-op.
+
+    Returns the number of annotations that promoted at least one spec.
+    """
+    resolved = _resolve_out_dir(out_dir)
+    if resolved is None:
+        return 0
+
+    from core.annotations.provenance import is_human_grade
+    from core.annotations.storage import (
+        annotation_file_mtime,
+        iter_all_annotations,
+    )
+
+    from .store import _project_dir
+
+    # Both annotation-base conventions: run-level (<run>/annotations)
+    # and project-level (<project_output>/annotations — the annotate
+    # CLI's default base).
+    bases: list[Path] = []
+    for candidate in (Path(resolved) / "annotations",
+                      _project_dir(Path(resolved)) / "annotations"):
+        if candidate.is_dir() and candidate not in bases:
+            bases.append(candidate)
+
+    promoted = 0
+    for base in bases:
+        for ann in iter_all_annotations(base):
+            status = ann.metadata.get("status", "")
+            if status not in _ANNOTATION_STATUS_TO_ROLE:
+                continue
+            tier = promote_spec_on_annotation(
+                ann.file, ann.function, status,
+                out_dir=resolved,
+                human_grade=is_human_grade(
+                    ann.metadata,
+                    note_mtime=annotation_file_mtime(base, ann.file),
+                ),
+            )
+            if tier is not None:
+                promoted += 1
+    return promoted
+
+
 def _resolve_out_dir(out_dir: Path | None) -> Path | None:
     """Resolve a run output dir for store lookup."""
     if out_dir is not None:
