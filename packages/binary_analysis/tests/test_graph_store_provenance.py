@@ -117,6 +117,46 @@ def test_pending_journal_blocks_verify_and_stamp(tmp_path: Path):
     assert verify_graph_store(db)
 
 
+def test_sidecar_write_failure_warns_with_demotion_and_remedy(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """A failed sidecar write (e.g. disk full at finalize) demotes the
+    store for every trusted consumer — the failure must be visible at
+    default log level and name both the consequence (treated as
+    untrusted, skipped) and the remedy (free space, re-run / a later
+    clean close re-stamps)."""
+    import logging
+
+    import core.json.utils as json_utils
+
+    db = tmp_path / "graph.sqlite"
+    _closed_store(db)
+    provenance_path_for(db).unlink()
+
+    real_save = json_utils.save_json
+
+    def _failing_save(path: Path, *args: object, **kwargs: object):
+        if str(path).endswith(".provenance.json"):
+            raise OSError(28, "No space left on device")
+        return real_save(path, *args, **kwargs)
+
+    monkeypatch.setattr(json_utils, "save_json", _failing_save)
+    with caplog.at_level(
+            logging.WARNING,
+            logger="packages.binary_analysis.graph_store"):
+        stamp_graph_store(db)
+    warnings = [r.getMessage() for r in caplog.records
+                if r.levelno >= logging.WARNING
+                and "sidecar write failed" in r.getMessage()]
+    assert warnings, "sidecar write failure must warn"
+    msg = warnings[0]
+    assert str(db) in msg
+    assert "UNTRUSTED" in msg
+    assert "re-run" in msg
+    assert not verify_graph_store(db)
+
+
 def test_missing_db_never_verifies(tmp_path: Path):
     assert not verify_graph_store(tmp_path / "absent.sqlite")
     stamp_graph_store(tmp_path / "absent.sqlite")

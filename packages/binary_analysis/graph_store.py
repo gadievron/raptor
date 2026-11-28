@@ -218,10 +218,21 @@ def stamp_graph_store(path: Path) -> None:
     try:
         from core.json.utils import save_json
         save_json(provenance_path_for(path), payload)
-    except OSError:
+    except OSError as exc:
+        # WARNING, not debug: an unstamped store is DEMOTED by every
+        # trusted consumer (graph enrichment silently skips it), so at
+        # default log level the operator would only see mysteriously
+        # worse results. Name the consequence and the remedy.
+        logger.warning(
+            "graph-store provenance: sidecar write failed for %s "
+            "(%s: %s) — the store will be treated as UNTRUSTED and "
+            "skipped by graph consumers; free disk space / fix "
+            "permissions and re-run the writer (any later clean close "
+            "re-stamps it)",
+            path, type(exc).__name__, exc)
         logger.debug(
-            "graph-store provenance: sidecar write failed for %s",
-            path, exc_info=True)
+            "graph-store provenance: sidecar write failure detail "
+            "for %s", path, exc_info=True)
 
 
 def _load_provenance_sidecar(path: Path) -> tuple[str, str] | None:
