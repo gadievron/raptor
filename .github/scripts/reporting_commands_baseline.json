@@ -145,6 +145,7 @@
     "libexec/raptor-build-checklist::main::raptor-build-checklist": 1,
     "libexec/raptor-build-cpg-cache::main::raptor-build-cpg-cache": 1,
     "libexec/raptor-compile-invariants::main::raptor-compile-invariants": 1,
+    "libexec/raptor-crash-analysis-outcome::main::raptor-crash-analysis-outcome": 1,
     "libexec/raptor-detect-libraries::main::None": 1,
     "libexec/raptor-engage-chain::main::raptor-engage-chain": 1,
     "libexec/raptor-engage-route::main::raptor-engage-route": 1,
@@ -253,6 +254,6 @@
     "packages/sca/suppress_cli.py::main::raptor-sca suppress": 1,
     "packages/source_intel/measurement.py::main::None": 1,
     "packages/web/benchmark.py::main::None": 1,
-    "raptor.py::main::None": 2
+    "raptor.py::main::raptor.py": 2
   }
 }

@@ -38,7 +38,7 @@
       "note": "artifact triaged at baseline cut: operator/LLM-facing output, externally produced input, or wiring pending"
     },
     "artifacts:orphan_reader::CVE-*.osv.json": {
-      "note": "glob spelling of a dynamically named writer: the audit cve-diff bridge discovers {CVE}.osv.json records via glob(\"CVE-*.osv.json\") in its own and sibling run dirs; the writers (packages/cve_diff cli/main.py, cli/bench.py) spell the name f\"{cve_id}.osv.json\", which the indexer normalises to a different key — same posture as the *.osv.json entry"
+      "note": "glob spelling of a dynamically named writer: the audit cve-diff bridge discovers {CVE}.osv.json records via glob(\"CVE-*.osv.json\") in its own and sibling run dirs; the writers (packages/cve_diff cli/main.py, cli/bench.py) spell the name f\"{cve_id}.osv.json\", which the indexer normalises to a different key \u2014 same posture as the *.osv.json entry"
     },
     "artifacts:orphan_reader::INSTALL_RECEIPT.json": {
       "note": "External input produced by Homebrew when installing a formula. Joern prereqs reads the bounded, regular, non-symlink receipt from the verified keg to resolve its stable package version and declared OpenJDK dependency; RAPTOR must not write or alter Homebrew installation metadata."
@@ -139,6 +139,9 @@
     "artifacts:orphan_reader::moby-default-seccomp-v28.3.0.json": {
       "note": "pinned copy of the container engine's default seccomp profile (upstream moby, tag v28.3.0), committed as data for core/sandbox/scripts/feature-matrix/profiles/make_profiles.py to derive the feature-absent lane profiles from; produced upstream, never written by repo code by design."
     },
+    "artifacts:orphan_reader::nope.json": {
+      "note": "sentinel-path false positive: nope.json is the conventional nonexistent-input sentinel in tests; the .github/scripts/tests suites join the census as text-corpus files (TEXT_ROOTS indexes their .py sources as text, not python modules), so their load/read sentinel lines count as production reads with no writer anywhere \u2014 the name is never a real artifact"
+    },
     "artifacts:orphan_reader::pnpm-workspace.yaml": {
       "note": "artifact triaged at baseline cut: operator/LLM-facing output, externally produced input, or wiring pending"
     },
@@ -213,6 +216,9 @@
     },
     "artifacts:write_only_artifact::.model.yml": {
       "note": "CodeQL data-extension model written into the generated extension pack (core/dataflow/extension_pack.py); consumed by the external codeql CLI when the pack is loaded, not by repo python"
+    },
+    "artifacts:write_only_artifact::.osv.json": {
+      "note": "f\"{cve_id}.osv.json\" writer key (packages/cve_diff cli via save_json) normalised without its prefix; the reader is cross_check.py's load_json_bounded on the same f-string name \u2014 twin of the baselined orphan_reader::*.osv.json glob entry"
     },
     "artifacts:write_only_artifact::.reason.json": {
       "note": "durable operator/audit record by design: <part>.reason.json preserves the quarantine reason next to the quarantined part for operator triage; no production reader intended"
@@ -431,7 +437,7 @@
       "note": "operator-facing run record: names the project's own Jazzer seed corpus (src/test/resources/<pkg>/<Class>Inputs, the jazzer JUnit convention) the campaign staged \u2014 same posture as crate-corpus.json / generated-corpus.json"
     },
     "artifacts:write_only_artifact::joern.sarif": {
-      "note": "joern scan phase output (core/orchestration/joern_scan.run_joern_scan_phase) and the audit backend's flow persist (core/audit/joern_backend.persist_joern_flows): the scan-phase path is appended to the run's all_sarif_files list in raptor_agentic.py and consumed by the SARIF normalisation/dedup/validation chain via that dynamic path list; the audit-persisted copy at the run root is consumed by the project graph replay's *.sarif glob (core/understand_graph/ingest). Neither consumer reopens by filename literal — same posture as the other scanner SARIFs the indexer cannot connect"
+      "note": "joern scan phase output (core/orchestration/joern_scan.run_joern_scan_phase) and the audit backend's flow persist (core/audit/joern_backend.persist_joern_flows): the scan-phase path is appended to the run's all_sarif_files list in raptor_agentic.py and consumed by the SARIF normalisation/dedup/validation chain via that dynamic path list; the audit-persisted copy at the run root is consumed by the project graph replay's *.sarif glob (core/understand_graph/ingest). Neither consumer reopens by filename literal \u2014 same posture as the other scanner SARIFs the indexer cannot connect"
     },
     "artifacts:write_only_artifact::knowledge-results.json": {
       "note": "Terminal operator diagnostic/export of knowledge-request processing, recorded context delivery/omission/failure, material bindings and cycle/call provenance. AuditKnowledgeRuntime.write_artifacts writes it at normal review-drain completion and executor/drain failure cleanup; events mirror to audit-log.jsonl. Live runtime objects drive scheduling. Deliberately not a resume/cache/checker input; role context_provenance_not_verification_evidence. Tests validate the export. No production reader is expected."
@@ -664,38 +670,8 @@
     "dead:dead_class:packages/exploit_feasibility/constants.py:TargetPriority": {
       "note": "kept: public API surface (operator decision 2026-08-16); zero in-repo consumers \u2014 revisit"
     },
-    "dead:dead_function:core/analysis/lifecycle_collector.py:collect_read_site": {
-      "note": "kept: feature seed \u2014 lifecycle/UAF audit pass (guard-annotated read-site collector, pair of collect_write_site; roadmap decision 2026-08-17)"
-    },
-    "dead:dead_function:core/analysis/lifecycle_collector.py:collect_write_site": {
-      "note": "kept: feature seed \u2014 lifecycle/UAF audit pass (guard-annotated write-site collector; roadmap decision 2026-08-17)"
-    },
-    "dead:dead_function:core/analysis/taint_approx.py:format_transitive_taint": {
-      "note": "kept: feature seed \u2014 transitive-taint LLM prompt wiring (prose renderer awaiting a prompt consumer; roadmap decision 2026-08-17)"
-    },
-    "dead:dead_function:core/audit/_util.py:extract_sink_sets": {
-      "note": "kept: feature seed \u2014 sink catalog (splitter for the pending discovered-sinks.json reader flow; the /understand map import consumes the artifact without this helper; wire both or drop both; roadmap decision 2026-08-17)"
-    },
-    "dead:dead_function:core/audit/binary_verification.py:run_heap_copy_check": {
-      "note": "binary-audit checker entry point landed ahead of its consumer wiring (roadmap phases land checker surface first); remove this entry when the orchestrator/sweep wiring lands or the symbol is excised"
-    },
-    "dead:dead_function:core/audit/binary_verification.py:run_integer_truncation_check": {
-      "note": "binary-audit checker entry point landed ahead of its consumer wiring (roadmap phases land checker surface first); remove this entry when the orchestrator/sweep wiring lands or the symbol is excised"
-    },
-    "dead:dead_function:core/audit/binary_verification.py:run_proto_length_check": {
-      "note": "binary-audit checker entry point landed ahead of its consumer wiring (roadmap phases land checker surface first); remove this entry when the orchestrator/sweep wiring lands or the symbol is excised"
-    },
-    "dead:dead_function:core/audit/binary_verification.py:run_struct_field_check": {
-      "note": "binary-audit checker entry point landed ahead of its consumer wiring (roadmap phases land checker surface first); remove this entry when the orchestrator/sweep wiring lands or the symbol is excised"
-    },
     "dead:dead_function:core/audit/callsite_consistency.py:_find_deviations": {
       "note": "superseded by the consistency channel's census adjudicator (consistency_verify); deletion deferred to the next dead-code sweep"
-    },
-    "dead:dead_function:core/audit/frida_observe.py:collect_observed_functions": {
-      "note": "zero-reference symbol at baseline cut \u2014 triaged as public-API surface, planned wiring, or deletable-pending-owner-decision"
-    },
-    "dead:dead_function:core/iris/api.py:load_project_assumptions": {
-      "note": "zero-reference symbol at baseline cut \u2014 triaged as public-API surface, planned wiring, or deletable-pending-owner-decision"
     },
     "dead:dead_function:packages/exploit_feasibility/analyzer.py:check_binary_exploitability": {
       "note": "kept: public API surface (operator decision 2026-08-16); zero in-repo consumers \u2014 revisit"
@@ -820,26 +796,11 @@
     "plumbing:orphan_config_field:core/audit/fail_open_roles.py:SecurityFlag.safe_when": {
       "note": "pending wiring: safe_when is the fail-open channel's planned per-flag suppression predicate"
     },
-    "plumbing:orphan_config_field:core/audit/prepared_declaration_custody.py:DeclarationCapture.database_sha256": {
-      "note": "Retained public immutable capture-record metadata returned by capture_declaration/DeclarationOwner.capture and exposed through AcquiredDeclaration.selected.capture. The digest describes the retained whole database bytes for callers. Internal custody intentionally uses issued-object identity and exact bytes/intervals, not the digest as build authentication or authority; no internal serialized consumer is claimed."
-    },
-    "plumbing:orphan_config_field:core/build/build_detector.py:BuildSystem.detected_files": {
-      "note": "construction-time provenance: the detector stores which build files drove the detection (the same list its confidence score is computed from) on the result object for debugging and tests; nothing dereferences the field programmatically by design"
-    },
-    "plumbing:orphan_config_field:core/dataflow/string_type_evidence.py:ExactStringArgumentEvidence.guard_span": {
-      "note": "guard_span is an intentionally nullable source-premise location in the public ExactStringArgumentEvidence result; tier1_llm serializes the complete dataclass via asdict into Tier0Result.extras. Acceptance is established before serialization, not by reading this field. The cvefix bridge currently does not persist extras."
-    },
-    "plumbing:orphan_config_field:core/llm/tool_use/types.py:TurnStarted.input_token_estimate": {
-      "note": "kept: published observability API (2026-08-17 config-orphan pass). TurnStarted is a frozen event dataclass exported in core.llm.tool_use.__all__ for external subscribers; per-turn input-token telemetry is the point of the event. The in-repo hunt_dispatch subscriber deliberately skips TurnStarted; the value is computed regardless for the context-policy gate (loop.py)."
-    },
-    "plumbing:orphan_config_field:packages/source_intel/analyze.py:PrivilegeBackWalkEvidence.all_paths_gated": {
-      "note": "Retained legacy record-constructor field accepted by render_source_context(privilege_back_walk=...). Current capability-call records lack reviewed denial-exit enforcement, so rendering intentionally does not consume this flag as gating evidence. test_retained_backwalk_flags_do_not_prove_gated_or_ungated_paths preserves record/API compatibility without restoring gating authority."
-    },
-    "plumbing:orphan_config_field:packages/source_intel/analyze.py:PrivilegeBackWalkEvidence.gating_examples": {
-      "note": "Retained legacy record-constructor field accepted by render_source_context(privilege_back_walk=...). Current capability-call records lack reviewed denial-exit enforcement, so rendering intentionally does not consume these examples as gating evidence. test_retained_backwalk_flags_do_not_prove_gated_or_ungated_paths preserves record/API compatibility without restoring gating authority."
-    },
     "plumbing:orphan_config_field:core/audit/prepared_build_capture.py:BuildCaptureDescription.namespace_digest": {
       "note": "Explicit diagnostic description of the closed-search namespace digest returned by PreparedBuildCaptureOwner.describe. The same digest is bound during capture construction, while the production measurement source remains None. This field is not an independently measured namespace or build-authority grant; no current runtime consumer is claimed."
+    },
+    "plumbing:orphan_config_field:core/audit/prepared_declaration_custody.py:DeclarationCapture.database_sha256": {
+      "note": "Retained public immutable capture-record metadata returned by capture_declaration/DeclarationOwner.capture and exposed through AcquiredDeclaration.selected.capture. The digest describes the retained whole database bytes for callers. Internal custody intentionally uses issued-object identity and exact bytes/intervals, not the digest as build authentication or authority; no internal serialized consumer is claimed."
     },
     "plumbing:orphan_config_field:core/audit/prepared_image_envelope.py:EnvelopeOnly.block_bytes": {
       "note": "Validated raw superblock block-size declaration exposed by the bounded envelope API. Not a decoder selection, effective filesystem geometry or active namespace consumer; compressed metadata/filesystem walking remain unavailable."
@@ -859,8 +820,23 @@
     "plumbing:orphan_config_field:core/audit/prepared_image_root_directory.py:BasicRootDirectoryDeclaration.declared_start_block": {
       "note": "Raw basic-DIR start-block declaration exposed for diagnostic inspection after bounded region checks. No caller-provided stamp is promoted to physical SourceIdentity, directory ownership, complete membership or namespace authority."
     },
+    "plumbing:orphan_config_field:core/build/build_detector.py:BuildSystem.detected_files": {
+      "note": "construction-time provenance: the detector stores which build files drove the detection (the same list its confidence score is computed from) on the result object for debugging and tests; nothing dereferences the field programmatically by design"
+    },
+    "plumbing:orphan_config_field:core/dataflow/string_type_evidence.py:ExactStringArgumentEvidence.guard_span": {
+      "note": "guard_span is an intentionally nullable source-premise location in the public ExactStringArgumentEvidence result; tier1_llm serializes the complete dataclass via asdict into Tier0Result.extras. Acceptance is established before serialization, not by reading this field. The cvefix bridge currently does not persist extras."
+    },
+    "plumbing:orphan_config_field:core/llm/tool_use/types.py:TurnStarted.input_token_estimate": {
+      "note": "kept: published observability API (2026-08-17 config-orphan pass). TurnStarted is a frozen event dataclass exported in core.llm.tool_use.__all__ for external subscribers; per-turn input-token telemetry is the point of the event. The in-repo hunt_dispatch subscriber deliberately skips TurnStarted; the value is computed regardless for the context-policy gate (loop.py)."
+    },
     "plumbing:orphan_config_field:core/sandbox/context.py:_ExecutionObservation.exec_pid_delivered": {
       "note": "Parent-reported execution-status-channel diagnostic exposed only through the private exact selected-result/attempt observation. The producer CompletedProcess flag participates in existing status handling; this returned field is deliberately descriptive and grants neither independently observed child context nor authenticated build authority."
+    },
+    "plumbing:orphan_config_field:packages/source_intel/analyze.py:PrivilegeBackWalkEvidence.all_paths_gated": {
+      "note": "Retained legacy record-constructor field accepted by render_source_context(privilege_back_walk=...). Current capability-call records lack reviewed denial-exit enforcement, so rendering intentionally does not consume this flag as gating evidence. test_retained_backwalk_flags_do_not_prove_gated_or_ungated_paths preserves record/API compatibility without restoring gating authority."
+    },
+    "plumbing:orphan_config_field:packages/source_intel/analyze.py:PrivilegeBackWalkEvidence.gating_examples": {
+      "note": "Retained legacy record-constructor field accepted by render_source_context(privilege_back_walk=...). Current capability-call records lack reviewed denial-exit enforcement, so rendering intentionally does not consume these examples as gating evidence. test_retained_backwalk_flags_do_not_prove_gated_or_ungated_paths preserves record/API compatibility without restoring gating authority."
     }
   },
   "version": 1
