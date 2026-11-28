@@ -153,7 +153,15 @@ def test_subprocess_confined_to_the_single_seam() -> None:
                 and isinstance(node.value, ast.Name)
                 and node.value.id == "subprocess"):
             owner = _owner_of(tree, node)
-            assert owner == "_run_child", (
+            # _kill_child_group tears down the already-spawned child
+            # _run_child owns (group-kill + bounded reap); it never
+            # builds argv or selects an environment, so the only
+            # subprocess attribute it may touch is the exception type
+            # its bounded proc.wait() raises.
+            allowed = (owner == "_run_child"
+                       or (owner == "_kill_child_group"
+                           and node.attr == "TimeoutExpired"))
+            assert allowed, (
                 f"subprocess.{node.attr} escaped the seam "
                 f"(in {owner})")
         if (isinstance(node, ast.Attribute)

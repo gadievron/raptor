@@ -1,7 +1,7 @@
 {
   "ci-lint": {
-    "note": "Measured 6 skips in a venv matching the job's install step (pytest + pytest-xdist + ruff only): simulation suites that probe optional runner tools. Full-collection lane; refresh with --write-baseline when a skip is added deliberately.",
-    "skips": 6
+    "note": "Measured 1 skip in a venv matching the job's install step (pytest + pytest-xdist + ruff only): the web-mode help contract needs the runtime HTTP dependency set. Full-collection lane; refresh with --write-baseline when a skip is added deliberately.",
+    "skips": 1
   },
   "codeql/image": {
     "note": "PROVISIONAL image seed: 1 skip measured running the tier's marker expression on a full developer toolchain (approximates the prebuilt image); +5 headroom for image/toolchain drift. Reconcile from a real image-profile junit via --write-baseline.",
@@ -24,7 +24,7 @@
     "skips": 5
   },
   "engine/runner": {
-    "note": "PROVISIONAL runner seed: 1305 skips measured (tier 902 + native 403) with the native toolchain and analysis binaries masked from PATH — the marker-gated native/integration suites dominate; +10% headroom. Reconcile from a real runner-profile junit via --write-baseline.",
+    "note": "PROVISIONAL runner seed: 1305 skips measured (tier 902 + native 403) with the native toolchain and analysis binaries masked from PATH \u2014 the marker-gated native/integration suites dominate; +10% headroom. Reconcile from a real runner-profile junit via --write-baseline.",
     "skips": 1440
   },
   "fuzzing/image": {

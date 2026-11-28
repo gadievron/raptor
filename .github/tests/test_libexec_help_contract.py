@@ -52,6 +52,11 @@ def _run_help(script: str, flag: str, tmp_path: Path) -> "subprocess.CompletedPr
         "_RAPTOR_TRUSTED": "1",
         "HOME": str(tmp_path),
         "TMPDIR": str(tmp_path),
+        # The contract under test is help answering, not dependency
+        # provisioning: the ci-lint lane runs in a pytest-only venv
+        # where the startup dependency preflight would exit 1 before
+        # argparse ever sees --help.
+        "_RAPTOR_DEP_CHECK": "0",
     }
     return subprocess.run(
         cmd, capture_output=True, text=True, timeout=60, env=env, check=False,
