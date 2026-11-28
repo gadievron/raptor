@@ -915,3 +915,32 @@ class TestJazzerLayout(unittest.TestCase):
             (pure / "native.c").write_text("int main(void){return 0;}\n")
             info = detect(pure)
             self.assertEqual(info.kind, "source-c")
+
+
+def test_bomb_shaped_zip_artifact_refused_before_cd_parse(tmp_path, monkeypatch):
+    """A zip whose EOCD declares a bomb-shaped central directory must be
+    rejected by the EOCD pre-flight — ``ZipFile.__init__`` materialises
+    the FULL declared CD into RSS before any downstream slice runs, so
+    constructing it over the forged archive is itself the OOM.
+    """
+    import packages.fuzzing.target_detector as td
+
+    bomb = tmp_path / "bomb.jar"
+    with zipfile.ZipFile(bomb, "w") as zf:
+        zf.writestr("META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\n")
+        zf.writestr("Demo.class", b"\xca\xfe\xba\xbe")
+    data = bytearray(bomb.read_bytes())
+    eocd = data.rindex(b"PK\x05\x06")
+    # Forge entries-on-disk / total-entries (uint16 at +8/+10) and the
+    # declared cd-size (uint32 at +12) into bomb shape: 60 000 entries
+    # (non-sentinel, above the 10 000 cap) backed by a 2 GiB CD claim.
+    struct.pack_into("<HHI", data, eocd + 8, 60_000, 60_000, 0x7FFF_FFFF)
+    bomb.write_bytes(data)
+
+    def _boom(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("ZipFile constructed over a bomb-shaped archive")
+
+    patch_module_attribute(monkeypatch, td, "zipfile", "ZipFile", _boom)
+    info = detect(bomb)
+    # Not recognised as an archive artifact — and ZipFile never ran.
+    assert info.kind != "java-archive"

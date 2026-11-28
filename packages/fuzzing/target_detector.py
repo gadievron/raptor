@@ -242,6 +242,16 @@ def _looks_like_fat_macho(path: Path, magic: bytes) -> bool:
 
 
 def _detect_zip_artifact(path: Path) -> TargetInfo | None:
+    # EOCD pre-flight BEFORE ZipFile(): the constructor materialises
+    # the FULL central directory into RSS before the infolist slice
+    # below can bound anything — a crafted zip declaring millions of
+    # entries (small file, huge forged CD) would OOM the detector
+    # during target discovery. A bomb-shaped archive is not a fuzz
+    # artifact we recognise; treat it like any unreadable zip.
+    from core.zip import bomb_shaped_reason, peek_eocd
+    summary = peek_eocd(path)
+    if summary is not None and bomb_shaped_reason(summary) is not None:
+        return None
     try:
         with preserving_stream_error(zipfile.ZipFile(path)) as zf:
             # Slice the (already-parsed) infolist rather than calling
