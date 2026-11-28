@@ -1280,13 +1280,29 @@ def main() -> None:
     output_file = (REPO_ROOT / "out" / ".startup-output"
                    if os.environ.get("RAPTOR_INSTALL_PROTECTED") == "1" else OUTPUT_FILE)
     try:
-        output_file.parent.mkdir(parents=True, exist_ok=True)
-        output_file.write_text(output, encoding="utf-8")
+        # Atomic tempfile+rename, 0600: the banner file lives in a
+        # tree less-trusted code can write (out/ stays writable inside
+        # install protection), so a plain write_text would FOLLOW a
+        # planted symlink — clobbering an operator file with
+        # semi-controlled banner bytes — and a planted FIFO would hang
+        # session start. rename() replaces a planted symlink/FIFO
+        # instead of writing through it (parent dir created by the
+        # atomic writer).
+        from core.atomic_fs import write_text_atomically
+        write_text_atomically(output_file, output, mode=0o600)
     except OSError as exc:
         print(
             f"warning: could not persist banner to {output_file}: {exc}",
             file=sys.stderr,
         )
+        # Never leave STALE bytes behind: the next session's agent
+        # falls back to reading this file verbatim as trusted banner
+        # content, so a banner this session could not overwrite must
+        # not survive to be re-emitted.
+        try:
+            output_file.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 if __name__ == "__main__":

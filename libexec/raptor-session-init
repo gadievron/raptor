@@ -82,10 +82,26 @@ def generate_banner():
         output_file = ((REPO_ROOT / "out") if os.environ.get("RAPTOR_INSTALL_PROTECTED") == "1"
                        else REPO_ROOT) / ".startup-output"
         try:
-            output_file.parent.mkdir(parents=True, exist_ok=True)
-            output_file.write_text(f"RAPTOR startup error: {e}\n", encoding="utf-8")
+            # Same discipline as the main banner persist: atomic
+            # tempfile+rename at 0600 so a planted symlink/FIFO in the
+            # child-writable tree is replaced, never written through —
+            # and the exception text (foreign bytes possible) is
+            # escaped before landing in a file the next session's
+            # agent re-emits verbatim.
+            from core.atomic_fs import write_text_atomically
+            from core.security.log_sanitisation import sanitise_for_terminal
+            write_text_atomically(
+                output_file,
+                f"RAPTOR startup error: "
+                f"{sanitise_for_terminal(str(e), max_len=2000)}\n",
+                mode=0o600,
+            )
         except OSError:
-            pass
+            # Never leave STALE bytes for the fallback read.
+            try:
+                output_file.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def warm_sage_embeddings():
