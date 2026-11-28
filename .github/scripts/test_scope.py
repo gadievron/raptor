@@ -287,10 +287,43 @@ TIERS: dict[str, dict] = {
 #: dispatch, matching the design's unmappable rule.
 DATA_ROOTS = ("test",)
 
+#: Runtime trees that carry NO Python modules of their own (today:
+#: the coverage plugin — a bash hook launcher, its python-shebang JSON
+#: helper and JSON wiring). They sit outside SCAN_ROOTS and the
+#: import graph cannot own them, so before this route existed the
+#: resource prefilter dropped their paths entirely and a plugin-only
+#: PR dispatched ZERO test tiers — the hook suites never ran. Files
+#: under a PLUGIN_CONSUMER_TESTS key dispatch the named consumer
+#: tests; anything else under these roots fails toward FULL dispatch
+#: (the unmappable rule) — never toward zero.
+PLUGIN_ROOTS = ("plugins",)
+
+#: plugins/coverage is executed by the core/coverage hook suites: the
+#: tests spawn the launchers by path, so no import edge exists to
+#: derive this mapping from. Hand-rooted by necessity; kept honest in
+#: both directions by TestPluginRouting — keys and test files must
+#: exist on disk, each mapped test's source must reference the plugin
+#: tree it claims, and the plugin tree must stay .py-free (a first
+#: Python module under plugins/ forces a SCAN_ROOTS / consumer-map
+#: adjudication instead of riding the unmapped-full arm forever).
+PLUGIN_CONSUMER_TESTS: dict[str, tuple[str, ...]] = {
+    "plugins/coverage": (
+        "core/coverage/tests/test_hook_read_symlink.py",
+        "core/coverage/tests/test_hook_json_helper.py",
+        "core/coverage/tests/test_track_read_session.py",
+    ),
+}
+
 
 def in_data_root(path: str) -> bool:
     return any(
         path == r or path.startswith(r + "/") for r in DATA_ROOTS
+    )
+
+
+def in_plugin_root(path: str) -> bool:
+    return any(
+        path == r or path.startswith(r + "/") for r in PLUGIN_ROOTS
     )
 
 
@@ -901,13 +934,15 @@ def compute_tier_dispatch(
     all_py = discover_py_files(repo)
     total = len(all_py)
 
-    # Data-root paths never enter the .py/graph lane — a .py under
-    # test/ is fixture data with no import-graph key (seeding it would
-    # prove nothing and dispatch nothing); all of them join the
-    # resource routing below instead.
+    # Data-root and plugin-root paths never enter the .py/graph lane —
+    # a .py under test/ is fixture data and a .py under plugins/ sits
+    # outside the graph universe; neither has an import-graph key
+    # (seeding it would prove nothing and dispatch nothing), so all of
+    # them join the resource routing below instead.
     changed_py = {
         Path(f) for f in changed_files
         if f.endswith(".py") and not in_data_root(f)
+        and not in_plugin_root(f)
     }
     changed_non_py = [f for f in changed_files if not f.endswith(".py")]
 
@@ -920,7 +955,13 @@ def compute_tier_dispatch(
     resource_files = [
         f for f in changed_non_py
         if any(f.startswith(r + "/") for r in SCAN_ROOTS)
-    ] + [f for f in changed_files if in_data_root(f)]
+    ] + [f for f in changed_files if in_data_root(f)] + [
+        # Plugin-root paths (ALL of them — launchers, JSON wiring and
+        # any .py, see PLUGIN_ROOTS) ride the resource lane: the
+        # explicit consumer map claims the known trees, everything
+        # else fails toward full dispatch rather than toward zero.
+        f for f in changed_files if in_plugin_root(f)
+    ]
     # (1) Directory ownership needs no import edges. Resolve it before building
     # the graph so a tier-owned data refresh does not parse the whole tree.
     # Mixed changes still build the graph for code, scripts and resources
@@ -1027,6 +1068,23 @@ def compute_tier_dispatch(
     unmapped: list[str] = []
     for rf in resource_files:
         rp = Path(rf)
+        # (1.5) Plugin trees: no import edge can exist (no Python
+        # modules of their own), so the explicit consumer map names
+        # the tests that execute these files. An unmapped plugin path
+        # or a moved/renamed consumer test cannot be scoped — fall
+        # through to the unmapped arm (full dispatch), never to zero.
+        if in_plugin_root(rf):
+            owner = next(
+                (d for d in PLUGIN_CONSUMER_TESTS
+                 if rf == d or rf.startswith(d + "/")), None,
+            )
+            tests = ([Path(t) for t in PLUGIN_CONSUMER_TESTS[owner]]
+                     if owner is not None else [])
+            if tests and all((repo / t).is_file() for t in tests):
+                resource_seeds |= set(tests)
+                continue
+            unmapped.append(rf)
+            continue
         # (2) Fixture data: tests that reference the file's fixture
         # directory (built lazily — it parses every test file).
         if data_map is None:

@@ -16,6 +16,7 @@ with patch.object(sys, "path", sys.path.copy()):
 
     from test_scope import (
         FAST_TIER_IGNORES,
+        PLUGIN_CONSUMER_TESTS,
         ROOT_HARNESS_FILES,
         TIERS,
         batch_matrix,
@@ -689,6 +690,22 @@ def mini_repo(tmp_path_factory) -> Path:
         "def test_main():\n"
         "    assert entrymod.main() == 0\n"
     )
+    # Plugin tree (no .py of its own) + the consumer tests the map
+    # names: dispatch routes plugin files via PLUGIN_CONSUMER_TESTS,
+    # never the import graph.
+    (repo / "plugins/coverage/libexec").mkdir(parents=True)
+    (repo / "plugins/coverage/libexec/raptor-hook-read").write_text(
+        "#!/usr/bin/env bash\n"
+    )
+    (repo / "core/coverage/tests").mkdir(parents=True)
+    for name in (
+        "test_hook_read_symlink.py",
+        "test_hook_json_helper.py",
+        "test_track_read_session.py",
+    ):
+        (repo / "core/coverage/tests" / name).write_text(
+            "def test_hook():\n    assert True\n"
+        )
     return repo
 
 
@@ -1904,3 +1921,161 @@ class TestOwnedResourceDispatchWork:
             assert Path("core/pkga/tests/test_mod.py") in result["python"]["files"]
         if extra.startswith("libexec/"):
             assert "literal_references" in calls[0]
+
+
+class TestPluginRouting:
+    """plugins/ carries no Python modules, so neither SCAN_ROOTS nor
+    the import graph can own its files — before the plugin route a
+    plugin-only PR dispatched ZERO test tiers and the hook suites
+    never ran on it."""
+
+    CONSUMERS = [
+        Path("core/coverage/tests/test_hook_read_symlink.py"),
+        Path("core/coverage/tests/test_hook_json_helper.py"),
+        Path("core/coverage/tests/test_track_read_session.py"),
+    ]
+
+    def test_plugin_file_dispatches_its_consumer_tests(self, mini_repo):
+        result = compute_tier_dispatch(
+            ["plugins/coverage/libexec/raptor-hook-read"], mini_repo,
+        )
+        assert result["python"]["run"]
+        for consumer in self.CONSUMERS:
+            assert consumer in result["python"]["files"]
+        # Scoped, not full — and the ReDoS census rides along
+        # (plugins is one of its universe triggers).
+        assert not _is_full_dispatch(result)
+        assert result["redos_census"]["run"]
+
+    def test_unmapped_plugin_tree_fails_toward_full(self, mini_repo):
+        # A NEW plugin tree no consumer map claims cannot be scoped —
+        # full dispatch, never zero.
+        result = compute_tier_dispatch(
+            ["plugins/other/widget.json"], mini_repo,
+        )
+        assert _is_full_dispatch(result), (
+            f"unmapped plugin file under-dispatched: only {_active(result)}"
+        )
+
+    def test_plugin_python_file_takes_the_resource_lane(self, mini_repo):
+        # A .py under plugins/ has no import-graph key: seeding it
+        # would prove nothing and dispatch nothing (the silent .py
+        # lane), so it must route like any other plugin resource.
+        result = compute_tier_dispatch(
+            ["plugins/coverage/helper.py"], mini_repo,
+        )
+        assert result["python"]["run"]
+        for consumer in self.CONSUMERS:
+            assert consumer in result["python"]["files"]
+        assert not _is_full_dispatch(result)
+
+    def test_moved_consumer_test_fails_toward_full(self, tmp_path):
+        # The map names test files by path; if one moves or is
+        # deleted, the mapping can no longer prove coverage and must
+        # fall to the unmapped arm instead of seeding a ghost.
+        (tmp_path / "plugins/coverage").mkdir(parents=True)
+        (tmp_path / "core/other/tests").mkdir(parents=True)
+        (tmp_path / "core/other/tests/test_other.py").write_text(
+            "def test_other():\n    assert True\n"
+        )
+        result = compute_tier_dispatch(
+            ["plugins/coverage/plugin.json"], tmp_path,
+        )
+        assert _is_full_dispatch(result), (
+            f"rotted consumer map under-dispatched: only {_active(result)}"
+        )
+
+    def test_consumer_map_matches_the_live_tree(self):
+        # Both directions, against the real repo: every mapped key
+        # and consumer test exists, and each consumer's source names
+        # the plugin tree it claims (the tests spawn the launchers by
+        # path) — so a moved plugin dir or renamed suite reddens here
+        # instead of silently demoting plugin PRs to full dispatch.
+        repo = Path(__file__).resolve().parents[2]
+        assert PLUGIN_CONSUMER_TESTS, "consumer map went empty"
+        for key, tests in PLUGIN_CONSUMER_TESTS.items():
+            assert (repo / key).is_dir(), f"mapped plugin tree {key} missing"
+            assert tests, f"{key} maps to no consumer tests"
+            for t in tests:
+                assert (repo / t).is_file(), f"consumer test {t} missing"
+                src = (repo / t).read_text(encoding="utf-8")
+                for part in Path(key).parts:
+                    assert f'"{part}"' in src or f"{part}/" in src, (
+                        f"{t} does not reference {key} — is it still "
+                        "the right consumer for this plugin tree?"
+                    )
+
+    def test_plugins_tree_carries_no_python_modules_live(self):
+        # The whole route rests on plugins/ carrying no Python
+        # modules (which is why it sits outside SCAN_ROOTS, the
+        # import graph and CodeQL's module-name derivation). A first
+        # .py module under plugins/ invalidates that premise: widen
+        # SCAN_ROOTS or extend PLUGIN_CONSUMER_TESTS deliberately —
+        # do not let the module ride the unmapped-full arm forever.
+        repo = Path(__file__).resolve().parents[2]
+        stray = sorted((repo / "plugins").rglob("*.py"))
+        assert stray == [], (
+            f"Python module(s) appeared under plugins/: "
+            f"{[str(p.relative_to(repo)) for p in stray]} — adjudicate "
+            "their graph/CodeQL/dispatch ownership"
+        )
+
+
+class TestRepoRootFileAdjudication:
+    def test_every_tracked_root_file_has_a_dispatch_adjudication(self):
+        """Repo-root files sit outside every scan/data/plugin root, so
+        a changed one the dispatcher does not CLAIM is silently inert
+        (see test_resource_outside_scan_roots_stays_inert — deliberate
+        for LICENSE-class metadata). That design is only safe while
+        every tracked root file is adjudicated: claimed by the graph
+        (root .py modules), the harness/manifest full-dispatch gates,
+        a tier trigger, or the declared-inert list below. A NEW
+        tracked root file must land in one of those buckets — this
+        census is what forces that decision instead of letting a
+        runtime input default to zero dispatch."""
+        import subprocess
+
+        from codeql_scope import is_root_module_path
+
+        repo = Path(__file__).resolve().parents[2]
+        try:
+            out = subprocess.run(
+                ["git", "ls-files", "--", ":(glob)*"],
+                cwd=repo, capture_output=True, text=True, timeout=60,
+                check=True,
+            ).stdout
+        except (OSError, subprocess.SubprocessError):
+            pytest.skip("git unavailable — tracked-file universe unknowable")
+        root_files = [f for f in out.splitlines() if f and "/" not in f]
+        assert root_files, "git ls-files returned no root files"
+
+        # Metadata with no runtime consumer: inert by adjudication.
+        # Two directions — a file listed here must stay tracked (no
+        # dead rows), and a tracked file NOT here needs a claim.
+        declared_inert = {
+            ".gitattributes", ".gitignore", ".gitmodules",
+            ".semgrepignore", "CITATION.cff", "CONTRIBUTING.md",
+            "LICENSE", "THIRD_PARTY_NOTICES.md",
+        }
+        dead = sorted(declared_inert - set(root_files))
+        assert not dead, f"declared-inert root file(s) no longer tracked: {dead}"
+
+        triggers = {
+            t for cfg in TIERS.values()
+            for t in (*cfg.get("extra_triggers", ()),
+                      *cfg.get("trigger_files", ()))
+        }
+        unadjudicated = sorted(
+            f for f in root_files
+            if not is_root_module_path(f)
+            and f not in ROOT_HARNESS_FILES
+            and not is_dependency_manifest(f)
+            and f not in triggers
+            and f not in declared_inert
+        )
+        assert not unadjudicated, (
+            f"tracked repo-root file(s) with no dispatch adjudication: "
+            f"{unadjudicated} — add a tier trigger / harness / manifest "
+            "claim if tests consume them, or extend declared_inert if "
+            "they are genuinely runtime-inert metadata"
+        )
