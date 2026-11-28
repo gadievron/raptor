@@ -478,10 +478,12 @@
       "source": "packages/exploit_feasibility/context.py",
       "entrypoints": [
         "_live_maps_snapshot",
+        "_live_seccomp_posture",
         "_seccomp_tools_dump_sandboxed"
       ],
       "contracts": [
-        "packages/exploit_feasibility/tests/test_runtime_probe_floor.py::test_runtime_probe_obeys_floor"
+        "packages/exploit_feasibility/tests/test_runtime_probe_floor.py::test_runtime_probe_obeys_floor",
+        "packages/exploit_feasibility/tests/test_sandboxed_probes.py::TestKernelSeccompPosture::test_posture_probe_pins_sandbox_posture"
       ]
     },
     {
