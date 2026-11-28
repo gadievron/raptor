@@ -4331,12 +4331,6 @@ def _bridge_audit_output(out_dir, target=None):
 #: fuzz phase (raptor_agentic._prepare_fuzz_crashes_for_validate).
 FUZZ_CRASH_FINDINGS_FILENAME = "crashes_for_validation.json"
 
-#: Run-metadata size cap for sibling discovery (same bound as the
-#: audit bridge: .raptor-run.json is a small framework-written file —
-#: anything larger is not it).
-_MAX_RUN_META_BYTES = 1024 * 1024
-
-
 def _find_fuzz_crash_findings(out_dir, target=None):
     """Locate a sibling fuzz run's crashes_for_validation.json.
 
@@ -4360,8 +4354,8 @@ def _find_fuzz_crash_findings(out_dir, target=None):
         return None
 
     def _target_matches(d: Path) -> bool:
-        meta = load_json(d / ".raptor-run.json",
-                         max_bytes=_MAX_RUN_META_BYTES)
+        from core.run.metadata import load_run_metadata
+        meta = load_run_metadata(d)
         if not isinstance(meta, dict):
             return False
         try:
