@@ -58,6 +58,10 @@ subprocess.run(['python3', '-c', code])
 exec "$RAPTOR_DIR/libexec/raptor-agentic" --threat-model-only "$@"
 ''')
     assert routes["delegates"] == [("raptor-agentic", "")]
+    routes = shell_routes("libexec/raptor-render", '''#!/usr/bin/env zsh
+python3 -u tools/render/main.py "$@"
+''')
+    assert routes["scripts"] == ["tools/render/main.py"]
 
 
 def test_location_and_whitespace_do_not_change_the_contract_signature():
@@ -96,6 +100,9 @@ run(['libexec/raptor-threat-model', 'show'])
     ("import runpy as r\nr.run_path('libexec/raptor-audit')", "runpy.run_path"),
     ("from importlib.machinery import SourceFileLoader as Loader\nLoader('cli', 'libexec/raptor-audit')", "importlib.machinery.SourceFileLoader"),
     ("loader.exec_module(module)", "loader.exec_module"),
+    ("import pty\npty.spawn(['libexec/raptor-audit'])", "pty.spawn"),
+    ("import pty\npty.fork()", "pty.fork"),
+    ("import os\nos.forkpty()", "os.forkpty"),
 ])
 def test_alternative_execution_apis_require_review(source, callee):
     sites = process_sites("tests/test_router.py", source)
@@ -147,6 +154,7 @@ def test_census_paths_skip_without_usable_git(failure, monkeypatch, tmp_path):
 def test_repository_launch_contracts_are_closed():
     import hashlib
     import json
+    import re
     from collections import Counter
 
     from core.testing.cli_launch_inventory import inventory, source_witnesses
@@ -185,10 +193,12 @@ def test_repository_launch_contracts_are_closed():
         try:
             source = candidate.read_text()
         except UnicodeError:
-            continue
-        if source.startswith("#!") and ("bash" in source.splitlines()[0] or "/sh" in source.splitlines()[0]):
+            pytest.fail(f"undecodable shell router {path}: the closure cannot review its routing")
+        # Mirror check_launch_contracts.py: any POSIX-shell interpreter
+        # counts, and script-path routes gate a router in too.
+        if source.startswith("#!") and re.search(r"\b(?:ba|da|z|k)?sh\b", source.splitlines()[0]):
             route = shell_routes(path, source)
-            if route["delegates"] or route["modules"]:
+            if route["delegates"] or route["modules"] or route["scripts"]:
                 routers[path] = hashlib.sha256(candidate.read_bytes()).hexdigest()
     assert routers == catalogue["shell_routers"], "shell routing changed; review transitive Python launch ownership"
 

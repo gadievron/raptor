@@ -105,6 +105,7 @@ def _process_sites(path: str, source: str, *, launch_helpers=frozenset()) -> tup
             matched = sorted(value for value in resolved if (
                 value.startswith("subprocess.") and value.split(".")[-1] in (_SPAWNS | {"<dynamic>"})
                 or value in {"os.system", "os.popen", "os.posix_spawn", "os.posix_spawnp",
+                             "os.forkpty", "pty.spawn", "pty.fork",
                              "asyncio.create_subprocess_exec", "asyncio.create_subprocess_shell",
                              "runpy.run_path", "runpy.run_module"}
                 or value.startswith(("os.exec", "os.spawn"))
@@ -156,6 +157,11 @@ def shell_routes(path: str, source: str) -> dict:
         r"(?:libexec/|bin/)(raptor[\w-]*)|\b(raptor[\w-]*\.py)\b", source,
     ))), "modules": sorted(set(re.findall(
         r"python[0-9.]*\s+(?:-[A-Za-z]+\s+)*-m\s+([\w.]+)", source,
+    ))), "scripts": sorted(set(re.findall(
+        # ``python3 some/script.py`` routes: a router reaching Python
+        # through a script path (not a raptor delegate or -m module)
+        # was previously invisible to the closure.
+        r"python[0-9.]*\s+(?:-[A-Za-z]+\s+)*([\w./-]+\.py)\b", source,
     )))}
 
 

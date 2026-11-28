@@ -136,6 +136,38 @@ def test_shell_router_drift_is_reported(gate, tmp_path) -> None:
                for f in failures), failures
 
 
+@pytest.mark.parametrize("shebang", [
+    "#!/usr/bin/env zsh", "#!/bin/dash", "#!/bin/ksh",
+])
+def test_non_bash_shell_routers_are_reviewed(gate, tmp_path, shebang) -> None:
+    """A zsh-/dash-/ksh-only router delegates into Python exactly like a
+    bash one; the old filter (``bash``/``/sh`` substring) let it skip
+    review. The body routes via a plain script path — the route shape
+    the ``delegates``/``modules`` regexes also used to miss."""
+    root, paths = _tree(tmp_path)
+    _write_catalogue(root, _catalogue_for(gate, root, paths))
+    router = root / "libexec/raptor-route"
+    router.parent.mkdir(parents=True)
+    router.write_text(f'{shebang}\nexec python3 tools/render/main.py "$@"\n',
+                      encoding="utf-8")
+    failures = gate.closure_failures(root, paths + ["libexec/raptor-route"])
+    assert any("shell routing changed" in f and "libexec/raptor-route" in f
+               for f in failures), failures
+
+
+def test_undecodable_router_fails_closed(gate, tmp_path) -> None:
+    """A router the closure cannot decode must be a failure, not a
+    silent exemption from review."""
+    root, paths = _tree(tmp_path)
+    _write_catalogue(root, _catalogue_for(gate, root, paths))
+    router = root / "bin/raptor-blob"
+    router.parent.mkdir(parents=True)
+    router.write_bytes(b"#!/bin/bash\n\xff\xfe exec python3 x.py\n")
+    failures = gate.closure_failures(root, paths + ["bin/raptor-blob"])
+    assert any("undecodable shell router" in f and "bin/raptor-blob" in f
+               for f in failures), failures
+
+
 def test_unknown_contract_and_empty_purpose_are_rejected(gate, tmp_path) -> None:
     root, paths = _tree(tmp_path)
     catalogue = _catalogue_for(gate, root, paths)

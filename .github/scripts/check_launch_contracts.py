@@ -42,6 +42,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from collections import Counter
@@ -56,6 +57,7 @@ _CONTRACTS = frozenset({
     "owned-in-process", "non-cli-probe",
 })
 _ROUTER_PREFIXES = ("bin/", "libexec/", "plugins/", ".claude/hooks/")
+_SHELL_SHEBANG = re.compile(r"\b(?:ba|da|z|k)?sh\b")
 _REPORT_LIMIT = 20
 
 
@@ -147,6 +149,7 @@ def closure_failures(root: Path, paths: list[str]) -> list[str]:
             "their launch ownership and refresh the pinned sha256"))
 
     routers: dict[str, str] = {}
+    undecodable: list[str] = []
     for path in paths:
         if not path.startswith(_ROUTER_PREFIXES):
             continue
@@ -156,13 +159,26 @@ def closure_failures(root: Path, paths: list[str]) -> list[str]:
         try:
             source = candidate.read_text()
         except UnicodeError:
+            # Fail closed: a router the closure cannot read is a hole,
+            # not a pass — an undecodable byte sequence would otherwise
+            # exempt a router from review entirely.
+            undecodable.append(path)
             continue
         shebang = source.splitlines()[0] if source.startswith("#!") else ""
-        if shebang and ("bash" in shebang or "/sh" in shebang):
+        # Any POSIX-shell interpreter counts (sh/bash/dash/zsh/ksh,
+        # plain or via env) — a zsh- or dash-only router delegates into
+        # Python exactly like a bash one.
+        if shebang and _SHELL_SHEBANG.search(shebang):
             route = mod.shell_routes(path, source)
-            if route["delegates"] or route["modules"]:
+            if (route["delegates"] or route["modules"]
+                    or route.get("scripts")):
                 routers[path] = hashlib.sha256(
                     candidate.read_bytes()).hexdigest()
+    if undecodable:
+        failures.append(_bounded(
+            sorted(undecodable),
+            "undecodable shell router(s) — the closure cannot review "
+            "their routing; re-encode as UTF-8"))
     if routers != catalogue["shell_routers"]:
         drifted = sorted(
             set(routers.items())
