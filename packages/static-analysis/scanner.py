@@ -3651,6 +3651,19 @@ def _validate_policy_groups(
         )
 
 
+def _require_existing_repo(repo_arg: str) -> Path:
+    """Resolve a local ``--repo`` argument, failing with a one-line
+    operator error on stderr (no traceback) when the path is absent."""
+    repo_path = Path(repo_arg).resolve()
+    if not repo_path.exists():
+        print(
+            f"✗ repository path does not exist: {repo_path}",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    return repo_path
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="RAPTOR Automated Code Security Agent with parallel scanning")
     ap.add_argument("--repo", required=True, help="Path or Git URL")
@@ -3956,10 +3969,7 @@ def main() -> None:
             repo_path = tmp / "repo"
             clone_repository(args.repo, repo_path)
         else:
-            repo_path = Path(args.repo).resolve()
-            if not repo_path.exists():
-                msg = f"repository path does not exist: {repo_path}"
-                raise RuntimeError(msg)
+            repo_path = _require_existing_repo(args.repo)
 
         # Determine local rule directories
         groups = [g.strip() for g in args.policy_groups.split(",") if g.strip()]
