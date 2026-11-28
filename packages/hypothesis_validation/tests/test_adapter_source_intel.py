@@ -23,6 +23,7 @@ from packages.source_intel.analyze import (
     GRADE_DOMINATES,
     KIND_NORETURN,
     KIND_WUR,
+    PairedFreeEvidence,
     SourceIntelResult,
 )
 
@@ -305,6 +306,57 @@ class TestAllocationsAxis:
         assert len(ev.matches) == 1
         assert ev.matches[0]["allocator"] == "kmalloc"
         assert ev.matches[0]["target_field"] == "data"
+
+
+class TestPairedFreesOnAllocationsAxis:
+    """Paired frees are the negative signal for memory-leak findings
+    ("this allocation IS freed in-function"); the allocations axis
+    must surface them — an empty answer here reads to the LLM as
+    absence of leak-FP evidence the substrate actually computed."""
+
+    @staticmethod
+    def _result() -> SourceIntelResult:
+        return SourceIntelResult(
+            target="src",
+            paired_frees=(
+                PairedFreeEvidence(
+                    allocator="kmalloc",
+                    free_fn="kfree",
+                    location=("src/f.c", 42),
+                    enclosing_function="do_thing",
+                ),
+            ),
+        )
+
+    def _run(self, tmp_path: Path, function: str):
+        adapter = SourceIntelAdapter()
+        with (
+            patch.object(adapter, "is_available", return_value=True),
+            patch(
+                "packages.source_intel.analyze.analyze",
+                return_value=self._result(),
+            ),
+        ):
+            return adapter.run(
+                _q(function=function, axes=["allocations"]), tmp_path
+            )
+
+    def test_paired_free_surfaces_for_its_function(self, tmp_path):
+        ev = self._run(tmp_path, "do_thing")
+        assert ev.success
+        assert len(ev.matches) == 1
+        m = ev.matches[0]
+        assert m["kind"] == "paired_free"
+        assert m["allocator"] == "kmalloc"
+        assert m["free_fn"] == "kfree"
+        assert m["line"] == 42
+        assert "paired-free" in m["message"]
+
+    def test_other_functions_see_nothing(self, tmp_path):
+        # Two-direction: function matching stays exact.
+        ev = self._run(tmp_path, "unrelated_fn")
+        assert ev.success
+        assert ev.matches == []
 
 
 class TestNoMatches:

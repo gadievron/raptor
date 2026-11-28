@@ -402,6 +402,29 @@ class SourceIntelAdapter(ToolAdapter):
                     ),
                 })
             # double-frees and paired-frees attach to the same axis.
+            # Paired frees are the INFORMATIONAL negative signal for
+            # memory-leak findings ("this allocation IS freed
+            # in-function") — dropping them here left the LLM reading
+            # absence of leak-FP evidence the substrate computed.
+            for pf in getattr(result, "paired_frees", ()):
+                if pf.enclosing_function != function_name:
+                    continue
+                file_path = pf.location[0]
+                if file_filter and not file_path.endswith(file_filter):
+                    continue
+                out.append({
+                    "axis": axis,
+                    "kind": "paired_free",
+                    "file": file_path,
+                    "line": pf.location[1],
+                    "allocator": pf.allocator,
+                    "free_fn": pf.free_fn,
+                    "function": pf.enclosing_function,
+                    "message": (
+                        f"paired-free {pf.allocator} freed by "
+                        f"{pf.free_fn} in {pf.enclosing_function or '?'}"
+                    ),
+                })
             for df in getattr(result, "double_frees", ()):
                 if df.enclosing_function != function_name:
                     continue
