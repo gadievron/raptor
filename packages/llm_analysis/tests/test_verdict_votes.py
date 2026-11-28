@@ -225,11 +225,14 @@ class TestConsensusReadsEarliestSnapshot:
             _consensus("f1", False, "m3"),
         ]
         ConsensusTask().finalize(results, {"f1": primary})
-        # Old vs new differential: pre-fix the tally read [True,
-        # False, False] → "disputed" and froze True as the analyst's
-        # verdict; the analyst and the whole panel in fact agree.
+        # The analyst's OWN verdict (not the override) is what the
+        # audit snapshot freezes; the checker votes as a real voter,
+        # so the override is out-voted by a genuine 3-1 majority —
+        # never silently reverted — and the stamp records the live
+        # cross-family dispute instead of minting "agreed"
+        # corroboration alongside cross_family_disputed.
         assert primary["pre_consensus_is_exploitable"] is False
-        assert primary["consensus"] == "agreed"
+        assert primary["consensus"] == "disputed"
         assert primary["is_exploitable"] is False
 
     def test_no_snapshot_falls_back_to_raw_field(self):
@@ -240,11 +243,14 @@ class TestConsensusReadsEarliestSnapshot:
         assert primary["consensus"] == "agreed"
 
     def test_judge_tally_label_uses_earliest_snapshot(self):
-        # The judge stage's agreed/disputed label and tally read "the
-        # primary's vote": post-override the raw field carries the
-        # cross-family/consensus opinion — feeding it double-counts
-        # the earlier panel and mislabels the dispute. A judge that
-        # agrees with the analyst's ACTUAL False must label agreed.
+        # The judge stage's tally reads "the primary's vote" from the
+        # earliest snapshot (the raw field carries the cross-family
+        # override — feeding it double-counts the checker), while the
+        # checker's own vote joins the tally as a real voter. A
+        # single judge agreeing with the analyst's actual False
+        # leaves the finding genuinely disputed (checker still says
+        # True), and preserve-primary preserves the STANDING
+        # conservative override — one judge is not a majority.
         primary = {
             "finding_id": "f1",
             "is_exploitable": True,  # cross-family override
@@ -253,7 +259,8 @@ class TestConsensusReadsEarliestSnapshot:
         }
         results = [_judge("f1", False, "j1")]
         JudgeTask().finalize(results, {"f1": primary})
-        assert primary["judge"] == "agreed"
+        assert primary["judge"] == "disputed"
+        assert primary["is_exploitable"] is True
 
     def test_orchestrator_snapshot_prefers_earliest(self):
         # _snapshot_verdicts runs AFTER the cross-family stage: the
@@ -385,6 +392,114 @@ class TestJudgeFinalizeAbstention:
         JudgeTask().finalize(results, {"f1": primary})
         assert primary["is_exploitable"] is True
         assert primary["judge"] == "panel-verdict"
+
+
+class TestCrossFamilyOverrideSurvivesReview:
+    """The cross-family conservative override is a standing verdict:
+    review stages may out-vote it on a real majority (the checker
+    votes like any other model), but must never write the analyst's
+    pre-override snapshot back — and must never stamp "agreed"
+    corroboration alongside ``cross_family_disputed``."""
+
+    @staticmethod
+    def _overridden_primary() -> dict:
+        return {
+            "analysed_by": "model-a",
+            "is_exploitable": True,  # conservative override
+            "pre_crossfamily_is_exploitable": False,  # analyst's own
+            "cross_family_disputed": True,
+            "cross_family_check": {
+                "checker_model": "model-b",
+                "checker_exploitable": True,
+                "primary_exploitable": False,
+                "verdict": "disputed — conservative override",
+            },
+        }
+
+    def test_single_judge_agreeing_with_override_keeps_it(self):
+        # Pre-fix: judge votes True, AGREEING with the standing
+        # override — finalize wrote the snapshot (False) back, ending
+        # at False against checker True + judge True.
+        primary = self._overridden_primary()
+        results = [_judge("f1", True, "j1")]
+        JudgeTask().finalize(results, {"f1": primary})
+        assert primary["is_exploitable"] is True
+        assert primary["judge"] == "disputed"
+
+    def test_tied_judge_panel_preserves_standing_override(self):
+        # analyst False + checker True + judges [True, False]: 2-2,
+        # no majority — preserve the STANDING verdict, not the
+        # pre-override snapshot.
+        primary = self._overridden_primary()
+        results = [_judge("f1", True, "j1"), _judge("f1", False, "j2")]
+        JudgeTask().finalize(results, {"f1": primary})
+        assert primary["is_exploitable"] is True
+
+    def test_judge_majority_can_still_outvote_the_override(self):
+        # Both directions: the checker is a voter, not a veto — a
+        # genuine majority against it wins. analyst False + checker
+        # True + 3 judges False = 4-1.
+        primary = self._overridden_primary()
+        results = [
+            _judge("f1", False, "j1"),
+            _judge("f1", False, "j2"),
+            _judge("f1", False, "j3"),
+        ]
+        JudgeTask().finalize(results, {"f1": primary})
+        assert primary["is_exploitable"] is False
+        assert primary["judge"] == "disputed"
+
+    def test_single_consensus_vote_never_erases_override(self):
+        # Pre-fix: tally [snapshot False, False] → not disputed →
+        # final False stamped consensus="agreed" while
+        # cross_family_disputed stayed True — the override erased and
+        # contradictory corroboration minted for
+        # reconcile_dataflow_validation.
+        primary = self._overridden_primary()
+        results = [_consensus("f1", False, "m2")]
+        ConsensusTask().finalize(results, {"f1": primary})
+        assert primary["is_exploitable"] is True
+        assert primary["consensus"] == "disputed"
+
+    def test_consensus_never_stamps_agreed_on_crossfamily_dispute(self):
+        # Even a panel unanimous WITH the analyst leaves the finding
+        # cross-family disputed: no "agreed" corroboration.
+        primary = self._overridden_primary()
+        results = [
+            _consensus("f1", False, "m2"),
+            _consensus("f1", False, "m3"),
+        ]
+        ConsensusTask().finalize(results, {"f1": primary})
+        assert primary["consensus"] == "disputed"
+        # ...but the override IS out-voted 3-1 on merit.
+        assert primary["is_exploitable"] is False
+
+    def test_checker_vote_direction_read_from_check_record(self):
+        # primary True, checker False → override kept True. The
+        # checker's False joins the tally from the check record: one
+        # consensus model voting True must not read the dispute as a
+        # second True vote.
+        primary = {
+            "analysed_by": "model-a",
+            "is_exploitable": True,  # override keeps primary's True
+            "pre_crossfamily_is_exploitable": True,
+            "cross_family_disputed": True,
+            "cross_family_check": {
+                "checker_model": "model-b",
+                "checker_exploitable": False,
+                "primary_exploitable": True,
+                "verdict": "disputed — conservative override",
+            },
+        }
+        results = [
+            _consensus("f1", False, "m2"),
+            _consensus("f1", False, "m3"),
+        ]
+        ConsensusTask().finalize(results, {"f1": primary})
+        # Tally: analyst True + checker False + panel [False, False]
+        # → 3-1 against: the panel majority wins.
+        assert primary["is_exploitable"] is False
+        assert primary["consensus"] == "disputed"
 
 
 class TestJudgeSelectItemsAbstention:

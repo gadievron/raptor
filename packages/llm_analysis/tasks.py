@@ -454,6 +454,40 @@ def primary_verdict_snapshot(primary: dict) -> bool | None:
     return read_verdict(primary, "is_exploitable")
 
 
+def crossfamily_checker_vote(primary: dict) -> bool | None:
+    """The cross-family checker's own vote, as a real tally voter.
+
+    The conservative override mutates ``is_exploitable`` in place, and
+    every later stage tallies the analyst's SNAPSHOT instead of the
+    raw field (see ``primary_verdict_snapshot``). But a tally built
+    from snapshot + panel alone contains no trace of WHY the standing
+    verdict differs from the snapshot — writing that tally's result
+    back silently reverted the override even when the review panel
+    agreed with it. The checker earned its opinion like any other
+    model, so it votes like one: the override can be legitimately
+    out-voted by a real majority, never erased by a panel that tied
+    with it or agreed with it.
+
+    Only the disputed case carries a vote — an agreeing checker adds
+    no information the analyst's own vote doesn't already carry, and
+    double-counting it would skew the review majority.
+    """
+    if not primary.get("cross_family_disputed"):
+        return None
+    check = primary.get("cross_family_check")
+    if isinstance(check, dict):
+        vote = check.get("checker_exploitable")
+        if isinstance(vote, bool):
+            return vote
+    # Record missing or malformed: the dispute itself pins the
+    # direction — the override fires only when checker != analyst,
+    # and both sides were genuine bools at override time.
+    snapshot = primary_verdict_snapshot(primary)
+    if isinstance(snapshot, bool):
+        return not snapshot
+    return None
+
+
 class ConsensusTask(DispatchTask):
     """Independent second opinion from consensus models."""
 
@@ -568,8 +602,19 @@ class ConsensusTask(DispatchTask):
                 # this surface diverge from JudgeTask, whose
                 # abstained-primary branch never lets the primary
                 # influence the outcome.
+                #
+                # A standing cross-family override joins as a REAL
+                # voter (see crossfamily_checker_vote): pre-fix the
+                # tally saw only snapshot + panel, so its write-back
+                # silently reverted the conservative override — and
+                # stamped the contradictory "agreed" alongside
+                # cross_family_disputed, minting corroboration for
+                # reconcile_dataflow_validation.
+                checker_vote = crossfamily_checker_vote(primary)
+                extra_votes = [] if checker_vote is None else [checker_vote]
                 tally = tally_verdict_votes(
                     [primary_exploitable]
+                    + extra_votes
                     + [ca.get("is_exploitable") for ca in consensus_analyses]
                 )
 
@@ -815,9 +860,16 @@ class JudgeTask(DispatchTask):
                 # Same parsed-primary tally feed as the consensus
                 # stage: the primary's vote is the tri-state value
                 # the abstention snapshot below reads, never the raw
-                # field (a junk shape is not a vote).
+                # field (a junk shape is not a vote). And the same
+                # cross-family rule: a standing conservative override
+                # votes as the checker (crossfamily_checker_vote) so
+                # it can be out-voted on merit, never silently
+                # reverted by a snapshot write-back.
+                checker_vote = crossfamily_checker_vote(primary)
+                extra_votes = [] if checker_vote is None else [checker_vote]
                 tally = tally_verdict_votes(
                     [primary_exploitable]
+                    + extra_votes
                     + [ja.get("is_exploitable") for ja in judge_analyses]
                 )
 
@@ -859,17 +911,31 @@ class JudgeTask(DispatchTask):
                         "disputed" if panel.disputed else "panel-verdict"
                     )
                 elif n_judges == 1:
-                    final = primary_exploitable
+                    # "Preserve primary" preserves the STANDING
+                    # verdict — which may carry the cross-family or
+                    # consensus conservative override. Pre-fix the
+                    # snapshot was written back here, so a single
+                    # judge AGREEING with the override still reverted
+                    # it to the analyst's pre-override verdict. The
+                    # snapshot feeds only tallies, stamps and display.
+                    standing = read_verdict(primary, "is_exploitable")
+                    final = (standing if standing is not None
+                             else primary_exploitable)
                     primary["judge"] = "disputed" if disputed else "agreed"
                 else:
                     majority = tally.majority()
                     # No majority (a tie once abstainers are
-                    # excluded): preserve the primary verdict — the
+                    # excluded): preserve the standing verdict — the
                     # judge stage overrides only on a strict
                     # majority, mirroring its own 1-judge
-                    # preserve-primary rule.
-                    final = (primary_exploitable if majority is None
-                             else majority)
+                    # preserve-primary rule (and, like it, never
+                    # writes the pre-override snapshot back).
+                    if majority is None:
+                        standing = read_verdict(primary, "is_exploitable")
+                        final = (standing if standing is not None
+                                 else primary_exploitable)
+                    else:
+                        final = majority
                     primary["judge"] = "disputed" if disputed else "agreed"
 
                 primary["is_exploitable"] = final
