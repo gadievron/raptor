@@ -328,6 +328,9 @@ class AuthFailureTracker:
 
     @property
     def tripped(self) -> bool:
+        # Lock-free read is sound: ``_tripped`` is monotonic (False→True
+        # only, set under the lock), so the worst case is one transiently
+        # stale False — the next locked check observes the trip.
         return self._tripped
 
     def note_success(self) -> None:
@@ -344,7 +347,7 @@ class AuthFailureTracker:
         if not is_auth_refusal(exc):
             with self._lock:
                 self._consecutive = 0
-            return self._tripped
+                return self._tripped
         msg = str(exc)
         explicit = bool(_TOKEN_DEATH_RE.search(msg))
         with self._lock:
