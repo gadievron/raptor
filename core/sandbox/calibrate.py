@@ -58,7 +58,6 @@ import stat
 import tempfile
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 
 from core.atomic_fs import write_text_atomically
@@ -66,6 +65,7 @@ from core.json import dumps_artifact, dumps_canonical
 from core.sandbox.evidence import _unique_evidence_object
 from core.security.file_policy import validate_file_permissions
 from core.security.log_sanitisation import sanitise_exception_message, sanitise_for_terminal
+from core.timestamps import utc_now_iso
 
 logger = logging.getLogger(__name__)
 
@@ -297,9 +297,10 @@ def _cache_path_for(fingerprint: str) -> Path:
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).replace(
-        microsecond=0,
-    ).isoformat().replace("+00:00", "Z")
+    # Repo-prevailing "+00:00" (was "Z"): captured_at is parsed via
+    # fromisoformat (both shapes accepted) or compared by equality
+    # only, never ordered as a raw string.
+    return utc_now_iso(precision="s")
 
 
 def _probe_env(env_keys: Iterable[str]) -> dict | None:

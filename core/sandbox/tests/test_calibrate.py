@@ -485,7 +485,7 @@ class TestCalibrateBinaryE2E:
         )
         assert prof.binary_path.endswith("cat")
         assert len(prof.binary_sha256) == 64
-        assert prof.captured_at.endswith("Z")
+        assert prof.captured_at.endswith("+00:00")
         assert (
             len(prof.paths_read) > 0
             or len(prof.paths_stat) > 0

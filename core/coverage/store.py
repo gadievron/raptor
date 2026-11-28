@@ -35,7 +35,6 @@ import bisect
 import contextlib
 import os
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TYPE_CHECKING
 
@@ -46,6 +45,7 @@ from core.atomic_fs.fs_lock import (
 )
 from core.json import dumps_artifact
 from core.logging import get_logger as _get_logger
+from core.timestamps import utc_now_iso
 
 from .registry import category_of
 from .schema import (
@@ -220,7 +220,7 @@ def _cov_overlap(value, lo: int, hi: int) -> int:
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return utc_now_iso()
 
 
 def content_identity(checklist: dict[str, Any]) -> str | None:

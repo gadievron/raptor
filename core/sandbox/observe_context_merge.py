@@ -34,11 +34,12 @@ Used by:
 
 from __future__ import annotations
 
-import datetime
 from copy import deepcopy
 from collections.abc import Callable, Iterable
 
 from typing import Any, TYPE_CHECKING
+
+from core.timestamps import utc_now_iso
 
 if TYPE_CHECKING:
     from .observe_profile import ObserveProfile
@@ -51,11 +52,12 @@ RUNTIME_OBSERVATION_KEY = "runtime_observation"
 
 
 def _now_iso() -> str:
-    """UTC ISO-8601 timestamp without microseconds — matches the
-    timestamp shape elsewhere in /understand outputs."""
-    return datetime.datetime.now(datetime.timezone.utc).replace(
-        microsecond=0,
-    ).isoformat().replace("+00:00", "Z")
+    """UTC ISO-8601 timestamp without microseconds.
+
+    Repo-prevailing "+00:00" suffix (was "Z"): captured_at is parsed
+    via fromisoformat (both shapes accepted) downstream, never ordered
+    as a raw string."""
+    return utc_now_iso(precision="s")
 
 
 def _matches_path(observed: str, ep_or_sink: dict,
@@ -238,7 +240,7 @@ def merge_observation_into_context_map(
             {
               "binary": "<path or None>",
               "command": [...],
-              "captured_at": "2026-05-08T12:34:56Z",
+              "captured_at": "2026-05-08T12:34:56+00:00",
               "nonce_trusted": true,
               "budget_truncated": false,
               "capture_incomplete": false,

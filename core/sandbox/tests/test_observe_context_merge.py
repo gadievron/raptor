@@ -353,12 +353,12 @@ class TestMetadataCarried:
             "/probe", "--once", "x",
         ]
 
-    def test_captured_at_default_is_iso8601_zulu(self):
+    def test_captured_at_default_is_iso8601_utc(self):
         out = merge_observation_into_context_map(_ctx(), _profile())
         ts = out[RUNTIME_OBSERVATION_KEY]["captured_at"]
-        # YYYY-MM-DDThh:mm:ssZ
-        assert ts.endswith("Z")
-        assert len(ts) == 20
+        # YYYY-MM-DDThh:mm:ss+00:00 — repo-prevailing UTC designator
+        assert ts.endswith("+00:00")
+        assert len(ts) == 25
 
     def test_captured_at_override_passed_through(self):
         out = merge_observation_into_context_map(

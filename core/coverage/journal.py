@@ -23,13 +23,13 @@ import types
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field, replace
 from dataclasses import fields as dataclass_fields
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import IO, Any, Union, get_args, get_origin, get_type_hints
 
 from core.atomic_fs.fs_lock import acquire_flock_bounded, sidecar_flock
 from core.json import load_json, loads
 from core.schema_constants import POSITIVE_STATUSES, AUDIT_STATUSES
+from core.timestamps import utc_now_iso
 
 try:
     import fcntl
@@ -846,8 +846,14 @@ def now_iso() -> str:
     which forced a choice between correctness (last-write-wins on
     tie) and idempotency (equal-ts merge counts as no-op). The
     strict-monotone stamp makes both cases align on `>` semantics.
+
+    The ``Z`` suffix is the journal's on-disk contract: entries are
+    latest-wins merged by RAW string ``>`` on ``ts`` throughout this
+    module, and historical entries are Z-suffixed — a ``+00:00``
+    stamp would sort below every one of them ("Z" > "+"), so the
+    suffix must never change without a parse-based migration.
     """
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    return utc_now_iso(suffix="Z")
 
 
 #: Second-precision stamp shape from before ``now_iso`` gained

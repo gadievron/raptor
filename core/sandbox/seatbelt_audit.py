@@ -53,12 +53,12 @@ import re
 import subprocess
 import threading
 import time
-from datetime import datetime, timezone
 from pathlib import Path
 
 from core.sandbox.escalation_signatures import is_credential_path
 from core.sandbox.tracer import _CRED_KEEP_MAX_PATHS
 from core.security.log_sanitisation import sanitise_for_terminal
+from core.timestamps import utc_now_iso
 
 # Skip-budget delegated to core.sandbox.audit_budget.AuditBudget,
 # which is shared with the Linux ptrace tracer so the two backends
@@ -466,7 +466,7 @@ def parse_log_entry(entry: dict, *,
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return utc_now_iso()
 
 
 

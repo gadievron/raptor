@@ -5,8 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from datetime import datetime, timezone
 from typing import Any
+from core.timestamps import utc_now_iso as _utc_now_iso
 
 SCHEMA_VERSION = 4
 
@@ -85,7 +85,7 @@ def utc_now_iso() -> str:
     column, and 'T' sorts above ' ' — a second space-separated
     datetime('now') mint made same-day snapshots from one producer
     always rank older than everyone else's regardless of time."""
-    return datetime.now(timezone.utc).isoformat()
+    return _utc_now_iso()
 
 
 def json_dumps(value: Any) -> str:

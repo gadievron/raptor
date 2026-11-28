@@ -89,9 +89,9 @@ import os
 import stat
 import threading
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
+from core.timestamps import utc_now_iso
 
 logger = logging.getLogger(__name__)
 
@@ -282,7 +282,7 @@ def snapshot_repo_binaries(repo: Path | str) -> dict[str, str] | None:
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return utc_now_iso()
 
 
 def _untracked_pre_carriers(

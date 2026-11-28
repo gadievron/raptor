@@ -72,6 +72,7 @@ from core.llm.scorecard.freshness import (
     weighted_counts,
 )
 from core.logging import get_logger
+from core.timestamps import utc_now_iso
 from types import TracebackType
 
 logger = get_logger()
@@ -493,7 +494,7 @@ def _now_iso() -> str:
     """UTC now in ISO 8601, second precision. Used for first/last
     seen timestamps. Stable across timezones — operators inspecting
     the JSON across machines see consistent ordering."""
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    return utc_now_iso(precision="s")
 
 
 def repo_key(repo: str | Path) -> str:

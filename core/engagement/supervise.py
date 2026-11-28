@@ -169,8 +169,8 @@ def _esc(value: str, max_len: int = 300) -> str:
 def _now() -> str:
     # Z-suffixed (not "+00:00"): these timestamps also land in the
     # ledger's token-validated policy slots, whose charset has no "+".
-    from datetime import datetime, timezone
-    return datetime.now(tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    from core.timestamps import utc_now_iso
+    return utc_now_iso(precision="s", suffix="Z")
 
 
 # ── Durable state (M6 code pin + segment counter) ────────────────────
