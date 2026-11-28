@@ -1055,6 +1055,31 @@ def _ledger_path(pid: int) -> Path:
     return _sessions_dir() / f"{pid}.run"
 
 
+def _open_ledger_lock(lock_path: Path) -> int:
+    """Hardened ledger-lock open — the ``_open_op_lock`` idiom
+    (``core.project.oplock``): ``O_NOFOLLOW`` so a planted symlink is
+    never followed; ``O_RDWR`` + ``O_NONBLOCK`` so a planted FIFO can
+    never wedge the open before any bounded-wait logic runs;
+    ``O_CLOEXEC`` so a child spawned while the lock is held cannot
+    inherit the fd (flock is per-open-file-description — an inherited
+    fd keeps the lock alive in a long-lived child after the parent's
+    release-by-close, degrading every other session's ledger updates);
+    plus ``validate_lock_fd`` refusing non-regular or foreign-uid
+    inodes. Raises ``OSError``; callers route it to their existing
+    degrade arms.
+    """
+    from core.atomic_fs.fs_lock import validate_lock_fd
+    fd = os.open(str(lock_path), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW
+                 | os.O_NONBLOCK | os.O_CLOEXEC, 0o600)
+    try:
+        validate_lock_fd(fd, lock_path)
+        return fd
+    except BaseException:
+        with contextlib.suppress(BaseException):
+            os.close(fd)
+        raise
+
+
 @contextlib.contextmanager
 def _ledger_lock_nb(pid: int,
                     attempts: int = 20,
@@ -1078,7 +1103,7 @@ def _ledger_lock_nb(pid: int,
     lock_path = _sessions_dir() / f"{pid}.run.lock"
     for _ in range(attempts):
         try:
-            fd = os.open(str(lock_path), os.O_WRONLY | os.O_CREAT, 0o600)
+            fd = _open_ledger_lock(lock_path)
         except OSError:
             logger.warning(
                 "sessions: ledger lock open failed for pid %d — "
@@ -1158,8 +1183,12 @@ def _ledger_lock(pid: int) -> Iterator[None]:
     # the path names, release and retry against the current file.
     for _ in range(5):
         try:
-            fd = os.open(str(lock_path), os.O_WRONLY | os.O_CREAT, 0o600)
+            fd = _open_ledger_lock(lock_path)
         except OSError:
+            logger.warning(
+                "sessions: ledger lock open failed for pid %d — "
+                "proceeding UNLOCKED (best-effort data)", pid,
+                exc_info=True)
             yield
             return
         failed = False
