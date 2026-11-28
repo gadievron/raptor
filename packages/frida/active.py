@@ -15,8 +15,10 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
+from typing import IO
 
 from core.logging import get_logger
 
@@ -28,6 +30,14 @@ log = get_logger("frida.active")
 __all__ = ["auto_observe", "observe_paired", "observe_target", "watch_sinks"]
 
 _STALENESS_THRESHOLD_S = 3600.0
+# Per-stream cap on how much child output is read back into memory.
+# Lower bound: must comfortably hold everything the consumers parse
+# from the END of a stream — the rc-failure log tail (500 chars) and
+# the wrapper's RAPTOR_FRIDA_RUN_DIR sentinel line on stderr — plus
+# generous wrapper/target chatter around them. Upper bound: this is
+# the memory ceiling per stream; the observed process is TARGET code
+# and can flood its inherited stdio without limit, so an uncapped
+# read-back lets a hostile binary OOM the analysis pipeline.
 _MAX_STDOUT_CAPTURE = 10 * 1024 * 1024  # 10MB cap on captured output
 
 
@@ -58,6 +68,66 @@ def _safe_env() -> dict[str, str]:
     env["CLAUDECODE"] = "1"
     env["PYTHONPATH"] = os.environ["RAPTOR_DIR"]
     return env
+
+
+def _read_capped(fh: IO[bytes]) -> str:
+    """Read back at most ``_MAX_STDOUT_CAPTURE`` bytes of *fh*.
+
+    When the stream exceeds the cap, keep the HEAD and the TAIL
+    (half the budget each) around an explicit elision marker. Both
+    ends are load-bearing: the wrapper's nonce-framed run-dir
+    sentinel is echoed BEFORE any target code runs (head — a target
+    flooding stderr must not evict it), while the rc-failure log
+    tail wants the end of the stream.
+    """
+    size = fh.seek(0, os.SEEK_END)
+    if size <= _MAX_STDOUT_CAPTURE:
+        fh.seek(0)
+        return fh.read().decode("utf-8", errors="replace")
+    half = _MAX_STDOUT_CAPTURE // 2
+    fh.seek(0)
+    head = fh.read(half).decode("utf-8", errors="replace")
+    fh.seek(size - half)
+    tail = fh.read().decode("utf-8", errors="replace")
+    elided = size - 2 * half
+    return f"{head}\n...[stream truncated: {elided} bytes elided]...\n{tail}"
+
+
+def _run_capped(
+    cmd: list[str],
+    *,
+    timeout: float,
+    env: dict[str, str],
+) -> "subprocess.CompletedProcess[str]":
+    """Run *cmd* with disk-backed stdio and a bounded read-back.
+
+    ``capture_output=True`` buffers the child's entire stdout/stderr
+    in memory with no ceiling — the frida wrapper's streams are
+    inherited by the OBSERVED TARGET, which is hostile code and can
+    flood them arbitrarily. Mirror ``patch_oracle``'s defense: route
+    both streams to unlinked temp files, close stdin, and read back
+    at most ``_MAX_STDOUT_CAPTURE`` bytes of each stream
+    (head + tail — see ``_read_capped``).
+
+    Raises ``subprocess.TimeoutExpired`` like ``subprocess.run``.
+    """
+    with tempfile.TemporaryFile() as out_fh, \
+            tempfile.TemporaryFile() as err_fh:
+        proc = subprocess.run(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=out_fh,
+            stderr=err_fh,
+            timeout=timeout,
+            env=env,
+            check=False,
+        )
+        return subprocess.CompletedProcess(
+            args=cmd,
+            returncode=proc.returncode,
+            stdout=_read_capped(out_fh),
+            stderr=_read_capped(err_fh),
+        )
 
 
 def observe_target(
@@ -111,13 +181,7 @@ def observe_target(
              target, template, duration_sec)
 
     try:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=duration_sec + 30,
-            env=env,
-        )
+        result = _run_capped(cmd, timeout=duration_sec + 30, env=env)
     except subprocess.TimeoutExpired:
         log.error("frida observation timed out for %s", target)
         return None
@@ -210,13 +274,7 @@ def watch_sinks(
              ", stdin=poc" if stdin_file is not None else "")
 
     try:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=duration_sec + 30,
-            env=env,
-        )
+        result = _run_capped(cmd, timeout=duration_sec + 30, env=env)
     except subprocess.TimeoutExpired:
         log.error("frida sink watch timed out for %s", target)
         return None

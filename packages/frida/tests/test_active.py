@@ -117,6 +117,87 @@ class TestSafeEnv:
         assert "LD_PRELOAD" not in env
 
 
+# ── _run_capped ──────────────────────────────────────────────────────
+
+
+class TestRunCapped:
+    """The wrapper's streams are inherited by the observed TARGET —
+    hostile code can flood them without limit. The capture must be
+    disk-backed with a bounded read-back that actually consumes
+    _MAX_STDOUT_CAPTURE (pre-fix the constant was dead and
+    capture_output buffered everything in memory)."""
+
+    def _env(self) -> dict:
+        return {"PATH": os.environ.get("PATH", "")}
+
+    def test_flooded_streams_capped_head_and_tail(self, monkeypatch):
+        from packages.frida import active
+
+        monkeypatch.setattr(active, "_MAX_STDOUT_CAPTURE", 4096)
+        code = (
+            "import sys\n"
+            "sys.stderr.write('HEAD-SENTINEL-LINE\\n')\n"
+            "sys.stderr.write('e' * 100000)\n"
+            "sys.stderr.write('\\nTAIL-ERR-LINE\\n')\n"
+            "sys.stdout.write('o' * 100000)\n"
+            "sys.stdout.write('\\nTAIL-OUT-LINE\\n')\n"
+        )
+        import sys as _sys
+        result = active._run_capped(
+            [_sys.executable, "-c", code], timeout=60, env=self._env(),
+        )
+
+        assert result.returncode == 0
+        # Both directions of the cap: bounded above (flood cannot OOM
+        # the pipeline), and both load-bearing ends survive — the
+        # wrapper emits the nonce-framed run-dir sentinel BEFORE any
+        # target code runs (head), and failure logging reads the tail.
+        assert len(result.stderr) <= 4096 + 200  # cap + elision marker
+        assert len(result.stdout) <= 4096 + 200
+        assert "HEAD-SENTINEL-LINE" in result.stderr
+        assert "TAIL-ERR-LINE" in result.stderr
+        assert "TAIL-OUT-LINE" in result.stdout
+        assert "bytes elided" in result.stderr
+
+    def test_small_output_passes_through_unmodified(self):
+        from packages.frida import active
+        import sys as _sys
+
+        code = (
+            "import sys\n"
+            "sys.stdout.write('out-ok')\n"
+            "sys.stderr.write('err-ok')\n"
+            "sys.exit(3)\n"
+        )
+        result = active._run_capped(
+            [_sys.executable, "-c", code], timeout=60, env=self._env(),
+        )
+        assert result.returncode == 3
+        assert result.stdout == "out-ok"
+        assert result.stderr == "err-ok"
+
+    def test_stdin_is_closed_not_inherited(self):
+        from packages.frida import active
+        import sys as _sys
+
+        code = "import sys; sys.exit(0 if sys.stdin.read() == '' else 7)"
+        result = active._run_capped(
+            [_sys.executable, "-c", code], timeout=60, env=self._env(),
+        )
+        assert result.returncode == 0
+
+    def test_timeout_propagates(self):
+        from packages.frida import active
+        import sys as _sys
+
+        with pytest.raises(subprocess.TimeoutExpired):
+            active._run_capped(
+                [_sys.executable, "-c", "import time; time.sleep(60)"],
+                timeout=0.5,
+                env=self._env(),
+            )
+
+
 # ── observe_target ────────────────────────────────────────────────────
 
 
@@ -159,7 +240,7 @@ class TestObserveTarget:
         with patch("packages.frida.available", return_value=True), \
              patch("packages.frida.active._mint_nonce",
                    return_value=NONCE), \
-             mock_module_attribute(_mock_owner('packages.frida.active'), 'subprocess', 'run', return_value=fake_result) as mock_run:
+             patch("packages.frida.active._run_capped", return_value=fake_result) as mock_run:
             result = observe_target(str(binary), template="api-trace",
                                     duration_sec=10)
 
@@ -186,7 +267,7 @@ class TestObserveTarget:
         fake_result.stdout = ""
 
         with patch("packages.frida.available", return_value=True), \
-             mock_module_attribute(_mock_owner('packages.frida.active'), 'subprocess', 'run', return_value=fake_result):
+             patch("packages.frida.active._run_capped", return_value=fake_result):
             result = observe_target(str(binary))
         assert result is None
 
@@ -196,7 +277,7 @@ class TestObserveTarget:
         binary.write_bytes(b"\x7fELF")
 
         with patch("packages.frida.available", return_value=True), \
-             mock_module_attribute(_mock_owner('packages.frida.active'), 'subprocess', 'run',
+             patch("packages.frida.active._run_capped",
                    side_effect=subprocess.TimeoutExpired("cmd", 60)):
             result = observe_target(str(binary), duration_sec=10)
         assert result is None
@@ -217,7 +298,7 @@ class TestObserveTarget:
         fake_result.stderr = ""
 
         with patch("packages.frida.available", return_value=True), \
-             mock_module_attribute(_mock_owner('packages.frida.active'), 'subprocess', 'run', return_value=fake_result) as mock_run:
+             patch("packages.frida.active._run_capped", return_value=fake_result) as mock_run:
             result = observe_target(str(binary), out_dir=out_dir)
 
         assert result == out_dir
@@ -244,7 +325,7 @@ class TestObserveTarget:
         fake_result.stderr = f"OUTPUT_DIR={evil}\n"
 
         with patch("packages.frida.available", return_value=True), \
-             mock_module_attribute(_mock_owner('packages.frida.active'), 'subprocess', 'run', return_value=fake_result):
+             patch("packages.frida.active._run_capped", return_value=fake_result):
             result = observe_target(str(binary))
         assert result is None
 
@@ -259,7 +340,7 @@ class TestObserveTarget:
         fake_result.stderr = ""
 
         with patch("packages.frida.available", return_value=True), \
-             mock_module_attribute(_mock_owner('packages.frida.active'), 'subprocess', 'run', return_value=fake_result) as mock_run:
+             patch("packages.frida.active._run_capped", return_value=fake_result) as mock_run:
             observe_target(str(binary), duration_sec=-5)
 
         call_args = mock_run.call_args[0][0]
@@ -498,7 +579,7 @@ class TestAutoObserve:
         with patch("packages.frida.available", return_value=True), \
              patch("packages.frida.active._mint_nonce",
                    return_value=NONCE), \
-             mock_module_attribute(_mock_owner('packages.frida.active'), 'subprocess', 'run', return_value=fake_result):
+             patch("packages.frida.active._run_capped", return_value=fake_result):
             result = auto_observe(
                 target_path=target,
                 search_dirs=[tmp_path],
@@ -523,7 +604,7 @@ class TestAutoObserve:
         with patch("packages.frida.available", return_value=True), \
              patch("packages.frida.active._mint_nonce",
                    return_value=NONCE), \
-             mock_module_attribute(_mock_owner('packages.frida.active'), 'subprocess', 'run', return_value=fake_result):
+             patch("packages.frida.active._run_capped", return_value=fake_result):
             result = auto_observe(
                 target_path=target,
                 search_dirs=[tmp_path],
@@ -550,7 +631,7 @@ class TestAutoObserve:
         with patch("packages.frida.available", return_value=True), \
              patch("packages.frida.active._mint_nonce",
                    return_value=NONCE), \
-             mock_module_attribute(_mock_owner('packages.frida.active'), 'subprocess', 'run', return_value=fake_result):
+             patch("packages.frida.active._run_capped", return_value=fake_result):
             result = auto_observe(
                 target_path=target,
                 search_dirs=[tmp_path],
@@ -580,7 +661,7 @@ class TestAutoObserve:
         with patch("packages.frida.available", return_value=True), \
              patch("packages.frida.active._mint_nonce",
                    return_value=NONCE), \
-             mock_module_attribute(_mock_owner('packages.frida.active'), 'subprocess', 'run', return_value=fake_result):
+             patch("packages.frida.active._run_capped", return_value=fake_result):
             result = auto_observe(
                 target_path=target,
                 search_dirs=[tmp_path],
