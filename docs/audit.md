@@ -70,6 +70,13 @@ and `--max-time` to bound a run. Use `--scope` to focus on a subsystem and
 `--model` to select the review model. See [Running long audits](#running-long-audits)
 for checkpoints and resume behavior.
 
+`--discovery-budget FRACTION` reserves a fraction of the LLM cost cap for
+[open discovery](#open-discovery) (default 0.20).
+`--probe-determine-value` resolves claim-less constant study questions
+("what is the value of X?") by compile-probe bisection over static
+assertions — the final equality probe is the only verdict. Up to ~66
+sandboxed compiles per constant, capped per run; off by default.
+
 ## Pipeline
 
 1. Map the target and identify functions that still need review.
@@ -151,6 +158,32 @@ through publication. A stale result remains in history with its consumed cost,
 while the earlier assessment is retained. Restoring identical bytes does not
 refresh an invalidated live binding. These checks do not make the target
 filesystem immutable.
+
+### Cross-entry shared-state analysis
+
+C/C++ reviews can carry bounded shared-state context — how other entry
+points touch the same structures the reviewed function touches.
+`--cross-entry MODE` selects the mode (default `context`):
+
+| Mode | What it does |
+|------|--------------|
+| `off` | Disabled. |
+| `index` | Builds/advances the resumable repository catalogue (functions, accesses, calls) only; nothing is delivered to reviews. |
+| `shadow` | Builds the study slices and writes the `cross-entry-slices.json` / delivery artifacts, but delivers nothing into review prompts (artifact-only dry run). |
+| `context` | Injects the bounded shared-state context batch into per-function review prompts. |
+| `study` | `context` plus experimental LLM semantic study of the slices, using the run's budget-governed client (capped by `--cross-entry-max-calls`, default 8). |
+
+Cross-entry candidates are investigation context, never mechanical proof
+of a bug. `--cross-entry-root PATH` names an explicit larger source root
+for the shared-state context when the audited report scope is a subtree
+of the real program — the report scope itself is unchanged, but the
+context can read beyond it. `--cross-entry-include-dir PATH`
+(repeatable) adds header search directories whose referenced headers are
+followed without scanning the directory. Catalogue work is resumable:
+`--cross-entry-drain-index` keeps repository indexing batches running
+until discovery completes, and the remaining `--cross-entry-*` flags
+bound files, slices, source characters, and input tokens per batch (see
+`libexec/raptor-audit run --help` for defaults).
 
 ## Strategies
 
@@ -395,6 +428,15 @@ Failed or refused attempts remain visible in `drain-report.json`; repeated
 failures eventually stay parked. Use command help for sampling and study-ledger
 options.
 
+Two mechanical recovery verbs (no LLM spend) repair a damaged backlog.
+`backlog reimport --out <dir> --graded <findings-graded.json>`
+additively re-lists dark rows from a graded findings export when the
+producer truncated the original listing. `backlog regrade --out <dir>
+--overlay <grading.json>` moves listed unclassified dark rows into
+concrete-CWE clusters named by a grading overlay (rows without a
+well-formed `cwe_id` are counted and skipped; site dicts and the
+drained ledger stay untouched).
+
 ### Staleness check
 
 After source code changes:
@@ -414,6 +456,30 @@ libexec/raptor-audit critique --out "$OUTPUT_DIR"
 
 Reports functions with low sweep coverage, confirmed findings without
 codebase-wide rules, and suspicious functions with untried tool types.
+
+### Regenerate the report
+
+Rebuild the audit summary from a run directory without re-running
+anything:
+
+```bash
+libexec/raptor-audit report --out "$OUTPUT_DIR" [--target "$TARGET_PATH"]
+```
+
+When the run has no graded findings export (in-session reviews recorded
+via `record`), one is derived from the review journal first so dark and
+suspicious results reach `/validate` and cross-run dedup. Accepts the
+standard report options (`--report-format`, `--report-output`,
+`--no-report`).
+
+### AST lookup
+
+Extract one function's AST subtree and call targets — the same
+mechanical view the orchestrator reviews from:
+
+```bash
+libexec/raptor-audit ast --file <source-file> --function <name>
+```
 
 ### Review
 
