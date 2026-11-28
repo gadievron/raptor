@@ -806,18 +806,25 @@ def _run_resolver(
     the parser-level gate missed fails at the kernel. ``scratch_home``
     (the RAPTOR-owned resolver HOME, which lives outside staging) is
     granted to the read + write sets so docker's config discovery works
-    under the confinement. When the sandbox cannot ENGAGE (unsupported
-    host), resolution proceeds unconfined
-    with the recursive pre-gate as the remaining defense (logged loudly).
+    under the confinement. When the sandbox is unimportable or cannot
+    ENGAGE (unsupported host), the shared tool-runner seam policy
+    (:func:`core.run.sandbox_policy.require_sandbox_or_optout`)
+    decides: refuse by default; with the explicit operator opt-in,
+    resolution proceeds unconfined with the recursive pre-gate as the
+    remaining defense (warned + security-evented by the policy).
     A non-zero exit INSIDE the sandbox is a resolution failure and
     refuses the stack — it is never retried unconfined.
     """
+    from core.run.sandbox_policy import require_sandbox_or_optout
     try:
         from core.sandbox import SandboxSetupError
         from core.sandbox import run as sandbox_run
-    except ImportError:  # pragma: no cover — core.sandbox always ships
+    except ImportError as exc:  # pragma: no cover — core.sandbox always ships
+        # Fail-closed seam policy: raises unless the operator opted
+        # into unsandboxed tools; an opt-out falls through to the
+        # unconfined run_cli resolution below.
+        require_sandbox_or_optout("compose config resolver", exc)
         sandbox_run = None  # type: ignore[assignment]
-        SandboxSetupError = Exception  # type: ignore[misc,assignment]  # noqa: N806
     if sandbox_run is not None:
         try:
             proc = sandbox_run(
@@ -845,6 +852,12 @@ def _run_resolver(
                 caller_label="compose-config-resolve",
             )
         except SandboxSetupError as exc:
+            # Sandbox importable but no tier could ENGAGE on this
+            # host — same fail-closed seam policy as the import arm:
+            # hostile YAML steering the resolver's file reads must not
+            # silently run unconfined. The opt-out continues to the
+            # run_cli leg below (pre-gate as the remaining defense).
+            require_sandbox_or_optout("compose config resolver", exc)
             logger.warning(
                 "compose resolver sandbox could not engage (%s); resolving "
                 "unconfined — the staged-graph pre-gate remains the read "

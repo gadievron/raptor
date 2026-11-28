@@ -751,16 +751,20 @@ def test_resolver_failure_never_retried_unconfined(tmp_path: Path) -> None:
     assert len(calls) == 1
 
 
-def test_resolver_fallback_refuses_truncated_output(tmp_path: Path) -> None:
-    """Unconfined-fallback leg: a tail-capped resolver stdout can still
-    be a VALID YAML document describing a subset stack — parsing it would
-    sanitize and launch a partial model as if complete. A truncated
-    outcome must refuse (fail closed); an untruncated one must keep
-    flowing (the refuse-good-runs direction)."""
+def test_resolver_fallback_refuses_truncated_output(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unconfined-fallback leg (operator opt-out engaged): a tail-capped
+    resolver stdout can still be a VALID YAML document describing a
+    subset stack — parsing it would sanitize and launch a partial model
+    as if complete. A truncated outcome must refuse (fail closed); an
+    untruncated one must keep flowing (the refuse-good-runs direction)."""
     from core.container.proc import RunOutcome
+    from core.run.sandbox_policy import ALLOW_UNSANDBOXED_ENV
     from core.sandbox import SandboxSetupError
 
     import core.sandbox as sb
+
+    monkeypatch.setenv(ALLOW_UNSANDBOXED_ENV, "1")
 
     def _outcome(truncated: bool) -> RunOutcome:
         return RunOutcome(returncode=0, stdout="services: {}\n",
@@ -779,6 +783,30 @@ def test_resolver_fallback_refuses_truncated_output(tmp_path: Path) -> None:
                 ["docker", "compose", "config"], tmp_path,
                 cco._resolver_env(tmp_path))
         assert raw == "services: {}\n"
+
+
+def test_resolver_sandbox_unavailable_refuses_without_optout(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail-closed seam: when no sandbox tier can engage and the
+    operator has NOT opted into unsandboxed tools, the resolver must
+    refuse — never silently fall back to unconfined run_cli (hostile
+    YAML steers the resolver's file reads)."""
+    from core.run.sandbox_policy import (
+        ALLOW_UNSANDBOXED_ENV,
+        SandboxUnavailableError,
+    )
+    from core.sandbox import SandboxSetupError
+
+    import core.sandbox as sb
+
+    monkeypatch.delenv(ALLOW_UNSANDBOXED_ENV, raising=False)
+    with patch.object(sb, "run",
+                      side_effect=SandboxSetupError("no sandbox tier")), \
+         patch.object(cco, "run_cli",
+                      side_effect=AssertionError("unconfined fallback")), \
+         pytest.raises(SandboxUnavailableError):
+        cco._run_resolver(["docker", "compose", "config"], tmp_path,
+                          cco._resolver_env(tmp_path))
 
 
 def test_primary_compose_file_size_capped(tmp_path: Path) -> None:
