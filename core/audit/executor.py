@@ -25,6 +25,7 @@ from core.llm.concurrency import read_throttle_cooldown_s
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from concurrent.futures import ThreadPoolExecutor
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,27 @@ logger = logging.getLogger(__name__)
 
 _review_work_lock = threading.Lock()
 _review_work_count = 0
+
+
+def _install_review_executor(
+    loop: asyncio.AbstractEventLoop, max_workers: int,
+) -> ThreadPoolExecutor:
+    """Size the loop's default executor to the review ceiling.
+
+    The async path dispatches every blocking review call through
+    ``run_in_executor(None, ...)``, which uses the loop's DEFAULT
+    executor — capped by the stdlib at ``min(32, cpu + 4)`` threads.
+    On a small-CPU host that hidden cap silently under-runs a larger
+    configured ``max_workers`` while the throttle happily admits that
+    many tasks. Pin the pool to the configured ceiling so the
+    throttle is the only concurrency limit.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    pool = ThreadPoolExecutor(
+        max_workers=max_workers, thread_name_prefix="audit-review",
+    )
+    loop.set_default_executor(pool)
+    return pool
 
 
 @contextlib.contextmanager
@@ -315,6 +337,7 @@ def run_executor_sync(
             ec.max_workers,
         )
         loop = asyncio.new_event_loop()
+        review_pool = _install_review_executor(loop, ec.max_workers)
         primary_error = None
         try:
             stats = loop.run_until_complete(
@@ -349,6 +372,13 @@ def run_executor_sync(
             except BaseException:
                 if primary_error is None:
                     raise
+            finally:
+                # wait=False preserves the pre-sizing teardown shape:
+                # the stdlib default executor was never joined by
+                # loop.close() either — stuck review threads must not
+                # turn a cancellation into a hang (the futures atexit
+                # hook still joins them at interpreter exit).
+                review_pool.shutdown(wait=False)
         return stats
 
     glance_batch: list[Any] = []
