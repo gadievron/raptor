@@ -39,6 +39,21 @@ class Catalogue:
         self.db = sqlite3.connect(self.path)
         try:
             self.db.row_factory = sqlite3.Row
+            # Hot-store pragma discipline (same block as
+            # core/understand_graph/store.py and
+            # packages/binary_analysis/graph_store.py). WAL turns each
+            # commit into one journal append instead of the default
+            # DELETE journal's ~2 fsyncs; synchronous=NORMAL keeps every
+            # commit durable against process death (the checkpointing
+            # contract in advance()) and concedes only the power-loss
+            # tail, where the most recent commits may roll back — safe
+            # here because the catalogue is a rebuildable retrieval
+            # index, never study evidence (module docstring): anything
+            # rolled back is still 'pending' on reopen and re-indexes.
+            # FULL would add one fsync per commit and buy nothing.
+            self.db.execute("PRAGMA busy_timeout=5000")
+            self.db.execute("PRAGMA journal_mode=WAL")
+            self.db.execute("PRAGMA synchronous=NORMAL")
             self.db.executescript("""
             CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT);
             CREATE TABLE IF NOT EXISTS directories(path TEXT PRIMARY KEY,status TEXT,priority INTEGER);
@@ -164,7 +179,6 @@ class Catalogue:
                     self._store(path,got[0])
                     size += len(got[0])
                 files += 1
-                self.db.commit()  # A completed file survives interruption.
                 continue
             row = self.db.execute("SELECT path FROM directories WHERE status='pending' ORDER BY priority DESC,path LIMIT 1").fetchone()
             if row is None:
@@ -187,7 +201,14 @@ class Catalogue:
             except OSError:
                 self.db.execute("UPDATE directories SET status='blocked' WHERE path=?",(relative,))
             directories += 1
-            self.db.commit()
+        # One commit per advance() batch, not per file/directory: a
+        # completed batch survives interruption, and an interrupted
+        # batch's rows stay 'pending' and simply re-index next call —
+        # bounded by the model.Limits batch caps. Per-file commits cost
+        # one fsync-bound transaction per repo file (~100k fsyncs on a
+        # 50k-file repo under the old DELETE journal), dominating the
+        # actual read/signature work.
+        self.db.commit()
         if not self.db.execute("SELECT 1 FROM directories WHERE status='pending' LIMIT 1").fetchone() and not self.db.execute("SELECT 1 FROM files WHERE status='pending' LIMIT 1").fetchone():
             # Only a complete directory walk may remove old paths.
             if not self.db.execute("SELECT 1 FROM directories WHERE status='blocked' LIMIT 1").fetchone():
