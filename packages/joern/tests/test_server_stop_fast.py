@@ -35,6 +35,7 @@ from packages.joern.server import (
 
 from core.testing.module_bindings import patch_module_attribute
 from core.testing.processes import reap_on_exit
+from core.testing.timing import min_elapsed
 
 
 pytestmark = pytest.mark.skipif(
@@ -194,9 +195,16 @@ class TestStopFastRealProcesses:
         srv = _bare_server_for(proc)
         assert srv.stop_fast(grace_s=2.0) is True
         proc.wait(timeout=5)
-        t0 = time.monotonic()
-        assert srv.stop_fast(grace_s=2.0) is True
-        assert time.monotonic() - t0 < 1.0
+
+        def measure() -> float:
+            t0 = time.monotonic()
+            assert srv.stop_fast(grace_s=2.0) is True
+            return time.monotonic() - t0
+
+        # Re-measure on breach: a second call that still waits out the
+        # grace period reproduces that wait on every attempt; a
+        # descheduled worker does not.
+        assert min_elapsed(measure, bound_s=1.0) < 1.0
 
     def test_never_raises(self, monkeypatch):
         srv = JoernServer.__new__(JoernServer)

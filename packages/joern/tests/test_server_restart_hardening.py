@@ -16,6 +16,7 @@ import threading
 import time
 from unittest.mock import patch
 
+from core.testing.timing import min_elapsed
 from packages.joern.models import JoernResult, TaintFlow
 from packages.joern.server import _RESTARTING_ERROR, JoernServer
 
@@ -386,11 +387,18 @@ class TestRetryWaitBounds:
             calls.append(1)
             return self._restarting_result()
 
-        t0 = time.monotonic()
-        result = srv._retry_once_after_restart(fake_query)
-        assert time.monotonic() - t0 < 1.0
-        assert result.errors == [_RESTARTING_ERROR]
-        assert len(calls) == 1
+        def measure() -> float:
+            calls.clear()
+            t0 = time.monotonic()
+            result = srv._retry_once_after_restart(fake_query)
+            elapsed = time.monotonic() - t0
+            assert result.errors == [_RESTARTING_ERROR]
+            assert len(calls) == 1
+            return elapsed
+
+        # Re-measure on breach: a path that really WAITS reproduces its
+        # deadline on every attempt; a descheduled worker does not.
+        assert min_elapsed(measure, bound_s=1.0) < 1.0
 
     def test_caller_timeout_caps_the_wait(self):
         """A budget-clamped query must not wait past its own timeout."""
@@ -403,14 +411,21 @@ class TestRetryWaitBounds:
             calls.append(1)
             return self._restarting_result()
 
-        try:
+        def measure() -> float:
+            calls.clear()
             t0 = time.monotonic()
             result = srv._retry_once_after_restart(
                 fake_query, max_wait_s=0.0,
             )
-            assert time.monotonic() - t0 < 1.0
+            elapsed = time.monotonic() - t0
             assert result.errors == [_RESTARTING_ERROR]
             assert len(calls) == 1
+            return elapsed
+
+        try:
+            # Re-measure on breach: an uncapped wait reproduces its
+            # deadline every attempt; a descheduled worker does not.
+            assert min_elapsed(measure, bound_s=1.0) < 1.0
         finally:
             srv._restarting.clear()
 

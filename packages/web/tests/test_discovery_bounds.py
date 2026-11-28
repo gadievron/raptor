@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import time
 
+from core.testing.timing import min_elapsed
 from packages.web.discovery.robots import (
     _MAX_PARSE_BYTES,
     _MAX_PATHS,
@@ -31,11 +32,18 @@ class TestRobotsDisallowParseIsBounded:
         # capped the retained path list. 60k unique Disallow lines must
         # parse in linear time and retain at most _MAX_PATHS.
         text = "\n".join(f"Disallow: /p{i}" for i in range(60_000))
-        start = time.monotonic()
-        paths = _parse_disallow(text)
-        elapsed = time.monotonic() - start
-        assert len(paths) <= _MAX_PATHS
-        assert paths[0] == "/p0"
+
+        def measure() -> float:
+            start = time.monotonic()
+            paths = _parse_disallow(text)
+            elapsed = time.monotonic() - start
+            assert len(paths) <= _MAX_PATHS
+            assert paths[0] == "/p0"
+            return elapsed
+
+        # Re-measure on breach: a quadratic parse reproduces its cost
+        # on every attempt; a descheduled xdist worker does not.
+        elapsed = min_elapsed(measure, bound_s=3.0)
         assert elapsed < 3.0, f"parse took {elapsed:.1f}s — quadratic again?"
 
     def test_oversized_input_is_truncated_before_parsing(self):

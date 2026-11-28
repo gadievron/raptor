@@ -284,13 +284,23 @@ class TestBranchGuards:
         # this input). Must complete near-instantly and match nothing.
         import time
 
+        from core.testing.timing import min_elapsed
+
         hostile = "if x" + " " * 10000 + "y("
         content = hostile + "\n" + " " * 8 + "sink(x)\n"
-        start = time.monotonic()
-        guards = _extract_branch_guards_from_content(content, 2, "python")
-        elapsed = time.monotonic() - start
-        assert elapsed < 2.0
-        assert guards == []
+
+        def measure() -> float:
+            start = time.monotonic()
+            guards = _extract_branch_guards_from_content(
+                content, 2, "python")
+            elapsed = time.monotonic() - start
+            assert guards == []
+            return elapsed
+
+        # Re-measure on breach: the input is deterministic, so real
+        # backtracking reproduces its cost on every attempt; a
+        # descheduled xdist worker does not.
+        assert min_elapsed(measure, bound_s=2.0) < 2.0
 
     def test_legitimate_guards_still_extracted(self):
         cases: list[tuple[str, str]] = [

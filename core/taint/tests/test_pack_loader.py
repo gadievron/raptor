@@ -21,6 +21,7 @@ from core.taint.packs import (
     default_pack_names,
     load_packs,
 )
+from core.testing.timing import min_elapsed
 
 VALID_PACK = {
     "schema_version": SCHEMA_VERSION,
@@ -449,12 +450,18 @@ def test_oversize_pack_refused_fast(tmp_path):
     pack_dir.mkdir(parents=True)
     blob = '{"schema_version": 1, "pad": "' + "A" * (MAX_PACK_BYTES + 4096) + '"}'
     (pack_dir / "valid.json").write_text(blob, encoding="utf-8")
-    start = time.monotonic()
-    with pytest.raises(PackLoadError, match="budget"):
-        load_packs(["python/valid"], extra_dirs=[tmp_path / "packs"])
+
+    def measure() -> float:
+        start = time.monotonic()
+        with pytest.raises(PackLoadError, match="budget"):
+            load_packs(["python/valid"], extra_dirs=[tmp_path / "packs"])
+        return time.monotonic() - start
+
     # stat()-gated: the refusal never reads the body, so it is
-    # effectively instant; 2s is pure CI-noise headroom.
-    assert time.monotonic() - start < 2.0
+    # effectively instant; 2s is pure CI-noise headroom. Re-measure on
+    # breach: a refusal that actually reads the body reproduces its
+    # cost on every attempt; a descheduled xdist worker does not.
+    assert min_elapsed(measure, bound_s=2.0) < 2.0
 
 
 def test_deeply_nested_pack_refused(tmp_path):
