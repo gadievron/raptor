@@ -773,3 +773,40 @@ class TestBuiltinNamespaceUncertainty:
 
         for source in ('import builtins\n', 'from builtins import int\n', 'import html\n'):
             assert module_dynamic_namespace(ast.parse(source)) == (False, frozenset())
+
+
+class TestCollectionSourceOrder:
+    """Same-named defs discovered through DIFFERENT walk subtrees
+    (one under a compound statement, one at top level) must still
+    come out in source order: ``find_all`` promises it, and ``find``
+    / the per-name AST map implement Python's "last definition wins"
+    rebinding rule by taking the LAST record — which is only the
+    later definition when records are source-ordered."""
+
+    SRC = (
+        "if cond:\n"
+        "    def f():\n"
+        "        return 1\n"
+        "\n"
+        "def f():\n"
+        "    return 2\n"
+    )
+
+    def test_find_all_is_source_ordered(self):
+        cg = _build(self.SRC)
+        variants = cg.find_all("f")
+        assert [v.lineno for v in variants] == [2, 5]
+
+    def test_find_returns_textually_last_definition(self):
+        cg = _build(self.SRC)
+        node = cg.find("f")
+        assert node is not None and node.lineno == 5
+
+    def test_function_ast_matches_last_definition(self):
+        cg = _build(self.SRC)
+        fn_ast = cg.function_ast("f")
+        assert fn_ast is not None
+        ret = fn_ast.body[0]
+        assert isinstance(ret, ast.Return)
+        assert isinstance(ret.value, ast.Constant)
+        assert ret.value.value == 2

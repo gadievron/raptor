@@ -365,6 +365,14 @@ def _collect_functions(tree: ast.AST) -> list[_FunctionRecord]:
             # While, Module, etc.) so conditionally-defined functions
             # are still discovered.
             stack.append((child, prefix, class_name))
+    # The LIFO stack visits subtrees in reverse order, so records come
+    # out in neither source nor any other documented order. Sort by
+    # line (stable) to restore true source order: every downstream
+    # consumer depends on it — ``find_all`` promises it, ``find`` and
+    # the per-name AST map both implement Python's "last definition
+    # wins" rebinding rule by taking the LAST record for a name, which
+    # is only the later definition when records are source-ordered.
+    out.sort(key=lambda rec: rec.lineno)
     return out
 
 
