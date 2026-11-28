@@ -120,10 +120,6 @@ def build_binary_checklist(
         logger.debug("could not hash %s", bp, exc_info=True)
 
     dangerous = _get_dangerous_sinks()
-    import_names = {
-        (imp.get("name") or "").split("@")[0]
-        for imp in (db.imports or [])
-    }
     export_names = {
         (exp.get("name") or "")
         for exp in (db.exports or [])
@@ -177,7 +173,7 @@ def build_binary_checklist(
             continue
 
         priority, reasons = _score_function(
-            func, dangerous, import_names, export_names,
+            func, dangerous, export_names,
             callee_index, entry_addrs, sink_addrs,
         )
 
@@ -388,7 +384,7 @@ def _build_callee_index(db) -> Dict[int, List[str]]:
 
 
 def _score_function(
-    func, dangerous, import_names, export_names,
+    func, dangerous, export_names,
     callee_index, entry_addrs, sink_addrs,
 ):
     """Score a function for priority. Returns (priority, reasons)."""
