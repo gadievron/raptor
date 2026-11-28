@@ -1,10 +1,11 @@
-"""Service-health probes.
+"""Service-health probes for the cve-env doctor.
 
-SIBLING MODULE: ``cve_diff/infra/service_health.py`` — same
-``HealthResult``/``as_row``/``render_table`` substrate over a
-different probe set. A substrate fix here usually applies there
-(``tests/unit/infra/test_service_health.py`` in cve-diff pins the
-shared shapes).
+The framework (``HealthResult``/``as_row``/``timed_get``/
+``render_table``/``has_critical_failure``) lives in
+:mod:`core.http.service_health`; this module owns only the cve-env
+probe set and its critical-name registry. The sibling probe set is
+``cve_diff/infra/service_health.py`` (same substrate, different
+probes).
 
 For each external service the bench depends on, a fast (≤10s) probe that:
 
@@ -20,9 +21,9 @@ Used by:
   (fail-fast on critical service outage, warn on non-critical).
 
 Probes are deliberately small/cheap so they can run as a pre-flight without
-delaying the main work. Each probe returns within ``_TIMEOUT_S`` (10s)
-regardless of network state — a hung service surfaces as ``ok=False,
-detail="timeout"`` rather than blocking.
+delaying the main work. Each probe returns within the substrate's
+``DEFAULT_TIMEOUT_S`` (10s) regardless of network state — a hung service
+surfaces as ``ok=False, detail="timeout"`` rather than blocking.
 
 Notes:
 
@@ -37,80 +38,43 @@ from __future__ import annotations
 import os
 import socket
 import time
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 from core.http import HttpError
-from core.security.log_sanitisation import sanitise_for_terminal
+from core.http.service_health import (
+    HealthResult,
+    get_client,
+    has_critical_failure as _has_critical_failure,
+    render_table as _render_table,
+    run_probes,
+    timed_get,
+)
 from core.json import load_json
 
-_TIMEOUT_S = 10.0
+if TYPE_CHECKING:
+    from core.http import Response
+    from core.http.urllib_backend import UrllibClient
+
 _DOCKER_TIMEOUT_S = 30.0  # docker manifest inspect is slow even cache-warm
 
 
-@dataclass(frozen=True)
-class HealthResult:
-    name: str
-    ok: bool
-    latency_ms: float
-    detail: str = ""
-    rate_limit: str = ""  # human-readable hint if available
-
-    def as_row(self) -> str:
-        status = "✓" if self.ok else "✗"
-        latency = f"{self.latency_ms:>6.0f} ms" if self.latency_ms < 99999 else "  --"
-        # ``detail`` / ``rate_limit`` carry live-network error text
-        # (HttpError bodies, response header hints): a proxied or
-        # MITM'd endpoint can put ANSI/OSC bytes there, and this row
-        # reaches the operator TTY through the registered CLI writers.
-        # Escape + bound at the render (the old bare [:60] slice
-        # bounded length but relayed escape bytes verbatim).
-        detail = sanitise_for_terminal(self.detail, max_len=60)
-        rl = (f" [{sanitise_for_terminal(self.rate_limit, max_len=40)}]"
-              if self.rate_limit else "")
-        return f"  {status}  {self.name:<22} {latency}  {detail}{rl}"
-
-
-_client_singleton = None
-
-
-def _client():
-    """Lazy core.http client (constructor snapshots the operator proxy
-    env — probes must answer for the network path real fetches use;
-    the pre-integration requests path disabled proxies, so on
-    proxy-only hosts every HTTP probe failed while the actual tools
-    could have worked)."""
-    global _client_singleton
-    if _client_singleton is None:
-        from core.http.urllib_backend import UrllibClient
-
-        _client_singleton = UrllibClient(user_agent="cve-env-doctor/0.1")
-    return _client_singleton
+def _client() -> UrllibClient:
+    """Shared cached core.http client under the doctor's user agent
+    (constructor snapshots the operator proxy env — probes must answer
+    for the network path real fetches use; see
+    :func:`core.http.service_health.get_client`)."""
+    return get_client("cve-env-doctor/0.1")
 
 
 def _timed_get(
     url: str, headers: dict[str, str] | None = None
-) -> tuple[float, Any | None, str]:
-    """Return (latency_ms, response, error). One of response/error is
-    filled. The response is a :class:`core.http.Response` (carries the
-    ``status_code`` / ``json()`` requests-compat surface the probes
-    read). ``retries=0`` — a probe measures the service as it is right
-    now, not after backoff."""
-    start = time.monotonic()
-    try:
-        resp = _client().request(
-            "GET",
-            url,
-            headers=headers or None,
-            timeout=int(_TIMEOUT_S),
-            total_timeout=int(_TIMEOUT_S),
-            retries=0,
-            raise_on_status=False,
-        )
-        return ((time.monotonic() - start) * 1000.0, resp, "")
-    except HttpError as exc:
-        return ((time.monotonic() - start) * 1000.0, None, str(exc)[:120])
+) -> tuple[float, Response | None, str]:
+    """Single-shot timed GET through this module's client (the test
+    patch point). Shape and policy — ``(latency_ms, response, error)``,
+    ``retries=0``, ``raise_on_status=False`` — are
+    :func:`core.http.service_health.timed_get`'s."""
+    return timed_get(_client(), url, headers)
 
 
 def probe_dns() -> HealthResult:
@@ -364,40 +328,13 @@ CRITICAL_NAMES = frozenset({"DNS resolution", "GitHub API", "Docker Hub"})
 
 def run_all() -> list[HealthResult]:
     """Run every probe sequentially. Returns results in display order."""
-    return [probe() for probe in PROBES]
+    return run_probes(PROBES)
 
 
 def render_table(results: list[HealthResult]) -> str:
-    """Format results as a fixed-width table for terminal display."""
-    lines = ["", "Service health probes:", ""]
-    lines.extend(r.as_row() for r in results)
-    lines.append("")
-    failing_critical = [
-        r.name for r in results if not r.ok and r.name in CRITICAL_NAMES
-    ]
-    nvd_ok = any(r.ok and r.name == "NVD API" for r in results)
-    osv_ok = any(r.ok and r.name == "OSV API" for r in results)
-    if failing_critical:
-        lines.append(
-            f"⚠ {len(failing_critical)} CRITICAL service(s) unhealthy: "
-            f"{', '.join(failing_critical)}. Bench will likely fail."
-        )
-    if not nvd_ok and not osv_ok:
-        lines.append(
-            "⚠ Both NVD and OSV are unhealthy. Agent has no working CVE-grounding source."
-        )
-    elif not nvd_ok and osv_ok:
-        lines.append(
-            "ⓘ NVD throttled/unavailable — OSV fallback will pick up the slack."
-        )
-    if not failing_critical and nvd_ok and all(r.ok for r in results):
-        lines.append("All probes passed.")
-    elif not failing_critical:
-        lines.append(
-            "Non-critical services degraded; bench can still run with "
-            "reduced data sources."
-        )
-    return "\n".join(lines)
+    """Format results as a fixed-width table (shared renderer over the
+    cve-env critical set; includes the NVD/OSV grounding-pair notes)."""
+    return _render_table(results, critical_names=CRITICAL_NAMES)
 
 
 def has_critical_failure(results: list[HealthResult]) -> bool:
@@ -405,13 +342,4 @@ def has_critical_failure(results: list[HealthResult]) -> bool:
     grounding sources (NVD and OSV) are down — either alone is enough for
     grounding, but with neither the bench gives up on every CVE, so the
     pair is critical even though no single name is."""
-    if any(not r.ok and r.name in CRITICAL_NAMES for r in results):
-        return True
-    nvd_seen = [r for r in results if r.name == "NVD API"]
-    osv_seen = [r for r in results if r.name == "OSV API"]
-    return bool(
-        nvd_seen
-        and osv_seen
-        and not any(r.ok for r in nvd_seen)
-        and not any(r.ok for r in osv_seen)
-    )
+    return _has_critical_failure(results, critical_names=CRITICAL_NAMES)

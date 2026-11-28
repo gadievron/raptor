@@ -373,11 +373,7 @@ def test_operator_proxy_honoured_via_core_http() -> None:
     import cve_env.infra.service_health as sh
     from core.http.urllib_backend import UrllibClient
 
-    sh._client_singleton = None
-    try:
-        assert isinstance(sh._client(), UrllibClient)
-    finally:
-        sh._client_singleton = None
+    assert isinstance(sh._client(), UrllibClient)
 
 
 def test_registry_probe_keeps_proxy_env() -> None:

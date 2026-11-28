@@ -81,7 +81,7 @@ def test_render_table_when_only_noncritical_degraded() -> None:
     ]
     table = render_table(results)
     assert "Debian tracker" in table
-    assert "non-critical" in table
+    assert "Non-critical" in table
     assert "CRITICAL" not in table
 
 
@@ -170,21 +170,21 @@ def _ok_response(status=200, body=b"", json_body=None, headers=None):
 
 # --- _timed_get ---
 
-def test_timed_get_success_returns_body_and_no_error(monkeypatch) -> None:
+def test_timed_get_success_returns_response_and_no_error(monkeypatch) -> None:
     _stub_client(monkeypatch, request_fn=lambda m, u, **kw: _ok_response(200, json_body={"ok": True}))
-    latency, body, status, err = service_health._timed_get("https://example.com")
+    latency, resp, err = service_health._timed_get("https://example.com")
     assert err == ""
-    assert status == 200
-    assert isinstance(body, dict) and body.get("ok") is True
+    assert resp is not None and resp.status_code == 200
+    assert resp.json().get("ok") is True
     assert latency >= 0
 
 
-def test_timed_get_network_failure_returns_error_and_no_body(monkeypatch) -> None:
+def test_timed_get_network_failure_returns_error_and_no_response(monkeypatch) -> None:
     def boom(m, u, **kw):
         raise HttpError("connection refused")
     _stub_client(monkeypatch, request_fn=boom)
-    latency, body, _status, err = service_health._timed_get("https://example.com")
-    assert body is None
+    latency, resp, err = service_health._timed_get("https://example.com")
+    assert resp is None
     assert "connection refused" in err
     assert latency >= 0
 
@@ -524,7 +524,7 @@ def test_probe_anthropic_recognises_auth_token_spelling(monkeypatch):
     assert "AUTH_TOKEN" in result.detail
 
 
-# ── sibling-drift sync guards (cve_env twin) ──────────────────────────
+# ── shared-substrate guards (cve_env twin) ────────────────────────────
 
 
 def _load_env_twin():
@@ -544,31 +544,24 @@ def _load_env_twin():
         return env_sh
 
 
-def test_health_result_substrate_stays_in_sync_with_cve_env_twin():
-    """The HealthResult dataclass + as_row rendering are the shared
-    substrate of the two service_health twins. This alarm fires when
-    one side's substrate drifts — port the fix to the sibling (named
-    in both module docstrings) or split the substrate deliberately."""
-    import dataclasses
-    import inspect
+def test_both_twins_ride_the_core_substrate():
+    """The framework is single-homed in core.http.service_health; both
+    probe-set modules must re-export ITS HealthResult (not re-grow a
+    local copy — the pre-consolidation drift this replaced). Successor
+    of the source-text sync guard, which merely alarmed on drift."""
+    from core.http import service_health as core_sh
 
     from cve_diff.infra import service_health as diff_sh
 
     env_sh = _load_env_twin()
-    env_fields = [(f.name, f.default) for f in
-                  dataclasses.fields(env_sh.HealthResult)]
-    diff_fields = [(f.name, f.default) for f in
-                   dataclasses.fields(diff_sh.HealthResult)]
-    assert env_fields == diff_fields
-    assert inspect.getsource(env_sh.HealthResult.as_row) == (
-        inspect.getsource(diff_sh.HealthResult.as_row)
-    )
+    assert diff_sh.HealthResult is core_sh.HealthResult
+    assert env_sh.HealthResult is core_sh.HealthResult
 
 
 def test_grounding_pair_warning_present_in_both_twins():
     """Either of NVD/OSV suffices to ground a CVE; both twins must warn
     when BOTH are down (the rule had drifted: only the cve-env copy
-    carried it)."""
+    carried it — now both delegate to the shared renderer)."""
     from cve_diff.infra import service_health as diff_sh
 
     env_sh = _load_env_twin()

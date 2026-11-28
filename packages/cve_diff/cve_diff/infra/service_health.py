@@ -1,9 +1,11 @@
-"""Service health probes.
+"""Service health probes for the cve-diff pipeline.
 
-SIBLING MODULE: ``cve_env/infra/service_health.py`` — same
-``HealthResult``/``as_row``/``render_table`` substrate over a
-different probe set. A substrate fix here usually applies there
-(``tests/unit/infra/test_service_health.py`` pins the shared shapes).
+The framework (``HealthResult``/``as_row``/``timed_get``/
+``render_table``/``has_critical_failure``) lives in
+:mod:`core.http.service_health`; this module owns only the cve-diff
+probe set and its critical-name registry. The sibling probe set is
+``cve_env/infra/service_health.py`` (same substrate, different
+probes).
 
 For each external service the pipeline depends on, a fast (≤ 10s)
 probe that:
@@ -24,66 +26,46 @@ without delaying the main work. Each probe returns within ``timeout_s``
 
 from __future__ import annotations
 
-import functools
 import json
 import os
 import socket
 import subprocess
 import time
-from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from core.http import HttpError
-from core.security.log_sanitisation import sanitise_for_terminal
-from core.http.urllib_backend import UrllibClient
+from core.http.service_health import (
+    HealthResult,
+    get_client,
+    has_critical_failure as _has_critical_failure,
+    render_table as _render_table,
+    run_probes,
+    timed_get,
+)
 
-
-@dataclass(frozen=True, slots=True)
-class HealthResult:
-    name: str
-    ok: bool
-    latency_ms: float
-    detail: str = ""
-    rate_limit: str = ""  # human-readable hint if available
-
-    def as_row(self) -> str:
-        status = "✓" if self.ok else "✗"
-        latency = f"{self.latency_ms:>6.0f} ms" if self.latency_ms < 99999 else "  --"
-        # ``detail`` / ``rate_limit`` carry live-network error text
-        # (HttpError bodies, response header hints): a proxied or
-        # MITM'd endpoint can put ANSI/OSC bytes there, and this row
-        # reaches the operator TTY through the registered CLI writers.
-        # Escape + bound at the render (the old bare [:60] slice
-        # bounded length but relayed escape bytes verbatim).
-        detail = sanitise_for_terminal(self.detail, max_len=60)
-        rl = (f" [{sanitise_for_terminal(self.rate_limit, max_len=40)}]"
-              if self.rate_limit else "")
-        return f"  {status}  {self.name:<22} {latency}  {detail}{rl}"
-
+if TYPE_CHECKING:
+    from core.http import Response
+    from core.http.urllib_backend import UrllibClient
 
 _TIMEOUT_S = 10
 
 
-@functools.lru_cache(maxsize=1)
 def _client() -> UrllibClient:
-    return UrllibClient(user_agent="cve-diff-health/0.1")
+    """Shared cached core.http client under the health probes' user
+    agent (constructor snapshots the operator proxy env — probes must
+    answer for the network path real fetches use; see
+    :func:`core.http.service_health.get_client`)."""
+    return get_client("cve-diff-health/0.1")
 
 
-def _timed_get(url: str, headers: dict | None = None) -> tuple[float, dict | bytes | None, int, str]:
-    """Return (latency_ms, body_or_none, status, error). ``body`` is parsed JSON
-    when the Content-Type looks like JSON, raw bytes otherwise."""
-    start = time.monotonic()
-    try:
-        resp = _client().request(
-            "GET", url, headers=headers, timeout=_TIMEOUT_S, retries=0,
-        )
-        elapsed = (time.monotonic() - start) * 1000.0
-        try:
-            body = resp.json()
-        except Exception:
-            body = resp.body
-        return (elapsed, body, resp.status, "")
-    except HttpError as exc:
-        return ((time.monotonic() - start) * 1000.0, None, exc.status or 0, str(exc)[:120])
+def _timed_get(
+    url: str, headers: dict[str, str] | None = None
+) -> tuple[float, Response | None, str]:
+    """Single-shot timed GET through this module's client (the test
+    patch point). Shape and policy — ``(latency_ms, response, error)``,
+    ``retries=0``, ``raise_on_status=False`` — are
+    :func:`core.http.service_health.timed_get`'s."""
+    return timed_get(_client(), url, headers)
 
 
 def _health_model() -> str:
@@ -201,26 +183,28 @@ def probe_anthropic() -> HealthResult:
 def probe_nvd() -> HealthResult:
     api_key = os.environ.get("NVD_API_KEY", "").strip()
     headers = {"apiKey": api_key} if api_key else {}
-    latency, _body, status, err = _timed_get(
+    latency, resp, err = _timed_get(
         "https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2016-5195",
         headers=headers,
     )
     if err:
         return HealthResult("NVD API", False, latency, detail=f"network: {err}")
-    if status != 200:
-        return HealthResult("NVD API", False, latency, detail=f"http {status}")
+    if resp is None or resp.status_code != 200:
+        code = resp.status_code if resp else "?"
+        return HealthResult("NVD API", False, latency, detail=f"http {code}")
     rl = "with API key (50 req/30s)" if api_key else "no API key (5 req/30s — slow)"
     return HealthResult("NVD API", True, latency, detail="ok", rate_limit=rl)
 
 
 def probe_osv() -> HealthResult:
-    latency, _body, status, err = _timed_get(
+    latency, resp, err = _timed_get(
         "https://api.osv.dev/v1/vulns/CVE-2016-5195"
     )
     if err:
         return HealthResult("OSV API", False, latency, detail=f"network: {err}")
-    if status != 200:
-        return HealthResult("OSV API", False, latency, detail=f"http {status}")
+    if resp is None or resp.status_code != 200:
+        code = resp.status_code if resp else "?"
+        return HealthResult("OSV API", False, latency, detail=f"http {code}")
     return HealthResult("OSV API", True, latency, detail="ok")
 
 
@@ -264,14 +248,19 @@ def probe_github() -> HealthResult:
     headers = {"Accept": "application/vnd.github+json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    latency, body, status, err = _timed_get(
+    latency, resp, err = _timed_get(
         "https://api.github.com/rate_limit",
         headers=headers,
     )
     if err:
         return HealthResult("GitHub API", False, latency, detail=f"network: {err}")
-    if status != 200:
-        return HealthResult("GitHub API", False, latency, detail=f"http {status}")
+    if resp is None or resp.status_code != 200:
+        code = resp.status_code if resp else "?"
+        return HealthResult("GitHub API", False, latency, detail=f"http {code}")
+    try:
+        body = resp.json()
+    except HttpError:
+        body = None  # non-JSON body — rate-limit hint degrades to "?"
     data = body if isinstance(body, dict) else {}
     core = (data.get("resources") or {}).get("core") or {}
     remaining = core.get("remaining", "?")
@@ -281,35 +270,38 @@ def probe_github() -> HealthResult:
 
 
 def probe_debian() -> HealthResult:
-    latency, _body, status, err = _timed_get(
+    latency, resp, err = _timed_get(
         "https://security-tracker.debian.org/tracker/CVE-2016-5195",
     )
     if err:
         return HealthResult("Debian tracker", False, latency, detail=f"network: {err}")
-    if status != 200:
-        return HealthResult("Debian tracker", False, latency, detail=f"http {status}")
+    if resp is None or resp.status_code != 200:
+        code = resp.status_code if resp else "?"
+        return HealthResult("Debian tracker", False, latency, detail=f"http {code}")
     return HealthResult("Debian tracker", True, latency, detail="ok")
 
 
 def probe_ubuntu() -> HealthResult:
-    latency, _body, status, err = _timed_get(
+    latency, resp, err = _timed_get(
         "https://ubuntu.com/security/cves.json?q=CVE-2016-5195",
     )
     if err:
         return HealthResult("Ubuntu tracker", False, latency, detail=f"network: {err}")
-    if status != 200:
-        return HealthResult("Ubuntu tracker", False, latency, detail=f"http {status}")
+    if resp is None or resp.status_code != 200:
+        code = resp.status_code if resp else "?"
+        return HealthResult("Ubuntu tracker", False, latency, detail=f"http {code}")
     return HealthResult("Ubuntu tracker", True, latency, detail="ok")
 
 
 def probe_redhat() -> HealthResult:
-    latency, _body, status, err = _timed_get(
+    latency, resp, err = _timed_get(
         "https://access.redhat.com/hydra/rest/securitydata/cve/CVE-2016-5195.json",
     )
     if err:
         return HealthResult("Red Hat tracker", False, latency, detail=f"network: {err}")
-    if status != 200:
-        return HealthResult("Red Hat tracker", False, latency, detail=f"http {status}")
+    if resp is None or resp.status_code != 200:
+        code = resp.status_code if resp else "?"
+        return HealthResult("Red Hat tracker", False, latency, detail=f"http {code}")
     return HealthResult("Red Hat tracker", True, latency, detail="ok")
 
 
@@ -347,37 +339,17 @@ CRITICAL_NAMES = frozenset({"DNS resolution", "Anthropic API", "OSV API", "GitHu
 
 def run_all() -> list[HealthResult]:
     """Run every probe sequentially. Returns results in display order."""
-    return [probe() for probe in PROBES]
+    return run_probes(PROBES)
 
 
 def render_table(results: list[HealthResult]) -> str:
-    """Format results as a fixed-width table for terminal display."""
-    lines = ["", "Service health probes:", ""]
-    lines.extend(r.as_row() for r in results)
-    lines.append("")
-    failing_critical = [r.name for r in results if not r.ok and r.name in CRITICAL_NAMES]
-    # NVD/OSV grounding-pair rule (ported from the cve-env sibling):
-    # either source suffices to ground a CVE, so the pair-level outage
-    # deserves its own warning — the agent has no working grounding
-    # source at all when BOTH are down.
-    nvd_ok = any(r.ok and r.name == "NVD API" for r in results)
-    osv_ok = any(r.ok and r.name == "OSV API" for r in results)
-    if not nvd_ok and not osv_ok:
-        lines.append(
-            "⚠ Both NVD and OSV are unhealthy. Agent has no working "
-            "CVE-grounding source."
-        )
-    if failing_critical:
-        lines.append(
-            f"⚠ {len(failing_critical)} CRITICAL service(s) unhealthy: "
-            f"{', '.join(failing_critical)}. Bench will likely fail."
-        )
-    elif any(not r.ok for r in results):
-        lines.append("Some non-critical services are degraded. Bench may run with reduced data sources.")
-    else:
-        lines.append("All probes passed.")
-    return "\n".join(lines)
+    """Format results as a fixed-width table (shared renderer over the
+    cve-diff critical set; includes the NVD/OSV grounding-pair notes)."""
+    return _render_table(results, critical_names=CRITICAL_NAMES)
 
 
 def has_critical_failure(results: list[HealthResult]) -> bool:
-    return any(not r.ok and r.name in CRITICAL_NAMES for r in results)
+    """True on any per-name critical outage; the substrate also treats
+    the NVD+OSV pair being down as critical (here OSV alone is already
+    critical, so the pair rule adds no extra trips for this probe set)."""
+    return _has_critical_failure(results, critical_names=CRITICAL_NAMES)

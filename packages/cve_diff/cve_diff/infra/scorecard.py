@@ -1,8 +1,10 @@
 """Scorecard feed for the discovery agent.
 
-SIBLING MODULE: ``cve_env/infra/scorecard.py`` — the build-side feed
-with the same no-record policy over ``core/llm/scorecard``. A
-feed-policy fix here usually applies there.
+The sidecar resolution and never-raise record live in
+:func:`core.llm.scorecard.feed.record_adjudicated_event`; this module
+owns only the discovery decision class and its adjudication. The
+sibling feed is ``cve_env/infra/scorecard.py`` (build-side policy over
+the same recorder).
 
 Records one ``TOOL_EVIDENCE`` observation per adjudicated discovery
 pick onto the ``(model, "cve-diff:discovery")`` cell of RAPTOR's
@@ -25,27 +27,14 @@ operator's scorecard sidecar as a side effect.
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING
+
+from core.llm.scorecard.feed import record_adjudicated_event
 
 if TYPE_CHECKING:  # pragma: no cover — type-only import
     from core.llm.scorecard.scorecard import ModelScorecard
 
-logger = logging.getLogger(__name__)
-
 DECISION_CLASS = "cve-diff:discovery"
-
-
-def _default_scorecard() -> ModelScorecard:
-    """Resolve the shared scorecard sidecar through the shared
-    resolver (``RAPTOR_SCORECARD_PATH`` override first, then
-    ``RAPTOR_DIR/out/llm_scorecard.json``, then a bare relative
-    default) — an inline copy of that convention is exactly the drift
-    ``core/llm/scorecard/paths.py`` exists to prevent."""
-    from core.llm.scorecard.paths import default_scorecard_path
-    from core.llm.scorecard.scorecard import ModelScorecard
-
-    return ModelScorecard(default_scorecard_path())
 
 
 def record_discovery_outcome(
@@ -61,22 +50,10 @@ def record_discovery_outcome(
     or scorecard I/O trouble — the pipeline result must never depend
     on telemetry succeeding.
     """
-    if not model_id:
-        return False
-    try:
-        from core.llm.scorecard.scorecard import EventType
-
-        sc = scorecard if scorecard is not None else _default_scorecard()
-        sc.record_event(
-            DECISION_CLASS,
-            model_id,
-            EventType.TOOL_EVIDENCE,
-            "correct" if verified else "incorrect",
-        )
-        return True
-    except Exception:  # noqa: BLE001 — telemetry must never break the pipeline
-        logger.debug(
-            "scorecard: discovery outcome record failed for %s",
-            cve_id, exc_info=True,
-        )
-        return False
+    return record_adjudicated_event(
+        DECISION_CLASS,
+        model_id,
+        "correct" if verified else "incorrect",
+        scorecard=scorecard,
+        context=cve_id,
+    )

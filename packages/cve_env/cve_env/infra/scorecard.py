@@ -1,8 +1,10 @@
 """Scorecard feed for environment builds.
 
-SIBLING MODULE: ``cve_diff/infra/scorecard.py`` — the discovery-side
-feed with the same no-record policy over ``core/llm/scorecard``. A
-feed-policy fix here usually applies there.
+The sidecar resolution and never-raise record live in
+:func:`core.llm.scorecard.feed.record_adjudicated_event`; this module
+owns only the build decision classes and their adjudication. The
+sibling feed is ``cve_diff/infra/scorecard.py`` (discovery-side policy
+over the same recorder).
 
 Records one ``TOOL_EVIDENCE`` observation per adjudicated build onto
 the ``(model, "cve-env:build")`` cell of RAPTOR's model scorecard
@@ -24,13 +26,12 @@ never write the operator's scorecard sidecar as a side effect.
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING
+
+from core.llm.scorecard.feed import record_adjudicated_event
 
 if TYPE_CHECKING:  # pragma: no cover — type-only import
     from core.llm.scorecard.scorecard import ModelScorecard
-
-logger = logging.getLogger(__name__)
 
 DECISION_CLASS = "cve-env:build"
 #: Operator-described (--describe) builds are a WEAKER oracle than
@@ -49,16 +50,6 @@ _ADJUDICATION: dict[str, str] = {
 }
 
 
-def _default_scorecard() -> ModelScorecard:
-    """Resolve the shared scorecard sidecar through the shared
-    resolver (RAPTOR_SCORECARD_PATH override, then RAPTOR_DIR/out,
-    then bare) — see ``core/llm/scorecard/paths.py``."""
-    from core.llm.scorecard.paths import default_scorecard_path
-    from core.llm.scorecard.scorecard import ModelScorecard
-
-    return ModelScorecard(default_scorecard_path())
-
-
 def record_build_outcome(
     model_id: str,
     cve_id: str,
@@ -73,19 +64,11 @@ def record_build_outcome(
     change a run's result.
     """
     outcome = _ADJUDICATION.get(status)
-    if not model_id or outcome is None:
+    if outcome is None:
         return False
-    try:
-        from core.llm.scorecard.scorecard import EventType
-
-        sc = scorecard if scorecard is not None else _default_scorecard()
-        decision_class = (DECISION_CLASS_DESCRIBED
-                          if cve_id.startswith("DESC-")
-                          else DECISION_CLASS)
-        sc.record_event(decision_class, model_id, EventType.TOOL_EVIDENCE, outcome)  # type: ignore[arg-type]
-        return True
-    except Exception:  # noqa: BLE001 — telemetry must never break the run
-        logger.debug(
-            "scorecard: build outcome record failed for %s", cve_id, exc_info=True,
-        )
-        return False
+    decision_class = (DECISION_CLASS_DESCRIBED
+                      if cve_id.startswith("DESC-")
+                      else DECISION_CLASS)
+    return record_adjudicated_event(
+        decision_class, model_id, outcome, scorecard=scorecard, context=cve_id,
+    )
