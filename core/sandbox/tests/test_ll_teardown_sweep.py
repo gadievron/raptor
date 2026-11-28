@@ -400,6 +400,26 @@ class TestSweeperSignalScopeStamp(unittest.TestCase):
         self.assertIs(
             r.sandbox_info.get("teardown_sweep_signal_unscoped"),
             True)
+        # Marker-scrub residual named: the backstop alone is the
+        # whole sweep on this posture, and it is env-scrub-able.
+        self.assertEqual(
+            r.sandbox_info.get("teardown_sweep_mechanism"),
+            "env-marker")
+
+    @requires_landlock
+    def test_mechanism_names_both_arms_when_sweeper_forks(self):
+        """`teardown_sweep=True` alone reads as full coverage; the
+        mechanism stamp must name the arms so the env-marker scrub
+        residual is visible in the honesty record."""
+        if not os.path.exists(_SYS_PY):
+            self.skipTest("system python3 not present")
+        r = self._run_true()
+        if not r.sandbox_info.get("teardown_sweep"):
+            self.skipTest("run did not take the no-namespace posture")
+        # Test hosts resolve libc — both arms engage.
+        self.assertEqual(
+            r.sandbox_info.get("teardown_sweep_mechanism"),
+            "subreaper+env-marker")
 
 
 class TestSweepBackstopUnit(unittest.TestCase):
@@ -442,6 +462,9 @@ class TestNamespacePathUnaffected(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
         if r.sandbox_info.get("mount_ns_active"):
             self.assertNotIn("teardown_sweep", r.sandbox_info)
+            # pid-ns teardown is the namespace cascade — no sweep
+            # mechanism stamp belongs on that posture either.
+            self.assertNotIn("teardown_sweep_mechanism", r.sandbox_info)
 
 
 if __name__ == "__main__":

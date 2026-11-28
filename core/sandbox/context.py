@@ -9170,6 +9170,21 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             # sweeper forks) never runs.
             _sweep_info = result.sandbox_info  # type: ignore[attr-defined]
             _sweep_info["teardown_sweep"] = True
+            # Sweep MECHANISM (honesty record for the marker-scrub
+            # residual): the marked-process backstop finds orphans by
+            # the ``_SBX_RUN_ID`` environ marker, so a descendant that
+            # re-execs with a cleaned env is invisible to it — only
+            # the subreaper arm catches that shape, by pid tracking.
+            # Name which arms actually ran instead of letting
+            # ``teardown_sweep=True`` read as full coverage:
+            # "subreaper+env-marker" = both arms engaged;
+            # "env-marker" = the scrub-able backstop ALONE (libc never
+            # resolved, no sweeper forked — an env-cleaning descendant
+            # survives teardown on this posture).
+            _sweep_info["teardown_sweep_mechanism"] = (
+                "subreaper+env-marker"
+                if _reaper_cell.get("sweeper_engaged")
+                else "env-marker")
             # Sweeper-killability gap (kernel limitation, stamped
             # honestly like the Landlock metadata/TRUNCATE gaps
             # below): the sweeper forks BEFORE Landlock restrict_self,
