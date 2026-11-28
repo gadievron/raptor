@@ -801,6 +801,24 @@ def test_module_aborts_on_load_propagated():
     assert by_name["after_abort"].get("module_aborts_on_load") is True
 
 
+def test_module_abort_boundary_function_stays_reviewable():
+    """A definition AT the abort line is not proven unreachable — the
+    reachability witness uses the strict line > abort_line, and the
+    mark demotes the gap to dead, so the boundary must not demote."""
+    checklist = {
+        "files": [{
+            "path": "b.py",
+            "module_aborts_on_load": {"line": 3, "summary": "raise ImportError"},
+            "items": [
+                {"name": "at_abort", "line_start": 3, "line_end": 4},
+            ],
+        }],
+    }
+    gaps = compute_gaps(checklist, [])
+    assert "module_aborts_on_load" not in gaps[0]
+    assert "dead" not in gaps[0]
+
+
 def test_build_excluded_propagated():
     checklist = {
         "files": [{

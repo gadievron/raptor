@@ -958,7 +958,12 @@ def compute_gaps(
             file_abort = file_info.get("module_aborts_on_load")
             if isinstance(file_abort, dict):
                 abort_line = file_abort.get("line", 0)
-                if abort_line and line_start >= abort_line:
+                # Strictly after the abort, matching the reachability
+                # witness (core/analysis/reach_audit.py): a definition
+                # AT the abort line is not proven unreachable, and the
+                # mark demotes the gap to dead — the boundary must
+                # fail toward keeping it reviewable.
+                if abort_line and line_start > abort_line:
                     gap["module_aborts_on_load"] = True
             if isinstance(file_info.get("build_excluded"), dict):
                 gap["build_excluded"] = True
