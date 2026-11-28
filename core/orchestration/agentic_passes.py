@@ -990,7 +990,17 @@ def run_reachability_prepass(
             "reachability prepass: enrichment failed",
             exc_info=True,
         )
-        marked = 0
+        # Honour the documented contract: any failure reports
+        # ran=False with a non-None skipped_reason (consumers log it
+        # instead of claiming a 0-mark prepass ran). The inventory is
+        # still returned — it was built successfully and stays
+        # reusable downstream.
+        return ReachabilityPrepassResult(
+            ran=False,
+            skipped_reason="enrichment failed",
+            inventory=inventory,
+            duration_s=time.monotonic() - t0,
+        )
     finally:
         if reach_token is not None:
             from core.analysis.reach_audit import reset_joern_server

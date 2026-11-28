@@ -149,6 +149,30 @@ def test_handles_malformed_checklist(tmp_path):
         assert result.skipped_reason
 
 
+def test_enrichment_failure_reports_not_ran(tmp_path, monkeypatch):
+    """An enrichment crash must honour the documented contract —
+    ran=False with a non-None skipped_reason (pre-fix it claimed
+    ran=True with marked_count=0). The built inventory is still
+    returned for downstream reuse."""
+    import core.orchestration.reachability_enrichment as enrich_mod
+
+    target = _project(tmp_path, {"src/x.py": "def f(): pass\n"})
+    out_dir = tmp_path / "agentic-out"
+    _write_checklist(out_dir, {
+        "src/x.py": [{"name": "f", "kind": "function"}],
+    })
+
+    def _boom(*args: object, **kwargs: object) -> int:
+        raise RuntimeError("enrichment exploded")
+
+    monkeypatch.setattr(enrich_mod, "mark_unreachable_low_priority", _boom)
+
+    result = run_reachability_prepass(target, out_dir)
+    assert result.ran is False
+    assert result.skipped_reason == "enrichment failed"
+    assert result.inventory is not None
+
+
 def test_duration_recorded(tmp_path):
     target = _project(tmp_path, {"src/x.py": "def f(): pass\n"})
     out_dir = tmp_path / "agentic-out"
