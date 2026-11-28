@@ -3727,7 +3727,37 @@ class TreeSitterExtractor:
         return name, ptype
 
     def _extract_return_type(self, node) -> str | None:
-        # C/C++: return type is a sibling before the function_declarator
+        # Grammar-stamped fields first — they cover the shapes a
+        # positional child walk misses (Java/C# generics, C/C++
+        # pointer and reference returns): java stamps `type`, c/c++
+        # stamp `type` + a `declarator` wrapper chain, c# `returns`,
+        # go `result`, python/rust/ts `return_type`.
+        base = node.child_by_field_name("type")
+        decl = node.child_by_field_name("declarator")
+        if base is not None and decl is not None:
+            # C/C++: `char *f()` parses as type=char with the stars on
+            # the declarator chain — re-attach them.
+            suffix = ""
+            while decl is not None and decl.type in self._CPP_DECL_WRAPPERS:
+                suffix += "*" if decl.type == "pointer_declarator" else "&"
+                decl = next(
+                    (c for c in decl.children
+                     if c.type == "function_declarator"
+                     or c.type in self._CPP_DECL_WRAPPERS),
+                    None,
+                )
+            if decl is None or decl.type != "function_declarator":
+                # Unrecognised declarator chain — refuse rather than
+                # mint a wrong type.
+                return None
+            text = base.text.decode()
+            return f"{text} {suffix}" if suffix else text
+        for field in ("return_type", "result", "returns", "type"):
+            child = node.child_by_field_name(field)
+            if child is not None:
+                return child.text.decode().lstrip(": ").strip() or None
+
+        # Positional fallback for grammars without field stamps.
         func_decl_pos = None
         for i, child in enumerate(node.children):
             if child.type in ("function_declarator",):

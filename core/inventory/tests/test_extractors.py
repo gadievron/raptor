@@ -765,6 +765,49 @@ class TestTreeSitter:
         names = {f.name: f.metadata.visibility for f in funcs}
         assert names.get("Public") == "exported"
 
+    @requires_ts("java")
+    def test_java_generic_return_type(self):
+        code = (
+            "public class T {\n"
+            "    public java.util.Map<String, java.util.List<Foo>> m(int x) {\n"
+            "        return null;\n"
+            "    }\n"
+            "}"
+        )
+        funcs = extract_functions("T.java", "java", code)
+        assert funcs[0].metadata.return_type == (
+            "java.util.Map<String, java.util.List<Foo>>")
+
+    @requires_ts("c")
+    def test_c_pointer_return_type(self):
+        code = "static char **dup_twice(const char *s) {\n    return 0;\n}\n"
+        funcs = extract_functions("t.c", "c", code)
+        assert funcs[0].metadata.return_type == "char **"
+
+    @requires_ts("cpp")
+    def test_cpp_reference_return_type(self):
+        code = "Foo &get(int i) {\n    static Foo f;\n    return f;\n}\n"
+        funcs = extract_functions("t.cpp", "cpp", code)
+        assert funcs[0].metadata.return_type == "Foo &"
+
+    @requires_ts("go")
+    def test_go_pointer_return_type(self):
+        code = "package p\nfunc f(x int) *T {\n    return nil\n}\n"
+        funcs = extract_functions("t.go", "go", code)
+        assert funcs[0].metadata.return_type == "*T"
+
+    @requires_ts("csharp")
+    def test_csharp_generic_return_type(self):
+        code = (
+            "class A {\n"
+            "    public Dictionary<string, int> M(int x) {\n"
+            "        return null;\n"
+            "    }\n"
+            "}"
+        )
+        funcs = extract_functions("A.cs", "csharp", code)
+        assert funcs[0].metadata.return_type == "Dictionary<string, int>"
+
     def test_ts_languages_available(self):
         langs = _get_ts_languages()
         assert "python" in langs
