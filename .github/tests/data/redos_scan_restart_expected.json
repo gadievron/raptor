@@ -154,7 +154,7 @@
    "digests": [
     "7bac92ef17b0"
    ],
-   "exp": 1.07,
+   "exp": 1.06,
    "verdict": "linear"
   },
   "core/audit/auth_witnesses.py\u001f_GETTER_DECL_RE": {
@@ -210,7 +210,7 @@
    "digests": [
     "65ffe561ec4e"
    ],
-   "exp": 1.06,
+   "exp": 1.07,
    "verdict": "linear"
   },
   "core/audit/caller_lock.py\u001f\\b(?:X|X)\\w*\\s*\\(": {
@@ -280,7 +280,7 @@
    "digests": [
     "67411e1bdce8"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "verdict": "linear"
   },
   "core/audit/cocci_flow.py\u001f[`'\\\"]?\\b([A-Za-z_][A-Za-z0-9_]*)\\(\\)?[`": {
@@ -406,7 +406,7 @@
    "digests": [
     "c173a0fff31c"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "verdict": "linear"
   },
   "core/audit/condition_classifier.py\u001f_RESOURCE_RE": {
@@ -420,7 +420,7 @@
    "digests": [
     "f527a6acff01"
    ],
-   "exp": 0.99,
+   "exp": 1.0,
    "verdict": "linear"
   },
   "core/audit/condition_smt.py\u001f\\b(\\w+)\\s*(?:,\\s*\\w+\\s*)?(?::?=)\\s*strco": {
@@ -476,7 +476,7 @@
    "digests": [
     "be592db3fa7b"
    ],
-   "exp": 1.07,
+   "exp": 1.06,
    "verdict": "linear"
   },
   "core/audit/condition_smt.py\u001f_GO_ATOI_RE": {
@@ -696,14 +696,14 @@
    "digests": [
     "9337696cf86c"
    ],
-   "exp": 1.99,
+   "exp": 2.0,
    "verdict": "adjudicated"
   },
   "core/audit/dark_verify/_resolve.py\u001f_PY_EXT_SUFFIX_GLOBS[sha256:c7576fa032bf]": {
    "digests": [
     "c7576fa032bf"
    ],
-   "exp": 2.01,
+   "exp": 2.0,
    "verdict": "adjudicated"
   },
   "core/audit/decompiler_sanitise.py\u001f_CLASS_MEMBER_RE": {
@@ -836,7 +836,7 @@
    "digests": [
     "f7b4a925ef64"
    ],
-   "exp": 1.03,
+   "exp": 1.0,
    "verdict": "linear"
   },
   "core/audit/joern_verify.py\u001f[`'\\\"]?\\b([A-Za-z_][A-Za-z0-9_]*)[`'\\\"]?": {
@@ -972,7 +972,7 @@
    "digests": [
     "e1f4089e2628"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "verdict": "linear"
   },
   "core/audit/parser_shape.py\u001f_ERROR_PATH_RE": {
@@ -986,7 +986,7 @@
    "digests": [
     "ae40fb5f77d0"
    ],
-   "exp": 1.01,
+   "exp": 1.02,
    "verdict": "linear"
   },
   "core/audit/path_feasibility.py\u001fif_patterns": {
@@ -1066,7 +1066,7 @@
    "digests": [
     "451711e8fcea"
    ],
-   "exp": 1.06,
+   "exp": 1.07,
    "verdict": "linear"
   },
   "core/audit/precondition_check.py\u001f\\bexecv\\w*\\s*\\(": {
@@ -1087,7 +1087,7 @@
    "digests": [
     "b43f78d16024"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "verdict": "linear"
   },
   "core/audit/prefilter.py\u001f\\b(?:while|for)\\b.{0,200}\\b(\\w+)\\s*<\\s*(": {
@@ -1187,7 +1187,7 @@
    "digests": [
     "5182f1664553"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "verdict": "linear"
   },
   "core/audit/prefilter.py\u001f_WRAPPER_REF_TOKEN_RE": {
@@ -1307,7 +1307,7 @@
    "digests": [
     "87a22b640da8"
    ],
-   "exp": 1.03,
+   "exp": 1.02,
    "verdict": "linear"
   },
   "core/audit/release_order.py\u001f_RELEASE_HEADER_PARAM_RE": {
@@ -1638,7 +1638,7 @@
    "digests": [
     "8fe688d1a940"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "verdict": "linear"
   },
   "core/concepts/study.py\u001f\\b(struct\\s+\\w+|[A-Za-z_]\\w{3,}_[A-Za-z_": {
@@ -1673,7 +1673,7 @@
    "digests": [
     "e082325c8dd4"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "verdict": "linear"
   },
   "core/dataflow/injection_prescreen.py\u001f_PY_STRICT_SUB": {
@@ -1750,7 +1750,7 @@
    "digests": [
     "37de29a408f1"
    ],
-   "exp": 1.98,
+   "exp": 1.96,
    "verdict": "adjudicated"
   },
   "core/inventory/extractors.py\u001fPATTERNS[sha256:922331e690c9]": {
@@ -1883,7 +1883,7 @@
    "digests": [
     "39a9efa70ae9"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "verdict": "linear"
   },
   "core/inventory/macro_resolve.py\u001f_ENUMERATOR_NAME_RE": {
@@ -1925,35 +1925,35 @@
    "digests": [
     "29eb48db7b62"
    ],
-   "exp": 1.99,
+   "exp": 2.0,
    "verdict": "adjudicated"
   },
   "core/iris/specs.py\u001flines[sha256:5f33a892b9ad]": {
    "digests": [
     "5f33a892b9ad"
    ],
-   "exp": 1.99,
+   "exp": 2.01,
    "verdict": "adjudicated"
   },
   "core/iris/specs.py\u001flines[sha256:70e776e25c31]": {
    "digests": [
     "70e776e25c31"
    ],
-   "exp": 1.99,
+   "exp": 2.0,
    "verdict": "adjudicated"
   },
   "core/iris/specs.py\u001flines[sha256:74f670123f14]": {
    "digests": [
     "74f670123f14"
    ],
-   "exp": 2.0,
+   "exp": 2.01,
    "verdict": "adjudicated"
   },
   "core/iris/specs.py\u001flines[sha256:88e933d23e53]": {
    "digests": [
     "88e933d23e53"
    ],
-   "exp": 1.99,
+   "exp": 2.01,
    "verdict": "adjudicated"
   },
   "core/iris/specs.py\u001flines[sha256:8eba6201f599]": {
@@ -1967,7 +1967,7 @@
    "digests": [
     "439e5df59d15"
    ],
-   "exp": 1.05,
+   "exp": 1.0,
    "verdict": "linear"
   },
   "core/license/detector.py\u001f_ANDOR_SPLIT_RE_CI": {
@@ -2022,6 +2022,13 @@
   "core/license/spdx.py\u001f_OPERATOR_SPLIT_RE": {
    "digests": [
     "8d3a6059885f"
+   ],
+   "exp": 1.0,
+   "verdict": "linear"
+  },
+  "core/llm/client.py\u001f_GATEWAY_STATUS_RE": {
+   "digests": [
+    "e6aa9bd78b8a"
    ],
    "exp": 1.0,
    "verdict": "linear"
@@ -2257,7 +2264,7 @@
    "note": "Alternative-token assignment detection gates the whitespace run with an operand lookbehind; only the run start is viable. Both consumers reject conditions above MAX_CONDITION_CHARS (2048) before masking and search. The complete non-starved scan lane is oracle-linear; assignment/mutation conservatism and operator coverage are unchanged.",
    "verdict": "linear"
   },
-  "core/startup/init.py\u001fm": {
+  "core/startup/init.py\u001f_TOOL_VERSION_RE": {
    "digests": [
     "8c37c47787c0"
    ],
@@ -2366,7 +2373,7 @@
    "digests": [
     "13f45e410764"
    ],
-   "exp": 0.88,
+   "exp": 1.0,
    "verdict": "linear"
   },
   "packages/autonomous/dialogue.py\u001fcode_block_match": {
@@ -2774,7 +2781,7 @@
    "digests": [
     "9af72d7b56ad"
    ],
-   "exp": 1.01,
+   "exp": 1.0,
    "verdict": "linear"
   },
   "packages/sca/update.py\u001fparts": {
