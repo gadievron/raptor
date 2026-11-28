@@ -70,7 +70,10 @@ def _coerce_str(value) -> str:
     return ""
 
 
-def translate_pipeline_output(pipeline_output: dict) -> list[dict]:
+def translate_pipeline_output(
+    pipeline_output: dict,
+    span_index: Optional[dict] = None,
+) -> list[dict]:
     """Convert OpenAnt pipeline_output.json findings to Raptor finding schema.
 
     Returns empty list on empty input; shape drift never raises — a
@@ -82,6 +85,12 @@ def translate_pipeline_output(pipeline_output: dict) -> list[dict]:
     reports repo-relative paths, so no repo root is needed here
     — path relativisation happens at the dedup join
     (``deduplicate_with_sarif``), where absolute SARIF URIs enter.
+
+    ``span_index`` (from :func:`unit_span_index` over the scan dir's
+    ``dataset.json``) carries the analysed units' APPROXIMATE line
+    spans; when a finding's unit resolves there, the translated record
+    gets ``startLine``/``endLine`` so the SARIF dedup can key on range
+    overlap instead of collapsing every same-file same-CWE pair.
     """
     if not pipeline_output:
         return []
@@ -111,7 +120,7 @@ def translate_pipeline_output(pipeline_output: dict) -> list[dict]:
             unknown_verdicts[verdict or "<missing>"] = (
                 unknown_verdicts.get(verdict or "<missing>", 0) + 1
             )
-        translated = _translate_finding(finding, idx)
+        translated = _translate_finding(finding, idx, span_index)
         if translated is not None:
             result.append(translated)
     if skipped_malformed:
@@ -141,6 +150,7 @@ def translate_pipeline_output(pipeline_output: dict) -> list[dict]:
 def _translate_finding(
     finding: dict,
     index: int,
+    span_index: Optional[dict] = None,
 ) -> Optional[dict]:
     # OpenAnt uses "stage1_verdict" in pipeline_output.json
     # (verdict spellings are hostile-influenced too — capped like ids)
@@ -164,12 +174,20 @@ def _translate_finding(
     finding_name = (_coerce_str(finding.get("name"))
                     or _coerce_str(finding.get("cwe_name")))[:_NAME_CAP]
 
+    # Approximate line span from the scan's own unit inventory: the
+    # route_key doubles as the unit id (``file:function``), with the
+    # dataset's (file, function_name) spelling as the fallback key.
+    span = None
+    if span_index:
+        span = (span_index.get(route_key)
+                or span_index.get((file_rel, route_key)))
+
     return {
         "finding_id": _make_finding_id(finding, file_rel, cwe_str, index),
         "rule_id": f"openant/{cwe_str}" if cwe_str else "openant/unknown",
         "file": file_rel,
-        "startLine": None,
-        "endLine": None,
+        "startLine": span[0] if span else None,
+        "endLine": span[1] if span else None,
         "snippet": snippet[:_SNIPPET_CAP] if snippet else "",
         "message": message[:_MESSAGE_CAP] if message else "",
         "level": level,
@@ -284,6 +302,56 @@ def _normalize_path(file_path: str, repo_root: Optional[Path] = None) -> str:
     return norm
 
 
+def unit_span_index(scan_dir: str | Path) -> dict:
+    """Approximate line spans for the scan's analysed units.
+
+    Reads the scan dir's ``dataset.json`` through the coverage
+    overlay's hostile-hardened reader (byte-budgeted, row-capped) and
+    returns ``{unit_id: (lo, hi), (file, function): (lo, hi)}`` — both
+    key spellings, because a finding's ``location.function`` is the
+    route_key, which is usually the unit id but may be the bare
+    function name. Fully defensive: any failure yields ``{}`` (span
+    enrichment is additive; the translation must never degrade over
+    it). Duplicate names keep the first span seen — the ranges are
+    documented as approximate.
+    """
+    index: dict = {}
+    try:
+        from packages.openant.coverage import _dataset_origin_index
+        for uid, entry in _dataset_origin_index(Path(scan_dir)).items():
+            origin = entry.get("origin") or {}
+            file = origin.get("file_path")
+            fn = origin.get("function_name")
+            lo = origin.get("start_line")
+            hi = origin.get("end_line")
+            if (not isinstance(file, str) or not file
+                    or not isinstance(lo, int) or isinstance(lo, bool)
+                    or lo <= 0):
+                continue
+            if not isinstance(hi, int) or isinstance(hi, bool) or hi < lo:
+                hi = lo
+            index.setdefault(uid, (lo, hi))
+            if isinstance(fn, str) and fn:
+                index.setdefault((file, fn), (lo, hi))
+    except Exception:  # noqa: BLE001 — hostile scan-dir artifact; spans are additive
+        logger.debug("openant unit span index unreadable", exc_info=True)
+        return {}
+    return index
+
+
+def _line_span(f: dict) -> Optional[tuple[int, int]]:
+    """A finding's ``[startLine, endLine]`` span, ``None`` when it has
+    no usable line info (bools and non-positive values excluded —
+    forged values must not enter interval arithmetic)."""
+    lo = f.get("startLine")
+    if not isinstance(lo, int) or isinstance(lo, bool) or lo <= 0:
+        return None
+    hi = f.get("endLine")
+    if not isinstance(hi, int) or isinstance(hi, bool) or hi < lo:
+        hi = lo
+    return (lo, hi)
+
+
 def deduplicate_with_sarif(
     openant_findings: list[dict],
     sarif_findings: list[dict],
@@ -291,34 +359,51 @@ def deduplicate_with_sarif(
 ) -> tuple[list[dict], int]:
     """Remove OpenAnt findings that duplicate SARIF findings.
 
-    Deduplication key: (repo_relative_file, cwe_id) — no line numbers
-    (OpenAnt findings are function-granularity and carry none) and no
-    function name (SARIF results don't reliably carry one), so two
-    DISTINCT same-file same-CWE findings do collapse; the SARIF side
-    is kept as the richer record. Pass ``repo_path`` so absolute SARIF
-    URIs and repo-relative OpenAnt paths land in the same key
-    population.
+    Deduplication key: (repo_relative_file, cwe_id), refined by line
+    RANGE OVERLAP when both sides carry one. An OpenAnt finding whose
+    translated span (``unit_span_index`` enrichment) does not overlap
+    any same-file same-CWE SARIF finding's span is a DISTINCT finding
+    and survives; without a span on either side the pair falls back to
+    the conservative file+CWE collapse (the SARIF side is kept as the
+    richer record — the failure direction stays double-report, never
+    loss of the mechanically located finding). Pass ``repo_path`` so
+    absolute SARIF URIs and repo-relative OpenAnt paths land in the
+    same key population.
 
     Returns:
         (merged_unique_list, count_of_openant_dropped)
     """
     repo_root = Path(repo_path) if repo_path else None
-    sarif_keys: set[tuple] = set()
+    # key -> spans of the SARIF findings under it (None = no line
+    # info, which conservatively collides with everything).
+    sarif_spans: dict[tuple, list[Optional[tuple[int, int]]]] = {}
     for f in sarif_findings:
         key = _finding_key(f, repo_root)
         if key:
-            sarif_keys.add(key)
+            sarif_spans.setdefault(key, []).append(_line_span(f))
 
     kept = []
     dropped = 0
     for f in openant_findings:
         key = _finding_key(f, repo_root)
-        if key and key in sarif_keys:
+        spans = sarif_spans.get(key) if key else None
+        if spans is not None and _collides(_line_span(f), spans):
             dropped += 1
         else:
             kept.append(f)
 
     return sarif_findings + kept, dropped
+
+
+def _collides(
+    span: Optional[tuple[int, int]],
+    sarif_spans: list[Optional[tuple[int, int]]],
+) -> bool:
+    if span is None:
+        return True  # no line info on the OpenAnt side — file+CWE collapse
+    lo, hi = span
+    return any(s is None or (s[0] <= hi and s[1] >= lo)
+               for s in sarif_spans)
 
 
 def _finding_key(f: dict, repo_root: Optional[Path] = None) -> Optional[tuple]:

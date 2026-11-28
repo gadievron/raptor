@@ -12,7 +12,11 @@ Usage:
 from .config import OpenAntConfig, get_config, is_available
 from .recovery import RECOVERED_TIER, recover_dropped_verdicts
 from .scanner import run_openant_scan
-from .translator import translate_pipeline_output, deduplicate_with_sarif
+from .translator import (
+    deduplicate_with_sarif,
+    translate_pipeline_output,
+    unit_span_index,
+)
 
 __all__ = [
     "OpenAntConfig",
@@ -23,4 +27,5 @@ __all__ = [
     "run_openant_scan",
     "translate_pipeline_output",
     "deduplicate_with_sarif",
+    "unit_span_index",
 ]

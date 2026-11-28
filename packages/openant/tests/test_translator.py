@@ -538,5 +538,129 @@ class TestUnknownVerdictWarningBounded(unittest.TestCase):
         self.assertIn("more distinct spelling", msg)
 
 
+class TestRangeAwareDedup(unittest.TestCase):
+    """Two DISTINCT same-file same-CWE findings used to collapse —
+    with unit spans on the OpenAnt side the dedup keys on range
+    overlap, and only genuinely overlapping pairs drop."""
+
+    def _sarif(self, file, cwe, lo, hi=None):
+        f = {"file": file, "cwe_id": cwe, "tool": "semgrep",
+             "startLine": lo}
+        if hi is not None:
+            f["endLine"] = hi
+        return f
+
+    def _openant(self, file, cwe, lo=None, hi=None):
+        return {"file": file, "cwe_id": cwe, "tool": "openant",
+                "startLine": lo, "endLine": hi}
+
+    def test_non_overlapping_span_survives(self):
+        sarif = [self._sarif("a.py", "CWE-89", 10, 20)]
+        oa = [self._openant("a.py", "CWE-89", 100, 140)]
+        merged, dropped = deduplicate_with_sarif(oa, sarif)
+        self.assertEqual(dropped, 0)
+        self.assertEqual(len(merged), 2)
+
+    def test_overlapping_span_drops(self):
+        sarif = [self._sarif("a.py", "CWE-89", 10, 20)]
+        oa = [self._openant("a.py", "CWE-89", 15, 40)]
+        merged, dropped = deduplicate_with_sarif(oa, sarif)
+        self.assertEqual(dropped, 1)
+        self.assertEqual(merged[0]["tool"], "semgrep")
+
+    def test_spanless_openant_keeps_conservative_collapse(self):
+        sarif = [self._sarif("a.py", "CWE-89", 10, 20)]
+        oa = [self._openant("a.py", "CWE-89")]
+        _merged, dropped = deduplicate_with_sarif(oa, sarif)
+        self.assertEqual(dropped, 1)
+
+    def test_spanless_sarif_collides_with_everything(self):
+        sarif = [{"file": "a.py", "cwe_id": "CWE-89", "tool": "semgrep"}]
+        oa = [self._openant("a.py", "CWE-89", 100, 140)]
+        _merged, dropped = deduplicate_with_sarif(oa, sarif)
+        self.assertEqual(dropped, 1)
+
+    def test_forged_line_values_never_enter_interval_arithmetic(self):
+        sarif = [{"file": "a.py", "cwe_id": "CWE-89", "tool": "semgrep",
+                  "startLine": "10", "endLine": True}]
+        oa = [self._openant("a.py", "CWE-89", -5, "40")]
+        # Both degrade to spanless: conservative collapse, no crash.
+        _merged, dropped = deduplicate_with_sarif(oa, sarif)
+        self.assertEqual(dropped, 1)
+
+
+def _write_dataset(tmp_path, units):
+    import json
+    (tmp_path / "dataset.json").write_text(
+        json.dumps({"units": units}), encoding="utf-8")
+
+
+def _unit(uid, file, fn, lo, hi):
+    return {"id": uid, "unit_type": "function",
+            "code": {"primary_origin": {
+                "file_path": file, "function_name": fn,
+                "start_line": lo, "end_line": hi}}}
+
+
+def test_unit_span_index_keys_both_spellings(tmp_path):
+    from packages.openant.translator import unit_span_index
+    _write_dataset(tmp_path, [
+        _unit("app/views.py:execute_query", "app/views.py",
+              "execute_query", 40, 62),
+    ])
+    index = unit_span_index(tmp_path)
+    assert index["app/views.py:execute_query"] == (40, 62)
+    assert index[("app/views.py", "execute_query")] == (40, 62)
+
+
+def test_unit_span_index_screens_forged_rows(tmp_path):
+    from packages.openant.translator import unit_span_index
+    _write_dataset(tmp_path, [
+        _unit("u1", "a.py", "f", "40", 62),      # string start_line
+        _unit("u2", "a.py", "g", -3, 10),        # non-positive
+        _unit("u3", "a.py", "h", 10, 5),         # inverted -> (10, 10)
+        "not-a-dict",
+    ])
+    index = unit_span_index(tmp_path)
+    assert "u1" not in index and "u2" not in index
+    assert index["u3"] == (10, 10)
+
+
+def test_unit_span_index_missing_dataset_is_empty(tmp_path):
+    from packages.openant.translator import unit_span_index
+    assert unit_span_index(tmp_path) == {}
+    assert unit_span_index(tmp_path / "nonexistent") == {}
+
+
+def test_translation_carries_spans_through_to_dedup(tmp_path):
+    """End-to-end over the two new seams: dataset span -> translated
+    startLine/endLine -> range-aware survival against SARIF."""
+    from packages.openant.translator import unit_span_index
+    _write_dataset(tmp_path, [
+        _unit("app/views.py:execute_query", "app/views.py",
+              "execute_query", 40, 62),
+    ])
+    translated = translate_pipeline_output(
+        {"findings": [_finding()]},
+        span_index=unit_span_index(tmp_path))
+    assert translated[0]["startLine"] == 40
+    assert translated[0]["endLine"] == 62
+
+    sarif = [{"file": "app/views.py", "cwe_id": "CWE-89",
+              "tool": "semgrep", "startLine": 200, "endLine": 210}]
+    merged, dropped = deduplicate_with_sarif(translated, sarif)
+    assert dropped == 0 and len(merged) == 2
+    overlapping = [{"file": "app/views.py", "cwe_id": "CWE-89",
+                    "tool": "semgrep", "startLine": 50, "endLine": 55}]
+    _merged, dropped = deduplicate_with_sarif(translated, overlapping)
+    assert dropped == 1
+
+
+def test_translation_without_span_index_keeps_none_lines():
+    translated = translate_pipeline_output({"findings": [_finding()]})
+    assert translated[0]["startLine"] is None
+    assert translated[0]["endLine"] is None
+
+
 if __name__ == "__main__":
     unittest.main()

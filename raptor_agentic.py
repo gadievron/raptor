@@ -4788,6 +4788,7 @@ def main() -> int:
             from packages.openant import (
                 deduplicate_with_sarif,
                 translate_pipeline_output,
+                unit_span_index,
             )
 
             # The scan subprocess ran concurrently with the scanners
@@ -4851,8 +4852,13 @@ def main() -> int:
                     print(f"⚠️  OpenAnt unavailable: {_oa_err}",
                           file=sys.stderr)
             else:
+                # Unit spans from the scan's own dataset.json give the
+                # translated findings approximate line ranges, so the
+                # SARIF dedup below collapses only genuinely
+                # overlapping same-file same-CWE pairs.
                 raw = translate_pipeline_output(
                     oa_result.get("pipeline_output") or {},
+                    span_index=unit_span_index(oa_out),
                 )
                 # Checkpoint-verdict recovery: hint-tier candidates for
                 # unit verdicts the scanner's own report dropped
