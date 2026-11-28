@@ -338,3 +338,64 @@ class TestCapProvenance:
         assert audit_cli._resume_cost_cap(
             0.0, {"max_cost_usd": 400.0}, tmp_path) == (None, True)
         assert capsys.readouterr().out == ""
+
+
+class TestSpendEvidenceClamp:
+    """Remaining-budget clamp when the verifiable spend floor is gone:
+    with only the CAP stamped, destroying the child-writable spend
+    evidence re-booked $0 against the verified cap on every
+    kill/resume cycle — an unbounded budget multiplier."""
+
+    def test_verified_floor_passes_remaining_through(self, audit_cli,
+                                                     tmp_path, capsys):
+        from core.audit.resume import persist_spend_floor
+        persist_spend_floor(tmp_path, 12.5)
+        assert audit_cli._spend_evidence_clamped_remaining(
+            350.0, False, tmp_path) == 350.0
+        assert capsys.readouterr().out == ""
+
+    def test_missing_floor_clamps_with_banner(self, audit_cli, tmp_path,
+                                              capsys):
+        assert audit_cli._spend_evidence_clamped_remaining(
+            350.0, False, tmp_path) == 50.0
+        out = capsys.readouterr().out
+        assert "spend-floor.json" in out
+        assert "--max-cost" in out
+
+    def test_tampered_floor_clamps(self, audit_cli, tmp_path, capsys):
+        import json as _json
+        from core.audit.resume import (
+            SPEND_FLOOR_FILENAME,
+            persist_spend_floor,
+        )
+        persist_spend_floor(tmp_path, 300.0)
+        path = tmp_path / SPEND_FLOOR_FILENAME
+        data = _json.loads(path.read_text(encoding="utf-8"))
+        data["spend_usd"] = 0.0
+        path.write_text(_json.dumps(data), encoding="utf-8")
+        assert audit_cli._spend_evidence_clamped_remaining(
+            350.0, False, tmp_path) == 50.0
+        assert "no valid provenance stamp" in capsys.readouterr().out
+
+    def test_cli_override_is_honored_as_given(self, audit_cli, tmp_path,
+                                              capsys):
+        # --max-cost is the operator restating the segment's budget.
+        assert audit_cli._spend_evidence_clamped_remaining(
+            350.0, True, tmp_path) == 350.0
+        assert capsys.readouterr().out == ""
+
+    def test_uncapped_run_never_clamps(self, audit_cli, tmp_path,
+                                       capsys):
+        # No cap to multiply: None passes through untouched.
+        assert audit_cli._spend_evidence_clamped_remaining(
+            None, False, tmp_path) is None
+        assert capsys.readouterr().out == ""
+
+    def test_at_or_under_default_passes_through(self, audit_cli,
+                                                tmp_path, capsys):
+        # Nothing to gain below the clamp: no banner noise.
+        assert audit_cli._spend_evidence_clamped_remaining(
+            50.0, False, tmp_path) == 50.0
+        assert audit_cli._spend_evidence_clamped_remaining(
+            10.0, False, tmp_path) == 10.0
+        assert capsys.readouterr().out == ""

@@ -48,6 +48,7 @@ from core.run.resume import (  # noqa: F401 — re-exported audit surface
     persist_spend_floor,
     remaining_budget_usd,
     spans_drift,
+    spend_floor_trusted,
     spend_floor_usd,
     spend_value,
 )

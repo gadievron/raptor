@@ -25,8 +25,10 @@ from core.run.resume import (
     resume_ineligibility,
     save_run_config,
     spans_drift,
+    spend_floor_trusted,
     spend_floor_usd,
 )
+from core.run.resume import SPEND_FLOOR_FILENAME
 
 _CONFIG = "example-run-config.json"
 
@@ -687,6 +689,65 @@ class TestSpendEvidence(unittest.TestCase):
             self.assertEqual(spend_floor_usd(out), 4.0)
             persist_spend_floor(out, 6.5)
             self.assertEqual(spend_floor_usd(out), 6.5)
+
+    def test_spend_floor_seeds_zero_when_absent(self):
+        # The $0 seed makes "no spend yet" distinguishable from
+        # "spend evidence destroyed": the file exists and verifies
+        # from run start.
+        with TemporaryDirectory() as d:
+            out = Path(d)
+            persist_spend_floor(out, 0.0, segment=1)
+            self.assertTrue((out / SPEND_FLOOR_FILENAME).is_file())
+            self.assertEqual(spend_floor_usd(out), 0.0)
+            self.assertTrue(spend_floor_trusted(out))
+
+    def test_spend_floor_trusted_round_trip(self):
+        with TemporaryDirectory() as d:
+            out = Path(d)
+            persist_spend_floor(out, 4.0, segment=1)
+            self.assertTrue(spend_floor_trusted(out))
+
+    def test_spend_floor_trusted_absent_false(self):
+        with TemporaryDirectory() as d:
+            self.assertFalse(spend_floor_trusted(Path(d)))
+
+    def test_spend_floor_trusted_tampered_false(self):
+        # A rewritten figure (the re-arm vector: zero the booked
+        # spend) keeps a stale token that no longer covers the value.
+        with TemporaryDirectory() as d:
+            out = Path(d)
+            persist_spend_floor(out, 400.0)
+            path = out / SPEND_FLOOR_FILENAME
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["spend_usd"] = 0.0
+            path.write_text(json.dumps(data), encoding="utf-8")
+            self.assertFalse(spend_floor_trusted(out))
+            # The tampered VALUE still books (refuse-to-spend
+            # direction) — only the trust probe degrades.
+            self.assertEqual(spend_floor_usd(out), 0.0)
+
+    def test_spend_floor_trusted_unstamped_false(self):
+        # Legacy pre-stamp sidecar (or a wholesale rewrite).
+        with TemporaryDirectory() as d:
+            out = Path(d)
+            (out / SPEND_FLOOR_FILENAME).write_text(
+                json.dumps({"spend_usd": 4.0}), encoding="utf-8")
+            self.assertFalse(spend_floor_trusted(out))
+            self.assertEqual(spend_floor_usd(out), 4.0)  # still books
+
+    def test_spend_floor_trusted_cross_run_copy_false(self):
+        # A stamped floor copied from another run dir must not vouch
+        # here: the token binds the run dir it was minted for.
+        with TemporaryDirectory() as d:
+            donor = Path(d) / "donor"
+            donor.mkdir()
+            persist_spend_floor(donor, 4.0)
+            victim = Path(d) / "victim"
+            victim.mkdir()
+            (victim / SPEND_FLOOR_FILENAME).write_bytes(
+                (donor / SPEND_FLOOR_FILENAME).read_bytes())
+            self.assertTrue(spend_floor_trusted(donor))
+            self.assertFalse(spend_floor_trusted(victim))
 
     def test_remaining_budget(self):
         self.assertIsNone(remaining_budget_usd(None, 100.0))

@@ -482,17 +482,34 @@ def persist_spend_floor(
     if clamped is None:
         return
     spend_usd = clamped
-    if spend_usd <= spend_floor_usd(out_dir):
+    path = out_dir / SPEND_FLOOR_FILENAME
+    # Seed even a $0 floor while the file is ABSENT: the floor is the
+    # verifiable half of the resume budget's spend evidence, and a
+    # stamped file that exists from segment start lets resume tell
+    # "no spend yet" apart from "evidence destroyed". Once the file
+    # exists the write stays monotonic.
+    if path.exists() and spend_usd <= spend_floor_usd(out_dir):
         return
     payload: dict[str, Any] = {"spend_usd": round(spend_usd, 6)}
     if segment is not None:
         payload["segment"] = segment
-    path = out_dir / SPEND_FLOOR_FILENAME
+    # Authorship token over the persisted figure (run-dir bound): the
+    # sidecar lives in a run dir less-trusted code can write, and the
+    # resume budget clamp trusts only a floor whose stamp verifies
+    # (see spend_floor_trusted). Stamped over the ROUNDED value so the
+    # verify side reproduces it from the JSON round trip.
+    from core.run.resume_state_provenance import stamp_spend_floor
+    stamp_spend_floor(payload, out_dir)
     save_json(path, payload)
 
 
 def spend_floor_usd(out_dir: Path) -> float:
-    """The persisted incremental spend floor, $0 when absent/corrupt."""
+    """The persisted incremental spend floor, $0 when absent/corrupt.
+
+    Deliberately does NOT require a verifying stamp: the value is only
+    ever BOOKED as spend (max-of-evidence), and booking an unverified
+    figure fails in the refuse-to-spend direction. Verification gates
+    live where trust is granted — :func:`spend_floor_trusted`."""
     path = Path(out_dir) / SPEND_FLOOR_FILENAME
     if not path.is_file():
         return 0.0
@@ -501,6 +518,27 @@ def spend_floor_usd(out_dir: Path) -> float:
         return 0.0
     spend = spend_value(data.get("spend_usd"))
     return 0.0 if spend is None else spend
+
+
+def spend_floor_trusted(out_dir: Path) -> bool:
+    """Whether the persisted spend floor carries a verifying authorship
+    stamp for THIS run dir.
+
+    The floor is the designated verifiable half of the resume budget's
+    booked-spend evidence: every other source (reconciled ledger,
+    journal, telemetry) is plain child-writable JSON, so with only the
+    CAP stamped, destroying the spend evidence re-booked $0 against
+    the verified cap on every kill/resume cycle. False for an absent,
+    unreadable, unstamped (legacy), tampered, or cross-run-copied
+    floor — the resume clamp's degrade path, never an error."""
+    path = Path(out_dir) / SPEND_FLOOR_FILENAME
+    if not path.is_file():
+        return False
+    data = load_json(path, max_bytes=_RESUME_JSON_MAX_BYTES)
+    if not isinstance(data, dict):
+        return False
+    from core.run.resume_state_provenance import verify_spend_floor
+    return verify_spend_floor(data, Path(out_dir))
 
 
 def max_of_evidence(

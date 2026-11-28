@@ -14,6 +14,14 @@ per-purpose key:
 * the **persisted cost cap** (``max_cost_usd`` in a pipeline's pinned
   run config) — a rewritten cap (``0``/huge) silently lifted the
   operator's budget on resume.
+* the **incremental spend floor** (``spend_usd`` in
+  ``spend-floor.json``) — the verifiable half of the resume budget's
+  booked-spend evidence. The cap alone being stamped was asymmetric:
+  destroying the (child-writable) spend evidence re-booked $0 against
+  the verified cap on every kill/resume cycle, multiplying the
+  operator's budget. A verified floor proves the evidence chain is
+  intact; an unverified/absent one makes resume clamp its remaining
+  budget to the conservative default.
 * the **sealed run target** (``target_path`` in the run metadata) —
   the authoritative record of what the run was pointed at. Consumers
   grant it real authority: the one-target gate admits privileged
@@ -85,9 +93,13 @@ COST_CAP_PROVENANCE_KEY = "max_cost_usd_provenance"
 #: Metadata key under which the sealed-target token is stored.
 TARGET_PATH_PROVENANCE_KEY = "target_path_provenance"
 
+#: Spend-floor payload key under which the floor token is stored.
+SPEND_FLOOR_PROVENANCE_KEY = "spend_usd_provenance"
+
 _WORKER_KIND = "run-worker-liveness"
 _COST_CAP_KIND = "audit-resume-cost-cap"
 _TARGET_KIND = "run-target-path"
+_SPEND_FLOOR_KIND = "resume-spend-floor"
 
 _warned_paths: set[str] = set()
 
@@ -355,6 +367,54 @@ def verify_cost_cap(config: Mapping[str, Any], out_dir: Path) -> bool:
         return False
 
 
+# ── Incremental spend floors (spend-floor.json) ──────────────────────
+
+def _spend_floor_fields(value: object, out_dir: Path) -> dict[str, str]:
+    # Same injective canonical as the cost cap: the verify side
+    # reproduces the mint side from the JSON-decoded value.
+    return {
+        "kind": _SPEND_FLOOR_KIND,
+        "spend_usd": _cap_canonical(value),
+        "run_dir": str(Path(out_dir).resolve()),
+    }
+
+
+def stamp_spend_floor(payload: dict[str, Any], out_dir: Path) -> None:
+    """Stamp a spend-floor payload's ``spend_usd`` (including a $0
+    seed — the FLOOR is the verifiable half of the resume budget, and
+    its ABSENCE must be distinguishable from "no spend yet") before it
+    is persisted under *out_dir*. No usable key → the floor persists
+    unstamped and resume applies its conservative clamp."""
+    payload.pop(SPEND_FLOOR_PROVENANCE_KEY, None)
+    try:
+        token = _mint(_spend_floor_fields(payload.get("spend_usd"), out_dir))
+    except OSError:
+        # Unresolvable run dir: persist unstamped — demote-never-error.
+        return
+    if token:
+        payload[SPEND_FLOOR_PROVENANCE_KEY] = token
+
+
+def verify_spend_floor(payload: Mapping[str, Any], out_dir: Path) -> bool:
+    """Whether *payload*'s ``spend_usd`` was stamped for THIS run dir
+    by THIS install. False for unstamped (legacy / foreign / tampered)
+    floors and on any verification failure — the caller's clamp path,
+    never an error. Note the asymmetry with the VALUE's use: an
+    unverified floor still COUNTS as booked spend (booking more is the
+    refuse-to-spend fail direction); verification only gates whether
+    resume may trust that the spend evidence chain is intact."""
+    if not isinstance(payload, Mapping):
+        return False
+    token = payload.get(SPEND_FLOOR_PROVENANCE_KEY)
+    if not token:
+        return False
+    try:
+        return _verify(
+            _spend_floor_fields(payload.get("spend_usd"), out_dir), token)
+    except OSError:
+        return False
+
+
 # ── Sealed run targets (run metadata) ────────────────────────────────
 
 def _target_fields(value: str, out_dir: Path) -> dict[str, str]:
@@ -413,14 +473,17 @@ def verified_target_path(
 
 __all__ = [
     "COST_CAP_PROVENANCE_KEY",
+    "SPEND_FLOOR_PROVENANCE_KEY",
     "TARGET_PATH_PROVENANCE_KEY",
     "WORKER_PROVENANCE_KEY",
     "first_unverified_liveness_report",
     "key_usable",
     "stamp_cost_cap",
+    "stamp_spend_floor",
     "stamp_target_path",
     "stamp_worker_record",
     "verified_target_path",
     "verify_cost_cap",
+    "verify_spend_floor",
     "verify_worker_record",
 ]

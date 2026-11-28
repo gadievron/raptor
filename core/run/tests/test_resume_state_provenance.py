@@ -190,6 +190,56 @@ class TestCostCap:
         assert not rsp.verify_cost_cap(cfg, tmp_path)
 
 
+class TestSpendFloor:
+    def test_stamp_then_verify(self, tmp_path: Path):
+        payload = {"spend_usd": 4.25, "segment": 2}
+        rsp.stamp_spend_floor(payload, tmp_path)
+        assert rsp.SPEND_FLOOR_PROVENANCE_KEY in payload
+        assert rsp.verify_spend_floor(payload, tmp_path)
+
+    def test_json_round_trip_verifies(self, tmp_path: Path):
+        import json
+        payload = {"spend_usd": 4.25}
+        rsp.stamp_spend_floor(payload, tmp_path)
+        assert rsp.verify_spend_floor(
+            json.loads(json.dumps(payload)), tmp_path)
+
+    def test_zero_seed_stamps_and_verifies(self, tmp_path: Path):
+        # The $0 run-start seed is a real stamped record: deleting the
+        # file later must be distinguishable from "no spend yet".
+        payload = {"spend_usd": 0.0}
+        rsp.stamp_spend_floor(payload, tmp_path)
+        assert rsp.verify_spend_floor(payload, tmp_path)
+
+    def test_tampered_value_fails(self, tmp_path: Path):
+        # The re-arm vector: zero the booked figure under the stale
+        # token.
+        payload = {"spend_usd": 400.0}
+        rsp.stamp_spend_floor(payload, tmp_path)
+        payload["spend_usd"] = 0.0
+        assert not rsp.verify_spend_floor(payload, tmp_path)
+
+    def test_cross_run_copy_fails(self, tmp_path: Path):
+        payload = {"spend_usd": 4.0}
+        rsp.stamp_spend_floor(payload, tmp_path / "run-a")
+        assert rsp.verify_spend_floor(payload, tmp_path / "run-a")
+        assert not rsp.verify_spend_floor(payload, tmp_path / "run-b")
+
+    def test_legacy_unstamped_fails_quietly(self, tmp_path: Path):
+        assert not rsp.verify_spend_floor({"spend_usd": 4.0}, tmp_path)
+        assert not rsp.verify_spend_floor({}, tmp_path)
+
+    def test_cost_cap_token_never_cross_verifies(self, tmp_path: Path):
+        # Shared key, distinct kinds: a cap token over the same number
+        # must not verify as a floor token for the same run dir.
+        cfg = {"max_cost_usd": 4.0}
+        rsp.stamp_cost_cap(cfg, tmp_path)
+        payload = {"spend_usd": 4.0,
+                   rsp.SPEND_FLOOR_PROVENANCE_KEY:
+                       cfg[rsp.COST_CAP_PROVENANCE_KEY]}
+        assert not rsp.verify_spend_floor(payload, tmp_path)
+
+
 class TestTargetPath:
     def test_stamp_then_verified_returns_value(self, tmp_path: Path):
         record = {"target_path": "/src/app"}
@@ -303,6 +353,18 @@ class TestUnresolvableRunDir:
         rsp.stamp_cost_cap(config, tmp_path)
         with self._vanished_cwd(tmp_path) as rel:
             assert rsp.verify_cost_cap(config, rel) is False
+
+    def test_stamp_spend_floor_persists_unstamped(self, tmp_path: Path):
+        payload = {"spend_usd": 4.0}
+        with self._vanished_cwd(tmp_path) as rel:
+            rsp.stamp_spend_floor(payload, rel)
+        assert rsp.SPEND_FLOOR_PROVENANCE_KEY not in payload
+
+    def test_verify_spend_floor_degrades_false(self, tmp_path: Path):
+        payload = {"spend_usd": 4.0}
+        rsp.stamp_spend_floor(payload, tmp_path)
+        with self._vanished_cwd(tmp_path) as rel:
+            assert rsp.verify_spend_floor(payload, rel) is False
 
     def test_stamp_target_persists_unstamped(self, tmp_path: Path):
         record = {"target_path": "/src/app"}

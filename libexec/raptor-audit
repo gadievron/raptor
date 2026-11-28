@@ -2352,6 +2352,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         # at resume time (_resume_cost_cap) instead of being honored.
         stamp_cost_cap(_run_cfg, out_dir)
         save_run_config(out_dir, _run_cfg)
+        # Seed the stamped $0 spend floor NOW: the floor is the
+        # verifiable half of the resume budget's spend evidence, and
+        # existing (stamped) from run start lets a later resume tell
+        # "no spend yet" apart from "spend evidence destroyed".
+        from core.audit.resume import persist_spend_floor
+        persist_spend_floor(out_dir, 0.0, segment=1)
     except Exception:
         logging.getLogger(__name__).warning(
             "audit-run-config.json persist failed — this run will "
@@ -3599,6 +3605,9 @@ def cmd_resume(args: argparse.Namespace) -> int:
             flush=True,
         )
 
+    remaining = _spend_evidence_clamped_remaining(
+        remaining, cap_overridden, out_dir)
+
     # --- lifecycle: interrupted/failed → running, segment row ---
     try:
         segment = resume_run(out_dir, note="raptor-audit resume")
@@ -3936,6 +3945,46 @@ def _resume_cost_cap(
         flush=True,
     )
     return _UNVERIFIED_CAP_DEFAULT_USD, False
+
+
+def _spend_evidence_clamped_remaining(
+    remaining: float | None,
+    cap_overridden: bool,
+    out_dir: Path,
+) -> float | None:
+    """Clamp a resume segment's remaining budget when the verifiable
+    spend evidence is gone.
+
+    The cap half of the resume budget is provenance-checked
+    (:func:`_resume_cost_cap`), but booked spend is assembled from
+    child-writable evidence (reconciled ledger, journal, floor VALUE).
+    The spend floor is the stamped member of that set
+    (``persist_spend_floor`` seeds and stamps it from run start), so a
+    resume that cannot verify it must assume the spend evidence chain
+    was destroyed: every kill/resume cycle would otherwise re-book $0
+    against the verified cap, silently multiplying the operator's
+    budget. Clamps to :data:`_UNVERIFIED_CAP_DEFAULT_USD` with a loud
+    banner; no clamp when the floor verifies, when the budget is
+    already at/under the default (nothing to gain), when the run is
+    uncapped (``None`` — no cap to multiply), or when the operator
+    restated this segment's budget with an explicit ``--max-cost``
+    (``cap_overridden``)."""
+    from core.audit.resume import spend_floor_trusted
+    if (cap_overridden or remaining is None
+            or remaining <= _UNVERIFIED_CAP_DEFAULT_USD
+            or spend_floor_trusted(out_dir)):
+        return remaining
+    print(
+        "resume spend evidence: spend-floor.json is missing or "
+        "carries no valid provenance stamp for this run dir "
+        "(legacy run, moved run dir, or destroyed/tampered spend "
+        "evidence) — the booked figure cannot be trusted as "
+        "complete. Clamping this segment's remaining budget from "
+        f"${remaining:.2f} to ${_UNVERIFIED_CAP_DEFAULT_USD:.2f}; "
+        "pass --max-cost to set this segment's budget explicitly.",
+        flush=True,
+    )
+    return _UNVERIFIED_CAP_DEFAULT_USD
 
 
 def _study_job_call_limit_arg(value: str) -> int:
