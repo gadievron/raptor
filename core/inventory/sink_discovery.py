@@ -319,7 +319,9 @@ class TransitiveReach:
     """A function that transitively reaches a dangerous sink."""
     file: str
     function: str
-    distance: int        # hop count to nearest dangerous sink
+    distance: int        # hops to the nearest DIRECT dangerous caller
+                         # (BFS seeds those at 0, so the sink call
+                         # itself is one further edge away)
     sinks: list[str]     # dangerous targets reachable (transitively)
     chain: list[ChainHop] | None = None  # forward path toward sink
 
