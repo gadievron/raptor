@@ -370,15 +370,43 @@ def cmd_record(args: argparse.Namespace) -> int:
     )
     from core.audit.evidence_grade import defang_model_body, defang_model_text
 
+    # File-mediated text inputs: bodies and hypotheses that quote
+    # target/tool-derived bytes must reach this process as file data,
+    # never as inline shell-line values (the caller's shell would
+    # expand $(...) carried in the quoted text). getattr: programmatic
+    # callers construct bare namespaces without the file attrs.
+    body_file = getattr(args, "body_file", None)
+    hypothesis_file = getattr(args, "hypothesis_file", None)
+    if body_file is not None and args.body:
+        print("error: --body and --body-file are mutually exclusive",
+              file=sys.stderr)
+        return 1
+    if hypothesis_file is not None and args.hypothesis:
+        print("error: --hypothesis and --hypothesis-file are mutually "
+              "exclusive", file=sys.stderr)
+        return 1
+    raw_body = args.body
+    raw_hypothesis = args.hypothesis
+    try:
+        if body_file is not None:
+            raw_body = (sys.stdin.read() if body_file == "-"
+                        else Path(body_file).read_text(encoding="utf-8"))
+        if hypothesis_file is not None:
+            raw_hypothesis = Path(hypothesis_file).read_text(
+                encoding="utf-8").strip()
+    except OSError as e:
+        print(f"error: cannot read text input file: {e}", file=sys.stderr)
+        return 1
+
     # Agent-authored text: the recording agent never mints a machine
     # marker into its own journal row (a `[mechanical]` lead would read
     # the row as a non-review; registered `in` markers would survive
     # into re-imported outcomes). Defanged once at this boundary into
     # locals — the argparse namespace is left as parsed.
-    rec_body = defang_model_body(args.body) if args.body else args.body
+    rec_body = defang_model_body(raw_body) if raw_body else raw_body
     rec_hypothesis = (
-        defang_model_text(args.hypothesis) if args.hypothesis
-        else args.hypothesis
+        defang_model_text(raw_hypothesis) if raw_hypothesis
+        else raw_hypothesis
     )
 
     out_dir = Path(args.out)
@@ -4809,6 +4837,12 @@ def main() -> int:
     p_rec.add_argument("--function", required=True)
     p_rec.add_argument("--status", required=True, choices=sorted({"clean", "suspicious", "finding", "error", "dormant"}))
     p_rec.add_argument("--body", default="")
+    p_rec.add_argument("--body-file", default=None,
+                       help="Read the review body from a file ('-' = stdin). "
+                            "Required channel when the body quotes "
+                            "target/tool-derived text — that text must never "
+                            "ride a shell command line. Mutually exclusive "
+                            "with --body.")
     p_rec.add_argument("--line-start", type=int, default=None)
     p_rec.add_argument("--line-end", type=int, default=None)
     p_rec.add_argument("--cwe", default=None)
@@ -4819,6 +4853,9 @@ def main() -> int:
                        help="Required for --status finding")
     p_rec.add_argument("--hypothesis", default=None,
                        help="Required for --status finding/suspicious/dormant")
+    p_rec.add_argument("--hypothesis-file", default=None,
+                       help="Read the hypothesis from a file — the file-safe "
+                            "variant of --hypothesis (mutually exclusive)")
     p_rec.add_argument("--vuln-type", default=None,
                        help="Required for --status finding")
     p_rec.add_argument("--related-to", default=None,
