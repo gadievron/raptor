@@ -480,3 +480,21 @@ def test_gate_refuses_unknown_severity_at_high_floor() -> None:
     import pytest
     with pytest.raises(ValueError, match="invalid severity"):
         thresholds.evaluate([_vuln("unknown")], thresholds.ThresholdConfig(fail_on_severity="high"))
+
+
+def test_gate_tolerates_capitalised_severity() -> None:
+    """severity_rank is documented case-insensitive (LLM verdicts and
+    hand-edited findings capitalise); a row that ranks and reports fine
+    must not hard-fail the gate's validation. It still GATES correctly."""
+    cfg = thresholds.ThresholdConfig(fail_on_severity="high")
+    passed, fails = thresholds.evaluate([_vuln("High")], cfg)
+    assert passed is False
+    assert len(fails) == 1
+    passed, _fails = thresholds.evaluate([_vuln("LOW")], cfg)
+    assert passed is True
+
+
+def test_gate_still_refuses_non_string_severity() -> None:
+    import pytest
+    with pytest.raises(ValueError, match="invalid severity"):
+        thresholds.evaluate([_vuln(3)], thresholds.ThresholdConfig(fail_on_severity="high"))

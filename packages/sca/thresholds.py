@@ -85,7 +85,14 @@ def evaluate(
             raise ValueError(f"finding {index}: expected an object")
         if "suppressed" in row and type(row["suppressed"]) is not bool:
             raise ValueError(f"finding {index}: suppression status must be a boolean")
-        if row.get("severity", "info") not in (*_SEVERITY_CHOICES, "none"):
+        # Case-insensitive, matching severity_rank's documented
+        # tolerance: LLM verdicts and hand-edited findings frequently
+        # capitalise ("High", "CRITICAL"); such a row ranks and
+        # reports fine, so the gate must not hard-fail on it. Unknown
+        # labels and non-strings stay rejected (fail-closed).
+        severity = row.get("severity", "info")
+        if (not isinstance(severity, str)
+                or severity.lower() not in (*_SEVERITY_CHOICES, "none")):
             raise ValueError(f"finding {index}: invalid severity")
         if not isinstance(row.get("vuln_type"), str) or not row["vuln_type"]:
             raise ValueError(f"finding {index}: missing finding type")
