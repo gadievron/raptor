@@ -116,6 +116,31 @@ class TestFailureContract:
                 sequential=True, max_workers=4,
             )
 
+    def test_lane_failure_warnings_name_the_exception(self):
+        # Only the FIRST failure re-raises; a later lane's error has no
+        # other diagnostic surface, so the per-lane warning must carry
+        # the exception text, not just the lane name.
+        warnings: list[str] = []
+
+        class _Recorder:
+            def warning(self, msg: str, *args: object) -> None:
+                warnings.append(msg % args)
+
+        def _first() -> None:
+            raise ValueError("first lane detail")
+
+        def _second() -> None:
+            raise RuntimeError("second lane detail")
+
+        with patch.object(_scanner_mod, "logger", _Recorder()), \
+                pytest.raises(ValueError, match="first lane detail"):
+            _run_stage_lanes(
+                [("one", _first), ("two", _second)],
+                sequential=False, max_workers=4,
+            )
+        assert any("one" in w and "first lane detail" in w for w in warnings)
+        assert any("two" in w and "second lane detail" in w for w in warnings)
+
     def test_abort_escaping_collection_cancels_queued_lanes(self):
         # A Ctrl-C landing in the collection loop OUTSIDE the
         # per-future try (simulated by the loop's own failure logging

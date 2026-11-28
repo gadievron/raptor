@@ -2310,7 +2310,7 @@ class _StageLaneSet:
                     # demoting it to first_error kept QUEUED lanes running
                     # for minutes after a Ctrl-C; let it fly into the
                     # finally, which cancels them.
-                    logger.warning("stage lane %s failed", name)
+                    logger.warning("stage lane %s failed: %s", name, exc)
                     if first_error is None:
                         first_error = exc
         finally:
