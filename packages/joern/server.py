@@ -1102,6 +1102,13 @@ class JoernServer:
         # classification — the stuck-REPL restart was then skipped
         # and the error text cross-attributed.
         self._post_error_local = threading.local()
+        # Serialises start(): two threads passing the `_proc is None`
+        # guard together would both spawn JVMs (both reserving heap),
+        # and the second `_proc` assignment would orphan the first JVM
+        # with no handle left to stop it. Every in-repo caller is
+        # already serialized, but JoernServer is the public
+        # process-owning class — the single-boot contract belongs here.
+        self._start_lock = threading.Lock()
         self._restart_lock = threading.Lock()
         # Set while a restart is in progress so concurrent queries
         # fail fast instead of posting into a dead/booting server
@@ -1171,7 +1178,20 @@ class JoernServer:
         self._lease_recover_lock = threading.Lock()
 
     def start(self) -> None:
-        """Boot the Joern server and wait for readiness."""
+        """Boot the Joern server and wait for readiness.
+
+        Self-serializing: a concurrent ``start()`` waits for the
+        in-flight boot and then returns via the ``_proc`` guard instead
+        of double-booting (which would leak the first JVM — see the
+        ``_start_lock`` comment in ``__init__``). The wait is bounded
+        by the boot itself; callers that must not queue behind a boot
+        already hold their own serialization.
+        """
+        with self._start_lock:
+            self._start_locked()
+
+    def _start_locked(self) -> None:
+        """``start()`` body; runs under ``_start_lock`` only."""
         from core.config import RaptorConfig
 
         if self._proc is not None:
