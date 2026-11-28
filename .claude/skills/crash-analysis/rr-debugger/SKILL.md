@@ -10,11 +10,11 @@ rr provides deterministic record-replay debugging with full reverse execution ca
 
 ## Core Workflow
 
-1. **Record** using the dedicated analysis workspace:
+1. **Record** using the dedicated analysis workspace. The recorded command derives from an untrusted bug report, so it must never be retyped onto a shell command line: write it with the Write tool as a JSON array of strings (program first, one element per argument) to `<workspace>/repro-argv.json`, then:
    ```bash
-   libexec/raptor-rr record --workspace <workspace> --trace rr-trace --cwd repo -- ./program <args>
+   libexec/raptor-rr record --workspace <workspace> --trace rr-trace --cwd repo --argv-file <workspace>/repro-argv.json
    ```
-   Add `--stdin attachments/<input>` before `--` for a stdin-fed reproducer. Input paths are workspace-relative; program arguments are relative to `--cwd`. Recording requires the dedicated Linux rr policy. Keep targets, inputs and non-system dependencies in the analysis workspace. It remains writable by the untrusted target. The helper checks the terminal event and performs a complete confined replay before reporting a usable recording. Continue only when its replay consistency check passed; retain verification failures for diagnosis, never as confirmed evidence.
+   Add `--stdin attachments/<input>` for a stdin-fed reproducer (drop any `< file` redirection from the argv file — redirections are shell syntax, not arguments). Input paths are workspace-relative; program arguments inside the argv file are relative to `--cwd`. Recording requires the dedicated Linux rr policy. Keep targets, inputs and non-system dependencies in the analysis workspace. It remains writable by the untrusted target. The helper checks the terminal event and performs a complete confined replay before reporting a usable recording. Continue only when its replay consistency check passed; retain verification failures for diagnosis, never as confirmed evidence.
 2. **Pack** only the selected trace:
    ```bash
    libexec/raptor-rr pack --workspace <workspace> --trace rr-trace

@@ -92,6 +92,25 @@ _BARE_RUN_RE = re.compile(
 # not the contained raptor-rr helper or descriptive "rr record-replay" prose.
 _BARE_RR_RECORD_RE = re.compile(r"(?<![\w-])rr[ \t]+record(?![\w-])")
 
+# Inline placeholders that instruct the agent to retype bug-report-derived
+# command text onto a shell line (`<crashing-command>` as a whole command,
+# `<args>` appended to a reproducer invocation). The agent's own shell
+# expands $(...) / backticks / ; in the pasted text BEFORE any wrapper or
+# sandbox sees the child argv — so these placeholders are a shell-injection
+# lane regardless of the wrapper around them. The sanctioned channel is a
+# JSON argv file written with the Write tool and passed via --argv-file.
+_INLINE_UNTRUSTED_CMD_RE = re.compile(
+    r"<crashing[- ]command>|<args>")
+
+# Lanes that reproduce the bug-report command and must therefore name
+# the file-mediated channel.
+_MUST_NAME_ARGV_FILE = (
+    ".claude/agents/crash-analysis-agent.md",
+    ".claude/agents/function-trace-generator-agent.md",
+    ".claude/agents/coverage-analysis-generator-agent.md",
+    ".claude/skills/crash-analysis/rr-debugger/SKILL.md",
+)
+
 # Persona instructions to spawn the analysed target from the PoC.
 _SPAWN_TARGET_RES = (
     re.compile(r"""system\(\s*["']\./"""),
@@ -188,6 +207,30 @@ class UntrustedExecSandboxCensusTests(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(bool(_BARE_RR_RECORD_RE.search(text)), bare)
+
+    def test_no_inline_crash_command_placeholders(self):
+        """The bug-report command never rides a shell line. A
+        `<crashing-command>` / `<args>` placeholder tells the agent to
+        paste hostile text where its own shell expands $(...) before
+        any sandbox engages — the argv-file channel is the only route."""
+        problems = []
+        for rel in _CRASH_LANES:
+            for i, line in enumerate(_read(rel).splitlines(), 1):
+                if _INLINE_UNTRUSTED_CMD_RE.search(line):
+                    problems.append(f"{rel}:{i}: {line.strip()}")
+        self.assertEqual(problems, [], msg=(
+            "inline crash-command placeholder found — write the "
+            "command as a JSON argv file (Write tool) and pass it via "
+            "--argv-file instead:\n" + "\n".join(problems)))
+
+    def test_reproducer_lanes_name_the_argv_file_channel(self):
+        """Every lane that reproduces the bug-report command must
+        document the file-mediated argv channel."""
+        problems = [rel for rel in _MUST_NAME_ARGV_FILE
+                    if "--argv-file" not in _read(rel)]
+        self.assertEqual(problems, [], msg=(
+            "these lanes run the bug-report-derived command but never "
+            "name the --argv-file channel:\n" + "\n".join(problems)))
 
     def test_personas_never_instruct_spawning_the_target(self):
         """Exploit PoCs inline the vulnerability trigger; RAPTOR runs

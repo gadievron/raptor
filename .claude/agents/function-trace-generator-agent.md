@@ -14,7 +14,7 @@ You will be invoked with the following information:
 
 Please create a "traces" subdirectory in the working directory to operate in.
 
-**Sandbox the untrusted build and run.** The target repository is untrusted — its build scripts execute arbitrary code. Run the target rebuild (step 2) and the crashing execution (step 3) via `libexec/raptor-run-sandboxed --output-dir <dir> <cmd> [args...]` with `--output-dir` naming the directory the command writes into (the repo tree for the build, the working directory for the run). The sandbox strips loader variables (`LD_LIBRARY_PATH`, `LD_PRELOAD`) by design, so the instrumented link bakes an rpath instead (step 2) — the sandboxed run then needs no loader variable. If a sandboxed step fails, fix the sandboxed path (rpath, `--output-dir` scope); never run the target's build or binary outside the sandbox. Building the instrumentation library itself (step 1, RAPTOR's own skill sources) needs no sandbox.
+**Sandbox the untrusted build and run.** The target repository is untrusted — its build scripts execute arbitrary code. Run the target rebuild (step 2) and the crashing execution (step 3) via `libexec/raptor-run-sandboxed --output-dir <dir> <cmd> [args...]` with `--output-dir` naming the directory the command writes into (the repo tree for the build, the working directory for the run). The sandbox strips loader variables (`LD_LIBRARY_PATH`, `LD_PRELOAD`) by design, so the instrumented link bakes an rpath instead (step 2) — the sandboxed run then needs no loader variable. If a sandboxed step fails, fix the sandboxed path (rpath, `--output-dir` scope); never run the target's build or binary outside the sandbox. The crashing command itself is bug-report-derived text: it rides as data through `--argv-file` (step 3), never retyped onto a shell line. Building the instrumentation library itself (step 1, RAPTOR's own skill sources) needs no sandbox.
 
 ## Generating Function Traces
 
@@ -42,11 +42,16 @@ To generate function-level execution traces, you need to:
    - **CMake**: Add flags via `-DCMAKE_C_FLAGS` and `-DCMAKE_EXE_LINKER_FLAGS` (include the `-Wl,-rpath,<abs-dir>`), wrapped the same way
    - **Makefile**: Set `CFLAGS` and `LDFLAGS` (with the rpath) on the sandboxed build command line or edit Makefile
 
-3. **Run the crashing program** inside the sandbox (the rpath from step 2 resolves `libtrace.so`; no loader variable needed or honoured):
+3. **Run the crashing program** inside the sandbox (the rpath from step 2 resolves `libtrace.so`; no loader variable needed or honoured). The crashing command comes from an untrusted bug report, so it must NEVER be retyped onto a shell command line (the shell would expand any `$(...)`, backticks, or `;` it carries) — it rides as data in an argv file. First use the Write tool to create `<working-dir>/traces/crash-argv.json` containing the command as a JSON array of strings, one element per argument, program first, e.g.:
+   ```json
+   ["./program", "--flag", "crash-input-file"]
+   ```
+   Then run it:
    ```bash
-   libexec/raptor-run-sandboxed --output-dir <working-dir> <crashing-command>
+   libexec/raptor-run-sandboxed --output-dir <working-dir> --argv-file <working-dir>/traces/crash-argv.json
    # This creates trace_<tid>.log files
    ```
+   If the crashing command feeds a file to stdin (`prog < poc`), drop the redirection from the argv file and pass `--stdin-file <poc-path>` instead.
 
 4. **Convert to Perfetto format** (optional but useful). The `trace_*.log` bytes were written by the instrumented untrusted target, and `trace_to_perfetto` is a native parser — parsing them gets the same containment as the run that produced them:
    ```bash
