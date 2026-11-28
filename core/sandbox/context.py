@@ -734,6 +734,52 @@ def _finish_teardown_first(proc, death_w_holder: list, failure: BaseException,
             failure.add_note("sandbox cleanup: " + issue)
 
 
+def _arm_rlimit_report(cell: dict) -> "tuple[int, int]":
+    """Open a per-run rlimit-degradation report pipe and arm the cell.
+
+    The write end rides into the plain-lane child (preexec writes tag
+    bytes to it pre-exec; O_CLOEXEC retires it at exec, so target code
+    never holds the descriptor). Caller must pair with
+    ``_finish_rlimit_report`` in a ``finally``.
+    """
+    report_r, report_w = os.pipe()
+    cell["local"].fd = report_w
+    return report_r, report_w
+
+
+def _finish_rlimit_report(cell: dict, report_r: int,
+                          report_w: int) -> "list[str]":
+    """Disarm the report cell, drain the pipe, and name degraded caps.
+
+    Runs after the child is gone (returned, timed out, or failed to
+    spawn), so the drain is non-blocking by construction. The returned
+    names are the TRUSTED degradation record — unlike the `sandbox:
+    preexec: RLIMIT_...` stderr lines, which travel in-band on the
+    target's own (forgeable, suppressible) stream — and the parent-side
+    warning below exists even for runs that raise before producing a
+    result to stamp.
+    """
+    from .preexec import decode_rlimit_report, drain_rlimit_report
+    cell["local"].fd = None
+    names: "list[str]" = []
+    try:
+        # Interruption-robust: the read end's close lives in the
+        # finally so an interrupt landing on the write end's close
+        # cannot leak it.
+        with suppress(OSError):
+            os.close(report_w)
+        names = decode_rlimit_report(drain_rlimit_report(report_r))
+    finally:
+        with suppress(OSError):
+            os.close(report_r)
+    if names:
+        logger.warning(
+            "Sandbox: resource-limit degradation reported by the "
+            "sandboxed child's setup: %s — the corresponding cap(s) "
+            "were NOT applied for this run.", ", ".join(names))
+    return names
+
+
 def _apply_capture_ceiling(
     result: subprocess.CompletedProcess, cap: int,
 ) -> None:
@@ -3888,6 +3934,13 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
     # teardown_sweep posture stamp below is scoped to runs that
     # actually executed there.
     _reaper_cell: dict | None = None
+    # Out-of-band rlimit-degradation report cell (see preexec.py's
+    # _RLIMIT_REPORT_TAGS block comment). Thread-local slot for the
+    # same cross-run isolation reason as the death pipe above; armed
+    # per run around the plain-lane and Landlock-audit dispatches,
+    # inert everywhere else (the spawn backends carry their own
+    # exec-status channel).
+    _rlimit_report_cell: dict = {"local": threading.local()}
     if (sys.platform == "linux" and not use_seatbelt
             and not effectively_disabled):
         _reaper_cell = {"death_local": threading.local()}
@@ -3932,6 +3985,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # instrumentation; see _make_seccomp_preexec's carve-out.)
         seccomp_deny_fd_exec=bool(restrict_reads),
         seccomp_deny_sysv_ipc=_seccomp_deny_sysv,
+        rlimit_report_cell=_rlimit_report_cell,
     )
     # Plain-subprocess preexec with the namespace-creation deny rules
     # (unshare/clone CLONE_NEW*, setns; clone3→ENOSYS). The fork
@@ -5765,6 +5819,12 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # parity (the binary-oracle corpus drivers pass check=True and
         # expect the raise to gate their build steps).
         _check_requested = bool(kwargs.pop("check", False))
+
+        # Trusted rlimit-degradation record for THIS call, filled by
+        # _finish_rlimit_report at the plain-lane / Landlock-audit
+        # dispatches below and stamped onto sandbox_info in the
+        # epilogue. Empty on the spawn lanes (no report window there).
+        _rlimit_degraded_names: "list[str]" = []
 
         # `need_unshare`: this call's policy wants NAMESPACE isolation
         # (network block, mount tier, or a read restriction whose
@@ -8225,6 +8285,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                         seccomp_deny_sysv_ipc=(
                             _seccomp_deny_sysv
                             or bool(_demoted_call_writable)),
+                        rlimit_report_cell=_rlimit_report_cell,
                     )
                     if existing_preexec:
                         def _dem_combined(_ep=existing_preexec,
@@ -8306,6 +8367,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                     int(effective_limits.get(
                                         "nproc", 0) or 0)),
                                 reaper_cell=None,
+                                rlimit_report_cell=_rlimit_report_cell,
                             )
                             _wp = list(
                                 _demoted_call_writable
@@ -8428,6 +8490,13 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                             # same cmd as the plain dispatches below
                             # (tracer is observability, not
                             # containment — same tier as its lane).
+                            # The rlimit report window wraps the
+                            # dispatch: _rlimit_only writes its tag
+                            # bytes pre-exec, the finally drains them
+                            # whether the tracer succeeded, timed out,
+                            # or fell back.
+                            _la_report_r, _la_report_w = (
+                                _arm_rlimit_report(_rlimit_report_cell))
                             try:
                                 result = _dispatch_floor_check(
                                     "Landlock-only subprocess",
@@ -8530,6 +8599,14 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                     "to non-audit subprocess.run",
                                     _la_err,
                                 )
+                            finally:
+                                for _rl_name in _finish_rlimit_report(
+                                        _rlimit_report_cell,
+                                        _la_report_r, _la_report_w):
+                                    if (_rl_name
+                                            not in _rlimit_degraded_names):
+                                        _rlimit_degraded_names.append(
+                                            _rl_name)
                         elif _audit_no_engage_reason is None:
                             # Runtime-probe miss on the Landlock-only
                             # tier (the eager pre-flight above only
@@ -8653,6 +8730,14 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                         # not be a plain shared key.
                         _reaper_cell["death_local"].fd = _death_r
                     _death_w_holder = [_death_w]
+                    # Rlimit report window for the plain executors —
+                    # the preexec (construction-time or demoted
+                    # rebuild) writes its degradation tags pre-exec;
+                    # the retirement chain below drains them on every
+                    # outcome. Holder list so the retirement closure
+                    # consumes the descriptors before releasing them.
+                    _pl_report_holder: "list[int | None]" = list(
+                        _arm_rlimit_report(_rlimit_report_cell))
                     try:
                         # cmd IS the target (no bootstrap wrapper on
                         # this lane), so it gets the marker-stripped
@@ -8752,7 +8837,25 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                             if _reap_token is not None:
                                 _sweep_marked_processes(_reap_token)
 
+                        def _retire_rlimit_report() -> None:
+                            report_r, report_w = _pl_report_holder
+                            # Consume before release: an interrupted
+                            # retirement must not re-run against
+                            # reused descriptor numbers.
+                            _pl_report_holder[0] = None
+                            _pl_report_holder[1] = None
+                            if report_r is None or report_w is None:
+                                return
+                            for _rl_name in _finish_rlimit_report(
+                                    _rlimit_report_cell,
+                                    report_r, report_w):
+                                if (_rl_name
+                                        not in _rlimit_degraded_names):
+                                    _rlimit_degraded_names.append(
+                                        _rl_name)
+
                         retire_parent_resources(
+                            _retire_rlimit_report,
                             _retire_plain_writer,
                             _retire_plain_reader,
                             _retire_plain_marked,
@@ -9009,6 +9112,16 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                              exc_info=True)
         if _mount_ns_degraded:
             result.sandbox_info["mount_ns_degraded"] = _mount_ns_degraded  # type: ignore[attr-defined]
+        if _rlimit_degraded_names:
+            # Trusted out-of-band record (preexec report pipe, see
+            # preexec._RLIMIT_REPORT_TAGS): these caps were requested
+            # but setrlimit refused them in the child, so the run
+            # executed WITHOUT them. The matching `sandbox: preexec:
+            # RLIMIT_...` stderr lines are in-band on the target's own
+            # stream and must not be parsed as evidence — this stamp
+            # is the signal.
+            result.sandbox_info["rlimit_degraded"] = list(  # type: ignore[attr-defined]
+                _rlimit_degraded_names)
         # restrict_reads is enforced on every engaged path — mount-ns
         # via the bind tree + Landlock, skip_mount_ns and Landlock-only
         # via the Landlock read allowlist alone — EXCEPT the seatbelt

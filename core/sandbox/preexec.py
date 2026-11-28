@@ -212,6 +212,78 @@ def standing_cpu_seconds() -> int:
     return int(merged["cpu_seconds"])
 
 
+# ── Out-of-band rlimit-degradation report ───────────────────────────
+#
+# The warn-only setrlimit failures below surface on fd 2, which in
+# captured mode IS the target's stderr: the target can forge the exact
+# warning text or bury it, so stderr alone is not a trustworthy signal
+# that a documented cap silently became a no-op. The report channel is
+# the trusted twin: the preexec writes one tag byte per degraded cap
+# to a parent-owned pipe BEFORE exec (O_CLOEXEC — the descriptor is
+# gone by the time target code runs, so the bytes can only come from
+# the sandbox's own setup), and the parent decodes them into a
+# sandbox_info posture stamp after the run. Mirrors the fork backend's
+# ``_set_rlimits(status_fd=...)`` exec-status channel in spirit, but
+# carries warn-only degradations rather than fail-closed categories.
+_RLIMIT_REPORT_TAGS: "dict[int, str]" = {
+    ord("A"): "memory_mb (RLIMIT_AS)",
+    ord("F"): "max_file_mb (RLIMIT_FSIZE)",
+    ord("U"): "cpu_seconds (RLIMIT_CPU)",
+    ord("N"): "nofile (RLIMIT_NOFILE)",
+    ord("P"): "nproc (RLIMIT_NPROC)",
+}
+
+# Drain bound for the report pipe. Lower bound: must hold at least one
+# byte per distinct tag (5 today) or a fully-degraded child's report
+# would be clipped. Upper bound: the preexec writes at most one byte
+# per warn-only setrlimit site in a single pass, so anything past a
+# small multiple of the tag count is not a legitimate report — capping
+# keeps the parent's post-run drain O(1) even if a bug ever left the
+# descriptor writable longer than designed.
+_RLIMIT_REPORT_MAX_BYTES = 64
+
+
+def decode_rlimit_report(data: bytes) -> "list[str]":
+    """Decode report-pipe tag bytes into human-readable cap names.
+
+    Duplicate tags collapse (first occurrence wins the ordering); a
+    byte outside the tag vocabulary is surfaced rather than dropped —
+    the channel is framework-written, so an unknown byte means a bug
+    worth seeing, never target data (the descriptor closes at exec).
+    """
+    names: "list[str]" = []
+    for byte in data:
+        name = _RLIMIT_REPORT_TAGS.get(
+            byte, "unrecognized rlimit-report byte 0x%02x" % byte)
+        if name not in names:
+            names.append(name)
+    return names
+
+
+def drain_rlimit_report(read_fd: int) -> bytes:
+    """Non-blocking post-run drain of the report pipe's read end.
+
+    Called after the child has exited (or exec'd, which closes its
+    write end); never blocks — a missing writer just yields whatever
+    bytes were buffered. The caller still owns (and closes) the fd.
+    """
+    try:
+        os.set_blocking(read_fd, False)
+    except OSError:
+        return b""
+    chunks = bytearray()
+    while len(chunks) < _RLIMIT_REPORT_MAX_BYTES:
+        try:
+            chunk = os.read(
+                read_fd, _RLIMIT_REPORT_MAX_BYTES - len(chunks))
+        except (BlockingIOError, OSError):
+            break
+        if not chunk:
+            break
+        chunks += chunk
+    return bytes(chunks)
+
+
 def _make_preexec_fn(limits: dict, writable_paths: list | None = None,
                      allowed_tcp_ports: list | None = None,
                      seccomp_profile: str | None = None,
@@ -222,7 +294,8 @@ def _make_preexec_fn(limits: dict, writable_paths: list | None = None,
                      reaper_cell: dict | None = None,
                      seccomp_block_ns_creation: bool = False,
                      seccomp_deny_fd_exec: bool = False,
-                     seccomp_deny_sysv_ipc: bool = False):
+                     seccomp_deny_sysv_ipc: bool = False,
+                     rlimit_report_cell: dict | None = None):
     """Create a preexec_fn that sets resource limits, Landlock, and seccomp.
 
     Resource limits (rlimit) apply for memory / CPU / file-size.
@@ -301,6 +374,17 @@ def _make_preexec_fn(limits: dict, writable_paths: list | None = None,
     seccomp refuses the anonymous-inode spellings that Landlock's
     SB_NOUSER exemption can never see.
 
+    `rlimit_report_cell` engages the out-of-band rlimit-degradation
+    report (see the module-level block comment above
+    ``_RLIMIT_REPORT_TAGS``). The cell carries a ``threading.local``
+    under key ``"local"`` whose per-run ``fd`` attribute — set by
+    context.run() to a pipe write end right before each plain-lane
+    dispatch, cleared after — receives one tag byte per warn-only
+    setrlimit failure. Thread-local for the same reason as
+    ``reaper_cell["death_local"]``: concurrent run() calls on one
+    context must not report into each other's pipe. ``None`` (or an
+    unset slot) keeps the historical stderr-warning-only behaviour.
+
     `seccomp_deny_sysv_ipc=True` adds the SysV IPC family deny
     (shm*/msg*/sem* + the legacy `ipc` multiplexer — see seccomp.py's
     deny_sysv_ipc docstring). Threaded by context.py from the Landlock
@@ -356,6 +440,12 @@ def _make_preexec_fn(limits: dict, writable_paths: list | None = None,
 
     def _set_limits() -> None:
         pdeathsig_fn()
+        # Tag bytes for the out-of-band degradation report — appended
+        # by the warn-only except arms below, flushed to the per-run
+        # report fd (when one is armed) before Landlock/seccomp
+        # install. The fail-closed RLIMIT_CORE arm never reports here:
+        # it os._exit()s with its own dedicated status.
+        _degraded_tags = bytearray()
         # Fallbacks below must stay in sync with _DEFAULT_LIMITS. Callers
         # through context.sandbox() always pass the merged effective_limits
         # (DEFAULT + user config + caller overrides) so the fallbacks only
@@ -379,6 +469,7 @@ def _make_preexec_fn(limits: dict, writable_paths: list | None = None,
                     b"process may exceed requested virtual-address bound\n"
                     % detail
                 )
+                _degraded_tags += b"A"
         if file_mb > 0:
             try:
                 resource.setrlimit(resource.RLIMIT_FSIZE, (file_bytes, file_bytes))
@@ -389,6 +480,7 @@ def _make_preexec_fn(limits: dict, writable_paths: list | None = None,
                     b"process may exceed requested max-file-size\n"
                     % _errno
                 )
+                _degraded_tags += b"F"
         if cpu > 0:
             try:
                 # Soft limit 1s before hard limit so the process gets SIGXCPU
@@ -403,6 +495,7 @@ def _make_preexec_fn(limits: dict, writable_paths: list | None = None,
                     b"process may exceed requested CPU-time bound\n"
                     % _errno
                 )
+                _degraded_tags += b"U"
 
         if nofile > 0:
             try:
@@ -419,6 +512,7 @@ def _make_preexec_fn(limits: dict, writable_paths: list | None = None,
                     b"preexec: RLIMIT_NOFILE setrlimit failed (errno=%d); "
                     b"fd-exhaustion bound not applied\n" % _errno
                 )
+                _degraded_tags += b"N"
         # Core dumps off. A sandboxed process can read anywhere in the
         # filesystem (Landlock's read-everywhere default covers ~/.ssh,
         # ~/.aws/credentials, API-key files); if the process then crashes
@@ -478,6 +572,21 @@ def _make_preexec_fn(limits: dict, writable_paths: list | None = None,
                     b"fork-bomb bound not applied on the no-namespace "
                     b"path\n" % _errno
                 )
+                _degraded_tags += b"P"
+
+        # Flush the degradation report BEFORE Landlock/seccomp install
+        # (a pipe write needs no filesystem rule today, but the report
+        # must not depend on the restriction layers' semantics) and
+        # AFTER the reaper split / NPROC arm, so the payload side of
+        # the split reports every warn-only failure above. Best-effort:
+        # a broken/unset report fd must never abort the exec.
+        if rlimit_report_cell is not None and _degraded_tags:
+            _report_fd = getattr(rlimit_report_cell["local"], "fd", None)
+            if _report_fd is not None:
+                try:
+                    os.write(_report_fd, bytes(_degraded_tags))
+                except OSError:
+                    pass
 
         # Apply Landlock filesystem restrictions after resource limits
         # and ns setup. Seccomp filter is installed LAST so it inherits

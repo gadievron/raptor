@@ -15,8 +15,9 @@ from core.testing.module_views import module_function_view
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux parent routing control")
 @pytest.mark.parametrize("stage,operation_failure", [
-    ("normal", False), ("writer", False), ("reader", False), ("sweep", False),
-    ("writer", True), ("reader", True), ("sweep", True),
+    ("normal", False), ("report", False), ("writer", False),
+    ("reader", False), ("sweep", False),
+    ("report", True), ("writer", True), ("reader", True), ("sweep", True),
 ])
 def test_plain_finalizer_attempts_each_owner(stage, operation_failure):
     owned = {}
@@ -55,6 +56,20 @@ def test_plain_finalizer_attempts_each_owner(stage, operation_failure):
         reaper.append(kwargs["reaper_cell"])
         return None
 
+    def arm_report(cell):
+        pair = context._arm_rlimit_report(cell)
+        for fd in pair:
+            info = os.fstat(fd)
+            owned[fd] = (info.st_dev, info.st_ino)
+        return pair
+
+    def finish_report(cell, report_r, report_w):
+        names = context._finish_rlimit_report(cell, report_r, report_w)
+        calls.append("report")
+        if stage == "report":
+            raise failure
+        return names
+
     def execute(cmd, pk, holder, start_new_session, **kwargs):
         calls.append("executor")
         assert holder[0] in owned
@@ -86,6 +101,8 @@ def test_plain_finalizer_attempts_each_owner(stage, operation_failure):
         "check_mount_available": lambda: True,
         "check_seatbelt_available": lambda: False,
         "_make_preexec_fn": preexec,
+        "_arm_rlimit_report": arm_report,
+        "_finish_rlimit_report": finish_report,
         "_run_teardown_first_timeout": execute,
         "_sweep_marked_processes": sweep,
         "os": module_function_view(os, bindings={"close": close_reader}),
@@ -102,9 +119,10 @@ def test_plain_finalizer_attempts_each_owner(stage, operation_failure):
             with pytest.raises(type(expected)) as caught:
                 invoke()
             assert caught.value is expected
-        assert calls == ["executor", "writer", "reader", "sweep"]
+        assert calls == ["executor", "report", "writer", "reader", "sweep"]
         assert holders[0][0] is None
-        assert len(owned) == 2
+        # Death pipe + rlimit-degradation report pipe.
+        assert len(owned) == 4
         assert reaper and reaper[0]["death_local"].fd is None
         for fd in owned:
             with pytest.raises(OSError) as closed:
