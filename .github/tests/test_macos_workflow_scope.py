@@ -14,7 +14,16 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def _job():
     text = (ROOT / '.github/workflows/tests.yml').read_text()
-    return text.split('  python-unit-tests-sandbox-macos:\n', 1)[1].split('\n  sandbox-feature-matrix:', 1)[0]
+    opener = '  python-unit-tests-sandbox-macos:\n'
+    assert opener in text, 'macos job renamed/removed — update this slicer'
+    tail = text.split(opener, 1)[1]
+    # Slice at the NEXT job header, whatever its name: anchoring on a
+    # hand-named sibling would return the whole remainder of tests.yml
+    # if that sibling were renamed or moved, letting the substring
+    # asserts below satisfy from unrelated jobs.
+    nxt = re.search(r'(?m)^  [A-Za-z0-9_-]+:\s*$', tail)
+    assert nxt, 'no job follows the macos job — update this slicer'
+    return tail[:nxt.start()]
 
 
 def _step(name):
