@@ -48,7 +48,9 @@ try:
     incoming_w = -1
     assert read(outgoing_r, 3) == b'eof'
     assert read(outgoing_r, 1) == b''
-    assert read(status_r, 64) == b'0'
+    # The raw wait status travels as one canonical injection-refusing
+    # frame (see _encode_wstat_frame), not bare ASCII digits.
+    assert read(status_r, 64) == b'W0\n'
     assert read(status_r, 1) == b''
     _, status = os.waitpid(child, 0)
     child = 0
