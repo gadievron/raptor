@@ -267,6 +267,32 @@ class TestRealTree:
         for root in RUNTIME_ROOTS:
             assert (REPO / root).is_dir(), root
 
+    def test_every_runtime_root_contributes_a_known_member(self):
+        """One hand-spelled anchor per runtime root, independent of
+        RUNTIME_ROOTS itself — ``test_roots_exist`` iterates the tuple,
+        so a root silently DROPPED from the tuple passed every pin
+        while all its files left every universe-derived gate at once.
+        The tuple equality closes the other direction: a root added to
+        the walk must gain an anchor here."""
+        anchors = {
+            "core": "core/build/build_detector.py",
+            "packages": "packages/autonomous/dialogue.py",
+            "plugins": "plugins/coverage/libexec/raptor-hook-json",
+            "engine": "engine/coccinelle/vocab_renderer.py",
+            "libexec": "libexec/raptor-validation-helper",
+        }
+        assert tuple(anchors) == RUNTIME_ROOTS, (
+            "RUNTIME_ROOTS changed — update the per-root anchors so "
+            "every walked root keeps a tuple-independent member pin"
+        )
+        uni = set(runtime_file_universe())
+        missing = sorted(
+            rel for rel in anchors.values() if REPO / rel not in uni
+        )
+        assert not missing, (
+            f"known runtime file(s) fell out of the universe: {missing}"
+        )
+
     def test_shebang_probe(self, tmp_path):
         py = tmp_path / "t"
         py.write_bytes(b"#!/usr/bin/env python3\n")
