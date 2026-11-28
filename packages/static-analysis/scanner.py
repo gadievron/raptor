@@ -2245,39 +2245,84 @@ def _run_stage_lanes(
     inline; ``max_workers`` ties lane concurrency to the same tuning
     knob as the main semgrep stage.
     """
-    if sequential or len(lanes) <= 1:
-        return {name: fn() for name, fn in lanes}
-    width = max(1, min(len(lanes), max_workers))
-    results: dict[str, Any] = {}
-    first_error: Exception | None = None
-    pool = ThreadPoolExecutor(
-        max_workers=width, thread_name_prefix="scan-stage",
-    )
-    try:
-        futures = [(name, pool.submit(fn)) for name, fn in lanes]
-        for name, future in futures:
-            try:
-                results[name] = future.result()
-            except Exception as exc:
-                # Ordinary lane failures only. A BaseException here is
-                # an abort delivered in (or raised through) result() —
-                # demoting it to first_error kept QUEUED lanes running
-                # for minutes after a Ctrl-C; let it fly into the
-                # finally, which cancels them.
-                logger.warning("stage lane %s failed", name)
-                if first_error is None:
-                    first_error = exc
-    finally:
-        # An abort escaping the collection loop itself (a Ctrl-C landing
-        # between result() waits) must not let QUEUED lanes start and run
-        # to completion behind it — a context-managed pool's exit is
-        # shutdown(wait=True) WITHOUT cancel_futures, which does exactly
-        # that. Cancel what never started; wait out what did (each lane
-        # is subprocess-wait-bound by its own timeouts).
-        pool.shutdown(wait=True, cancel_futures=True)
-    if first_error is not None:
-        raise first_error
-    return results
+    return _StageLaneSet(
+        lanes, sequential=sequential, max_workers=max_workers,
+    ).collect()
+
+
+class _StageLaneSet:
+    """A stage lane group whose lanes are SUBMITTED at construction.
+
+    Split from ``_run_stage_lanes`` so a caller with its own long wait
+    (the CodeQL stage join) can start the lanes BEFORE that wait and
+    collect after it — the lanes then run behind the join instead of
+    queueing for it. ``collect()`` preserves every ``_run_stage_lanes``
+    contract verbatim (fixed lane-order collection, awaited-all-then-
+    reraise, cancel-queued-on-abort); ``abort()`` is for an abort that
+    escapes the CALLER's own wait between construction and
+    ``collect()`` — without it the submitted lanes would keep running
+    (or queued ones start) behind the propagating interrupt.
+
+    ``sequential`` / single-lane inputs defer to an inline walk on the
+    calling thread at ``collect()`` time (no pool, nothing to abort) —
+    identical to the old inline path.
+    """
+
+    def __init__(
+        self,
+        lanes: list[tuple[str, Callable[[], Any]]],
+        *,
+        sequential: bool,
+        max_workers: int,
+    ) -> None:
+        self._lanes = lanes
+        self._inline = sequential or len(lanes) <= 1
+        self._pool: ThreadPoolExecutor | None = None
+        self._futures: list[tuple[str, Future[Any]]] = []
+        if self._inline:
+            return
+        width = max(1, min(len(lanes), max_workers))
+        self._pool = ThreadPoolExecutor(
+            max_workers=width, thread_name_prefix="scan-stage",
+        )
+        self._futures = [(name, self._pool.submit(fn)) for name, fn in lanes]
+
+    def abort(self) -> None:
+        """Cancel queued lanes; wait out running ones (idempotent)."""
+        if self._pool is not None:
+            self._pool.shutdown(wait=True, cancel_futures=True)
+
+    def collect(self) -> dict[str, Any]:
+        if self._inline:
+            return {name: fn() for name, fn in self._lanes}
+        results: dict[str, Any] = {}
+        first_error: Exception | None = None
+        pool = self._pool
+        assert pool is not None  # non-inline ⇒ constructed with a pool
+        try:
+            for name, future in self._futures:
+                try:
+                    results[name] = future.result()
+                except Exception as exc:
+                    # Ordinary lane failures only. A BaseException here is
+                    # an abort delivered in (or raised through) result() —
+                    # demoting it to first_error kept QUEUED lanes running
+                    # for minutes after a Ctrl-C; let it fly into the
+                    # finally, which cancels them.
+                    logger.warning("stage lane %s failed", name)
+                    if first_error is None:
+                        first_error = exc
+        finally:
+            # An abort escaping the collection loop itself (a Ctrl-C landing
+            # between result() waits) must not let QUEUED lanes start and run
+            # to completion behind it — a context-managed pool's exit is
+            # shutdown(wait=True) WITHOUT cancel_futures, which does exactly
+            # that. Cancel what never started; wait out what did (each lane
+            # is subprocess-wait-bound by its own timeouts).
+            pool.shutdown(wait=True, cancel_futures=True)
+        if first_error is not None:
+            raise first_error
+        return results
 
 
 def run_python_sql_stage(
@@ -4141,60 +4186,18 @@ def main() -> None:
                 file=sys.stderr,
             )
 
-        # CodeQL stage (optional). --no-codeql takes precedence —
-        # script-friendly so a default-flip from "off" to "on" can
-        # be opted out of without code changes. When the stage was
-        # started concurrently above, join it here; the merge below
-        # needs its SARIFs either way.
-        codeql_sarifs = []
-        if _codeql_future is not None:
-            try:
-                # _join_codeql_stage keeps stage isolation (an
-                # ordinary CodeQL failure demotes to a warning) but
-                # runs the abort discipline on KeyboardInterrupt —
-                # the join is the run's single longest wait once
-                # semgrep finishes, so the most common operator
-                # Ctrl-C landed exactly here, skipped the guarded
-                # semgrep region above, and wedged interpreter
-                # shutdown on the worker's 3600s communicate.
-                codeql_sarifs = _join_codeql_stage(
-                    _codeql_future, _abort_codeql_stage,
-                )
-            finally:
-                # No-ops after an abort (idempotent shutdown; filter
-                # removal tolerates absence). Symmetric with the
-                # addFilter above (raptor logger).
-                assert _codeql_pool is not None
-                _codeql_pool.shutdown(wait=False)
-                logging.getLogger("raptor").removeFilter(_stage_tag)
-            print(f"⏱  CodeQL stage finished "
-                  f"({time.time() - _codeql_t0:.0f}s, "
-                  f"{len(codeql_sarifs)} SARIF file(s))", flush=True)
-        elif run_codeql_stage:
-            languages = (
-                [s.strip() for s in args.languages.split(",") if s.strip()]
-                if args.languages else None  # None ⇒ agent auto-detects
-            )
-            codeql_sarifs = run_codeql(
-                repo_path, out_dir,
-                languages=languages,
-                build_command=args.build_command,
-                traced_build=args.traced_build,
-            )
-
         # Post-scan additive stages. The four lanes below are
         # subprocess-wait-bound, read only completed inputs (the
         # target tree; python-sql additionally reads the FINISHED
         # semgrep SARIFs) and write disjoint artifacts
         # (python-sql.sarif / cocci.sarif + its coverage record /
         # graduated.sarif / source-wrappers*), so they run
-        # concurrently on a bounded pool (_run_stage_lanes) and are
-        # collected in fixed lane order — combined.sarif's run order
-        # never depends on completion order. The compiler →
-        # expanded pair stays SERIAL below (they share one
-        # AnalysisSetup's preprocessed views), as does the
-        # config-resolved stage (in-process CPU-bound, not a
-        # subprocess wait).
+        # concurrently on a bounded pool and are collected in fixed
+        # lane order — combined.sarif's run order never depends on
+        # completion order. The compiler → expanded pair stays
+        # SERIAL below (they share one AnalysisSetup's preprocessed
+        # views), as does the config-resolved stage (in-process
+        # CPU-bound, not a subprocess wait).
         current_coverage_records: list[dict[str, Any]] = []
 
         def _python_sql_lane() -> "tuple[list[str], SemgrepOutputSummary | None]":
@@ -4240,16 +4243,86 @@ def main() -> None:
                 return [], []
             return run_source_wrapper_stage(repo_path, out_dir)
 
-        _lane_results = _run_stage_lanes(
-            [
-                ("python-sql", _python_sql_lane),
-                ("cocci", _cocci_lane),
-                ("graduated", _graduated_lane),
-                ("source-wrappers", _source_wrapper_lane),
-            ],
-            sequential=args.sequential,
-            max_workers=RaptorConfig.MAX_SEMGREP_WORKERS,
-        )
+        _lane_quartet: list[tuple[str, Callable[[], Any]]] = [
+            ("python-sql", _python_sql_lane),
+            ("cocci", _cocci_lane),
+            ("graduated", _graduated_lane),
+            ("source-wrappers", _source_wrapper_lane),
+        ]
+        _stage_lanes: _StageLaneSet | None = None
+        if _codeql_future is not None:
+            # CodeQL ran concurrently, so the quartet's only remaining
+            # input (the semgrep SARIFs) is already finished — submit
+            # the lanes NOW so they run behind the CodeQL join instead
+            # of queueing for it. Tree-access overlap with CodeQL is
+            # already sanctioned: the concurrent stage start above had
+            # CodeQL and semgrep reading the same tree side by side.
+            _stage_lanes = _StageLaneSet(
+                _lane_quartet,
+                sequential=args.sequential,
+                max_workers=RaptorConfig.MAX_SEMGREP_WORKERS,
+            )
+
+        # CodeQL stage (optional). --no-codeql takes precedence —
+        # script-friendly so a default-flip from "off" to "on" can
+        # be opted out of without code changes. When the stage was
+        # started concurrently above, join it here; the merge below
+        # needs its SARIFs either way.
+        codeql_sarifs = []
+        if _codeql_future is not None:
+            try:
+                # _join_codeql_stage keeps stage isolation (an
+                # ordinary CodeQL failure demotes to a warning) but
+                # runs the abort discipline on KeyboardInterrupt —
+                # the join is the run's single longest wait once
+                # semgrep finishes, so the most common operator
+                # Ctrl-C landed exactly here, skipped the guarded
+                # semgrep region above, and wedged interpreter
+                # shutdown on the worker's 3600s communicate.
+                codeql_sarifs = _join_codeql_stage(
+                    _codeql_future, _abort_codeql_stage,
+                )
+            except BaseException:
+                # An abort escaping the join must not leave the
+                # already-submitted quartet running (or let queued
+                # lanes start) behind the propagating interrupt.
+                assert _stage_lanes is not None
+                _stage_lanes.abort()
+                raise
+            finally:
+                # No-ops after an abort (idempotent shutdown; filter
+                # removal tolerates absence). Symmetric with the
+                # addFilter above (raptor logger).
+                assert _codeql_pool is not None
+                _codeql_pool.shutdown(wait=False)
+                logging.getLogger("raptor").removeFilter(_stage_tag)
+            print(f"⏱  CodeQL stage finished "
+                  f"({time.time() - _codeql_t0:.0f}s, "
+                  f"{len(codeql_sarifs)} SARIF file(s))", flush=True)
+        elif run_codeql_stage:
+            languages = (
+                [s.strip() for s in args.languages.split(",") if s.strip()]
+                if args.languages else None  # None ⇒ agent auto-detects
+            )
+            codeql_sarifs = run_codeql(
+                repo_path, out_dir,
+                languages=languages,
+                build_command=args.build_command,
+                traced_build=args.traced_build,
+            )
+
+        # Collect the post-scan lane quartet (defined above). When
+        # CodeQL did not run concurrently, the lanes were not
+        # submitted early — construct the set here (serial CodeQL, if
+        # any, has finished by now). Collection order is fixed lane
+        # order either way.
+        if _stage_lanes is None:
+            _stage_lanes = _StageLaneSet(
+                _lane_quartet,
+                sequential=args.sequential,
+                max_workers=RaptorConfig.MAX_SEMGREP_WORKERS,
+            )
+        _lane_results = _stage_lanes.collect()
         python_sql_sarifs, python_sql_summary = _lane_results["python-sql"]
         cocci_sarifs = _lane_results["cocci"]
         graduated_sarifs = _lane_results["graduated"]

@@ -306,8 +306,85 @@ class TestMergeOrderPinned:
 
     def test_lane_group_collects_in_fixed_order(self):
         source = _SCANNER_PATH.read_text(encoding="utf-8")
-        group = source.index("_lane_results = _run_stage_lanes(")
+        group = source.index(
+            "_lane_quartet: list[tuple[str, Callable[[], Any]]] = [")
         block = source[group:group + 600]
-        for name in ('"python-sql"', '"cocci"', '"graduated"',
-                     '"source-wrappers"'):
-            assert name in block
+        order = [block.index(name) for name in (
+            '"python-sql"', '"cocci"', '"graduated"', '"source-wrappers"')]
+        assert order == sorted(order)
+        assert "_lane_results = _stage_lanes.collect()" in source
+
+
+class TestLaneSetOverlapsCodeqlJoin:
+    """The quartet is submitted BEFORE the CodeQL join, not after."""
+
+    def test_quartet_submitted_before_join_in_source(self):
+        # When CodeQL ran concurrently, the quartet's only inputs (the
+        # target tree + the finished semgrep SARIFs) are complete, so
+        # the lanes must be submitted before the join and collected
+        # after it — never queued behind the run's longest wait.
+        source = _SCANNER_PATH.read_text(encoding="utf-8")
+        early_submit = source.index("_stage_lanes = _StageLaneSet(")
+        join = source.index("codeql_sarifs = _join_codeql_stage(")
+        collect = source.index("_lane_results = _stage_lanes.collect()")
+        assert early_submit < join < collect
+
+    def test_join_abort_tears_down_submitted_lanes_in_source(self):
+        # An abort escaping the join must call _stage_lanes.abort()
+        # before re-raising — otherwise already-submitted lanes keep
+        # running (or queued ones start) behind the interrupt.
+        source = _SCANNER_PATH.read_text(encoding="utf-8")
+        join = source.index("codeql_sarifs = _join_codeql_stage(")
+        block = source[join:join + 800]
+        assert "except BaseException:" in block
+        assert "_stage_lanes.abort()" in block
+        assert block.index("_stage_lanes.abort()") < block.index("raise")
+
+
+class TestStageLaneSet:
+    """_StageLaneSet: submit-at-construction + abort() semantics."""
+
+    def test_construction_submits_lanes(self):
+        # Lanes start running at construction time, before collect() —
+        # that head start is the entire point of the split. (Two lanes:
+        # a single lane defers to the inline path.)
+        started = threading.Event()
+        lane_set = _scanner_mod._StageLaneSet(
+            [("a", lambda: started.set()), ("b", lambda: None)],
+            sequential=False, max_workers=4,
+        )
+        assert started.wait(timeout=10)
+        assert lane_set.collect() == {"a": None, "b": None}
+
+    def test_abort_cancels_queued_and_waits_out_running(self):
+        # One worker: lane 1 parks, lane 2 is queued. abort() must
+        # cancel the queued lane (it never runs) and wait out the
+        # parked one.
+        parked = threading.Event()
+        release = threading.Event()
+        second_ran = threading.Event()
+
+        def _parks() -> None:
+            parked.set()
+            release.wait(timeout=10)
+
+        lane_set = _scanner_mod._StageLaneSet(
+            [("parks", _parks), ("queued", second_ran.set)],
+            sequential=False, max_workers=1,
+        )
+        assert parked.wait(timeout=10)
+        threading.Timer(0.2, release.set).start()
+        lane_set.abort()
+        assert release.is_set()  # abort waited out the running lane
+        assert not second_ran.is_set()
+
+    def test_sequential_set_has_nothing_to_abort(self):
+        ran: list[str] = []
+        lane_set = _scanner_mod._StageLaneSet(
+            [("a", lambda: ran.append("a")), ("b", lambda: ran.append("b"))],
+            sequential=True, max_workers=4,
+        )
+        assert ran == []  # inline lanes defer to collect()
+        lane_set.abort()  # no pool — must be a no-op, not an error
+        assert lane_set.collect() == {"a": None, "b": None}
+        assert ran == ["a", "b"]
