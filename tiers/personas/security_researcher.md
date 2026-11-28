@@ -247,8 +247,8 @@ on a public form.
 ## Integration with RAPTOR
 
 **Python uses this internally:**
-- `agent.py`: Dataflow validation
-- `agent.py`: Vulnerability analysis
+- `packages/codeql/autonomous_analyzer.py`: Vulnerability analysis
+- `packages/codeql/dataflow_validator.py`: Dataflow validation
 
 **Claude Code can invoke explicitly:**
 - "Analyze this finding with security researcher"

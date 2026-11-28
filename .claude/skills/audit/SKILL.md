@@ -13,7 +13,7 @@ This skill is the in-session execution path for `/audit`, where Claude Code is t
 - Model: the session's own model — this is the in-session path (Claude Code IS the reviewer); there is no per-step model routing here. Model selection happens on the orchestrator path via `--model`.
 - Unit of review: directory (subsystem), not individual function.
 - Context slice: function source + 1-hop callers + 1-hop callees + checklist metadata.
-- Checklist item fields: `name`, `kind` (`"function"`/`"global"`/`"macro"`/`"class"`), `line_start`, `line_end`, `signature`, `checked_by`, `metadata` (`visibility`, `params`, `return_type`, `attributes`). The field is `kind`, not `type`. Source: `core/inventory/extractors.CodeItem`.
+- Checklist item fields: `name`, `kind` (`"function"`/`"global"`/`"macro"`/`"class"`), `line_start`, `line_end`, `signature`, `checked_by`, `metadata` (`visibility`, `parameters`, `return_type`, `attributes`). The field is `kind`, not `type`. Source: `core/inventory/extractors.CodeItem`.
 - Findings format: standard `findings.json` (same as `/scan`, fed to `/validate` unchanged).
 - Review record: journal entries in `review-journal.jsonl`, written via `raptor-audit record`. (Per-function markdown annotations are the operator's layer — written only via `/annotate`, never by the LLM.)
 - Prerequisite: `/understand --map` must have run first. If `context-map.json` is missing from the output directory (or project siblings), run it before starting the review loop — load and follow `.claude/skills/code-understanding/map.md` for the execution steps.

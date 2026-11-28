@@ -59,8 +59,8 @@ posture, not oracle classifications.
 - `--binary-auto` — same auto-detect + git-filter logic as the default-on
   path, but with a louder "nothing found" message. Honours `--target-kind`.
   Warns when the result cap (8) is reached. Auto-detected dirs: `build/`,
-  `target/release/`, `cmake-build-*/`, `bazel-bin/`, `builddir/`, `Debug/`,
-  `Release/`, `out/`, `dist/`, `bin/`, Rust `target/<triple>/release`
+  `_build/`, `target/release/`, `cmake-build-*/`, `bazel-bin/`, `builddir/`,
+  `Debug/`, `Release/`, `out/`, `dist/`, `bin/`, Rust `target/<triple>/release`
   cross-target globs, and the source root.
 - `--no-binary-oracle` — disable binary-oracle filtering entirely for this
   run. Use for library-only targets with no main binary, runs where you want
@@ -82,7 +82,10 @@ posture, not oracle classifications.
 
 - `/project binary add <path>` — persist a binary path on the active project.
   Auto-loaded by every subsequent /agentic / /codeql / /validate run.
-  `is_file()`-validated at add time.
+  Add-time validation is one gated `O_NOFOLLOW` open carrying the
+  existence + regular-file check and a sha256 content witness of the same
+  fd; the oracle load seam re-verifies and DEMOTES a changed file out of
+  suppression authority.
 - `/project binary list` / `remove` / `clear` — manage the persisted list.
 
 ## Audit trail

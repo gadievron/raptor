@@ -146,11 +146,12 @@ from src.collectors import WaybackCollector
 
 collector = WaybackCollector()
 
-# Get all snapshots for a URL
-snapshots = collector.collect_snapshots("https://github.com/owner/repo")
+# Get all snapshots for a URL — returns ONE SnapshotObservation
+# whose .snapshots field carries the list of archived snapshots
+observation = collector.collect_snapshots("https://github.com/owner/repo")
 
 # With date filtering
-snapshots = collector.collect_snapshots(
+observation = collector.collect_snapshots(
     "https://github.com/owner/repo",
     from_date="20250101",
     to_date="20250731"

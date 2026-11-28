@@ -274,7 +274,7 @@ Key outputs:
 ```
 User: /oss-forensics "Investigate lkmanka58's activity on aws/aws-toolkit-vscode on July 13, 2025"
 
-Phase 0: ✓ Run init script → workdir: .out/oss-forensics-20251130-143022/
+Phase 0: ✓ Run init script → workdir: .out/oss-forensics-20251130_143022/
 Phase 1: ✓ Parse prompt → repo=aws/aws-toolkit-vscode, actor=lkmanka58, date=2025-07-13
 Phase 2: ✓ Spawn 4 investigators in parallel → collected 42 evidence items
 Phase 3: ✓ Hypothesis former → wrote hypothesis-001.md

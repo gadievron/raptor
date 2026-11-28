@@ -77,9 +77,13 @@ from core.coverage.importer import (
     import_run_dir,        # import all coverage-*.json records
     import_run_findings,   # import findings as function-level coverage
     import_journal,        # import review journal entries
-    import_annotations,    # import human-authored annotations
 )
 ```
+
+Human-authored annotations are imported separately by the importer's
+`backfill(...)` (`core/coverage/importer.py`), which folds them in as
+llm-category coverage when an `annotations_base` is supplied — not by
+the run-completion snapshot.
 
 ## CLI
 
@@ -234,10 +238,13 @@ from core.coverage.record import (
     build_from_manifest,   # from reads manifest only
 )
 
-# Load all records from a run
+# Load all records from a run. Per-tool entries are dicts; a legacy
+# coverage-record.json contributes one LIST element (the historical
+# list-of-records shape), so filter by type before keyed access.
 records = load_records(Path("out/validate-20260411/"))
 for r in records:
-    print(f"{r['tool']}: {len(r['files_examined'])} files")
+    if isinstance(r, dict):
+        print(f"{r['tool']}: {len(r['files_examined'])} files")
 
 # Write a custom coverage record
 write_record(run_dir, {
