@@ -83,6 +83,63 @@ def _load_changed_names(diff_path: Path) -> Set[str]:
     return names
 
 
+def candidates_from_version_diff(diff_path: Path) -> list:
+    """Localization candidates from a ``/ghidra diff`` version diff.
+
+    Shapes the diff's added/changed entries as the
+    ``{"function", "text"}`` records ``raptor-cve-diff localize``
+    ranks, so a binary version diff feeds patch localization directly
+    instead of the operator eyeballing the JSON. The text is a compact
+    change summary built from the structural fields the diff records
+    (no decompiled bodies live in version-diff.json).
+    """
+    from core.json import load_json
+
+    from .context_inject import _MAX_CACHE_BYTES
+    data = load_json(diff_path, max_bytes=_MAX_CACHE_BYTES)
+    if not isinstance(data, dict):
+        logger.debug("version diff unreadable: %s", diff_path)
+        return []
+
+    candidates = []
+    for entry in data.get("added", []):
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("name", "")
+        if not name:
+            continue
+        candidates.append({
+            "function": name,
+            "text": (f"function added in patched version "
+                     f"(size {entry.get('size', '?')})"),
+        })
+    for entry in data.get("changed", []):
+        if not isinstance(entry, dict):
+            continue
+        name = entry.get("name", "")
+        if not name:
+            continue
+        parts = ["function changed between versions"]
+        delta = entry.get("size_delta")
+        if delta:
+            parts.append(f"size delta {delta:+d}" if isinstance(delta, int)
+                         else f"size delta {delta}")
+        if entry.get("signature_new") is not None:
+            parts.append(
+                f"signature {entry.get('signature_old')} -> "
+                f"{entry.get('signature_new')}")
+        if entry.get("decompilation_changed"):
+            parts.append("decompiled code changed")
+        if entry.get("constants_changed"):
+            parts.append("hex constants changed (bounds/masks)")
+        if entry.get("calls_changed"):
+            parts.append("call targets changed")
+        if entry.get("name_new"):
+            parts.append(f"renamed to {entry['name_new']}")
+        candidates.append({"function": name, "text": "; ".join(parts)})
+    return candidates
+
+
 def _boost_items(checklist: dict, changed_names: Set[str]) -> int:
     """Mark changed/added functions ``priority=high`` in place.
 

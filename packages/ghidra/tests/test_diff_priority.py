@@ -397,3 +397,60 @@ class TestFindVersionDiffOutBase:
         monkeypatch.setattr(dp.Path, "glob", forward_glob)
         found = _find_version_diff(tmp_path / "no-such-target")
         assert found == fresh / "version-diff.json"
+
+class TestCandidatesFromVersionDiff:
+    """Localization candidates derived from the recorded diff."""
+
+    def _write(self, tmp_path: Path, doc: dict) -> Path:
+        path = tmp_path / "version-diff.json"
+        path.write_text(json.dumps(doc))
+        return path
+
+    def test_added_and_changed_become_candidates(self, tmp_path):
+        from packages.ghidra.diff_priority import (
+            candidates_from_version_diff,
+        )
+        path = self._write(tmp_path, {
+            "added": [{"name": "new_handler", "address": 1, "size": 64}],
+            "changed": [{
+                "name": "parse_input",
+                "size_delta": 20,
+                "signature_old": "int parse_input(char*)",
+                "signature_new": "int parse_input(char*, size_t)",
+                "decompilation_changed": True,
+                "constants_changed": True,
+                "calls_changed": True,
+            }],
+            "removed": [{"name": "old_func"}],
+        })
+        candidates = candidates_from_version_diff(path)
+        by_name = {c["function"]: c["text"] for c in candidates}
+        assert set(by_name) == {"new_handler", "parse_input"}
+        assert "added in patched version" in by_name["new_handler"]
+        changed_text = by_name["parse_input"]
+        assert "size delta +20" in changed_text
+        assert "int parse_input(char*, size_t)" in changed_text
+        assert "decompiled code changed" in changed_text
+        assert "hex constants changed" in changed_text
+        assert "call targets changed" in changed_text
+
+    def test_rename_and_malformed_rows(self, tmp_path):
+        from packages.ghidra.diff_priority import (
+            candidates_from_version_diff,
+        )
+        path = self._write(tmp_path, {
+            "added": ["not-a-dict", {"name": ""}],
+            "changed": [{"name": "fn", "name_new": "fn_v2"}],
+        })
+        candidates = candidates_from_version_diff(path)
+        assert len(candidates) == 1
+        assert candidates[0]["function"] == "fn"
+        assert "renamed to fn_v2" in candidates[0]["text"]
+
+    def test_unreadable_diff_is_empty(self, tmp_path):
+        from packages.ghidra.diff_priority import (
+            candidates_from_version_diff,
+        )
+        path = tmp_path / "version-diff.json"
+        path.write_text("{not json")
+        assert candidates_from_version_diff(path) == []

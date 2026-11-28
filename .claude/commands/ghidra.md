@@ -116,7 +116,11 @@ import changes. Human output ends with the priority review targets
 pre-patch and post-patch binaries into two `.gpr` projects, run
 `/ghidra diff old.gpr new.gpr --matched`, then start the audit from
 the changed functions — they carry each pair's match tier so low-tier
-(similarity-matched) pairs get verified first.
+(similarity-matched) pairs get verified first. Downstream consumers of
+the recorded `version-diff.json`: `libexec/raptor-build-checklist`
+boosts the diff's changed/added functions to high priority in the
+checklist it builds, and `libexec/raptor-cve-diff localize
+--ghidra-diff <version-diff.json>` ranks them against a CVE advisory.
 
 ### decompile
 

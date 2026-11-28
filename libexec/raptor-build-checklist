@@ -72,6 +72,7 @@ def main() -> None:
             f"({stats.get('named_functions', 0)} named, "
             f"source: {stats.get('source_tool', '?')})"
         )
+        _apply_ghidra_diff_priority(Path(target), Path(output_dir))
         return
 
     from core.inventory import ChecklistBudgetExceededError
@@ -108,6 +109,32 @@ def main() -> None:
     items = checklist.get("total_items", 0)
     sloc = checklist.get("total_sloc", 0)
     print(f"Checklist: {total} files, {items} items, {sloc} SLOC")
+    _apply_ghidra_diff_priority(Path(target), Path(output_dir))
+
+
+def _apply_ghidra_diff_priority(target: Path, output_dir: Path) -> None:
+    """Boost functions a prior /ghidra diff marked changed/added.
+
+    The diff priority applier existed with no production caller — a
+    recorded version-diff.json changed nothing downstream. The freshly
+    built checklist is the natural join point: boost here and every
+    checklist consumer (/validate stages, /agentic prep, /audit) sees
+    the patched-function targeting. Fail-soft: no project, no diff, or
+    a refused checklist write all leave the checklist as built.
+    """
+    try:
+        from packages.ghidra.diff_priority import apply_diff_priority
+        boosted = apply_diff_priority(target, output_dir / "checklist.json")
+        if boosted:
+            print(
+                f"Ghidra diff priority: {boosted} changed/added "
+                f"functions marked high priority"
+            )
+    except Exception as exc:  # noqa: BLE001 — boost is advisory
+        print(
+            f"WARNING: ghidra diff priority skipped: {exc}",
+            file=sys.stderr,
+        )
 
 
 def _is_binary_target(target: Path) -> bool:
