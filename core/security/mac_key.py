@@ -17,7 +17,12 @@ The contract
       re-keying would mask tampering.
     * Creation is atomic: 0700 parent dir, ``O_EXCL`` 0600 file, and
       the key bytes are written to completion (a short ``os.write``
-      would leave a torn key that every later load refuses).
+      would leave a torn key that every later load refuses). A
+      PRE-EXISTING parent directory is held to the file's own posture
+      before any key is minted into it — a real directory (not a
+      symlink), owned by this euid, no group/other write bits — so a
+      foreign-writable ancestor cannot host (and later replace) the
+      key path wholesale.
     * The loser of a creation race polls through the winner's write
       window: between the winner's ``O_EXCL`` create and its write the
       file legitimately reads short or empty, so the loser retries for
@@ -289,6 +294,52 @@ def load_or_create_key(
         # once it ages past the window).
 
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # ``exist_ok=True`` accepts a PRE-EXISTING leaf directory with no
+    # owner or mode check (``mode=`` applies only when this call
+    # creates it). The key FILE defends its own content (O_EXCL 0600
+    # create, O_NOFOLLOW + fstat read), but a foreign-owned or
+    # group/other-WRITABLE parent lets another uid delete the key file
+    # and re-plant the path wholesale — so hold the leaf directory to
+    # the posture the read path enforces on the file: a real directory
+    # (an lstat'd symlink leaf refuses — a link retargets the key path
+    # silently), owned by this euid, with no group/other write bits.
+    # Group/other READ stays legal: listing the directory leaks no key
+    # bytes, and refusing it would break shared data-home layouts the
+    # file policy already tolerates.
+    parent_st = os.lstat(path.parent)
+    if not stat.S_ISDIR(parent_st.st_mode):
+        warn(
+            path,
+            "key directory is not a directory "
+            f"({stat.filemode(parent_st.st_mode)})",
+            f"remove the object at {path.parent} and investigate; "
+            f"{recreate_hint}",
+        )
+        return None
+    try:
+        validate_file_permissions(
+            parent_st,
+            owner_uid=os.geteuid(),
+            forbidden_mode_bits=stat.S_IWGRP | stat.S_IWOTH,
+        )
+    except FilePermissionRefused as refusal:
+        if refusal.reason == "owner":
+            warn(
+                path,
+                f"key directory owned by uid={parent_st.st_uid}, "
+                f"expected uid={os.geteuid()}",
+                "investigate the foreign-owned directory; restore a "
+                f"0700 directory you own at {path.parent}",
+            )
+        else:
+            warn(
+                path,
+                "key directory mode "
+                f"{stat.S_IMODE(parent_st.st_mode):04o} grants "
+                "group/other write",
+                f"chmod go-w {path.parent}",
+            )
+        return None
     key = secrets.token_bytes(key_len)
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

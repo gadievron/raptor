@@ -85,6 +85,93 @@ class TestCreate:
         assert warn_calls == []
 
 
+class TestKeyDirectoryPosture:
+    """Creation refuses an untrustworthy pre-existing leaf directory.
+
+    ``mkdir(exist_ok=True)`` accepts any pre-existing directory, and a
+    foreign-owned or group/other-writable parent lets another uid
+    delete and re-plant the key path wholesale — so no key is ever
+    minted into one.
+    """
+
+    @pytest.mark.parametrize(
+        "mode", [0o720, 0o702], ids=["group-writable", "other-writable"])
+    def test_writable_by_others_refuses_creation(
+            self, key_path: Path, warn_calls: list[tuple],
+            mode: int) -> None:
+        key_path.parent.mkdir(mode=0o700, parents=True)
+        key_path.parent.chmod(mode)
+        got = mac_key.load_or_create_key(
+            key_path, key_len=_KEY_LEN, warn=_warn_into(warn_calls))
+        assert got is None
+        assert not key_path.exists()
+        assert "grants group/other write" in warn_calls[0][1]
+        assert "chmod go-w" in warn_calls[0][2]
+
+    def test_group_other_read_on_directory_is_tolerated(
+            self, key_path: Path, warn_calls: list[tuple]) -> None:
+        """Only WRITE bits are forbidden: listing the directory leaks
+        no key bytes, and refusing read bits would break shared
+        data-home layouts the file policy already tolerates."""
+        key_path.parent.mkdir(mode=0o700, parents=True)
+        key_path.parent.chmod(0o755)
+        key = mac_key.load_or_create_key(
+            key_path, key_len=_KEY_LEN, warn=_warn_into(warn_calls))
+        assert isinstance(key, bytes) and len(key) == _KEY_LEN
+        assert warn_calls == []
+
+    def test_foreign_owned_directory_refuses_creation(
+            self, key_path: Path, warn_calls: list[tuple],
+            monkeypatch: pytest.MonkeyPatch) -> None:
+        key_path.parent.mkdir(mode=0o700, parents=True)
+        real_lstat = os.lstat
+
+        def foreign(target) -> os.stat_result:
+            st = real_lstat(target)
+            values = list(st)
+            values[4] = st.st_uid + 1  # st_uid slot
+            return os.stat_result(values)
+
+        patch_module_attribute(monkeypatch, mac_key, "os", "lstat", foreign)
+        got = mac_key.load_or_create_key(
+            key_path, key_len=_KEY_LEN, warn=_warn_into(warn_calls))
+        assert got is None
+        assert not key_path.exists()
+        assert "key directory owned by uid=" in warn_calls[0][1]
+
+    def test_symlinked_parent_directory_refuses_creation(
+            self, tmp_path: Path, warn_calls: list[tuple]) -> None:
+        """A symlink leaf retargets the key path silently; lstat (not
+        stat) must see it."""
+        real = tmp_path / "real"
+        real.mkdir(mode=0o700)
+        link = tmp_path / "data"
+        link.symlink_to(real)
+        key_path = link / "test-mac.key"
+        got = mac_key.load_or_create_key(
+            key_path, key_len=_KEY_LEN, warn=_warn_into(warn_calls))
+        assert got is None
+        assert not (real / "test-mac.key").exists()
+        assert "not a directory" in warn_calls[0][1]
+
+    def test_existing_usable_key_reads_before_the_directory_gate(
+            self, key_path: Path, warn_calls: list[tuple]) -> None:
+        """The gate guards MINTING a key into a replaceable path. An
+        existing intact key is governed by the read path's own
+        fd-fstat discipline (foreign-owned or exposed FILES already
+        refuse), so it keeps verifying even if the directory's mode
+        later degrades — refusing here would brick every consumer on
+        a surprise chmod with no tamper evidence on the key itself."""
+        warn = _warn_into(warn_calls)
+        key = mac_key.load_or_create_key(
+            key_path, key_len=_KEY_LEN, warn=warn)
+        key_path.parent.chmod(0o770)
+        again = mac_key.load_or_create_key(
+            key_path, key_len=_KEY_LEN, warn=warn)
+        assert again == key
+        assert warn_calls == []
+
+
 def _backdate(path: Path, seconds: float = 60.0) -> None:
     """Age *path* past the freshness window (explicit utime — never a
     real sleep)."""
