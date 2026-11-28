@@ -367,9 +367,15 @@ def test_drain_clip_is_recorded_on_the_timeout_exception(tmp_path, monkeypatch):
     assert b"[sandbox: stdout capture truncated at 1024 bytes]" in caught.value.output
 
 
-def test_unclipped_drain_reports_no_truncation():
+def test_unclipped_drain_reports_no_truncation(monkeypatch):
     """The clipped set stays empty when everything fit — a false
-    truncation flag would make consumers discard complete evidence."""
+    truncation flag would make consumers discard complete evidence.
+
+    ``monkeypatch`` is unused here but is the pipe-owning drain tests'
+    caller contract: the startup-fault harness
+    (core/testing/tests/test_pipe_setup_cleanup.py) re-invokes every
+    owner with ``monkeypatch=`` while injecting setup failures."""
+    del monkeypatch
     with pipes_for_setup(1) as ((out_r, out_w),):
         child = _spawn_child(f"import os; os.write({out_w}, b'ok')", out_w)
     os.close(out_w)

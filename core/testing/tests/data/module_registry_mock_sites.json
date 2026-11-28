@@ -321,12 +321,21 @@
   },
   {
     "file": "packages/hypothesis_validation/tests/test_security.py",
-    "symbol": "TestMakeSandboxRunner.test_explicit_optout_falls_back_with_security_event",
+    "symbol": "TestMakeSandboxRunner.test_optout_fallback_defaults_the_safe_env",
     "ordinal": 1,
     "names": [
       "core.sandbox"
     ],
-    "original_line": 582
+    "original_line": 440
+  },
+  {
+    "file": "packages/hypothesis_validation/tests/test_security.py",
+    "symbol": "TestMakeSandboxRunner.test_explicit_optout_falls_back_with_security_event",
+    "ordinal": 2,
+    "names": [
+      "core.sandbox"
+    ],
+    "original_line": 619
   },
   {
     "file": "packages/joern/tests/test_runner.py",

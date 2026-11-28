@@ -22,6 +22,9 @@ _DRAINS = [
     "test_drain_detects_exit_when_deadline_shorter_than_poll_interval",
     "test_drain_respects_deadline",
     "test_drain_caps_per_fd_accumulation",
+    "test_unclipped_drain_reports_no_truncation",
+    # Keep the pipes_for_setup(3) owner LAST: the pipe-2/pipe-3 fault
+    # pairs below are built from _DRAINS[-1].
     "test_target_exit_without_pipe_activity_has_a_bounded_liveness_wait",
 ]
 
