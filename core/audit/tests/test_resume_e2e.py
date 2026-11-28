@@ -110,6 +110,11 @@ _DRIVER = textwrap.dedent("""\
     import sys, time
     sys.path.insert(0, sys.argv[3])
     from pathlib import Path
+    # Production parity: the raptor-audit entrypoint pins RAPTOR_DIR to
+    # its own tree before the orchestrator runs, and runtime consumers
+    # (e.g. the rule-library default dir) hard-require it.
+    from core.config import pin_raptor_dir_in_environ
+    pin_raptor_dir_in_environ()
     from core.audit.orchestrator import (
         OrchestratorConfig, ReviewOutcome, run_orchestrator,
     )

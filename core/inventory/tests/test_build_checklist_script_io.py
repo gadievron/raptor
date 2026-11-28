@@ -237,7 +237,11 @@ class TestPlantedCacheShapes:
             monkeypatch.setenv("_RAPTOR_SCRATCH_AUTH", "invalid-launch-authorization")
             monkeypatch.setenv("RAPTOR_SESSION_PID", "999999")
             monkeypatch.setenv("RAPTOR_SESSION_TOKEN", "invalid-launch-token")
-        env = {k: v for k, v in os.environ.items() if k != "RAPTOR_DIR"}
+        env = dict(os.environ)
+        # Hermetic candidate chain: point RAPTOR_DIR at an empty tmp
+        # install so the child's hard find_redb lookup resolves but
+        # never hits a real install's cache.
+        env["RAPTOR_DIR"] = str(tmp_path / "raptor-install")
         env["_RAPTOR_TRUSTED"] = "1"
         cp = run_standalone_cli(
             [sys.executable, str(SCRIPT), str(target), str(out)],

@@ -263,8 +263,19 @@ class TestSummaryPassWiring:
         # is also a call site in the callee's source (it must be, to
         # survive the pass's source-grounding), so a callee source
         # snippet elsewhere in the prompt could carry it vacuously.
+        # A deep-dive caller renders summaries at full depth, where
+        # each entry opens with its own "### CPG summary:" sub-heading
+        # — the section ends at the first heading that is NOT one of
+        # those (the caller here IS a deep-dive: it calls memcpy, so
+        # sink discovery marks it a direct dangerous caller).
         section = prompt.split("Callee CPG summaries", 1)[1]
-        section = section.split("\n### ", 1)[0]
+        parts = section.split("\n### ")
+        kept = [parts[0]]
+        for part in parts[1:]:
+            if not part.startswith("CPG summary"):
+                break
+            kept.append(part)
+        section = "\n### ".join(kept)
         assert _MARKER_SINK in section, (
             "the LLM-extracted callee summary content did not reach "
             "the caller's review prompt"
