@@ -118,6 +118,14 @@ class FuzzingMemory:
         self._save_batch_size: int = 50
         self._last_save_time: float = 0.0
         self._save_interval: float = 30.0  # seconds
+        # Failure backoff for the remember() auto-save: after a failed
+        # save the dirty state is deliberately KEPT (the retry-on-next-
+        # flush contract), which leaves the batch trigger armed — every
+        # subsequent remember() would re-attempt the save, and when the
+        # failure is a wedged lock holder each attempt stalls the
+        # caller for the full lock deadline. Gate retries to one per
+        # save interval instead (0.0 = no backoff pending).
+        self._next_save_earliest: float = 0.0
 
         # Keys deliberately removed this session (prune) — the
         # merge-on-save must not resurrect them from disk.
@@ -295,25 +303,41 @@ class FuzzingMemory:
             return repr(campaign)
 
     def flush(self) -> None:
-        """Flush any pending dirty state to disk."""
-        if self._dirty_count > 0:
-            self.save()
-            self._dirty_count = 0
-            self._last_save_time = time.time()
+        """Flush any pending dirty state to disk.
 
-    def save(self) -> None:
+        Counters reset only when the save actually landed: a failed
+        save keeps the state dirty so the next flush retries it (the
+        retry-on-next-flush contract) instead of silently marking the
+        unsaved entries clean and dropping them at process exit.
+        """
+        if self._dirty_count > 0 and self.save():
+            self._mark_saved(time.time())
+
+    def _mark_saved(self, now: float) -> None:
+        """Reset the batch/backoff counters after a SUCCESSFUL save."""
+        self._dirty_count = 0
+        self._last_save_time = now
+        self._next_save_earliest = 0.0
+
+    def save(self) -> bool:
         """Save memory to persistent storage.
 
         Lock → merge-from-disk → atomic write: concurrent campaigns
         each keep the union of learned state instead of last-writer-
         wins dropping whichever process saved first.
+
+        Returns True when the write landed; False on failure (logged,
+        never raised — memory is additive best-effort), so callers can
+        keep their dirty state for the next flush.
         """
         try:
             with self._locked():
                 self._save_locked()
             self._removed_keys.clear()
+            return True
         except Exception as e:  # noqa: BLE001 — memory is additive; never crash the campaign
             logger.error("Failed to save memory: %s", e)
+            return False
 
     def _save_locked(self) -> None:
         """Merge + serialise + write. Caller holds the file lock."""
@@ -362,13 +386,19 @@ class FuzzingMemory:
         self._dirty_count += 1
         now = time.time()
         elapsed = now - self._last_save_time
-        if (
+        due = (
             self._dirty_count >= self._save_batch_size
             or elapsed >= self._save_interval
-        ):
-            self.save()
-            self._dirty_count = 0
-            self._last_save_time = now
+        )
+        if due and now >= self._next_save_earliest:
+            if self.save():
+                self._mark_saved(now)
+            else:
+                # Keep the dirty state (retried on the next flush) but
+                # back off: the batch trigger stays armed, and when the
+                # failure is a wedged lock holder every immediate retry
+                # would stall remember() for the full lock deadline.
+                self._next_save_earliest = now + self._save_interval
 
     def recall(self, knowledge_type: str, key: str) -> FuzzingKnowledge | None:
         """
@@ -642,10 +672,10 @@ class FuzzingMemory:
         # save() serialises the entire knowledge dict too, so any pending
         # dirty entries are persisted here — reset the batch counters like
         # flush() does, or the next remember()/flush() rewrites the same
-        # data redundantly.
-        self.save()
-        self._dirty_count = 0
-        self._last_save_time = time.time()
+        # data redundantly. Only on success: a failed save must leave the
+        # state dirty so the next flush retries it.
+        if self.save():
+            self._mark_saved(time.time())
 
         logger.info("Recorded campaign: %s", campaign_data.get('binary_name', 'unknown'))
 
@@ -694,7 +724,7 @@ class FuzzingMemory:
         pruned = before_count - len(self.knowledge)
         if pruned > 0:
             logger.info("Pruned %s low-confidence knowledge entries", pruned)
-            # Full-state save — reset the batch counters (see record_campaign).
-            self.save()
-            self._dirty_count = 0
-            self._last_save_time = time.time()
+            # Full-state save — reset the batch counters only on
+            # success (see record_campaign).
+            if self.save():
+                self._mark_saved(time.time())

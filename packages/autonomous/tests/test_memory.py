@@ -471,3 +471,123 @@ def test_campaign_merge_dedupes_identical_records(tmp_path: Path):
     reloaded = FuzzingMemory(memory_file=memory_file)
     binaries = sorted(str(c.get("binary")) for c in reloaded.campaigns)
     assert binaries == ["a", "b"]
+
+
+def _failing_save(*_args, **_kwargs):
+    raise OSError("simulated disk failure")
+
+
+def test_save_reports_success_and_failure(tmp_path: Path, monkeypatch):
+    import packages.autonomous.memory as mem_mod
+
+    adapter = FuzzingMemory(memory_file=tmp_path / "fuzzing_memory.json")
+    assert adapter.save() is True
+
+    monkeypatch.setattr(mem_mod, "save_json", _failing_save)
+    assert adapter.save() is False
+
+
+def test_flush_retries_after_failed_save(tmp_path: Path, monkeypatch):
+    """The docstring promise: a failed save logs and RETRIES on the
+    next flush. Pre-fix, remember()/flush() reset the dirty counters
+    even when save() failed, so the retry never happened and the
+    unsaved entries were silently dropped at process exit."""
+    import packages.autonomous.memory as mem_mod
+
+    memory_file = tmp_path / "fuzzing_memory.json"
+    adapter = FuzzingMemory(memory_file=memory_file)
+    real_save_json = mem_mod.save_json
+
+    monkeypatch.setattr(mem_mod, "save_json", _failing_save)
+    adapter.remember(
+        FuzzingKnowledge(
+            knowledge_type="strategy", key="k1", value={"name": "k1"},
+        )
+    )
+    # The auto-save attempt failed: the state must still be dirty.
+    assert adapter._dirty_count == 1
+    assert not memory_file.exists()
+
+    monkeypatch.setattr(mem_mod, "save_json", real_save_json)
+    adapter.flush()
+
+    reloaded = FuzzingMemory(memory_file=memory_file)
+    assert reloaded.recall("strategy", "k1") is not None
+
+
+def test_remember_backs_off_after_failed_save_but_flush_retries(
+    tmp_path: Path, monkeypatch,
+):
+    """Keeping the dirty state must not turn every remember() into a
+    save attempt (each one can stall for the full lock deadline when
+    the failure is a wedged holder): auto-saves back off for one save
+    interval, while an explicit flush() always retries."""
+    import packages.autonomous.memory as mem_mod
+
+    memory_file = tmp_path / "fuzzing_memory.json"
+    adapter = FuzzingMemory(memory_file=memory_file)
+    calls = {"n": 0}
+
+    def counting_failing_save(*_args, **_kwargs):
+        calls["n"] += 1
+        raise OSError("simulated disk failure")
+
+    real_save_json = mem_mod.save_json
+    monkeypatch.setattr(mem_mod, "save_json", counting_failing_save)
+
+    adapter.remember(
+        FuzzingKnowledge(
+            knowledge_type="strategy", key="k1", value={"name": "k1"},
+        )
+    )
+    assert calls["n"] == 1  # the failed attempt
+
+    adapter.remember(
+        FuzzingKnowledge(
+            knowledge_type="strategy", key="k2", value={"name": "k2"},
+        )
+    )
+    # Backoff: no immediate re-attempt from the implicit remember path.
+    assert calls["n"] == 1
+    assert adapter._dirty_count == 2
+
+    # Explicit flush is an explicit request — it retries regardless.
+    adapter.flush()
+    assert calls["n"] == 2
+    assert adapter._dirty_count == 2  # still failed, still dirty
+
+    monkeypatch.setattr(mem_mod, "save_json", real_save_json)
+    adapter.flush()
+    assert adapter._dirty_count == 0
+
+    reloaded = FuzzingMemory(memory_file=memory_file)
+    assert reloaded.recall("strategy", "k1") is not None
+    assert reloaded.recall("strategy", "k2") is not None
+
+
+def test_record_campaign_failure_keeps_dirty_state_for_next_flush(
+    tmp_path: Path, monkeypatch,
+):
+    import packages.autonomous.memory as mem_mod
+
+    memory_file = tmp_path / "fuzzing_memory.json"
+    adapter = FuzzingMemory(memory_file=memory_file)
+    real_save_json = mem_mod.save_json
+    monkeypatch.setattr(mem_mod, "save_json", _failing_save)
+
+    adapter.remember(
+        FuzzingKnowledge(
+            knowledge_type="strategy", key="k1", value={"name": "k1"},
+        )
+    )
+    adapter.record_campaign({"binary_name": "demo"})
+    # Pre-fix this reset _dirty_count unconditionally after the failed
+    # save, so the pending knowledge entry lost its retry.
+    assert adapter._dirty_count == 1
+
+    monkeypatch.setattr(mem_mod, "save_json", real_save_json)
+    adapter.flush()
+
+    reloaded = FuzzingMemory(memory_file=memory_file)
+    assert reloaded.recall("strategy", "k1") is not None
+    assert len(reloaded.campaigns) == 1
