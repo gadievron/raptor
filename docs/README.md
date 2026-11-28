@@ -117,6 +117,7 @@ The catalogue below preserves each command's maturity status. See the
 | [Audit](audit.md) | Systematic code review: hypotheses, tools, strategies, gates, long runs and resume |
 | [Validation](validation.md) | Exploitability validation pipeline (stages 0, A--F, 1) |
 | [Understand Graph](understand-graph.md) | SQLite graph memory behind `/understand`: what goes in, consumers, operator queries, snapshot diff |
+| [Joern](joern.md) | Code-property graphs, taint analysis, and reachability checks |
 | [Binary Analysis](binary-analysis.md) | Binary oracle, `/binary`, exploit feasibility |
 | [SCA](sca.md) | Software composition analysis |
 | [CVE Patch Discovery](cve-diff.md) | Find, acquire, and diff the fix commit for a CVE |
@@ -134,6 +135,8 @@ The catalogue below preserves each command's maturity status. See the
 | [Configuration](configuration.md) | tuning.json, sandbox calibration |
 | [Environment Variables](environment.md) | Operator knobs, credentials, routing family, proxy behavior, internal plumbing |
 | [Installation](installation.md) | Manual and container setup, launcher behavior, VS Code |
+| [Installation Protection](installation-protection.md) | `--protect-install` mode: read-only installation and launch-control metadata for the session |
+| [Temporary Files](temporary-files.md) | Temporary-file lifetime, base-directory selection, and cleanup |
 | [Dependencies](dependencies.md) | Tool requirements and licensing |
 | [Troubleshooting](troubleshooting.md) | Common failures and fixes by subsystem |
 | [Python CLI](python-cli.md) | Direct `raptor.py` usage for CI and scripting |

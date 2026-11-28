@@ -58,7 +58,11 @@ PE) and builds a structured evidence layer without requiring source code.
 | `runtime <binary>` | Run Frida with `binary-flow-trace` to collect input-callsite evidence. |
 | `trace-parser <run-dir>` | Run parser-focused Frida tracing and fold new runtime evidence back into an existing binary run. |
 | `harness <run-dir>` | Turn a recovered ingress candidate into a harness plan. Emits source only when the ABI contract is explicit. |
+| `corpus <dir>` | Profile a directory of input samples (byte statistics only; no parsing, no execution). |
+| `hunt <run-dir>` | Operator-steered anchor-family and call-graph hunt over a mapped binary. |
+| `siblings <run-dir>` | Sibling-consistency pass: peer clusters, per-member check vectors, N-vs-K outlier flagging (review leads, never findings). |
 | `fuzz <binary>` | Hand off to the `/fuzz` orchestrator for crash witnesses. |
+| `joern <run-dir>` | Bridge the binary into the Joern stack: ghidra2cpg CPG plus the C-profile taint and structural sweeps (address-level hint-tier evidence). |
 | `graph <run-dir>` | Query the persistent binary graph (SQLite). |
 | `report <run-dir>` | Print the investigation report from an existing run (the map report when no investigation exists). |
 | `handoff <run-dir>` | Print the validation handoff JSON. |
@@ -674,8 +678,8 @@ It tells you what is possible so you do not waste time on what is
 impossible.
 
 `binary map` and `binary investigate` accept portable report options. Add
-`--report-format markdown`, `json` or `xml` to export into the existing run
-directory, or select `--report-output`. Native summaries and artifacts stay
+`--report-format markdown`, `json`, `html` or `xml` to export into the existing
+run directory, or select `--report-output`. Native summaries and artifacts stay
 unchanged. The export records the final map's scope, candidate counts,
 evidence tiers, decompilation coverage and current active-phase outcomes.
 Intermediate map populations are not added together. An older investigation

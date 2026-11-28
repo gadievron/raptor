@@ -223,14 +223,16 @@ Two trust levels apply:
 | **Untrusted** | `run_untrusted()` | LLM-generated PoCs, target build scripts, CodeQL, Semgrep, fuzz targets | Network blocked, filesystem restricted (read-only target, writable scratch), rlimits, seccomp |
 | **Trusted** | `run_trusted()` | Binutils (readelf, nm, objdump, c++filt) | Environment sanitised, rlimits, no namespace isolation |
 
-Seven named profiles control how strict the sandbox is:
+Nine named profiles control how strict the sandbox is:
 
 | Profile | Network | Landlock | Seccomp | Typical use |
 |---------|---------|----------|---------|-------------|
 | `full` (default) | blocked | yes | full | Standard analysis |
 | `strict` | blocked | yes | full | Same policy, fail-closed if host lacks a layer |
 | `debug` | blocked | yes | debug | Permissive seccomp for troubleshooting |
+| `rr` | blocked | yes | rr | Record-replay (rr) crash recording; counter-syscall exception only under mandatory namespace + seccomp enforcement |
 | `frida` | allowed | yes | frida | Frida needs Unix sockets |
+| `chromium` | allowed | yes | chromium | Headless browser; seccomp exceptions for Chromium's nested renderer sandbox |
 | `target_run` | allowed | yes | full | Harness-authored target binaries |
 | `network-only` | blocked | no | none | Tools that need unrestricted filesystem |
 | `none` | allowed | no | none | Explicit opt-out |

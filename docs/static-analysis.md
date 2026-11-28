@@ -76,8 +76,8 @@ selected tool's rule syntax.
 RAPTOR ships over 200 custom static analysis rules, adversarially tested against false
 positives:
 
-- **Semgrep (~150 rules)** — taint-tracking and pattern rules for Python, Go, Java, and
-  JS/TS. Covers SQLi, XSS, SSRF, SSTI, command injection, deserialisation, XXE,
+- **Semgrep (~150 rules)** — taint-tracking and pattern rules for Python, Go, Java,
+  JS/TS, PHP, and C. Covers SQLi, XSS, SSRF, SSTI, command injection, deserialisation, XXE,
   LDAP/NoSQL injection, path traversal, open redirect, log/header injection, eval
   injection, ReDoS, prototype pollution, JWT misconfiguration, weak crypto, insecure
   TLS, and hardcoded secrets.
@@ -89,9 +89,10 @@ positives:
   safety, API misuse (fcntl flag domain, SIGKILL/SIGSTOP, double byte-swap, inet_ntoa
   static buffer), compiler dead-store elimination, kernel IS_ERR/PTR_ERR confusion,
   format string injection, TOCTOU races, and more.
-- **CodeQL (8 queries)** — interprocedural taint tracking for C++ (format string
-  injection, integer truncation, use-after-move, iterator invalidation) and Java (XXE,
-  insecure deserialisation, log injection, Spring SSRF).
+- **CodeQL (9 queries)** — interprocedural taint tracking for C++ (format string
+  injection, integer truncation, implicit narrowing in allocation sizes, use-after-move,
+  iterator invalidation) and Java (XXE, insecure deserialisation, log injection,
+  Spring SSRF).
 
 Browse the rules directly: `engine/semgrep/rules/`, `engine/coccinelle/rules/`,
 `engine/codeql/queries/`. These complement the Semgrep registry packs RAPTOR pulls in
@@ -115,6 +116,7 @@ organised by category:
 | `crypto` | Weak hash, weak PRNG, weak ciphers, weak KDF iterations/keysize, reused nonce, insecure IV, PKCS1v15 padding, insecure password hash, weak asymmetric keysize, weak block modes |
 | `injection` | SQL taint, SQL concat, command taint (single + multi-lang), eval taint, SSTI taint, NoSQL taint, XSS, LDAP taint, header injection, log injection, regex DoS |
 | `auth` | JWT signature bypass, TLS certificate skip |
+| `c` | CRLF protocol-line injection, quoted-string escaping |
 | `deserialisation` | Unsafe deserialise (Python/Ruby/PHP), unsafe Java deserialise |
 | `sinks` | SSRF, open redirect |
 | `filesystem` | Path traversal |
@@ -182,8 +184,8 @@ local rules only. Previously fetched packs cached under
 `engine/semgrep/rules/registry-cache/` are used regardless of
 connectivity. The directory ships empty; use
 `engine/semgrep/tools/cache-packs.py` to pre-populate it for
-airgapped deployments (supports `list`, `update`, `fetch`, and
-`import` subcommands).
+airgapped deployments (supports `list`, `check`, `update`, `fetch`,
+and `import` subcommands).
 
 ### Policy Groups
 

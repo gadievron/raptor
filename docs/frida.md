@@ -620,8 +620,8 @@ Contents:
 
 ---
 
-To save a portable capture receipt, add `--report-format markdown`, `json` or
-`xml`. It defaults to the run output directory; `--report-output` can select
+To save a portable capture receipt, add `--report-format markdown`, `json`,
+`html` or `xml`. It defaults to the run output directory; `--report-output` can select
 another destination permitted by the existing sandbox. The receipt adds a
 short summary on stderr and keeps `frida-report.md` and native exit codes.
 It records capture counts, timing, host/target metadata and failures. It does

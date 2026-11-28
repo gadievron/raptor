@@ -77,7 +77,7 @@ The default (no subcommand) is `scan` -- the full analyse pipeline.
 | `verify <path> --proposed <dir>` | Round-trip check: re-scan with proposed overlay applied. |
 | `health` | Probe every registry client; report reachability. |
 | `purl <eco> <name> <ver>` | Build a canonical Package URL. |
-| `sbom <inspect\|diff\|notices>` | Offline SBOM inventories, evidence inspection, comparison and original-notice export. |
+| `sbom <inspect\|notices\|stats\|diff\|why\|collect\|plan\|verify-plan>` | Offline SBOM inventories: evidence inspection, original-notice export, statistics, comparison, dependency "why" chains, inventory collection, and plan/verify-plan workflows. |
 | `render <findings.json>` | Re-render `report.md` / SARIF from an existing findings file. |
 | `clean-cache` | Reclaim stale entries and enforce a disposable disk budget. Supports `--dry-run`, `--max-age`, `--max-size-mb`, `--stress-max-age`, and `--stress-max-size-mb`. |
 | `dt-push` | Upload a CycloneDX SBOM to a Dependency-Track instance. Requires `--url` and `$DT_API_KEY` (or the deprecated `--api-key` flag — argv is world-readable via `/proc/*/cmdline`; the env var wins when both are set). |
