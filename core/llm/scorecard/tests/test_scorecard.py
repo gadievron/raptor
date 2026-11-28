@@ -755,6 +755,66 @@ def test_concurrent_writes_do_not_lose_updates(tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# Write-back generation check (clobber detection after a lock degrade)
+# ---------------------------------------------------------------------------
+#
+# The bounded flock acquire deliberately proceeds WITHOUT the lock
+# after its deadline (never wedge a finaliser), degrading the
+# read-modify-write to unserialised. The write-back compares the data
+# file's (dev, ino, mtime_ns) identity against the one fstat'd at
+# read: any concurrent atomic-rename write changes it, so a mismatch
+# means this save is clobbering a concurrent update — detected and
+# warned, while the write still proceeds (last-writer-wins by design).
+
+_CLOBBER_MSG = "between this update's read and its write-back"
+
+
+def test_write_back_warns_when_concurrent_update_is_clobbered(
+        tmp_path, caplog):
+    from core.json import save_json as _save_json
+
+    path = tmp_path / "sc.json"
+    sc = ModelScorecard(path)
+    sc.record_event("dc", "m", EventType.CHEAP_SHORT_CIRCUIT, "correct")
+    with caplog.at_level(logging.WARNING):
+        with sc._with_lock() as data:
+            data.setdefault("models", {})
+            # A degraded peer (its bounded flock expired) writes the
+            # sidecar mid-context: atomic rename → new identity.
+            _save_json(path, {"version": SCHEMA_VERSION, "models": {
+                "peer": {},
+            }})
+    assert any(_CLOBBER_MSG in r.getMessage() for r in caplog.records)
+    # Last-writer-wins is preserved: our context's data is on disk,
+    # the peer's update is the one that was clobbered.
+    assert "peer" not in json.loads(path.read_text())["models"]
+
+
+def test_write_back_is_quiet_when_serialised(tmp_path, caplog):
+    path = tmp_path / "sc.json"
+    sc = ModelScorecard(path)
+    with caplog.at_level(logging.WARNING):
+        # Cold start (no file) and a later ordinary update: neither
+        # may cry wolf — the warning must mean a real clobber.
+        sc.record_event("dc", "m", EventType.CHEAP_SHORT_CIRCUIT, "correct")
+        sc.record_event("dc", "m", EventType.CHEAP_SHORT_CIRCUIT, "correct")
+    assert not any(_CLOBBER_MSG in r.getMessage() for r in caplog.records)
+
+
+def test_write_back_is_quiet_after_corrupt_quarantine(tmp_path, caplog):
+    # The corrupt-JSON path quarantines the file (os.replace moves it
+    # away) before the fresh write — the generation check must treat
+    # that as "expected absent", not as a concurrent update.
+    path = tmp_path / "sc.json"
+    path.write_text("{not json", encoding="utf-8")
+    sc = ModelScorecard(path)
+    with caplog.at_level(logging.WARNING):
+        sc.record_event("dc", "m", EventType.CHEAP_SHORT_CIRCUIT, "correct")
+    assert not any(_CLOBBER_MSG in r.getMessage() for r in caplog.records)
+    assert json.loads(path.read_text())["models"]
+
+
+# ---------------------------------------------------------------------------
 # Smoke: get_stat / get_stats shape
 # ---------------------------------------------------------------------------
 

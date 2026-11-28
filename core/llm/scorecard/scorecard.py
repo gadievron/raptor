@@ -54,6 +54,7 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import math
+import os
 import random
 import time
 from dataclasses import dataclass, field
@@ -1686,6 +1687,23 @@ class ModelScorecard:
             self.write = write
             self.lock_fh = None
             self.data: dict = {"version": SCHEMA_VERSION, "models": {}}
+            # (st_dev, st_ino, st_mtime_ns) of the data file as read
+            # by THIS context (None = absent). Writes replace the file
+            # by atomic rename, so any concurrent write changes the
+            # identity — compared again at write-back to detect a
+            # racing unserialised update (see __exit__).
+            self.read_generation: tuple[int, int, int] | None = None
+
+        @staticmethod
+        def _file_generation(path: Path) -> tuple[int, int, int] | None:
+            """Identity of the CURRENT data file, or None when absent.
+            mtime_ns rides along as belt-and-braces against inode
+            recycling by the tempfile+rename dance."""
+            try:
+                st = os.stat(path)
+            except OSError:
+                return None
+            return (st.st_dev, st.st_ino, st.st_mtime_ns)
 
         def __enter__(self) -> dict:
             path = self.scorecard.path
@@ -1773,6 +1791,14 @@ class ModelScorecard:
             content = ""
             try:
                 with preserving_stream_error(open(path, encoding="utf-8")) as data_fh:
+                    # fstat the fd we actually read (not a second
+                    # stat-by-path): a concurrent rename between read
+                    # and stat would otherwise snapshot the WRONG
+                    # generation and mask the clobber at write-back.
+                    st = os.fstat(data_fh.fileno())
+                    self.read_generation = (
+                        st.st_dev, st.st_ino, st.st_mtime_ns,
+                    )
                     content = data_fh.read()
             except FileNotFoundError:
                 pass
@@ -1800,6 +1826,10 @@ class ModelScorecard:
                         try:
                             import os as _os
                             _os.replace(path, quarantine)
+                            # The data path is now absent — the
+                            # write-back generation check expects it
+                            # so (only a racing writer re-creates it).
+                            self.read_generation = None
                             logger.warning(
                                 "scorecard: corrupt JSON at %s — "
                                 "starting fresh; corrupt file preserved "
@@ -1909,6 +1939,10 @@ class ModelScorecard:
                     logger.warning(
                         "scorecard: could not quarantine unverified sidecar %s: %s", path, e
                     )
+                else:
+                    # Data path now absent; the write-back generation
+                    # check expects it so (see __exit__).
+                    self.read_generation = None
             self.data = {"version": SCHEMA_VERSION, "models": {}}
             self.scorecard._last_read_trusted = True
 
@@ -1932,6 +1966,30 @@ class ModelScorecard:
                     # can verify provenance; with no usable
                     # key the file persists unstamped and every read
                     # clamps the trust surface instead.
+                    #
+                    # Last-writer-wins detection: with the flock held,
+                    # nobody who respects the lock can have replaced
+                    # the file since our read — but the bounded
+                    # acquire deliberately degrades to lock-free after
+                    # its deadline rather than wedge a finaliser, and
+                    # a degraded peer's write lands between our read
+                    # and this write-back. The rename-replace dance
+                    # changes the file's identity, so a generation
+                    # mismatch here means our save is about to clobber
+                    # a concurrent update. Detection only (loud), by
+                    # design: the never-wedge contract keeps the write
+                    # going either way.
+                    current = self._file_generation(self.scorecard.path)
+                    if current != self.read_generation:
+                        logger.warning(
+                            "scorecard %s: data file changed on disk "
+                            "between this update's read and its "
+                            "write-back (a concurrent unserialised "
+                            "update, e.g. after a lock-acquire "
+                            "degrade) — proceeding last-writer-wins; "
+                            "the concurrent update is overwritten",
+                            self.scorecard.path,
+                        )
                     save_json(
                         self.scorecard.path,
                         integrity.stamp(self.data),
