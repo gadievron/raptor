@@ -640,6 +640,36 @@ def reject_mount_aliases(paths: list[Path], protected: list[Path]) -> None:
                     raise ProtectionError(f"writable mount aliases protected code: {portion}")
 
 
+def _require_private_owned_dir(path: Path) -> None:
+    """Registry-state dir discipline (the title-state precedent):
+    ``mkdir(exist_ok=True)`` happily adopts whatever is already at the
+    path, so vet the result with ``lstat`` — refuse a symlink, a
+    non-directory, or a foreign owner outright. A loose mode on an
+    owned real directory is the pre-upgrade shape (earlier versions
+    created it under the default umask): tighten it to 0o700 through a
+    non-following handle instead of refusing every existing install.
+    """
+    info = os.lstat(path)
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        raise ProtectionError(
+            f"session registry path is not a real directory: {path}")
+    if info.st_uid != os.geteuid():
+        raise ProtectionError(
+            f"session registry dir has a foreign owner "
+            f"(uid {info.st_uid}): {path}")
+    if info.st_mode & 0o077:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY
+                     | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            held = os.fstat(fd)
+            if (held.st_ino, held.st_dev) != (info.st_ino, info.st_dev):
+                raise ProtectionError(
+                    f"session registry dir changed underneath: {path}")
+            os.fchmod(fd, 0o700)
+        finally:
+            os.close(fd)
+
+
 def prepare_session_registry(frontend: str | None, *, owned_root: Path | None = None) -> None:
     if frontend is None:
         return
@@ -654,6 +684,11 @@ def prepare_session_registry(frontend: str | None, *, owned_root: Path | None = 
             else sessions / "protected-sessions")
     base.mkdir(mode=0o700, parents=True, exist_ok=True)
     projects.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # exist_ok adopts pre-existing paths: vet both dirs before wiring
+    # this launch's RAPTOR_REGISTRY_HOME (and the trust-marker-bearing
+    # projects registry) through them.
+    _require_private_owned_dir(base)
+    _require_private_owned_dir(projects)
     registry = Path(tempfile.mkdtemp(prefix="session-", dir=base))
     (registry / "projects").symlink_to(projects, target_is_directory=True)
     os.environ["RAPTOR_REGISTRY_HOME"] = str(registry)

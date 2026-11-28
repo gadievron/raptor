@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 
@@ -353,6 +354,50 @@ def test_pid_namespaces_get_distinct_ledgers_but_share_projects(tmp_path, monkey
     second = Path(os.environ['RAPTOR_REGISTRY_HOME'])
     assert first != second
     assert (first / 'projects').resolve() == (second / 'projects').resolve() == tmp_path / '.raptor/projects'
+
+
+def test_registry_refuses_planted_symlink_projects_dir(tmp_path, monkeypatch):
+    # mkdir(exist_ok=True) adopts a pre-planted symlink silently; the
+    # lstat vet must refuse it before RAPTOR_REGISTRY_HOME is wired
+    # through the redirected tree.
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('RAPTOR_REGISTRY_HOME', '')
+    monkeypatch.delenv('RAPTOR_REGISTRY_HOME')
+    elsewhere = tmp_path / 'elsewhere'
+    elsewhere.mkdir()
+    raptor_dir = tmp_path / '.raptor'
+    raptor_dir.mkdir(mode=0o700)
+    (raptor_dir / 'projects').symlink_to(elsewhere, target_is_directory=True)
+    with pytest.raises(guard.ProtectionError, match='not a real directory'):
+        guard.prepare_session_registry('claude')
+    assert 'RAPTOR_REGISTRY_HOME' not in os.environ
+
+
+def test_registry_refuses_foreign_owned_projects_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('RAPTOR_REGISTRY_HOME', '')
+    monkeypatch.delenv('RAPTOR_REGISTRY_HOME')
+    real_euid = os.geteuid()
+    monkeypatch.setattr(os, 'geteuid', lambda: real_euid + 1)
+    with pytest.raises(guard.ProtectionError, match='foreign owner'):
+        guard.prepare_session_registry('claude')
+    assert 'RAPTOR_REGISTRY_HOME' not in os.environ
+
+
+def test_registry_tightens_loose_preexisting_projects_dir(tmp_path, monkeypatch):
+    # The pre-upgrade shape: earlier versions created the projects dir
+    # under the default umask. Owned real dirs are tightened, not
+    # refused — an upgrade must not brick every existing install.
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('RAPTOR_REGISTRY_HOME', '')
+    monkeypatch.delenv('RAPTOR_REGISTRY_HOME')
+    projects = tmp_path / '.raptor' / 'projects'
+    projects.mkdir(parents=True)
+    projects.chmod(0o755)
+    guard.prepare_session_registry('claude')
+    assert stat.S_IMODE(projects.lstat().st_mode) == 0o700
+    registry = Path(os.environ['RAPTOR_REGISTRY_HOME'])
+    assert (registry / 'projects').resolve() == projects
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='Linux procfs descriptor audit')
