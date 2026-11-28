@@ -567,6 +567,25 @@ def discover(base: Path):
                     return root, token
             except OSError:
                 time.sleep(0.05)
+        # Best-effort reap, never abandonment: a controller that bound
+        # the socket but kept refusing _connect would otherwise idle-exit
+        # having served nothing while the next discover() (under the
+        # registry flock) spawns another — bounded litter per retry.
+        # The handle is this process's own unreaped Popen (pid pinned),
+        # so the TERM→KILL ladder is pid-reuse-safe.
+        with contextlib.suppress(OSError):
+            process.terminate()
+        try:
+            # 5s per rung: long enough for a just-forked interpreter to
+            # honour SIGTERM; longer only stalls a caller already past
+            # its 5s startup deadline on a child it is about to report
+            # dead anyway.
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(OSError):
+                process.kill()
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                process.wait(timeout=5)
         raise TimeoutError("Joern controller startup deadline expired")
 
 

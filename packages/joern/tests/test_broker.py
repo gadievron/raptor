@@ -646,3 +646,65 @@ def test_exceptional_serve_exit_sets_stopping_before_closing_services(tmp_path):
         owner.serve()
     assert seen["stopping_at_close"] is True
     services.close.assert_called_once_with()
+
+
+class _AbandonedBootProcess:
+    """Popen stand-in for a controller that bound nothing in time."""
+
+    def __init__(self, wait_results):
+        self.events = []
+        self._wait_results = list(wait_results)
+
+    def poll(self):
+        return None
+
+    def terminate(self):
+        self.events.append("terminate")
+
+    def kill(self):
+        self.events.append("kill")
+
+    def wait(self, timeout=None):
+        self.events.append(("wait", timeout))
+        outcome = self._wait_results.pop(0)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return outcome
+
+
+@pytest.mark.parametrize("stubborn", [False, True])
+def test_discover_timeout_reaps_the_spawned_controller(
+        tmp_path, monkeypatch, stubborn):
+    # Pre-fix, the startup-deadline path raised TimeoutError and
+    # ABANDONED the just-spawned controller process: an unreaped child
+    # (its own session, so nothing else waits on it) while the next
+    # discover() under the registry flock spawns another.
+    from types import SimpleNamespace
+
+    if stubborn:
+        wait_results = [subprocess.TimeoutExpired("controller", 5), 0]
+    else:
+        wait_results = [0]
+    process = _AbandonedBootProcess(wait_results)
+    monkeypatch.setattr(broker, "_start_controller",
+                        lambda root, environment: process)
+
+    from contextlib import contextmanager
+
+    @contextmanager
+    def never_connects(root, token):
+        raise OSError("connection refused")
+        yield  # pragma: no cover — contextmanager shape only
+
+    monkeypatch.setattr(broker, "_connect", never_connects)
+    monkeypatch.setattr(broker, "time", SimpleNamespace(
+        monotonic=time.monotonic, sleep=lambda seconds: None))
+
+    with pytest.raises(TimeoutError, match="controller startup deadline"):
+        broker.discover(tmp_path)
+
+    if stubborn:
+        assert process.events == [
+            "terminate", ("wait", 5), "kill", ("wait", 5)]
+    else:
+        assert process.events == ["terminate", ("wait", 5)]
