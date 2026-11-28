@@ -136,7 +136,7 @@ def _transition(value, **changes):
         _ISSUED[id(value)] = (ref(value, _gone), tuple(data[name] for name in _LAYOUT[1]))
     if changes.get('stage')=='returned' and type(data['admission']) is _BINARY_INPUT_TYPE:
         from .original_binary_callee_continuation import capture_incurred_callee_billing as capture_incurred_callee_billing
-        return ((_binary_call_args:=(value,data)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','capture_incurred_callee_billing') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+        return ((_binary_call_args:=(value,data)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','capture_incurred_callee_billing') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(type, dict.keys(_binary_ib[2]))).issubset((str,)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(type, dict.keys(_binary_ib[7]))).issubset((str,)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(type, dict.keys(dict.copy(_binary_ib[8])))).issubset((str,)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(type, dict.keys(_binary_pr[4]))).issubset((str,)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(type, dict.keys(_binary_pr[0]))).issubset((str,)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(type, dict.keys(_binary_pr[6]))).issubset((str,)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(type, dict.keys(_binary_pr[2].__dict__))).issubset((str,)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
 
 
 def _gone(pointer):
@@ -233,7 +233,7 @@ def prepare_original_callee(runtime, config, result, prior, gap, ctx, reservatio
     binary_input=type(admission) is _BINARY_INPUT_TYPE
     if binary_input:
         from .original_binary_callee_continuation import prepare_input as prepare_input
-        original_input=((_binary_call_args:=(admission,runtime,config,result,prior,gap,ctx,reservation)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','prepare_input') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+        original_input=((_binary_call_args:=(admission,runtime,config,result,prior,gap,ctx,reservation)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','prepare_input') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(type, dict.keys(_binary_ib[2]))).issubset((str,)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(type, dict.keys(_binary_ib[7]))).issubset((str,)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(type, dict.keys(dict.copy(_binary_ib[8])))).issubset((str,)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(type, dict.keys(_binary_pr[4]))).issubset((str,)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(type, dict.keys(_binary_pr[0]))).issubset((str,)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(type, dict.keys(_binary_pr[6]))).issubset((str,)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(type, dict.keys(_binary_pr[2].__dict__))).issubset((str,)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
     if (runtime is not original_input['runtime'] or config is not original_input['config']
             or result is not original_input['result'] or prior is not original_input['prior']
             or reservation is not original_input['reservation']
@@ -279,7 +279,7 @@ def prepare_original_callee(runtime, config, result, prior, gap, ctx, reservatio
         if type(inherited_binding) is not tuple or len(inherited_binding)!=6:
             raise ValueError('original_callee_inherited_endpoint_shape')
         namespace,name,function,code,defaults,keywords=inherited_binding
-        if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+        if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                 or type(name) is not str or name!='_inherited_callee_packet'
                 or dict.get(namespace,name) is not function or type(function) is not FunctionType
                 or function.__code__ is not code or function.__globals__ is not namespace
@@ -308,7 +308,7 @@ def prepare_original_callee(runtime, config, result, prior, gap, ctx, reservatio
     generation = enroll_original_callee_predecessor(epoch, prior, ctx)
     if binary_input:
         from .original_binary_callee_continuation import bind_input_generation as bind_input_generation
-        ((_binary_call_args:=(admission,generation)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','bind_input_generation') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+        ((_binary_call_args:=(admission,generation)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','bind_input_generation') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(type, dict.keys(_binary_ib[2]))).issubset((str,)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(type, dict.keys(_binary_ib[7]))).issubset((str,)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(type, dict.keys(dict.copy(_binary_ib[8])))).issubset((str,)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(type, dict.keys(_binary_pr[4]))).issubset((str,)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(type, dict.keys(_binary_pr[0]))).issubset((str,)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(type, dict.keys(_binary_pr[6]))).issubset((str,)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(type, dict.keys(_binary_pr[2].__dict__))).issubset((str,)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
     raw = _storage(runtime, _RUNTIME_STORAGE, _RUNTIME_TYPE)
     maps = (raw['_active'], raw['_active_units'], reservation, reservation.packet.pass_id, _packet_pin(reservation))
     data = dict(epoch=epoch, generation=generation, runtime=runtime, config=config,
@@ -395,7 +395,7 @@ def _fresh_accounting(ticket):
 def read_original_binary_callee_billing(value,outcome,result):
     """Already incurred original native fees; fresh authority stays at entry."""
     from .original_binary_callee_continuation import read_incurred_callee_billing as read_incurred_callee_billing
-    return ((_binary_call_args:=(value,outcome,result)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','read_incurred_callee_billing') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+    return ((_binary_call_args:=(value,outcome,result)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','read_incurred_callee_billing') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(type, dict.keys(_binary_ib[2]))).issubset((str,)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(type, dict.keys(_binary_ib[7]))).issubset((str,)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(type, dict.keys(dict.copy(_binary_ib[8])))).issubset((str,)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(type, dict.keys(_binary_pr[4]))).issubset((str,)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(type, dict.keys(_binary_pr[0]))).issubset((str,)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(type, dict.keys(_binary_pr[6]))).issubset((str,)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(type, dict.keys(_binary_pr[2].__dict__))).issubset((str,)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
 
 
 class _MainProcessing:
@@ -646,7 +646,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
             or ack_state[3]!='acknowledged'):
         return 'committed_review_not_current'
     ack_namespace=ModuleType.__getattribute__(g,'__dict__')
-    if type(ack_namespace) is not dict or any(type(name) is not str for name in dict.keys(ack_namespace)):
+    if type(ack_namespace) is not dict or not frozenset(map(type, dict.keys(ack_namespace))).issubset((str,)):
         return 'committed_review_not_current'
     ack_tickets=dict.get(ack_namespace,'_TICKETS')
     if (type(ack_tickets) is not dict or any(type(identity) is not int for identity in dict.keys(ack_tickets))):
@@ -737,7 +737,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
         publication_lock=_LOCK
         handoff_layout=_LAYOUT
         g_namespace=ModuleType.__getattribute__(g,'__dict__')
-        if type(g_namespace) is not dict or any(type(name) is not str for name in dict.keys(g_namespace)):
+        if type(g_namespace) is not dict or not frozenset(map(type, dict.keys(g_namespace))).issubset((str,)):
             return 'committed_review_not_selected'
         g_maps=tuple(dict.get(g_namespace,name) for name in ('_EPOCHS','_TICKETS','_DERIVED'))
         if any(type(mapping) is not dict or any(type(key) is not int for key in dict.keys(mapping)) for mapping in g_maps):
@@ -759,14 +759,14 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
             # must not trigger equality during these final identity checks.
             if (_ISSUED is not issued_map or _INPUTS is not original_input_map
                     or type(g_namespace) is not dict
-                    or any(type(name) is not str for name in dict.keys(g_namespace))):
+                    or not frozenset(map(type, dict.keys(g_namespace))).issubset((str,))):
                 return 'committed_review_not_selected'
             for mapping in (issued_map,original_input_map,*g_maps):
                 if (type(mapping) is not dict or len(mapping)>65536
                         or any(type(identity) is not int for identity in dict.keys(mapping))):
                     return 'committed_review_not_selected'
             for raw in (runtime_raw,result_raw,config_raw):
-                if type(raw) is not dict or len(raw)>4096 or any(type(name) is not str for name in dict.keys(raw)):
+                if type(raw) is not dict or len(raw)>4096 or not frozenset(map(type, dict.keys(raw))).issubset((str,)):
                     return 'committed_review_not_selected'
             if (type(clock) is not BuiltinFunctionType or clock is not _monotonic
                     or clock.__name__!='monotonic' or clock.__module__!='time'):
@@ -800,7 +800,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                     or dict.get(g_namespace,'_CALLEE_LOOKUP_BINDING') is not callee_lookup
                     or dict.get(g_namespace,'_CALLEE_ORIGINAL_BINDING') is not callee_lookup
                     or type(callee_namespace) is not dict or len(callee_namespace)>16384
-                    or any(type(name) is not str for name in dict.keys(callee_namespace))
+                    or not frozenset(map(type, dict.keys(callee_namespace))).issubset((str,))
                     or dict.get(callee_namespace,'_LOCK') is not publication_lock
                     or dict.get(callee_namespace,'_LAYOUT') is not handoff_layout
                     or dict.get(callee_namespace,'_ISSUED') is not issued_map
@@ -810,7 +810,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                     or original_input_row[0] is not data['admission']
                     or type(original_input) is not dict
                     or len(original_input)!=len(original_input_row[2])
-                    or any(type(name) is not str for name in dict.keys(original_input))
+                    or not frozenset(map(type, dict.keys(original_input))).issubset((str,))
                     or any(dict.get(original_input,name,_LAYOUT_ABSENT) is not child
                         for name,child in original_input_row[2])):
                 return 'committed_review_not_selected'
@@ -860,12 +860,12 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                     if len(actual)!=len(original):return 'committed_review_not_selected'
                     policy_checks.extend(zip(actual,original))
                 elif kind is dict:
-                    if len(actual)!=len(original) or any(type(name) is not str for name in dict.keys(actual)):
+                    if len(actual)!=len(original) or not frozenset(map(type, dict.keys(actual))).issubset((str,)):
                         return 'committed_review_not_selected'
                     policy_checks.extend((dict.get(actual,name,_LAYOUT_ABSENT),child) for name,child in original)
                 else:return 'committed_review_not_selected'
             if (ModuleType.__getattribute__(g,'__dict__') is not g_namespace
-                    or any(type(name) is not str for name in dict.keys(g_namespace))
+                    or not frozenset(map(type, dict.keys(g_namespace))).issubset((str,))
                     or any(dict.get(g_namespace,name) is not original for name,original in zip(('_EPOCHS','_TICKETS','_DERIVED'),g_maps))):
                 return 'committed_review_not_selected'
             for mapping,identity,original in zip(g_maps,(id(data['epoch']),id(ticket),id(candidate)),g_entries):
@@ -887,7 +887,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                     or any(cell.cell_contents is not original for cell,original in zip(close_cells,close_values))
                     or type(close_descriptor) is not GetSetDescriptorType
                     or type(close_raw) is not dict or len(close_raw)>64
-                    or any(type(key) is not str for key in dict.keys(close_raw))
+                    or not frozenset(map(type, dict.keys(close_raw))).issubset((str,))
                     or GetSetDescriptorType.__get__(close_descriptor,close_function,FunctionType) is not close_raw
                     or dict.get(close_raw,'original_caller_cleanup_custody') is not close_custody
                     or type(close_issued) is not tuple or len(close_issued)!=1
@@ -913,7 +913,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                         current_pin=MemberDescriptorType.__get__(slots[field_names.index('_pin')],obj,cls)
                     else:
                         pin_raw=GetSetDescriptorType.__get__(dictionary,obj,cls)
-                        if type(pin_raw) is not dict or any(type(key) is not str for key in dict.keys(pin_raw)):
+                        if type(pin_raw) is not dict or not frozenset(map(type, dict.keys(pin_raw))).issubset((str,)):
                             return 'committed_review_not_selected'
                         current_pin=dict.get(pin_raw,'_pin')
                     if current_pin is not ticket_pin:return 'committed_review_not_selected'
@@ -928,12 +928,12 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                 else:
                     raw=GetSetDescriptorType.__get__(dictionary,obj,cls)
                     if (type(raw) is not dict or len(raw)>4096
-                            or any(type(key) is not str for key in dict.keys(raw))):
+                            or not frozenset(map(type, dict.keys(raw))).issubset((str,))):
                         return 'committed_review_not_selected'
                     for name,original in original_fields:
                         if dict.get(raw,name,_LAYOUT_ABSENT) is not original:return 'committed_review_not_selected'
             for raw in (runtime_raw,result_raw,config_raw):
-                if type(raw) is not dict or len(raw)>4096 or any(type(key) is not str for key in dict.keys(raw)):
+                if type(raw) is not dict or len(raw)>4096 or not frozenset(map(type, dict.keys(raw))).issubset((str,)):
                     return 'committed_review_not_selected'
             if (dict.get(runtime_raw,'_closed') is not False
                     or dict.get(runtime_raw,'_active') is not scheduled[0]
@@ -945,7 +945,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                 return 'committed_review_not_selected'
             active,units=scheduled[0],scheduled[1]
             if (type(active) is not dict or type(units) is not dict or len(active)>256 or len(units)>256
-                    or any(type(key) is not str for key in dict.keys(active))
+                    or not frozenset(map(type, dict.keys(active))).issubset((str,))
                     or any(type(key) is not tuple or len(key)!=3 or type(key[0]) is not str
                         or type(key[1]) is not str or type(key[2]) is not int for key in dict.keys(units))
                     or dict.get(active,scheduled[3]) is not reservation
@@ -953,7 +953,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                 return 'committed_review_not_selected'
             registry_raw=GetSetDescriptorType.__get__(_REGISTRY_STORAGE,data['registry'],AssessmentOwners)
             if (type(registry_raw) is not dict or len(registry_raw)>4096
-                    or any(type(key) is not str for key in dict.keys(registry_raw))
+                    or not frozenset(map(type, dict.keys(registry_raw))).issubset((str,))
                     or dict.get(registry_raw,'active') is not True):return 'committed_review_not_selected'
             for name,original in registry_view.items():
                 if dict.get(registry_raw,name,_LAYOUT_ABSENT) is not original:return 'committed_review_not_selected'
@@ -979,7 +979,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
             for outcome,expected in ((candidate,material),(prior,prior_material)):
                 if type(outcome) is not cls:return 'committed_review_not_selected'
                 raw=GetSetDescriptorType.__get__(dictionary,outcome,cls)
-                if type(raw) is not dict or len(raw)>512 or any(type(name) is not str for name in dict.keys(raw)):
+                if type(raw) is not dict or len(raw)>512 or not frozenset(map(type, dict.keys(raw))).issubset((str,)):
                     return 'committed_review_not_selected'
                 if (dict.get(raw,'review_input_scope') is not expected[1]
                         or dict.get(raw,'binary_publication_scope') is not expected[2]
@@ -1007,7 +1007,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                         if len(actual)!=len(original):return 'committed_review_not_selected'
                         checks.extend(zip(actual,original))
                     elif kind is dict:
-                        if (len(actual)!=len(original) or any(type(name) is not str for name in dict.keys(actual))):
+                        if (len(actual)!=len(original) or not frozenset(map(type, dict.keys(actual))).issubset((str,))):
                             return 'committed_review_not_selected'
                         checks.extend((dict.get(actual,name,_LAYOUT_ABSENT),child) for name,child in original)
                     else:return 'committed_review_not_selected'
@@ -1019,7 +1019,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
             for offset,item in enumerate(outcomes):
                 if type(item) is not cls:return 'committed_review_not_selected'
                 raw=GetSetDescriptorType.__get__(dictionary,item,cls)
-                if type(raw) is not dict or any(type(name) is not str for name in dict.keys(raw)):
+                if type(raw) is not dict or not frozenset(map(type, dict.keys(raw))).issubset((str,)):
                     return 'committed_review_not_selected'
                 line=dict.get(raw,'line')
                 if line is None:line=0
@@ -1045,7 +1045,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                 elif type(current) is not type(original) or current!=original:return 'committed_review_not_selected'
             for binding,keywords in zip(counter_bindings,(None,(('append',True),('reused',False),('book_cost',True)))):
                 namespace,name,function,code,defaults,kwdefaults=binding
-                if (type(namespace) is not dict or any(type(name) is not str for name in dict.keys(namespace))
+                if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                         or dict.get(namespace,name) is not function or type(function) is not FunctionType
                         or function.__code__ is not code or function.__globals__ is not namespace
                         or function.__defaults__ is not defaults or function.__kwdefaults__ is not kwdefaults):
@@ -1094,7 +1094,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
     if type(data['admission']) is _BINARY_INPUT_TYPE:
         try:
             from .original_binary_archive import record_original_binary_archive_adoption as record_original_binary_archive_adoption
-            ((_binary_call_args:=(candidate,acknowledgement,gap,result)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_archive','record_original_binary_archive_adoption') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+            ((_binary_call_args:=(candidate,acknowledgement,gap,result)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_archive','record_original_binary_archive_adoption') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(type, dict.keys(_binary_ib[2]))).issubset((str,)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(type, dict.keys(_binary_ib[7]))).issubset((str,)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(type, dict.keys(dict.copy(_binary_ib[8])))).issubset((str,)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(type, dict.keys(_binary_pr[4]))).issubset((str,)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(type, dict.keys(_binary_pr[0]))).issubset((str,)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(type, dict.keys(_binary_pr[6]))).issubset((str,)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(type, dict.keys(_binary_pr[2].__dict__))).issubset((str,)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
         except Exception as archive_error:
             if g._protected(archive_error):raise
             # Actual G ACK/canonical CAS already succeeded; missing optional
@@ -1324,7 +1324,7 @@ class _CalleeInput:
 def _input(value):
     if type(value) is _BINARY_INPUT_TYPE:
         from .original_binary_callee_continuation import input_data as input_data
-        return ((_binary_call_args:=(value,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','input_data') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+        return ((_binary_call_args:=(value,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','input_data') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(type, dict.keys(_binary_ib[2]))).issubset((str,)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(type, dict.keys(_binary_ib[7]))).issubset((str,)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(type, dict.keys(dict.copy(_binary_ib[8])))).issubset((str,)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(type, dict.keys(_binary_pr[4]))).issubset((str,)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(type, dict.keys(_binary_pr[0]))).issubset((str,)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(type, dict.keys(_binary_pr[6]))).issubset((str,)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(type, dict.keys(_binary_pr[2].__dict__))).issubset((str,)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
     if type(value) is not _CalleeInput:
         raise ValueError('original_callee_input_type')
     with _LOCK:
@@ -1341,7 +1341,7 @@ def _input(value):
 def _input_current(value, *, physical):
     if type(value) is _BINARY_INPUT_TYPE:
         from .original_binary_callee_continuation import input_current as input_current
-        return ((_binary_call_args:=(value,)),(_binary_call_kwargs:={'physical':physical}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','input_current') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+        return ((_binary_call_args:=(value,)),(_binary_call_kwargs:={'physical':physical}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','input_current') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(type, dict.keys(_binary_ib[2]))).issubset((str,)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(type, dict.keys(_binary_ib[7]))).issubset((str,)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(type, dict.keys(dict.copy(_binary_ib[8])))).issubset((str,)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(type, dict.keys(_binary_pr[4]))).issubset((str,)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(type, dict.keys(_binary_pr[0]))).issubset((str,)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(type, dict.keys(_binary_pr[6]))).issubset((str,)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(type, dict.keys(_binary_pr[2].__dict__))).issubset((str,)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
     data=_input(value)
     raw=_storage(data['runtime'],_RUNTIME_STORAGE,_RUNTIME_TYPE)
     config=_storage(data['config'],_CONFIG_STORAGE,_CONFIG_TYPE)
@@ -1356,7 +1356,7 @@ def _input_current(value, *, physical):
     if type(inherited_binding) is not tuple or len(inherited_binding)!=6:
         raise ValueError('original_callee_inherited_endpoint_shape')
     namespace,name,function,code,defaults,keywords=inherited_binding
-    if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+    if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
             or type(name) is not str or name!='_inherited_callee_packet'
             or dict.get(namespace,name) is not function or type(function) is not FunctionType
             or function.__code__ is not code or function.__globals__ is not namespace
@@ -1407,7 +1407,7 @@ def _input_current(value, *, physical):
         source_custody=_INPUT_SOURCE_CUSTODY
         retained=source_custody[13]
         namespace,name,function,code,defaults,keywords=retained
-        if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+        if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                 or dict.get(namespace,name) is not function or type(function) is not FunctionType
                 or function.__code__ is not code or function.__globals__ is not namespace
                 or function.__defaults__ is not defaults or function.__kwdefaults__ is not keywords
@@ -1421,7 +1421,7 @@ def _input_current(value, *, physical):
                 predecessor=g._read_g_fields(generation,source_custody[12])['predecessor']
                 # Read the original predecessor first, then revalidate the
                 # retained endpoint after that delegate and before invocation.
-                if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+                if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                         or dict.get(namespace,name) is not function or type(function) is not FunctionType
                         or function.__code__ is not code or function.__globals__ is not namespace
                         or function.__defaults__ is not defaults or function.__kwdefaults__ is not keywords
@@ -1468,7 +1468,7 @@ def run_original_callee(runtime,result,config,reservation,prior,gap,ctx,contribu
         return ('original_source_callee_domain_unavailable',prior.status)
     if g._g_read(prior,'file').startswith('binary:'):
         from .original_binary_callee_continuation import run_binary_callee as run_binary_callee
-        return ((_binary_call_args:=(runtime,result,config,reservation,prior,gap,ctx,contributors,scopes,inputs,binding)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','run_binary_callee') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+        return ((_binary_call_args:=(runtime,result,config,reservation,prior,gap,ctx,contributors,scopes,inputs,binding)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','run_binary_callee') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(type, dict.keys(_binary_ib[2]))).issubset((str,)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(type, dict.keys(_binary_ib[7]))).issubset((str,)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(type, dict.keys(dict.copy(_binary_ib[8])))).issubset((str,)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(type, dict.keys(_binary_pr[4]))).issubset((str,)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(type, dict.keys(_binary_pr[0]))).issubset((str,)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(type, dict.keys(_binary_pr[6]))).issubset((str,)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(type, dict.keys(_binary_pr[2].__dict__))).issubset((str,)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
     if (type(inputs) is not dict or type(contributors) is not tuple
             or not 1<=len(contributors)<=32 or any(item is prior for item in contributors)
             or not runtime.can_publish(reservation)):
@@ -1510,7 +1510,7 @@ def run_original_callee(runtime,result,config,reservation,prior,gap,ctx,contribu
     if type(inherited_binding) is not tuple or len(inherited_binding)!=6:
         raise ValueError('original_callee_inherited_endpoint_shape')
     namespace,name,function,code,defaults,keywords=inherited_binding
-    if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+    if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
             or type(name) is not str or name!='_inherited_callee_packet'
             or dict.get(namespace,name) is not function or type(function) is not FunctionType
             or function.__code__ is not code or function.__globals__ is not namespace
@@ -1545,7 +1545,7 @@ def run_original_callee(runtime,result,config,reservation,prior,gap,ctx,contribu
         history_endpoint=history_getter[2]('_callee_historical_DATA_access')
         if (type(history_endpoint) is not tuple or len(history_endpoint)!=8
                 or type(history_endpoint[0]) is not dict
-                or any(type(key) is not str for key in dict.keys(history_endpoint[0]))
+                or not frozenset(map(type, dict.keys(history_endpoint[0]))).issubset((str,))
                 or dict.get(history_endpoint[0],'_callee_historical_DATA_access') is not history_endpoint[2]
                 or type(history_endpoint[2]) is not type(history_getter[2])
                 or history_endpoint[2].__code__ is not history_endpoint[3]
@@ -1576,7 +1576,7 @@ def run_original_callee(runtime,result,config,reservation,prior,gap,ctx,contribu
                     or type(history_functions[1][0][2]) is not CodeType
                     or history_functions[0].__code__ is not history_functions[1][0][2]
                     or type(history_functions[0].__globals__) is not dict
-                    or any(type(key) is not str for key in dict.keys(history_functions[0].__globals__))
+                    or not frozenset(map(type, dict.keys(history_functions[0].__globals__))).issubset((str,))
                     or dict.get(history_functions[0].__globals__,'_re_review_study_enriched') is not history_functions[0]):
                 raise ValueError('original_callee_history_worker_definition_changed')
             history_functions[0](result,config,frame.f_locals['review_fn'],inputs['checklist'],
@@ -1603,7 +1603,7 @@ def run_original_callee(runtime,result,config,reservation,prior,gap,ctx,contribu
                     history_endpoint=history_getter[2]('_callee_historical_DATA_access')
                     if (type(history_endpoint) is not tuple or len(history_endpoint)!=8
                             or type(history_endpoint[0]) is not dict
-                            or any(type(key) is not str for key in dict.keys(history_endpoint[0]))
+                            or not frozenset(map(type, dict.keys(history_endpoint[0]))).issubset((str,))
                             or dict.get(history_endpoint[0],'_callee_historical_DATA_access') is not history_endpoint[2]
                             or type(history_endpoint[2]) is not type(history_getter[2])
                             or history_endpoint[2].__code__ is not history_endpoint[3]
@@ -1632,7 +1632,7 @@ def run_original_callee(runtime,result,config,reservation,prior,gap,ctx,contribu
         history_endpoint=history_getter[2]('_callee_historical_DATA_access')
         if (type(history_endpoint) is not tuple or len(history_endpoint)!=8
                 or type(history_endpoint[0]) is not dict
-                or any(type(key) is not str for key in dict.keys(history_endpoint[0]))
+                or not frozenset(map(type, dict.keys(history_endpoint[0]))).issubset((str,))
                 or dict.get(history_endpoint[0],'_callee_historical_DATA_access') is not history_endpoint[2]
                 or type(history_endpoint[2]) is not type(history_getter[2])
                 or history_endpoint[2].__code__ is not history_endpoint[3]
@@ -1689,7 +1689,7 @@ def _define_callee_historical_DATA():
         if operation == 'capture':
             if (producer.__code__ is not producer_code or producer.__globals__ is not producer_globals
                     or type(producer_globals) is not dict
-                    or any(type(key) is not str for key in dict.keys(producer_globals))
+                    or not frozenset(map(type, dict.keys(producer_globals))).issubset((str,))
                     or dict.get(producer_globals,'run_original_callee') is not producer
                     or frame.f_code is not producer_code or frame.f_globals is not producer_globals
                     or frame.f_locals.get('value') is not value
@@ -1714,7 +1714,7 @@ def _define_callee_historical_DATA():
                     or type(history_functions[1][0][2]) is not CodeType
                     or history_functions[0].__code__ is not history_functions[1][0][2]
                     or type(history_functions[0].__globals__) is not dict
-                    or any(type(key) is not str for key in dict.keys(history_functions[0].__globals__))
+                    or not frozenset(map(type, dict.keys(history_functions[0].__globals__))).issubset((str,))
                     or dict.get(history_functions[0].__globals__,'_re_review_study_enriched') is not history_functions[0]):
                 raise ValueError('original_callee_history_worker_definition_changed')
             data = _input(value)
@@ -1762,7 +1762,7 @@ def _define_callee_historical_DATA():
                 return None  # Admission deliberately did not enroll this DATA-only family.
             if (producer.__code__ is not producer_code or producer.__globals__ is not producer_globals
                     or type(producer_globals) is not dict
-                    or any(type(key) is not str for key in dict.keys(producer_globals))
+                    or not frozenset(map(type, dict.keys(producer_globals))).issubset((str,))
                     or dict.get(producer_globals,'run_original_callee') is not producer
                     or frame.f_code is not producer_code or frame.f_globals is not producer_globals
                     or frame.f_locals.get('value') is not value
@@ -1798,7 +1798,7 @@ def _define_callee_historical_DATA():
                         or type(history_functions[1][0][2]) is not CodeType
                         or history_functions[0].__code__ is not history_functions[1][0][2]
                         or type(history_functions[0].__globals__) is not dict
-                        or any(type(key) is not str for key in dict.keys(history_functions[0].__globals__))
+                        or not frozenset(map(type, dict.keys(history_functions[0].__globals__))).issubset((str,))
                         or dict.get(history_functions[0].__globals__,'_re_review_study_enriched') is not history_functions[0]):
                     raise ValueError('original_callee_history_worker_definition_changed')
                 traceback=terminal.__traceback__
@@ -1845,7 +1845,7 @@ def _define_callee_historical_DATA():
                             proof_raw=_storage(proof_runtime,_RUNTIME_STORAGE,_RUNTIME_TYPE)
                             proof_active=dict.get(proof_raw,'_active')
                             if (type(proof_active) is not dict or len(proof_active)>4096
-                                    or any(type(key) is not str for key in dict.keys(proof_active))
+                                    or not frozenset(map(type, dict.keys(proof_active))).issubset((str,))
                                     or original[4] in proof_active):continue
                             runtime_view=(proof_active,type(proof_runtime),_RUNTIME_STORAGE,
                                 type.__getattribute__(type(proof_runtime),'__mro__'))
@@ -1856,14 +1856,14 @@ def _define_callee_historical_DATA():
                 export_checks.append(proof)
             dependency=dependencies[6]
             namespace,name,function,code,original_globals,defaults,keywords,default_values,keyword_values=dependency
-            if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+            if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                     or dict.get(namespace,name) is not function or type(function) is not FunctionType
                     or function.__code__ is not code or function.__globals__ is not original_globals
                     or function.__defaults__ is not defaults or function.__kwdefaults__ is not keywords
                     or (defaults is not None and (type(defaults) is not tuple or len(defaults)!=len(default_values)
                         or any(child is not original for child,original in zip(defaults,default_values))))
                     or (keywords is not None and (type(keywords) is not dict or len(keywords)!=len(keyword_values)
-                        or any(type(key) is not str for key in dict.keys(keywords))
+                        or not frozenset(map(type, dict.keys(keywords))).issubset((str,))
                         or any(dict.get(keywords,key,_LAYOUT_ABSENT) is not original for key,original in keyword_values)))):
                 raise ValueError('original_callee_history_signed_endpoint_changed')
             stack=[(outcome,export[1],0)];remaining=4096;text=512*1024
@@ -1905,10 +1905,10 @@ def _define_callee_historical_DATA():
                 else:
                     runtime_raw=GetSetDescriptorType.__get__(runtime_view[2],runtime,runtime_view[1])
                     if (type(runtime_raw) is not dict or len(runtime_raw)>4096
-                            or any(type(key) is not str for key in dict.keys(runtime_raw))
+                            or not frozenset(map(type, dict.keys(runtime_raw))).issubset((str,))
                             or dict.get(runtime_raw,'_active') is not runtime_view[0]
                             or type(runtime_view[0]) is not dict or len(runtime_view[0])>4096
-                            or any(type(key) is not str for key in dict.keys(runtime_view[0]))
+                            or not frozenset(map(type, dict.keys(runtime_view[0]))).issubset((str,))
                             or row[4] in runtime_view[0]):
                         valid=False
                 store=row[7]()
@@ -1925,7 +1925,7 @@ def _define_callee_historical_DATA():
                     else:
                         store_raw=GetSetDescriptorType.__get__(dictionary,store,cls)
                         if (type(store_raw) is not dict or len(store_raw)>512
-                                or any(type(key) is not str for key in dict.keys(store_raw))
+                                or not frozenset(map(type, dict.keys(store_raw))).issubset((str,))
                                 or dict.get(store_raw,'_lock') is not row[8]
                                 or dict.get(store_raw,'gap') is not None):
                             valid=False
@@ -1936,13 +1936,13 @@ def _define_callee_historical_DATA():
                         billing_rows=()
                         try:
                             rows=dict.get(store_raw,'_rows')
-                            if type(rows) is not dict or len(rows)>100000 or any(type(key) is not str for key in dict.keys(rows)):
+                            if type(rows) is not dict or len(rows)>100000 or not frozenset(map(type, dict.keys(rows))).issubset((str,)):
                                 valid=False
                             else:
                                 billing_rows=tuple(dict.values(rows))
                                 for billing in billing_rows:
                                     if (type(billing) is not dict or len(billing)>128
-                                            or any(type(key) is not str for key in dict.keys(billing))):
+                                            or not frozenset(map(type, dict.keys(billing))).issubset((str,))):
                                         valid=False;break
                                     work=dict.get(billing,'work_id');state=dict.get(billing,'billing_state')
                                     if type(work) is not str or type(state) is not str:
@@ -1953,7 +1953,7 @@ def _define_callee_historical_DATA():
                             original_rlock_type.release(row[8])
                 result_raw = GetSetDescriptorType.__get__(_RESULT_STORAGE,result,_RESULT_TYPE)
                 if (type(result_raw) is not dict or len(result_raw)>512
-                        or any(type(key) is not str for key in dict.keys(result_raw))
+                        or not frozenset(map(type, dict.keys(result_raw))).issubset((str,))
                         or dict.get(result_raw,'_lock') is not result_snapshot[0]
                         or dict.get(result_raw,'outcomes') is not result_snapshot[1]
                         or len(result_snapshot[1])!=len(result_snapshot[2])):
@@ -1970,7 +1970,7 @@ def _define_callee_historical_DATA():
                         valid=False;break
                     raw=GetSetDescriptorType.__get__(dictionary,participant,cls)
                     if (type(raw) is not dict or len(raw)>512
-                            or any(type(key) is not str for key in dict.keys(raw))):
+                            or not frozenset(map(type, dict.keys(raw))).issubset((str,))):
                         valid=False;break
                     if (dict.get(raw,'review_input_scope') is not (record[3]() if record[3] is not None else None)
                             or dict.get(raw,'binary_publication_scope') is not (record[4]() if record[4] is not None else None)
@@ -2027,7 +2027,7 @@ def _define_callee_historical_DATA():
             raw_runtime = _storage(runtime,_RUNTIME_STORAGE,_RUNTIME_TYPE)
             active = dict.get(raw_runtime,'_active')
             if (type(active) is not dict or len(active)>4096
-                    or any(type(key) is not str for key in dict.keys(active))
+                    or not frozenset(map(type, dict.keys(active))).issubset((str,))
                     or row[4] in active):
                 continue  # No DATA success while the actual attempt is active.
             runtime_view=(active,type(runtime),_RUNTIME_STORAGE,
@@ -2041,12 +2041,12 @@ def _define_callee_historical_DATA():
             pending_own=False
             try:
                 rows=store_fields['_rows']
-                if type(rows) is not dict or len(rows)>100000 or any(type(key) is not str for key in dict.keys(rows)):
+                if type(rows) is not dict or len(rows)>100000 or not frozenset(map(type, dict.keys(rows))).issubset((str,)):
                     pending_own=True
                 else:
                     billing_rows=tuple(dict.values(rows))
                     for billing in billing_rows:
-                        if type(billing) is not dict or len(billing)>128 or any(type(key) is not str for key in dict.keys(billing)):
+                        if type(billing) is not dict or len(billing)>128 or not frozenset(map(type, dict.keys(billing))).issubset((str,)):
                             pending_own=True;break
                         work=dict.get(billing,'work_id')
                         state=dict.get(billing,'billing_state')
@@ -2078,28 +2078,28 @@ def _define_callee_historical_DATA():
                 selected = False
                 dependency=dependencies[0]
                 namespace,name,function,code,original_globals,defaults,keywords,default_values,keyword_values=dependency
-                if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+                if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                         or dict.get(namespace,name) is not function or type(function) is not FunctionType
                         or function.__code__ is not code or function.__globals__ is not original_globals
                         or function.__defaults__ is not defaults or function.__kwdefaults__ is not keywords
                         or (defaults is not None and (type(defaults) is not tuple or len(defaults)!=len(default_values)
                             or any(child is not original for child,original in zip(defaults,default_values))))
                         or (keywords is not None and (type(keywords) is not dict or len(keywords)!=len(keyword_values)
-                            or any(type(key) is not str for key in dict.keys(keywords))
+                            or not frozenset(map(type, dict.keys(keywords))).issubset((str,))
                             or any(dict.get(keywords,key,_LAYOUT_ABSENT) is not original for key,original in keyword_values)))):
                     raise ValueError('original_callee_history_signed_endpoint_changed')
                 entries=function(record[7],fresh=True)
                 for entry in entries:
                     dependency=dependencies[1]
                     namespace,name,function,code,original_globals,defaults,keywords,default_values,keyword_values=dependency
-                    if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+                    if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                             or dict.get(namespace,name) is not function or type(function) is not FunctionType
                             or function.__code__ is not code or function.__globals__ is not original_globals
                             or function.__defaults__ is not defaults or function.__kwdefaults__ is not keywords
                             or (defaults is not None and (type(defaults) is not tuple or len(defaults)!=len(default_values)
                                 or any(child is not original for child,original in zip(defaults,default_values))))
                             or (keywords is not None and (type(keywords) is not dict or len(keywords)!=len(keyword_values)
-                                or any(type(key) is not str for key in dict.keys(keywords))
+                                or not frozenset(map(type, dict.keys(keywords))).issubset((str,))
                                 or any(dict.get(keywords,key,_LAYOUT_ABSENT) is not original for key,original in keyword_values)))):
                         raise ValueError('original_callee_history_signed_endpoint_changed')
                     owned=function(entry,out_dir=record[7])
@@ -2107,14 +2107,14 @@ def _define_callee_historical_DATA():
                         continue
                     dependency=dependencies[2]
                     namespace,name,function,code,original_globals,defaults,keywords,default_values,keyword_values=dependency
-                    if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+                    if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                             or dict.get(namespace,name) is not function or type(function) is not FunctionType
                             or function.__code__ is not code or function.__globals__ is not original_globals
                             or function.__defaults__ is not defaults or function.__kwdefaults__ is not keywords
                             or (defaults is not None and (type(defaults) is not tuple or len(defaults)!=len(default_values)
                                 or any(child is not original for child,original in zip(defaults,default_values))))
                             or (keywords is not None and (type(keywords) is not dict or len(keywords)!=len(keyword_values)
-                                or any(type(key) is not str for key in dict.keys(keywords))
+                                or not frozenset(map(type, dict.keys(keywords))).issubset((str,))
                                 or any(dict.get(keywords,key,_LAYOUT_ABSENT) is not original for key,original in keyword_values)))):
                         raise ValueError('original_callee_history_signed_endpoint_changed')
                     claim=function(owned)
@@ -2122,27 +2122,27 @@ def _define_callee_historical_DATA():
                         continue
                     dependency=dependencies[3]
                     namespace,name,function,code,original_globals,defaults,keywords,default_values,keyword_values=dependency
-                    if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+                    if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                             or dict.get(namespace,name) is not function or type(function) is not FunctionType
                             or function.__code__ is not code or function.__globals__ is not original_globals
                             or function.__defaults__ is not defaults or function.__kwdefaults__ is not keywords
                             or (defaults is not None and (type(defaults) is not tuple or len(defaults)!=len(default_values)
                                 or any(child is not original for child,original in zip(defaults,default_values))))
                             or (keywords is not None and (type(keywords) is not dict or len(keywords)!=len(keyword_values)
-                                or any(type(key) is not str for key in dict.keys(keywords))
+                                or not frozenset(map(type, dict.keys(keywords))).issubset((str,))
                                 or any(dict.get(keywords,key,_LAYOUT_ABSENT) is not original for key,original in keyword_values)))):
                         raise ValueError('original_callee_history_signed_endpoint_changed')
                     raw_entry=function(owned)
                     dependency=dependencies[4]
                     namespace,name,function,code,original_globals,defaults,keywords,default_values,keyword_values=dependency
-                    if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+                    if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                             or dict.get(namespace,name) is not function or type(function) is not FunctionType
                             or function.__code__ is not code or function.__globals__ is not original_globals
                             or function.__defaults__ is not defaults or function.__kwdefaults__ is not keywords
                             or (defaults is not None and (type(defaults) is not tuple or len(defaults)!=len(default_values)
                                 or any(child is not original for child,original in zip(defaults,default_values))))
                             or (keywords is not None and (type(keywords) is not dict or len(keywords)!=len(keyword_values)
-                                or any(type(key) is not str for key in dict.keys(keywords))
+                                or not frozenset(map(type, dict.keys(keywords))).issubset((str,))
                                 or any(dict.get(keywords,key,_LAYOUT_ABSENT) is not original for key,original in keyword_values)))):
                         raise ValueError('original_callee_history_signed_endpoint_changed')
                     digest=function(raw_entry)
@@ -2151,14 +2151,14 @@ def _define_callee_historical_DATA():
                     if pair == record[5:7]:
                         dependency=dependencies[5]
                         namespace,name,function,code,original_globals,defaults,keywords,default_values,keyword_values=dependency
-                        if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+                        if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                                 or dict.get(namespace,name) is not function or type(function) is not FunctionType
                                 or function.__code__ is not code or function.__globals__ is not original_globals
                                 or function.__defaults__ is not defaults or function.__kwdefaults__ is not keywords
                                 or (defaults is not None and (type(defaults) is not tuple or len(defaults)!=len(default_values)
                                     or any(child is not original for child,original in zip(defaults,default_values))))
                                 or (keywords is not None and (type(keywords) is not dict or len(keywords)!=len(keyword_values)
-                                    or any(type(key) is not str for key in dict.keys(keywords))
+                                    or not frozenset(map(type, dict.keys(keywords))).issubset((str,))
                                     or any(dict.get(keywords,key,_LAYOUT_ABSENT) is not original for key,original in keyword_values)))):
                             raise ValueError('original_callee_history_signed_endpoint_changed')
                         selected=function({'descriptor':claim,'row_sha256':pair[1]},record[7])
@@ -2185,10 +2185,10 @@ def _define_callee_historical_DATA():
             else:
                 runtime_raw=GetSetDescriptorType.__get__(runtime_view[2],runtime,runtime_view[1])
                 if (type(runtime_raw) is not dict or len(runtime_raw)>4096
-                        or any(type(key) is not str for key in dict.keys(runtime_raw))
+                        or not frozenset(map(type, dict.keys(runtime_raw))).issubset((str,))
                         or dict.get(runtime_raw,'_active') is not runtime_view[0]
                         or type(runtime_view[0]) is not dict or len(runtime_view[0])>4096
-                        or any(type(key) is not str for key in dict.keys(runtime_view[0]))
+                        or not frozenset(map(type, dict.keys(runtime_view[0]))).issubset((str,))
                         or row[4] in runtime_view[0]):
                     valid=False
             store=row[7]()
@@ -2205,7 +2205,7 @@ def _define_callee_historical_DATA():
                 else:
                     store_raw=GetSetDescriptorType.__get__(dictionary,store,cls)
                     if (type(store_raw) is not dict or len(store_raw)>512
-                            or any(type(key) is not str for key in dict.keys(store_raw))
+                            or not frozenset(map(type, dict.keys(store_raw))).issubset((str,))
                             or dict.get(store_raw,'_lock') is not row[8]
                             or dict.get(store_raw,'gap') is not None):
                         valid=False
@@ -2216,13 +2216,13 @@ def _define_callee_historical_DATA():
                     billing_rows=()
                     try:
                         rows=dict.get(store_raw,'_rows')
-                        if type(rows) is not dict or len(rows)>100000 or any(type(key) is not str for key in dict.keys(rows)):
+                        if type(rows) is not dict or len(rows)>100000 or not frozenset(map(type, dict.keys(rows))).issubset((str,)):
                             valid=False
                         else:
                             billing_rows=tuple(dict.values(rows))
                             for billing in billing_rows:
                                 if (type(billing) is not dict or len(billing)>128
-                                        or any(type(key) is not str for key in dict.keys(billing))):
+                                        or not frozenset(map(type, dict.keys(billing))).issubset((str,))):
                                     valid=False;break
                                 work=dict.get(billing,'work_id');state=dict.get(billing,'billing_state')
                                 if type(work) is not str or type(state) is not str:
@@ -2233,7 +2233,7 @@ def _define_callee_historical_DATA():
                         original_rlock_type.release(row[8])
             result_raw = GetSetDescriptorType.__get__(_RESULT_STORAGE,result,_RESULT_TYPE)
             if (type(result_raw) is not dict or len(result_raw)>512
-                    or any(type(key) is not str for key in dict.keys(result_raw))
+                    or not frozenset(map(type, dict.keys(result_raw))).issubset((str,))
                     or dict.get(result_raw,'_lock') is not result_snapshot[0]
                     or dict.get(result_raw,'outcomes') is not result_snapshot[1]
                     or len(result_snapshot[1])!=len(result_snapshot[2])):
@@ -2250,7 +2250,7 @@ def _define_callee_historical_DATA():
                     valid=False;break
                 raw=GetSetDescriptorType.__get__(dictionary,participant,cls)
                 if (type(raw) is not dict or len(raw)>512
-                        or any(type(key) is not str for key in dict.keys(raw))):
+                        or not frozenset(map(type, dict.keys(raw))).issubset((str,))):
                     valid=False;break
                 if (dict.get(raw,'review_input_scope') is not (record[3]() if record[3] is not None else None)
                         or dict.get(raw,'binary_publication_scope') is not (record[4]() if record[4] is not None else None)
@@ -2314,10 +2314,10 @@ def _define_callee_historical_DATA():
             else:
                 runtime_raw=GetSetDescriptorType.__get__(runtime_view[2],runtime,runtime_view[1])
                 if (type(runtime_raw) is not dict or len(runtime_raw)>4096
-                        or any(type(key) is not str for key in dict.keys(runtime_raw))
+                        or not frozenset(map(type, dict.keys(runtime_raw))).issubset((str,))
                         or dict.get(runtime_raw,'_active') is not runtime_view[0]
                         or type(runtime_view[0]) is not dict or len(runtime_view[0])>4096
-                        or any(type(key) is not str for key in dict.keys(runtime_view[0]))
+                        or not frozenset(map(type, dict.keys(runtime_view[0]))).issubset((str,))
                         or row[4] in runtime_view[0]):
                     valid=False
             store=row[7]()
@@ -2334,7 +2334,7 @@ def _define_callee_historical_DATA():
                 else:
                     store_raw=GetSetDescriptorType.__get__(dictionary,store,cls)
                     if (type(store_raw) is not dict or len(store_raw)>512
-                            or any(type(key) is not str for key in dict.keys(store_raw))
+                            or not frozenset(map(type, dict.keys(store_raw))).issubset((str,))
                             or dict.get(store_raw,'_lock') is not row[8]
                             or dict.get(store_raw,'gap') is not None):
                         valid=False
@@ -2345,13 +2345,13 @@ def _define_callee_historical_DATA():
                     billing_rows=()
                     try:
                         rows=dict.get(store_raw,'_rows')
-                        if type(rows) is not dict or len(rows)>100000 or any(type(key) is not str for key in dict.keys(rows)):
+                        if type(rows) is not dict or len(rows)>100000 or not frozenset(map(type, dict.keys(rows))).issubset((str,)):
                             valid=False
                         else:
                             billing_rows=tuple(dict.values(rows))
                             for billing in billing_rows:
                                 if (type(billing) is not dict or len(billing)>128
-                                        or any(type(key) is not str for key in dict.keys(billing))):
+                                        or not frozenset(map(type, dict.keys(billing))).issubset((str,))):
                                     valid=False;break
                                 work=dict.get(billing,'work_id');state=dict.get(billing,'billing_state')
                                 if type(work) is not str or type(state) is not str:
@@ -2362,7 +2362,7 @@ def _define_callee_historical_DATA():
                         original_rlock_type.release(row[8])
             result_raw = GetSetDescriptorType.__get__(_RESULT_STORAGE,result,_RESULT_TYPE)
             if (type(result_raw) is not dict or len(result_raw)>512
-                    or any(type(key) is not str for key in dict.keys(result_raw))
+                    or not frozenset(map(type, dict.keys(result_raw))).issubset((str,))
                     or dict.get(result_raw,'_lock') is not result_snapshot[0]
                     or dict.get(result_raw,'outcomes') is not result_snapshot[1]
                     or len(result_snapshot[1])!=len(result_snapshot[2])):
@@ -2379,7 +2379,7 @@ def _define_callee_historical_DATA():
                     valid=False;break
                 raw=GetSetDescriptorType.__get__(dictionary,participant,cls)
                 if (type(raw) is not dict or len(raw)>512
-                        or any(type(key) is not str for key in dict.keys(raw))):
+                        or not frozenset(map(type, dict.keys(raw))).issubset((str,))):
                     valid=False;break
                 if (dict.get(raw,'review_input_scope') is not (record[3]() if record[3] is not None else None)
                         or dict.get(raw,'binary_publication_scope') is not (record[4]() if record[4] is not None else None)
@@ -2440,7 +2440,7 @@ def original_callee_historical_DATA_snapshot(result, config, outcome):
     binding=getter[2]('_callee_historical_DATA_access')
     function=binding[2]
     if (function is not custody[0] or type(binding[0]) is not dict
-            or any(type(key) is not str for key in dict.keys(binding[0]))
+            or not frozenset(map(type, dict.keys(binding[0]))).issubset((str,))
             or dict.get(binding[0],'_callee_historical_DATA_access') is not function
             or function.__code__ is not binding[3]
             or function.__globals__ is not binding[0]
@@ -2732,7 +2732,7 @@ def _inherited_callee_packet(prior,packet,review):
             or type(custody[14]) is not tuple or len(custody[14])!=2
             or any(type(kind) is not type for kind in custody[14])):
         raise ValueError('original_callee_inherited_source_custody')
-    if (type(packet) is not dict or any(type(key) is not str for key in dict.keys(packet))
+    if (type(packet) is not dict or not frozenset(map(type, dict.keys(packet))).issubset((str,))
             or any(type(packet.get(name)) is not tuple for name in
                 ('references','explanations','caller_contexts','external_context_ids'))
             or packet['references']):
@@ -2742,7 +2742,7 @@ def _inherited_callee_packet(prior,packet,review):
     receipt=g._read_g_fields(g._g_read(ticket,'receipt'),custody[8])
     context=receipt['context']
     if (type(context) is not dict or len(context)>4096
-            or any(type(key) is not str for key in dict.keys(context))):
+            or not frozenset(map(type, dict.keys(context))).issubset((str,))):
         raise ValueError('original_callee_inherited_original_context')
     # A legitimate unchanged-claim projection keeps prior top-level fields
     # while merging fresh history. Delivery belongs to the actual fresh native
@@ -2826,7 +2826,7 @@ def capture_original_callee_inputs(runtime,origin,reservation,review):
     if admission is None:return None
     if type(admission) is _BINARY_INPUT_TYPE:
         from .original_binary_callee_continuation import capture_inputs as capture_inputs
-        return ((_binary_call_args:=(runtime,origin,reservation,review)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','capture_inputs') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+        return ((_binary_call_args:=(runtime,origin,reservation,review)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','capture_inputs') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(type, dict.keys(_binary_ib[2]))).issubset((str,)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(type, dict.keys(_binary_ib[7]))).issubset((str,)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(type, dict.keys(dict.copy(_binary_ib[8])))).issubset((str,)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(type, dict.keys(_binary_pr[4]))).issubset((str,)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(type, dict.keys(_binary_pr[0]))).issubset((str,)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(type, dict.keys(_binary_pr[6]))).issubset((str,)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(type, dict.keys(_binary_pr[2].__dict__))).issubset((str,)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
     (namespace,fn,code,defaults,keywords,wrapper,wrapper_code,review_codes,
         wrapper_defaults,wrapper_keywords,_dispatch_codes,_debit_binding)=_INPUT_CAPTURE_BINDING
     frame=sys._getframe(1);parent=frame.f_back
@@ -2864,7 +2864,7 @@ def capture_original_callee_inputs(runtime,origin,reservation,review):
     if type(inherited_binding) is not tuple or len(inherited_binding)!=6:
         raise ValueError('original_callee_inherited_endpoint_shape')
     namespace,name,function,code,defaults,keywords=inherited_binding
-    if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+    if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
             or type(name) is not str or name!='_inherited_callee_packet'
             or dict.get(namespace,name) is not function or type(function) is not FunctionType
             or function.__code__ is not code or function.__globals__ is not namespace
@@ -2954,13 +2954,13 @@ def capture_original_callee_inputs(runtime,origin,reservation,review):
         original_source_namespace,source_missing,_receipt_layout,_origin_layout,
         _identity_layout,_scope_layout,_generation_layout,_seal_binding,_inherited_types,_inherited_binding)=source_custody
     if (type(source_namespace) is not dict or len(source_namespace)>4096
-            or any(type(key) is not str for key in dict.keys(source_namespace))
+            or not frozenset(map(type, dict.keys(source_namespace))).issubset((str,))
             or dict.get(source_namespace,'CapturedReviewInput') is not source_class):
         raise ValueError('original_callee_input_source_definition_changed')
     for binding in (allocator,checker):
         namespace,name,function,original_code,original_defaults,original_keywords=binding
         if (type(namespace) is not dict or len(namespace)>16384
-                or any(type(key) is not str for key in dict.keys(namespace))
+                or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                 or dict.get(namespace,name) is not function or type(function) is not FunctionType
                 or function.__globals__ is not namespace or function.__code__ is not original_code
                 or function.__defaults__ is not original_defaults or function.__kwdefaults__ is not original_keywords):
@@ -2969,13 +2969,13 @@ def capture_original_callee_inputs(runtime,origin,reservation,review):
     # The layout checker itself is a delegate: repeat closed metadata after
     # its actual return and before invoking the original C allocator.
     if (type(source_namespace) is not dict or len(source_namespace)>4096
-            or any(type(key) is not str for key in dict.keys(source_namespace))
+            or not frozenset(map(type, dict.keys(source_namespace))).issubset((str,))
             or dict.get(source_namespace,'CapturedReviewInput') is not source_class):
         raise ValueError('original_callee_input_source_definition_changed')
     for binding in (allocator,checker):
         namespace,name,function,original_code,original_defaults,original_keywords=binding
         if (type(namespace) is not dict or len(namespace)>16384
-                or any(type(key) is not str for key in dict.keys(namespace))
+                or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                 or dict.get(namespace,name) is not function or type(function) is not FunctionType
                 or function.__globals__ is not namespace or function.__code__ is not original_code
                 or function.__defaults__ is not original_defaults or function.__kwdefaults__ is not original_keywords):
@@ -3019,13 +3019,13 @@ def capture_original_callee_inputs(runtime,origin,reservation,review):
         original_source_namespace,source_missing,_receipt_layout,_origin_layout,
         _identity_layout,_scope_layout,_generation_layout,_seal_binding,_inherited_types,_inherited_binding)=source_custody
     if (type(source_namespace) is not dict or len(source_namespace)>4096
-            or any(type(key) is not str for key in dict.keys(source_namespace))
+            or not frozenset(map(type, dict.keys(source_namespace))).issubset((str,))
             or dict.get(source_namespace,'CapturedReviewInput') is not source_class):
         raise ValueError('original_callee_input_source_definition_changed')
     for binding in (allocator,checker):
         namespace,name,function,original_code,original_defaults,original_keywords=binding
         if (type(namespace) is not dict or len(namespace)>16384
-                or any(type(key) is not str for key in dict.keys(namespace))
+                or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                 or dict.get(namespace,name) is not function or type(function) is not FunctionType
                 or function.__globals__ is not namespace or function.__code__ is not original_code
                 or function.__defaults__ is not original_defaults or function.__kwdefaults__ is not original_keywords):
@@ -3034,13 +3034,13 @@ def capture_original_callee_inputs(runtime,origin,reservation,review):
     # The layout checker itself is a delegate: repeat closed metadata after
     # its actual return and before invoking the original C allocator.
     if (type(source_namespace) is not dict or len(source_namespace)>4096
-            or any(type(key) is not str for key in dict.keys(source_namespace))
+            or not frozenset(map(type, dict.keys(source_namespace))).issubset((str,))
             or dict.get(source_namespace,'CapturedReviewInput') is not source_class):
         raise ValueError('original_callee_input_source_definition_changed')
     for binding in (allocator,checker):
         namespace,name,function,original_code,original_defaults,original_keywords=binding
         if (type(namespace) is not dict or len(namespace)>16384
-                or any(type(key) is not str for key in dict.keys(namespace))
+                or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
                 or dict.get(namespace,name) is not function or type(function) is not FunctionType
                 or function.__globals__ is not namespace or function.__code__ is not original_code
                 or function.__defaults__ is not original_defaults or function.__kwdefaults__ is not original_keywords):
@@ -3081,7 +3081,7 @@ def capture_original_callee_inputs(runtime,origin,reservation,review):
         dictionary=source_layout[3]
         if dictionary is None:raise ValueError('original_callee_input_capture_stamp_layout')
         raw=GetSetDescriptorType.__get__(dictionary,original_source,source_class)
-        if (type(raw) is not dict or len(raw)>512 or any(type(name) is not str for name in dict.keys(raw))
+        if (type(raw) is not dict or len(raw)>512 or not frozenset(map(type, dict.keys(raw))).issubset((str,))
                 or any(dict.get(raw,name,_LAYOUT_ABSENT) is not child for name,child in source_fields)):
             raise ValueError('original_callee_input_capture_stamp_changed')
         identity_class,_,identity_mro,identity_dictionary,_,identity_observed=identity_layout
@@ -3092,7 +3092,7 @@ def capture_original_callee_inputs(runtime,origin,reservation,review):
             raise ValueError('original_callee_input_capture_identity_changed')
         raw_identity=GetSetDescriptorType.__get__(identity_dictionary,identity,identity_class)
         if (type(raw_identity) is not dict or len(raw_identity)>512
-                or any(type(name) is not str for name in dict.keys(raw_identity))
+                or not frozenset(map(type, dict.keys(raw_identity))).issubset((str,))
                 or dict.get(raw_identity,'sha256') is not digest
                 or dict.get(raw_identity,'version') is not version):
             raise ValueError('original_callee_input_capture_identity_changed')
@@ -3231,7 +3231,7 @@ def capture_original_callee_historical_DATA(result, config):
         raise ValueError('original_callee_history_lookup_changed')
     binding=getter[2]('original_callee_historical_DATA_snapshot')
     if (type(binding) is not tuple or len(binding)!=8
-            or type(binding[0]) is not dict or any(type(key) is not str for key in dict.keys(binding[0]))
+            or type(binding[0]) is not dict or not frozenset(map(type, dict.keys(binding[0]))).issubset((str,))
             or dict.get(binding[0],'original_callee_historical_DATA_snapshot') is not binding[2]
             or type(binding[2]) is not FunctionType or binding[2].__code__ is not binding[3]
             or binding[2].__globals__ is not binding[0] or binding[2].__defaults__ is not None

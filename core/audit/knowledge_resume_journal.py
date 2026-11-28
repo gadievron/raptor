@@ -83,7 +83,7 @@ def _binary_round_body(body):
     """Closed historical DATA only; never reconstruct a live binary witness."""
     fields = {"schema_version", "role", "unit", "namespace", "configuration", "packet_id",
         "round", "calls", "required_calls", "binary_input", "contexts", "accounting_sequence"}
-    if (type(body) is not dict or any(type(k) is not str for k in dict.keys(body))
+    if (type(body) is not dict or not frozenset(map(type,dict.keys(body))).issubset((str,))
             or set(body) != fields or type(body["schema_version"]) is not int or body["schema_version"] != 1
             or type(body["role"]) is not str or body["role"] != "original_binary_callee_round_v1"
             or type(body["unit"]) is not list or not _binary_unit(body["unit"])
@@ -98,7 +98,7 @@ def _binary_round_body(body):
     identity = body["binary_input"]
     names = {"module_sha256", "module_version", "address", "size", "representation",
         "view_sha256", "analysis_sha256", "threat_model_sha256", "integer_abi_sha256"}
-    if (type(identity) is not dict or any(type(k) is not str for k in dict.keys(identity))
+    if (type(identity) is not dict or not frozenset(map(type,dict.keys(identity))).issubset((str,))
             or set(identity) != names or not bounded._hex(identity["module_sha256"])
             or not bounded._hex(identity["view_sha256"])
             or type(identity["module_version"]) is not list or len(identity["module_version"]) != 5
@@ -114,7 +114,7 @@ def _binary_round_body(body):
     if type(contexts) is not list or len(contexts) != 1:
         raise ValueError("resume_binary_round_context_count")
     context = contexts[0]
-    if (type(context) is not dict or any(type(k) is not str for k in dict.keys(context))
+    if (type(context) is not dict or not frozenset(map(type,dict.keys(context))).issubset((str,))
             or set(context) != {"kind", "id", "version", "rendered_sha256"}
             or type(context["kind"]) is not str or context["kind"] != "binary_callee_assessments"
             or not bounded._hex(context["version"]) or not bounded._hex(context["rendered_sha256"])

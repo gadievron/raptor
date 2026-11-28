@@ -2089,7 +2089,7 @@ def publish_original_panel_replacement(outcome,acknowledgement,gap,result,review
     snapshot=g._reasoned_result_snapshot(result)
     _require(snapshot is not None,'replacement_canonical_result_unavailable')
     raw=GetSetDescriptorType.__get__(result_dictionary,result,result_layout[0])
-    _require(type(raw) is dict and len(raw)<=4096 and all(type(key) is str for key in dict.keys(raw)),
+    _require(type(raw) is dict and len(raw)<=4096 and frozenset(map(type,dict.keys(raw))).issubset((str,)),
         'replacement_canonical_result_namespace')
     owner=g._g_read(ticket,'receipt').owner
     owner_data=g._reasoned_owner_data(owner)
@@ -2124,7 +2124,7 @@ def publish_original_panel_replacement(outcome,acknowledgement,gap,result,review
         raise ValueError('replacement_canonical_review_map_busy')
     try:
         _require(map_data is None or (type(map_data) is dict and len(map_data)<=100000
-            and all(type(name) is str for name in dict.keys(map_data))
+            and frozenset(map(type,dict.keys(map_data))).issubset((str,))
             and dict.get(map_data,map_key) is outcome),'replacement_canonical_review_map')
     finally:
         if map_lock is not None:lock_type.release(map_lock)
@@ -2185,7 +2185,7 @@ def publish_original_panel_replacement(outcome,acknowledgement,gap,result,review
                         or not g._same_material(dict(sealed_fields)['value'],dict(sealed_fields)['material'])
                         or _read_g_fields(config,config_layout)['_verdicts_finalized'] is not False
                         or (map_data is not None and (type(map_data) is not dict or len(map_data)>100000
-                            or any(type(name) is not str for name in dict.keys(map_data))))
+                            or not frozenset(map(type,dict.keys(map_data))).issubset((str,))))
                         or g._g_read(ticket,'material') is not material or not g._same_material(outcome,material)
                         or dict.get(storage[5],key) is not committed
                         or (map_data is not None and dict.get(map_data,map_key) is not outcome)
@@ -2249,7 +2249,7 @@ def publish_original_panel_replacement(outcome,acknowledgement,gap,result,review
                         or map_claim[1][2] is not reviewed_outcomes or map_claim[1][16] is not map_storage
                         or map_storage[0] is not reviewed_outcomes
                         or (map_data is not None and (type(map_data) is not dict or len(map_data)>100000
-                            or any(type(name) is not str for name in dict.keys(map_data))
+                            or not frozenset(map(type,dict.keys(map_data))).issubset((str,))
                             or dict.get(map_data,map_key) is not outcome))):
                     raise ValueError('replacement_canonical_last_map_claim')
                 # Exact closed primitive form of the retained original tally policy.
@@ -2328,7 +2328,7 @@ def restore_original_panel_replacement(owner,result,reviewed_outcomes):
     if type(owner) is not owner_layout[0] or type(result) is not result_layout[0]:
         raise ValueError('original_panel_restoration_original_types_changed')
     raw=GetSetDescriptorType.__get__(result_dictionary,result,result_layout[0])
-    if (type(raw) is not dict or len(raw)>4096 or any(type(key) is not str for key in dict.keys(raw))
+    if (type(raw) is not dict or len(raw)>4096 or not frozenset(map(type,dict.keys(raw))).issubset((str,))
             or dict.get(raw,'outcomes') is not row[7] or dict.get(raw,'_lock') is not row[13]):
         raise ValueError('original_panel_restoration_result_storage_changed')
     map_key=occurrence[0]+':'+occurrence[1]
@@ -2424,7 +2424,7 @@ def restore_original_panel_replacement(owner,result,reviewed_outcomes):
                 if row[9]=='error' and row[10]:
                     updates['error_counts'][row[10]]=updates['error_counts'].get(row[10],0)+1
             if map_data is not None and (map_lock is None or map_acquired is True) and (type(map_data) is not dict
-                    or len(map_data)>100000 or any(type(key) is not str for key in dict.keys(map_data))):
+                    or len(map_data)>100000 or not frozenset(map(type,dict.keys(map_data))).issubset((str,))):
                 raise ValueError('original_panel_restoration_review_map_changed')
             map_current=(map_current and type(_PANEL_CLAIM_BY_OWNER) is dict
                 and len(_PANEL_CLAIM_BY_OWNER)<=4096
@@ -2695,7 +2695,7 @@ def capture_original_panel_submission(session,task,handle,copied_context,runner)
             or context_get(copied_context,g._EPOCH) is not epoch):
         raise ValueError('original_panel_submission_copied_unit_context')
     ctx=state['ctx']
-    if (type(ctx) is not dict or len(ctx)>256 or any(type(name) is not str for name in dict.keys(ctx))
+    if (type(ctx) is not dict or len(ctx)>256 or not frozenset(map(type,dict.keys(ctx))).issubset((str,))
             or type(dict.get(ctx,'source')) is not str):
         raise ValueError('original_panel_submission_source_context')
     if not _original_scalar_function_binding_current(normalizer,None):
@@ -2707,7 +2707,7 @@ def capture_original_panel_submission(session,task,handle,copied_context,runner)
         raise ValueError('original_panel_submission_source_reader')
     source_namespace,source_name,source_function,source_code,source_defaults,source_keywords=source_reader
     if (type(source_namespace) is not dict or len(source_namespace)>16384
-            or any(type(name) is not str for name in dict.keys(source_namespace))
+            or not frozenset(map(type,dict.keys(source_namespace))).issubset((str,))
             or type(source_name) is not str or type(source_function) is not FunctionType
             or dict.get(source_namespace,source_name) is not source_function
             or source_function.__globals__ is not source_namespace
@@ -2715,7 +2715,7 @@ def capture_original_panel_submission(session,task,handle,copied_context,runner)
             or source_defaults is not None or source_function.__defaults__ is not None
             or source_function.__kwdefaults__ is not source_keywords
             or type(source_keywords) is not dict or len(source_keywords)!=2
-            or any(type(name) is not str for name in dict.keys(source_keywords))
+            or not frozenset(map(type,dict.keys(source_keywords))).issubset((str,))
             or 'excerpt' not in source_keywords or 'line_start' not in source_keywords
             or dict.get(source_keywords,'excerpt') is not None
             or type(dict.get(source_keywords,'line_start')) is not int
@@ -3059,7 +3059,7 @@ def original_panel_task_quiescent(key):
         if any(a is not b for a,b in zip(current,metadata)):return False
         raw=current[3]
         if (type(raw) is not dict or len(raw)>32
-                or any(type(name) is not str for name in dict.keys(raw))):return False
+                or not frozenset(map(type,dict.keys(raw))).issubset((str,))):return False
         terminal=dict.get(raw,'_state')
         if type(terminal) is not str:return False
         complete=terminal in ('FINISHED','CANCELLED','CANCELLED_AND_NOTIFIED')
@@ -3213,7 +3213,7 @@ def original_panel_occurrence_quiescent(runtime,occurrence):
 def before_original_panel_lifetime(runtime,config,ctx):
     if sys._getframe(1).f_code is not _LIFETIME_CUSTODY[20]:
         raise ValueError('original_panel_lifetime_not_original_begin')
-    if (type(ctx) is not dict or len(ctx)>256 or any(type(name) is not str for name in dict.keys(ctx))):
+    if (type(ctx) is not dict or len(ctx)>256 or not frozenset(map(type,dict.keys(ctx))).issubset((str,))):
         raise ValueError('original_panel_lifetime_context')
     occurrence=(dict.get(ctx,'file'),dict.get(ctx,'function'),dict.get(ctx,'line_start'))
     # Invoke only the retained, definition-enrolled occurrence reader.
@@ -3362,7 +3362,7 @@ def claim_original_panel_slot(result,reviewed_outcomes,occurrence):
         raise KnowledgeCallRefused('original_panel_replacement_map_busy')
     try:
         if map_data is not None and (type(map_data) is not dict or len(map_data)>100000
-                or any(type(name) is not str for name in dict.keys(map_data))):
+                or not frozenset(map(type,dict.keys(map_data))).issubset((str,))):
             raise ValueError('original_panel_claim_map_storage')
     finally:
         if map_lock is not None:lock_type.release(map_lock)
@@ -3385,7 +3385,7 @@ def claim_original_panel_slot(result,reviewed_outcomes,occurrence):
                 or type(errors) is not dict or len(errors)>256
                 or any(type(name) is not str or type(value) is not int for name,value in dict.items(errors))
                 or type(owner_raw) is not dict or len(owner_raw)>64
-                or any(type(name) is not str for name in dict.keys(owner_raw))
+                or not frozenset(map(type,dict.keys(owner_raw))).issubset((str,))
                 or dict.get(owner_raw,'prior') is not None or dict.get(owner_raw,'untallied') is not False):
             raise ValueError('original_panel_slot_counter_or_owner_storage')
         if prior is not None and not g._same_material(prior,material):
@@ -3655,7 +3655,7 @@ def record_original_panel_adoption(outcome,acknowledgement,gap,result):
     if g._g_read(g._g_read(publication,'pending'),'entry') is not acknowledgement:return None
     descriptor=g._g_read(ticket,'descriptor')
     digest=g._g_read(publication,'digest')
-    if (type(descriptor) is not dict or any(type(key) is not str for key in dict.keys(descriptor))
+    if (type(descriptor) is not dict or not frozenset(map(type,dict.keys(descriptor))).issubset((str,))
             or type(descriptor.get('commit_id')) is not str or len(descriptor['commit_id'])!=32
             or any(char not in '0123456789abcdef' for char in descriptor['commit_id'])
             or type(digest) is not str or len(digest)!=64
@@ -3704,7 +3704,7 @@ def record_original_panel_adoption(outcome,acknowledgement,gap,result):
         if (type(access_binding) is not tuple or len(access_binding)!=8
                 or type(access_binding[1]) is not CodeType or type(access_binding[2]) is not dict
                 or len(access_binding[2])>4096
-                or any(type(key) is not str for key in dict.keys(access_binding[2]))
+                or not frozenset(map(type,dict.keys(access_binding[2]))).issubset((str,))
                 or type(access_binding[5]) is not tuple or type(access_binding[6]) is not tuple
                 or len(access_binding[5])!=len(access_binding[6])
                 or any(type(identity) is not int for identity in access_binding[6])
@@ -3744,7 +3744,7 @@ def record_original_panel_restoration(result,replacement,generation,material):
     ticket=_record_field(sealed,'ticket')
     dependency=_record_field(sealed,'commit_dependency')
     publication_binding=None
-    if (type(dependency) is dict and all(type(key) is str for key in dict.keys(dependency))
+    if (type(dependency) is dict and frozenset(map(type,dict.keys(dependency))).issubset((str,))
             and type(dependency.get('descriptor')) is dict
             and all(type(key) is str for key in dict.keys(dependency['descriptor']))):
         commit_id=dependency['descriptor'].get('commit_id');digest=dependency.get('row_sha256')
@@ -3796,7 +3796,7 @@ def record_original_panel_restoration(result,replacement,generation,material):
         if (type(access_binding) is not tuple or len(access_binding)!=8
                 or type(access_binding[1]) is not CodeType or type(access_binding[2]) is not dict
                 or len(access_binding[2])>4096
-                or any(type(key) is not str for key in dict.keys(access_binding[2]))
+                or not frozenset(map(type,dict.keys(access_binding[2]))).issubset((str,))
                 or type(access_binding[5]) is not tuple or type(access_binding[6]) is not tuple
                 or len(access_binding[5])!=len(access_binding[6])
                 or any(type(identity) is not int for identity in access_binding[6])
@@ -3876,7 +3876,7 @@ def capture_original_panel_report(result,config):
                 if (type(access_binding) is not tuple or len(access_binding)!=8
                         or type(access_binding[1]) is not CodeType or type(access_binding[2]) is not dict
                         or len(access_binding[2])>4096
-                        or any(type(key) is not str for key in dict.keys(access_binding[2]))
+                        or not frozenset(map(type,dict.keys(access_binding[2]))).issubset((str,))
                         or type(access_binding[5]) is not tuple or type(access_binding[6]) is not tuple
                         or len(access_binding[5])!=len(access_binding[6])
                         or any(type(identity) is not int for identity in access_binding[6])
@@ -3933,7 +3933,7 @@ def capture_original_panel_report(result,config):
             acknowledgement=g.require_original_completion_or_publication(outcome)
             if acknowledgement is None:continue
             descriptor=g._g_read(ticket,'descriptor');digest=g._g_read(acknowledgement,'digest')
-            if (type(descriptor) is not dict or any(type(key) is not str for key in dict.keys(descriptor))
+            if (type(descriptor) is not dict or not frozenset(map(type,dict.keys(descriptor))).issubset((str,))
                     or type(descriptor.get('commit_id')) is not str or len(descriptor['commit_id'])!=32
                     or any(char not in '0123456789abcdef' for char in descriptor['commit_id'])
                     or type(digest) is not str or len(digest)!=64
@@ -3962,7 +3962,7 @@ def capture_original_panel_report(result,config):
                 if (type(access_binding) is not tuple or len(access_binding)!=8
                         or type(access_binding[1]) is not CodeType or type(access_binding[2]) is not dict
                         or len(access_binding[2])>4096
-                        or any(type(key) is not str for key in dict.keys(access_binding[2]))
+                        or not frozenset(map(type,dict.keys(access_binding[2]))).issubset((str,))
                         or type(access_binding[5]) is not tuple or type(access_binding[6]) is not tuple
                         or len(access_binding[5])!=len(access_binding[6])
                         or any(type(identity) is not int for identity in access_binding[6])
@@ -4049,7 +4049,7 @@ def capture_original_panel_report(result,config):
             if (type(access_binding) is not tuple or len(access_binding)!=8
                     or type(access_binding[1]) is not CodeType or type(access_binding[2]) is not dict
                     or len(access_binding[2])>4096
-                    or any(type(key) is not str for key in dict.keys(access_binding[2]))
+                    or not frozenset(map(type,dict.keys(access_binding[2]))).issubset((str,))
                     or type(access_binding[5]) is not tuple or type(access_binding[6]) is not tuple
                     or len(access_binding[5])!=len(access_binding[6])
                     or any(type(identity) is not int for identity in access_binding[6])
@@ -4088,7 +4088,7 @@ def capture_original_panel_report(result,config):
         if (type(access_binding) is not tuple or len(access_binding)!=8
                 or type(access_binding[1]) is not CodeType or type(access_binding[2]) is not dict
                 or len(access_binding[2])>4096
-                or any(type(key) is not str for key in dict.keys(access_binding[2]))
+                or not frozenset(map(type,dict.keys(access_binding[2]))).issubset((str,))
                 or type(access_binding[5]) is not tuple or type(access_binding[6]) is not tuple
                 or len(access_binding[5])!=len(access_binding[6])
                 or any(type(identity) is not int for identity in access_binding[6])
@@ -4142,7 +4142,7 @@ def write_original_panel_report(carrier,result,config):
         if (type(access_binding) is not tuple or len(access_binding)!=8
                 or type(access_binding[1]) is not CodeType or type(access_binding[2]) is not dict
                 or len(access_binding[2])>4096
-                or any(type(key) is not str for key in dict.keys(access_binding[2]))
+                or not frozenset(map(type,dict.keys(access_binding[2]))).issubset((str,))
                 or type(access_binding[5]) is not tuple or type(access_binding[6]) is not tuple
                 or len(access_binding[5])!=len(access_binding[6])
                 or any(type(identity) is not int for identity in access_binding[6])
@@ -4376,7 +4376,7 @@ def record_original_caller_panel_adoption(outcome,acknowledgement,gap,result):
     if g._g_read(g._g_read(publication,'pending'),'entry') is not acknowledgement:return None
     descriptor=g._g_read(ticket,'descriptor')
     digest=g._g_read(publication,'digest')
-    if (type(descriptor) is not dict or any(type(key) is not str for key in dict.keys(descriptor))
+    if (type(descriptor) is not dict or not frozenset(map(type,dict.keys(descriptor))).issubset((str,))
             or type(descriptor.get('commit_id')) is not str or len(descriptor['commit_id'])!=32
             or any(char not in '0123456789abcdef' for char in descriptor['commit_id'])
             or type(digest) is not str or len(digest)!=64
@@ -4425,7 +4425,7 @@ def record_original_caller_panel_adoption(outcome,acknowledgement,gap,result):
         if (type(access_binding) is not tuple or len(access_binding)!=8
                 or type(access_binding[1]) is not CodeType or type(access_binding[2]) is not dict
                 or len(access_binding[2])>4096
-                or any(type(key) is not str for key in dict.keys(access_binding[2]))
+                or not frozenset(map(type,dict.keys(access_binding[2]))).issubset((str,))
                 or type(access_binding[5]) is not tuple or type(access_binding[6]) is not tuple
                 or len(access_binding[5])!=len(access_binding[6])
                 or any(type(identity) is not int for identity in access_binding[6])

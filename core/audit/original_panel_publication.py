@@ -119,7 +119,7 @@ def _map(value):
     cls,layout=_CUSTODY[1:3]
     if value is None:return None,None,None
     if type(value) is dict:
-        if len(value)>100000 or any(type(key) is not str for key in dict.keys(value)):
+        if len(value)>100000 or not frozenset(map(type,dict.keys(value))).issubset((str,)):
             raise ValueError('original_panel_publication_map_shape')
         return value,None,None
     if type(value) is not cls:
@@ -164,7 +164,7 @@ def begin_original_panel_publication(config,result,outcome,acknowledgement,gap,r
     if lock is not None and not g._OriginalLockType.acquire(lock,False):
         raise ValueError('original_panel_publication_map_busy')
     try:
-        if data is not None and (len(data)>100000 or any(type(key) is not str for key in dict.keys(data))):
+        if data is not None and (len(data)>100000 or not frozenset(map(type,dict.keys(data))).issubset((str,))):
             raise ValueError('original_panel_publication_map_shape')
         previous=(False,None) if data is None else (key in data,dict.get(data,key))
         if previous[1] is not None and type(previous[1]) is not g._OUTCOME_TYPE:
@@ -330,7 +330,7 @@ def _canonical_once(value,outcome,acknowledgement):
     relation_namespace,relation_tables=_CUSTODY[26]
     relation_names=('_PARTICIPANTS','_MEMBERS','_MEMBER_PINS','_SESSIONS','_SESSION_PINS')
     if (type(relation_namespace) is not dict
-            or any(type(name) is not str for name in dict.keys(relation_namespace))
+            or not frozenset(map(type,dict.keys(relation_namespace))).issubset((str,))
             or type(relation_tables) is not tuple or len(relation_tables)!=5
             or any(dict.get(relation_namespace,name) is not table
                 for name,table in zip(relation_names,relation_tables))
@@ -351,7 +351,7 @@ def _canonical_once(value,outcome,acknowledgement):
             or member_pin[1] is not member_row[1] or type(member_pin[1]) is not dict
             or type(member_pin[2]) is not tuple or len(member_pin[2])>32
             or any(type(item) is not tuple or len(item)!=2 or type(item[0]) is not str for item in member_pin[2])
-            or any(type(name) is not str for name in dict.keys(member_pin[1]))
+            or not frozenset(map(type,dict.keys(member_pin[1]))).issubset((str,))
             or len(member_pin[1])!=len(member_pin[2])
             or any(dict.get(member_pin[1],name) is not original for name,original in member_pin[2])):
         raise ValueError('original_panel_publication_participant_member_changed')
@@ -379,7 +379,7 @@ def _canonical_once(value,outcome,acknowledgement):
         raise ValueError('original_panel_publication_slot_unavailable')
     owner_namespace,owner_lock=_CUSTODY[25]
     if (type(owner_namespace) is not dict
-            or any(type(name) is not str for name in dict.keys(owner_namespace))
+            or not frozenset(map(type,dict.keys(owner_namespace))).issubset((str,))
             or dict.get(owner_namespace,'_RUN_OWNER_LOCK') is not owner_lock
             or type(owner_lock) is not g._OriginalRLockType):
         raise ValueError('original_panel_publication_owner_lock_changed')
@@ -407,7 +407,7 @@ def _canonical_once(value,outcome,acknowledgement):
             or ack_state[3]!='acknowledged'):
         raise ValueError('original_panel_publication_ACK_pin_shape')
     ack_namespace=vars(g)
-    if type(ack_namespace) is not dict or any(type(name) is not str for name in dict.keys(ack_namespace)):
+    if type(ack_namespace) is not dict or not frozenset(map(type,dict.keys(ack_namespace))).issubset((str,)):
         raise ValueError('original_panel_publication_ACK_namespace')
     ack_tickets=dict.get(ack_namespace,'_TICKETS')
     if (type(ack_tickets) is not dict or any(type(identity) is not int for identity in dict.keys(ack_tickets))):
@@ -460,7 +460,7 @@ def _canonical_once(value,outcome,acknowledgement):
                         or not g._reasoned_result_current(result,snapshot)
                         or not (g._PANEL_PUBLICATION_LOOKUP_BINDING[2]('_map_current') if (g._PANEL_PUBLICATION_LOOKUP_BINDING is g._PANEL_PUBLICATION_ORIGINAL_BINDING and g._original_scalar_function_binding_current(g._PANEL_PUBLICATION_LOOKUP_BINDING,None)) else (_ for _ in ()).throw(ValueError('original_panel_publication_internal_definition_changed')))(map_object,data,map_lock,layout)
                         or (data is not None and (len(data)>100000
-                            or any(type(key) is not str for key in dict.keys(data))
+                            or not frozenset(map(type,dict.keys(data))).issubset((str,))
                             or dict.get(data,map_key) is not fixed[2]))):
                     raise ValueError('original_panel_publication_final_custody_changed')
                 counters={name:dict.get(result_dict,name) for name in (*_COUNTERS,'total_cost_usd')}
@@ -481,7 +481,7 @@ def _canonical_once(value,outcome,acknowledgement):
                     raise ValueError('original_panel_publication_final_material_changed')
                 final=(g._PANEL_PUBLICATION_LOOKUP_BINDING[2]('_read') if (g._PANEL_PUBLICATION_LOOKUP_BINDING is g._PANEL_PUBLICATION_ORIGINAL_BINDING and g._original_scalar_function_binding_current(g._PANEL_PUBLICATION_LOOKUP_BINDING,None)) else (_ for _ in ()).throw(ValueError('original_panel_publication_internal_definition_changed')))(value)
                 if (type(result_dict) is not dict or len(result_dict)>512
-                        or any(type(key) is not str for key in dict.keys(result_dict))):
+                        or not frozenset(map(type,dict.keys(result_dict))).issubset((str,))):
                     raise ValueError('original_panel_publication_last_result_keys_changed')
                 if (final[3] is not row or final[0] is not fixed or final[1]!='pending'
                         or g._g_read(ticket,'material') is not material
@@ -491,7 +491,7 @@ def _canonical_once(value,outcome,acknowledgement):
                         or tuple(id(item) for item in snapshot[1])!=tuple(id(item) for item in before)):
                     raise ValueError('original_panel_publication_last_pin_changed')
                 if (not g._same_material(outcome,material)
-                        or (data is not None and (any(type(key) is not str for key in dict.keys(data))
+                        or (data is not None and (not frozenset(map(type,dict.keys(data))).issubset((str,))
                             or dict.get(data,map_key) is not fixed[2]))
                         or any(type(key) is not int for key in dict.keys(_ATTEMPTS))
                         or dict.get(_ATTEMPTS,id(value)) is not row):
@@ -519,7 +519,7 @@ def _canonical_once(value,outcome,acknowledgement):
                         or MemberDescriptorType.__get__(pin_layout[4][0],attempt_pin,pin_layout[0]) is not attempt_values
                         or g._g_read(epoch,'active') is not True):
                     raise ValueError('original_panel_publication_last_attempt_changed')
-                if (any(type(key) is not str for key in dict.keys(result_dict))
+                if (not frozenset(map(type,dict.keys(result_dict))).issubset((str,))
                         or dict.get(result_dict,'outcomes') is not snapshot[1]
                         or dict.get(result_dict,'_lock') is not snapshot[0]
                         or any(type(key) is not int for key in dict.keys(registry))
@@ -553,7 +553,7 @@ def _canonical_once(value,outcome,acknowledgement):
                     else:
                         raw=GetSetDescriptorType.__get__(dictionary,subject,cls)
                         if (type(raw) is not dict or len(raw)>512
-                                or any(type(key) is not str for key in dict.keys(raw))):
+                                or not frozenset(map(type,dict.keys(raw))).issubset((str,))):
                             raise ValueError('original_panel_publication_last_native_dictionary_changed')
                         actual=tuple(dict.get(raw,name,custody[7]) for name in names)
                     if any(actual is not original for actual,original in zip(actual,expected)):
@@ -573,7 +573,7 @@ def _canonical_once(value,outcome,acknowledgement):
                 # Original issuance tables/pins bind participant to aggregate.
                 # A latest owner read from current_owners cannot supply it.
                 if (type(relation_namespace) is not dict
-                        or any(type(name) is not str for name in dict.keys(relation_namespace))
+                        or not frozenset(map(type,dict.keys(relation_namespace))).issubset((str,))
                         or _CUSTODY[26][0] is not relation_namespace or _CUSTODY[26][1] is not relation_tables
                         or any(dict.get(relation_namespace,name) is not table
                             for name,table in zip(relation_names,relation_tables))
@@ -586,11 +586,11 @@ def _canonical_once(value,outcome,acknowledgement):
                         or dict.get(relation_tables[3],id(session)) is not session_row
                         or dict.get(relation_tables[4],id(session)) is not session_pin
                         or type(member_pin[1]) is not dict
-                        or any(type(name) is not str for name in dict.keys(member_pin[1]))
+                        or not frozenset(map(type,dict.keys(member_pin[1]))).issubset((str,))
                         or len(member_pin[1])!=len(member_pin[2])
                         or any(dict.get(member_pin[1],name) is not original for name,original in member_pin[2])
                         or type(session_pin[1]) is not dict
-                        or any(type(name) is not str for name in dict.keys(session_pin[1]))
+                        or not frozenset(map(type,dict.keys(session_pin[1]))).issubset((str,))
                         or dict.get(session_pin[1],'owner') is not aggregate
                         or dict.get(session_pin[1],'closed') is not False
                         or dict.get(session_pin[1],'members') is not session_pin[3]):
@@ -600,11 +600,11 @@ def _canonical_once(value,outcome,acknowledgement):
                         or dict.get(processing,site) is not current_pending):
                     raise ValueError('original_panel_publication_last_registry_owner_changed')
                 if (type(owner_namespace) is not dict
-                        or any(type(name) is not str for name in dict.keys(owner_namespace))
+                        or not frozenset(map(type,dict.keys(owner_namespace))).issubset((str,))
                         or dict.get(owner_namespace,'_RUN_OWNER_LOCK') is not owner_lock
                         or _CUSTODY[25][0] is not owner_namespace or _CUSTODY[25][1] is not owner_lock
                         or type(ack_namespace) is not dict
-                        or any(type(name) is not str for name in dict.keys(ack_namespace))
+                        or not frozenset(map(type,dict.keys(ack_namespace))).issubset((str,))
                         or dict.get(ack_namespace,'_TICKETS') is not ack_tickets
                         or type(ack_tickets) is not dict
                         or any(type(identity) is not int for identity in dict.keys(ack_tickets))
@@ -631,7 +631,7 @@ def _canonical_once(value,outcome,acknowledgement):
                         checks.extend(zip(actual,expected))
                     elif kind is dict:
                         if (type(expected) is not tuple or len(actual)!=len(expected)
-                                or any(type(name) is not str for name in dict.keys(actual))
+                                or not frozenset(map(type,dict.keys(actual))).issubset((str,))
                                 or any(type(item) is not tuple or len(item)!=2 or type(item[0]) is not str
                                     for item in expected)):
                             raise ValueError('original_panel_publication_last_descriptor_changed')
@@ -766,7 +766,7 @@ def _begin_retry_attempt(aborted,outcome,acknowledgement):
         raise ValueError('original_panel_retry_alias_busy')
     try:
         if data is not None:
-            if (any(type(name) is not str for name in dict.keys(data))
+            if (not frozenset(map(type,dict.keys(data))).issubset((str,))
                     or (key in data) is not old_alias[0] or dict.get(data,key) is not old_alias[1]):
                 raise ValueError('original_panel_retry_alias_newer')
             dict.__setitem__(data,key,outcome)
@@ -786,7 +786,7 @@ def _definition_bindings():
         '_Attempt','_Pin','_ATTEMPT_LAYOUT','_PIN_LAYOUT','MemberDescriptorType','GetSetDescriptorType','ref','_ORIGINAL_IMPORTS','isfinite'))
     def selected(name):
         if (type(name) is not str or len(namespace)>4096
-                or any(type(key) is not str for key in dict.keys(namespace))):
+                or not frozenset(map(type,dict.keys(namespace))).issubset((str,))):
             raise ValueError('original_panel_publication_namespace_changed')
         if any(dict.get(namespace,label) is not original for label,original in constants):
             raise ValueError('original_panel_publication_custody_binding_changed')
@@ -796,7 +796,7 @@ def _definition_bindings():
                 raise ValueError('original_panel_publication_definition_changed')
             if keywords is not None and (type(keywords) is not dict
                     or len(keywords)!=len(keyword_items)
-                    or any(type(key) is not str for key in dict.keys(keywords))
+                    or not frozenset(map(type,dict.keys(keywords))).issubset((str,))
                     or any(dict.get(keywords,key) is not value for key,value in keyword_items)):
                 raise ValueError('original_panel_publication_keyword_metadata_changed')
         for label,fn,_,_,_,_ in functions:
@@ -818,7 +818,7 @@ def seal_original_panel_publication():
     from . import assessment_publication as original_assessment
     owner_namespace=vars(original_assessment)
     if (type(owner_namespace) is not dict
-            or any(type(name) is not str for name in dict.keys(owner_namespace))):
+            or not frozenset(map(type,dict.keys(owner_namespace))).issubset((str,))):
         raise ValueError('original_panel_publication_owner_namespace')
     owner_lock=dict.get(owner_namespace,'_RUN_OWNER_LOCK')
     if type(owner_lock) is not g._OriginalRLockType:
@@ -916,7 +916,7 @@ def load_publication_history(out_dir):
         if value is not None:admitted[value['commit_id']]=(value,signed_row_sha256(_raw_snapshot(entry)))
     groups={};invalid=0;omitted=0
     for raw in load_verified_audit_log(out_dir):
-        if type(raw) is not dict or any(type(key) is not str for key in dict.keys(raw)):continue
+        if type(raw) is not dict or not frozenset(map(type,dict.keys(raw))).issubset((str,)):continue
         if raw.get('action')!=_ACTION:continue
         value={key:item for key,item in dict.items(raw) if key!='integrity'}
         try:g._g_builtin_pin(value)
@@ -1003,10 +1003,10 @@ def _original_collector_ack(collector,config,outcome,gap):
         raise ValueError('original_panel_retry_collector_not_original')
     (g._PANEL_PUBLICATION_LOOKUP_BINDING[2]('_read_g_fields') if (g._PANEL_PUBLICATION_LOOKUP_BINDING is g._PANEL_PUBLICATION_ORIGINAL_BINDING and g._original_scalar_function_binding_current(g._PANEL_PUBLICATION_LOOKUP_BINDING,None)) else (_ for _ in ()).throw(ValueError('original_panel_publication_internal_definition_changed')))(collector,layout)
     raw=GetSetDescriptorType.__get__(layout[3],collector,cls)
-    domain=dict.get(raw,'_domain_model_hash') if type(raw) is dict and all(type(key) is str for key in dict.keys(raw)) else False
+    domain=dict.get(raw,'_domain_model_hash') if type(raw) is dict and frozenset(map(type,dict.keys(raw))).issubset((str,)) else False
     if domain is not None and type(domain) is not str:
         raise ValueError('original_panel_retry_collector_hash_DATA_changed')
-    if type(raw) is not dict or any(type(key) is not str for key in dict.keys(raw)):
+    if type(raw) is not dict or not frozenset(map(type,dict.keys(raw))).issubset((str,)):
         raise ValueError('original_panel_retry_collector_storage')
     selected=None
     for name,fn,code,defaults,keywords,items in methods:
@@ -1015,7 +1015,7 @@ def _original_collector_ack(collector,config,outcome,gap):
                 or fn.__kwdefaults__ is not keywords):
             raise ValueError('original_panel_retry_collector_definition_changed')
         if keywords is not None and (type(keywords) is not dict or len(keywords)!=len(items)
-                or any(type(key) is not str for key in dict.keys(keywords))
+                or not frozenset(map(type,dict.keys(keywords))).issubset((str,))
                 or any(dict.get(keywords,key) is not item for key,item in items)):
             raise ValueError('original_panel_retry_collector_metadata_changed')
         if name=='_append_journal_entry':selected=fn
@@ -1263,7 +1263,7 @@ def _disposition_rows_current(value,payload):
     """Exact own signed decision history; contradictory DATA grants no retry."""
     fixed,state,_,_=(g._PANEL_PUBLICATION_LOOKUP_BINDING[2]('_read') if (g._PANEL_PUBLICATION_LOOKUP_BINDING is g._PANEL_PUBLICATION_ORIGINAL_BINDING and g._original_scalar_function_binding_current(g._PANEL_PUBLICATION_LOOKUP_BINDING,None)) else (_ for _ in ()).throw(ValueError('original_panel_publication_internal_definition_changed')))(value)
     if (type(payload) is not dict or len(payload)>32
-            or any(type(key) is not str for key in dict.keys(payload))
+            or not frozenset(map(type,dict.keys(payload))).issubset((str,))
             or payload.get('attempt_id')!=fixed[12]
             or payload.get('state')!=state):return False
     # _payload derives this binding from original ticket/ACK custody. A caller
@@ -1277,7 +1277,7 @@ def _disposition_rows_current(value,payload):
     stable=g._g_builtin_pin({key:item for key,item in original.items() if key!='state'})
     count=0;matched=False
     for raw in rows:
-        if type(raw) is not dict or any(type(key) is not str for key in dict.keys(raw)):return False
+        if type(raw) is not dict or not frozenset(map(type,dict.keys(raw))).issubset((str,)):return False
         if dict.get(raw,'action')!=_ACTION or dict.get(raw,'attempt_id')!=fixed[12]:continue
         count+=1
         if count>8:return False

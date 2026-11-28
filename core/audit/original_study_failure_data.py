@@ -88,20 +88,20 @@ def _definition():
                                     raise ValueError('original_study_failure_final_packet_changed')
                         else:
                             fields=GetSetDescriptorType.__get__(dictionary,obj,cls)
-                            if type(fields) is not dict or any(type(name) is not str for name in dict.keys(fields)):
+                            if type(fields) is not dict or not frozenset(map(type,dict.keys(fields))).issubset((str,)):
                                 raise ValueError('original_study_failure_final_packet_changed')
                             if any(dict.get(fields,name,absent) is not original for name,original in original_fields):
                                 raise ValueError('original_study_failure_final_packet_changed')
                 result_raw=GetSetDescriptorType.__get__(result_storage,result,result_type)
                 if (type(result_raw) is not dict or len(result_raw)>4096
-                        or any(type(name) is not str for name in dict.keys(result_raw))
+                        or not frozenset(map(type,dict.keys(result_raw))).issubset((str,))
                         or dict.get(result_raw,'_lock') is not result_snapshot[0]
                         or dict.get(result_raw,'outcomes') is not result_snapshot[1]):
                     raise ValueError('original_study_failure_final_result_storage')
                 cls,names,mro,dictionary,slots,observed=outcome_layout
                 raw=GetSetDescriptorType.__get__(dictionary,prior,cls)
                 material=issuance[6]
-                if (type(raw) is not dict or len(raw)>512 or any(type(name) is not str for name in dict.keys(raw))
+                if (type(raw) is not dict or len(raw)>512 or not frozenset(map(type,dict.keys(raw))).issubset((str,))
                         or dict.get(raw,'review_input_scope') is not material[1]
                         or dict.get(raw,'binary_publication_scope') is not material[2]
                         or dict.get(raw,'claim_refutations') is not material[3]):
@@ -126,7 +126,7 @@ def _definition():
                         if len(actual)!=len(original):raise ValueError('original_study_failure_final_prior')
                         checks.extend(zip(actual,original))
                     elif kind is dict:
-                        if len(actual)!=len(original) or any(type(name) is not str for name in dict.keys(actual)):
+                        if len(actual)!=len(original) or not frozenset(map(type,dict.keys(actual))).issubset((str,)):
                             raise ValueError('original_study_failure_final_prior')
                         checks.extend((dict.get(actual,name,absent),child) for name,child in original)
                     else:raise ValueError('original_study_failure_final_prior')
@@ -137,7 +137,7 @@ def _definition():
                 for item in outcomes:
                     if type(item) is not cls:raise ValueError('original_study_failure_final_occurrence')
                     fields=GetSetDescriptorType.__get__(dictionary,item,cls)
-                    if type(fields) is not dict or any(type(name) is not str for name in dict.keys(fields)):
+                    if type(fields) is not dict or not frozenset(map(type,dict.keys(fields))).issubset((str,)):
                         raise ValueError('original_study_failure_final_occurrence')
                     site=(dict.get(fields,'file'),dict.get(fields,'function'),dict.get(fields,'line'))
                     if type(site[0]) is not str or type(site[1]) is not str or type(site[2]) is not int:
@@ -624,12 +624,12 @@ def _observed_frontier(out_dir,occurrence):
         # it is not a boolean-default policy reader and is checked separately.
         namespace,name,function,code,defaults,keywords=binding
         if (type(namespace) is not dict or len(namespace)>16384
-                or any(type(key) is not str for key in dict.keys(namespace))
+                or not frozenset(map(type,dict.keys(namespace))).issubset((str,))
                 or dict.get(namespace,name) is not function or type(function) is not FunctionType
                 or function.__code__ is not code or function.__globals__ is not namespace
                 or function.__defaults__ is not defaults or defaults is not None
                 or function.__kwdefaults__ is not keywords or type(keywords) is not dict
-                or len(keywords)!=1 or any(type(key) is not str for key in dict.keys(keywords))
+                or len(keywords)!=1 or not frozenset(map(type,dict.keys(keywords))).issubset((str,))
                 or dict.get(keywords,'out_dir',False) is not None):
             raise ValueError('original_study_failure_owned_row_reader_changed')
     load,serve,descriptor,fields,digest=tuple(binding[2] for binding in readers)

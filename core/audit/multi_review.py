@@ -374,7 +374,7 @@ def build_task_factory(
                                 if type(workitem) is workitem_type:
                                     workraw=getdict(workitem_dictionary,workitem,workitem_type)
                                     if (type(workraw) is dict and len(workraw)<=32
-                                            and all(type(name) is str for name in dict.keys(workraw))):
+                                            and frozenset(map(type,dict.keys(workraw))).issubset((str,))):
                                         arguments=dict.get(workraw,'args');keywords=dict.get(workraw,'kwargs')
                                         future=dict.get(workraw,'future')
                                         if (dict.get(workraw,'fn') is fixed[8]
@@ -384,12 +384,12 @@ def build_task_factory(
                                                 and type(future) is future_type):
                                             future_raw=getdict(future_dictionary,future,future_type)
                                             if (type(future_raw) is dict and len(future_raw)<=32
-                                                    and all(type(name) is str for name in dict.keys(future_raw))):
+                                                    and frozenset(map(type,dict.keys(future_raw))).issubset((str,))):
                                                 condition=dict.get(future_raw,'_condition')
                                                 if type(condition) is condition_type:
                                                     condition_raw=getdict(condition_dictionary,condition,condition_type)
                                                     if (type(condition_raw) is dict and len(condition_raw)<=32
-                                                            and all(type(name) is str for name in dict.keys(condition_raw))):
+                                                            and frozenset(map(type,dict.keys(condition_raw))).issubset((str,))):
                                                         condition_lock=dict.get(condition_raw,'_lock')
                                                         if type(condition_lock) is lock_type:
                                                             metadata=(future,condition,condition_lock,future_raw)
@@ -470,7 +470,7 @@ def build_task_factory(
                             with physical_metadata[2]:
                                 physical_raw=physical_metadata[3]
                                 if (type(physical_raw) is not dict or len(physical_raw)>32
-                                        or any(type(k) is not str for k in dict.keys(physical_raw))
+                                        or not frozenset(map(type,dict.keys(physical_raw))).issubset((str,))
                                         or dict.get(physical_raw,'_condition') is not physical_metadata[1]
                                         or type(dict.get(physical_raw,'_state')) is not str
                                         or dict.get(physical_raw,'_state') not in ('FINISHED','CANCELLED','CANCELLED_AND_NOTIFIED')

@@ -307,3 +307,103 @@ def test_pure_literal_final_barrier_rejects_actual_return_window_drift(mutation)
     assert callbacks == []
     assert binary._literal(value) == (
         "mapping", (("owned", ("sequence", (("int", 1), ("atom", None), ("str", "text")))),))
+
+
+def test_literal_rejects_str_subclass_key_in_checker_namespace():
+    callbacks: list[str] = []
+
+    class ForeignName(str):
+        def __eq__(self, other):
+            callbacks.append("subclass equality")
+            return str.__eq__(self, other)
+
+        def __hash__(self):
+            return str.__hash__(self)
+
+    key = ForeignName("foreign_subclass_key_730")
+    namespace = binary._BINARY_CHECKER_BINDING[2]
+    dict.__setitem__(namespace, key, None)
+    try:
+        # Exact-type pin: a str SUBCLASS key is foreign authority even though
+        # isinstance(key, str) holds — the scan must refuse, and must decide
+        # from key types alone (no instance __eq__ during the scan).
+        with pytest.raises(ValueError, match="original_binary_endpoint_checker_changed"):
+            binary._literal(None)
+    finally:
+        dict.__delitem__(namespace, key)
+    assert callbacks == []
+    assert binary._literal(None) == ("atom", None)
+
+
+def test_literal_rejects_foreign_sys_modules_key_without_callbacks():
+    import sys
+
+    callbacks: list[str] = []
+
+    class ForeignKey:
+        def __hash__(self):
+            return 731
+
+        def __eq__(self, other):
+            callbacks.append("equality")
+            raise AssertionError("foreign sys.modules key equality invoked")
+
+    key = ForeignKey()
+    dict.__setitem__(sys.modules, key, None)
+    try:
+        with pytest.raises(ValueError, match="original_binary_endpoint_checker_changed"):
+            binary._literal(None)
+    finally:
+        dict.__delitem__(sys.modules, key)
+    assert callbacks == []
+    assert binary._literal(None) == ("atom", None)
+
+
+def test_literal_rejects_foreign_peers_key_without_callbacks():
+    callbacks: list[str] = []
+
+    class ForeignKey:
+        def __hash__(self):
+            return 732
+
+        def __eq__(self, other):
+            callbacks.append("equality")
+            raise AssertionError("foreign peers key equality invoked")
+
+    key = ForeignKey()
+    dict.__setitem__(binary._BINARY_ENDPOINT_PEERS, key, None)
+    try:
+        with pytest.raises(ValueError, match="original_binary_endpoint_checker_changed"):
+            binary._literal(None)
+    finally:
+        dict.__delitem__(binary._BINARY_ENDPOINT_PEERS, key)
+    assert callbacks == []
+    assert binary._literal(None) == ("atom", None)
+
+
+def test_binding_current_false_on_poisoned_enrolled_namespace_without_callbacks():
+    from core.audit.binary_endpoint_registry import PEERS, binding_current
+
+    catalog = PEERS["core.audit.original_binary_input"]
+    assert binding_current(catalog, ("_fields",)) is True
+    callbacks: list[str] = []
+
+    class ForeignKey:
+        def __hash__(self):
+            return 733
+
+        def __eq__(self, other):
+            callbacks.append("equality")
+            raise AssertionError("foreign enrolled-namespace key equality invoked")
+
+    key = ForeignKey()
+    namespace = vars(binary)
+    dict.__setitem__(namespace, key, None)
+    try:
+        # The verifier REPORTS (False), never raises: callers choose refusal.
+        assert binding_current(catalog, ("_fields",)) is False
+    finally:
+        dict.__delitem__(namespace, key)
+    assert callbacks == []
+    assert binding_current(catalog, ("_fields",)) is True
+    assert binary._literal(None) == ("atom", None)
