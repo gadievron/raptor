@@ -262,3 +262,38 @@ class TestCensusMechanics:
         monkeypatch.setitem(globals(), "runtime_file_universe", lambda *args, **kwargs: [source])
         with _path_pytest.raises(AssertionError, match="wide.py:1: load_json_unbounded call"):
             test_no_unjustified_unbounded_reads_in_runtime_source()
+
+
+class TestCensusAnchorsLive:
+    """Vacuity pins: the live census is only meaningful while its
+    loader vocabulary matches the tree. If the core.json helpers are
+    renamed, every spelling the census knows disappears and the live
+    gate passes VACUOUSLY — these anchors redden instead, forcing the
+    vocabulary to follow the rename."""
+
+    def test_loader_vocabulary_still_defined_in_core_json(self):
+        repo = repo_root()
+        utils = (repo / "core" / "json" / "utils.py").read_text(
+            encoding="utf-8")
+        for name in sorted(_LOADER_NAMES | {_UNBOUNDED_NAME}):
+            assert f"def {name}(" in utils, (
+                f"core.json loader {name} gone — the census vocabulary "
+                "is stale and the live gate above is running vacuous"
+            )
+
+    def test_tree_still_has_unbounded_candidates(self):
+        # The census's reason to exist: unbounded spellings occur in
+        # runtime source (each adjudicated by its inline marker). If
+        # this count hits zero, either celebrate by tightening the
+        # census into a zero-tolerance gate or fix a broken walk.
+        repo = repo_root()
+        carriers = [
+            p for p in runtime_file_universe(repo, include_dev_scripts=True)
+            if _UNBOUNDED_NAME
+            in p.read_text(encoding="utf-8", errors="replace")
+        ]
+        assert carriers, (
+            "no runtime source mentions load_json_unbounded — vacuous "
+            "census; retarget the vocabulary or make the gate "
+            "zero-tolerance"
+        )

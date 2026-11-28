@@ -216,3 +216,46 @@ class TestCensusMechanics:
 
     def test_unparseable_source_skipped(self):
         assert census_offenders("core/x.py", "def broken(:\n") == []
+
+
+class TestCensusAnchorsLive:
+    """Vacuity pins: the live census is only meaningful while its
+    vocabulary still matches the tree. A rename of the checklist file,
+    the accessor home, or the loader helpers would leave the census
+    green with an EMPTY candidate set — these anchors redden instead,
+    forcing the census vocabulary to follow the rename."""
+
+    def test_checklist_literal_still_lives_in_core_inventory(self):
+        repo = repo_root()
+        home = repo / "core" / "inventory"
+        assert home.is_dir(), "core/inventory moved — update the census"
+        carriers = [
+            p for p in runtime_file_universe(repo)
+            if p.is_relative_to(home)
+            and _LITERAL in p.read_text(encoding="utf-8", errors="replace")
+        ]
+        assert carriers, (
+            f"no core/inventory module mentions {_LITERAL!r} — the "
+            "checklist layout changed; retarget this census's literal"
+        )
+
+    def test_accessors_and_loaders_still_exist(self):
+        repo = repo_root()
+        accessors = (repo / "core" / "inventory" / "__init__.py").read_text(
+            encoding="utf-8")
+        for name in ("read_checklist", "read_checklist_meta",
+                     "iter_checklist_items"):
+            assert f"def {name}(" in accessors, (
+                f"core.inventory.{name} gone — the failure message "
+                "below routes offenders to a nonexistent accessor"
+            )
+        loaders = (repo / "core" / "json" / "utils.py").read_text(
+            encoding="utf-8")
+        bounded = (repo / "core" / "json" / "bounded.py").read_text(
+            encoding="utf-8")
+        for name in sorted(_LOADER_NAMES - {"load", "loads"}):
+            assert (f"def {name}(" in loaders
+                    or f"def {name}(" in bounded), (
+                f"loader {name} no longer defined in core.json — "
+                "the census vocabulary is stale"
+            )
