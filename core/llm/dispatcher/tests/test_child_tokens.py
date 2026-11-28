@@ -982,6 +982,16 @@ class TestMintValidationHardening:
                     b'{"budget_usd": NaN, "label": "x"}',
                     b'{"budget_usd": 1.0, "models": [], "label": "x"}',
                     b'{"budget_usd": 1.0, "ttl_s": 0, "label": "x"}',
+                    # Non-finite ttl_s/request_budget: json.loads
+                    # accepts Infinity, and int(inf) raises
+                    # OverflowError — pre-fix that escaped the
+                    # handler's except (ValueError, TypeError) and
+                    # killed the connection with no HTTP response
+                    # instead of this clean 400.
+                    b'{"budget_usd": 1.0, "ttl_s": Infinity, '
+                    b'"label": "x"}',
+                    b'{"budget_usd": 1.0, "request_budget": -Infinity, '
+                    b'"label": "x"}',
                 ):
                     resp = client.post(
                         "http://_/_child/mint",

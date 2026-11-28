@@ -275,6 +275,24 @@ def _env_float(name: str, default: float, *, minimum: float = 0.0) -> float:
     return value
 
 
+def _finite_int_or_none(value: object) -> int | None:
+    """Coerce an optional JSON numeric field to ``int``, else ``None``.
+
+    ``json.loads`` accepts ``Infinity``/``NaN``, and ``int(inf)`` raises
+    OverflowError — which escapes handlers whose except clauses cover
+    only ``(ValueError, TypeError)`` and kills the connection with no
+    HTTP response. Non-finite floats raise ValueError here instead, so
+    the mint handler's existing except clause answers with a clean 400.
+    Bools are JSON booleans, not numerics — treated as absent, matching
+    the ``budget_usd`` arm's explicit bool exclusion.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(f"non-finite numeric field: {value!r}")
+    return int(value)
+
+
 # Request-body ceilings. Content-Length is peer-typed input even on the
 # token-authenticated planes — the tokens authenticate WHO is calling
 # (including prompt-injected sandboxed children, the exact boundary the
@@ -3730,17 +3748,9 @@ def _make_request_handler(
                             and not isinstance(budget, bool) else 0.0
                         ),
                         models=models,
-                        ttl_s=(
-                            int(payload["ttl_s"])
-                            if isinstance(payload.get("ttl_s"), (int, float))
-                            else None
-                        ),
-                        request_budget=(
-                            int(payload["request_budget"])
-                            if isinstance(
-                                payload.get("request_budget"), (int, float),
-                            )
-                            else None
+                        ttl_s=_finite_int_or_none(payload.get("ttl_s")),
+                        request_budget=_finite_int_or_none(
+                            payload.get("request_budget"),
                         ),
                     )
                 except (ValueError, TypeError) as exc:
