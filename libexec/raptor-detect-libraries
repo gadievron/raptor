@@ -41,6 +41,7 @@ from core.concepts.library_detect import (  # noqa: E402
     detect_library_candidates,
     harvest_system_includes,
 )
+from core.security.log_sanitisation import sanitise_for_terminal  # noqa: E402
 
 
 _RAPTOR_DIR = Path(__file__).resolve().parents[1]
@@ -100,7 +101,9 @@ def main() -> int:
             ],
             "headers_found": len(harvest_system_includes(target)),
         }
-        json.dump(doc, sys.stdout, indent=2)
+        # ensure_ascii: identifiers/paths are attacker-named directories
+        # inside the target repo — bare dump passes C1 controls raw.
+        json.dump(doc, sys.stdout, indent=2, ensure_ascii=True)
         sys.stdout.write("\n")
         return 0
 
@@ -109,8 +112,12 @@ def main() -> int:
 
     if ready:
         print(f"\nReady ({len(ready)} subtrees):")
+        # Identifiers/paths are library subtrees discovered inside the
+        # target repo (attacker-named directories) — scrub before the
+        # operator's terminal.
         for path, ident in ready:
-            print(f"  {ident}: {path}")
+            print(f"  {sanitise_for_terminal(str(ident), max_len=120)}: "
+                  f"{sanitise_for_terminal(str(path), max_len=300)}")
 
     if missing:
         print(f"\nMissing ({len(missing)} source packages):")

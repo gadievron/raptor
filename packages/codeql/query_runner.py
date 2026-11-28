@@ -1900,8 +1900,13 @@ def main() -> None:
         print(f"  Duration: {result.duration_seconds:.1f}s")
     else:
         print("\n✗ Analysis failed", file=sys.stderr)
+        # `errors` carries raw extractor/pack-download stderr slices —
+        # tool output over the untrusted repo; escape control/bidi
+        # bytes, keep newlines for readability.
+        from core.security.log_sanitisation import escape_nonprintable
         for error in result.errors:
-            print(f"  {error}", file=sys.stderr)
+            print(f"  {escape_nonprintable(str(error), preserve_newlines=True)}",
+                  file=sys.stderr)
 
 
 if __name__ == "__main__":

@@ -1194,7 +1194,11 @@ def main() -> None:
             print(f"\n{lang.upper()}:")
             print(f"  Confidence: {info.confidence:.2f}")
             print(f"  Files: {info.file_count}")
-            print(f"  Extensions: {', '.join(info.extensions_found)}")
+            # Extension strings are harvested from scanned-repo
+            # filenames — same provenance (and same scrub) as the
+            # build-files line below.
+            print("  Extensions: "
+                  f"{sanitise_for_terminal(', '.join(info.extensions_found), max_len=512)}")
             if info.build_files_found:
                 # Build-file names come from the scanned repo (the
                 # same field the --json lane gets ensure_ascii for);

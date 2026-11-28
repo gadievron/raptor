@@ -1600,8 +1600,12 @@ def main() -> None:
     print(f"Found {len(results)} findings")
     print(f"Analyzing up to {args.max_findings} findings...")
 
+    # SARIF rule ids come from the raw load_sarif() dict and can quote
+    # hostile scanned source — scrub before the operator's terminal.
+    from core.security.log_sanitisation import sanitise_for_terminal
     for i, result in enumerate(results[:args.max_findings]):
-        print(f"\n[{i+1}/{min(len(results), args.max_findings)}] {result.get('ruleId')}")
+        rule_id = sanitise_for_terminal(str(result.get('ruleId')), max_len=200)
+        print(f"\n[{i+1}/{min(len(results), args.max_findings)}] {rule_id}")
         # Would need LLM client and validator for full analysis
         # analyzer = AutonomousCodeQLAnalyzer(llm_client, validator)
         # analysis = analyzer.analyze_finding_autonomous(result, run, Path(args.repo), Path(args.out))

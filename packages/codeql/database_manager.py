@@ -3236,8 +3236,14 @@ def main() -> None:
             print("(from cache)")
     else:
         print("\n✗ Database creation failed", file=sys.stderr)
+        # `errors` carries raw `codeql database create` stderr slices —
+        # on traced builds that is the scanned repo's own build-script
+        # output (arbitrary attacker bytes); escape control/bidi bytes
+        # like the logger lane does, keeping newlines for readability.
+        from core.security.log_sanitisation import escape_nonprintable
         for error in result.errors:
-            print(f"  {error}", file=sys.stderr)
+            print(f"  {escape_nonprintable(str(error), preserve_newlines=True)}",
+                  file=sys.stderr)
 
 
 if __name__ == "__main__":

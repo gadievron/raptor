@@ -793,8 +793,12 @@ Examples:
         print("=" * 70)
         print("CAMPAIGN COMPLETE")
         print("=" * 70)
+        # Campaign result values derive from the fuzzed binary's run
+        # (crash signatures, paths) — scrub before the operator's
+        # terminal.
+        from core.security.log_sanitisation import sanitise_for_terminal as _sft
         for key, value in result.items():
-            print(f"  {key}: {value}")
+            print(f"  {_sft(str(key))}: {_sft(str(value))}")
         print(f"\nOutput: {out_dir}")
         print("  fuzzing_plan.json     -- target detection and fuzzer choice")
         print("  capability_report.json -- host capability snapshot")
@@ -1072,7 +1076,15 @@ Examples:
 
     except SandboxSetupError as e:
         logger.error("Sandbox setup failed: %s", e)
-        print(f"\n✗ Sandbox setup failed: {e}", file=sys.stderr)
+        # The detail can embed paths/output from preparing the target
+        # binary's environment — escape control/bidi bytes, keep the
+        # multi-line guidance readable.
+        from core.security.log_sanitisation import escape_nonprintable
+        print(
+            "\n✗ Sandbox setup failed: "
+            f"{escape_nonprintable(str(e), preserve_newlines=True)}",
+            file=sys.stderr,
+        )
         print("  Re-run without sandboxing or fix the sandbox configuration.", file=sys.stderr)
         sys.exit(SANDBOX_ENGAGE_EXIT_CODE)
     except Exception as e:  # noqa: BLE001 — CLI boundary: report and exit
@@ -1570,8 +1582,12 @@ if __name__ == "__main__":
     try:
         main()
     except SandboxSetupError as e:
+        # Same provenance as the in-main lane: detail can embed
+        # target-derived paths/output — escape control/bidi bytes.
+        from core.security.log_sanitisation import escape_nonprintable
         print(
-            f"\nRAPTOR: fuzzing aborted — sandbox isolation could not engage.\n{e}",
+            "\nRAPTOR: fuzzing aborted — sandbox isolation could not engage.\n"
+            f"{escape_nonprintable(str(e), preserve_newlines=True)}",
             file=sys.stderr,
         )
         sys.exit(SANDBOX_ENGAGE_EXIT_CODE)

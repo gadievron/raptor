@@ -91,7 +91,14 @@ from core.security.log_sanitisation import (  # noqa: E402
 
 
 def _die(msg: str, code: int = 1) -> None:
-    print(f"[sandbox] ERROR: {msg}", file=sys.stderr)
+    # Exception lanes route through here with text that can quote the
+    # sandboxed child's bytes (TimeoutExpired carries partial output;
+    # OSError quotes attacker-chosen paths) — escape control/bidi
+    # bytes like the child-output lanes do, keeping newlines readable.
+    print(
+        f"[sandbox] ERROR: {escape_nonprintable(msg, preserve_newlines=True)}",
+        file=sys.stderr,
+    )
     sys.exit(code)
 
 

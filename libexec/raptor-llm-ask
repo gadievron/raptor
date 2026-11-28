@@ -288,7 +288,10 @@ def main() -> int:
                 print(_json.dumps(response.result, indent=2,
                                   ensure_ascii=True, default=str))
             if args.debug:
-                print(f"\n--- model={response.model} "
+                # model/provider strings come back from the provider
+                # envelope — remote-server-controlled for self-hosted /
+                # OpenAI-compatible endpoints; scrub like the answer.
+                print(f"\n--- model={_sft(str(response.model), max_len=120)} "
                       f"cost=${response.cost:.4f} ---",
                       file=sys.stderr)
         else:
@@ -312,8 +315,10 @@ def main() -> int:
             # lane here.
             print(escape_nonprintable(response.content, preserve_newlines=True))
             if args.debug:
-                print(f"\n--- model={response.model} "
-                      f"provider={response.provider} "
+                # Same provenance as above — remote-server-controlled
+                # strings; scrub before the operator's terminal.
+                print(f"\n--- model={_sft(str(response.model), max_len=120)} "
+                      f"provider={_sft(str(response.provider), max_len=120)} "
                       f"cost=${response.cost:.4f} "
                       f"tokens={response.tokens_used} ---",
                       file=sys.stderr)

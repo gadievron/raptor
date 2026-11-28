@@ -1325,9 +1325,13 @@ def main() -> None:
     # validator = DataflowValidator(llm_client)
     # validation = validator.validate_finding(finding, Path(args.repo))
 
+    # SARIF rule ids / message text quote hostile scanned source
+    # verbatim — scrub before the operator's terminal.
+    from core.security.log_sanitisation import sanitise_for_terminal
     print("Dataflow validation would analyze finding:")
-    print(f"  Rule: {finding.get('ruleId')}")
-    print(f"  Message: {finding.get('message', {}).get('text')}")
+    print(f"  Rule: {sanitise_for_terminal(str(finding.get('ruleId')), max_len=200)}")
+    message_text = finding.get('message', {}).get('text')
+    print(f"  Message: {sanitise_for_terminal(str(message_text), max_len=500)}")
     print(f"  Has dataflow: {bool(finding.get('codeFlows'))}")
 
 

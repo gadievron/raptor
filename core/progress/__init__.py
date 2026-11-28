@@ -275,8 +275,13 @@ class HackerProgress:
                 except Exception:
                     exc_repr = "<unrepresentable exception>"
                 clear = "\r\033[K" if self._tty else ""
+                # Exceptions aborting a scan routinely quote
+                # target-derived bytes (paths, parse errors quoting
+                # content, subprocess stderr) — scrub like every
+                # other lane in this module.
                 sys.stderr.write(
-                    f"{clear}{self._CROSS} {self.operation} failed: {exc_repr}\n"
+                    f"{clear}{self._CROSS} {self.operation} failed: "
+                    f"{_scrub(exc_repr)}\n"
                 )
                 sys.stderr.flush()
             except BaseException:

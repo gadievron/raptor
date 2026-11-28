@@ -332,7 +332,8 @@ def _resolve_target_and_out(args: argparse.Namespace) -> tuple[Path, Path] | Non
             target_path=str(target),
         )
     except (TargetMismatchError, RegistryHomeError) as exc:
-        print(f"raptor-binary: {exc}", file=sys.stderr)
+        print(f"raptor-binary: {sanitise_for_terminal(str(exc), max_len=300)}",
+              file=sys.stderr)
         return None
     return target, out_dir
 
@@ -371,7 +372,8 @@ def _run_map(args: argparse.Namespace) -> int:
         start_run(out_dir, "understand", target=str(target))
         _capture_map_lifecycle(args, out_dir)
     except (OpLockContention, ProjectArgvError) as e:
-        print(f"raptor-binary: {e}", file=sys.stderr)
+        print(f"raptor-binary: {sanitise_for_terminal(str(e), max_len=300)}",
+              file=sys.stderr)
         return 1
     try:
         result = _analyse_for_args(args, target, out_dir)
@@ -580,7 +582,8 @@ def _run_investigate(args: argparse.Namespace) -> int:
         start_run(out_dir, "understand", target=str(target))
         _capture_map_lifecycle(args, out_dir)
     except (OpLockContention, ProjectArgvError) as e:
-        print(f"raptor-binary: {e}", file=sys.stderr)
+        print(f"raptor-binary: {sanitise_for_terminal(str(e), max_len=300)}",
+              file=sys.stderr)
         return 1
     active_phases: list[dict[str, Any]] = []
     try:
@@ -811,7 +814,11 @@ def _run_trace_parser(args: argparse.Namespace) -> int:
     try:
         current_sha = sha256_file(binary)
     except OSError as exc:
-        print(f"raptor-binary: cannot hash mapped binary {binary}: {exc}", file=sys.stderr)
+        # The mapped-binary path comes from the run dir's manifest
+        # (attacker-influenced) and OSError text quotes it — scrub both.
+        print(f"raptor-binary: cannot hash mapped binary "
+              f"{sanitise_for_terminal(str(binary), max_len=300)}: "
+              f"{sanitise_for_terminal(str(exc), max_len=300)}", file=sys.stderr)
         return 2
     if manifest.binary_sha256 and current_sha != manifest.binary_sha256:
         print(
@@ -922,7 +929,8 @@ def _run_corpus(args: argparse.Namespace) -> int:
             target_path=str(samples_dir),
         )
     except (TargetMismatchError, RegistryHomeError) as exc:
-        print(f"raptor-binary: {exc}", file=sys.stderr)
+        print(f"raptor-binary: {sanitise_for_terminal(str(exc), max_len=300)}",
+              file=sys.stderr)
         return 2
 
     from core.project.oplock import OpLockContention
@@ -930,7 +938,8 @@ def _run_corpus(args: argparse.Namespace) -> int:
     try:
         start_run(out_dir, "understand", target=str(samples_dir))
     except (OpLockContention, ProjectArgvError) as e:
-        print(f"raptor-binary: {e}", file=sys.stderr)
+        print(f"raptor-binary: {sanitise_for_terminal(str(e), max_len=300)}",
+              file=sys.stderr)
         return 1
     _capture_map_lifecycle(args, out_dir)
     try:
@@ -984,7 +993,8 @@ def _run_joern(args: argparse.Namespace) -> int:
     try:
         start_run(out_dir, "understand", target=str(target))
     except (OpLockContention, ProjectArgvError) as e:
-        print(f"raptor-binary: {e}", file=sys.stderr)
+        print(f"raptor-binary: {sanitise_for_terminal(str(e), max_len=300)}",
+              file=sys.stderr)
         return 1
     try:
         from core.orchestration.joern_binary_scan import run_joern_binary_scan
@@ -1073,12 +1083,14 @@ def _hunt_run_dir_for_binary(args: argparse.Namespace, target: Path) -> Path | N
             target_path=str(target),
         )
     except (TargetMismatchError, RegistryHomeError) as exc:
-        print(f"raptor-binary: {exc}", file=sys.stderr)
+        print(f"raptor-binary: {sanitise_for_terminal(str(exc), max_len=300)}",
+              file=sys.stderr)
         return None
     try:
         start_run(out_dir, "understand", target=str(target))
     except (OpLockContention, ProjectArgvError) as e:
-        print(f"raptor-binary: {e}", file=sys.stderr)
+        print(f"raptor-binary: {sanitise_for_terminal(str(e), max_len=300)}",
+              file=sys.stderr)
         return None
     _capture_map_lifecycle(args, out_dir)
     # Same failure shape as map: an analyse crash must fail the run
@@ -1301,7 +1313,8 @@ def _run_harness(args: argparse.Namespace) -> int:
             llm_rank=getattr(args, "llm_rank", False),
         )
     except (FileNotFoundError, ValueError) as exc:
-        print(f"raptor-binary: harness failed: {exc}", file=sys.stderr)
+        print(f"raptor-binary: harness failed: "
+              f"{sanitise_for_terminal(str(exc), max_len=300)}", file=sys.stderr)
         return 2
     if args.json:
         # ensure_ascii: JSON escapes C0 but passes C1 terminal
@@ -1380,7 +1393,11 @@ def _print_file(run_dir: str, filename: str, *, json_output: bool = False) -> in
         # Run artifact written by this package's own pipeline.
         payload = load_json(path, strict=True, max_bytes=64 * 1024 * 1024)
     except ValueError as exc:
-        print(f"raptor-binary: invalid JSON in {path}: {exc}", file=sys.stderr)
+        # ValueError text quotes the malformed bytes — scrub both the
+        # run-dir path and the excerpt.
+        print(f"raptor-binary: invalid JSON in "
+              f"{sanitise_for_terminal(str(path), max_len=300)}: "
+              f"{sanitise_for_terminal(str(exc), max_len=300)}", file=sys.stderr)
         return 1
     print(json.dumps(payload, sort_keys=True, ensure_ascii=True,
                      default=str))

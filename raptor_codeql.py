@@ -609,16 +609,27 @@ Examples:
         sys.exit(130)
     except SandboxSetupError as e:
         # Fail loud with the actionable message — the analysis did NOT run,
-        # so never let it look like a clean pass.
+        # so never let it look like a clean pass. The detail can quote
+        # target-derived bytes (paths, tool output from preparing the
+        # environment) — escape control/bidi bytes, keep the multi-line
+        # guidance readable.
+        from core.security.log_sanitisation import escape_nonprintable
         print(
-            f"\n✗ Run aborted — sandbox isolation could not engage.\n{e}",
+            "\n✗ Run aborted — sandbox isolation could not engage.\n"
+            f"{escape_nonprintable(str(e), preserve_newlines=True)}",
             file=sys.stderr,
         )
         sys.exit(SANDBOX_ENGAGE_EXIT_CODE)
     except Exception as e:
         # RaptorLogger has no .exception method
         logger.error("Fatal error: %s", e, exc_info=True)  # noqa: G201
-        print(f"\n✗ Fatal error: {e}", file=sys.stderr)
+        # Exception text routinely quotes scanned-repo bytes — scrub
+        # before the operator's terminal.
+        from core.security.log_sanitisation import sanitise_for_terminal
+        print(
+            f"\n✗ Fatal error: {sanitise_for_terminal(str(e), max_len=500)}",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
 

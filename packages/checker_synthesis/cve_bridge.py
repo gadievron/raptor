@@ -459,7 +459,12 @@ def cli_main(argv: list[str] | None = None) -> int:
     try:
         load_cve_run(output_dir)
     except ProvenanceError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        # ProvenanceError text can quote fields read from the
+        # (import-restorable) CVE run directory — scrub before the
+        # operator's terminal.
+        from core.security.log_sanitisation import sanitise_for_terminal
+        print(f"error: {sanitise_for_terminal(str(exc), max_len=300)}",
+              file=sys.stderr)
         _complete_bridge_report(args, None, out_dir, 2, "Public CVE provenance was refused")
         return 2
 
