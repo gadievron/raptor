@@ -1371,7 +1371,8 @@ def main() -> None:
                           "default — no binding recorded)")
                 else:
                     print("Session project: (no session — bare shell)")
-                print(f"Last-activated default: {bookmark or '(none)'}")
+                print(f"Last-activated default: "
+                      f"{sanitise_for_terminal(bookmark, max_len=120) if bookmark else '(none)'}")
                 return
             if args.name == "none":
                 from .sessions import bind_session, resolve_session_pid
@@ -1385,7 +1386,8 @@ def main() -> None:
                     prev_default = _read_bookmark(mgr)
                     default_note = (
                         f"Last-activated default "
-                        f"('{prev_default}') unchanged — new sessions "
+                        f"('{sanitise_for_terminal(prev_default, max_len=120)}') "
+                        f"unchanged — new sessions "
                         f"still start on it."
                         if prev_default else
                         "No last-activated default is set."
@@ -1951,9 +1953,20 @@ def _read_bookmark(mgr) -> str | None:
         target = os.readlink(mgr.projects_dir / ".active")
     except OSError:
         return None
-    if target.endswith(".json") and "/" not in target and "\\" not in target:
-        return target[:-5]
-    return None
+    if not (target.endswith(".json") and "/" not in target
+            and "\\" not in target):
+        return None
+    name = target[:-5]
+    # The link target is registry-dir content, not project-layer
+    # output: a hand-planted target like '"..json"' (name '..') or one
+    # carrying control bytes must never flow out as a project name.
+    # Re-validate against the name grammar — the legacy superset, so
+    # pre-tightening bookmarks stay displayable (both grammars are
+    # charset-bounded: no separators, no control bytes, no '.' start).
+    from .sessions import _LEGACY_NAME_RE
+    if not _LEGACY_NAME_RE.match(name):
+        return None
+    return name
 
 
 def _print_layer_header(mgr, name: str) -> None:
@@ -1970,7 +1983,8 @@ def _print_layer_header(mgr, name: str) -> None:
         if binding == name:
             bits[0] += " (this session)"
         if bookmark:
-            bits.append(f"last activated: {bookmark}")
+            bits.append(f"last activated: "
+                        f"{sanitise_for_terminal(bookmark, max_len=120)}")
         bits.append(f"sessions on {name}: {live} live")
         print(" · ".join(bits))
     except Exception:  # noqa: BLE001 — header is decoration, never fatal
@@ -2028,7 +2042,8 @@ def _print_sessions(mgr) -> None:
                   f"projectless. Rename or delete it via "
                   f"'raptor project rename|delete'.")
     bookmark = _read_bookmark(mgr)
-    print(f"Last-activated default: {bookmark or '(none)'}")
+    print(f"Last-activated default: "
+          f"{sanitise_for_terminal(bookmark, max_len=120) if bookmark else '(none)'}")
 
 
 def _get_active_project():
