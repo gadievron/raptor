@@ -793,6 +793,27 @@ def _install_sigterm_cleanup() -> None:
     _sigterm_hook_installed = True
 
 
+def install_sigterm_cleanup() -> bool:
+    """Idempotently pre-install the proxy's SIGTERM cleanup hook.
+
+    Public main-thread entry point for launchers that spawn worker
+    lanes which may become the FIRST ``get_proxy()`` callers:
+    ``signal.signal`` is main-thread-only, so a worker-thread-first
+    acquisition skips the hook and a later TERM strands unix-lane
+    sockets (the documented degradation). Calling this on the main
+    thread BEFORE lanes spawn installs the hook WITHOUT constructing
+    the proxy singleton — the handler reads the live instance at
+    signal time and is a no-op re-deliver when none exists.
+
+    Safe to call repeatedly (one-shot per process); off the main
+    thread, or with SIGTERM set to SIG_IGN, it degrades to the same
+    documented skip as the internal install. Returns True when the
+    hook is installed (by this call or a previous one).
+    """
+    _install_sigterm_cleanup()
+    return _sigterm_hook_installed
+
+
 def _record_proxy_denial(host: str, port: int, resolved_ip: str | None,
                          would_deny: str) -> None:
     """Route a proxy-side audit-mode denial into the per-run sandbox

@@ -92,6 +92,63 @@ class TestInstallSemantics:
         assert proxy_mod._sigterm_hook_installed is False
 
 
+class TestPublicPreInstall:
+    """install_sigterm_cleanup(): the launcher-facing pre-install API.
+
+    A launcher spawning worker lanes calls it on the main thread so a
+    worker-thread-first get_proxy() still has the TERM hook."""
+
+    def test_pre_installs_without_an_instance(self, sigterm_state,
+                                              monkeypatch):
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        monkeypatch.setattr(proxy_mod, "_instance", None)
+        assert proxy_mod.install_sigterm_cleanup() is True
+        handler = signal.getsignal(signal.SIGTERM)
+        assert callable(handler)
+        assert handler is not signal.SIG_DFL
+        assert proxy_mod._instance is None, (
+            "pre-install must not construct the proxy singleton")
+
+    def test_idempotent_and_reports_installed(self, sigterm_state):
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        assert proxy_mod.install_sigterm_cleanup() is True
+        first = signal.getsignal(signal.SIGTERM)
+        assert proxy_mod.install_sigterm_cleanup() is True
+        assert signal.getsignal(signal.SIGTERM) is first
+
+    def test_off_main_thread_returns_false(self, sigterm_state):
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        results = []
+        t = threading.Thread(
+            target=lambda: results.append(
+                proxy_mod.install_sigterm_cleanup()),
+        )
+        t.start()
+        t.join(timeout=5.0)
+        assert results == [False]
+        assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
+
+    def test_sig_ign_returns_false(self, sigterm_state):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        assert proxy_mod.install_sigterm_cleanup() is False
+        assert signal.getsignal(signal.SIGTERM) is signal.SIG_IGN
+
+    def test_pre_installed_hook_stops_a_later_instance(
+            self, sigterm_state, monkeypatch):
+        # The handler binds no instance at install time: a singleton
+        # created AFTER the pre-install is still torn down on TERM.
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        monkeypatch.setattr(proxy_mod, "_instance", None)
+        assert proxy_mod.install_sigterm_cleanup() is True
+        handler = signal.getsignal(signal.SIGTERM)
+        recorder = _StopRecorder()
+        monkeypatch.setattr(proxy_mod, "_instance", recorder)
+        # Neutralise the re-deliver leg for the in-process call.
+        monkeypatch.setattr(proxy_mod.os, "kill", lambda *a: None)
+        handler(signal.SIGTERM, None)
+        assert recorder.calls == [0]
+
+
 class _LockedStopInstance:
     """``stop()`` blocks on a lock the signal-frame thread holds — the
     self-deadlock shape: TERM landing inside a ``with _lanes_lock:``

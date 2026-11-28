@@ -298,6 +298,32 @@ class TestInterruptReap:
         # The reaper must stay callable after the failed construction.
         agentic._reap_scan_lanes_on_abort()
 
+    def test_overlap_spawn_preinstalls_proxy_sigterm_hook(
+            self, monkeypatch):
+        # signal.signal is main-thread-only: if a lane's worker is the
+        # process's FIRST get_proxy() caller, the proxy's TERM cleanup
+        # hook is silently skipped and a TERM'd run strands unix-lane
+        # sockets. The overlap spawn (still on the main thread) must
+        # pre-install the hook before the worker starts.
+        import signal
+
+        from core.sandbox import proxy as proxy_mod
+
+        agentic = _import_agentic()
+        prev = signal.getsignal(signal.SIGTERM)
+        monkeypatch.setattr(proxy_mod, "_sigterm_hook_installed", False)
+        monkeypatch.setattr(proxy_mod, "_instance", None)
+        try:
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
+            phase = agentic._BackgroundPhase("t-sigterm", lambda: None)
+            # Installed by spawn time, not by the worker's first
+            # get_proxy(): the lane body never touched the proxy.
+            assert proxy_mod._sigterm_hook_installed is True
+            assert proxy_mod._instance is None
+            phase.result()
+        finally:
+            signal.signal(signal.SIGTERM, prev)
+
 
 # ---------------------------------------------------------------------------
 # Source-level ordering contracts

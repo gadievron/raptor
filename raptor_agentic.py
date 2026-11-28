@@ -1524,6 +1524,15 @@ class _BackgroundPhase(Generic[_PhaseResultT]):
         self._exc: BaseException | None = None
         self._thread: threading.Thread | None = None
         if overlap:
+            # Pre-install the egress proxy's SIGTERM cleanup hook from
+            # the (main) spawning thread before this lane's worker can
+            # become the process's first get_proxy() caller:
+            # signal.signal is main-thread-only, so a worker-thread-
+            # first acquisition skips the hook and a TERM'd run would
+            # strand unix-lane sockets. Idempotent; constructs no
+            # proxy instance.
+            from core.sandbox.proxy import install_sigterm_cleanup
+            install_sigterm_cleanup()
             self._thread = threading.Thread(
                 target=self._run, name=f"phase-{name}", daemon=False)
             self._thread.start()
