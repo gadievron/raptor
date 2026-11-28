@@ -2541,11 +2541,12 @@ def _any_match_at_finding_location(
 # "no DB for language" despite a matching adapter existing.
 _EXT_TO_LANG: dict[str, str] = {
     ".py":  "python", ".pyi": "python",
-    ".java": "java", ".kt": "java",
+    ".java": "java", ".kt": "java", ".kts": "java",
     ".c":  "cpp", ".h": "cpp", ".cc": "cpp", ".cpp": "cpp",
     ".cxx": "cpp", ".hpp": "cpp", ".hxx": "cpp",
     ".hh": "cpp", ".c++": "cpp", ".h++": "cpp", ".tcc": "cpp",
     ".js": "javascript", ".jsx": "javascript",
+    ".mjs": "javascript", ".cjs": "javascript",
     ".ts": "javascript", ".tsx": "javascript",
     ".go": "go",
     ".rb": "ruby",

@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from core.inventory.languages import LANGUAGE_MAP
 from core.llm.prompt_budget import estimate_tokens
 from core.source.lines import slice_text, split_lines as _FUNCTION_LINES_IMPL
 
@@ -127,19 +128,6 @@ def _normalise_confidence(raw: object) -> str:
 # Single-character or very short names that are almost always macros,
 # aliases, or wrappers — not interesting contract surfaces.
 MIN_CALLEE_LINES = 5
-
-_LANG_MAP = {
-    ".c": "c", ".h": "c",
-    ".cc": "cpp", ".cpp": "cpp", ".cxx": "cpp", ".hh": "cpp", ".hpp": "cpp",
-    ".py": "python",
-    ".js": "javascript", ".ts": "typescript", ".tsx": "typescript",
-    ".java": "java",
-    ".go": "go",
-    ".rs": "rust",
-    ".rb": "ruby",
-    ".php": "php",
-}
-
 
 # ── data structures ────────────────────────────────────────────────
 
@@ -598,8 +586,15 @@ def _demote_to_signature(
 
 
 def _detect_lang(file_path: str) -> str:
+    """Markdown fence hint for a seam bundle's code block.
+
+    Reads the inventory's LANGUAGE_MAP rather than a private copy: the
+    value only labels a ``` fence in the LLM-facing annotation, so the
+    inventory's labels (including ``tsx``) are all valid hints and an
+    unmapped suffix degrades to a bare fence.
+    """
     suffix = Path(file_path).suffix.lower()
-    return _LANG_MAP.get(suffix, "")
+    return LANGUAGE_MAP.get(suffix, "")
 
 
 def _render_annotation(

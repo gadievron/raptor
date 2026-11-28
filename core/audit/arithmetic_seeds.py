@@ -25,6 +25,13 @@ _MAX_CANDIDATES = 16
 _COMPARISONS = {"<": operator.lt, "<=": operator.le, ">": operator.gt, ">=": operator.ge,
                 "==": operator.eq, "!=": operator.ne}
 
+# Extensions eligible for arithmetic seeding. Deliberately narrow:
+# the seeds carry an integer-ABI claim, which is C-family-specific,
+# and only implementation-file suffixes are seeded today. Widening
+# (headers, more languages) changes which gaps get seeded — an
+# adjudication, not a drift fix (test_language_map_alignment pins it).
+_EXT_LANG = {".c": "c", ".cpp": "cpp", ".cc": "cpp", ".cxx": "cpp"}
+
 
 def _range_constant(atoms, op, types, abi, frame, *, bounds=None):
     """A cheap candidate filter, never an oracle receipt or intent claim."""
@@ -531,7 +538,7 @@ def seed_arithmetic_hypotheses(gaps, source_texts, *, mode, integer_abi=None):
         file = gap.get("file")
         if not isinstance(file, str):
             continue
-        language = {".c": "c", ".cpp": "cpp", ".cc": "cpp", ".cxx": "cpp"}.get(PurePosixPath(file).suffix.lower())
+        language = _EXT_LANG.get(PurePosixPath(file).suffix.lower())
         text = source_texts.get(file)
         lo, hi = gap.get("line_start"), gap.get("line_end")
         if (language is None or not isinstance(text, str)

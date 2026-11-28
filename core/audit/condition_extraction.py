@@ -186,12 +186,15 @@ def _get_parser(lang: str) -> Any | None:
 # the enumerated extras, so drift is a test-visible act.
 _EXT_TO_LANG: dict[str, str] = {
     ".c": "c", ".h": "c",
-    ".cc": "cpp", ".cpp": "cpp", ".cxx": "cpp", ".hpp": "cpp", ".hh": "cpp",
+    ".cc": "cpp", ".cpp": "cpp", ".cxx": "cpp",
+    ".hpp": "cpp", ".hh": "cpp", ".hxx": "cpp",
     ".py": "python", ".pyw": "python",
     ".go": "go",
     ".rs": "rust",
     ".java": "java",
     ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript",
+    # The tree-sitter javascript grammar parses JSX natively.
+    ".jsx": "javascript",
     ".ts": "typescript", ".tsx": "tsx",
     ".rb": "ruby",
     ".php": "php",

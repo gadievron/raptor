@@ -199,9 +199,10 @@ DEFAULT = PYTHON
 _EXT_LANGUAGE_MAP: dict[str, str] = {
     ".py": "python",
     ".c": "c", ".h": "c", ".cpp": "cpp", ".cc": "cpp",
-    ".cxx": "cpp", ".hpp": "cpp", ".hh": "cpp",
+    ".cxx": "cpp", ".hpp": "cpp", ".hh": "cpp", ".hxx": "cpp",
     ".java": "java",
     ".js": "javascript", ".jsx": "javascript",
+    ".mjs": "javascript", ".cjs": "javascript",
     ".ts": "typescript", ".tsx": "typescript",
     ".go": "go",
     ".kt": "kotlin", ".kts": "kotlin",

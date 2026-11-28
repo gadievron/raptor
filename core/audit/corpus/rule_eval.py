@@ -110,10 +110,12 @@ BUG_CLASS_CWES: dict[str, frozenset[str]] = {
 
 _EXT_LANG = {
     ".c": "c", ".h": "c",
-    ".cc": "cpp", ".cpp": "cpp", ".cxx": "cpp", ".hpp": "cpp",
+    ".cc": "cpp", ".cpp": "cpp", ".cxx": "cpp",
+    ".hpp": "cpp", ".hh": "cpp", ".hxx": "cpp",
     ".go": "go",
     ".py": "python",
-    ".js": "javascript", ".jsx": "javascript",
+    ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript",
+    ".jsx": "javascript",
     ".ts": "typescript", ".tsx": "typescript",
     ".java": "java",
     ".rb": "ruby",

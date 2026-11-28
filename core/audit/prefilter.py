@@ -661,7 +661,7 @@ _SECURITY_SENSITIVE_NAMES = frozenset({
 
 _LANG_EXTENSIONS = {
     ".c": "c", ".h": "c", ".cc": "cpp", ".cpp": "cpp", ".cxx": "cpp",
-    ".hpp": "cpp", ".hh": "cpp",
+    ".hpp": "cpp", ".hh": "cpp", ".hxx": "cpp",
     ".py": "python", ".pyw": "python",
     ".java": "java",
     ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript",

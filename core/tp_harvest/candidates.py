@@ -44,12 +44,16 @@ SKIP_SEED_OVERSIZED = "candidate_seed_oversized"
 RUNBOOK_FILENAME = "README.md"
 
 # Semgrep language tags by source extension. Deliberately small: a
-# candidate for an unmapped language is skipped by name, not guessed.
+# candidate for an unmapped LANGUAGE is skipped by name, not guessed —
+# but every suffix of a mapped language is routed (skipping .hxx while
+# harvesting .hpp would be extension rot, not language policy).
 _LANG_BY_EXT = {
     ".c": "c", ".h": "c",
-    ".cc": "cpp", ".cpp": "cpp", ".cxx": "cpp", ".hpp": "cpp",
+    ".cc": "cpp", ".cpp": "cpp", ".cxx": "cpp",
+    ".hpp": "cpp", ".hh": "cpp", ".hxx": "cpp",
     ".py": "python",
-    ".js": "javascript", ".jsx": "javascript",
+    ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript",
+    ".jsx": "javascript",
     ".ts": "typescript", ".tsx": "typescript",
     ".java": "java",
     ".go": "go",

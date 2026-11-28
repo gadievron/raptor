@@ -224,7 +224,7 @@ _LUA_EXTS = (".lua",)
 _HASH_COMMENT_EXT_LANG = {
     ".py": "python", ".pyi": "python",
     ".sh": "shell", ".bash": "bash",
-    ".rb": "ruby", ".pl": "perl",
+    ".rb": "ruby", ".pl": "perl", ".pm": "perl",
     ".toml": "toml", ".yaml": "yaml", ".yml": "yaml",
 }
 
