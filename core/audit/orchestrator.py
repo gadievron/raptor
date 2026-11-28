@@ -11591,8 +11591,20 @@ def _run_audit_body(
                 from .composition import build_weakness_inventory
                 _disc_inv = build_weakness_inventory(config.out_dir)
                 _disc_weakness_fids = {w.fid for w in _disc_inv}
-            except Exception:
-                pass
+            except Exception as exc:
+                # Seam bundles are consumed downstream as complete —
+                # name the swallowed origin instead of degrading
+                # silently to unenriched bundles.
+                logger.warning(
+                    "open discovery: weakness inventory unavailable "
+                    "for seam bundles (%s: %s) — bundles proceed "
+                    "without weakness enrichment",
+                    type(exc).__name__, exc,
+                )
+                logger.debug(
+                    "open discovery: weakness inventory failure",
+                    exc_info=True,
+                )
 
             _disc_run_id = _resolved_run_id(config.out_dir)
             _disc_bundles = build_seam_bundles(
@@ -11898,8 +11910,20 @@ def _run_audit_body(
                                 _comp_journal_idx.setdefault(
                                     _jfid, [],
                                 ).append(_jw)
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        # Composition consumes the journal index as
+                        # complete — a silent swallow here detached
+                        # later-stage oddities from their origin.
+                        logger.warning(
+                            "weakness composition: journal index "
+                            "unavailable (%s: %s) — composing without "
+                            "journal weaknesses",
+                            type(exc).__name__, exc,
+                        )
+                        logger.debug(
+                            "weakness composition: journal index "
+                            "failure", exc_info=True,
+                        )
 
                     _comp_reviewed = reviewed_set or set()
                     _composed = compose_hypotheses(

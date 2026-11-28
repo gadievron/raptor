@@ -2616,8 +2616,15 @@ if __name__ == "__main__":
         from core.audit.composition import build_weakness_inventory
         inventory = build_weakness_inventory(journal_path)
         weakness_fids = {w.fid for w in inventory}
-    except (ImportError, Exception):
-        pass
+    except Exception as exc:
+        # Seam bundles are consumed as complete — name the swallowed
+        # origin instead of degrading silently to unenriched bundles.
+        logger.warning(
+            "discovery: weakness inventory unavailable for seam "
+            "bundles (%s: %s) — bundles proceed without weakness "
+            "enrichment", type(exc).__name__, exc,
+        )
+        logger.debug("discovery: weakness inventory failure", exc_info=True)
 
     bundles = build_seam_bundles(
         checklist, context_map, entry_points,
