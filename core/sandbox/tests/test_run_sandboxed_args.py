@@ -100,12 +100,24 @@ def _stub_ledger(monkeypatch, records, alive_pids=()):
     # The wrapper consults core.run.metadata._session_alive_for_meta
     # to reject crashed runs (status=running, dead owner); stub it on
     # the recorded session_pid so the tests need no real processes.
+    # It also reads run metadata through the hardened
+    # load_run_metadata reader, so the stub module must provide one;
+    # mirror its missing/invalid-degrades-to-None contract.
     fake_metadata = types.ModuleType("core.run.metadata")
 
     def _session_alive_for_meta(meta):
         return meta.get("session_pid") in alive_pids
 
+    def load_run_metadata(run_dir, **_kwargs):
+        try:
+            meta = json.loads(
+                (Path(run_dir) / ".raptor-run.json").read_text())
+        except (OSError, ValueError):
+            return None
+        return meta if isinstance(meta, dict) else None
+
     fake_metadata._session_alive_for_meta = _session_alive_for_meta
+    fake_metadata.load_run_metadata = load_run_metadata
     monkeypatch.setitem(sys.modules, "core.run.metadata", fake_metadata)
 
 
