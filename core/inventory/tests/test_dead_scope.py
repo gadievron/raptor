@@ -697,6 +697,93 @@ def test_ruby_malformed_dedent_bails():
     assert detect_dead_scopes("ruby", "  if false\nx\n  end\n") == []
 
 
+def test_ruby_indented_end_refuses_instead_of_ranging_live_code():
+    _requires_lexical_grammar("ruby")
+    # The block's closing ``end`` is indented DEEPER than the opener and
+    # no nested construct explains it. The scan used to skip it and
+    # latch onto the ``end`` of the following live ``def``, marking the
+    # live function dead (hard suppression + a craftable evasion
+    # channel). Ambiguity must under-detect: no range at all.
+    src = (
+        "if false\n"
+        "  a = 1\n"
+        "  end\n"
+        "def live\n"
+        "  danger()\n"
+        "end\n"
+    )
+    assert detect_dead_scopes("ruby", src) == []
+
+
+def test_ruby_nested_multiline_def_end_attributed_not_bailed():
+    _requires_lexical_grammar("ruby")
+    # A deeper ``end`` that closes a counted nested construct inside the
+    # dead body is attributed there; the opener still closes at its own
+    # column and the whole nested def ranges dead.
+    src = (
+        "if false\n"
+        "  def dead\n"
+        "    x\n"
+        "  end\n"
+        "end\n"
+    )
+    assert detect_dead_scopes("ruby", src) == [(2, 4)]
+    src_do = (
+        "if false\n"
+        "  arr.each do |x|\n"
+        "    use(x)\n"
+        "  end\n"
+        "end\n"
+    )
+    assert detect_dead_scopes("ruby", src_do) == [(2, 4)]
+
+
+def test_ruby_unrecognised_nested_opener_bails_soundly():
+    _requires_lexical_grammar("ruby")
+    # ``x = begin`` opens an end-block the conservative opener scan does
+    # not count (not line-start); its deeper ``end`` is unattributable,
+    # so the opener bails — under-detect, never a range over live code.
+    src = (
+        "if false\n"
+        "  x = begin\n"
+        "    1\n"
+        "  end\n"
+        "end\n"
+    )
+    assert detect_dead_scopes("ruby", src) == []
+
+
+def test_ruby_continuation_modifier_if_not_counted_as_opener():
+    _requires_lexical_grammar("ruby")
+    # Backslash continuation turns the line-start ``if`` into a modifier
+    # (no ``end`` of its own). Counting it would absorb the stray
+    # deeper ``end`` and let the scan latch onto the live def's closer.
+    src = (
+        "if false\n"
+        "  x = 1 \\\n"
+        "    if cond\n"
+        "    end\n"
+        "def live\n"
+        "  danger()\n"
+        "end\n"
+    )
+    assert detect_dead_scopes("ruby", src) == []
+
+
+def test_ruby_endless_def_not_counted_as_opener():
+    _requires_lexical_grammar("ruby")
+    # ``def foo = bar`` takes no ``end``; counting it would absorb the
+    # stray ``end`` that must instead bail the opener.
+    src = (
+        "if false\n"
+        "  def foo = bar\n"
+        "  end\n"
+        "def live\n"
+        "end\n"
+    )
+    assert detect_dead_scopes("ruby", src) == []
+
+
 def test_empty_content_returns_empty():
     assert detect_dead_scopes("python", "") == []
 

@@ -586,6 +586,21 @@ _RB_DEAD_IF = re.compile(
     r"\s*(?:then\b.*)?$")
 _RB_BRANCH_AT = re.compile(r"^(\s*)(?:else|elsif)\b")
 _RB_END_AT = re.compile(r"^(\s*)end\b")
+# Nested ``end``-block openers tracked INSIDE a pending dead-if body so a
+# deeper-indented ``end`` can be attributed to the construct it closes.
+# Only shapes that DEFINITELY require their own ``end`` are counted —
+# over-counting would absorb a stray ``end`` and let the scan latch onto
+# a later closer, ranging live code dead (the unsound direction); a
+# missed opener merely bails the opener (under-detect, sound).
+_RB_BLOCK_OPEN = re.compile(
+    r"^\s*(?:def|class|module|begin|case|for|if|unless|while|until)\b")
+# Ruby 3 endless method (``def foo = expr``) takes no ``end``. Setter
+# defs (``def foo=(v)``) DO: the name atom eats the ``=`` glued to the
+# name, so only a standalone ``=`` after the signature matches here.
+_RB_ENDLESS_DEF = re.compile(
+    r"^\s*def\s+[\w.!?=\[\]]+\s*(?:\([^)]*\))?\s*=(?!=)")
+_RB_DO_TAIL = re.compile(r"(?:^|[\s)])do\s*(?:\|[^|]*\|)?\s*$")
+_RB_END_WORD = re.compile(r"\bend\b")
 
 
 def _detect_ruby(content: str) -> list[DeadRange]:
@@ -610,21 +625,62 @@ def _detect_ruby(content: str) -> list[DeadRange]:
     # evaluating each line against the stack innermost-first takes the
     # same decisions the independent scans took.
     stack: list[tuple[int, str]] = []   # (opener line idx, opener indent)
+    # Parallel to ``stack``: per-opener count of nested ``end``-blocks
+    # opened (and not yet closed) inside the dead body, so a deeper-
+    # indented ``end`` can be attributed instead of silently skipped —
+    # skipping let the scan latch onto a LATER same-indent ``end`` and
+    # range live code dead (hard-suppression of live findings). An
+    # ``end`` deeper than the opener that no counted construct explains
+    # bails the opener (refuse-over-guess, matching the doctrine above).
+    depth: list[int] = []
+    continued = False   # previous physical line ended with ``\`` (blanked view)
     for j, lj in enumerate(lines):
+        prev_continued = continued
+        continued = lj.rstrip().endswith("\\")
         if lj.strip():
             cur = lj[:len(lj) - len(lj.lstrip())]
             be = _RB_BRANCH_AT.match(lj)
             en = _RB_END_AT.match(lj)
+            end_consumed = False   # this line's ``end`` already attributed
             while stack:
                 i, ind = stack[-1]
                 if (be and be.group(1) == ind) or (en and en.group(1) == ind):
+                    stack.pop()
+                    if depth.pop():
+                        # Closer reached while counted nested blocks are
+                        # still open: indentation anchor and block
+                        # structure disagree — refuse the range (sound,
+                        # under-detect) rather than vouch a shape the
+                        # scan cannot reconcile.
+                        end_consumed = end_consumed or en is not None
+                        continue
                     # dead branch body is lines i+1..j-1 (0-indexed) →
                     # (i+2 .. j) 1-indexed.
-                    stack.pop()
                     if i + 2 <= j:
                         ranges.append((i + 2, j))
+                    end_consumed = end_consumed or en is not None
                     # The same line may close / bail enclosing openers
                     # too (their checks see the same (line, indent)).
+                    continue
+                if en and len(en.group(1)) > len(ind):
+                    # ``end`` indented deeper than this opener. If it was
+                    # already consumed by an inner opener's close, the
+                    # construct it closed is balanced — nothing for the
+                    # ancestors to judge. If a counted nested block is
+                    # open, attribute it there. Otherwise it closes a
+                    # construct the conservative opener scan did not
+                    # recognise — the indentation anchor is unverifiable,
+                    # so bail this opener (no range; a false range here
+                    # would hard-suppress live code) and let enclosing
+                    # openers judge the same stray ``end``.
+                    if end_consumed:
+                        break
+                    if depth[-1] > 0:
+                        depth[-1] -= 1
+                        end_consumed = True
+                        break
+                    stack.pop()
+                    depth.pop()
                     continue
                 if len(cur) <= len(ind) and cur != ind:
                     # Dedented past the opener — or at/inside the
@@ -637,10 +693,23 @@ def _detect_ruby(content: str) -> list[DeadRange]:
                     # broken — bail this opener (sound, under-detect)
                     # and let enclosing openers judge the line.
                     stack.pop()
+                    depth.pop()
                     continue
                 break
         m = _RB_DEAD_IF.match(lj)
         if not m:
+            # Count definite ``end``-block openers inside a pending dead
+            # body (innermost opener owns them). Lines carrying their own
+            # ``end`` are net-zero; a backslash-continued predecessor
+            # turns line-start ``if``/``while`` into a modifier (no
+            # ``end``), so continued lines are never counted — a missed
+            # count can only bail (sound).
+            if (stack and lj.strip() and not prev_continued
+                    and not _RB_END_WORD.search(lj)
+                    and ((_RB_BLOCK_OPEN.match(lj)
+                          and not _RB_ENDLESS_DEF.match(lj))
+                         or _RB_DO_TAIL.search(lj))):
+                depth[-1] += 1
             continue
         # Self-contained one-liner (``if false then nil end``): the
         # opener's own ``end`` sits on the same line, so scanning the
@@ -653,6 +722,7 @@ def _detect_ruby(content: str) -> list[DeadRange]:
         if re.search(r"\bend\b", lj[m.end(1):]):
             continue
         stack.append((j, m.group(1)))
+        depth.append(0)
     # Openers still pending at EOF never found a closer — no range
     # (exactly the independent scans' run-to-EOF outcome). Emission
     # order above is innermost-first; the independent scans emitted
