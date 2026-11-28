@@ -313,7 +313,6 @@ def test_cache_invalidates_on_mtime_change(tmp_path: Path, monkeypatch):
     rebuilds the target between calls and the cache serves the
     old load."""
     import os
-    import time
 
     from core.symbolic import clear_cache, load_binary
 
@@ -323,9 +322,12 @@ def test_cache_invalidates_on_mtime_change(tmp_path: Path, monkeypatch):
     first = load_binary(binary)
     assert len(calls) == 1
 
-    # Rebuild — same source, but new mtime.
-    time.sleep(0.01)  # ensure mtime granularity
-    os.utime(binary, None)  # touch mtime
+    # Rebuild — same source, but new mtime. Set the new mtime
+    # explicitly (one full second ahead) instead of sleeping past the
+    # filesystem timestamp granularity: deterministic on any
+    # granularity, no wall-clock dependence.
+    stat = os.stat(binary)
+    os.utime(binary, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
     second = load_binary(binary)
 
     assert len(calls) == 2, (
