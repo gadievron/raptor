@@ -27,6 +27,33 @@ _TYPE_COLOURS = [
     "#ec4899", "#06b6d4", "#f97316", "#6366f1", "#14b8a6",
 ]
 
+# Severity tiers — descending so colours track impact.
+_SEVERITY_ORDER: list[tuple[str, str]] = [
+    ("Critical", "#7f1d1d"),     # dark red
+    ("High", "#dc2626"),         # red
+    ("Medium", "#f97316"),       # orange
+    ("Low", "#ca8a04"),          # amber
+    ("Info", "#94a3b8"),         # grey
+    ("Unspecified", "#cbd5e1"),  # light grey
+]
+
+# Producer vocabularies → display tier. severity_assessment carries
+# critical/high/medium/low (CVSS label, packages/cvss/calculator.py);
+# the scanner-side `severity` field carries SARIF-ish levels.
+_SEVERITY_LABELS = {
+    "critical": "Critical",
+    "high": "High",
+    "error": "High",
+    "medium": "Medium",
+    "moderate": "Medium",
+    "warning": "Medium",
+    "low": "Low",
+    "note": "Low",
+    "info": "Info",
+    "informational": "Info",
+    "none": "Info",
+}
+
 
 def generate_verdict_pie(findings: list[dict[str, Any]]) -> str:
     """Pie chart of finding verdicts (Exploitable/Confirmed/Ruled Out/etc)."""
@@ -60,6 +87,36 @@ def generate_type_pie(findings: list[dict[str, Any]]) -> str:
         ordered.append((label, count, colour))
 
     return _pie_with_colours("Vulnerability Types", ordered)
+
+
+def generate_severity_pie(findings: list[dict[str, Any]]) -> str:
+    """Pie chart of severity tiers (Critical/High/Medium/Low/Info).
+
+    Reads the CVSS-derived ``severity_assessment`` first and falls back
+    to the scanner-level ``severity`` field; findings carrying neither
+    are counted as Unspecified rather than dropped, so the chart total
+    always matches the other summary pies.
+    """
+    counts: dict[str, int] = {}
+    for f in findings:
+        raw = str(
+            f.get("severity_assessment") or f.get("severity") or "",
+        ).strip().lower()
+        if not raw:
+            label = "Unspecified"
+        else:
+            label = _SEVERITY_LABELS.get(raw, raw.title())
+        counts[label] = counts.get(label, 0) + 1
+
+    ordered = []
+    for label, colour in _SEVERITY_ORDER:
+        if label in counts:
+            ordered.append((label, counts.pop(label), colour))
+    # Any remaining (unexpected vocabularies), largest first.
+    for label, count in sorted(counts.items(), key=lambda x: -x[1]):
+        ordered.append((label, count, "#cbd5e1"))
+
+    return _pie_with_colours("Severity Tiers", ordered)
 
 
 def _pie_with_colours(title: str, slices: list[tuple[str, int, str]]) -> str:

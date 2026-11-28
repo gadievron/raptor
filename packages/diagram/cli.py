@@ -15,6 +15,52 @@ _MAX_CAPTURE_SOURCES = 1000
 _USAGE = "Usage: raptor-render-diagrams <output_dir> [--target <name>] [--force] [--stdout] [--report-format FORMAT] [--report-output PATH] [--no-report]"
 
 
+def _maybe_write_graph_diff(out_dir: Path, target: str | None) -> None:
+    """Materialise graph-diff.json for the renderer when it is absent.
+
+    The renderer has always known how to draw a graph snapshot diff,
+    but the only producer was an operator hand-piping
+    ``raptor-graph-query --diff`` output into the run directory.  When
+    the run's graph holds two comparable snapshots, write the same
+    payload here so /diagram surfaces the drift without manual piping.
+    An existing file (e.g. an operator-chosen base/head pair) is never
+    overwritten, and a non-diffable graph (absent, or fewer than two
+    snapshots) writes nothing.  Best-effort: a failure here degrades to
+    the pre-existing no-diff rendering.
+    """
+    diff_path = out_dir / "graph-diff.json"
+    if diff_path.exists():
+        return
+    try:
+        from core.json import save_json
+        from core.project.project import _projects_dir
+        from core.understand_graph import graph_diff
+        from core.understand_graph.store import (
+            GRAPH_FILENAME,
+            graph_path_for_run,
+        )
+
+        if _projects_dir().is_dir():
+            db_path = graph_path_for_run(out_dir, target)
+        else:
+            # No project registry on this host: the only possible graph
+            # is the run-local one, and resolving through
+            # ProjectManager would CREATE the registry dir as a side
+            # effect — a diagram render must not mint operator state.
+            db_path = out_dir / "graph" / GRAPH_FILENAME
+        if not Path(db_path).exists():
+            return
+        payload = graph_diff(db_path, target)
+        if not (isinstance(payload, dict)
+                and payload.get("is_diffable") is True):
+            return
+        save_json(diff_path, payload)
+    except Exception:  # noqa: BLE001 — diff materialisation is additive to the render
+        import logging
+        logging.getLogger(__name__).debug(
+            "graph-diff materialisation failed", exc_info=True)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv:
@@ -44,6 +90,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if default_out.exists() and not force and not stdout:
         print(f"ERROR: {sanitise_for_terminal(str(default_out))} already exists. Pass --force to overwrite.", file=sys.stderr)
         return 1
+    if not stdout:
+        # --stdout is the read-only display mode; only the writing mode
+        # (which already creates diagrams.md here) materialises inputs.
+        _maybe_write_graph_diff(out_dir, target)
     try:
         from .renderer import render_and_write, render_directory
         selected = bool(report_args.report_format or report_args.report_output)

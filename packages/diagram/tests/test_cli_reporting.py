@@ -144,8 +144,8 @@ def test_native_diagram_quick_view_survives_without_portable_exports(tmp_path, f
         marker.write_text("previous portable receipt; do not parse")
     assert cli.main([str(tmp_path), *flags]) == 0
     streams = capsys.readouterr()
-    assert "Diagrams rendered: 3" in streams.err
-    assert (tmp_path / "diagrams.md").read_text().count("```mermaid") == 3
+    assert "Diagrams rendered: 4" in streams.err
+    assert (tmp_path / "diagrams.md").read_text().count("```mermaid") == 4
     assert not (tmp_path / "diagram-report.md").exists() and not (tmp_path / "report-context.json").exists()
     if flags:
         assert marker.read_text() == "previous portable receipt; do not parse"
@@ -161,10 +161,10 @@ def test_source_reference_limit_declines_export_without_false_snapshot(tmp_path,
     monkeypatch.setattr(cli, "_MAX_CAPTURE_SOURCES", 1)
     assert cli.main([str(tmp_path), "--report-format", "json"]) == 0
     streams = capsys.readouterr()
-    assert "source reference limit exceeded" in streams.err and "Diagrams rendered: 3" in streams.err
+    assert "source reference limit exceeded" in streams.err and "Diagrams rendered: 4" in streams.err
     assert marker.read_text() == "previous receipt; do not amend"
     assert not (tmp_path / "report-context.json").exists() and not (tmp_path / ".reporting").exists()
-    assert (tmp_path / "diagrams.md").read_text().count("```mermaid") == 3
+    assert (tmp_path / "diagrams.md").read_text().count("```mermaid") == 4
 
 
 def test_repeated_source_references_do_not_exhaust_unique_source_budget(tmp_path, monkeypatch):

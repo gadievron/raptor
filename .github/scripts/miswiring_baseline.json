@@ -116,7 +116,7 @@
       "note": "written by the JVM, not Python: ExportRaptor.java (sandboxed analyzeHeadless post-script) writes this file; packages/ghidra bridge.import_project's headless fallback parses it via parser.parse_export"
     },
     "artifacts:orphan_reader::graph-diff.json": {
-      "note": "runtime pipeline artifact: produced by raptor-graph-query --diff CLI (stdout JSON piped to file), consumed by diagram renderer (renderer.py:292) for diff visualisation"
+      "note": "writers exist but are invisible to the basename census: packages/diagram/cli.py _maybe_write_graph_diff saves via a variable path built two statements earlier, and raptor-graph-query --diff produces it as redirected stdout JSON; consumed by the diagram renderer's diff lane"
     },
     "artifacts:orphan_reader::languages.json": {
       "note": "upstream clone asset: packages/openant/scanner._tool_root existence-probes config/languages.json to size the sandbox toolchain bind; the file is authored by the pinned OpenAnt checkout and never written by RAPTOR (the only in-repo write is test scaffolding)"

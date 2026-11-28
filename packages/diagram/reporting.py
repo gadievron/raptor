@@ -27,6 +27,10 @@ def build_report_blocks(inputs: dict[str, Any], *, snapshot_id: str) -> list[Blo
                             text=f"Type distribution over {len(findings)} captured finding occurrences; counts describe scanner/analysis classifications.",
                             source_refs=[snapshot_id],
                             extensions={"mermaid": findings_summary.generate_type_pie(findings), "generator": "raptor.findings_summary/v1"}))
+        blocks.append(Block("diagram", title="Finding severity tiers",
+                            text=f"Severity-tier distribution over {len(findings)} captured finding occurrences; tiers come from the CVSS-derived assessment with scanner severity as the fallback.",
+                            source_refs=[snapshot_id],
+                            extensions={"mermaid": findings_summary.generate_severity_pie(findings), "generator": "raptor.findings_summary/v1"}))
     for key, generator, description in (
         ("context_map", context_map.generate, "Recorded code context; graph edges do not establish validation or exploitability."),
         ("flow_trace", flow_trace.generate, "Recorded flow trace; see captured evidence for each step."),

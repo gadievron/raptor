@@ -100,7 +100,10 @@ Nodes and reachability edges also carry lightweight evidence metadata:
   Stage 0 handed to `/validate`.
 - `graph-diff.json` or `understand-graph-diff.json` renders the latest graph
   drift: new risks, added reachability, removed reachability, and node-count
-  changes.
+  changes.  When `graph-diff.json` is absent and the run's graph holds two
+  comparable snapshots, `/diagram` writes it automatically before rendering
+  (an existing file — e.g. a hand-picked base/head pair from
+  `raptor-graph-query --diff` — is never overwritten).
 - `graph/raptor.graph.sqlite` still renders as a context-map fallback when a
   directory has no local `context-map.json`.
 

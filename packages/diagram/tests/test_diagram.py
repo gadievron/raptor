@@ -1689,7 +1689,8 @@ class TestRenderer:
         assert "Findings Summary" in out
         assert "Finding Verdicts" in out
         assert "Vulnerability Types" in out
-        assert out.count("pie title") == 2
+        assert "Severity Tiers" in out
+        assert out.count("pie title") == 3
 
     def test_corrupt_json_handled_gracefully(self, tmp_path):
         (tmp_path / "context-map.json").write_text("{corrupt json", encoding="utf-8")

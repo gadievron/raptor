@@ -234,9 +234,11 @@ def render_directory(out_dir: Path, target: str | None = None, *, artifact_loade
         try:
             verdict = findings_summary.generate_verdict_pie(summary_findings)
             vtype = findings_summary.generate_type_pie(summary_findings)
+            severity = findings_summary.generate_severity_pie(summary_findings)
             body = (
                 f"```mermaid\n{_fence(verdict)}\n```\n\n"
-                f"```mermaid\n{_fence(vtype)}\n```"
+                f"```mermaid\n{_fence(vtype)}\n```\n\n"
+                f"```mermaid\n{_fence(severity)}\n```"
             )
             sections.append(_section("Findings Summary", body))
         except Exception as exc:  # noqa: BLE001
