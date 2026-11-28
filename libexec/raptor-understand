@@ -127,6 +127,15 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Pattern to hunt for. The pattern is sent verbatim to each model.",
     )
     mode.add_argument(
+        "--hunt-file", metavar="PATTERN_FILE",
+        help=(
+            "Read the hunt pattern from this UTF-8 file (surrounding "
+            "whitespace stripped). Required channel when the pattern "
+            "quotes target/tool-derived text, which must never ride "
+            "inline on a shell command line."
+        ),
+    )
+    mode.add_argument(
         "--trace", metavar="TRACES_FILE",
         help=(
             "Path to a JSON file containing a list of traces, each with "
@@ -1567,6 +1576,18 @@ def main() -> int:
     args = parser.parse_args()
     from core.reporting.options import options_from_args
     args._report_options = options_from_args(args, parser)
+    if args.hunt_file is not None:
+        # File channel for patterns that quote target/tool-derived
+        # text. Resolved here, before any consumer, so every
+        # downstream `args.hunt` reader sees one canonical field.
+        try:
+            pattern = Path(args.hunt_file).read_text(
+                encoding="utf-8").strip()
+        except OSError as exc:
+            parser.error(f"--hunt-file: cannot read pattern file: {exc}")
+        if not pattern:
+            parser.error("--hunt-file: pattern file is empty")
+        args.hunt = pattern
     # The slopsquat hunt backend is offline and model-independent
     # (--model is documented as ignored there), so requiring a dummy
     # --model would gate nothing. --hunt-tool has no effect on --trace,

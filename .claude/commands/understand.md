@@ -186,10 +186,18 @@ unchanged.
 
 **Multi-model path (when `--model` is present with `--hunt` or `--trace`):**
 
+The hunt pattern often quotes target-derived text (sink excerpts, bug shapes
+from `--study`, identifiers from the scanned repo) — never retype that onto
+the shell line. Write the pattern to `$OUTPUT_DIR/hunt-pattern.txt` with the
+Write tool, then pass the file:
+
 ```bash
-libexec/raptor-understand --hunt "<pattern>" --target <resolved_target> \
+libexec/raptor-understand --hunt-file "$OUTPUT_DIR/hunt-pattern.txt" --target <resolved_target> \
     --out "$OUTPUT_DIR" --model <name> [--model <name> ...]
 ```
+
+(Inline `--hunt <pattern>` remains only for run-controlled tokens that quote
+nothing from the target, e.g. `--hunt EP-001` or `--hunt sink:shell_exec`.)
 
 Optional: add `--rank` to reorder the merged hunt items
 most-promising-first (listwise LLM ranking) before

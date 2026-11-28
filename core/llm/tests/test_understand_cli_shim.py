@@ -88,6 +88,59 @@ def test_hunt_with_other_backends_still_requires_model(env, repo, tmp_path):
     assert "--model is required" in proc.stderr
 
 
+def test_hunt_file_carries_hostile_pattern_as_data(env, repo, tmp_path):
+    # Hunt patterns quote target-derived text; the file channel must
+    # deliver shell metacharacters verbatim without any expansion.
+    hostile = "raw SQL via `f\"...\"` near $(load_config); drop table"
+    pattern_file = tmp_path / "hunt-pattern.txt"
+    pattern_file.write_text(hostile + "\n", encoding="utf-8")
+    out = tmp_path / "out"
+    proc = _run(
+        ["--hunt-file", str(pattern_file), "--target", str(repo),
+         "--out", str(out), "--hunt-tool", "slopsquat"],
+        env,
+    )
+    assert proc.returncode == 0, proc.stderr
+    payload = json.loads((out / "hunt-result.json").read_text())
+    assert payload["pattern"] == hostile
+
+
+def test_hunt_file_and_hunt_are_mutually_exclusive(env, repo, tmp_path):
+    pattern_file = tmp_path / "hunt-pattern.txt"
+    pattern_file.write_text("x", encoding="utf-8")
+    proc = _run(
+        ["--hunt", "x", "--hunt-file", str(pattern_file),
+         "--target", str(repo), "--out", str(tmp_path / "out"),
+         "--hunt-tool", "slopsquat"],
+        env,
+    )
+    assert proc.returncode == 2
+    assert "not allowed with" in proc.stderr
+
+
+def test_hunt_file_missing_refuses(env, repo, tmp_path):
+    proc = _run(
+        ["--hunt-file", str(tmp_path / "missing.txt"),
+         "--target", str(repo), "--out", str(tmp_path / "out"),
+         "--hunt-tool", "slopsquat"],
+        env,
+    )
+    assert proc.returncode == 2
+    assert "cannot read pattern file" in proc.stderr
+
+
+def test_hunt_file_empty_refuses(env, repo, tmp_path):
+    pattern_file = tmp_path / "hunt-pattern.txt"
+    pattern_file.write_text("  \n", encoding="utf-8")
+    proc = _run(
+        ["--hunt-file", str(pattern_file), "--target", str(repo),
+         "--out", str(tmp_path / "out"), "--hunt-tool", "slopsquat"],
+        env,
+    )
+    assert proc.returncode == 2
+    assert "pattern file is empty" in proc.stderr
+
+
 def test_trace_requires_model_even_with_slopsquat_tool(env, repo, tmp_path):
     # --hunt-tool has no effect on --trace; the no-model carve-out must
     # not leak across modes.
