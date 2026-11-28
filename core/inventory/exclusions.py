@@ -370,8 +370,10 @@ def match_exclusion_reason(
                 if _pkg_exempt(dir_name, filepath, path_parts_lower, target_root):
                     continue
                 return True, "pattern_match", pattern
-        # Glob pattern
-        elif '*' in pattern:
+        # Glob pattern — any fnmatch metacharacter, mirroring the
+        # directory branch: a `?`/`[`-only glob (``file?.py``,
+        # ``log[0-9].txt``) is still a glob, not a literal name.
+        elif any(c in pattern for c in "*?["):
             if fnmatch.fnmatch(os.path.basename(filepath_lower), pattern_lower):
                 return True, "pattern_match", pattern
             # Full-path fnmatch only for path-shaped globs (containing a

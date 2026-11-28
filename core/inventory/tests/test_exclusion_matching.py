@@ -68,3 +68,30 @@ class TestBasenameGlobsDoNotCrossSeparators:
         # path match — that stays.
         assert should_exclude("src/deep/x.js", ["src/*"])
         assert not should_exclude("other/deep/x.js", ["src/*"])
+
+
+class TestNonStarGlobsAreStillGlobs:
+    """A ``?``/``[``-only file glob is a glob, not a literal filename —
+    degrading it to an exact-name comparison silently ignores the
+    operator's exclusion."""
+
+    def test_question_mark_glob_matches(self):
+        assert should_exclude("a/file1.py", ["file?.py"])
+        assert not should_exclude("a/file10.py", ["file?.py"])
+
+    def test_bracket_glob_matches(self):
+        assert should_exclude("logs/log3.txt", ["log[0-9].txt"])
+        assert not should_exclude("logs/logx.txt", ["log[0-9].txt"])
+
+    def test_glob_does_not_require_literal_name(self):
+        # Pre-fix the pattern fell through to the exact-match branch,
+        # so only a file literally named ``file?.py`` was excluded.
+        assert not should_exclude("a/x.py", ["file?.py"])
+
+    def test_path_shaped_question_glob_full_path_matches(self):
+        assert should_exclude("src/v1/x.js", ["src/v?/*.js"])
+        assert not should_exclude("src/v10/x.js", ["src/v?/*.js"])
+
+    def test_literal_names_still_exact_match(self):
+        assert should_exclude("a/Makefile", ["makefile"])
+        assert not should_exclude("a/Makefile.am", ["makefile"])
