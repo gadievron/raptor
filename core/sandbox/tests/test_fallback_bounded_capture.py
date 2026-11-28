@@ -263,6 +263,40 @@ def test_unclipped_forged_marker_leaves_truncation_flags_unset(runner):
     assert capture.capture_truncated(result) == (False, False)
 
 
+def test_bounded_owner_folds_codec_expansion_into_truncation_facts():
+    """latin-1 bytes that fit the byte cap can expand past it under the
+    UTF-8 presentation bound. The owner must fold that loss into
+    truncated_flags() BEFORE a consumer reads them — the appended
+    display marker alone must never be the only record of a clipped
+    stream."""
+    owner = capture.BoundedCommunicator(3)
+    owner._buffers["stdout"] = bytearray(b"\xe9\xe9\xe9")
+    owner._truncated["stdout"] = False
+    owner.proc = SimpleNamespace(
+        stdout=SimpleNamespace(encoding="latin-1", errors="strict"),
+        stderr=None)
+    out, err = owner.outputs(text=True)
+    assert out == "é\n[sandbox: stdout capture truncated at 3 bytes]\n"
+    assert err is None
+    assert owner.truncated_flags() == (True, False)
+
+
+def test_timeout_exception_carries_the_owner_truncation_facts():
+    """Timeout consumers inspect partial output directly off the
+    exception; it must present the same trusted out-of-band loss
+    contract as a success result."""
+    owner = capture.BoundedCommunicator(4)
+    owner.proc = SimpleNamespace(args=["owned"], stdout=None, stderr=None)
+    owner._buffers["stdout"] = bytearray(b"clip")
+    owner._truncated["stdout"] = True
+    owner._buffers["stderr"] = bytearray(b"ok")
+    owner._truncated["stderr"] = False
+    raised = owner._timeout(0.25)
+    assert isinstance(raised, subprocess.TimeoutExpired)
+    assert raised.timeout == 0.25
+    assert capture.capture_truncated(raised) == (True, False)
+
+
 def test_final_result_clamp_records_truncation_out_of_band():
     result = subprocess.CompletedProcess(["owned"], 0, b"x" * 100, b"ok")
     ctx._apply_capture_ceiling(result, 10)
@@ -344,6 +378,9 @@ def test_real_timeout_keeps_bounded_raw_snapshots_and_reaps(runner, monkeypatch,
     assert error.timeout == 0.05
     assert error.output == (b"p\r\n" * 100)[:97] + b"\n[sandbox: stdout capture truncated at 97 bytes]\n"
     assert error.stderr == (b"e\r\n" * 100)[:97] + b"\n[sandbox: stderr capture truncated at 97 bytes]\n"
+    # The clip facts travel out-of-band on the exception too — the
+    # in-band marker above is display-only and target-forgeable.
+    assert capture.capture_truncated(error) == (True, True)
     status = runner.records[0][0].returncode
     assert status not in (None, -9) if native else status == -9
     assert runner.unbounded_calls == 0 and len(runner.communicators) == 1

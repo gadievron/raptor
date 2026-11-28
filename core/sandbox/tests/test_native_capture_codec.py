@@ -100,6 +100,19 @@ def test_truncation_flags_travel_out_of_band(monkeypatch, tmp_path):
     assert _capture.capture_truncated(result) == (True, False)
 
 
+def test_codec_expansion_loss_is_recorded_out_of_band(monkeypatch, tmp_path):
+    """A transport-complete stream can still lose characters at the UTF-8
+    presentation bound: 32 utf-16-le bytes fit a 32-byte cap, but the 16
+    decoded characters re-encode to 48 UTF-8 bytes, so the decode step
+    clips six of them and appends the display marker. That loss must set
+    the trusted flag — recording "not truncated" while clipping is the
+    exact inconsistency the capture contract forbids."""
+    result = _execute(monkeypatch, tmp_path, encoding='utf-16-le', cap=32,
+                      stdout=('€' * 16).encode('utf-16-le'))
+    assert result.stdout == '€' * 10 + _marker('stdout', 32)
+    assert _capture.capture_truncated(result) == (True, False)
+
+
 def test_setup_status_remains_prior_to_codec(monkeypatch, tmp_path):
     with pytest.raises(SandboxSetupError):
         _execute(monkeypatch, tmp_path, encoding='utf-8', cap=1, stdout=b'\xffx',
@@ -125,17 +138,23 @@ def test_native_metadata_uses_effective_cap_and_parent_loss_flags():
 def test_native_lane_records_out_of_band_truncation_flags():
     """The native parent itself records the transport-clip facts (text
     mode included — it has no _capture_encoding_limits handoff), from
-    its own loss flags, never from stream content."""
+    its own loss flags, never from stream content. Both exits are
+    pinned: the success result AND the timeout exception (whose partial
+    output consumers inspect the same way)."""
     source = Path(__file__).parents[1] / '_spawn.py'
     tree = ast.parse(source.read_text())
     calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
              and isinstance(node.func, ast.Name)
              and node.func.id == '_record_truncation']
-    assert len(calls) == 1
-    expected = ast.parse(
-        '_record_truncation(cp, stdout=_truncated[1], stderr=_truncated[2])',
-        mode='eval').body
-    assert ast.dump(calls[0]) == ast.dump(expected)
+    expected = {
+        ast.dump(ast.parse(shape, mode='eval').body)
+        for shape in (
+            '_record_truncation(cp, stdout=_truncated[1], stderr=_truncated[2])',
+            '_record_truncation(exc, stdout=_truncated[1], stderr=_truncated[2])',
+        )
+    }
+    assert {ast.dump(call) for call in calls} == expected
+    assert len(calls) == 2
 
 
 @pytest.mark.parametrize('cap', [10, 1], ids=['complete', 'truncated'])

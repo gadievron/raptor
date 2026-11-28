@@ -66,8 +66,10 @@ def test_high_descriptor_drain_preserves_bytes(high_pipe, monkeypatch):
     # The target is already done: final sweep must collect buffered data
     # without waiting for EOF on an inherited writer.
     patch_module_attribute(monkeypatch, audit, 'os', 'waitid', lambda *args: object())
-    result = audit._drain_pipes_until_eof([read_fd], 123, deadline=time.monotonic() + 1)
-    assert result == {read_fd: b'buffered output'}
+    collected, clipped = audit._drain_pipes_until_eof(
+        [read_fd], 123, deadline=time.monotonic() + 1)
+    assert collected == {read_fd: b'buffered output'}
+    assert clipped == set()
 
 
 @pytest.mark.parametrize('seconds,milliseconds', [(0, 0), (0.0001, 1), (0.25, 250), (None, -1)])

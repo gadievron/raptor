@@ -56,6 +56,7 @@ import time
 import warnings
 from collections.abc import Callable, Iterable
 
+from ._capture import record_truncation as _record_truncation
 from ._exec_signals import restore_exec_signals
 from ._stdio import preserve_output_sources as _preserve_output_sources
 from ._stdio import preserve_stdin_source as _preserve_stdin_source
@@ -334,7 +335,7 @@ def _drain_pipes_until_eof(
     fds: Iterable[int],
     target_pid: int,
     deadline: float | None = None,
-) -> dict[int, bytes]:
+) -> tuple[dict[int, bytes], set[int]]:
     """Drain pipe fds until EOF on all of them, without deadlocking.
 
     A select() timeout is NOT EOF: the child may legitimately stay
@@ -372,7 +373,13 @@ def _drain_pipes_until_eof(
     keeps the child from blocking on a full pipe buffer — but the
     bytes are discarded, with one warning per fd.
 
-    Returns ``{fd: collected_bytes}``.
+    Returns ``({fd: collected_bytes}, {fds that lost bytes to the
+    cap})``. The caller must propagate the clipped set out-of-band
+    (:func:`core.sandbox._capture.record_truncation`): a log line
+    alone leaves the clipped stream presenting as complete to trusted
+    ``capture_truncated`` consumers — exactly the dishonest shape the
+    out-of-band flag exists to prevent (a hostile target can pad its
+    output past the cap to push decisive content off the end).
     """
     bufs: dict[int, list[bytes]] = {fd: [] for fd in fds}
     kept: dict[int, int] = dict.fromkeys(bufs, 0)
@@ -481,7 +488,8 @@ def _drain_pipes_until_eof(
                     )
             else:
                 fds_open.discard(fd)
-    return {fd: b"".join(chunks) for fd, chunks in bufs.items()}
+    return ({fd: b"".join(chunks) for fd, chunks in bufs.items()},
+            truncated)
 
 
 def run_landlock_audit(
@@ -966,12 +974,29 @@ def run_landlock_audit(
             time.monotonic() + timeout if timeout is not None else None
         )
         stdout_bytes = stderr_bytes = b""
+        _stdout_drain_clipped = _stderr_drain_clipped = False
         if _capture_any:
-            drained = _drain_pipes_until_eof(
+            drained, _drain_clipped_fds = _drain_pipes_until_eof(
                 (out_r, err_r), target_pid, deadline,
             )
             stdout_bytes = drained[out_r]
             stderr_bytes = drained[err_r]
+            # Capture-honesty contract (_capture.record_truncation):
+            # drain-clipped streams must carry the trusted out-of-band
+            # flag on whatever object the caller receives — result or
+            # timeout — plus the display-only in-band marker. Recorded
+            # below at both exits; the fd identities are consumed here
+            # because both fds are reset to -1 next.
+            _stdout_drain_clipped = out_r in _drain_clipped_fds
+            _stderr_drain_clipped = err_r in _drain_clipped_fds
+            if _stdout_drain_clipped:
+                stdout_bytes += (
+                    b"\n[sandbox: stdout capture truncated at "
+                    b"%d bytes]\n" % _DRAIN_MAX_BYTES_PER_FD)
+            if _stderr_drain_clipped:
+                stderr_bytes += (
+                    b"\n[sandbox: stderr capture truncated at "
+                    b"%d bytes]\n" % _DRAIN_MAX_BYTES_PER_FD)
             _closing_fd, out_r = out_r, -1
             _close_safely(_closing_fd)
             _closing_fd, err_r = err_r, -1
@@ -1012,11 +1037,21 @@ def run_landlock_audit(
                     if tracer_pid > 0:
                         _reaping_pid, tracer_pid = tracer_pid, -1
                         _kill_and_reap(_reaping_pid)
-                    raise subprocess.TimeoutExpired(
+                    _timeout_error = subprocess.TimeoutExpired(
                         cmd=list(cmd), timeout=timeout,  # type: ignore[arg-type]
                         output=stdout_bytes if _capture_stdout else None,
                         stderr=stderr_bytes if _capture_stderr else None,
                     )
+                    # Timeout consumers inspecting the partial output
+                    # get the same trusted truncation facts as the
+                    # success path — clipped data must never present
+                    # as complete.
+                    _record_truncation(
+                        _timeout_error,
+                        stdout=_stdout_drain_clipped,
+                        stderr=_stderr_drain_clipped,
+                    )
+                    raise _timeout_error
                 time.sleep(0.02)
         else:
             try:
@@ -1096,6 +1131,14 @@ def run_landlock_audit(
             stderr=stderr_out if _capture_stderr else None,
         )
         result.evidence_verified = evidence_ok  # type: ignore[attr-defined]
+        # Out-of-band truncation facts for drain-clipped streams: the
+        # context-layer ceiling only marks loss against ITS OWN cap, so
+        # a 32 MiB drain clip under a larger or absent caller cap would
+        # otherwise present as complete to capture_truncated consumers
+        # (binary-oracle symbol reads steer 'absent' suppression
+        # verdicts from output they believe is whole).
+        _record_truncation(result, stdout=_stdout_drain_clipped,
+                           stderr=_stderr_drain_clipped)
         return result
     except BaseException as error:
         _operation_error = error

@@ -106,6 +106,7 @@ def decode_captured_result(result, encoding: str, errors: str) -> None:
     without that handoff keep ordinary strict decoding semantics.
     """
     limits = getattr(result, "_capture_encoding_limits", None)
+    codec_lost = {"stdout": False, "stderr": False}
     for index, label in enumerate(("stdout", "stderr")):
         raw = getattr(result, label)
         if not isinstance(raw, bytes):
@@ -131,10 +132,19 @@ def decode_captured_result(result, encoding: str, errors: str) -> None:
                     raise LookupError(f"{encoding!r} is not a text encoding")
         value = value.replace("\r\n", "\n").replace("\r", "\n")
         if limits is not None:
-            value = clipped_output(value, cap, label, truncated=truncated)
+            # Keep _clip's loss bit: a multi-byte codec can expand past
+            # the byte cap under the UTF-8 re-encoding bound even when
+            # the TRANSPORT lost nothing, and dropping that fact while
+            # appending the display marker records "not truncated" for
+            # a stream that lost characters — the exact inconsistency
+            # the capture contract above forbids.
+            value, codec_lost[label] = _clip(
+                value, cap, label, truncated=truncated)
         setattr(result, label, value)
     if limits is not None:
-        record_truncation(result, stdout=bool(limits[1]), stderr=bool(limits[2]))
+        record_truncation(result,
+                          stdout=bool(limits[1]) or codec_lost["stdout"],
+                          stderr=bool(limits[2]) or codec_lost["stderr"])
         result._capture_limit_snapshot = (limits[0], result.stdout, result.stderr)
 
 
@@ -223,13 +233,27 @@ class BoundedCommunicator:
                 # decoded prefix; an untruncated malformed stream still errors.
                 value = decoder.decode(raw, final=not self._truncated[label])
                 value = value.replace("\r\n", "\n").replace("\r", "\n")
-            values.append(clipped_output(value, self.cap, label,
-                                         truncated=self._truncated[label]))
+            value, lost = _clip(value, self.cap, label,
+                                truncated=self._truncated[label])
+            # Fold codec-expansion loss (a text stream whose encoding
+            # expands under the UTF-8 re-encoding bound) into the
+            # out-of-band fact BEFORE truncated_flags() is read: the
+            # display marker alone must never be the only record of a
+            # clipped stream.
+            self._truncated[label] |= lost
+            values.append(value)
         return tuple(values)
 
     def _timeout(self, timeout):
         out, err = self.outputs()
-        return subprocess.TimeoutExpired(self.proc.args, timeout, output=out, stderr=err)
+        exc = subprocess.TimeoutExpired(self.proc.args, timeout,
+                                        output=out, stderr=err)
+        # Timeout consumers inspect the partial output directly off the
+        # exception — give them the same trusted truncation facts the
+        # success-path result carries.
+        flags = self.truncated_flags()
+        record_truncation(exc, stdout=flags[0], stderr=flags[1])
+        return exc
 
     def communicate(self, input=None, timeout=None):
         self.attach(self.proc)

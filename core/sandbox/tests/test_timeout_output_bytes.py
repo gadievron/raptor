@@ -43,6 +43,21 @@ def execution(tmp_path, request):
         yield run, backend
 
 
+def _without_sandbox_diagnostics(stream):
+    """Drop host-dependent sandbox diagnostics from a captured stderr.
+
+    On hosts with locked child mounts (container runtimes), mount_ns's
+    pre-exec child emits its `sandbox: mount_ns: non-recursive /etc bind
+    refused ...` fallback warning onto the target's stderr pipe, so the
+    raw-byte pin below failed on exactly those hosts. Strip ONLY
+    complete leading `sandbox: ` lines — the target's own payload here
+    starts with a non-ASCII byte, so a forged partial line cannot be
+    confused for a diagnostic."""
+    while stream is not None and stream.startswith(b'sandbox: '):
+        _, _, stream = stream.partition(b'\n')
+    return stream
+
+
 def assert_snapshot(execution, mode, text_options):
     run, backend = execution
     positive = run(['/bin/sh', '-c', 'printf ready'], capture_output=True,
@@ -59,7 +74,8 @@ def assert_snapshot(execution, mode, text_options):
         run(command, timeout=1, **text_options, **flags)
     assert caught.value.output == (RAW_OUT if mode in ('both', 'stdout') else None)
     assert caught.value.stdout == caught.value.output
-    assert caught.value.stderr == (RAW_ERR if mode in ('both', 'stderr') else None)
+    assert _without_sandbox_diagnostics(caught.value.stderr) == (
+        RAW_ERR if mode in ('both', 'stderr') else None)
 
 
 def test_text_timeout_preserves_raw_captured_bytes(execution):
@@ -75,3 +91,25 @@ def test_text_timeout_preserves_raw_captured_bytes(execution):
 ], ids=['bytes-control', 'strict-codec', 'stdout-only', 'stderr-only', 'uncaptured'])
 def test_timeout_snapshot_stream_and_codec_contract(execution, mode, text_options):
     assert_snapshot(execution, mode, text_options)
+
+
+def test_timeout_snapshot_clip_facts_are_out_of_band(execution):
+    """The timeout exception carries the trusted (stdout, stderr)
+    transport-clip flags, never a parsed in-band marker: complete
+    snapshots read (False, False), and a capture that was clipped while
+    draining must not present as complete."""
+    from core.sandbox import _capture
+    run, backend = execution
+    with pytest.raises(subprocess.TimeoutExpired) as clean:
+        run(COMMAND, timeout=1, capture_output=True)
+    assert clean.value.output == RAW_OUT
+    assert _capture.capture_truncated(clean.value) == (False, False)
+    if backend == 'namespace':
+        # The native parent clips at max_capture_bytes while draining
+        # and records the loss on the exception itself. The audit
+        # lane's only transport clip is its per-fd drain cap (covered
+        # by test_landlock_audit_drain.py), impractical to reach here.
+        with pytest.raises(subprocess.TimeoutExpired) as clipped:
+            run(COMMAND, timeout=1, capture_output=True, max_capture_bytes=2)
+        assert _capture.capture_truncated(clipped.value) == (True, True)
+        assert clipped.value.output.startswith(RAW_OUT[:2])

@@ -4932,6 +4932,23 @@ def run_sandboxed(
     stdout_buf = b"" if _capture_any else None
     stderr_buf = b"" if _capture_any else None
     _truncated = {1: False, 2: False}
+
+    def _timeout_with_capture_facts() -> subprocess.TimeoutExpired:
+        """Timeout carrying the capture owner's truncation facts.
+
+        Consumers triaging the partial output off the exception get
+        the same out-of-band clip flags as a success result — clipped
+        data must never present as complete (the in-band marker is
+        display-only and target-forgeable).
+        """
+        exc = subprocess.TimeoutExpired(
+            list(cmd), timeout,  # type: ignore[arg-type]
+            output=stdout_buf if _capture_stdout else None,
+            stderr=stderr_buf if _capture_stderr else None,
+        )
+        _record_truncation(exc, stdout=_truncated[1], stderr=_truncated[2])
+        return exc
+
     # Raw wait-status once the capture loop's exit poll reaps the
     # child (None = not yet reaped there).
     child_status = None
@@ -5027,11 +5044,21 @@ def run_sandboxed(
                         # reach it by pid.
                         _teardown_target(child_pid, death_w, _parent_fds)
                         _materialize()
-                        raise subprocess.TimeoutExpired(
-                            list(cmd), timeout,  # type: ignore[arg-type]
-                            output=stdout_buf if _capture_stdout else None,
-                            stderr=stderr_buf if _capture_stderr else None,
-                        )
+                        # In-band markers on this early exit too — the
+                        # post-loop append below is skipped by the
+                        # raise, and a clipped stream must carry the
+                        # same display annotation on every path.
+                        if _truncated[1]:
+                            stdout_buf += (  # type: ignore[operator]
+                                b"\n[sandbox: stdout capture truncated "
+                                b"at %d bytes]\n" % _capture_cap
+                            )
+                        if _truncated[2]:
+                            stderr_buf += (  # type: ignore[operator]
+                                b"\n[sandbox: stderr capture truncated "
+                                b"at %d bytes]\n" % _capture_cap
+                            )
+                        raise _timeout_with_capture_facts()
                     waits = []
                     if remaining is not None:
                         waits.append(remaining)
@@ -5106,11 +5133,7 @@ def run_sandboxed(
                         # Death-pipe EOF first — same setsid-escape
                         # rationale as the capture_output branch above.
                         _teardown_target(child_pid, death_w, _parent_fds)
-                        raise subprocess.TimeoutExpired(
-                            list(cmd), timeout,  # type: ignore[arg-type]
-                            output=stdout_buf if _capture_stdout else None,
-                            stderr=stderr_buf if _capture_stderr else None,
-                        )
+                        raise _timeout_with_capture_facts()
                     time.sleep(0.01)
             else:
                 _, status = os.waitpid(child_pid, 0)

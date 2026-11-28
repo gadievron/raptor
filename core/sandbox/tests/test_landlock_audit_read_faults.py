@@ -55,8 +55,9 @@ def drain_view(script, *, deadline=None, ready=True):
 def test_transient_read_fault_keeps_stream_open(fault, prefix):
     script = ([prefix] if prefix else []) + [fault, b"after", b""]
     namespace, events = drain_view(script)
-    result = namespace["_drain_pipes_until_eof"]([71], 73)
-    assert result == {71: prefix + b"after"}
+    collected, clipped = namespace["_drain_pipes_until_eof"]([71], 73)
+    assert collected == {71: prefix + b"after"}
+    assert clipped == set()
     assert events == script
 
 
@@ -75,14 +76,16 @@ def test_unexpected_read_error_is_not_reported_as_eof(code, prefix):
 def test_healthy_data_and_eof_remain_unchanged():
     script = [b"before", b"after", b""]
     namespace, events = drain_view(script)
-    assert namespace["_drain_pipes_until_eof"]([71], 73) == {71: b"beforeafter"}
+    assert namespace["_drain_pipes_until_eof"]([71], 73) == ({71: b"beforeafter"},
+                                                             set())
     assert events == script
 
 
 def test_repeated_transient_reads_still_obey_deadline():
     fault = BlockingIOError(errno.EAGAIN, "retry")
     namespace, events = drain_view([fault] * 20)
-    assert namespace["_drain_pipes_until_eof"]([71], 73, deadline=0.05) == {71: b""}
+    assert namespace["_drain_pipes_until_eof"]([71], 73,
+                                               deadline=0.05) == ({71: b""}, set())
     assert 1 <= len(events) < 20
 
 
@@ -163,7 +166,7 @@ def test_interrupted_liveness_probe_cannot_discard_later_output(position):
 
     namespace["os"].waitid = probe
     namespace["_readable_fds"] = lambda fds, timeout: next(readiness)
-    assert namespace["_drain_pipes_until_eof"]([71], 73) == {71: b"after"}
+    assert namespace["_drain_pipes_until_eof"]([71], 73) == ({71: b"after"}, set())
     assert events == [b"after", b""]
 
 
@@ -190,10 +193,11 @@ def test_repeated_probe_interruptions_retain_deadline(ready):
     namespace["os"].waitid = probe
     namespace["time"].monotonic = lambda: now[0]
     namespace["_readable_fds"] = poll
-    result = namespace["_drain_pipes_until_eof"]([71], 73, deadline=0.05)
+    collected, clipped = namespace["_drain_pipes_until_eof"]([71], 73, deadline=0.05)
     assert now[0] == 0.05 and len(polls) == 5
     assert 1 <= len(probes) < 20
-    assert result == {71: b"x" * len(events)}
+    assert collected == {71: b"x" * len(events)}
+    assert clipped == set()
     assert len(events) == (5 if ready else 0)
 
 
@@ -210,7 +214,7 @@ def test_non_interrupt_probe_fallbacks_keep_existing_idle_sweep(status):
         return status
 
     namespace["os"].waitid = probe
-    assert namespace["_drain_pipes_until_eof"]([71], 73) == {71: b""}
+    assert namespace["_drain_pipes_until_eof"]([71], 73) == ({71: b""}, set())
     assert probes == [None] and events == []
 
 

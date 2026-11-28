@@ -48,6 +48,7 @@ from . import seccomp as _seccomp
 from . import state
 from ._capture import (
     BoundedCommunicator,
+    capture_truncated,
     decode_captured_result,
     limit_result,
     record_truncation,
@@ -608,15 +609,23 @@ def _close_teardown_streams(proc, *, failure: BaseException | None = None) -> tu
     return tuple(pending)
 
 
-def _timeout_snapshot(failure, proc, out=None, err=None) -> None:
+def _timeout_snapshot(failure, proc, out=None, err=None,
+                      truncated: "tuple[bool, bool] | None" = None) -> None:
     """Keep the longest compatible cumulative snapshot, without duplication.
 
     TimeoutExpired output is bytes even in text mode. A completed text
     drain can add output only when its encoded prefix preserves the
     already-captured bytes (newline translation must not rewrite evidence).
+
+    *truncated* carries the capture owner's (stdout, stderr) clip facts
+    so the exception's partial output presents the same out-of-band
+    truncation contract as a success result — the in-band marker is
+    display-only and target-forgeable by definition.
     """
     if not isinstance(failure, subprocess.TimeoutExpired):
         return
+    if truncated is not None:
+        record_truncation(failure, stdout=truncated[0], stderr=truncated[1])
     for attr, candidate in (("output", out), ("stderr", err)):
         current = getattr(failure, attr)
         if isinstance(candidate, str) or isinstance(current, str):
@@ -678,18 +687,23 @@ def _finish_teardown_first(proc, death_w_holder: list, failure: BaseException,
                         proc.communicate(timeout=max(0, deadline - time.monotonic())))
             if bounded is not None:
                 out, err = bounded.outputs()
-            _timeout_snapshot(failure, proc, out, err)
+            _timeout_snapshot(
+                failure, proc, out, err,
+                truncated=(bounded.truncated_flags()
+                           if bounded is not None else None))
         except BaseException as exc:
             if isinstance(exc, subprocess.TimeoutExpired):
                 try:
-                    _timeout_snapshot(failure, proc, exc.output, exc.stderr)
+                    _timeout_snapshot(failure, proc, exc.output, exc.stderr,
+                                      truncated=capture_truncated(exc))
                 except BaseException as snapshot_error:
                     issues.append(type(snapshot_error).__name__ + " while preserving output")
             else:
                 issues.append(type(exc).__name__ + " while draining sweeper")
         if bounded is not None:
             try:
-                _timeout_snapshot(failure, proc, *bounded.outputs())
+                _timeout_snapshot(failure, proc, *bounded.outputs(),
+                                  truncated=bounded.truncated_flags())
             except BaseException as snapshot_error:
                 issues.append(type(snapshot_error).__name__ + " while preserving bounded output")
         try:

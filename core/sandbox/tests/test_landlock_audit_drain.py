@@ -62,7 +62,7 @@ def test_drain_survives_idle_gap_while_child_alive(monkeypatch):
     os.close(out_w)
     os.close(err_w)
     try:
-        drained = mod._drain_pipes_until_eof((out_r, err_r), child.pid)
+        drained, _ = mod._drain_pipes_until_eof((out_r, err_r), child.pid)
         assert drained[out_r] == b"late-stdout"
         assert drained[err_r] == b"late-stderr"
     finally:
@@ -79,7 +79,7 @@ def test_drain_does_not_reap_target(monkeypatch):
         child = _spawn_child(f"import os; os.write({out_w}, b'hi')", out_w)
     os.close(out_w)
     try:
-        drained = mod._drain_pipes_until_eof((out_r,), child.pid)
+        drained, _ = mod._drain_pipes_until_eof((out_r,), child.pid)
         assert drained[out_r] == b"hi"
         # Must still be reapable — helper may not have consumed it.
         # Raw waitpid (not Popen.wait, which masks ECHILD as "already
@@ -114,7 +114,7 @@ def test_drain_stops_when_child_exited_and_pipe_held_elsewhere(monkeypatch):
         child = _spawn_child(f"import os; os.write({out_w}, b'gone')", out_w)
     try:
         waits = _observe_exited_target_without_blocking(monkeypatch, child)
-        drained = mod._drain_pipes_until_eof((out_r,), child.pid)
+        drained, _ = mod._drain_pipes_until_eof((out_r,), child.pid)
         assert drained[out_r] == b"gone"
         assert waits
     finally:
@@ -157,7 +157,7 @@ def test_drain_stops_when_grandchild_chatters_after_target_exit(
     result: dict = {}
 
     def _drain() -> None:
-        result["drained"] = mod._drain_pipes_until_eof(
+        result["drained"], _ = mod._drain_pipes_until_eof(
             (out_r,), child.pid, deadline=None)
 
     t = threading.Thread(target=_drain, daemon=True)
@@ -184,7 +184,7 @@ def test_drain_detects_exit_when_deadline_shorter_than_poll_interval(monkeypatch
         child = _spawn_child(f"import os; os.write({out_w}, b'hello')", out_w)
     try:
         waits = _observe_exited_target_without_blocking(monkeypatch, child)
-        drained = mod._drain_pipes_until_eof(
+        drained, _ = mod._drain_pipes_until_eof(
             (out_r,), child.pid, deadline=time.monotonic() + 5.0)
         assert drained[out_r] == b"hello" and waits
     finally:
@@ -218,8 +218,8 @@ def test_target_exit_without_pipe_activity_has_a_bounded_liveness_wait(monkeypat
         close(release_r)
         assert os.read(ready_r, 1) == b"R"
         monkeypatch.setattr(mod, "_readable_fds", release_on_poll)
-        drained = mod._drain_pipes_until_eof((out_r,), child.pid,
-                                             deadline=time.monotonic() + 5.0)
+        drained, _ = mod._drain_pipes_until_eof(
+            (out_r,), child.pid, deadline=time.monotonic() + 5.0)
         assert drained[out_r] == b"" and waits
         status = os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)
         assert status.si_pid == child.pid
@@ -306,9 +306,77 @@ def test_drain_caps_per_fd_accumulation(monkeypatch):
         )
     os.close(out_w)
     try:
-        drained = mod._drain_pipes_until_eof((out_r,), child.pid)
+        drained, clipped = mod._drain_pipes_until_eof((out_r,), child.pid)
         assert len(drained[out_r]) == 1024
         assert drained[out_r] == b"x" * 1024
+        # The loss is reported to the caller, not just logged: the
+        # caller owes the trusted out-of-band truncation flag to
+        # capture_truncated consumers, and a set that died inside this
+        # function left clipped output presenting as complete.
+        assert clipped == {out_r}
+    finally:
+        os.close(out_r)
+        child.wait(timeout=10)
+
+
+def test_drain_clip_is_recorded_on_the_result_out_of_band(tmp_path, monkeypatch):
+    """End-to-end: a result whose stdout hit the drain cap carries the
+    trusted ``capture_truncated`` flag. The in-band marker is
+    display-only and target-forgeable (the target can print the exact
+    marker shape itself), so consumers must get the loss fact on the
+    result object."""
+    from core.sandbox._capture import capture_truncated
+    from core.sandbox.ptrace_probe import check_ptrace_available
+    from core.sandbox.seccomp import check_seccomp_available
+    if not (check_ptrace_available() and check_seccomp_available()):
+        pytest.skip("ptrace/libseccomp unavailable")
+    monkeypatch.setattr(mod, "_DRAIN_MAX_BYTES_PER_FD", 1024)
+    result = mod.run_landlock_audit(
+        ["/bin/sh", "-c", "printf '%08192d' 0"],
+        audit_run_dir=str(tmp_path),
+        timeout=30,
+        capture_output=True,
+    )
+    assert result.returncode == 0
+    assert capture_truncated(result) == (True, False)
+    assert "[sandbox: stdout capture truncated at 1024 bytes]" in result.stdout
+
+
+def test_drain_clip_is_recorded_on_the_timeout_exception(tmp_path, monkeypatch):
+    """End-to-end: when the run times out AFTER the drain clipped a
+    stream, the TimeoutExpired's partial output must carry the same
+    trusted truncation flag as a success result — clipped data must
+    never present as complete."""
+    from core.sandbox._capture import capture_truncated
+    from core.sandbox.ptrace_probe import check_ptrace_available
+    from core.sandbox.seccomp import check_seccomp_available
+    if not (check_ptrace_available() and check_seccomp_available()):
+        pytest.skip("ptrace/libseccomp unavailable")
+    monkeypatch.setattr(mod, "_DRAIN_MAX_BYTES_PER_FD", 1024)
+    with pytest.raises(subprocess.TimeoutExpired) as caught:
+        # The target writes past the cap, then holds its stdio open while
+        # sleeping far past the deadline, so the drain clips and the
+        # caller's waitpid loop reaches the timeout arm.
+        mod.run_landlock_audit(
+            ["/bin/sh", "-c", "printf '%08192d' 0; sleep 120"],
+            audit_run_dir=str(tmp_path),
+            timeout=1.0,
+            capture_output=True,
+        )
+    assert capture_truncated(caught.value) == (True, False)
+    assert b"[sandbox: stdout capture truncated at 1024 bytes]" in caught.value.output
+
+
+def test_unclipped_drain_reports_no_truncation():
+    """The clipped set stays empty when everything fit — a false
+    truncation flag would make consumers discard complete evidence."""
+    with pipes_for_setup(1) as ((out_r, out_w),):
+        child = _spawn_child(f"import os; os.write({out_w}, b'ok')", out_w)
+    os.close(out_w)
+    try:
+        drained, clipped = mod._drain_pipes_until_eof((out_r,), child.pid)
+        assert drained[out_r] == b"ok"
+        assert clipped == set()
     finally:
         os.close(out_r)
         child.wait(timeout=10)
