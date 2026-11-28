@@ -73,6 +73,12 @@ jobs:
           git checkout -B "$branch"
           git add core/domains/data/public_suffix_list.dat
           git commit -m 'chore(security): refresh Public Suffix List'
+          # Replay onto current main before pushing: a branch cut from
+          # the dispatch-time checkout goes stale when crons run
+          # back-to-back, and a stale base turns any file overlap into
+          # a conflicted PR. A genuine overlap fails HERE, loudly.
+          git fetch origin main
+          git rebase origin/main
           # --force-with-lease (the sibling refresh workflows' idiom):
           # bare --force silently clobbers a concurrent operator fix
           # pushed to the refresh branch between runs.
