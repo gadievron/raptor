@@ -102,6 +102,12 @@ jobs:
         run: |
           python3 .github/scripts/check_run_dir_reads.py
 
+      - name: Run dead-public-export ratchet over core/
+        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        timeout-minutes: 10
+        run: |
+          python3 .github/scripts/check_dead_public_exports.py
+
   repository-contracts:
     runs-on: ubuntu-latest
     timeout-minutes: 30

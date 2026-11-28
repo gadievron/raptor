@@ -1,0 +1,280 @@
+"""Tests for .github/scripts/check_dead_public_exports.py — the
+dead-public-export ratchet over ``core/``.
+
+The census logic is pinned on planted synthetic trees (via the gate's
+``--root``), independent of the live tree: a dead public export must
+fire; a referenced one, an underscore-prefixed one, a short-named one,
+and a defined-more-than-once one must stay silent. Reference-universe
+edges (same-module mentions do not count; tests-dir mentions do not
+count; libexec text and another module's ``__all__`` do) and the
+``main()`` exit-code directions are pinned the same way. The shipped
+tree itself must pass the gate, and the gate must stay wired into the
+PR gate and the daily sweep.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+SCRIPT = REPO / ".github" / "scripts" / "check_dead_public_exports.py"
+
+from contextlib import nullcontext as _path_nullcontext
+from unittest.mock import patch as _path_patch
+
+with (_path_patch.object(sys, "path", sys.path.copy())
+      if __name__ != "__main__" else _path_nullcontext()):
+    sys.path.insert(0, str(REPO / ".github" / "scripts"))
+
+    from check_dead_public_exports import (  # noqa: E402
+        DEAD_EXPORT_BUDGET,
+        KNOWN_DEAD,
+        dead_public_exports,
+        main,
+    )
+
+
+def _plant(tmp_path: Path, files: dict[str, str]) -> Path:
+    for rel, src in files.items():
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(src, encoding="utf-8")
+    return tmp_path
+
+
+#: One module exercising every classification lane at once:
+#: ``dead_public_function_name`` is public, long, defined once and
+#: referenced only from its own module (the self-call must not save
+#: it); ``referenced_public_helper`` is kept alive by beta.py;
+#: ``thirteen_char`` (13 chars) sits just inside the length threshold
+#: and is dead; ``twelve_chars`` (12 chars) sits just outside it;
+#: ``_private_internal_function`` wears the honest underscore;
+#: ``duplicated_module_level`` is module-level in two modules
+#: (intentional same-name interface — not a candidate).
+_ALPHA = '''\
+def dead_public_function_name() -> None:
+    referenced_public_helper()
+    dead_public_function_name()
+
+
+async def dead_async_function_name() -> None:
+    return None
+
+
+def referenced_public_helper() -> None:
+    return None
+
+
+def _private_internal_function() -> None:
+    return None
+
+
+def twelve_chars() -> None:
+    return None
+
+
+def thirteen_char() -> None:
+    return None
+
+
+def duplicated_module_level() -> None:
+    return None
+'''
+
+_BETA = '''\
+from core.pkg.alpha import referenced_public_helper
+
+SUBSTRING_IS_NOT_A_REFERENCE = "xdead_public_function_namex"
+
+
+def duplicated_module_level() -> None:
+    referenced_public_helper()
+'''
+
+
+def _synthetic_tree(tmp_path: Path) -> Path:
+    return _plant(tmp_path, {
+        "core/pkg/__init__.py": "",
+        "core/pkg/alpha.py": _ALPHA,
+        "core/pkg/beta.py": _BETA,
+        # Test-side mentions must not keep an export alive: neither a
+        # tests/ dir nor a test_-named file is a runtime caller.
+        "core/pkg/tests/test_alpha.py":
+            "from core.pkg.alpha import dead_async_function_name\n",
+    })
+
+
+class TestCensusClassification:
+    def test_dead_referenced_underscore_and_short_names(
+        self, tmp_path: Path,
+    ) -> None:
+        dead, total = dead_public_exports(_synthetic_tree(tmp_path))
+        # Dead: unreferenced outside their own module. The self-call
+        # inside alpha.py, the tests/ mention, and beta.py's longer
+        # identifier containing the name as a substring all fail to
+        # keep ``dead_public_function_name`` alive.
+        assert dead == {
+            "dead_public_function_name",
+            "dead_async_function_name",
+            "thirteen_char",
+        }
+        # Candidates: the three dead names plus the referenced helper.
+        # Excluded from candidacy entirely: the underscore name, the
+        # 12-char name (threshold is strictly longer than 12), and the
+        # twice-defined name.
+        assert total == 4
+
+    def test_libexec_text_mention_counts_as_a_reference(
+        self, tmp_path: Path,
+    ) -> None:
+        tree = _synthetic_tree(tmp_path)
+        _plant(tree, {
+            "core/pkg/gamma.py":
+                "def libexec_referenced_function() -> None:\n"
+                "    return None\n",
+            # Extensionless, non-python shebang: scanned as text.
+            "libexec/raptor-shim":
+                "#!/bin/sh\n"
+                "exec python3 -c 'from core.pkg.gamma import "
+                "libexec_referenced_function; "
+                "libexec_referenced_function()'\n",
+        })
+        dead, _total = dead_public_exports(tree)
+        assert "libexec_referenced_function" not in dead
+
+    def test_all_listing_in_another_module_counts_as_a_reference(
+        self, tmp_path: Path,
+    ) -> None:
+        tree = _synthetic_tree(tmp_path)
+        _plant(tree, {
+            "core/pkg/delta.py":
+                "def allmentioned_public_function() -> None:\n"
+                "    return None\n",
+            "core/pkg/exports.py":
+                '__all__ = ["allmentioned_public_function"]\n',
+        })
+        dead, _total = dead_public_exports(tree)
+        assert "allmentioned_public_function" not in dead
+
+    def test_nested_and_method_defs_are_not_candidates(
+        self, tmp_path: Path,
+    ) -> None:
+        tree = _plant(tmp_path, {
+            "core/pkg/alpha.py": _ALPHA,
+            "core/pkg/beta.py": _BETA,
+            "core/pkg/nested.py":
+                "class Holder:\n"
+                "    def method_level_function_name(self) -> None:\n"
+                "        return None\n"
+                "\n"
+                "def outer_wrapper_function() -> None:\n"
+                "    def nested_scope_function_name() -> None:\n"
+                "        return None\n"
+                "    nested_scope_function_name()\n",
+        })
+        dead, _total = dead_public_exports(tree)
+        assert "method_level_function_name" not in dead
+        assert "nested_scope_function_name" not in dead
+        # The module-level wrapper itself IS a dead candidate.
+        assert "outer_wrapper_function" in dead
+
+
+class TestGateDirections:
+    def test_within_budget_passes_and_over_budget_fails(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        tree = _synthetic_tree(tmp_path)  # three dead exports
+        assert main(["--root", str(tree), "--budget", "3"]) == 0
+        out = capsys.readouterr().out
+        assert "3 dead public export(s)" in out
+        assert main(["--root", str(tree), "--budget", "2"]) == 1
+        out = capsys.readouterr().out
+        assert "exceed the budget of 2 (+1)" in out
+        # The offenders are named, sorted, under the newly-dead header
+        # (synthetic names are not in the shipped diagnostic snapshot).
+        assert "newly dead" in out
+        assert out.index("dead_async_function_name") < out.index(
+            "dead_public_function_name",
+        ) < out.index("thirteen_char")
+
+    def test_headroom_prompts_lowering_the_budget(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        tree = _synthetic_tree(tmp_path)
+        assert main(["--root", str(tree), "--budget", "5"]) == 0
+        assert "lower DEAD_EXPORT_BUDGET to 3" in capsys.readouterr().out
+
+    def test_tree_without_core_modules_fails_loudly(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        assert main(["--root", str(empty), "--budget", "0"]) == 1
+        assert "no censusable core/ modules" in capsys.readouterr().out
+
+    def test_vacuous_candidate_census_fails_loudly(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        # Modules exist but hold zero candidates: a pass earned by
+        # measuring nothing must not be a pass.
+        tree = _plant(tmp_path, {
+            "core/pkg/alpha.py": "def short() -> None:\n    return None\n",
+        })
+        assert main(["--root", str(tree), "--budget", "0"]) == 1
+        assert "census went vacuous" in capsys.readouterr().out
+
+    def test_unparseable_module_fails_the_census(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        tree = _synthetic_tree(tmp_path)
+        _plant(tree, {"core/pkg/broken.py": "def broken(:\n"})
+        assert main(["--root", str(tree), "--budget", "99"]) == 1
+        assert "unparseable module" in capsys.readouterr().out
+
+    def test_missing_root_is_a_usage_error(self, tmp_path: Path) -> None:
+        assert main(["--root", str(tmp_path / "no-such-dir")]) == 2
+
+
+class TestShippedTree:
+    def test_live_tree_passes_the_gate(self) -> None:
+        proc = subprocess.run(
+            [sys.executable, str(SCRIPT)],
+            capture_output=True, text=True, check=False, cwd=str(REPO),
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert "[dead-exports]" in proc.stdout
+
+    def test_snapshot_entries_are_census_shaped(self) -> None:
+        # The snapshot is refreshed by pasting ``--list`` output; a
+        # stray header or whitespace line in the paste must not ride
+        # in as a "name".
+        assert KNOWN_DEAD
+        for name in KNOWN_DEAD:
+            assert re.fullmatch(r"\w{13,}", name), name
+        assert isinstance(DEAD_EXPORT_BUDGET, int)
+        assert DEAD_EXPORT_BUDGET > 0
+
+
+def test_gate_is_wired_into_the_pr_gate_and_daily_sweep() -> None:
+    # Presence pin for lint.yml's repo-invariants job; exact-set
+    # parity with miswiring-scan.yml is enforced by
+    # test_ci_controls_docs, but both invocations are pinned here so a
+    # drop from EITHER surface fails by name.
+    wired = "python3 .github/scripts/check_dead_public_exports.py"
+    lint = (REPO / ".github/workflows/lint.yml").read_text(encoding="utf-8")
+    invariants = lint.split("\n  repo-invariants:", 1)[1]
+    assert wired in invariants, (
+        "dead-public-export ratchet dropped from lint.yml's "
+        "repo-invariants job"
+    )
+    sweep = (REPO / ".github/workflows/miswiring-scan.yml").read_text(
+        encoding="utf-8",
+    )
+    assert wired in sweep, (
+        "dead-public-export ratchet dropped from the daily sweep"
+    )

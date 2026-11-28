@@ -1,0 +1,986 @@
+#!/usr/bin/env python3
+"""Dead-public-export ratchet over ``core/``.
+
+A module-level function whose name carries no leading underscore
+advertises itself as load-bearing API, yet hundreds of such names in
+``core/`` are referenced from nowhere outside their own defining
+module. At that scale the public/private signal is dead: a maintainer
+cannot tell which exports callers depend on and which are internals
+that merely forgot their underscore. The debt is not fixed by a bulk
+rename (churn, review noise, conflict risk across in-flight work) —
+it is fixed by a RATCHET: the count of dead public exports may never
+grow, underscore-ing happens opportunistically during other work, and
+the budget below is lowered as cleanups land.
+
+Census (matches the audit that sized the debt, so the measurement
+stays comparable): every PUBLIC module-level ``def``/``async def`` in
+non-test ``core/`` modules whose name is longer than 12 characters
+(shorter names collide with generic vocabulary — ``main``, ``run``,
+``parse`` — and drown the signal) and which is defined exactly once
+at module level across the censused set (same-named per-channel
+interfaces are intentional and stay out). A candidate is DEAD when no
+OTHER runtime file mentions its name: the reference universe is the
+shared runtime Python-source universe (``runtime_universe`` — core,
+packages, plugins, engine, libexec, repo-root entry modules, tests
+excluded) plus every remaining ``libexec/`` launcher scanned as text
+(the launchers are extensionless and not all python-shebang'd).
+Matching is word-boundary equivalent: files are split into maximal
+``\\w+`` identifier tokens, so ``name(`` and ``name,`` count while a
+longer identifier merely containing the name does not. A re-export in
+a package ``__init__.py`` or a mention in another module's
+``__all__`` therefore counts as a reference — both live in files
+other than the defining module.
+
+The gate compares the dead count against ``DEAD_EXPORT_BUDGET``.
+``KNOWN_DEAD`` is a diagnostic snapshot only — it never gates; it
+exists so a failure can name the NEWLY dead exports instead of
+dumping the whole backlog.
+
+Usage:
+    python3 .github/scripts/check_dead_public_exports.py
+    python3 .github/scripts/check_dead_public_exports.py --list
+    python3 .github/scripts/check_dead_public_exports.py --root <tree> --budget <n>
+
+Exit codes: 0 gate passes, 1 gate failure or census error, 2 usage
+error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import re
+import sys
+from collections.abc import Iterable, Mapping
+from pathlib import Path
+
+import runtime_universe
+
+_DEFAULT_ROOT: Path = Path(__file__).resolve().parents[2]
+
+# Census threshold: only names LONGER than 12 characters are counted
+# (the audit's threshold; see the module docstring for why).
+_MIN_NAME_LENGTH: int = 13
+
+# The ratchet. Dead public exports in core/ may number at most this
+# many. Two-direction rationale:
+#   why not lower: the existing debt is deliberately NOT being
+#     bulk-renamed — this gate only stops GROWTH, and underscore-ing
+#     happens opportunistically inside other work, so the budget must
+#     admit today's backlog;
+#   why not higher: any increase means a NEW public module-level
+#     function was added (or an existing one orphaned) with no caller
+#     outside its own module — exactly the signal-rot this gate
+#     exists to stop; new internals take a leading underscore instead.
+# Maintenance: when a cleanup lands and the script reports headroom,
+# LOWER this constant to the printed current count. NEVER raise it —
+# raising requires justifying, in review, why a new dead public
+# export should exist at all (the honest spellings are an underscore
+# prefix or a real caller).
+DEAD_EXPORT_BUDGET: int = 701
+
+# Diagnostic snapshot of the dead-export backlog at the time the
+# budget was last touched. NOT a gate input: it only lets a failure
+# print the newly-dead names instead of the full backlog. Staleness
+# is harmless in both directions (a cleaned-up name lingering here is
+# never reported; a renamed survivor shows up as "newly dead", which
+# is accurate). Refresh by pasting the output of ``--list`` whenever
+# the budget is lowered.
+KNOWN_DEAD: frozenset[str] = frozenset({
+    "accounting_context_kwargs",
+    "acknowledge_park",
+    "active_project_sandbox_floor",
+    "active_project_target",
+    "actual_phase_split",
+    "address_taken_occurrences",
+    "adjust_triage_for_cpg_confidence",
+    "aggregate_strategy_stats",
+    "all_sanitizer_callables",
+    "allowed_registry_hosts",
+    "analyze_complexity",
+    "analyze_php_source",
+    "ancestor_bindings",
+    "append_calibration",
+    "append_records",
+    "apply_degradation",
+    "apply_feedback",
+    "archive_target_identity",
+    "arm_parent_death",
+    "artifact_shape",
+    "asm_findings_to_mechanical",
+    "assemble_barrier_query",
+    "assert_pipeline_invariants",
+    "assess_exposure_context",
+    "audit_dir_path",
+    "audit_protected_paths",
+    "backlog_pointer",
+    "bare_console_config_offences",
+    "bare_function_name",
+    "binary_context_anchor",
+    "bind_alloc_access",
+    "bind_loop_access",
+    "bucket_age_days",
+    "build_adjacency_from_gaps",
+    "build_alarm_record",
+    "build_baseline_records",
+    "build_builtin_models",
+    "build_cache_key",
+    "build_canary_prompt",
+    "build_clone_index",
+    "build_cpp_callgraph",
+    "build_edge_obligations",
+    "build_edge_prompt",
+    "build_engagement_document",
+    "build_enriched_sarif",
+    "build_extraction_bundle",
+    "build_finding_detail",
+    "build_finding_record",
+    "build_flow_query",
+    "build_from_annotations",
+    "build_gap_record",
+    "build_guard_dominance_query",
+    "build_invariant_prompt",
+    "build_label_records",
+    "build_macro_table",
+    "build_mutant_label",
+    "build_provenance",
+    "build_provenance_ref",
+    "build_queue_record",
+    "build_refutation_prompt",
+    "build_request",
+    "build_run_record",
+    "build_run_report",
+    "build_rust_macro_table",
+    "build_signal_index",
+    "build_spec_prompt",
+    "build_summary_from_query_outputs",
+    "build_taint_pairs",
+    "build_task_factory",
+    "build_token_map",
+    "build_verdict",
+    "builtin_profiles_dir",
+    "calibration_entry",
+    "call_lines_of",
+    "call_llm_for_rule_refinement",
+    "callees_from_source",
+    "canonical_file_language",
+    "canonical_pe_identity_from_guid_string",
+    "cap_confidence_for_unobserved",
+    "capture_declaration",
+    "channel_labels_dir",
+    "check_all_fields",
+    "check_buffer_size_mismatch",
+    "check_cleanup_consistency",
+    "check_compatible",
+    "check_compiler_security",
+    "check_completeness",
+    "check_composition_violations",
+    "check_coverage_with_cfg",
+    "check_cross_function",
+    "check_detection",
+    "check_dwarf_types",
+    "check_evidence_staleness",
+    "check_flow_trace_feasibility",
+    "check_format_string",
+    "check_guard_sufficiency",
+    "check_indirect_flow",
+    "check_inlined_ops",
+    "check_invariant_multi_site",
+    "check_lock_imbalance",
+    "check_missing_clear",
+    "check_off_by_one",
+    "check_operator_consistency",
+    "check_ordering_violations",
+    "check_pivot_gate",
+    "check_repo_codeql_trust",
+    "check_sign_confusion",
+    "check_site_preservation",
+    "check_tool_updates",
+    "check_unchecked_return",
+    "check_zero_length_loop_entry",
+    "checked_claim",
+    "checked_write_path",
+    "clamp_path_proximity",
+    "classify_conditions_batch",
+    "classify_file_class",
+    "classify_flip",
+    "classify_fn_source",
+    "classify_function_role",
+    "classify_inspect_failure",
+    "classify_outcome",
+    "classify_primitive",
+    "classify_source",
+    "classify_taint_batch",
+    "classify_toolchain_name",
+    "clear_parse_cache",
+    "clear_probe_cache",
+    "clipped_output",
+    "close_inherited_fds",
+    "cmd_chain_closure",
+    "cmd_recommend",
+    "cocci_rule_for_cwe",
+    "cocci_rules_dir",
+    "cocci_rules_for_cwe",
+    "code_snapshot",
+    "codeql_extraction_notes",
+    "codeql_feasibility",
+    "codeql_query_dir",
+    "collect_descendants",
+    "collect_label_files",
+    "collect_observed_functions",
+    "collect_owned_flat_root",
+    "collect_read_site",
+    "collect_write_site",
+    "compact_store_file",
+    "compare_sink_guards",
+    "compare_versions",
+    "comparison_inputs",
+    "complete_lifecycle",
+    "compose_pinned_image",
+    "compute_cyclomatic_complexity",
+    "compute_edge_gaps",
+    "compute_reasoning_divergence",
+    "compute_strategy_weights",
+    "conditional_unsigned_copy_size",
+    "config_for_mode",
+    "confirm_finding_flow",
+    "constraints_for_guard",
+    "contexts_for_family",
+    "conversion_changes_value",
+    "convert_agentic_to_validate",
+    "convert_audit_to_validate",
+    "corpus_env_summary",
+    "correlate_sandbox_triage",
+    "corroborate_finding",
+    "cpg_reachability_weight",
+    "cross_tab_rows",
+    "curated_rule_role",
+    "current_subject",
+    "dampen_pileup_pre_export",
+    "decode_ask_response",
+    "decompress_single",
+    "default_confidence",
+    "default_executors",
+    "default_floors",
+    "dependency_materials_current",
+    "derive_conduit_summaries",
+    "derive_flavour",
+    "derive_focus_areas",
+    "derive_source_summaries",
+    "derive_stage_budget",
+    "derive_tf_helpers",
+    "derive_wrapper_summaries",
+    "derived_max_joern_cpg_timeout_s",
+    "describe_selection",
+    "detect_DOTNET_ROOT",
+    "detect_GOROOT",
+    "detect_JAVA_HOME",
+    "detect_RUSTUP_HOME",
+    "detect_field_parity_deviations",
+    "detect_framework",
+    "detect_language_from_shebang",
+    "detect_library_target",
+    "detect_uninit_leak_cpg",
+    "detect_uninit_leak_regex",
+    "detector_modules",
+    "detector_set_fingerprint",
+    "device_sources",
+    "diagnose_gate_engagement",
+    "diff_sarif_data",
+    "directly_requestable_library",
+    "discover_cocci_rules",
+    "discover_codeql_rules",
+    "discover_seed_paths",
+    "discover_semgrep_rules",
+    "drop_capabilities",
+    "edge_callee_id",
+    "emit_channel_labels",
+    "enforce_context_map_budget",
+    "enrich_all_traces",
+    "enrich_attack_surface_with_taint",
+    "enrich_trace_with_assumption_filter",
+    "enrich_trace_with_joern",
+    "enrich_trace_with_siblings",
+    "ensure_audit_dirfd",
+    "ensure_inprocess_dispatcher_env",
+    "ensure_runbook",
+    "enter_frontend",
+    "entries_from_checklist",
+    "entries_from_context_map",
+    "entry_fields_offloaded",
+    "environment_snapshot",
+    "errored_count",
+    "estimate_artifact_usd",
+    "estimate_call_graph_bytes",
+    "eval_predicate",
+    "evaluate_probe_response",
+    "executed_before",
+    "expand_function",
+    "expanded_location_key",
+    "expected_rule_hits_check",
+    "export_findings_directory",
+    "extract_bounds_constraints",
+    "extract_bug_class",
+    "extract_concepts",
+    "extract_conditions_from_annotation",
+    "extract_conditions_from_flow_trace",
+    "extract_conditions_from_hypothesis",
+    "extract_constant_value",
+    "extract_contract",
+    "extract_field_accesses",
+    "extract_fix_functions",
+    "extract_flow_binding",
+    "extract_from_content",
+    "extract_go_summaries",
+    "extract_guards_for_files",
+    "extract_hypothesis_identifiers",
+    "extract_imports_from_checklist",
+    "extract_java_summaries",
+    "extract_js_summaries",
+    "extract_model_from_envelope",
+    "extract_php_summaries",
+    "extract_postconditions",
+    "extract_resolved_model",
+    "extract_rootfs_tar",
+    "extract_rust_summaries",
+    "extract_seed_candidates",
+    "extract_session_id",
+    "extract_sink_arg_identifiers",
+    "extract_sink_guards_python",
+    "extract_sink_sets",
+    "extract_source_sink",
+    "extract_transform_sequences",
+    "extract_weaknesses",
+    "feasibility_fields",
+    "feasibility_source_digest",
+    "file_breakdown",
+    "find_alias_escapes",
+    "find_audit_chains",
+    "find_binary_artifacts",
+    "find_binary_run_dirs",
+    "find_by_failure_mode",
+    "find_capability_checks",
+    "find_delegation",
+    "find_dispatch_members",
+    "find_function_in_checklist",
+    "find_heap_mismatch_witness",
+    "find_inflection",
+    "find_mutation_sites",
+    "find_peer_functions",
+    "find_project_log_dirs",
+    "find_sanitizer_re_review_targets",
+    "find_sink_calls",
+    "find_sink_callsites",
+    "find_unguarded_paths",
+    "finding_block",
+    "finding_is_confirmed",
+    "finding_is_token_premised",
+    "finding_matches",
+    "fit_to_budget",
+    "fix_pattern_variant_gaps",
+    "fix_sweep_targets",
+    "floors_registry",
+    "flow_template_for_cwe",
+    "format_asymmetry_finding",
+    "format_asymmetry_report",
+    "format_batch_prompt",
+    "format_block_sibling_findings_for_prompt",
+    "format_bridge_summary",
+    "format_callee_defenses",
+    "format_callsite_deviations_for_prompt",
+    "format_capabilities_table",
+    "format_capability_report",
+    "format_compare",
+    "format_depth_limit_report",
+    "format_evidence_chain",
+    "format_file_breakdown",
+    "format_findings_summary",
+    "format_for_prompt",
+    "format_framework_context",
+    "format_limits_summary",
+    "format_llm_sibling_banner",
+    "format_progress_trend",
+    "format_read_tracking",
+    "format_sandbox_summary",
+    "format_stability",
+    "format_transform_sequences_for_prompt",
+    "format_transitive_taint",
+    "fortified_import_names",
+    "fresh_identity",
+    "from_emission_report",
+    "function_parameter_names",
+    "function_spans_regex",
+    "generalise_line",
+    "generate_corpus_for_pair",
+    "generate_fixtures",
+    "generate_manifest_b",
+    "generate_manifests",
+    "generate_per_cwe_manifests",
+    "generate_probe_source",
+    "generate_python_harness",
+    "generate_sample_config",
+    "generate_taint_query",
+    "get_cli_disable",
+    "get_cpg_profile",
+    "get_degradation_breaker",
+    "get_output_limit",
+    "get_project_propagators",
+    "get_resource_limits",
+    "get_rule_role",
+    "get_sandbox_profile",
+    "graduated_cocci_dir",
+    "graduated_semgrep_dir",
+    "graph_risk_context_for_target",
+    "group_by_decision_class",
+    "group_by_finding",
+    "group_by_reachability",
+    "group_labels_by_channel",
+    "guard_snapshot_supported",
+    "guard_tested_sinks",
+    "guard_view_failure_count",
+    "guards_for_site",
+    "harvest_diff_dir",
+    "harvest_entry_fields",
+    "harvest_git_repo",
+    "has_safety_self_contradiction",
+    "hit_joins_label",
+    "holder_liveness",
+    "host_integer_abi",
+    "hypothesis_to_semgrep_rule",
+    "identify_error_branches",
+    "identify_peer_groups",
+    "import_audit_evidence",
+    "import_closure",
+    "import_record",
+    "import_results",
+    "include_path_is_safe",
+    "infer_language_from_paths",
+    "infer_security_context",
+    "infer_spec_with_llm_sync",
+    "inspect_header",
+    "install_sigterm_grace",
+    "installation_output",
+    "installation_protection_notice",
+    "interim_report_path",
+    "interstitial_span",
+    "invariant_violations_for_hypothesis",
+    "invariants_contradicting_finding",
+    "iris_refutation_fields",
+    "is_actionable",
+    "is_conduit_candidate",
+    "is_confirm_only_rule",
+    "is_confirmed_tier",
+    "is_decomp_safe_rule",
+    "is_deterministically_reproducible",
+    "is_entry_unreachable",
+    "is_predicate_only_smt_rule",
+    "is_protocol_state_hypothesis",
+    "is_security_fix",
+    "is_sigterm_requested",
+    "is_subagent_shell",
+    "is_vacuous_smt_verb",
+    "iter_findings",
+    "iter_free_text_fields",
+    "iter_trajectory_json",
+    "java_guard_scope_unverified",
+    "jeffreys_prior",
+    "label_set_hash",
+    "last_activity_age_s",
+    "launch_feasibility",
+    "layer_decompression_budget",
+    "layer_entry_count_budget",
+    "learned_check_functions",
+    "learned_collection_pairs",
+    "learned_resource_limits",
+    "learned_state_fields",
+    "learned_verify_release_pairs",
+    "legacy_read_path",
+    "lexical_fallback_status",
+    "library_cache_dir",
+    "lifecycle_findings_to_constraints",
+    "list_channels",
+    "load_assignments",
+    "load_build_ledger",
+    "load_channel_labels",
+    "load_component_priors",
+    "load_document",
+    "load_exploit_outcomes",
+    "load_findings",
+    "load_forecast",
+    "load_from_orchestrated_report",
+    "load_index_aggregates",
+    "load_model_brokers",
+    "load_package_callgraph",
+    "load_pairs_from_cve_diff_runs",
+    "load_pending_questions",
+    "load_phase_aborts",
+    "load_pinned_sources",
+    "load_presweep_flows_cache",
+    "load_project_assumptions",
+    "load_run_spec",
+    "load_span_index",
+    "load_tool_coverage",
+    "load_validator",
+    "looks_like_connectivity_error",
+    "lookup_header_function",
+    "make_anon_call_var",
+    "make_array_resolver",
+    "make_llm_extractor",
+    "max_shard_bytes",
+    "measure_fixture",
+    "measured_artifact_spend",
+    "mechanism_matches",
+    "mentioned_sanitizers",
+    "merge_engine_outcomes",
+    "merge_inventories",
+    "merge_matches",
+    "merge_results",
+    "merge_signals",
+    "merge_spec_response_data",
+    "merge_state_fields",
+    "merge_with_priority",
+    "mine_security_fixes",
+    "minimal_devices",
+    "model_reliability",
+    "model_uses_metered_api",
+    "models_fitting",
+    "mount_attributes",
+    "namespace_init",
+    "native_namespace",
+    "negate_comparison",
+    "negative_control_fixture",
+    "normalise_expected",
+    "normalise_language",
+    "normalize_quote",
+    "normalize_ran_channels",
+    "normalize_registry_token",
+    "normalize_scope_name",
+    "normalize_source",
+    "note_http_version",
+    "observe_abi_probe_object",
+    "observe_llm_sibling_runs",
+    "one_shot_call",
+    "oracle_from_fn",
+    "other_sessions",
+    "override_claim",
+    "pack_write_lock",
+    "park_artifact",
+    "parse_apk_installed",
+    "parse_batch_response",
+    "parse_dependency_output",
+    "parse_determine_expression",
+    "parse_dpkg_status",
+    "parse_error_lines",
+    "parse_fix_hunks",
+    "parse_guard_lines",
+    "parse_image_config",
+    "parse_inspect_payload",
+    "parse_log_entry",
+    "parse_major_minor",
+    "parse_os_release",
+    "parse_pinned_sources",
+    "parse_probe_claim",
+    "parse_properties_strict",
+    "parse_refutation",
+    "parse_return_lines",
+    "parse_rpm_sqlite",
+    "parse_sections",
+    "parse_show_diff",
+    "parse_stage_role",
+    "parse_stream_json_lines",
+    "parse_suffix_list",
+    "parse_taint_lines",
+    "parse_version",
+    "path_in_target",
+    "php_interstitial_is_handler",
+    "php_sql_additions_failure_count",
+    "physical_path",
+    "pl_kernel_items",
+    "prepare_protection",
+    "prepare_session_registry",
+    "prior_from_validation_labels",
+    "probative_channels",
+    "probe_beyond_ceiling",
+    "probe_manifest_once",
+    "promote_misses",
+    "prompt_history",
+    "propagate_confidence",
+    "proposer_from_fn",
+    "protected_mount_aliases",
+    "protocol_counts",
+    "provenance_check",
+    "provider_for_family",
+    "quality_retry_prompt",
+    "query_sink_arg_index",
+    "quiet_third_party_loggers",
+    "raise_oom_score_adj",
+    "rank_findings_by_signal",
+    "read_container_ip",
+    "read_git_link_with_stat",
+    "read_parity_records",
+    "read_tracking_status",
+    "read_tuning_max_llm_workers",
+    "reap_dead_pid_dirs",
+    "receipt_preconditions",
+    "record_content_sha256",
+    "record_session",
+    "record_validate_feedback_outcome",
+    "recover_macro_defined_functions",
+    "reduce_claims",
+    "reference_inputs_digest",
+    "refresh_constraint_statuses",
+    "refresh_sources_plan",
+    "regex_surface_census",
+    "regional_prefix_of",
+    "register_renderer",
+    "registry_authority",
+    "regression_gaps",
+    "reject_loop_backing",
+    "reject_mount_aliases",
+    "release_response",
+    "remove_owner_marker",
+    "render_allowlist",
+    "render_candidate_yaml",
+    "render_finding_markdown",
+    "render_flow_rule",
+    "render_grouped_findings_markdown",
+    "render_parity_report",
+    "repair_tool_result_pairing",
+    "repin_current_mount",
+    "request_shutdown",
+    "require_human_for_agent_dispatch",
+    "require_local_filesystem",
+    "require_platform",
+    "require_sandbox_profile",
+    "reserve_anon_names",
+    "reset_active_transcript",
+    "reset_checkpoint_registry",
+    "reset_default_circuit_breaker",
+    "reset_parser_cache",
+    "reset_probe_cache",
+    "reset_scan_memo",
+    "reset_warn_once",
+    "resolve_build_execution_detail",
+    "resolve_context",
+    "resolve_greatest_leq",
+    "resolve_memory_type",
+    "resolve_reachability",
+    "resolve_repo_trust_detail",
+    "resolve_target_kind",
+    "resolve_trees",
+    "retrieval_terms",
+    "review_work_active",
+    "rows_from_candidate_validators",
+    "rule_targets_label",
+    "ruling_confirmation_fields",
+    "run_binding_nonced",
+    "run_cocci_engine",
+    "run_codeql_engine",
+    "run_composition",
+    "run_deterministically_reproducible",
+    "run_guard_predicate_check",
+    "run_heap_copy_check",
+    "run_integer_truncation_check",
+    "run_joern_sweep",
+    "run_label_kind",
+    "run_lock_path",
+    "run_perlasm_pass",
+    "run_proto_length_check",
+    "run_semgrep_engine",
+    "run_struct_field_check",
+    "runtime_console_offences",
+    "sanitise_name",
+    "sanitise_path",
+    "sanitise_string_literal",
+    "sanitizer_cuts_source_to_sink",
+    "save_feedback_state",
+    "save_presweep_flows_cache",
+    "save_state_fields",
+    "save_token_map",
+    "scalar_access_proofs",
+    "scan_for_homoglyphs",
+    "scan_java_source",
+    "scan_null_concat",
+    "scan_shell_word",
+    "scan_source_file",
+    "scan_sync_escape",
+    "scope_smt_feasibility",
+    "scoring_spans",
+    "seatbelt_parent_proxy_url",
+    "seeds_from_crash_contexts",
+    "seeds_from_cvefix_corpus",
+    "seeds_from_journal",
+    "semgrep_config_dirs",
+    "semgrep_rule_for_cwe",
+    "set_cli_readable_paths",
+    "set_cli_tool_paths",
+    "set_console_log_level",
+    "set_degradation_breaker",
+    "should_infer_with_llm",
+    "sink_buffer_sizes",
+    "sink_classes_for_rule",
+    "sink_size_signedness",
+    "slice_model_diagnostic",
+    "smt_child_env",
+    "smt_feasibility_fields",
+    "snapshot_stats",
+    "source_confirms_correction",
+    "sources_md_path",
+    "split_bad_good_spans",
+    "split_setting_key",
+    "split_www_authenticate_challenges",
+    "stability_groups",
+    "stage_role_decision_class",
+    "stamp_lock_holder",
+    "stamp_manual_override",
+    "start_orphan_watchdog",
+    "store_binding",
+    "strategy_for_cwe",
+    "strip_jsonc_comments",
+    "strip_sql_noise",
+    "strip_tools_text",
+    "strongest_evidence_tier",
+    "subagent_shell_cap_s",
+    "summarise_egress",
+    "summarize_attempts",
+    "summarize_module",
+    "summary_from_dict",
+    "synthesize_from_results",
+    "synthesize_one",
+    "synthesize_over_corpus",
+    "tamper_events",
+    "tamper_marker_path",
+    "target_rules_key",
+    "tcp_keepalive_socket_options",
+    "title_request",
+    "tool_scope_for_cwe",
+    "translate_candidates",
+    "translate_chains_to_goals",
+    "trigger_bytes",
+    "truncation_loses_bits",
+    "try_coccinelle_resolve",
+    "try_codeql_resolve",
+    "unacknowledged_parks",
+    "uninstall_sigterm_grace",
+    "unsandboxed_optout_active",
+    "user_namespace",
+    "validate_user_state",
+    "validate_zip_contents",
+    "verb_pair_vocabulary",
+    "verify_checked_claim",
+    "verify_coverage_row",
+    "verify_deep_report",
+    "verify_feasibility_graded",
+    "verify_report",
+    "verify_ruling_confirmation",
+    "verify_validation_outcome_row",
+    "verify_witness_execution_graded",
+    "victim_expr_valid",
+    "volatile_target_reason",
+    "weak_informative_prior",
+    "weight_functions",
+    "witness_execution_fields",
+    "write_edge_obligations",
+    "write_fix_pointer_artifact",
+    "write_interim_report",
+    "write_not_attempted",
+    "write_observation_records",
+    "write_source_syntax_observation",
+    "writes_fixed_stack_buffer",
+    "written_never_read",
+})
+
+
+def _is_test_named(name: str) -> bool:
+    """Test-file names excluded everywhere (tests/ DIRS are already
+    excluded by the shared runtime universe)."""
+    return name.startswith("test_") or name == "conftest.py"
+
+
+def export_census_files(root: Path) -> list[Path]:
+    """The export-census universe: non-test ``core/`` python modules.
+
+    Derived from the shared runtime universe (which already drops
+    test dirs, fixtures, ``conftest.py``, dot-dirs, ``core/testing/``
+    and subsystem ``scripts/`` dirs), narrowed to ``core/`` and to
+    real ``.py`` modules.
+    """
+    core = (root / "core").resolve()
+    return [
+        path
+        for path in runtime_universe.runtime_file_universe(root)
+        if path.suffix == ".py"
+        and not _is_test_named(path.name)
+        and path.is_relative_to(core)
+    ]
+
+
+def reference_universe(root: Path) -> list[Path]:
+    """Every runtime file whose text can keep an export alive.
+
+    The shared runtime universe (all five runtime roots plus the
+    repo-root entry modules), plus the ``libexec/`` launchers the
+    universe's python-shebang probe skips — a shell shim that spells
+    a function name in a ``python3 -c`` block is still a caller.
+    """
+    files = [
+        path
+        for path in runtime_universe.runtime_file_universe(root)
+        if not _is_test_named(path.name)
+    ]
+    libexec = (root / "libexec").resolve()
+    if libexec.is_dir():
+        known = set(files)
+        files.extend(
+            path
+            for path in sorted(libexec.rglob("*"))
+            if path.is_file()
+            and path not in known
+            and not _is_test_named(path.name)
+        )
+    return files
+
+
+def census_candidates(files: Iterable[Path]) -> dict[str, Path]:
+    """Public long-named module-level defs defined exactly once.
+
+    Returns ``{name: defining file}``. Strictly module-level: only
+    direct children of the module body count, async included. A name
+    defined at module level more than once across the censused set
+    (or twice in one module) is dropped — same-named per-channel
+    interfaces are intentional, not dead.
+
+    A file that does not parse fails the census loudly (raises
+    SyntaxError) — an unparseable runtime module must never silently
+    shrink the universe into a pass.
+    """
+    definitions: dict[str, list[Path]] = {}
+    for path in files:
+        tree = ast.parse(path.read_bytes(), filename=str(path))
+        for node in tree.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            name = node.name
+            if name.startswith("_") or len(name) < _MIN_NAME_LENGTH:
+                continue
+            definitions.setdefault(name, []).append(path)
+    return {
+        name: paths[0]
+        for name, paths in definitions.items()
+        if len(paths) == 1
+    }
+
+
+def referenced_names(
+    candidates: Mapping[str, Path], files: Iterable[Path],
+) -> set[str]:
+    """Candidate names mentioned by any file OTHER than their definer.
+
+    Word-boundary semantics via tokenisation: each file is split into
+    maximal ``\\w+`` runs (identifier tokens), and a candidate is
+    referenced iff its exact token appears. For identifier-shaped
+    names this is equivalent to a ``\\b<name>\\b`` regex per name,
+    but costs one linear pass per file instead of one scan per
+    name-file pair. Only tokens long enough to be candidates are
+    materialised.
+    """
+    token_re = re.compile(rf"\w{{{_MIN_NAME_LENGTH},}}")
+    names = frozenset(candidates)
+    referenced: set[str] = set()
+    for path in files:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for name in names.intersection(token_re.findall(text)):
+            if name not in referenced and path != candidates[name]:
+                referenced.add(name)
+        if len(referenced) == len(names):
+            break
+    return referenced
+
+
+def dead_public_exports(root: Path) -> tuple[set[str], int]:
+    """(dead candidate names, total candidate count) under ``root``."""
+    candidates = census_candidates(export_census_files(root))
+    referenced = referenced_names(candidates, reference_universe(root))
+    return set(candidates) - referenced, len(candidates)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=_DEFAULT_ROOT)
+    parser.add_argument(
+        "--budget", type=int, default=None,
+        help="override DEAD_EXPORT_BUDGET (tests and local what-ifs; "
+             "CI runs the embedded constant)",
+    )
+    parser.add_argument(
+        "--list", action="store_true",
+        help="print every dead export (sorted) — the opportunistic "
+             "cleanup worklist, and the KNOWN_DEAD refresh source",
+    )
+    args = parser.parse_args(argv)
+    root = args.root.resolve()
+    if not root.is_dir():
+        print(f"[dead-exports] usage error: --root {root} is not a directory")
+        return 2
+    budget = DEAD_EXPORT_BUDGET if args.budget is None else args.budget
+
+    try:
+        files = export_census_files(root)
+        if not files:
+            print(f"[dead-exports] error: no censusable core/ modules "
+                  f"under {root} — wrong tree?")
+            return 1
+        candidates = census_candidates(files)
+        if not candidates:
+            # Anti-vacuity: a tree with censusable modules but ZERO
+            # candidates means the def collection went vacuous — a
+            # pass earned by measuring nothing is not a pass.
+            print(f"[dead-exports] error: zero public module-level "
+                  f"candidates across {len(files)} core/ modules under "
+                  f"{root} — census went vacuous")
+            return 1
+        referenced = referenced_names(candidates, reference_universe(root))
+    except SyntaxError as err:
+        print(f"[dead-exports] error: unparseable module: {err}")
+        return 1
+
+    dead = sorted(set(candidates) - referenced)
+    if args.list:
+        for name in dead:
+            print(name)
+
+    if len(dead) > budget:
+        newly = sorted(set(dead) - KNOWN_DEAD)
+        print(f"[dead-exports] {len(dead)} dead public export(s) in "
+              f"core/ exceed the budget of {budget} "
+              f"(+{len(dead) - budget}).")
+        if newly:
+            print("[dead-exports] newly dead (not in the diagnostic "
+                  "snapshot):")
+            for name in newly:
+                print(f"  {name}")
+        else:
+            print("[dead-exports] every dead name is already in the "
+                  "diagnostic snapshot — all dead exports:")
+            for name in dead:
+                print(f"  {name}")
+        print(
+            "[dead-exports] a public module-level function nothing else "
+            "references is internals wearing an API name: give it a "
+            "leading underscore (or its real caller). The budget in "
+            ".github/scripts/check_dead_public_exports.py only ever "
+            "moves DOWN.",
+        )
+        return 1
+
+    headroom = budget - len(dead)
+    note = (f" — headroom {headroom}: lower DEAD_EXPORT_BUDGET to "
+            f"{len(dead)}" if headroom else "")
+    print(f"[dead-exports] {len(dead)} dead public export(s) across "
+          f"{len(candidates)} censused core/ candidates, within the "
+          f"budget of {budget}{note}.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
