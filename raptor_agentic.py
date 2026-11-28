@@ -3195,6 +3195,13 @@ def main() -> int:
     _target_kind = getattr(args, "target_kind", "auto")
     if _target_kind != "auto":
         os.environ[RaptorConfig.ENV_TARGET_KIND] = _target_kind
+    else:
+        # No per-run flag: the active project's persisted target-kind
+        # setting (`/project set target-kind <kind>`) fills in, exported
+        # through the same env channel. Env > flag > setting > auto;
+        # same one-target rule as the trust markers.
+        from core.project.trust import apply_project_target_kind
+        apply_project_target_kind(args)
 
     if not args.repo:
         parser.error("--repo is required (or launch via `raptor` from the target directory)")

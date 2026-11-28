@@ -553,6 +553,12 @@ Examples:
     # 'auto' leaves it unset (per-target detection). See raptor_agentic.py.
     if getattr(args, "target_kind", "auto") != "auto":
         os.environ[RaptorConfig.ENV_TARGET_KIND] = args.target_kind
+    else:
+        # No per-run flag: the active project's persisted target-kind
+        # setting fills in (env > flag > setting > auto; one-target
+        # rule applies). See core.project.trust.apply_project_target_kind.
+        from core.project.trust import apply_project_target_kind
+        apply_project_target_kind(args)
     # --sanitizer-cut → resolve + export so the dataflow gate (in-proc
     # and any analysis subprocess) sees a consistent mode (review #4).
     _sc = sanitizer_cut_config.configure_from_args(

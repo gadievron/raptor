@@ -768,6 +768,88 @@ def apply_project_sandbox_floor(
     return label
 
 
+def active_project_target_kind(
+    run_dir: str | Path | None = None,
+) -> str | None:
+    """The governing project's ``target-kind`` setting (one of the
+    ``VALID_TARGET_KINDS`` labels), or ``None``. Best-effort, same
+    failure posture as :func:`active_project_sandbox_floor` — a
+    missing project or schema mismatch resolves to no setting
+    (per-target auto detection stands), never a crash."""
+    try:
+        from core.project.project import ProjectManager
+        mgr = ProjectManager()
+        active = _context_project_name(run_dir)
+        if not active:
+            return None
+        proj = mgr.load(active)
+        if not proj:
+            return None
+        label = proj.get_setting("target-kind")
+        return label if isinstance(label, str) and label else None
+    except Exception as exc:  # noqa: BLE001 — setting load must never break a run
+        from core.run.pin import ProjectArgvError
+        if isinstance(exc, ProjectArgvError):
+            raise
+        logger.warning(
+            "target-kind: project setting resolution failed (%s) — "
+            "proceeding with per-target auto detection", exc)
+        return None
+
+
+def apply_project_target_kind(
+    args=None, *, banner: bool = True,
+    target_path: str | Path | None = None,
+    run_dir: str | Path | None = None,
+) -> str | None:
+    """Consume the active project's ``target-kind`` setting at run
+    start by exporting it as ``RAPTOR_TARGET_KIND`` (the env override
+    the inventory's library-mode resolver and every subprocess
+    boundary already consult).
+
+    Precedence (most to least authoritative): a pre-set
+    ``RAPTOR_TARGET_KIND`` env var (CI / scripts — the existing
+    ``resolve_target_kind`` contract) > per-run ``--target-kind``
+    with a non-auto value > this project setting > per-target auto
+    detection. A persisted ``auto`` is equivalent to no setting and
+    exports nothing. Plain configuration, not a trust grant — but it
+    still only applies when the run's target matches the project's
+    target (the classification is a statement about ONE target).
+
+    Returns the exported label, or ``None`` when nothing applied.
+    Prints one banner line when the setting is loaded so the
+    classification source is never invisible.
+    """
+    from core.config import RaptorConfig
+    if os.environ.get(RaptorConfig.ENV_TARGET_KIND):
+        return None  # operator env override already governs
+    if getattr(args, "target_kind", "auto") not in (None, "auto"):
+        return None  # per-run flag wins; the flag path exports the env
+    label = active_project_target_kind(run_dir)
+    if not label or label == "auto":
+        return None
+    run_target = target_path or (
+        _derive_run_target(args) if args is not None
+        else os.environ.get("RAPTOR_CALLER_DIR") or None)
+    if not run_target_matches_project(run_target, run_dir):
+        notice = (
+            f"[*] project target-kind: '{label}' IGNORED — run "
+            f"target {run_target or '<unknown>'} is not the active "
+            f"project's target (the classification is asserted for "
+            f"one target only)"
+        )
+        if banner:
+            print(notice)
+        else:
+            logger.warning("%s", notice)
+        return None
+    os.environ[RaptorConfig.ENV_TARGET_KIND] = label
+    if banner:
+        print(f"[*] project target-kind: {label} "
+              f"(per-run --target-kind overrides)")
+    return label
+
+
 def resolve_build_execution(
     explicit: bool | None, *, banner: bool = True,
     target_path: str | Path | None = None,
@@ -805,8 +887,10 @@ __all__ = [
     "TrustResolution",
     "active_project_sandbox_floor",
     "active_project_target",
+    "active_project_target_kind",
     "active_project_trust",
     "apply_project_sandbox_floor",
+    "apply_project_target_kind",
     "apply_project_trust_flags",
     "emit_trust_banner",
     "freeze_gate_context",

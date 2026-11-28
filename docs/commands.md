@@ -1093,7 +1093,11 @@ list (not an open KV store), and identity fields (name, target,
 output_dir, created) are not settable. `description` and `notes` map
 to the existing project fields; `threat-model` points at an existing
 threat-model JSON (updates `threat_model_path`); `target-kind` is one
-of `library|hybrid|application|auto`; `build-command` stores per-
+of `library|hybrid|application|auto`, loaded at `/agentic` and
+`/codeql` run start when no per-run `--target-kind` is passed
+(precedence: `RAPTOR_TARGET_KIND` env > per-run flag > this setting >
+auto detection; applies only when the run targets the project's
+target); `build-command` stores per-
 language commands (`build-command.<lang>`; the bare key writes the
 `default` slot); `sandbox-floor` is the standing untrusted
 containment-floor consent, one of
