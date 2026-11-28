@@ -77,7 +77,7 @@ _MIN_NAME_LENGTH: int = 13
 # raising requires justifying, in review, why a new dead public
 # export should exist at all (the honest spellings are an underscore
 # prefix or a real caller).
-DEAD_EXPORT_BUDGET: int = 701
+DEAD_EXPORT_BUDGET: int = 700
 
 # Diagnostic snapshot of the dead-export backlog at the time the
 # budget was last touched. NOT a gate input: it only lets a failure
