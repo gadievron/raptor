@@ -7,7 +7,7 @@ mode = sys.argv[2]
 assert mode in {"normal", "error", "interrupt", "override"}
 output = Path(sys.argv[3]).resolve()
 assert not output.exists() and output.parent.is_dir()
-pins = {'core/llm/tests/conftest.py': 'f6a3fd21e9fc63ba1a90c1271acddd79a750e410661e9cd2be515c2ff75dc1bc', 'core/llm/tests/test_scorecard_flush_aggregation.py': '55e4e03e7ed4e09af94f2bd626e8aa3cbcb03f1bdc8b6305c9fbb7fffc32284c'}
+pins = {'core/llm/tests/conftest.py': 'f6a3fd21e9fc63ba1a90c1271acddd79a750e410661e9cd2be515c2ff75dc1bc', 'core/llm/tests/test_scorecard_flush_aggregation.py': '2dc23870f5f0aba904bc8dbfeac1033226b94dd07bde7b575555884715046565'}
 for name, digest in pins.items():
     assert hashlib.sha256((root / name).read_bytes()).hexdigest() == digest
 client_source = root / "core/llm/client.py"

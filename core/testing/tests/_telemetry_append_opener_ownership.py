@@ -4,7 +4,7 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from contextlib import ExitStack
 assert sys.flags.isolated and sys.flags.optimize == 0 and sys.dont_write_bytecode
-CFG = {'source_pins': {'packages/fuzzing/telemetry.py': '12f53d3095eb4b1971939681425c4620c6e8ac87db567f7f1d06fecbd5823702', 'core/atomic_fs/__init__.py': '78d2b9049b4e73f926eaca3c536af8d1d1abc5304c8ed5fad44b5dc3da204b23', 'packages/fuzzing/tests/test_telemetry_start_ownership.py': 'f7346527d4cdfd5fa7753f75b1d6f168d9f6c9f7bc2ffe79f1c23cd97d2e6a33'}, 'helper_sha256': {'_validate_mode': '1e3b4225f23e0848600357491898d8a436719b8547c9affd8a32abb9469d1493', '_close_write_fd': '928a9f8634b2ed595792508ca66d6f756be669ae45a0df7dfddccd63ebcdd96a', 'open_hardened_append': '12604f1fb1b56a5acf1abed5fff45e37cf0719f8402d091d3782fd8ee8f1b94c'}, 'start_sha256': '4a6c206cf9134b442bed0f4ee9c0dc1beb66d34afad5ed2e86c650d2b1f17b48', 'startup_fixture_sha256': '0e4461e9bc8c7d0819855f7c3b81b2021a533cd9a8b325f4932b3acfdd169eac'}
+CFG = {'source_pins': {'packages/fuzzing/telemetry.py': 'b94920ef9a18efe135e1b90464c650e82585c547ea6c0f4833dc958d29544805', 'core/atomic_fs/__init__.py': '78d2b9049b4e73f926eaca3c536af8d1d1abc5304c8ed5fad44b5dc3da204b23', 'packages/fuzzing/tests/test_telemetry_start_ownership.py': 'f7346527d4cdfd5fa7753f75b1d6f168d9f6c9f7bc2ffe79f1c23cd97d2e6a33'}, 'helper_sha256': {'_validate_mode': '1e3b4225f23e0848600357491898d8a436719b8547c9affd8a32abb9469d1493', '_close_write_fd': '928a9f8634b2ed595792508ca66d6f756be669ae45a0df7dfddccd63ebcdd96a', 'open_hardened_append': '12604f1fb1b56a5acf1abed5fff45e37cf0719f8402d091d3782fd8ee8f1b94c'}, 'start_sha256': '26ae6a2ecbeff468a3366eb0c7d348f0f36bdc0c0f9ed26b2b675a9328b0fb4b', 'startup_fixture_sha256': '0e4461e9bc8c7d0819855f7c3b81b2021a533cd9a8b325f4932b3acfdd169eac'}
 parser=argparse.ArgumentParser()
 parser.add_argument('root',type=Path)
 parser.add_argument('mode',choices=('error','healthy'))
@@ -17,9 +17,13 @@ tt=texts['packages/fuzzing/telemetry.py'];at=texts['core/atomic_fs/__init__.py']
 cl=next(n for n in ast.parse(tt).body if isinstance(n,ast.ClassDef) and n.name=='FuzzingTelemetry')
 start=next(n for n in cl.body if isinstance(n,ast.FunctionDef) and n.name=='start')
 assert hashlib.sha256(ast.get_source_segment(tt,start).encode()).hexdigest()==CFG['start_sha256']
-assert len(start.body)==1 and isinstance(start.body[0],ast.With)
-assert len(start.body[0].body)==4 and isinstance(start.body[0].body[-1],ast.Try)
-prefix=copy.deepcopy(start);prefix.body[0].body=prefix.body[0].body[:-1]
+# start() now dispatches OUTSIDE the lock: the locked With holds the
+# construction prefix (stats stamps, event build, hardened-opener
+# adoption) and the trailing function-level Try owns dispatch plus the
+# retire-on-escape rescue. The construction prefix is the With alone.
+assert len(start.body)==2 and isinstance(start.body[0],ast.With) and isinstance(start.body[1],ast.Try)
+assert len(start.body[0].body)==4 and isinstance(start.body[0].body[-1],ast.Assign)
+prefix=copy.deepcopy(start);prefix.body=prefix.body[:-1]
 functions=[n for n in ast.parse(at).body if isinstance(n,ast.FunctionDef) and n.name in CFG['helper_sha256']]
 assert len(functions)==3
 for n in functions:assert hashlib.sha256(ast.get_source_segment(at,n).encode()).hexdigest()==CFG['helper_sha256'][n.name]
@@ -36,10 +40,15 @@ def open_owned(path):
     return fd
 consumer=ModuleType('_owned_telemetry_construction_prefix')
 original_logger=SimpleNamespace(info=lambda *args,**kwargs:None,debug=lambda *args,**kwargs:None)
-consumer.__dict__.update(time=time,open_hardened_append=open_owned,logger=original_logger)
+# FuzzEvent stand-in: the prefix builds the campaign_start event but
+# never dispatches it (the Try is excluded), so an inert record
+# suffices and no product module is imported.
+consumer.__dict__.update(time=time,open_hardened_append=open_owned,logger=original_logger,FuzzEvent=lambda **kwargs:SimpleNamespace(**kwargs))
 exec(compile(ast.Module(body=[prefix],type_ignores=[]),str(root/'packages/fuzzing/telemetry.py'),'exec',flags=__future__.annotations.compiler_flag,dont_inherit=True),consumer.__dict__)
 prefix_fn=consumer.start
-subject=SimpleNamespace(_lock=threading.Lock(),stats=SimpleNamespace(),events_path=trail,_events_fp=None)
+# fuzzer/target feed the campaign_start event the prefix now builds
+# (dispatch itself stays excluded).
+subject=SimpleNamespace(_lock=threading.Lock(),stats=SimpleNamespace(fuzzer='inert',target='inert-target'),events_path=trail,_events_fp=None)
 constructor_calls=[]
 def constructor(out_dir,*,fuzzer,on_event):
     assert out_dir==work and fuzzer=='inert' and not constructor_calls

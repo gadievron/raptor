@@ -40,7 +40,6 @@ from core.llm import egress
 from core.run import pin
 from core.testing.llm_env import PROXY_ENV_VARS, DEFAULT_OLLAMA_HOST
 JOB = Path(__file__).resolve().parent
-LOCAL = LOCAL_VALUE
 MODE = MODE_VALUE
 ENABLED = ENABLED_VALUE
 SEEN = 0
@@ -64,8 +63,12 @@ def pytest_configure(config):
     pin.set_process_project('borrowed', threaded=True)
 
 def expected():
-    return {name: (False, None) if LOCAL and name != 'OLLAMA_HOST' else
-            (True, DEFAULT_OLLAMA_HOST) if LOCAL else ROUTE[name]
+    # The root autouse fixture now applies the full reset body to EVERY
+    # test (not just the per-directory reset conftests): proxy vars
+    # scrubbed, OLLAMA_HOST pinned to the documented default — so the
+    # in-test route is uniform across all fixture stacks.
+    return {name: (True, DEFAULT_OLLAMA_HOST) if name == 'OLLAMA_HOST'
+            else (False, None)
             for name in (*PROXY_ENV_VARS, 'OLLAMA_HOST')}
 
 @pytest.hookimpl(trylast=True)
@@ -81,7 +84,7 @@ def pytest_sessionfinish(session, exitstatus):
         'expected_bodies': SEEN == (1 if MODE == 'interrupt' else 2),
     }
     (JOB / 'restoration.json').write_text(json.dumps(report))
-'''.replace('LOCAL_VALUE', repr(stack != 'root')).replace('MODE_VALUE', repr(mode)).replace('ENABLED_VALUE', repr(enabled)))
+'''.replace('MODE_VALUE', repr(mode)).replace('ENABLED_VALUE', repr(enabled)))
     (job / 'test_scope.py').write_text('''import json
 import os
 import subprocess

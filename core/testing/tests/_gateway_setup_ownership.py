@@ -15,7 +15,7 @@ import unittest
 
 assert sys.flags.isolated and sys.flags.optimize == 0 and sys.dont_write_bytecode
 HERE = Path(__file__).resolve().parent
-CFG = {'source_pins': {'packages/openant/tests/test_gateway_staging.py': 'd32bcbd871e3a1ebd5025e9cf153b84a8682c280be5de22cdf55f472f3424a92', 'packages/openant/config.py': 'd89b4670d5909580ee6cd0d8ddb0860cf0fa03441f8e8826c912d2b1d93e183e'}, 'setup_sha256': '1c8e7346e3c56950f47a77e3d7536cd847a835149994687a48a55c6c5d19f5f5', 'builder_sha256': 'f70da862691ebce49bee0be730b279acdc7c708f24db8984cc0f28377196e508', 'config_class_sha256': '8670a9538a3303350d6f76f607a57a6c087c78dd66647a4fdec39d661517a956'}
+CFG = {'source_pins': {'packages/openant/tests/test_gateway_staging.py': 'd32bcbd871e3a1ebd5025e9cf153b84a8682c280be5de22cdf55f472f3424a92', 'packages/openant/config.py': 'ee216fe5cfcbf853afeface0cc733c447edba4d282c2c1754a70b368e92a6abd'}, 'setup_sha256': '1c8e7346e3c56950f47a77e3d7536cd847a835149994687a48a55c6c5d19f5f5', 'builder_sha256': 'f70da862691ebce49bee0be730b279acdc7c708f24db8984cc0f28377196e508', 'config_class_sha256': '8670a9538a3303350d6f76f607a57a6c087c78dd66647a4fdec39d661517a956'}
 parser = argparse.ArgumentParser()
 parser.add_argument('root', type=Path)
 parser.add_argument('mode', choices=('error','healthy'))
