@@ -14,10 +14,27 @@ import argparse
 import sys
 
 from .ecosystems import canonicalise, known_list
+from .naming import pep503_name
+from .parsers._base import build_purl
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+
+# Ecosystem → purl type, matching what the manifest parsers emit so
+# CLI-built purls JOIN parser-produced ones (cache keys, CycloneDX
+# bom-refs). Default for unlisted ecosystems: lowercase canonical name.
+# "GitHub Actions" must be mapped explicitly — its lowercase form
+# contains a space, which is not a legal purl type.
+_PURL_TYPE_BY_ECOSYSTEM = {
+    "PyPI": "pypi",
+    "Go": "golang",
+    "RubyGems": "gem",
+    "Packagist": "composer",
+    "ConanCenter": "conan",
+    "GitHub Actions": "githubactions",
+}
 
 
 def main(argv: Sequence[str]) -> int:
@@ -48,14 +65,34 @@ def main(argv: Sequence[str]) -> int:
             file=sys.stderr,
         )
         return 2
+    purl_type = _PURL_TYPE_BY_ECOSYSTEM.get(eco_canonical, eco_canonical.lower())
     name = args.name
+    namespace: str | None = None
+    if ":" in name:
+        # Maven groupId:artifactId is the only colon coordinate shape;
+        # the purl form puts the group in the NAMESPACE segment
+        # (pkg:maven/group/artifact@v) exactly as parsers/pom.py emits
+        # it — a verbatim "group:artifact" name never joins those.
+        group, _, artifact = name.partition(":")
+        if eco_canonical != "Maven" or not group or not artifact \
+                or ":" in artifact:
+            print(
+                f"raptor-sca purl: invalid package name {args.name!r}",
+                file=sys.stderr,
+            )
+            return 2
+        namespace, name = group, artifact
+    if eco_canonical == "PyPI":
+        # Parsers emit PEP 503 canonical names (pkg:pypi/django, never
+        # pkg:pypi/Django) — mirror them.
+        name = pep503_name(name)
     if name.startswith("@"):
         # purl-spec: namespace segments are percent-encoded — the
         # scope's ``@`` must be ``%40`` (pkg:npm/%40types/node@...);
         # the raw spelling is not a canonical purl, which is this
         # utility's whole claim.
         name = "%40" + name[1:]
-    print(f"pkg:{eco_canonical.lower()}/{name}@{args.version}")
+    print(build_purl(purl_type, name, args.version, namespace=namespace))
     return 0
 
 
