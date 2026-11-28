@@ -30,9 +30,9 @@ RAPTOR generates **4 different visualization formats** for each dataflow finding
 A self-contained, browser-based interactive visualization with:
 - **Visual flow graph** showing source → steps → sink
 - **Color-coded nodes**:
-  - 🔴 **Red**: Source (user-controlled input)
-  - 🟢 **Teal**: Intermediate steps
-  - 🟡 **Yellow**: Sanitizers/validators
+  - ⚠️ **Salmon**: Source (user-controlled input)
+  - ⚙️ **Teal**: Intermediate steps
+  - 🛡️ **Yellow**: Sanitizers/validators
   - 🔥 **Dark Red**: Sink (dangerous operation)
 - **Interactive details**: Click any node to see:
   - File path and line number
@@ -74,7 +74,7 @@ mmdc -i {finding_id}_dataflow.mmd -o diagram.png
 **Example**:
 ```mermaid
 graph TD
-    A0["🔴 SOURCE<br/>User input via HttpServletRequest.getParameter<br/><i>LoginServlet.java:42</i>"]
+    A0["⚠️ SOURCE<br/>User input via HttpServletRequest.getParameter<br/><i>LoginServlet.java:42</i>"]
     style A0 fill:#f48771,stroke:#fff,stroke-width:2px,color:#000
 
     A1["⚙️ STEP 1<br/>Passed to authentication method<br/><i>LoginServlet.java:48</i>"]
@@ -121,7 +121,7 @@ DATAFLOW PATH
 ================================================================================
 
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│ 🔴 SOURCE (User-Controlled Input)                                          │
+│ ⚠️ SOURCE (User-Controlled Input)                                          │
 └─────────────────────────────────────────────────────────────────────────────┘
   Location: src/main/java/com/example/LoginServlet.java:42:20
   Label: HttpServletRequest.getParameter(...)
