@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import errno
 import os
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
@@ -34,6 +35,22 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 DEFAULT_BRANCH = "main"
+
+
+def skip_unless_git() -> None:
+    """``pytest.skip`` the calling test when no git binary is on PATH.
+
+    The repo-wide convention for a git-less host is a skip, not an
+    error (e.g. the pinned-clone suite's ``skipif``-no-git guard).
+    Called from the fixture entry points below so every consumer
+    suite inherits the skip without re-spelling the probe.  Imports
+    pytest lazily: this module must stay importable outside a test
+    run.
+    """
+    if shutil.which("git") is None:
+        import pytest
+
+        pytest.skip("git binary not available on PATH")
 
 _IDENTITY_FLAGS = (
     "-c", "user.name=fixture",
@@ -55,8 +72,11 @@ def git_run(repo: Path, *args: str) -> str:
     """Run one hermetic git command in *repo*; return stripped stdout.
 
     ``check=True`` — fixture setup must fail loudly, not produce a
-    half-built repo the test then mis-diagnoses.
+    half-built repo the test then mis-diagnoses.  A missing git
+    binary is the one non-failure: that skips (repo convention for
+    git-less hosts).
     """
+    skip_unless_git()
     proc = subprocess.run(
         ["git", "-C", str(repo), *_IDENTITY_FLAGS, *args],
         check=True,
@@ -72,6 +92,7 @@ def init_scratch_repo(tmp_path: Path, name: str = "repo") -> Path:
     a deterministic default branch. Returns the repo path; commit
     fixture content with :func:`git_run`.
     """
+    skip_unless_git()
     repo = tmp_path / name
     repo.mkdir(parents=True, exist_ok=True)
     subprocess.run(

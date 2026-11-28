@@ -199,7 +199,7 @@
     "core/audit/tests/test_disasm_xcheck.py": "8207d1f2a18281269d4bd4d08dfd1dd510158090be2c35cf6d95d6ba1369560f",
     "core/audit/tests/test_discovery.py": "5191b4cc21ce87372ed0ab455119043e1cd1d085fd159d9c4fc81c45ef4778af",
     "core/audit/tests/test_e2e.py": "c469fdf6acf6d0a3665720aa8226497972986ca5ade7af35093500f3f01a440c",
-    "core/audit/tests/test_e2e_orchestrator_signals.py": "0687329899b8d61860f5222313151ffd516e2083309f0435adfa382c37985648",
+    "core/audit/tests/test_e2e_orchestrator_signals.py": "bc95f1ca5b948144714b05b0778faaa96f7253c231f1a03f592f444b93d622c1",
     "core/audit/tests/test_edge_review.py": "dcb382cb6f6cba9b55fa0ba37c008ffb161cb601f877e812dd6722cbb15f9387",
     "core/audit/tests/test_empty_inventory_guard.py": "9bf6eb5c54ba6cc6bfbfea51a905aa5f4e2cbaeb6ca9ff17ab5e588eaa65876d",
     "core/audit/tests/test_encoding_rules_c.py": "3a9aebc6626fbfef312a692e311d05a2a3de23b7a4c45562a7e544ed1f55b10d",
@@ -679,7 +679,7 @@
     "core/testing/expected_crash.py": "ad4e2a879ad1d0c0c936cc4959ecc93e1d8e65f9eaa8f28ad1a897df1ee81852",
     "core/testing/fds.py": "8a0e1e43e0ccbf582bd45f9965013b5b03b4af5f48453c676fa5e07786e2487f",
     "core/testing/git_hermeticity.py": "ed1c1ae8ad74ba48645fb36ffb75a52923ea41e45523c889c26180db5cbc7c39",
-    "core/testing/gitrepo.py": "db0451ac7752979f03174b3cbebbf8109c30b43539288eea95deaa53444f3f06",
+    "core/testing/gitrepo.py": "9cea364bdde76b5e3ecf5e38f030723a99c4e5f5438f3fdffc7c7219233b51d3",
     "core/testing/llm_connections.py": "5a2261a5878eb1088922741f3c0a70faaa6965e479e8bcdac9e73cd99fa4cc81",
     "core/testing/llm_env.py": "84b289f71d6c3ba0e709eb56c0f682ff8af589852181b7179a09456b6f8824f1",
     "core/testing/llm_hosts_tripwire.py": "17cfa18eed2b1951588dcabd44e73f76da2399767b011f4969b800517840e659",
@@ -745,7 +745,7 @@
     "core/testing/tests/test_cli_handler_attachment_ownership.py": "a16d9ccc08d0d8f1651a3adf03d8000c6acc2c9ab92febf50ad5899ec9e268cb",
     "core/testing/tests/test_cli_import_lifetime.py": "7c259ba8112c237e479d6226552db3a812506382ee9d5520e5c70d2593bd3e5c",
     "core/testing/tests/test_cli_import_ownership.py": "1ab144ffc503c6fbe290aa303395ff2b7816b2edc42ab360749d1385662e76e2",
-    "core/testing/tests/test_cli_launch_inventory.py": "b809e570f06eea81b909984f724acd9ee586c7c9b99f4e6d1a55ee4f4a361fac",
+    "core/testing/tests/test_cli_launch_inventory.py": "b8f085e36e3060531da9b0a6cc097f31cf9cdee07da3b497a151b6c3a9e3bfbe",
     "core/testing/tests/test_cli_launch_ownership.py": "31a75dd16b25068b009deef11a11f8849926412e3740d87b5fb2095037f37910",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
     "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "5cecb20ab5382c42715648bba654c2921f99af5e7735c80d9728b83a16e73769",
@@ -1306,7 +1306,8 @@
     "packages/web/tests/test_poc.py": "ea6315d58681dd2916b17b68683d53df66cf907ae3c8eaee3c34dfb1a3398170",
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
-    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b"
+    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
+    "core/testing/tests/test_gitrepo_git_absence.py": "8662365cc3fa513a3892840190812aeb8851f0b8298a319517fbc2f4b8418960"
   },
   "sites": [
     {
@@ -29014,14 +29015,6 @@
       "purpose": "core/testing/tests/test_cli_import_ownership.py:test_collection_time_cli_import_restores_caller: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
-      "path": "core/testing/tests/test_cli_launch_inventory.py",
-      "scope": "test_repository_launch_contracts_are_closed",
-      "signature": "e530fb60296fff295c52dec4057ae4e728dc195c646046b5e3b8fc384916183e",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "core/testing/tests/test_cli_launch_inventory.py:test_repository_launch_contracts_are_closed: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
       "path": "core/testing/tests/test_cli_launch_ownership.py",
       "scope": "stdin_budget_native",
       "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
@@ -51156,6 +51149,54 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Exercises Rust mark or withdrawal through the documented in-process operator-context seam; the shared helper restores invocation context, argv and streams, using per-test signing keys and scratch state."
+    },
+    {
+      "path": "core/testing/tests/test_gitrepo_git_absence.py",
+      "scope": "test_init_scratch_repo_skips_without_git",
+      "signature": "92e9b8f55565dece008f549a9d3ff13273d4358dbd631069afeb96764b70b43b",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/testing/tests/test_gitrepo_git_absence.py:test_init_scratch_repo_skips_without_git: delegates through reviewed helper(s) core.testing.gitrepo.init_scratch_repo; producer source and this exact caller are pinned."
+    },
+    {
+      "path": "core/testing/tests/test_gitrepo_git_absence.py",
+      "scope": "test_git_run_skips_without_git",
+      "signature": "18d63bc06b6709bc0df441499d6ce59664dabbf82199d67bcc2bd51940a41504",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/testing/tests/test_gitrepo_git_absence.py:test_git_run_skips_without_git: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
+    },
+    {
+      "path": "core/testing/tests/test_gitrepo_git_absence.py",
+      "scope": "test_present_git_is_not_skipped",
+      "signature": "92e9b8f55565dece008f549a9d3ff13273d4358dbd631069afeb96764b70b43b",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/testing/tests/test_gitrepo_git_absence.py:test_present_git_is_not_skipped: delegates through reviewed helper(s) core.testing.gitrepo.init_scratch_repo; producer source and this exact caller are pinned."
+    },
+    {
+      "path": "core/testing/tests/test_cli_launch_inventory.py",
+      "scope": "_census_paths",
+      "signature": "e530fb60296fff295c52dec4057ae4e728dc195c646046b5e3b8fc384916183e",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/testing/tests/test_cli_launch_inventory.py:_census_paths: lists the census input files via git ls-files (cached + untracked) with skip-not-error handling for git-less or non-git trees; shared by the closure test below."
+    },
+    {
+      "path": "core/testing/tests/test_cli_launch_inventory.py",
+      "scope": "test_census_paths_skip_without_usable_git",
+      "signature": "3d917f11e91fa5f27990d5b690cb392b91bead31eec03246a7fbc8fba22db740",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/testing/tests/test_cli_launch_inventory.py:test_census_paths_skip_without_usable_git: regression probe that _census_paths skips (never errors) when git is absent or the tree is not a checkout; the subprocess runner is monkeypatched to refuse."
+    },
+    {
+      "path": "core/testing/tests/test_cli_launch_inventory.py",
+      "scope": "test_repository_launch_contracts_are_closed",
+      "signature": "a2f10ba478fe364675a36eba2d65666c9e2efa0705c4bfb5969d8c0215ca8ddc",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/testing/tests/test_cli_launch_inventory.py:test_repository_launch_contracts_are_closed: delegates the census file listing through _census_paths (reviewed above); closure assertions unchanged."
     }
   ],
   "shell_routers": {
