@@ -1467,9 +1467,11 @@ def setup_mount_ns(target: str | None, output: str | None,
             # tmpfs. Keep in sync with core/sandbox/context.py.
             continue
         if not _norm.startswith("/tmp/"):
-            # Re-creation stays /tmp-anchored (the per-ns tmpfs);
-            # /var/tmp sits under the read-only /var bind where a
-            # makedirs would only warn-spam.
+            # Re-creation stays /tmp-anchored (the per-ns tmpfs).
+            # The private root carries no /var at all (_SYSTEM_RO_DIRS
+            # deliberately excludes it — host data the sandbox should
+            # not see), so a /var/tmp makedirs has no mount to land in
+            # and would only warn-spam.
             continue
         try:
             os.makedirs(f"{root}{_norm}", mode=0o1777, exist_ok=True)
