@@ -1144,7 +1144,19 @@ def test_sarif_has_no_toolchain_path_from_linemarkers(
     assert toolchain, emitted
     sarif = _cs.to_sarif(result)
     strings = list(_sarif_strings(sarif))
-    fixed = ["/Library", "/usr", "/opt", "/Applications", str(Path.home())]
+    fixed = ["/Library", "/usr", "/opt", "/Applications"]
+    # The home path is a leak witness only when it is a real
+    # directory path: with HOME=/ (minimal containers, systemd
+    # services) the substring probe would match EVERY string
+    # containing a slash, and with HOME unset and no passwd entry
+    # Path.home() raises — neither degenerate value can appear in
+    # SARIF as a home-path leak, so skip the probe for them.
+    try:
+        home = str(Path.home())
+    except RuntimeError:
+        home = ""
+    if home not in ("/", ""):
+        fixed.append(home)
     for s in strings:
         for bad in toolchain:
             assert bad not in s, s
