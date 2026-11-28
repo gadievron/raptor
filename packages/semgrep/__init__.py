@@ -1,11 +1,15 @@
 """Semgrep integration — pattern-matching static analysis for many languages.
 
 Public API:
+    from core.security.log_sanitisation import escape_nonprintable
     from packages.semgrep import run_rule, run_rules, SemgrepFinding, SemgrepResult
 
     result = run_rule(target=Path("/src"), config="p/security-audit")
     for finding in result.findings:
-        print(f"{finding.file}:{finding.line}: {finding.rule_id} — {finding.message}")
+        # finding.message carries scanned-repo content — render it inert
+        # (terminal-control bytes become \\xHH escapes) before printing.
+        print(f"{finding.file}:{finding.line}: {finding.rule_id} — "
+              f"{escape_nonprintable(finding.message)}")
 
 This package owns Semgrep invocation and result parsing only. Sandbox engagement,
 HOME redirect, registry-pack proxy hosts, and parallel orchestration belong to

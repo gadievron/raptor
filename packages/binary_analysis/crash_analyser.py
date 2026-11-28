@@ -25,6 +25,7 @@ from core.logging import get_logger
 from core.run.toolprobe import probe
 from core.sandbox import run as _sandbox_run
 from core.sandbox import run_trusted as _run_trusted
+from core.security.log_sanitisation import escape_nonprintable
 
 # readelf/nm/file/objdump/addr2line go through core.binary.inspect
 # (FULL sandbox — the bytes they parse are the crashing target's,
@@ -729,10 +730,22 @@ class CrashAnalyser:
     ) -> str:
         """Labelled, size-capped dump of the inferior's redirected
         stdout/stderr (via the kept stub fds), or '' when both are
-        empty."""
+        empty.
+
+        The text is the CRASHING ATTACKER BINARY's own output —
+        rendered inert at this concat boundary so a hostile inferior
+        cannot smuggle live terminal-control bytes (ESC/CSI/OSC, C1,
+        bidi overrides) into the analysis text any consumer may print
+        or embed in a report. Newlines are preserved: the downstream
+        ASan parser is line-based, and genuine sanitizer reports (a
+        non-tty redirect, so no colour codes) contain no control
+        bytes — escaping is a no-op on them."""
         sections = []
         for label, stub_fd in (("stdout", out_fd), ("stderr", err_fd)):
-            text = cls._read_inferior_capped(stub_fd, cls._INFERIOR_OUTPUT_CAP)
+            text = escape_nonprintable(
+                cls._read_inferior_capped(stub_fd, cls._INFERIOR_OUTPUT_CAP),
+                preserve_newlines=True,
+            )
             if text.strip():
                 sections.append(f"=== inferior {label} ===\n{text}")
         return "\n".join(sections)

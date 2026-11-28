@@ -27,8 +27,11 @@ Public API:
     )
     result = validate(h, [CoccinelleAdapter(), SemgrepAdapter()], llm_client)
     if result.verdict == "confirmed":
+        from core.security.log_sanitisation import escape_nonprintable
         for ev in result.evidence:
-            print(f"{ev.tool}: {ev.summary}")
+            # ev.summary carries tool output over scanned-repo content —
+            # render it inert (control bytes become \\xHH) before printing.
+            print(f"{ev.tool}: {escape_nonprintable(ev.summary)}")
 
 Optional structured fields on Hypothesis (source/sink/flow_steps/
 sanitizers/smt_constraints), evidence provenance (Evidence.refers_to +

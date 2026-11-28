@@ -347,6 +347,54 @@ class TestInferiorAsanCapture(unittest.TestCase):
                 os.close(fd)
             self.assertEqual(text, "")
 
+    def test_inferior_control_bytes_escaped_newlines_kept(self):
+        """The inferior is the CRASHING ATTACKER BINARY — its output is
+        rendered inert at the concat boundary so live terminal-control
+        bytes (ESC/CSI, OSC-52, C1) can never ride the analysis text
+        into a consumer's terminal or report."""
+        import os
+        import tempfile
+
+        hostile = "pwned\x1b[2J\x1b]52;c;aGk=\x07\x9bXline one\nline two\n"
+        with tempfile.TemporaryDirectory() as td:
+            out_stub = Path(td) / "out"
+            err_stub = Path(td) / "err"
+            out_stub.write_text("plain stdout\n")
+            err_stub.write_text(hostile)
+            out_fd = os.open(str(out_stub), os.O_RDONLY)
+            err_fd = os.open(str(err_stub), os.O_RDONLY)
+            try:
+                text = CrashAnalyser._inferior_output_sections(
+                    out_fd, err_fd)
+            finally:
+                os.close(out_fd)
+                os.close(err_fd)
+        # No live control bytes survive — ESC, the BEL that terminates
+        # the OSC-52 clipboard write, and the C1 CSI are all rewritten
+        # to printable escapes.
+        self.assertNotIn("\x1b", text)
+        self.assertNotIn("\x9b", text)
+        self.assertNotIn("\x07", text)
+        self.assertIn("\\x1b[2J", text)
+        self.assertIn("\\x1b]52;c;aGk=", text)
+        # Newlines are preserved (the downstream ASan parser is
+        # line-based), as is plain text.
+        self.assertIn("line one\nline two", text)
+        self.assertIn("=== inferior stdout ===\nplain stdout", text)
+
+    def test_hostile_inferior_output_escaped_in_analysis_output(self):
+        """End-to-end through _run_lldb_analysis: hostile bytes on the
+        inferior's stderr arrive escaped, while a genuine ASan report
+        sharing the stream stays textually intact for the parser."""
+        hostile_stderr = "\x1b[8m" + ASAN_REPORT + "\x1b]0;owned\x07\n"
+        output, _ = self._run_lldb_with_inferior_stderr(hostile_stderr)
+        self.assertNotIn("\x1b", output)
+        self.assertIn("\\x1b[8m", output)
+        # The ASan report's own lines are untouched — escaping is a
+        # no-op on plain sanitizer text.
+        self.assertIn("AddressSanitizer: heap-buffer-overflow", output)
+        self.assertIn("#0 0x1004013a4 in parse_record main.c:42", output)
+
     def _wired_analyser(self, debugger_output: str) -> CrashAnalyser:
         analyser = _bare_analyser()
         analyser.binary = Path("/nonexistent/bin")

@@ -6,11 +6,14 @@ spatch parses C translation units — C++ sources (``.cc``/``.cpp``/
 findings on them rather than answering from a blind fact base.
 
 Public API:
+    from core.security.log_sanitisation import escape_nonprintable
     from packages.coccinelle import run_rule, run_rules, SpatchMatch, SpatchResult
 
     result = run_rule(target=Path("/src"), rule=Path("rule.cocci"))
     for match in result.matches:
-        print(f"{match.file}:{match.line}: {match.message}")
+        # match.message carries scanned-repo content — render it inert
+        # (terminal-control bytes become \\xHH escapes) before printing.
+        print(f"{match.file}:{match.line}: {escape_nonprintable(match.message)}")
 """
 
 from .runner import run_rule, run_rules, is_available, version
