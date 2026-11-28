@@ -571,3 +571,80 @@ class TestProducer:
         assert route_models_for_prep({"files": [
             {"path": "a.c", "language": "c", "call_graph": {}},
         ]}) is None
+
+
+class TestMinorityOverflowUnchoosable:
+    """When the property-minority ALONE exceeds the member cap, the
+    survivors must still be unchoosable — a deterministic sorted
+    prefix would reopen the hole the minority-first rule closes
+    (member names are attacker-chosen, so a hostile repo could name
+    the deviant handler to sort past the cut)."""
+
+    class _FakeRandom:
+        """Deterministic stand-in: ``sample`` returns the LAST k
+        items, the opposite of a sorted prefix, so the assertion
+        distinguishes sampling from first-N."""
+
+        def __init__(self, _seed: object) -> None:
+            pass
+
+        def sample(self, seq, k):
+            return list(seq)[-k:]
+
+    def test_overflowing_minority_is_sampled_not_prefixed(
+            self, monkeypatch):
+        import types
+
+        from core.analysis.peer_groups import _capped_route_members
+        import core.analysis.peer_groups as pg
+
+        fake = types.SimpleNamespace(Random=self._FakeRandom)
+        monkeypatch.setattr(pg, "random", fake)
+        cap = 4
+        # 6 minority (auth=False) members + 10 majority: the minority
+        # alone overflows the cap.
+        members = {}
+        keys = []
+        for i in range(6):
+            k = (f"m{i:02d}", f"src/app.py::m{i:02d}@{i}")
+            members[k] = {"auth": False}
+            keys.append(k)
+        for i in range(10):
+            k = (f"z{i:02d}", f"src/app.py::z{i:02d}@{100 + i}")
+            members[k] = {"auth": True}
+            keys.append(k)
+        kept, truncated = _capped_route_members(keys, members, cap)
+        assert truncated is True
+        assert len(kept) == cap
+        minority = [k for k in keys if not members[k]["auth"]]
+        assert set(kept) <= set(minority)
+        # The fake sample keeps the LAST cap minority members — a
+        # sorted-prefix implementation would keep the first ones.
+        assert kept == sorted(minority[-cap:])
+
+    def test_minority_within_cap_still_all_retained(self, monkeypatch):
+        # Two-direction: the pre-existing contract (whole minority
+        # kept, majority fills the rest by sample) is untouched.
+        import types
+
+        from core.analysis.peer_groups import _capped_route_members
+        import core.analysis.peer_groups as pg
+
+        fake = types.SimpleNamespace(Random=self._FakeRandom)
+        monkeypatch.setattr(pg, "random", fake)
+        cap = 4
+        members = {}
+        keys = []
+        for i in range(2):
+            k = (f"m{i:02d}", f"src/app.py::m{i:02d}@{i}")
+            members[k] = {"auth": False}
+            keys.append(k)
+        for i in range(10):
+            k = (f"z{i:02d}", f"src/app.py::z{i:02d}@{100 + i}")
+            members[k] = {"auth": True}
+            keys.append(k)
+        kept, truncated = _capped_route_members(keys, members, cap)
+        assert truncated is True
+        assert len(kept) == cap
+        minority = [k for k in keys if not members[k]["auth"]]
+        assert set(minority) <= set(kept)

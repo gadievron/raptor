@@ -904,11 +904,20 @@ def _capped_route_members(
         first, rest = true_keys, false_keys
     else:
         first, rest = false_keys, true_keys
-    kept = first[:cap]
-    remaining = cap - len(kept)
-    if remaining > 0:
-        rnd = random.Random(os.urandom(16))
-        kept.extend(rnd.sample(rest, remaining))
+    rnd = random.Random(os.urandom(16))
+    if len(first) > cap:
+        # The minority alone overflows the cap. A deterministic
+        # sorted prefix here would reopen the hole the docstring
+        # closes — member names are attacker-chosen, so a hostile
+        # repo could name the deviant handler to sort past the cut.
+        # Sample the minority too: which survivors ride is
+        # unchoosable either way.
+        kept = rnd.sample(first, cap)
+    else:
+        kept = list(first)
+        remaining = cap - len(kept)
+        if remaining > 0:
+            kept.extend(rnd.sample(rest, remaining))
     return sorted(kept), True
 
 
