@@ -84,10 +84,21 @@ death / degradation) are read-check-write — the load and the
 validated write each take the document flock separately, so the
 envelope check is race-free only under the engagement's
 SINGLE-ORCHESTRATOR assumption (one governor process per run
-directory, which is how every caller runs it). Cross-process
-DOCUMENT integrity still holds unconditionally — every write is
-flocked and atomic — so a second orchestrator could transiently
-over-admit a reservation, never corrupt the ledger.
+directory, which is how every caller runs it). That assumption is
+NOT self-enforcing here — it is provided by the engagement
+supervisor's process-lifetime run lock: ``core.engagement.supervise``
+calls ``acquire_run_lock(out, "engage-supervise",
+lock_name=SUPERVISOR_LOCK_NAME, ...)`` (dead-holder-only
+reclamation) before any budget verb runs, so at most one live
+supervisor — hence one governor — operates per run directory.
+Dependency chain: governor envelope safety ⇐ supervisor run lock. A
+future DIRECT-API caller that invokes the budget verbs without
+entering through the supervisor gives up exactly that serialisation
+and must bring its own (take the supervisor lock, or accept the
+transient over-admit). Cross-process DOCUMENT integrity still holds
+unconditionally — every write is flocked and atomic — so a second
+orchestrator could transiently over-admit a reservation, never
+corrupt the ledger.
 """
 
 from __future__ import annotations
@@ -1120,6 +1131,11 @@ def reserve_segment(
     committed total over the envelope. A prior unreconciled
     reservation on the same artifact is REPLACED (its deaths carry) —
     the artifact never double-charges.
+
+    Envelope safety here is read-check-write across two flock cycles
+    and depends on the supervisor's run lock serialising callers —
+    see the module docstring ("Concurrency, stated plainly") before
+    calling any budget verb outside the supervisor.
     """
     if not is_artifact_id(artifact_id):
         raise ValueError(f"invalid artifact id: {artifact_id!r}")
