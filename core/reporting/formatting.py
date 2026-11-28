@@ -294,12 +294,16 @@ def truncate_path(path: str, max_len: int = 40) -> str:
 
 def format_elapsed(seconds: float) -> str:
     """Format seconds as human-readable duration."""
-    if seconds < 60:
-        return f"{seconds:.0f}s"
-    minutes = int(seconds // 60)
-    secs = int(seconds % 60)
+    # Round to whole seconds BEFORE branching: branching on the raw
+    # float sent 59.6 down the seconds arm, which then rendered the
+    # rounded "60s" instead of crossing into "1m 0s".
+    total = round(seconds)
+    if total < 60:
+        return f"{total}s"
+    minutes = total // 60
+    secs = total % 60
     if minutes < 60:
         return f"{minutes}m {secs}s"
-    hours = int(minutes // 60)
+    hours = minutes // 60
     mins = minutes % 60
     return f"{hours}h {mins}m"
