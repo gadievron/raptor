@@ -3273,6 +3273,24 @@ def _verdict_tally(entries: Iterable[ReviewJournalEntry]) -> dict[str, int]:
     return tally
 
 
+def _overflow_dir_label(e: ReviewJournalEntry) -> str:
+    """Directory-granularity rollup label: the file's top-level
+    directory. The bare first-component split mislabelled the edges:
+    a top-level file's own name leaked as a pseudo-directory (one
+    rollup row per file, defeating the cascade's row reduction) and
+    an absolute path yielded the empty string. Top-level files group
+    under ``"."``; absolute paths group under their first real
+    component with the leading slash kept."""
+    file = e.file
+    if "/" not in file:
+        return "."
+    head = file.split("/", 1)[0]
+    if head:
+        return head
+    rest = file.lstrip("/")
+    return ("/" + rest.split("/", 1)[0]) if rest else "/"
+
+
 def _aggregate_overflow(
     overflow: list[ReviewJournalEntry],
 ) -> dict[str, Any]:
@@ -3314,8 +3332,7 @@ def _aggregate_overflow(
     rows = rows_for(lambda e: e.file, "file")
     if len(rows) > _MAX_ROLLUP_ROWS:
         granularity = "dir"
-        rows = rows_for(
-            lambda e: e.file.split("/", 1)[0], "dir")
+        rows = rows_for(_overflow_dir_label, "dir")
     if len(rows) > _MAX_ROLLUP_ROWS:
         granularity = "total"
         rows = rows_for(lambda e: "", "total")
