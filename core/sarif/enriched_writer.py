@@ -20,7 +20,7 @@ from core.logging import get_logger
 from core.run.finding_status import read_verdict
 from core.sarif.parser import _coerce_line, _scope_fingerprint, extract_dataflow_path
 from core.sarif.import_normalizer import _dataflow_to_codeflows, _finding_catalog_conflicts
-from core.security.log_sanitisation import escape_nonprintable
+from core.security.log_sanitisation import sanitise_for_terminal
 
 logger = get_logger()
 
@@ -298,9 +298,9 @@ def build_enriched_sarif(
             logger.warning(
                 "enriched SARIF: skipping malformed finding %d (%s): "
                 "%s: %s",
-                idx, escape_nonprintable(rid)[:100],
+                idx, sanitise_for_terminal(rid, max_len=100),
                 type(exc).__name__,
-                escape_nonprintable(str(exc))[:200],
+                sanitise_for_terminal(str(exc), max_len=200),
             )
             # The notification text carries finding-derived bytes and
             # downstream consumers render notifications to terminals —
@@ -308,9 +308,10 @@ def build_enriched_sarif(
             skipped_by_tool.setdefault(group, []).append({
                 "level": "error",
                 "message": {"text": (
-                    f"finding {idx} ({escape_nonprintable(rid)[:100]}) "
+                    f"finding {idx} "
+                    f"({sanitise_for_terminal(rid, max_len=100)}) "
                     f"skipped: {type(exc).__name__}: "
-                    f"{escape_nonprintable(str(exc))[:200]}"
+                    f"{sanitise_for_terminal(str(exc), max_len=200)}"
                 )},
             })
             continue

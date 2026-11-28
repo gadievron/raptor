@@ -366,10 +366,10 @@ def extract_seed_candidates(
     ``fid`` (may be empty), ``origin`` and ``why``; the ``why`` text
     embeds target-derived strings and is escaped at capture.
     """
-    from core.security.log_sanitisation import escape_nonprintable
+    from core.security.log_sanitisation import sanitise_for_terminal
 
     def _why(text: str) -> str:
-        return escape_nonprintable(text)[:200]
+        return sanitise_for_terminal(text, max_len=200)
 
     candidates: list[dict[str, Any]] = []
 

@@ -3712,7 +3712,11 @@ def test_forged_marker_notice_counts_all_rows_and_bounds_inert_sample(tmp_path, 
     assert count == 1_001
     assert len(notices) == 1
     rendered_sample = notices[0][-1]
-    assert len(rendered_sample) == 200
+    # Capped prefix plus the shared EXPLICIT elision marker — the
+    # forged-marker sample is clipped visibly, never silently (the
+    # iterator pre-slices each line to 200 before escaping).
+    assert rendered_sample == runner_mod.sanitise_for_terminal(
+        sample[:200], max_len=200)
     assert '\x1b' not in rendered_sample and '\\x1b' in rendered_sample
 
 

@@ -185,7 +185,7 @@ class ResilientLLMClient:
         # retry loop — same policy, one implementation.)
         from core.llm import telemetry
         from core.llm.client import _failure_disposition, _is_retryable_error
-        from core.security.log_sanitisation import escape_nonprintable
+        from core.security.log_sanitisation import sanitise_for_terminal
 
         attempt = 0
         while True:
@@ -202,7 +202,7 @@ class ResilientLLMClient:
                     model=model_id,
                     attempt=attempt + 1,
                     duration_s=round(time.monotonic() - attempt_start, 3),
-                    error=escape_nonprintable(str(exc))[:200],
+                    error=sanitise_for_terminal(str(exc), max_len=200),
                 )
                 if attempt >= self.max_retries or not _is_retryable_error(exc):
                     msg = (

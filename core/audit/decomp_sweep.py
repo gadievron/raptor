@@ -52,7 +52,7 @@ from core.concepts.model import (
     clamp_decomp_confidence,
 )
 from core.inventory.binary_builder import BINARY_PATH_PREFIX, binary_path_key
-from core.security.log_sanitisation import escape_nonprintable
+from core.security.log_sanitisation import sanitise_for_terminal
 
 logger = logging.getLogger(__name__)
 
@@ -95,9 +95,9 @@ MAX_MESSAGE_CHARS = 300
 
 
 def _esc(text: object, limit: int = MAX_MESSAGE_CHARS) -> str:
-    """Escape-at-capture + clip for target-derived text."""
-    s = escape_nonprintable(str(text or ""))
-    return s if len(s) <= limit else s[:limit] + "…"
+    """Escape-at-capture + clip for target-derived text (compact
+    artifact-field elision marker)."""
+    return sanitise_for_terminal(str(text or ""), max_len=limit, marker="…")
 
 
 @dataclass

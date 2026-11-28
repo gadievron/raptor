@@ -24,7 +24,10 @@ from core.llm.cc_adapter import (
     system_prompt_file_for,
 )
 from core.llm.cost import sanitize_cost, sanitize_iterations
-from core.security.log_sanitisation import escape_nonprintable
+from core.security.log_sanitisation import (
+    escape_nonprintable,
+    sanitise_for_terminal,
+)
 from core.security.redaction import redact_secrets
 from packages.llm_analysis.dispatch import DispatchResult
 from packages.llm_analysis.prompts.schemas import FINDING_RESULT_SCHEMA
@@ -231,9 +234,9 @@ def invoke_cc_simple(prompt, schema, repo_path, claude_bin, out_dir,
         # parse_cc_structured in core.llm.cc_adapter. Redact BEFORE
         # truncating so a secret split at the cap can't survive as a
         # partial credential.
-        stderr_excerpt = escape_nonprintable(
-            redact_secrets(proc.stderr or ""),
-        )[:500]
+        stderr_excerpt = sanitise_for_terminal(
+            redact_secrets(proc.stderr or ""), max_len=500,
+        )
         result = {"error": f"exit code {proc.returncode}: {stderr_excerpt}"}
         write_debug(out_dir, f"dispatch_{_debug_tag}", proc.stdout,
                     proc.stderr, result)

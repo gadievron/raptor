@@ -81,7 +81,7 @@ from core.engagement.ledger import (
     load_ledger,
 )
 from core.json import save_json
-from core.security.log_sanitisation import escape_nonprintable
+from core.security.log_sanitisation import sanitise_for_terminal
 
 logger = logging.getLogger(__name__)
 
@@ -174,8 +174,10 @@ class _Collection:
 
 
 def _esc(value: Any, cap: int = _MAX_TEXT_CHARS) -> str:
-    """Escape-and-cap for target/sibling-derived text at mint."""
-    return escape_nonprintable(str(value))[:cap]
+    """Escape-and-cap for target/sibling-derived text at mint (shared
+    helper — clipping carries an explicit elision marker, never
+    silent)."""
+    return sanitise_for_terminal(str(value), max_len=cap)
 
 
 def _tier_rank(tier: str) -> int:

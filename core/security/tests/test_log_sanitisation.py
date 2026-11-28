@@ -236,6 +236,38 @@ class SanitiseForTerminalTests(unittest.TestCase):
         self.assertEqual(sanitise_for_terminal("b" * 100, max_len=100),
                          "b" * 100)
 
+    def test_custom_marker_replaces_the_default(self):
+        # Compact artifact fields pin their own elision style (the
+        # ghidra/binary-substrate "…" convention) — the override must
+        # replace, not append to, the default marker.
+        out = sanitise_for_terminal("a" * 1000, max_len=100, marker="…")
+        self.assertEqual(out, "a" * 100 + "…")
+
+    def test_custom_marker_only_on_actual_truncation(self):
+        self.assertEqual(
+            sanitise_for_terminal("short", max_len=100, marker="…"),
+            "short")
+
+    def test_empty_marker_is_rejected(self):
+        # An empty marker is silent truncation — exactly the hazard
+        # this helper exists to prevent; refusing beats honouring.
+        with self.assertRaises(ValueError):
+            sanitise_for_terminal("x" * 10, max_len=5, marker="")
+
+    def test_preserve_newlines_passthrough(self):
+        # Multi-line prose surfaces (git stderr detail) keep \n/\t
+        # structural while other controls still escape and the bound
+        # still carries a marker.
+        out = sanitise_for_terminal(
+            "l1\nl2\x1b[31m", max_len=100, preserve_newlines=True)
+        self.assertEqual(out, "l1\nl2\\x1b[31m")
+        clipped = sanitise_for_terminal(
+            "a\n" * 200, max_len=100, preserve_newlines=True)
+        self.assertTrue(clipped.endswith("...[+300 chars]"))
+
+    def test_newlines_escaped_by_default(self):
+        self.assertEqual(sanitise_for_terminal("l1\nl2"), "l1\\x0al2")
+
 
 class SanitiseExcerptTests(unittest.TestCase):
     def test_under_cap_passes_through_byte_exact(self):

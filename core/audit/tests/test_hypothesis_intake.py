@@ -25,6 +25,7 @@ from core.audit.hypothesis_intake import (
     discover_seed_paths,
     load_seed_files,
 )
+from core.security.log_sanitisation import sanitise_for_terminal
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _SCRIPT = _REPO_ROOT / "libexec" / "raptor-audit"
@@ -167,10 +168,13 @@ class TestLoader:
                   function="f" * 5000, file="binary:" + "x" * 5000),
         ])
         (seed,), _, _ = load_seed_files([f])
-        assert len(seed.claim) == 300
-        assert len(seed.disproof) == 300
-        assert len(seed.function) == 256
-        assert len(seed.file) == 512
+        # Capped prefix plus the shared EXPLICIT elision marker —
+        # clipped seed text is never silently shortened.
+        assert seed.claim == sanitise_for_terminal("c" * 5000, max_len=300)
+        assert seed.disproof == sanitise_for_terminal("d" * 5000, max_len=300)
+        assert seed.function == sanitise_for_terminal("f" * 5000, max_len=256)
+        assert seed.file == sanitise_for_terminal(
+            "binary:" + "x" * 5000, max_len=512)
 
     def test_fid_normalised_strictly_junk_collapses(self, tmp_path):
         f = _write_seeds(tmp_path / "s.json", [

@@ -700,11 +700,11 @@ class LLMProvider(ABC):
         ``TransportRelayError`` so that corroboration survives the
         re-shaping — the classifiers' message arms are transport-gated.
         """
-        from core.security.log_sanitisation import escape_nonprintable
+        from core.security.log_sanitisation import sanitise_for_terminal
         from core.security.redaction import redact_secrets
-        detail = escape_nonprintable(redact_secrets(_redact_endpoint(
+        detail = sanitise_for_terminal(redact_secrets(_redact_endpoint(
             str(exc), getattr(self.config, "api_base", None),
-        )))[:512]
+        )), max_len=512)
         exc_cls = (
             TransportRelayError if is_api_transport_exception(exc)
             else RuntimeError
@@ -1116,11 +1116,12 @@ class LLMProvider(ABC):
             # repaints / bypass audit displays.
             #
             # Defang the rendered exception text via
-            # `escape_nonprintable` before logging. The exception
+            # `sanitise_for_terminal` (escape, then clip with an
+            # explicit elision marker) before logging. The exception
             # itself is still re-raised unchanged so caller error
             # handling sees the same type and propagated message.
-            from core.security.prompt_output_sanitise import escape_nonprintable
-            _safe_msg = escape_nonprintable(str(e))[:1024]
+            from core.security.log_sanitisation import sanitise_for_terminal
+            _safe_msg = sanitise_for_terminal(str(e), max_len=1024)
             logger.error(
                 "Structured fallback failed (JSON parse or validation): %s", _safe_msg
             )
@@ -1868,7 +1869,7 @@ class OpenAICompatibleProvider(LLMProvider):
             # Authorization / x-api-key headers in verbose-debug mode.
             # Also defang ANSI/BIDI/control bytes that could forge log
             # entries on operator TTYs.
-            from core.security.log_sanitisation import escape_nonprintable
+            from core.security.log_sanitisation import sanitise_for_terminal
             from core.security.redaction import redact_secrets
             # DEBUG, not ERROR: the LLMClient retry loop catches this
             # exception and emits its own WARNING ("Attempt N/M failed
@@ -1881,9 +1882,9 @@ class OpenAICompatibleProvider(LLMProvider):
             # spamming normal runs.
             logger.debug(
                 "OpenAI completion failed: %s",
-                escape_nonprintable(redact_secrets(_redact_endpoint(
+                sanitise_for_terminal(redact_secrets(_redact_endpoint(
                     str(e), self.config.api_base,
-                )))[:1024],
+                )), max_len=1024),
             )
             raise
 
@@ -2184,15 +2185,15 @@ class OpenAICompatibleProvider(LLMProvider):
                         error_message=err_msg,
                     )
                 delay = (backoff_factor ** attempt) * (0.5 + random.random())
-                from core.security.log_sanitisation import escape_nonprintable
+                from core.security.log_sanitisation import sanitise_for_terminal
                 from core.security.redaction import redact_secrets
                 logger.info(
                     "OpenAICompatibleProvider.turn: transient error attempt "
                     "%d, retrying in %.1fs: %s",
                     attempt + 1, delay,
-                    escape_nonprintable(redact_secrets(_redact_endpoint(
+                    sanitise_for_terminal(redact_secrets(_redact_endpoint(
                         str(exc), self.config.api_base,
-                    )))[:512],
+                    )), max_len=512),
                 )
                 time.sleep(delay)
         # No `else:` branch — the for/else here was dead. Every
@@ -2420,14 +2421,14 @@ class OpenAICompatibleProvider(LLMProvider):
                     # escape — same SDK exception class as turn()
                     # above (header/prompt/URL echo).
                     from core.security.log_sanitisation import (
-                        escape_nonprintable,
+                        sanitise_for_terminal,
                     )
                     from core.security.redaction import redact_secrets
                     logger.warning(
                         "OpenAICompatibleProvider.turn_stream: %s",
-                        escape_nonprintable(redact_secrets(_redact_endpoint(
+                        sanitise_for_terminal(redact_secrets(_redact_endpoint(
                             str(exc), self.config.api_base,
-                        )))[:512],
+                        )), max_len=512),
                     )
                     yield StreamChunk(
                         type="done", stop_reason=StopReason.ERROR,
@@ -3139,13 +3140,14 @@ class AnthropicProvider(LLMProvider):
         except Exception as e:
             # Same hardening rationale as OpenAICompatibleProvider.generate
             # above — SDK exception bodies can include prompt + headers.
-            from core.security.log_sanitisation import escape_nonprintable
+            from core.security.log_sanitisation import sanitise_for_terminal
             from core.security.redaction import redact_secrets
             # DEBUG, not ERROR — same rationale as OpenAI above:
             # the LLMClient retry loop emits an operator-visible
             # WARNING for the same failure.
             logger.debug("Anthropic completion failed: %s",
-                         escape_nonprintable(redact_secrets(str(e)))[:1024])
+                         sanitise_for_terminal(redact_secrets(str(e)),
+                                               max_len=1024))
             raise
 
     def generate_structured(self, prompt: str, schema: dict[str, Any],
@@ -3580,7 +3582,7 @@ class AnthropicProvider(LLMProvider):
                         error_message=err_msg,
                     )
                 delay = (backoff_factor ** attempt) * (0.5 + random.random())
-                from core.security.log_sanitisation import escape_nonprintable
+                from core.security.log_sanitisation import sanitise_for_terminal
                 from core.security.redaction import redact_secrets
                 # WARNING with cumulative elapsed, not INFO: during an
                 # upstream brownout each attempt burns a full read
@@ -3592,9 +3594,9 @@ class AnthropicProvider(LLMProvider):
                     "%d/%d (%.0fs elapsed), retrying in %.1fs: %s",
                     attempt + 1, max_retries + 1,
                     time.monotonic() - t_start, delay,
-                    escape_nonprintable(redact_secrets(_redact_endpoint(
+                    sanitise_for_terminal(redact_secrets(_redact_endpoint(
                         str(exc), self.config.api_base,
-                    )))[:512],
+                    )), max_len=512),
                 )
                 time.sleep(delay)
         # No `else:` branch — the for/else here was dead. Every
@@ -4283,13 +4285,14 @@ class GeminiProvider(LLMProvider):
 
         except Exception as e:
             # Same hardening rationale as OpenAICompatibleProvider.generate.
-            from core.security.log_sanitisation import escape_nonprintable
+            from core.security.log_sanitisation import sanitise_for_terminal
             from core.security.redaction import redact_secrets
             # DEBUG, not ERROR — same rationale as OpenAI above:
             # the LLMClient retry loop emits an operator-visible
             # WARNING for the same failure.
             logger.debug("Gemini completion failed: %s",
-                         escape_nonprintable(redact_secrets(str(e)))[:1024])
+                         sanitise_for_terminal(redact_secrets(str(e)),
+                                               max_len=1024))
             raise
 
     def generate_structured(self, prompt: str, schema: dict[str, Any],
@@ -4429,11 +4432,11 @@ class GeminiProvider(LLMProvider):
             # exception can embed the model's raw output (control
             # bytes / secret-shaped tokens) — same funnel class as the
             # _structured_fallback handler.
-            from core.security.log_sanitisation import escape_nonprintable
+            from core.security.log_sanitisation import sanitise_for_terminal
             from core.security.redaction import redact_secrets
             logger.warning(
                 "Gemini native structured generation failed (falling back): %s",
-                escape_nonprintable(redact_secrets(str(e)))[:512],
+                sanitise_for_terminal(redact_secrets(str(e)), max_len=512),
             )
             return self._structured_fallback(
                 prompt, schema, pydantic_model, system_prompt,
@@ -5197,9 +5200,9 @@ class ClaudeCodeLLMProvider(LLMProvider):
             # escape again at the log site so this console emission
             # never depends on the producer contract (idempotent on
             # already-escaped text).
-            from core.security.log_sanitisation import escape_nonprintable
+            from core.security.log_sanitisation import sanitise_for_terminal
             logger.warning("ClaudeCodeLLMProvider._turn_resumable: %s",
-                           escape_nonprintable(err_msg)[:500])
+                           sanitise_for_terminal(err_msg, max_len=500))
             if first_turn and sr.session_id:
                 self._session_id = sr.session_id
             if (

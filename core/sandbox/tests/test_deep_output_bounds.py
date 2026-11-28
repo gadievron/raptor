@@ -53,19 +53,24 @@ def test_confidence_coercion_does_not_treat_booleans_as_probabilities(value, exp
 def test_escaping_work_is_bounded_and_keeps_the_existing_output_prefix(
         monkeypatch, field, pattern, length):
     text = (pattern * ((length + len(pattern) - 1) // len(pattern)))[:length]
-    original = deep.escape_nonprintable
-    expected = original(text)[:deep._MAX_RATIONALE_CHARS]
+    original = deep.sanitise_for_terminal
+    # Only the pre-sliced prefix contributes; clipping past the cap is
+    # marked, never silent (the shared sanitise_for_terminal contract).
+    expected = original(text[:deep._MAX_RATIONALE_CHARS],
+                        max_len=deep._MAX_RATIONALE_CHARS)
     lengths = []
 
-    def escape(value):
+    def sanitise(value, **kwargs):
         lengths.append(len(value))
-        return original(value)
+        return original(value, **kwargs)
 
-    monkeypatch.setattr(deep, 'escape_nonprintable', escape)
+    monkeypatch.setattr(deep, 'sanitise_for_terminal', sanitise)
     assessments, note, dropped = deep._parse_assessments(reply(**{field: text}), REPORT)
     assert dropped == 0
     actual = assessments[0]['rationale'] if field == 'rationale' else note
     assert actual == expected
+    assert actual.startswith(deep.escape_nonprintable(text)[:32])
+    # Escaping work stays bounded: only the capped prefix is escaped.
     assert max(lengths) <= deep._MAX_RATIONALE_CHARS
 
 
@@ -80,20 +85,23 @@ def test_signed_advisory_report_preserves_rules_and_bounded_text(
     path = tmp_path / triage.TRIAGE_FILE
     triage._write(path, rules)
     original_bytes = path.read_bytes()
-    original_escape = deep.escape_nonprintable
+    original_sanitise = deep.sanitise_for_terminal
     lengths = []
 
-    def escape(value):
+    def sanitise(value, **kwargs):
         lengths.append(len(value))
-        return original_escape(value)
+        return original_sanitise(value, **kwargs)
 
-    monkeypatch.setattr(deep, 'escape_nonprintable', escape)
+    monkeypatch.setattr(deep, 'sanitise_for_terminal', sanitise)
     text = 'owned\x1b\u2603' * 300
+    expected_text = original_sanitise(
+        text[:deep._MAX_RATIONALE_CHARS],
+        max_len=deep._MAX_RATIONALE_CHARS)
     client = _FakeClient(reply(confidence, text, text))
     result = deep.deep_analyse(tmp_path, client=client)
     assert result['assessments'][0]['confidence'] == expected
-    assert result['assessments'][0]['rationale'] == original_escape(text)[:500]
-    assert result['overall_note'] == original_escape(text)[:500]
+    assert result['assessments'][0]['rationale'] == expected_text
+    assert result['overall_note'] == expected_text
     assert max(lengths) <= deep._MAX_RATIONALE_CHARS
     assert len(client.calls) == 1
     assert result['rules_verdict'] == 'notable'

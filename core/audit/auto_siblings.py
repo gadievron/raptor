@@ -93,8 +93,10 @@ _MANIFEST_FILENAME = "binary-manifest.json"
 
 
 def _esc(value: Any) -> str:
-    from core.security.log_sanitisation import escape_nonprintable
-    return escape_nonprintable(str(value))[:_MAX_DETAIL_CHARS]
+    # Shared escape-and-cap: clipping carries an explicit elision
+    # marker (receipt details are target-derived), never silent.
+    from core.security.log_sanitisation import sanitise_for_terminal
+    return sanitise_for_terminal(str(value), max_len=_MAX_DETAIL_CHARS)
 
 
 def _write_receipt(out_dir: Path, receipt: dict[str, Any]) -> None:

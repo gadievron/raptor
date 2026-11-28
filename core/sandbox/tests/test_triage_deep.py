@@ -118,7 +118,11 @@ class TestDeepAnalyse:
         assert a["judgement"] == "unclear"
         assert a["confidence"] == 0.0
         assert "\x1b" not in a["rationale"]
-        assert len(a["rationale"]) <= deep_mod._MAX_RATIONALE_CHARS
+        # Bounded at the cap plus the shared EXPLICIT elision marker
+        # (silent truncation would hide that content was dropped).
+        assert a["rationale"] == deep_mod.sanitise_for_terminal(
+            ("x\x1b]0;pwn\x07" + "y" * 2000)[:deep_mod._MAX_RATIONALE_CHARS],
+            max_len=deep_mod._MAX_RATIONALE_CHARS)
 
     def test_fenced_model_reply_parses(self, tmp_path):
         # Models fence their JSON even when told not to; the parse

@@ -571,9 +571,10 @@ class FidIndex:
 def _clip_miss_text(value: Any) -> str:
     """Escape-at-capture for miss-record strings: function names and
     fids in a miss record originate in a hostile binary and the file
-    is a jq-to-terminal surface."""
-    from core.security.log_sanitisation import escape_nonprintable
-    return escape_nonprintable(str(value))[:_MAX_MISS_TEXT_CHARS]
+    is a jq-to-terminal surface. Clipping carries an explicit elision
+    marker, never silent."""
+    from core.security.log_sanitisation import sanitise_for_terminal
+    return sanitise_for_terminal(str(value), max_len=_MAX_MISS_TEXT_CHARS)
 
 
 def record_fid_misses(

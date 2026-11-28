@@ -63,9 +63,8 @@ _PROBE_RULE = Path(__file__).resolve().parent / "data" / \
 
 
 def _esc(text: object, limit: int = 300) -> str:
-    from core.security.log_sanitisation import escape_nonprintable
-    s = escape_nonprintable(str(text or ""))
-    return s if len(s) <= limit else s[:limit] + "…"
+    from core.security.log_sanitisation import sanitise_for_terminal
+    return sanitise_for_terminal(str(text or ""), max_len=limit, marker="…")
 
 
 def _tree_files(tree_root: Path) -> tuple[list[str], bool]:

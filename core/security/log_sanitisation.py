@@ -85,7 +85,10 @@ def escape_nonprintable(s: str, *, preserve_newlines: bool = False) -> str:
     )
 
 
-def sanitise_for_terminal(s: str, *, max_len: int = 256) -> str:
+def sanitise_for_terminal(
+    s: str, *, max_len: int = 256, marker: str | None = None,
+    preserve_newlines: bool = False,
+) -> str:
     """Escape non-printables AND bound length — for attacker-influenced
     strings interpolated into operator-facing terminal output (e.g. the
     sandbox live-escalation stderr banners).
@@ -96,10 +99,25 @@ def sanitise_for_terminal(s: str, *, max_len: int = 256) -> str:
     banner an LLM harness may later read), so the escaped string is
     truncated at `max_len` with an explicit elision marker rather than
     silently.
+
+    ``marker`` overrides the default ``...[+N chars]`` elision marker
+    (e.g. ``"…"`` for compact artifact fields whose readers pin the
+    marker style). It must stay EXPLICIT — an empty marker would be
+    silent truncation, which this helper exists to prevent — so empty
+    strings are rejected.
+
+    ``preserve_newlines`` passes through to :func:`escape_nonprintable`
+    for multi-line prose surfaces (source excerpts, commit messages)
+    where ``\n``/``\t`` are structural, not hostile.
     """
-    out = escape_nonprintable(s)
+    if marker is not None and not marker:
+        msg = "marker must be a non-empty string (silent truncation)"
+        raise ValueError(msg)
+    out = escape_nonprintable(s, preserve_newlines=preserve_newlines)
     if len(out) > max_len:
-        out = out[:max_len] + f"...[+{len(out) - max_len} chars]"
+        out = out[:max_len] + (
+            f"...[+{len(out) - max_len} chars]" if marker is None else marker
+        )
     return out
 
 

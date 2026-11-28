@@ -628,11 +628,11 @@ def _handle_bringup_failure(exc: Exception) -> None:
     """Apply the strict-abort / loud-fail-open policy for *exc*."""
     global _degraded_notice_printed
     from core.config import env_flag
-    from core.security.log_sanitisation import escape_nonprintable
+    from core.security.log_sanitisation import sanitise_for_terminal
 
     # Bring-up errors can carry env-derived text (proxy URLs, hostnames
     # from models config) — render inert and bound before any surface.
-    detail = escape_nonprintable(str(exc))[:200]
+    detail = sanitise_for_terminal(str(exc), max_len=200)
     if env_flag(EGRESS_STRICT_ENV, False):
         raise LLMEgressBringupError(
             f"LLM egress proxy bring-up failed ({detail}) and "
@@ -669,13 +669,14 @@ def _handle_extra_host_registration_failure(
     claims an egress downgrade: outbound stays captured."""
     global _extra_host_notice_printed
     from core.config import env_flag
-    from core.security.log_sanitisation import escape_nonprintable
+    from core.security.log_sanitisation import sanitise_for_terminal
 
     # Failure text and host names are env/config-derived — render
     # inert and bound before any surface.
-    detail = escape_nonprintable(str(exc))[:200]
-    affected = escape_nonprintable(
-        ", ".join(sorted({h for h in hosts if h})))[:200] or "<none>"
+    detail = sanitise_for_terminal(str(exc), max_len=200)
+    affected = sanitise_for_terminal(
+        ", ".join(sorted({h for h in hosts if h})), max_len=200,
+    ) or "<none>"
     if env_flag(EGRESS_STRICT_ENV, False):
         raise LLMEgressBringupError(
             f"LLM egress chokepoint is active, but extra-host "

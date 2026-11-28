@@ -40,7 +40,7 @@ from core.run.scratch import scratch_dir
 from core.config import RaptorConfig
 from core.git.validate import validate_repo_url
 from core.logging import log_security_event as _log_security_event
-from core.security.log_sanitisation import escape_nonprintable
+from core.security.log_sanitisation import sanitise_for_terminal
 from core.security.redaction import redact_url_secrets_only
 
 # Backwards-compat re-export — historical callers + tests reference
@@ -574,12 +574,15 @@ def _proc_error_detail(proc) -> str:
     ride the RuntimeError into whichever consumer prints it (consumers
     forward ``str(exc)`` onward). Escaping HERE means every present and
     future consumer inherits the scrub; newlines are preserved for
-    multi-line git errors and the result is length-capped (a hostile
-    banner can be arbitrarily long)."""
+    multi-line git errors and the result is length-capped with an
+    explicit elision marker (a hostile banner can be arbitrarily
+    long)."""
     stderr = (proc.stderr or "").strip()
     stdout = (proc.stdout or "").strip()
     detail = stderr or stdout or "unknown error"
-    return escape_nonprintable(detail, preserve_newlines=True)[:2000]
+    return sanitise_for_terminal(
+        detail, max_len=2000, preserve_newlines=True,
+    )
 
 
 def _foreign_local_config_keys(listing_nul: str) -> list:
@@ -922,7 +925,7 @@ def fetch_commit(
         foreign = _foreign_local_config_keys(listing.stdout or "")
         if foreign:
             shown = ", ".join(
-                escape_nonprintable(k)[:80] for k in foreign[:8]
+                sanitise_for_terminal(k, max_len=80) for k in foreign[:8]
             )
             msg = (
                 f"pre-existing repo_dir carries local git config keys "

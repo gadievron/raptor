@@ -697,7 +697,12 @@ class TestFloorRefusalMemoryAuthority:
         embedded = result["unverified_floor_refusals"]
         assert len(embedded) <= _summary._UNVERIFIED_REFUSALS_MAX
         for rec in embedded:
-            assert len(rec["reason"]) <= _summary._REFUSAL_FIELD_MAX
+            # Bounded at the field cap plus the shared EXPLICIT
+            # elision marker (clipping is never silent).
+            assert len(rec["reason"]) <= (
+                _summary._REFUSAL_FIELD_MAX + len("...[+99999 chars]"))
+            assert (len(rec["reason"]) <= _summary._REFUSAL_FIELD_MAX
+                    or "...[+" in rec["reason"])
             for field, value in rec.items():
                 assert "\x1b" not in value, (
                     f"raw ESC byte survived into the summary via "

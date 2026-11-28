@@ -1050,8 +1050,8 @@ def load_records(run_dir: Path) -> list[dict[str, Any] | list[Any]]:
         # Refused names are child-chosen bytes — escape before logging.
         import logging
 
-        from core.security.log_sanitisation import escape_nonprintable
-        shown = [escape_nonprintable(r)[:300]
+        from core.security.log_sanitisation import sanitise_for_terminal
+        shown = [sanitise_for_terminal(r, max_len=300)
                  for r in refused[:_SUBDIR_REFUSAL_LOG_CAP]]
         extra = len(refused) - len(shown)
         logging.getLogger(__name__).warning(

@@ -244,8 +244,9 @@ def _parse_assessments(text: str, report: dict) -> tuple:
         rationale = item.get("rationale")
         # Escaping is character-local and never contracts. Only this
         # prefix can contribute to the capped output; do not escape its tail.
-        rationale = (escape_nonprintable(str(rationale)[:_MAX_RATIONALE_CHARS])
-                     [:_MAX_RATIONALE_CHARS] if rationale else "")
+        rationale = (sanitise_for_terminal(
+            str(rationale)[:_MAX_RATIONALE_CHARS],
+            max_len=_MAX_RATIONALE_CHARS) if rationale else "")
         assessments.append({
             "signal_type": signal_type,
             "judgement": judgement,
@@ -253,7 +254,8 @@ def _parse_assessments(text: str, report: dict) -> tuple:
             "rationale": rationale,
         })
     note = parsed.get("overall_note")
-    note = (escape_nonprintable(note[:_MAX_RATIONALE_CHARS])[:_MAX_RATIONALE_CHARS]
+    note = (sanitise_for_terminal(note[:_MAX_RATIONALE_CHARS],
+                                  max_len=_MAX_RATIONALE_CHARS)
             if isinstance(note, str) else "")
     return assessments, note, dropped
 

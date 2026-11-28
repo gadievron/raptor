@@ -118,6 +118,7 @@ def test_skip_summary_escapes_only_a_bounded_prefix(monkeypatch, unit):
     reason = unit * 10_000
     path = unit * 20_000
     escape = models.escape_nonprintable
+    sanitise = models.sanitise_for_terminal
     lengths = []
 
     def bounded_escape(value):
@@ -125,9 +126,18 @@ def test_skip_summary_escapes_only_a_bounded_prefix(monkeypatch, unit):
         assert len(value) <= models._SKIPPED_PATH_MAXLEN
         return escape(value)
 
+    def bounded_sanitise(value, **kwargs):
+        lengths.append(len(value))
+        assert len(value) <= models._SKIPPED_PATH_MAXLEN
+        return sanitise(value, **kwargs)
+
     monkeypatch.setattr(models, "escape_nonprintable", bounded_escape)
+    monkeypatch.setattr(models, "sanitise_for_terminal", bounded_sanitise)
     summary = models._summarise_skipped([{"reason": reason, "path": path}])
-    expected_reason = escape(reason)[:models._SKIPPED_REASON_MAXLEN]
+    # Reason buckets carry the shared EXPLICIT elision marker when
+    # clipped; only the pre-sliced prefix ever reaches the sanitiser.
+    expected_reason = sanitise(reason[:models._SKIPPED_REASON_MAXLEN],
+                               max_len=models._SKIPPED_REASON_MAXLEN)
     expected_path = escape(path)[:models._SKIPPED_PATH_MAXLEN]
     assert summary == {
         "total": 1,

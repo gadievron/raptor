@@ -719,7 +719,6 @@ def read_cli_disable_annotation(run_dir: Path) -> str | None:
     ``core.sandbox.triage``'s verified read instead.
     """
     from core.json import loads
-    from core.security.prompt_output_sanitise import escape_nonprintable
 
     try:
         raw = read_capped(Path(run_dir) / SUMMARY_FILE, _MARKER_MAX_BYTES)
@@ -735,8 +734,8 @@ def read_cli_disable_annotation(run_dir: Path) -> str | None:
     label = data.get("disable_consent")
     if not isinstance(label, str) or not label:
         label = "unrecorded"
-    return escape_nonprintable(
-        redact_secrets(label))[:_DISABLE_CONSENT_DISPLAY_MAX]
+    return sanitise_for_terminal(
+        redact_secrets(label), max_len=_DISABLE_CONSENT_DISPLAY_MAX)
 
 
 # Evidence-record type for containment-floor refusals (the sandbox
@@ -788,17 +787,16 @@ def record_floor_refusal(run_dir: Path, *, floor: str, achievable: str,
     ``floor_refusal_line``). Best-effort — never raises: a refusal
     must not be masked by evidence I/O.
     """
-    from core.security.prompt_output_sanitise import escape_nonprintable
     record = {
         "ts": datetime.now(timezone.utc).isoformat(),
         "type": FLOOR_REFUSAL_TYPE,
         "status": UNVERIFIABLE_ENVIRONMENT_STATUS,
         "floor": str(floor)[:64],
         "achievable": str(achievable)[:64],
-        "reason": escape_nonprintable(
-            redact_secrets(str(reason)))[:_REFUSAL_FIELD_MAX],
-        "remedies": escape_nonprintable(
-            redact_secrets(str(remedies)))[:_REFUSAL_FIELD_MAX],
+        "reason": sanitise_for_terminal(
+            redact_secrets(str(reason)), max_len=_REFUSAL_FIELD_MAX),
+        "remedies": sanitise_for_terminal(
+            redact_secrets(str(remedies)), max_len=_REFUSAL_FIELD_MAX),
     }
     try:
         run_key = str(Path(run_dir).resolve())
@@ -1521,9 +1519,6 @@ def _assemble_and_write_summary(
         # attacker-authorable bytes; the legit write path caps and
         # escapes at record time, and this surface must not become
         # the unsanitised copy of it), never counted as refusals.
-        from core.security.prompt_output_sanitise import (
-            escape_nonprintable,
-        )
 
         def _sanitised(rec: dict) -> dict:
             # EVERY field is attacker-authorable bytes (the record is
@@ -1532,12 +1527,12 @@ def _assemble_and_write_summary(
             # so all six get the escape treatment; 64 chars is ample
             # for an OSC/CSI terminal-injection sequence.
             def _short(key: str) -> str:
-                return escape_nonprintable(redact_secrets(
-                    str(rec.get(key, ""))))[:64]
+                return sanitise_for_terminal(redact_secrets(
+                    str(rec.get(key, ""))), max_len=64)
 
             def _long(key: str) -> str:
-                return escape_nonprintable(redact_secrets(
-                    str(rec.get(key, ""))))[:_REFUSAL_FIELD_MAX]
+                return sanitise_for_terminal(redact_secrets(
+                    str(rec.get(key, ""))), max_len=_REFUSAL_FIELD_MAX)
 
             return {
                 "ts": _short("ts"),

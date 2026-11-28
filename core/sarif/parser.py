@@ -22,7 +22,10 @@ from core.detectors.compiler_paths import PathBudget, PATH_KIND, attach_paths
 from core.config import RaptorConfig
 from core.json import dumps_canonical, iterencode_canonical, load_json, loads
 from core.logging import get_logger
-from core.security.log_sanitisation import escape_nonprintable
+from core.security.log_sanitisation import (
+    escape_nonprintable,
+    sanitise_for_terminal,
+)
 
 logger = get_logger()
 
@@ -120,17 +123,19 @@ def _sanitize_step_properties(props: Any) -> dict[str, Any]:
             break
         if not isinstance(key, str):
             continue
-        safe_key = escape_nonprintable(key)[:_STEP_PROPS_MAX_STRING]
+        safe_key = sanitise_for_terminal(
+            key, max_len=_STEP_PROPS_MAX_STRING, marker="…")
         if isinstance(value, bool):
             out[safe_key] = value
         elif isinstance(value, int):
             out[safe_key] = value
         elif isinstance(value, str):
-            out[safe_key] = escape_nonprintable(
-                value)[:_STEP_PROPS_MAX_STRING]
+            out[safe_key] = sanitise_for_terminal(
+                value, max_len=_STEP_PROPS_MAX_STRING, marker="…")
         elif isinstance(value, list):
             out[safe_key] = [
-                escape_nonprintable(item)[:_STEP_PROPS_MAX_STRING]
+                sanitise_for_terminal(
+                    item, max_len=_STEP_PROPS_MAX_STRING, marker="…")
                 for item in value[:_STEP_PROPS_MAX_LIST]
                 if isinstance(item, str)
             ]
@@ -1731,7 +1736,7 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
             if uri and source_root is not None and _uri_escapes_root(uri, source_root):
                 if not flow_root_warning_reported:
                     logger.warning("SARIF parser: skipping dataflow paths with out-of-root URIs; first: %s",
-                                   escape_nonprintable(uri)[:1024])
+                                   sanitise_for_terminal(uri, max_len=1024))
                     flow_root_warning_reported = True
                 return None
             return uri

@@ -33,6 +33,7 @@ import pytest
 
 from core.sandbox import summary as summary_mod
 from core.sandbox import triage as triage_mod
+from core.security.log_sanitisation import sanitise_for_terminal
 from core.testing.sandbox_state_scope import isolated_summary_state
 from core.testing.standalone_cli import run_standalone_cli
 
@@ -228,7 +229,10 @@ class TestDisplayReader:
         })
         label = summary_mod.read_cli_disable_annotation(tmp_path)
         assert label is not None
-        assert len(label) <= summary_mod._DISABLE_CONSENT_DISPLAY_MAX
+        # Bounded at the display cap plus the shared EXPLICIT elision
+        # marker — a planted over-long label is cut, visibly.
+        assert label == sanitise_for_terminal(
+            "A" * 500, max_len=summary_mod._DISABLE_CONSENT_DISPLAY_MAX)
 
     def test_display_bound_pinned(self):
         """Literal pin (both directions): smaller would truncate none

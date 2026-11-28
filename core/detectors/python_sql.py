@@ -27,7 +27,7 @@ import re
 import yaml
 from core.detectors import semgrep
 from core.detectors.pipeline import Stage, StageResult
-from core.security.log_sanitisation import escape_nonprintable
+from core.security.log_sanitisation import sanitise_for_terminal
 from core.run.scratch import scratch_dir
 from core.source import read_text_capped
 
@@ -338,7 +338,8 @@ def recover_python_sql(
         preview = '; '.join(error[:200] for error in state.errors[:3])
         if state.errors:
             preview += f' ({len(state.errors)} tool error(s))'
-        reason = escape_nonprintable(state.invocation_error or preview or execution.reason)[:1000]
+        reason = sanitise_for_terminal(
+            state.invocation_error or preview or execution.reason, max_len=1000)
         return SqlRecoveryResult(status, tuple(state.matches), tuple(limitations), len(seen), len(views), reason)
 
 

@@ -7,7 +7,10 @@ from typing import Any
 
 from core.json.bounded import loads_bounded
 from core.run.toolprobe import reported_version
-from core.security.log_sanitisation import escape_nonprintable
+from core.security.log_sanitisation import (
+    escape_nonprintable,
+    sanitise_for_terminal,
+)
 
 # Byte ceiling for semgrep tool output (SARIF on stdout and the
 # --json-output file). Both are produced over a scanned — possibly
@@ -554,9 +557,10 @@ def _summarise_skipped(raw: Any) -> dict[str, Any]:
             continue
         total += 1
         raw_reason = entry.get("reason")
-        reason = escape_nonprintable(
+        reason = sanitise_for_terminal(
             (raw_reason if isinstance(raw_reason, str) and raw_reason else "unspecified")[:_SKIPPED_REASON_MAXLEN],
-        )[:_SKIPPED_REASON_MAXLEN]
+            max_len=_SKIPPED_REASON_MAXLEN,
+        )
         counts[reason] = counts.get(reason, 0) + 1
     if not total:
         return {}
@@ -571,9 +575,10 @@ def _summarise_skipped(raw: Any) -> dict[str, Any]:
         if not isinstance(entry, dict):
             continue
         raw_reason = entry.get("reason")
-        reason = escape_nonprintable(
+        reason = sanitise_for_terminal(
             (raw_reason if isinstance(raw_reason, str) and raw_reason else "unspecified")[:_SKIPPED_REASON_MAXLEN],
-        )[:_SKIPPED_REASON_MAXLEN]
+            max_len=_SKIPPED_REASON_MAXLEN,
+        )
         bucket = samples.get(reason)
         if bucket is None or len(bucket) >= _SKIPPED_SAMPLE_CAP:
             continue
@@ -747,6 +752,8 @@ def _render_error(entry: dict[str, Any]) -> str:
         etype = "error"
     # Variant payloads can contain large snippets or rule metadata. Only the
     # type tag belongs in this bounded, single-line diagnostic summary.
-    etype = escape_nonprintable(etype[:100])[:100]
+    # Escape-then-clip carries an explicit elision marker (escaping is
+    # idempotent, so the outer bound re-escaping etype is harmless).
+    etype = sanitise_for_terminal(etype[:100], max_len=100)
     msg = escape_nonprintable(msg)
-    return f"{etype}: {msg}"[:500]
+    return sanitise_for_terminal(f"{etype}: {msg}", max_len=500)

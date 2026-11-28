@@ -124,9 +124,11 @@ class TestBounds:
         assert len(_sanitize_step_properties(big)) == _STEP_PROPS_MAX_KEYS
 
     def test_string_length_capped(self):
+        # Capped prefix plus the compact "…" elision marker — clipping
+        # is explicit, never silent.
         props = _sanitize_step_properties(
             {"tier": "x" * (_STEP_PROPS_MAX_STRING * 4)})
-        assert len(props["tier"]) == _STEP_PROPS_MAX_STRING
+        assert props["tier"] == "x" * _STEP_PROPS_MAX_STRING + "…"
 
     def test_list_length_capped(self):
         props = _sanitize_step_properties(
@@ -136,7 +138,7 @@ class TestBounds:
     def test_list_entry_length_capped(self):
         props = _sanitize_step_properties(
             {"tags": ["y" * (_STEP_PROPS_MAX_STRING * 2)]})
-        assert len(props["tags"][0]) == _STEP_PROPS_MAX_STRING
+        assert props["tags"][0] == "y" * _STEP_PROPS_MAX_STRING + "…"
 
 
 def test_malformed_thread_does_not_hide_valid_sibling_paths():

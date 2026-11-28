@@ -5924,7 +5924,7 @@ def run_symbolic_sweep(
         # the hijack SITE (where control was lost) to match; a witness
         # minted in some other frame proves PC control exists, not
         # that THIS function's finding is real.
-        from core.security.log_sanitisation import escape_nonprintable
+        from core.security.log_sanitisation import sanitise_for_terminal
         sites = [
             s for s in (meta.get("hijack_sites") or [])
             if isinstance(s, dict)
@@ -5933,7 +5933,7 @@ def run_symbolic_sweep(
         # Symbol names come from the analysed binary — attacker-chosen
         # bytes; render them inert before they reach any report line.
         named = list(dict.fromkeys(
-            escape_nonprintable(str(s["symbol"]))[:200]
+            sanitise_for_terminal(str(s["symbol"]), max_len=200)
             for s in sites if s.get("symbol")
         ))
         if base_name not in named:

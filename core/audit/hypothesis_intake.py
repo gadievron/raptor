@@ -182,9 +182,10 @@ class SeedRecord:
 
 def _escape(value: Any, cap: int) -> str:
     """Escape-at-load for seed text: hostile bytes in any field must
-    not reach prompts, terminals, or JSON artifacts raw."""
-    from core.security.log_sanitisation import escape_nonprintable
-    return escape_nonprintable(str(value))[:cap]
+    not reach prompts, terminals, or JSON artifacts raw. Clipping
+    carries an explicit elision marker, never silent."""
+    from core.security.log_sanitisation import sanitise_for_terminal
+    return sanitise_for_terminal(str(value), max_len=cap)
 
 
 def _parse_address(value: Any) -> int | None:

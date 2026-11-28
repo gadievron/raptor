@@ -165,8 +165,8 @@ class GroupCheckVectors:
 
 
 def _escape(value: Any) -> str:
-    from core.security.log_sanitisation import escape_nonprintable
-    return escape_nonprintable(str(value))[:200]
+    from core.security.log_sanitisation import sanitise_for_terminal
+    return sanitise_for_terminal(str(value), max_len=200)
 
 
 def _parse_const(value: Any) -> int | None:

@@ -39,7 +39,7 @@ from core.analysis.rule_versions import VersionProbeCache, rule_version_refusal,
 from core.config import RaptorConfig
 from core.run.scratch import scratch_dir
 from core.run.toolprobe import probe
-from core.security.log_sanitisation import escape_nonprintable
+from core.security.log_sanitisation import sanitise_for_terminal
 from core.source import ReadBudgetExceededError, read_text_gated
 from core.source.lines import iter_splitlines
 
@@ -1842,7 +1842,7 @@ def _warn_forged_markers(
                         _forged_marker_lines(stderr or "", nonce)):
         count += 1
         if count == 1:
-            first = escape_nonprintable(marker)[:200]
+            first = sanitise_for_terminal(marker, max_len=200)
     if count:
         logger.warning(
             "COCCIRESULT forgery signal: %d marker line(s) without the "

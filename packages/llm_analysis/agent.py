@@ -3339,7 +3339,7 @@ class AutonomousSecurityAgentV2:
             # documented exfil vector) + control/ANSI/BIDI byte
             # escaping, with a size cap — but no markdown defang that
             # would corrupt diff `---` separators or fence markers.
-            from core.security.log_sanitisation import escape_nonprintable
+            from core.security.log_sanitisation import sanitise_for_terminal
             from core.security.prompt_envelope import (
                 _strip_autofetch_markup,
             )
@@ -3359,10 +3359,10 @@ class AutonomousSecurityAgentV2:
             analysis_display = sanitise_code(
                 dumps_display(vuln.analysis, indent=2), max_chars=20_000,
             )
-            patch_display = escape_nonprintable(
+            patch_display = sanitise_for_terminal(
                 _strip_autofetch_markup(patch_content),
-                preserve_newlines=True,
-            )[:100_000]
+                max_len=100_000, preserve_newlines=True,
+            )
             patch_content_formatted = f"""# Security Patch for {rule_display}
 
 **File:** {file_display}
