@@ -2616,6 +2616,38 @@ class TestBuildWorkflowBundles:
         categories = {se.category for se in b.side_effects}
         assert "db_write" in categories or "external_api" in categories
 
+    def test_equal_scores_order_by_entry_fid(self, tmp_path):
+        """Equal-score workflows come out in fid order, not set order.
+
+        entry_points is a set — without the fid tie-break the bundle
+        order (and the scored[:max_workflows] cut) followed hash-seeded
+        iteration order, varying run to run.
+        """
+        names = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"]
+        specs = []
+        for n in names:
+            src = tmp_path / f"{n}.py"
+            src.write_text(
+                f"def run_{n}(req):\n"
+                "    db.session.commit()\n"
+                "    send_email(req.user)\n",
+            )
+            specs.append((
+                f"{n}.py",
+                [{"name": f"run_{n}", "line_start": 1, "line_end": 3}],
+                [],
+            ))
+        cl = _checklist(*specs)
+        entry_points = {f"{n}.py:run_{n}" for n in names}
+
+        bundles = build_workflow_bundles(
+            cl, None, entry_points, [],
+            target_path=tmp_path,
+        )
+        fids = [b.entry_fid for b in bundles]
+        assert fids == sorted(fids)
+        assert len(fids) == len(names)
+
 
 class TestRunWorkflowDiscovery:
     """LLM dispatch for workflow perspective."""

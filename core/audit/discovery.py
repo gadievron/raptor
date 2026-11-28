@@ -2012,7 +2012,10 @@ def build_workflow_bundles(
         )
         scored.append((score, ep_fid, all_effects, path_fids, reason))
 
-    scored.sort(key=lambda t: -t[0])
+    # Tie-break equal scores by entry fid: entry_points is a set, so
+    # score-only ordering inherits hash-seeded iteration order and the
+    # scored[:max_workflows] cut selects different workflows run-to-run.
+    scored.sort(key=lambda t: (-t[0], t[1]))
 
     bundles: list[WorkflowBundle] = []
     for score_val, ep_fid, effects, path_fids, reason in scored[
