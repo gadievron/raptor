@@ -118,6 +118,41 @@ class TestScanPublicApi:
         api = scan_public_api(str(tmp_path))
         assert "cpp_func" in api
 
+    def test_comment_between_type_and_name(self, tmp_path: Path):
+        # Splint-style annotations and mid-prototype line comments sit
+        # between type and name; the matcher must see through them.
+        _write(tmp_path / "ann.h",
+               "extern int /*@null@*/ *lookup_entry(const char *key);\n"
+               "long\n"
+               "// legacy spelling kept for ABI\n"
+               "compute_total(int n);\n")
+        api = scan_public_api(str(tmp_path))
+        assert "lookup_entry" in api
+        assert "compute_total" in api
+
+    def test_declaration_inside_comment_not_collected(self, tmp_path: Path):
+        _write(tmp_path / "doc.h",
+               "/* old API:\n"
+               " * int removed_fn(int x);\n"
+               " */\n"
+               "int kept_fn(void);\n"
+               "// int also_removed(void);\n")
+        api = scan_public_api(str(tmp_path))
+        assert "removed_fn" not in api
+        assert "also_removed" not in api
+        assert "kept_fn" in api
+
+    def test_unterminated_block_comment_drops_tail(self, tmp_path: Path):
+        # Same as the compiler: text after an unterminated /* is not
+        # declarations.
+        _write(tmp_path / "trunc.h",
+               "int before_fn(void);\n"
+               "/* unterminated\n"
+               "int after_fn(void);\n")
+        api = scan_public_api(str(tmp_path))
+        assert "before_fn" in api
+        assert "after_fn" not in api
+
     def test_include_dirs_filter(self, tmp_path: Path):
         _write(tmp_path / "include" / "pub.h",
                "int public_fn(void);\n")

@@ -60,6 +60,10 @@ _HEADER_EXTENSIONS = frozenset({".h", ".hpp", ".hxx", ".hh", ".h++"})
 # and the pointer span is stars-only (\**) — a star-space mix is
 # already a qualifier-loop token, so the old horizontal-whitespace
 # span only duplicated the loop's separator and split against it.
+# Known over-collect (accepted): statement-position calls inside
+# static-inline bodies and typedef'd function types (`typedef int
+# f(int);` collects `f`) also match. Extra names only WIDEN the
+# public-API set — over-analysis, never suppression.
 _DECL_RE = re.compile(
     r"(?a)"
     r"(?:^|;|\})[^\S\n]*"
@@ -99,6 +103,50 @@ _EXPORT_MACRO_RE = re.compile(
     r"(?a)\b[A-Z_]{0,256}EXPORT[A-Z_]{0,256}\s*\(.{0,1000}?,\s*(\w+)\s*,\s*\(",
     re.MULTILINE,
 )
+
+def _strip_comments(text: str) -> str:
+    """Erase C comments before declaration matching. A comment between
+    type and name (splint annotations like ``/*@null@*/``, a ``//``
+    remark inside a multi-line prototype) otherwise hides a real public
+    declaration, and a prototype quoted INSIDE a comment was wrongly
+    collected. find()-based linear scan — a regex strip re-scans to EOF
+    for every unterminated ``/*`` a hostile header plants (quadratic at
+    the 1 MB read cap). A block comment becomes a space (it separates
+    tokens, as in the compiler) plus its interior newlines, so the
+    matcher's line anchors see the original line structure; an
+    unterminated block comment drops the tail (not declarations, same
+    as the compiler). String literals are not tracked: a comment opener
+    inside a macro string can over-erase that line, costing at worst
+    one name — the matcher never saw through comments at all before.
+    """
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        j = text.find("/", i)
+        if j < 0 or j + 1 >= n:
+            out.append(text[i:])
+            break
+        nxt = text[j + 1]
+        if nxt == "*":
+            out.append(text[i:j])
+            out.append(" ")
+            end = text.find("*/", j + 2)
+            if end < 0:
+                break
+            out.append("\n" * text.count("\n", j + 2, end))
+            i = end + 2
+        elif nxt == "/":
+            out.append(text[i:j])
+            eol = text.find("\n", j + 2)
+            if eol < 0:
+                break
+            i = eol  # keep the newline
+        else:
+            out.append(text[i:j + 1])
+            i = j + 1
+    return "".join(out)
+
 
 _SKIP_NAMES = frozenset({
     "if", "for", "while", "switch", "return", "sizeof", "typeof",
@@ -185,6 +233,7 @@ def scan_public_api(
                 continue
 
             headers_scanned += 1
+            content = _strip_comments(content)
             for m in _DECL_RE.finditer(content):
                 name = m.group(1)
                 if name and name not in _SKIP_NAMES and not name.startswith("_"):
