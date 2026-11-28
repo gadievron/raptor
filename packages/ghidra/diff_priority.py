@@ -40,9 +40,17 @@ def _find_version_diff(target_path: Path) -> Optional[Path]:
         out_base = RaptorConfig.get_out_dir()
     except Exception:  # noqa: BLE001 — probe fallback only
         out_base = Path("out")
-    for candidate in out_base.glob("ghidra-diff-*/version-diff.json"):
-        if candidate.is_file():
-            return candidate
+    # Path.glob yields OS directory order — pick the newest run by its
+    # name-embedded timestamp (ghidra-diff-YYYYMMDD_HHMMSS), mirroring
+    # Project.get_run_dirs, so two projectless runs never resolve to
+    # the stale diff.
+    candidates = [
+        candidate
+        for candidate in out_base.glob("ghidra-diff-*/version-diff.json")
+        if candidate.is_file()
+    ]
+    if candidates:
+        return max(candidates, key=lambda c: c.parent.name)
 
     return None
 

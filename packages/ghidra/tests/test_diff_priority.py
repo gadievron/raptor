@@ -344,3 +344,56 @@ class TestFindVersionDiffOutBase:
         monkeypatch.chdir(elsewhere)
         found = _find_version_diff(tmp_path / "no-such-target")
         assert found == diff_dir / "version-diff.json"
+
+    def test_fallback_glob_picks_newest_run_not_directory_order(
+            self, tmp_path, monkeypatch):
+        # Path.glob yields OS directory order — with two projectless
+        # runs on disk the fallback could return the STALE diff and
+        # silently weight audit attention toward an old binary pair.
+        # "Most recent" is by the name-embedded timestamp, mirroring
+        # Project.get_run_dirs (both directions: a newer run added
+        # later in directory order must win; lexicographic max of the
+        # timestamped names IS the newest run).
+        from packages.ghidra.diff_priority import _find_version_diff
+
+        out_base = tmp_path / "custom-out"
+        stale = out_base / "ghidra-diff-20261120_010101"
+        fresh = out_base / "ghidra-diff-20261128_090909"
+        # Create the NEWER dir first so pre-fix first-hit-wins glob
+        # order (often creation order) favours the stale one failing.
+        for d in (fresh, stale):
+            d.mkdir(parents=True)
+            (d / "version-diff.json").write_text('{"added": []}')
+
+        from core.config import RaptorConfig
+        monkeypatch.setattr(
+            RaptorConfig, "get_out_dir", staticmethod(lambda: out_base))
+
+        class _Project:
+            def get_run_dirs(self):
+                return []
+
+        class _Mgr:
+            def find_project_for_target(self, target):
+                return _Project()
+
+        import core.project.project as project_mod
+        monkeypatch.setattr(project_mod, "ProjectManager", _Mgr)
+
+        import packages.ghidra.diff_priority as dp
+        real_glob = Path.glob
+
+        def reversed_glob(self, pattern):
+            # Pin hostile directory order: stale entry first.
+            return iter(sorted(real_glob(self, pattern)))
+
+        monkeypatch.setattr(dp.Path, "glob", reversed_glob)
+        found = _find_version_diff(tmp_path / "no-such-target")
+        assert found == fresh / "version-diff.json"
+
+        def forward_glob(self, pattern):
+            return iter(sorted(real_glob(self, pattern), reverse=True))
+
+        monkeypatch.setattr(dp.Path, "glob", forward_glob)
+        found = _find_version_diff(tmp_path / "no-such-target")
+        assert found == fresh / "version-diff.json"
