@@ -299,6 +299,97 @@ class TestGraduated:
             (m.rule_id, m.engine, m.provenance) for m in report.matches
         ] == [("gradc", "coccinelle", "graduated")]
 
+    def test_cross_engine_stem_does_not_drop_graduated_semgrep(
+        self, tmp_path, monkeypatch,
+    ):
+        # The library dedupes by body_hash, not rule_id, so a
+        # coccinelle library entry and a graduated semgrep file can
+        # legitimately share a stem. The dedup set is per-engine: a
+        # pooled set silently dropped the graduated semgrep rule from
+        # the sweep (zero engine runs, zero errors).
+        lib_dir = _write_library(
+            tmp_path, [_manifest_entry("shared", engine="coccinelle")],
+        )
+        engine_rules = tmp_path / "engine-rules"
+        (engine_rules / "semgrep" / "rules").mkdir(parents=True)
+        (engine_rules / "semgrep" / "rules" / "shared.yaml").write_text(
+            "rules: []\n",
+        )
+        target = tmp_path / "t"
+        target.mkdir()
+        (target / "a.c").write_text("int main(void){return 0;}\n")
+        monkeypatch.setattr(
+            rs.semgrep_runner, "run_rule",
+            lambda *a, **k: _semgrep_result(1, rule_id="shared"),
+        )
+        monkeypatch.setattr(
+            rs.cocci_runner, "run_rule",
+            lambda *a, **k: _spatch_result(1, rule="shared"),
+        )
+        report = rs.run_sweep(
+            [target], library_dir=lib_dir,
+            engine_rules_dir=engine_rules, record=False,
+        )
+        assert report.errors == []
+        assert sorted(
+            (m.engine, m.provenance) for m in report.matches
+        ) == [("coccinelle", "rule-library"), ("semgrep", "graduated")]
+
+    def test_cross_engine_stem_does_not_drop_graduated_cocci(
+        self, tmp_path, monkeypatch,
+    ):
+        # Mirror direction: a semgrep library entry sharing its stem
+        # with a graduated coccinelle file must not drop the cocci rule.
+        lib_dir = _write_library(tmp_path, [_manifest_entry("shared")])
+        engine_rules = tmp_path / "engine-rules"
+        (engine_rules / "coccinelle").mkdir(parents=True)
+        (engine_rules / "coccinelle" / "shared.cocci").write_text(
+            "@@\n@@\n- x\n",
+        )
+        target = tmp_path / "t"
+        target.mkdir()
+        (target / "a.c").write_text("int main(void){return 0;}\n")
+        monkeypatch.setattr(
+            rs.semgrep_runner, "run_rule",
+            lambda *a, **k: _semgrep_result(1, rule_id="shared"),
+        )
+        monkeypatch.setattr(
+            rs.cocci_runner, "run_rule",
+            lambda *a, **k: _spatch_result(1, rule="shared"),
+        )
+        report = rs.run_sweep(
+            [target], library_dir=lib_dir,
+            engine_rules_dir=engine_rules, record=False,
+        )
+        assert report.errors == []
+        assert sorted(
+            (m.engine, m.provenance) for m in report.matches
+        ) == [("coccinelle", "graduated"), ("semgrep", "rule-library")]
+
+    def test_same_engine_stem_still_deduped_across_engines_fix(
+        self, tmp_path, monkeypatch,
+    ):
+        # Guard the original dedup in the per-engine world: a semgrep
+        # rule present BOTH as a library entry and as its graduated
+        # copy still runs once, in the library loop.
+        lib_dir = _write_library(tmp_path, [_manifest_entry("twin")])
+        engine_rules = tmp_path / "engine-rules"
+        (engine_rules / "semgrep" / "rules").mkdir(parents=True)
+        (engine_rules / "semgrep" / "rules" / "twin.yaml").write_text(
+            "rules: []\n",
+        )
+        target = tmp_path / "t"
+        target.mkdir()
+        monkeypatch.setattr(
+            rs.semgrep_runner, "run_rule",
+            lambda *a, **k: _semgrep_result(1, rule_id="twin"),
+        )
+        report = rs.run_sweep(
+            [target], library_dir=lib_dir,
+            engine_rules_dir=engine_rules, record=False,
+        )
+        assert [m.provenance for m in report.matches] == ["rule-library"]
+
 
 class TestRecording:
     def test_matches_recorded_without_precision_change(

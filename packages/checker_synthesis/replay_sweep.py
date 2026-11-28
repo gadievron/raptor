@@ -432,10 +432,16 @@ def run_sweep(
     # library) run once, in the library loop. Sweeping the graduated
     # copy again duplicated every match in the report and, with
     # record=True, double-incremented total_matches via a second
-    # lib.update on the same target.
-    swept_library_stems = {
-        graduated_stem(e.rule_id)
-        for e in (*semgrep_entries, *cocci_entries)
+    # lib.update on the same target. The sets are PER-ENGINE: the
+    # library dedupes by body_hash, not rule_id, so a coccinelle entry
+    # and a graduated semgrep file can legitimately share a stem — a
+    # pooled set silently dropped the graduated rule of the OTHER
+    # engine from the sweep.
+    swept_semgrep_stems = {
+        graduated_stem(e.rule_id) for e in semgrep_entries
+    }
+    swept_cocci_stems = {
+        graduated_stem(e.rule_id) for e in cocci_entries
     }
 
     for target in targets:
@@ -496,7 +502,7 @@ def run_sweep(
 
         for rule_file in graduated_semgrep:
             rule_id = rule_file.stem
-            if rule_id in swept_library_stems:
+            if rule_id in swept_semgrep_stems:
                 continue  # already ran as a library entry on this target
             entry_sem = _entry_for_stem(rule_id)
             matches, errored = _sweep_semgrep_rule(
@@ -515,7 +521,7 @@ def run_sweep(
         if target_is_c:
             for rule_file in graduated_cocci:
                 rule_id = rule_file.stem
-                if rule_id in swept_library_stems:
+                if rule_id in swept_cocci_stems:
                     continue
                 entry_cocci = _entry_for_stem(rule_id)
                 matches, errored = _sweep_cocci_rule(
