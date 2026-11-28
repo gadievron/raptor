@@ -517,6 +517,39 @@ class RuledOutUnverifiedBucketTest(unittest.TestCase):
         self.assertIn("1 Ruled Out", parts)
 
 
+class LikelyExploitableBucketTest(unittest.TestCase):
+    """likely_exploitable gets its own bucket: a judgement short of a
+    demonstrated exploit never inflates the verified exploitable
+    count, but it is a legitimate terminal status that must not fall
+    into 'other' (which accuses the pipeline of a bug) and must be
+    surfaced by name in the summary line and spec metrics."""
+
+    def test_own_bucket_not_exploitable_not_other(self):
+        counts = build_findings_summary(
+            [{"final_status": "likely_exploitable"}])
+        self.assertEqual(counts["likely_exploitable"], 1)
+        self.assertEqual(counts["exploitable"], 0)
+        self.assertEqual(counts["other"], 0)
+
+    def test_summary_line_names_the_bucket(self):
+        counts = build_findings_summary([
+            {"final_status": "likely_exploitable"},
+            {"final_status": "exploitable"},
+        ])
+        line = findings_summary_line(counts)
+        parts = [p.strip("* .") for p in
+                 line.split(" out of ")[0].split(", ")]
+        self.assertIn("1 Likely Exploitable", parts)
+        self.assertIn("1 Exploitable", parts)
+
+    def test_spec_metric_present_and_no_pipeline_bug_warning(self):
+        spec = build_findings_spec(
+            [{"final_status": "likely_exploitable"}])
+        self.assertEqual(spec.summary.get("Likely Exploitable"), 1)
+        self.assertFalse(
+            any("pipeline bug" in w for w in spec.warnings))
+
+
 class TestChainBreaksShapes(unittest.TestCase):
     """feasibility.chain_breaks is finding-supplied JSON — only a
     list renders as blockers; dict shapes crashed the slice and

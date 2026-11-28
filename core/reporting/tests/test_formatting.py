@@ -224,6 +224,31 @@ class TestRuledOutUnverifiedDisplay(unittest.TestCase):
         }), "Ruled Out (Unverified)")
 
 
+class TestLikelyExploitableDisplay(unittest.TestCase):
+    """likely_exploitable is a schema-legal, orchestrator-minted
+    final_status. Pre-fix it had no status_map entry: the title-case
+    fallback rendered "Likely Exploitable" OUTSIDE the map (escaping
+    the Unknown guard — "Likely" was not a guarded prefix) while the
+    counting code filed the finding under "other" and the report
+    accused the pipeline of a bug."""
+
+    def test_final_status_maps(self):
+        self.assertEqual(get_display_status(
+            {"final_status": "likely_exploitable"}), "Likely Exploitable")
+
+    def test_ruling_status_maps(self):
+        self.assertEqual(get_display_status(
+            {"ruling": {"status": "likely_exploitable"}}),
+            "Likely Exploitable")
+
+    def test_fallback_never_mints_likely_vocabulary(self):
+        # Two-direction: the verdict label now comes exclusively from
+        # the exact map entry — an unknown "likely_*" status must not
+        # title-case into verdict-looking vocabulary.
+        self.assertEqual(get_display_status(
+            {"status": "likely_fine_probably"}), "Unknown")
+
+
 class TestDisplayVocabularyClosure(unittest.TestCase):
     """The title-case fallback for unknown statuses is an open channel
     into the counting vocabulary: "EXPLOITABLE" misses every exact

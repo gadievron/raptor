@@ -113,6 +113,7 @@ def build_findings_summary(findings: list[dict[str, Any]]) -> dict[str, int]:
     """
     counts = {"total": len(findings),
               "exploitable": 0,
+              "likely_exploitable": 0,
               "confirmed": 0,
               "confirmed_unrestricted": 0,
               "confirmed_constrained": 0,
@@ -126,6 +127,13 @@ def build_findings_summary(findings: list[dict[str, Any]]) -> dict[str, int]:
         status = get_display_status(f)
         if status == "Exploitable":
             counts["exploitable"] += 1
+        elif status == "Likely Exploitable":
+            # Own bucket, NOT summed into exploitable: "likely" is a
+            # judgement short of a demonstrated exploit, and inflating
+            # the verified count would grant it unearned weight — but
+            # it is a legitimate terminal status that must not fall
+            # into "other" and trip the pipeline-bug warning.
+            counts["likely_exploitable"] += 1
         elif status == "Confirmed (Constrained)":
             counts["confirmed_constrained"] += 1
             counts["confirmed"] += 1
@@ -167,6 +175,8 @@ def findings_summary_line(counts: dict[str, int], vuln_count: int | None = None)
     parts = []
     if counts["exploitable"]:
         parts.append(f"{counts['exploitable']} Exploitable")
+    if counts.get("likely_exploitable"):
+        parts.append(f"{counts['likely_exploitable']} Likely Exploitable")
     # Render the three Confirmed sub-buckets independently so an
     # operator sees "5 Confirmed, 2 Confirmed (Constrained), 1
     # Confirmed (Blocked)" rather than a collapsed "8 Confirmed"
@@ -454,6 +464,8 @@ def build_findings_spec(
         summary.update(extra_summary)
     if counts["exploitable"]:
         summary["Exploitable"] = counts["exploitable"]
+    if counts.get("likely_exploitable"):
+        summary["Likely Exploitable"] = counts["likely_exploitable"]
     if counts["confirmed"]:
         summary["Confirmed"] = counts["confirmed"]
     if counts["false_positive"]:

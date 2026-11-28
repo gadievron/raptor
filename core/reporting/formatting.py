@@ -61,7 +61,7 @@ _SECURITY_RULING_STATUSES = frozenset({
 #: whole prefix space counting-relevant, not just exact strings).
 #: Fallback results matching these prefixes render as "Unknown".
 _VERDICT_DISPLAY_PREFIXES = (
-    "Exploitable", "Confirmed", "Ruled Out", "False Positive",
+    "Exploitable", "Likely", "Confirmed", "Ruled Out", "False Positive",
     "Unconfirmed", "Error", "Disproven",
 )
 
@@ -169,6 +169,13 @@ def get_display_status(finding: dict[str, Any]) -> str:
 
     status_map = {
         "exploitable": "Exploitable",
+        # Explicit entry: the title-case fallback rendered this
+        # schema-legal orchestrator-minted status as "Likely
+        # Exploitable" OUTSIDE the map, so the counting code filed it
+        # under "other" and the report flagged a "possible pipeline
+        # bug" — the same fallback-mints-vocabulary class as
+        # confirmed_unverified / ruled_out_unverified below.
+        "likely_exploitable": "Likely Exploitable",
         "confirmed": "Confirmed",
         "confirmed_constrained": "Confirmed (Constrained)",
         "confirmed_blocked": "Confirmed (Blocked)",
