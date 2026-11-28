@@ -54,7 +54,11 @@ Per-language detection currently handled:
     ``ImportError``, ``ModuleNotFoundError``, ``SystemExit``,
     ``RuntimeError``, ``NotImplementedError``.
   * JavaScript / TypeScript: ``throw new <NameError>(...)`` at
-    brace-depth zero (module scope), before any function binding.
+    brace-depth zero (module scope). Ordering relative to function
+    declarations is deliberately NOT required: a module whose load
+    throws exposes no bindings to any importer (CommonJS ``require``
+    propagates the throw, an ESM import fails), so even hoisted
+    declarations stay uncallable from outside the file.
   * Go: ``func init() { panic(...) }`` where the panic is at the
     init body's top scope (not inside a conditional / loop).
   * Rust: ``compile_error!(...)`` at module scope.
