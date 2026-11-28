@@ -667,15 +667,31 @@ def _verified_outcome_dirs(
     artifacts that import deliberately withheld from consumers, so a
     trail file under it must never feed the verified-outcomes view."""
     dirs: list[Path] = []
+    # Dedup on resolved identity: ``output_dir`` often arrives as an
+    # unresolved spelling (relative, symlinked, or carrying ".."),
+    # while ``iterdir`` yields the direct-child spelling — raw Path
+    # equality then admits the same run dir twice and every one of its
+    # trail records double-counts in the view.
+    seen: set[Path] = set()
+
+    def _add(candidate: Path) -> None:
+        try:
+            key = candidate.resolve()
+        except OSError:
+            key = candidate
+        if key not in seen:
+            seen.add(key)
+            dirs.append(candidate)
+
     if output_dir is not None:
-        dirs.append(Path(output_dir))
+        _add(Path(output_dir))
     if project_root is not None:
         try:
             for child in sorted(Path(project_root).iterdir()):
                 if child.name.startswith((".", "_")):
                     continue
-                if child.is_dir() and child not in dirs:
-                    dirs.append(child)
+                if child.is_dir():
+                    _add(child)
         except OSError:
             pass
     return dirs
