@@ -5,6 +5,13 @@ outbound HTTP requests to attacker-controlled or internal targets.
 Checks for URL parameters, fetch-by-URL functionality, and blind SSRF
 indicators in common headers. All probes use safe internal targets
 (localhost, 127.0.0.1) rather than external infrastructure.
+
+Error-handling contract: probe swallows are TRANSPORT-ONLY
+(``requests.RequestException`` — counted by the client and surfaced by
+the scanner's degradation accounting). Parse errors, logic bugs, and
+finding construction must never be swallowed: the scanner records a
+crashed check into the scan summary, whereas a broad per-probe swallow
+turned a confirmed finding into a silent clean pass.
 """
 
 from __future__ import annotations
@@ -12,6 +19,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse, urlunparse
+
+import requests
 
 from packages.web.checks.base import Check, CheckCategory, registry
 
@@ -120,35 +129,38 @@ class SsrfParameterCheck(Check):
             # requests to the in-scope target — the scanner itself never
             # contacts these addresses.
             for payload in _SSRF_PAYLOADS:
+                probe_url = _url_with_param(source_url, param, payload)
                 try:
-                    resp = client.get(_url_with_param(source_url, param, payload))
-                    body = resp.text if isinstance(resp.text, str) else ""
-                    for pattern in indicators:
-                        if pattern.search(body):
-                            findings.append(self._result(
-                                passed=False, url=source_url if source_url != "/" else target_url,
-                                evidence=(
-                                    f"?{param}={payload} triggered SSRF indicator: "
-                                    f"{pattern.pattern[:50]}"
-                                ),
-                                detail=(
-                                    f"Parameter '{param}' appears to accept a URL and the server "
-                                    f"may be making outbound requests to the supplied destination. "
-                                    f"SSRF allows attackers to reach internal services, cloud "
-                                    f"metadata endpoints, and network segments inaccessible from "
-                                    f"the internet."
-                                ),
-                                recommendation=(
-                                    "Validate and allowlist permitted URL schemes and destinations. "
-                                    "Use an egress proxy that restricts outbound targets. "
-                                    "Never use user-supplied URLs for server-side fetch operations "
-                                    "without strict validation."
-                                ),
-                                severity="critical", asvs_ref="ASVS 5.0 V10.3.1",
-                            ))
-                            break
-                except Exception:
+                    resp = client.get(probe_url)
+                except requests.RequestException:
+                    # Transport failure: counted by the client; try the
+                    # next payload. Findings already collected are kept.
                     continue
+                body = resp.text if isinstance(resp.text, str) else ""
+                for pattern in indicators:
+                    if pattern.search(body):
+                        findings.append(self._result(
+                            passed=False, url=source_url if source_url != "/" else target_url,
+                            evidence=(
+                                f"?{param}={payload} triggered SSRF indicator: "
+                                f"{pattern.pattern[:50]}"
+                            ),
+                            detail=(
+                                f"Parameter '{param}' appears to accept a URL and the server "
+                                f"may be making outbound requests to the supplied destination. "
+                                f"SSRF allows attackers to reach internal services, cloud "
+                                f"metadata endpoints, and network segments inaccessible from "
+                                f"the internet."
+                            ),
+                            recommendation=(
+                                "Validate and allowlist permitted URL schemes and destinations. "
+                                "Use an egress proxy that restricts outbound targets. "
+                                "Never use user-supplied URLs for server-side fetch operations "
+                                "without strict validation."
+                            ),
+                            severity="critical", asvs_ref="ASVS 5.0 V10.3.1",
+                        ))
+                        break
 
         return findings
 
@@ -175,26 +187,28 @@ class BlindSsrfHeaderCheck(Check):
         for header, value in ssrf_headers.items():
             try:
                 resp = client.get("/", headers={header: value})
-                body = resp.text if isinstance(resp.text, str) else ""
-                # Look for metadata indicators -- only flag if we see actual evidence
-                for pattern in indicators:
-                    if pattern.search(body):
-                        return [self._result(
-                            passed=False, url=target_url,
-                            evidence=f"{header}: {value} -> SSRF indicator in response",
-                            detail=(
-                                f"The application appears to use the '{header}' header value "
-                                f"in an outbound request. This could allow SSRF via crafted "
-                                f"IP values passed in commonly-trusted proxy headers."
-                            ),
-                            recommendation=(
-                                "Do not use IP address headers from untrusted sources for "
-                                "outbound request routing. Validate all outbound request targets."
-                            ),
-                            severity="high", asvs_ref="ASVS 5.0 V10.3.2",
-                        )]
-            except Exception:
+            except requests.RequestException:
+                # Transport failure: counted by the client; try the
+                # next header.
                 continue
+            body = resp.text if isinstance(resp.text, str) else ""
+            # Look for metadata indicators -- only flag if we see actual evidence
+            for pattern in indicators:
+                if pattern.search(body):
+                    return [self._result(
+                        passed=False, url=target_url,
+                        evidence=f"{header}: {value} -> SSRF indicator in response",
+                        detail=(
+                            f"The application appears to use the '{header}' header value "
+                            f"in an outbound request. This could allow SSRF via crafted "
+                            f"IP values passed in commonly-trusted proxy headers."
+                        ),
+                        recommendation=(
+                            "Do not use IP address headers from untrusted sources for "
+                            "outbound request routing. Validate all outbound request targets."
+                        ),
+                        severity="high", asvs_ref="ASVS 5.0 V10.3.2",
+                    )]
 
         # Callback-verified leg: headers some backends DEREFERENCE
         # (device-profile fetchers, callback registrations, unfurlers)

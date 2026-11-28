@@ -1,10 +1,20 @@
-"""OAuth 2.0 / OpenID Connect security checks -- ASVS V3.7."""
+"""OAuth 2.0 / OpenID Connect security checks -- ASVS V3.7.
+
+Error-handling contract: probe swallows are TRANSPORT-ONLY
+(``requests.RequestException`` — counted by the client and surfaced by
+the scanner's degradation accounting). Parse errors, logic bugs, and
+finding construction must never be swallowed: the scanner records a
+crashed check into the scan summary, whereas a broad per-probe swallow
+turned a confirmed finding into a silent clean pass.
+"""
 
 from __future__ import annotations
 
 import re
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse, parse_qs
+
+import requests
 
 from packages.web.checks.base import PROBE_HOST, Check, CheckCategory, registry
 
@@ -55,34 +65,36 @@ class OAuthOpenRedirectCheck(Check):
                     },
                     allow_redirects=False,
                 )
-
-                location = resp.headers.get("Location", "")
-
-                if resp.status_code in (301, 302, 307, 308):
-                    # Hostname-exact: substring matching would fire on
-                    # the probe value merely REFLECTED into a benign
-                    # redirect's query string, and could be dodged by
-                    # prefix/suffix host tricks. Only an actual
-                    # redirect TO the probe host counts.
-                    if urlparse(location).hostname == PROBE_HOST:
-                        return [self._result(
-                            passed=False, url=target_url.rstrip("/") + path,
-                            evidence=f"redirect_uri={PROBE_HOST} -> Location: {location}",
-                            detail=(
-                                "The OAuth authorization endpoint accepted an external redirect_uri "
-                                "pointing to an attacker-controlled domain. An attacker can craft "
-                                "an authorization URL that, when visited by a victim, sends the "
-                                "authorization code to the attacker, enabling account takeover."
-                            ),
-                            recommendation=(
-                                "Enforce strict redirect_uri validation against a pre-registered "
-                                "allowlist. Do not use prefix matching or wildcard matching. "
-                                "The redirect_uri must match exactly (scheme, host, path, query)."
-                            ),
-                            severity="critical", asvs_ref="ASVS 5.0 V3.7.1",
-                        )]
-            except Exception:
+            except requests.RequestException:
+                # Transport failure: counted by the client; try the
+                # next candidate endpoint.
                 continue
+
+            location = resp.headers.get("Location", "")
+
+            if resp.status_code in (301, 302, 307, 308):
+                # Hostname-exact: substring matching would fire on
+                # the probe value merely REFLECTED into a benign
+                # redirect's query string, and could be dodged by
+                # prefix/suffix host tricks. Only an actual
+                # redirect TO the probe host counts.
+                if urlparse(location).hostname == PROBE_HOST:
+                    return [self._result(
+                        passed=False, url=target_url.rstrip("/") + path,
+                        evidence=f"redirect_uri={PROBE_HOST} -> Location: {location}",
+                        detail=(
+                            "The OAuth authorization endpoint accepted an external redirect_uri "
+                            "pointing to an attacker-controlled domain. An attacker can craft "
+                            "an authorization URL that, when visited by a victim, sends the "
+                            "authorization code to the attacker, enabling account takeover."
+                        ),
+                        recommendation=(
+                            "Enforce strict redirect_uri validation against a pre-registered "
+                            "allowlist. Do not use prefix matching or wildcard matching. "
+                            "The redirect_uri must match exactly (scheme, host, path, query)."
+                        ),
+                        severity="critical", asvs_ref="ASVS 5.0 V3.7.1",
+                    )]
         return []
 
 

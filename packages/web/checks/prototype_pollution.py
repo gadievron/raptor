@@ -5,11 +5,20 @@ Object.prototype on the server, affecting every subsequent object created
 in the same process. Can escalate from information disclosure to RCE.
 
 Reference: Gareth Heyes (PortSwigger Research)
+
+Error-handling contract: probe swallows are TRANSPORT-ONLY
+(``requests.RequestException`` — counted by the client and surfaced by
+the scanner's degradation accounting). Parse errors, logic bugs, and
+finding construction must never be swallowed: the scanner records a
+crashed check into the scan summary, whereas a broad per-probe swallow
+turned a confirmed finding into a silent clean pass.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+
+import requests
 
 from packages.web.checks.base import Check, CheckCategory, registry
 
@@ -72,36 +81,38 @@ class ServerSidePrototypePollutionCheck(Check):
                     },
                     headers={"Content-Type": "application/json"},
                 )
-                body = resp.text if isinstance(resp.text, str) else ""
-
-                # Sentinel in the probe response could be a mere echo of
-                # the rejected payload (validation errors); pollution is
-                # confirmed only when a clean request also shows it.
-                if _SENTINEL in body and _clean_request_shows(client, _SENTINEL):
-                    return [self._result(
-                        passed=False, url=target_url.rstrip("/") + path,
-                        evidence=(
-                            f"POST {path} with __proto__ payload "
-                            f"reflected sentinel '{_SENTINEL}' in response"
-                        ),
-                        detail=(
-                            "The server-side application appears to merge user-supplied JSON "
-                            "properties including __proto__ or constructor.prototype into "
-                            "application objects. Server-side prototype pollution can "
-                            "escalate from information disclosure (leaking hidden properties) "
-                            "to remote code execution by overwriting properties like "
-                            "'shell', 'env', or 'argv' used by child_process.spawn()."
-                        ),
-                        recommendation=(
-                            "Never use recursive merge functions (lodash.merge, jQuery.extend) "
-                            "with user-supplied objects without filtering __proto__ and "
-                            "constructor keys. Use JSON schema validation on all inbound payloads. "
-                            "Freeze Object.prototype in Node.js: Object.freeze(Object.prototype)."
-                        ),
-                        severity="critical", asvs_ref="ASVS 5.0 V5.3.1",
-                    )]
-            except Exception:
+            except requests.RequestException:
+                # Transport failure: counted by the client; try the
+                # next candidate path.
                 continue
+            body = resp.text if isinstance(resp.text, str) else ""
+
+            # Sentinel in the probe response could be a mere echo of
+            # the rejected payload (validation errors); pollution is
+            # confirmed only when a clean request also shows it.
+            if _SENTINEL in body and _clean_request_shows(client, _SENTINEL):
+                return [self._result(
+                    passed=False, url=target_url.rstrip("/") + path,
+                    evidence=(
+                        f"POST {path} with __proto__ payload "
+                        f"reflected sentinel '{_SENTINEL}' in response"
+                    ),
+                    detail=(
+                        "The server-side application appears to merge user-supplied JSON "
+                        "properties including __proto__ or constructor.prototype into "
+                        "application objects. Server-side prototype pollution can "
+                        "escalate from information disclosure (leaking hidden properties) "
+                        "to remote code execution by overwriting properties like "
+                        "'shell', 'env', or 'argv' used by child_process.spawn()."
+                    ),
+                    recommendation=(
+                        "Never use recursive merge functions (lodash.merge, jQuery.extend) "
+                        "with user-supplied objects without filtering __proto__ and "
+                        "constructor keys. Use JSON schema validation on all inbound payloads. "
+                        "Freeze Object.prototype in Node.js: Object.freeze(Object.prototype)."
+                    ),
+                    severity="critical", asvs_ref="ASVS 5.0 V5.3.1",
+                )]
 
         # Also probe via query string (some frameworks merge query params into objects)
         try:
@@ -112,29 +123,32 @@ class ServerSidePrototypePollutionCheck(Check):
                     f"constructor[prototype][{_SENTINEL}2]": "polluted",
                 },
             )
-            # Reflection of the probe VALUE ('polluted') or sentinel key
-            # in the probed response is plain parameter echo (search
-            # pages, validation errors). Only a clean follow-up request
-            # showing the sentinel demonstrates the prototype was
-            # actually polluted.
-            if _clean_request_shows(client, _SENTINEL):
-                return [self._result(
-                    passed=False, url=target_url,
-                    evidence=(
-                        "Query string __proto__ injection: sentinel visible "
-                        "on a subsequent clean request"
-                    ),
-                    detail=(
-                        "Prototype pollution via query string: the application merges query "
-                        "parameters into objects without filtering prototype-chain properties."
-                    ),
-                    recommendation=(
-                        "Filter __proto__, constructor, and prototype keys from all user-supplied "
-                        "input before merging into application objects."
-                    ),
-                    severity="high", asvs_ref="ASVS 5.0 V5.3.1",
-                )]
-        except Exception:
-            pass
+        except requests.RequestException:
+            # Transport failure: counted by the client; without the
+            # probe landing, the clean-request oracle below proves
+            # nothing — keep the historical no-finding return.
+            return []
+        # Reflection of the probe VALUE ('polluted') or sentinel key
+        # in the probed response is plain parameter echo (search
+        # pages, validation errors). Only a clean follow-up request
+        # showing the sentinel demonstrates the prototype was
+        # actually polluted.
+        if _clean_request_shows(client, _SENTINEL):
+            return [self._result(
+                passed=False, url=target_url,
+                evidence=(
+                    "Query string __proto__ injection: sentinel visible "
+                    "on a subsequent clean request"
+                ),
+                detail=(
+                    "Prototype pollution via query string: the application merges query "
+                    "parameters into objects without filtering prototype-chain properties."
+                ),
+                recommendation=(
+                    "Filter __proto__, constructor, and prototype keys from all user-supplied "
+                    "input before merging into application objects."
+                ),
+                severity="high", asvs_ref="ASVS 5.0 V5.3.1",
+            )]
 
         return []

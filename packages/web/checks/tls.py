@@ -1,4 +1,13 @@
-"""ASVS V9 -- TLS and transport security checks."""
+"""ASVS V9 -- TLS and transport security checks.
+
+Error-handling contract: probe swallows are TRANSPORT-ONLY
+(``requests.RequestException`` — the downgrade probe rides its own
+requests Session, so failures are counted via ``note_transport_error``
+for the scanner's degradation accounting). Parse errors, logic bugs,
+and finding construction must never be swallowed: the scanner records a
+crashed check into the scan summary, whereas a broad per-probe swallow
+turned a confirmed finding into a silent clean pass.
+"""
 
 from __future__ import annotations
 
@@ -18,75 +27,76 @@ class HttpsRedirectCheck(Check):
         if parsed.scheme == "https":
             # Check if HTTP version redirects
             http_url = urlunparse(parsed._replace(scheme="http"))
-            try:
-                # Use a fresh session to avoid auth cookies interfering;
-                # this deliberately bypasses WebClient (the http://
-                # downgrade origin is outside its scope), so a transport
-                # failure must be counted here for the degraded-coverage
-                # accounting.
-                import ipaddress
-                from urllib.parse import urlparse as _urlparse
+            # Use a fresh session to avoid auth cookies interfering;
+            # this deliberately bypasses WebClient (the http://
+            # downgrade origin is outside its scope), so a transport
+            # failure must be counted here for the degraded-coverage
+            # accounting.
+            import ipaddress
+            from urllib.parse import urlparse as _urlparse
 
-                import requests
+            import requests
 
-                from packages.web.checks.base import note_transport_error
-                # Mirror WebClient's rule: loopback/private targets must
-                # not route through a corporate proxy (requests honours
-                # proxy env; NO_PROXY rarely covers loopback) — the
-                # deliberate off-client http-downgrade probe otherwise
-                # silently lost coverage on proxied hosts scanning local
-                # fixtures.
-                _host = (_urlparse(http_url).hostname or "").lower()
-                _local = _host == "localhost"
-                if not _local:
-                    try:
-                        _local = ipaddress.ip_address(_host).is_loopback \
-                            or ipaddress.ip_address(_host).is_private
-                    except ValueError:
-                        pass
-                _session = requests.Session()
-                _session.trust_env = not _local
+            from packages.web.checks.base import note_transport_error
+            # Mirror WebClient's rule: loopback/private targets must
+            # not route through a corporate proxy (requests honours
+            # proxy env; NO_PROXY rarely covers loopback) — the
+            # deliberate off-client http-downgrade probe otherwise
+            # silently lost coverage on proxied hosts scanning local
+            # fixtures.
+            _host = (_urlparse(http_url).hostname or "").lower()
+            _local = _host == "localhost"
+            if not _local:
                 try:
-                    try:
-                        resp = _session.get(
-                            http_url,
-                            allow_redirects=False,
-                            timeout=10,
-                            verify=False,
-                        )
-                    except requests.RequestException:
-                        note_transport_error(client)
-                        return []
-                finally:
-                    # One leaked connection pool per check run adds up
-                    # over a long scan.
-                    _session.close()
-                if resp.status_code not in (301, 302, 307, 308):
-                    return [self._result(
-                        passed=False, url=http_url,
-                        evidence=f"HTTP {http_url} returned {resp.status_code} (no redirect to HTTPS)",
-                        detail=(
-                            "The HTTP version of the site does not redirect to HTTPS. Users who "
-                            "visit via HTTP are exposed to network eavesdropping and MITM attacks. "
-                            "Combined with a missing HSTS header, this is a persistent downgrade risk."
-                        ),
-                        recommendation=(
-                            "Configure the web server to issue 301 (permanent) redirects from HTTP "
-                            "to HTTPS for all paths. Also set an HSTS header with a long max-age."
-                        ),
-                        severity="high", asvs_ref="ASVS 5.0 V9.1.1",
-                    )]
-                location = resp.headers.get("Location", "")
-                if location and urlparse(location).scheme != "https":
-                    return [self._result(
-                        passed=False, url=http_url,
-                        evidence=f"Redirect target is not HTTPS: Location: {location}",
-                        detail="HTTP redirects to another HTTP URL rather than HTTPS.",
-                        recommendation="Ensure all redirects from HTTP point to the HTTPS equivalent.",
-                        severity="high", asvs_ref="ASVS 5.0 V9.1.1",
-                    )]
-            except Exception:
-                pass
+                    _local = ipaddress.ip_address(_host).is_loopback \
+                        or ipaddress.ip_address(_host).is_private
+                except ValueError:
+                    pass
+            _session = requests.Session()
+            _session.trust_env = not _local
+            try:
+                try:
+                    resp = _session.get(
+                        http_url,
+                        allow_redirects=False,
+                        timeout=10,
+                        verify=False,
+                    )
+                except requests.RequestException:
+                    # Transport-only swallow: counted above so the
+                    # scanner reports degraded coverage, not a clean
+                    # pass. Anything raised by the response analysis
+                    # or finding construction below PROPAGATES.
+                    note_transport_error(client)
+                    return []
+            finally:
+                # One leaked connection pool per check run adds up
+                # over a long scan.
+                _session.close()
+            if resp.status_code not in (301, 302, 307, 308):
+                return [self._result(
+                    passed=False, url=http_url,
+                    evidence=f"HTTP {http_url} returned {resp.status_code} (no redirect to HTTPS)",
+                    detail=(
+                        "The HTTP version of the site does not redirect to HTTPS. Users who "
+                        "visit via HTTP are exposed to network eavesdropping and MITM attacks. "
+                        "Combined with a missing HSTS header, this is a persistent downgrade risk."
+                    ),
+                    recommendation=(
+                        "Configure the web server to issue 301 (permanent) redirects from HTTP "
+                        "to HTTPS for all paths. Also set an HSTS header with a long max-age."
+                    ),
+                    severity="high", asvs_ref="ASVS 5.0 V9.1.1",
+                )]
+            location = resp.headers.get("Location", "")
+            if location and urlparse(location).scheme != "https":
+                return [self._result(
+                    passed=False, url=http_url,
+                    evidence=f"Redirect target is not HTTPS: Location: {location}",
+                    detail="HTTP redirects to another HTTP URL rather than HTTPS.",
+                    recommendation="Ensure all redirects from HTTP point to the HTTPS equivalent.",
+                    severity="high", asvs_ref="ASVS 5.0 V9.1.1",
+                )]
             return []
         else:
             # Target itself is HTTP

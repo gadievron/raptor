@@ -8,12 +8,21 @@ under a path that maps to a cache rule for static files, making it publicly
 readable.
 
 Reference: James Kettle, PortSwigger Research
+
+Error-handling contract: probe swallows are TRANSPORT-ONLY
+(``requests.RequestException`` — counted by the client and surfaced by
+the scanner's degradation accounting). Parse errors, logic bugs, and
+finding construction must never be swallowed: the scanner records a
+crashed check into the scan summary, whereas a broad per-probe swallow
+turned a confirmed finding into a silent clean pass.
 """
 
 from __future__ import annotations
 
 import re
 from typing import TYPE_CHECKING
+
+import requests
 
 from packages.web.checks.base import PROBE_HOST, Check, CheckCategory, registry
 
@@ -66,38 +75,39 @@ class CachePoisoningCheck(Check):
         for header in _UNKEYED_HEADERS:
             try:
                 resp = client.get("/", headers={header: _PROBE_VALUE})
-                body = resp.text if isinstance(resp.text, str) else ""
-
-                if _PROBE_VALUE in body:
-                    # Is the response still cached?
-                    cache_status = resp.headers.get("X-Cache", "") or resp.headers.get("CF-Cache-Status", "")
-                    findings.append(self._result(
-                        passed=False, url=target_url,
-                        evidence=(
-                            f"{header}: {_PROBE_VALUE} "
-                            f"reflected in cached response "
-                            f"(cache status: {cache_status!r})"
-                        ),
-                        detail=(
-                            f"The '{header}' header value is reflected in the application "
-                            f"response and the response appears to be served from a cache. "
-                            f"If this header is unkeyed (not part of the cache key), an attacker "
-                            f"can poison the cache to deliver a malicious response to every user "
-                            f"who subsequently requests this URL -- enabling stored XSS at scale, "
-                            f"credential theft, or session fixation for all visitors."
-                        ),
-                        recommendation=(
-                            "Add all headers that influence the response to the cache key. "
-                            "Configure the CDN/reverse proxy to normalise or strip unrecognised "
-                            "headers before they reach the application. "
-                            "Validate the Host header against an allowlist."
-                        ),
-                        severity="critical", asvs_ref="ASVS 5.0 V5.1.12",
-                    ))
-                    break
-
-            except Exception:
+            except requests.RequestException:
+                # Transport failure: counted by the client; try the
+                # next header. Findings already collected are kept.
                 continue
+            body = resp.text if isinstance(resp.text, str) else ""
+
+            if _PROBE_VALUE in body:
+                # Is the response still cached?
+                cache_status = resp.headers.get("X-Cache", "") or resp.headers.get("CF-Cache-Status", "")
+                findings.append(self._result(
+                    passed=False, url=target_url,
+                    evidence=(
+                        f"{header}: {_PROBE_VALUE} "
+                        f"reflected in cached response "
+                        f"(cache status: {cache_status!r})"
+                    ),
+                    detail=(
+                        f"The '{header}' header value is reflected in the application "
+                        f"response and the response appears to be served from a cache. "
+                        f"If this header is unkeyed (not part of the cache key), an attacker "
+                        f"can poison the cache to deliver a malicious response to every user "
+                        f"who subsequently requests this URL -- enabling stored XSS at scale, "
+                        f"credential theft, or session fixation for all visitors."
+                    ),
+                    recommendation=(
+                        "Add all headers that influence the response to the cache key. "
+                        "Configure the CDN/reverse proxy to normalise or strip unrecognised "
+                        "headers before they reach the application. "
+                        "Validate the Host header against an allowlist."
+                    ),
+                    severity="critical", asvs_ref="ASVS 5.0 V5.1.12",
+                ))
+                break
 
         return findings
 
@@ -152,44 +162,46 @@ class CacheDeceptionCheck(Check):
             return abs(length - control_length) / bigger <= 0.1
 
         for path in sensitive_paths[:3]:
+            # Try appending a static-file suffix to a sensitive path
+            deception_path = path.rstrip("/") + "/nonexistent.css"
             try:
-                # Try appending a static-file suffix to a sensitive path
-                deception_path = path.rstrip("/") + "/nonexistent.css"
                 resp = client.get(deception_path)
-
-                if resp.status_code == 200 and not _matches_control(resp):
-                    # Check if the response contains profile/account data
-                    body = resp.text if isinstance(resp.text, str) else ""
-                    has_user_data = any(
-                        kw in body.lower()
-                        for kw in ("email", "username", "account", "profile", "address")
-                    )
-
-                    if has_user_data and _is_cached(resp.headers):
-                        return [self._result(
-                            passed=False, url=target_url.rstrip("/") + deception_path,
-                            evidence=(
-                                f"GET {deception_path} returned HTTP 200 with apparent user data "
-                                f"and cache indicators present"
-                            ),
-                            detail=(
-                                f"The application returns authenticated account data for '{path}' "
-                                f"even when a static-file suffix is appended ({deception_path}). "
-                                f"If the caching layer matches on file extension and caches this "
-                                f"response, unauthenticated users can access cached copies of "
-                                f"other users' account pages simply by requesting the same URL "
-                                f"after the victim visited it."
-                            ),
-                            recommendation=(
-                                "Configure the application to return 404 for paths it doesn't "
-                                "recognise rather than falling back to a parent route. "
-                                "Ensure the CDN never caches responses that contain "
-                                "Cache-Control: private or that require authentication."
-                            ),
-                            severity="high", asvs_ref="ASVS 5.0 V5.1.13",
-                        )]
-            except Exception:
+            except requests.RequestException:
+                # Transport failure: counted by the client; try the
+                # next candidate path.
                 continue
+
+            if resp.status_code == 200 and not _matches_control(resp):
+                # Check if the response contains profile/account data
+                body = resp.text if isinstance(resp.text, str) else ""
+                has_user_data = any(
+                    kw in body.lower()
+                    for kw in ("email", "username", "account", "profile", "address")
+                )
+
+                if has_user_data and _is_cached(resp.headers):
+                    return [self._result(
+                        passed=False, url=target_url.rstrip("/") + deception_path,
+                        evidence=(
+                            f"GET {deception_path} returned HTTP 200 with apparent user data "
+                            f"and cache indicators present"
+                        ),
+                        detail=(
+                            f"The application returns authenticated account data for '{path}' "
+                            f"even when a static-file suffix is appended ({deception_path}). "
+                            f"If the caching layer matches on file extension and caches this "
+                            f"response, unauthenticated users can access cached copies of "
+                            f"other users' account pages simply by requesting the same URL "
+                            f"after the victim visited it."
+                        ),
+                        recommendation=(
+                            "Configure the application to return 404 for paths it doesn't "
+                            "recognise rather than falling back to a parent route. "
+                            "Ensure the CDN never caches responses that contain "
+                            "Cache-Control: private or that require authentication."
+                        ),
+                        severity="high", asvs_ref="ASVS 5.0 V5.1.13",
+                    )]
 
         return []
 
