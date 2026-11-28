@@ -956,6 +956,7 @@ the JVM-installer caveat.
 | `RUSTUP_HOME` | Rust toolchain home (normally `~/.rustup`). Toolchain discovery resolves it and passes the selected home explicitly to Rust build children. |
 | `LC_ALL` | Standard locale override. RAPTOR forces `C` for deterministic tool-output parsing and launcher byte checks where required. |
 | `TZ` | Standard time-zone setting retained by the relevant sanitized child environments for date/time-handling tools. |
+| `NO_COLOR` | The informal [no-color.org](https://no-color.org/) standard: any non-empty value disables ANSI colour in RAPTOR's own terminal output (currently the `/project` CLI status colouring). `TERM=dumb` has the same effect, and colour is only emitted on a TTY in the first place. |
 
 
 ## Test-suite and CI knobs

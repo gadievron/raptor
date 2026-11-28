@@ -19,7 +19,7 @@
     "kind": "literal"
   },
   "core/analysis/binary_oracle.py::enrich_inventory_with_binary_oracle": {
-    "count": 10,
+    "count": 12,
     "kind": "literal",
     "note": "inventory['binary_oracle'] summary result-dict field manifest (suppression-authority flags + per-channel demotion accounting: identity pins, guessed env builds, coverage floor) \u2014 persistence schema keys read by the chokepoint/cache consumers, not a learned name vocabulary; crossed the 9-name seed threshold when the identity-demotion channel added any_identity_demoted / identity_demoted"
   },
@@ -76,7 +76,7 @@
     "note": "schema-key manifest for the bounded re-coercion of one gadget-chain row from untrusted run-dir JSON (persistence keys in lockstep with the scan_tree chain shape, not a name vocabulary)"
   },
   "core/analysis/gadget_oracle.py::scan_tree": {
-    "count": 15,
+    "count": 16,
     "kind": "literal",
     "note": "schema-key manifest for the artifact's completeness census (parse/read/symlink/special-file counters the qualifier renders; grown by the unresolved_parent_count and walk_skipped_dirs_with_php_count fail-closed counters \u2014 reviewed) \u2014 persistence keys in lockstep with census_qualifier and the consumer tests, not a name vocabulary"
   },
@@ -724,7 +724,7 @@
     "reviewed": "2026-10-31"
   },
   "core/audit/evidence_grade.py::PIPELINE_OWNED_REVIEW_KEYS": {
-    "count": 91,
+    "count": 96,
     "kind": "literal",
     "note": "closed schema-key manifest: the review_result keys only pipeline code may set (machine flags, receipts, stage records, panel identity/accounting); the review and edge-review parse boundaries drop them from model output so a model cannot mint a machine signal by emitting the key; kept in lockstep with the code by the same closure test \u2014 persistence/schema keys, not a learned name vocabulary Reviewed addition: ondemand_synth_hypothesis is pipeline-owned late-synthesis diagnostic state, not a model-authored key or a learned identifier. Current role review (previous baseline count 71; reviewed count 77): Closed trusted-field exclusion schema: drop_pipeline_owned removes model attempts to supply pipeline delivery/history/deferral fields before owned values are inserted. These keys do not match target APIs and do not confer evidence through model text. Reviewed current producer/consumer contract: Closed trusted pipeline-output exclusion schema; drop_pipeline_owned removes model attempts to supply machine-owned keys before owned delivery/history/evidence fields are inserted. Existing review note must be preserved verbatim and extended, not replaced. Reviewed additions: external_context_delivery is an invocation-owned post-fit delivery receipt; publication_failure and review_recovery are pipeline-owned publication/recovery processing diagnostics. Model-supplied copies of these three fields are dropped before pipeline-owned values are inserted; novel semantic concerns remain model-authored and unverified. Reviewed final1259 extension: Closed pipeline-owned review-field authority boundary: drop_pipeline_owned strips these keys from model-authored dictionaries before pipeline publication. Added delivery/binary-binding/context fields remain pipeline-owned; no arbitrary field or model claim gains authority. This is a fixed protocol-key taxonomy, not target function-name vocabulary. Reviewed conditional_request_delivery is pipeline-owned availability diagnostic metadata; model-supplied copies are dropped and this field confers no evidence authority.",
     "reviewed": "2026-11-09"
@@ -796,7 +796,7 @@
     "note": "English/prose stopwords for the mechanism-text overlap match in the validate:confirmed-history receipt (generic filler words, not target API names; a token in this set can never count toward mechanism identity)"
   },
   "core/audit/findings_export.py::finding": {
-    "count": 12,
+    "count": 14,
     "kind": "literal"
   },
   "core/audit/fix_history.py::_GENERIC_CALLEES": {
@@ -1030,7 +1030,7 @@
     "note": "audit-log demotion record field names (framework record keys, not target API names)"
   },
   "core/audit/orchestrator.py::_make_tier_counters": {
-    "count": 44,
+    "count": 43,
     "kind": "literal"
   },
   "core/audit/orchestrator.py::_post_loop_receipt_rescue": {
@@ -1250,7 +1250,7 @@
     "note": "Fixed JSON receipt schema for saved Semgrep rule execution, not target function/API names or detection vocabulary. These ten keys serialize tool identity, findings/count, errors, scanned/failed files, skipped rules/path summary, engine version and return code from SemgrepResult. libexec/raptor-audit::cmd_rules emits this receipt directly, and test_saved_semgrep_sweep_preserves_coverage_receipts pins the coverage fields. Retaining failed/skipped/unscanned metadata prevents silent loss of scan limitations; this list does not select sources, sinks, APIs or verdicts. Schema changes require producer/consumer review."
   },
   "core/audit/sandbox_policy.py::_LLM_PHASES": {
-    "count": 67,
+    "count": 68,
     "kind": "literal",
     "note": "Closed cost-ledger phase identifiers for the advisory sandbox-policy validator. Includes prep_edge_pass, an orchestrator-owned ledger phase, alongside iris_refinement_skipped; these are framework LLM spend classes, not learned target API names.",
     "reviewed": "2026-11-01"
@@ -1660,6 +1660,11 @@
   "core/inventory/dead_scope.py::_C_NOT_FUNC_NAMES": {
     "count": 37,
     "kind": "literal"
+  },
+  "core/inventory/dead_scope.py::_RB_BLOCK_OPEN": {
+    "count": 10,
+    "kind": "alternation",
+    "note": "closed Ruby grammar taxonomy: the block-opening keywords that take a matching `end` (def/class/module/begin/case/for/if/unless/while/until) \u2014 language syntax, not a learned name vocabulary"
   },
   "core/inventory/exclusions.py::ROOT_ANCHORED_EXCLUDE_DIRS": {
     "count": 13,
@@ -2083,7 +2088,7 @@
     "note": "Native-finding normalization schema: occurrence/source IDs, rule, location, scanner level/security severity, verdict origin and diagnostics. The original evidence is retained; keys define the portable record, not a learned API vocabulary."
   },
   "core/reporting/findings.py::counts": {
-    "count": 13,
+    "count": 14,
     "kind": "literal"
   },
   "core/reporting/formatting.py::_DISPLAY_NAMES": {
@@ -2091,7 +2096,7 @@
     "kind": "literal"
   },
   "core/reporting/formatting.py::status_map": {
-    "count": 17,
+    "count": 18,
     "kind": "literal",
     "note": "Closed display mapping for canonical verdict/status values, including explicit constrained and unverified variants. This preserves verdict semantics in reports; it is not a detector API-name vocabulary."
   },
@@ -2167,12 +2172,17 @@
     "note": "Versioned activity report schema for event digest/counts, budget subset and explicit incomplete coverage/integrity; _fields/verify_report bind it and report consumers expose limits."
   },
   "core/sandbox/context.py::_NETWORKED_ALLOWED_KWARGS": {
-    "count": 19,
+    "count": 20,
     "kind": "literal"
   },
   "core/sandbox/context.py::_UNTRUSTED_ALLOWED_KWARGS": {
-    "count": 24,
+    "count": 26,
     "kind": "literal"
+  },
+  "core/sandbox/egress_summary.py::summary": {
+    "count": 10,
+    "kind": "literal",
+    "note": "serializer field manifest for the egress-summary report dict (connection/byte tallies + host rollup keys consumed by the proxy summary renderers; persistence schema keys, not a learned vocabulary)"
   },
   "core/sandbox/escalation_signatures.py::ESCAPE_PRIMITIVE_SYSCALLS": {
     "count": 16,
@@ -2200,7 +2210,7 @@
     "note": "Fixed context-map runtime_observation serialization schema: binary/command/time, nonce trust and capture-limit metadata, observed paths/connections and derived correlations. These are output protocol field names, not a function-name vocabulary; completeness and trust fields must remain available alongside correlations."
   },
   "core/sandbox/profiles.py::_SANDBOX_KWARGS": {
-    "count": 35,
+    "count": 36,
     "kind": "literal",
     "note": "Closed sandbox()-level keyword routing schema with existing signature-parity contract; distinguishes context setup from per-call settings, including job_budget. Add missing semantic note rather than count-only update."
   },
@@ -2210,7 +2220,7 @@
     "note": "static set of known DNS-over-HTTPS provider hostnames; the egress proxy warns when any appear in the allowlist since a sandboxed child can bypass DNS controls via HTTPS"
   },
   "core/sandbox/proxy.py::_PROXY_EVENT_RESULTS": {
-    "count": 15,
+    "count": 16,
     "kind": "literal",
     "note": "pinned proxy event-result enum, drift-pinned by the structural test in test_audit_filter.py \u2014 a fixed taxonomy, not learnable vocabulary"
   },
@@ -2509,7 +2519,7 @@
     "note": "attack-path result dict field names (confidence/cwe/entry/evidence keys), not a name vocabulary"
   },
   "core/understand_graph/schema.py::EDGE_KINDS": {
-    "count": 17,
+    "count": 14,
     "kind": "literal",
     "note": "graph schema edge-kind enum (CALLS/READS/WRITES/AFFECTS/...) \u2014 fixed taxonomy for the understand graph, not target API names"
   },
@@ -2630,7 +2640,7 @@
     "note": "identity-underscore exemption list for the symbol normaliser \u2014 names whose leading underscore is the export's real spelling (libc _exit/_setjmp family plus the Windows CRT/SEH underscored exports), so stripping would conflate or orphan them; a curated normalisation contract that grows only with catalog pins, not a learned name vocabulary"
   },
   "packages/binary_analysis/cli.py::_COMMANDS": {
-    "count": 13,
+    "count": 14,
     "kind": "literal"
   },
   "packages/binary_analysis/corpus_profile.py::_tlv_value_classification": {
@@ -2964,6 +2974,11 @@
     "count": 20,
     "kind": "literal"
   },
+  "packages/diagram/findings_summary.py::_SEVERITY_LABELS": {
+    "count": 11,
+    "kind": "literal",
+    "note": "closed producer-vocabulary mapping: CVSS severity labels (critical/high/medium/low) and SARIF-ish scanner levels (error/warning/note/info/none) folded to the four display tiers \u2014 external-standard names, not project-API vocabulary"
+  },
   "packages/exploit_feasibility/analyzer.py::input_funcs": {
     "count": 16,
     "kind": "literal"
@@ -3042,13 +3057,13 @@
     "reviewed": "2026-11-21"
   },
   "packages/exploit_feasibility/smt_verbs.py::_result_to_dict": {
-    "count": 15,
+    "count": 16,
     "kind": "literal",
     "note": "SMT verb result projection kept shape-compatible with validate_path, including wp_ordering and the complete weakest-precondition block. These are fixed result-schema keys. Includes refutation_uses_call_terms, the call-dependent refutation provenance field; reviewed against all three matching 15-field serializers.",
     "reviewed": "2026-11-07"
   },
   "packages/exploit_feasibility/smt_verbs.py::_smt_unavailable_result": {
-    "count": 15,
+    "count": 16,
     "kind": "literal",
     "note": "Unavailable-SMT result schema preserves parity with validate_path and successful verb results, including wp_ordering. Fixed degraded-result fields, not learned API names. Includes refutation_uses_call_terms, the call-dependent refutation provenance field; reviewed against all three matching 15-field serializers.",
     "reviewed": "2026-11-07"
@@ -3124,7 +3139,7 @@
     "kind": "literal"
   },
   "packages/exploitation/reporting.py::counts": {
-    "count": 11,
+    "count": 13,
     "kind": "literal"
   },
   "packages/frida/observe_adapter.py::_WRITE_FNS": {
@@ -3165,7 +3180,7 @@
     "kind": "literal"
   },
   "packages/fuzzing/seed_corpus.py::manifest": {
-    "count": 10,
+    "count": 14,
     "kind": "literal",
     "note": "generated-corpus manifest schema keys (persistence format incl. the provenance stamp the destructive-reset gate checks), not a learned name vocabulary"
   },
@@ -3208,7 +3223,7 @@
     "kind": "literal"
   },
   "packages/joern/lang_config.py::_PROFILES": {
-    "count": 18,
+    "count": 19,
     "kind": "literal"
   },
   "packages/joern/runner.py::_DANGEROUS_QUERY_PATTERNS": {
@@ -3533,6 +3548,11 @@
   "packages/sca/versions/__init__.py::_ECOSYSTEM_ALIASES": {
     "count": 33,
     "kind": "literal"
+  },
+  "packages/sca/versions/composer.py::_STABILITY_RANK": {
+    "count": 12,
+    "kind": "literal",
+    "note": "closed external-standard taxonomy: PHP version_compare stability suffix tiers (dev/alpha/beta/rc/stable/patch and their canonical abbreviations) with the pl/p post-release tier above plain release"
   },
   "packages/sca/versions/maven.py::_QUALIFIER_ORDER": {
     "count": 13,
