@@ -9,9 +9,10 @@ A doc that drifts from ``libexec/raptor-run-lifecycle``'s actual
 surface — a renamed subcommand, or a ``start`` example without
 ``--target`` — produces broken runs that no python test catches.
 
-Two mechanical rules, matching the script's dispatch (its ``main()``
-accepts exactly start/complete/fail/cancel, and CLAUDE.md mandates
-``--target`` on every ``start``):
+Two mechanical rules, matching the script's dispatch (derived from
+``main()``'s ``action == "<name>"`` chain, never a hand-frozen copy —
+the frozen set had already drifted when ``interrupt`` was added; and
+CLAUDE.md mandates ``--target`` on every ``start``):
 
 * every ``raptor-run-lifecycle <word>`` reference in CLAUDE.md and
   .claude/**/*.md must use a real subcommand;
@@ -30,7 +31,22 @@ from pathlib import Path
 # file, not $RAPTOR_DIR, so the test inspects its own worktree.
 REPO = Path(__file__).resolve().parents[2]
 
-VALID_SUBCOMMANDS = {"start", "complete", "fail", "cancel"}
+_LIFECYCLE_SCRIPT = REPO / "libexec" / "raptor-run-lifecycle"
+
+#: Matches the dispatch chain's ``action == "<name>"`` comparisons.
+_DISPATCH_RE = re.compile(r'\baction == "([a-z][a-z-]*)"')
+
+
+def _valid_subcommands() -> set[str]:
+    """The script's dispatch table, read mechanically. A hand-frozen
+    copy here drifted the first time a subcommand was added."""
+    text = _LIFECYCLE_SCRIPT.read_text(encoding="utf-8")
+    subs = set(_DISPATCH_RE.findall(text))
+    assert subs >= {"start", "complete", "fail"}, (
+        "raptor-run-lifecycle dispatch extraction broke (found "
+        f"{sorted(subs)}) — update _DISPATCH_RE for the new dispatch shape"
+    )
+    return subs
 
 # `raptor-run-lifecycle` followed on the same line by a bare word.
 # Backticks, em-dashes, punctuation etc. end the match, so prose like
@@ -69,22 +85,30 @@ class LifecycleDocSyntaxTests(unittest.TestCase):
         self.assertGreater(len(_doc_files()), 1, msg="doc set unexpectedly empty")
 
     def test_subcommands_are_real(self):
+        valid = _valid_subcommands()
         problems = []
+        references = 0
         for doc in _doc_files():
             text = doc.read_text(encoding="utf-8", errors="replace")
             for i, line in enumerate(text.splitlines(), 1):
                 for m in _SUBCOMMAND_RE.finditer(line):
-                    if m.group(1) not in VALID_SUBCOMMANDS:
+                    references += 1
+                    if m.group(1) not in valid:
                         problems.append(
                             f"{doc.relative_to(REPO)}:{i}: "
                             f"unknown subcommand {m.group(1)!r}"
                         )
+        self.assertGreater(references, 0, msg=(
+            "no raptor-run-lifecycle invocation found in any doc — the "
+            "RUN LIFECYCLE contract was reworded past this lint's "
+            "pattern (or the docs dropped it); update _SUBCOMMAND_RE"
+        ))
         self.assertEqual(
             problems, [],
             msg=(
                 "docs reference raptor-run-lifecycle subcommands the "
                 "script does not dispatch (valid: "
-                f"{sorted(VALID_SUBCOMMANDS)}):\n" + "\n".join(problems)
+                f"{sorted(valid)}):\n" + "\n".join(problems)
             ),
         )
 
