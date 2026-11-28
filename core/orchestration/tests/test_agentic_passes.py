@@ -1605,5 +1605,56 @@ class RuleOfTwoTests(unittest.TestCase):
         self.assertNotIn("Rule of Two", result.skipped_reason or "")
 
 
+def test_prepass_ingests_context_map_into_graph_store(tmp_path):
+    """The --understand prepass map is queryable from the graph store.
+
+    Regression: the prepass used to improve the run only via prompt
+    text — context-map.json was never ingested, so the same run's graph
+    consumers (grouping, per-finding context, threat-model fallback)
+    could not see the map it had just paid for.
+    """
+    import sqlite3
+    from contextlib import closing
+
+    from core.testing.state_isolation import pin_user_state_dirs
+
+    with pytest.MonkeyPatch.context() as patch_ctx:
+        pin_user_state_dirs(patch_ctx, tmp_path / "user")
+        patch_ctx.setenv("HOME", str(tmp_path / "home"))
+        patch_ctx.setenv("XDG_DATA_HOME", str(tmp_path / "xdg-data"))
+        patch_ctx.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg-config"))
+        patch_ctx.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg-cache"))
+
+        understand_dir = tmp_path / "understand_run"
+        context_map = {
+            "meta": {"target": str(tmp_path)},
+            "entry_points": [{"id": "EP-1", "name": "handle_request",
+                              "file": "server.c", "line": 1}],
+            "sinks": [{"id": "SINK-1", "name": "system",
+                       "file": "server.c", "line": 1}],
+            "unchecked_flows": [{"id": "FLOW-1", "entry_point": "EP-1",
+                                 "sink": "SINK-1", "confidence": "high"}],
+        }
+        dispatcher = _make_lifecycle_dispatcher(
+            start_dir=understand_dir,
+            claude_writes={"context-map.json": json.dumps(context_map)},
+        )
+        with _patch_passes(dispatcher):
+            result = run_understand_prepass(
+                target=tmp_path, agentic_out_dir=tmp_path,
+                claude_bin="/fake/claude",
+            )
+
+        assert result.ran, result.skipped_reason
+        assert result.graph_path is not None
+        assert result.graph_path.exists()
+
+        with closing(sqlite3.connect(result.graph_path)) as conn:
+            kinds = {row[0] for row in conn.execute(
+                "SELECT DISTINCT kind FROM nodes")}
+        assert "entry_point" in kinds
+        assert "sink" in kinds
+
+
 if __name__ == "__main__":
     unittest.main()

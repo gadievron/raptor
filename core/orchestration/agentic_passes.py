@@ -90,6 +90,7 @@ class PrepassResult:
     understand_dir: Path | None = None     # the proper run dir, if created
     context_map_path: Path | None = None
     checklist_enriched: bool = False          # priority markers written to agentic checklist?
+    graph_path: Path | None = None            # graph store the prepass was ingested into
     duration_s: float = 0.0
 
 
@@ -226,6 +227,22 @@ def _run_understand_prepass_unsafe(
     # any later /validate.
     enriched = _enrich_agentic_checklist(agentic_out_dir, context_map)
 
+    # Ingest the prepass artefacts into the graph store so THIS run's
+    # graph consumers (per-finding prompt context, graph grouping, the
+    # threat-model fallback) can query the map it just paid for —
+    # mirrors what libexec/raptor-understand does after writing its own
+    # results. Best-effort: ingest trouble never breaks the pipeline.
+    graph_path: Path | None = None
+    try:
+        from core.understand_graph import ingest_run
+        graph_path = ingest_run(dispatch.run_dir, str(target))
+        if graph_path:
+            logger.info("understand pre-pass ingested into graph: %s",
+                        graph_path)
+    except Exception:
+        logger.debug("understand pre-pass graph ingest skipped",
+                     exc_info=True)
+
     # NOTE: the reachability low-priority marking previously
     # lived here (under the --understand-only branch) but is
     # now hoisted to ``run_reachability_prepass`` so it fires
@@ -239,6 +256,7 @@ def _run_understand_prepass_unsafe(
         understand_dir=dispatch.run_dir,
         context_map_path=context_map,
         checklist_enriched=enriched,
+        graph_path=graph_path,
         duration_s=dispatch.duration_s,
     )
 
