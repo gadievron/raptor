@@ -43,9 +43,6 @@ import core.startup.process_init  # noqa: E402,F401
 
 FAILURE_MARKER = ".raptor-tool-failure"
 
-# .raptor-run.json metadata files are tiny.
-_MAX_META_BYTES = 8 * 1024 * 1024
-
 # Multi-turn commands where the LLM orchestrates across separate tool
 # calls.  tool_pid from start_run is dead by the next turn, so Stop
 # must not act — SessionEnd catches orphans instead.
@@ -242,10 +239,9 @@ def main():
     if event == "session-end":
         end_session_id, end_reason = _session_end_payload(sys.stdin)
 
-    from core.json import load_json
     from core.run.metadata import (
         _get_session_pid, _session_alive_for_meta,
-        fail_run, RUN_METADATA_FILE, STATUS_RUNNING,
+        fail_run, load_run_metadata, RUN_METADATA_FILE, STATUS_RUNNING,
         worker_liveness_for_meta,
     )
 
@@ -358,9 +354,9 @@ def main():
                 meta_path = d / RUN_METADATA_FILE
                 if not meta_path.exists():
                     continue
-                # Best-effort: None on a missing/oversize/malformed
-                # file, handled by the isinstance guard below.
-                meta = load_json(meta_path, max_bytes=_MAX_META_BYTES)
+                # Best-effort: None on a missing/oversize/malformed/
+                # symlinked file, handled by the isinstance guard below.
+                meta = load_run_metadata(d)
             except OSError:
                 continue
             if not isinstance(meta, dict):

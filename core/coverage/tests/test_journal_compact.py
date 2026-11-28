@@ -262,7 +262,9 @@ class TestCompaction:
         from core.run.metadata import RUN_METADATA_FILE
         _reemission_run(tmp_path, n_functions=2, n_segments=3)
         (tmp_path / RUN_METADATA_FILE).write_text('["not", "a", "dict"]')
-        with pytest.raises(CompactRefused, match="not a JSON object"):
+        # The strict shared reader raises on a non-object top itself,
+        # so this rides the unreadable arm (still fail-closed).
+        with pytest.raises(CompactRefused, match="non-object run metadata"):
             compact_journal(tmp_path)
 
     def test_json_null_run_metadata_refused(self, tmp_path: Path) -> None:

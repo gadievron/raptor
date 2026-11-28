@@ -1107,9 +1107,9 @@ def _infer_run_target(run_dir: Path) -> str:
     unmatchable by every target-scoped query — the run's memory is
     then invisible exactly where it should answer.
     """
-    from core.run.metadata import RUN_METADATA_FILE
+    from core.run.metadata import load_run_metadata
 
-    meta = load_json(run_dir / RUN_METADATA_FILE)
+    meta = load_run_metadata(run_dir)
     if isinstance(meta, dict) and meta.get("target_path"):
         return str(meta["target_path"])
     # Meta accessor: for a sharded checklist this reads the index
@@ -1342,7 +1342,7 @@ def rebuild_graph(project_dir: Path) -> Optional[Path]:
       own artefacts, never the runs after it in timestamp order.
     """
     from core.project.export import _QUARANTINE_DIR_NAME
-    from core.run.metadata import RUN_METADATA_FILE
+    from core.run.metadata import load_run_metadata
     from .evidence import (
         _rows as evidence_rows,
         ingest_fuzz_evidence, ingest_sca_evidence, ingest_threat_model, ingest_web_evidence,
@@ -1389,7 +1389,7 @@ def rebuild_graph(project_dir: Path) -> Optional[Path]:
         # Retained import history is opaque evidence, never a producer run.
         if child.name in ("graph", "annotations", _QUARANTINE_DIR_NAME):
             continue
-        run_meta = load_json(child / RUN_METADATA_FILE)
+        run_meta = load_run_metadata(child)
         ts = ""
         if isinstance(run_meta, dict):
             ts = str(run_meta.get("timestamp") or "")
@@ -1423,7 +1423,7 @@ def rebuild_graph(project_dir: Path) -> Optional[Path]:
             replay_lane(ingest_run, d, _infer_run_target(d))
 
     for _ts, d in run_dirs:
-        run_meta = load_json(d / RUN_METADATA_FILE)
+        run_meta = load_run_metadata(d)
         run_target = _infer_run_target(d)
         if isinstance(run_meta, dict):
             target = target or str(run_meta.get("target_path") or "")

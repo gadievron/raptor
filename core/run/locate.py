@@ -14,11 +14,13 @@ from pathlib import Path
 
 from core.json import load_json
 from core.logging import get_logger
+from core.run.metadata import RUN_METADATA_FILE, load_run_metadata
 
 logger = get_logger()
 
-# Registry / run-metadata records are small; the shared small-record
-# budget the review CLI applies to the same files.
+# Project-registry records are small; the shared small-record budget
+# the review CLI applies to the same files. Run-marker reads route
+# through load_run_metadata (its own, tighter contract).
 _MAX_META_BYTES = 8 * 1024 * 1024
 
 # Twin of the session-binding registry's name gate
@@ -71,8 +73,7 @@ def run_started_key(run_dir: Path) -> str:
     comparable; a run dir that VANISHES between enumeration and the
     sort (concurrent ``/project clean``) keys as oldest instead of
     raising out of the caller's listing."""
-    meta = load_json(run_dir / ".raptor-run.json",
-                     max_bytes=_MAX_META_BYTES)
+    meta = load_run_metadata(run_dir)
     ts = meta.get("timestamp") if isinstance(meta, dict) else None
     if isinstance(ts, str) and ts:
         return ts
@@ -90,7 +91,7 @@ def run_dirs_newest_first(project_dir: Path) -> list[Path]:
     try:
         candidates = [
             d for d in Path(project_dir).iterdir()
-            if d.is_dir() and (d / ".raptor-run.json").is_file()
+            if d.is_dir() and (d / RUN_METADATA_FILE).is_file()
         ]
     except OSError:
         return []

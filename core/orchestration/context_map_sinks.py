@@ -741,8 +741,8 @@ def _find_discovered_sinks(run_dir: Path) -> dict[str, Any] | None:
     parent = run_dir.parent
     own_target = None
     try:
-        meta = load_json(run_dir / ".raptor-run.json",
-                         max_bytes=1024 * 1024)
+        from core.run.metadata import load_run_metadata
+        meta = load_run_metadata(run_dir)
         own_target = ((meta or {}).get("target_path")
                       if isinstance(meta, dict) else None)
     except Exception:  # noqa: BLE001 — gate degrades to legacy

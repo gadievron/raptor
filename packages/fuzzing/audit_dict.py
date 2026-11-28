@@ -61,8 +61,8 @@ def discover_audit_dict(out_dir: Path | None) -> Path | None:
             # A neighbour session's IN-FLIGHT run may hold a
             # half-written dictionary; finished siblings only.
             try:
-                from core.json import load_json
-                smeta = load_json(sibling / ".raptor-run.json")
+                from core.run.metadata import load_run_metadata
+                smeta = load_run_metadata(sibling)
                 if (isinstance(smeta, dict)
                         and smeta.get("status") == "running"):
                     continue

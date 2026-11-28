@@ -164,17 +164,17 @@ def recorded_target_matches(run_dir: Path,
     ABSENCE is what pre-metadata runs look like; a present-but-broken
     file is not legacy, it is the cheapest self-declaration bypass
     (garbage bytes admitted a candidate to every query), so it fails
-    closed. strict=True is what separates the two: load_json returns
-    None only for a missing file and raises on everything else —
-    the non-strict default returns None for BOTH, which is exactly
-    the conflation the pre-fix admit rode in on."""
+    closed. strict=True is what separates the two: the shared reader
+    returns None only for a missing file and raises on everything
+    else (including a non-object top) — the non-strict default
+    returns None for BOTH, which is exactly the conflation the
+    pre-fix admit rode in on."""
     try:
-        from core.json import load_json
-        meta = load_json(Path(run_dir) / ".raptor-run.json",
-                         strict=True, max_bytes=1024 * 1024)
+        from core.run.metadata import load_run_metadata
+        meta = load_run_metadata(Path(run_dir), strict=True)
         if meta is None:
             return True  # no metadata file: legacy run dir
-        recorded = meta.get("target_path") if isinstance(meta, dict) else None
+        recorded = meta.get("target_path")
         if recorded is None or recorded == "":
             return True
         if not isinstance(recorded, str):

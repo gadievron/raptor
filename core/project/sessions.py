@@ -1332,18 +1332,18 @@ def _zombie_correct(records: list[dict]) -> None:
         if r["status"] != "running":
             continue
         run_dir = Path(r["run_dir"])
-        meta = run_dir / ".raptor-run.json"
+        from core.run.metadata import RUN_METADATA_FILE, load_run_metadata
+        meta = run_dir / RUN_METADATA_FILE
         if not meta.is_file():
             r["status"] = "failed"
             continue
         try:
-            # max_bytes, not a name-based stat pre-gate: load_json
-            # checks the budget on the OPEN fd and re-checks after a
-            # capped read, so an attacker-influenced file that grows
-            # between the check and the read is refused, never
-            # slurped (the previous stat-then-load left that window).
-            from core.json import load_json
-            data = load_json(meta, max_bytes=_MAX_ENTRY_BYTES * 16)
+            # The shared run-metadata reader: budget checked on the
+            # OPEN fd and re-checked after a capped read, so an
+            # attacker-influenced file that grows between the check
+            # and the read is refused, never slurped — plus the
+            # symlink-refusing open the marker contract requires.
+            data = load_run_metadata(run_dir)
             status = (data or {}).get("status", "")
         except Exception:  # noqa: BLE001 — correction is best-effort
             continue

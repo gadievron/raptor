@@ -51,9 +51,11 @@ import stat as stat_mod
 from dataclasses import dataclass
 from pathlib import Path
 
-logger = logging.getLogger(__name__)
+# Single-homed reader contract for the run marker (filename, budget,
+# symlink policy) — see the closure test in core/run/tests/.
+from core.run.metadata import RUN_METADATA_FILE, load_run_metadata
 
-RUN_METADATA_FILE = ".raptor-run.json"
+logger = logging.getLogger(__name__)
 
 #: The pin's provenance enum (``project_source`` in run metadata).
 #: ``argv`` means the OPERATOR typed ``--project`` at this entry point;
@@ -411,15 +413,8 @@ def resolve_run_pin(start_dir: str | os.PathLike[str]) -> RunPin:
     return RunPin(name, "containment", None, False, False)
 
 
-#: Byte budget for run-marker reads — the file sits inside sandbox
-#: write grants (train convention: bounded loaders for this class).
-_MAX_RUN_META_BYTES = 1024 * 1024
-
-
 def _pin_from_marker(run_dir: Path) -> RunPin:
-    from core.json import load_json
-    meta = load_json(run_dir / RUN_METADATA_FILE,
-                     max_bytes=_MAX_RUN_META_BYTES)
+    meta = load_run_metadata(run_dir)
     if not isinstance(meta, dict):
         return RunPin(None, "unresolved", run_dir, False, False)
     if "project" not in meta:
@@ -592,9 +587,7 @@ def pinned_write_target_ok(out_dir: str | os.PathLike[str],
     if target is None:
         pinned = False
         try:
-            from core.json import load_json
-            meta = load_json(Path(out_dir) / RUN_METADATA_FILE,
-                             max_bytes=_MAX_RUN_META_BYTES)
+            meta = load_run_metadata(Path(out_dir))
             target = (meta or {}).get("target_path")
             pinned = isinstance(meta, dict) and "project" in meta
         except Exception:  # noqa: BLE001 — unreadable metadata: no target

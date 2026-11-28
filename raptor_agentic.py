@@ -1968,7 +1968,8 @@ def _build_audit_postpass_cmd(
 
 def _audit_run_status(audit_dir: Path) -> str | None:
     """Lifecycle status recorded in the audit run dir, or None."""
-    meta = load_json(audit_dir / ".raptor-run.json")
+    from core.run.metadata import load_run_metadata
+    meta = load_run_metadata(audit_dir)
     if isinstance(meta, dict):
         return meta.get("status")
     return None
@@ -7010,8 +7011,8 @@ def _backstop_lifecycle(kind: str, detail: str) -> None:
     if _LIFECYCLE_OUT_DIR is None:
         return
     with contextlib.suppress(Exception):
-        from core.run.metadata import RUN_METADATA_FILE, STATUS_RUNNING
-        meta = load_json(Path(_LIFECYCLE_OUT_DIR) / RUN_METADATA_FILE)
+        from core.run.metadata import STATUS_RUNNING, load_run_metadata
+        meta = load_run_metadata(Path(_LIFECYCLE_OUT_DIR))
         if (isinstance(meta, dict)
                 and meta.get("status") not in (None, STATUS_RUNNING)):
             return

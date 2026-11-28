@@ -108,8 +108,8 @@ def _find_sca_findings(out_dir: Path) -> tuple[Path, list] | None:
             # seeded audit strategies whenever runs shared a parent.
             own_target = None
             try:
-                meta = load_json(out_dir / ".raptor-run.json",
-                                 max_bytes=1024 * 1024)
+                from core.run.metadata import load_run_metadata
+                meta = load_run_metadata(out_dir)
                 own_target = ((meta or {}).get("target_path")
                               if isinstance(meta, dict) else None)
             except Exception:  # noqa: BLE001 — gate degrades to legacy

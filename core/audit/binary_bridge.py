@@ -98,7 +98,7 @@ class BinaryBridgeResult:
         return {b.function for b in self.parser_boundaries}
 
 
-RUN_METADATA_FILE = ".raptor-run.json"
+from core.run.metadata import RUN_METADATA_FILE, load_run_metadata
 
 
 def find_binary_run_dirs(
@@ -135,7 +135,7 @@ def find_binary_run_dirs(
                 manifest = child / RUN_METADATA_FILE
                 if not manifest.exists():
                     continue
-                meta = load_json(manifest, max_bytes=_MAX_RUN_META_BYTES)
+                meta = load_run_metadata(child)
                 if not isinstance(meta, dict):
                     continue
                 try:

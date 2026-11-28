@@ -241,21 +241,19 @@ def _refuse_live_run(
     foreign directories carry no run metadata and must remain
     compactable.
     """
-    from core.json import load_json
     from core.run.metadata import (
         RUN_METADATA_FILE,
-        RUN_METADATA_MAX_BYTES,
         STATUS_RUNNING,
+        load_run_metadata,
         worker_liveness_for_meta,
     )
     meta_path = Path(out_dir) / RUN_METADATA_FILE
     try:
-        # Strict spelling of load_run_metadata's read (same file, same
-        # byte budget). ``None`` is ambiguous — absent file OR a file
-        # containing JSON ``null`` — so the object check below
-        # re-consults the path before taking the permissive arm.
-        meta = load_json(meta_path, strict=True,
-                         max_bytes=RUN_METADATA_MAX_BYTES)
+        # Strict flavour of the shared reader. ``None`` is ambiguous —
+        # absent file OR a file containing JSON ``null`` — so the
+        # object check below re-consults the path before taking the
+        # permissive arm.
+        meta = load_run_metadata(Path(out_dir), strict=True)
     except (OSError, ValueError, RecursionError) as exc:
         from core.security.log_sanitisation import sanitise_for_terminal
         raise CompactRefused(

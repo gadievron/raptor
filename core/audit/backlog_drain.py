@@ -638,17 +638,18 @@ def _refuse_live_run(run_dir: Path) -> None:
     drainable, and a crashed run's stale ``status=running`` with a
     dead (or unstamped) worker pid drains normally.
     """
-    from core.json import load_json
     from core.run.metadata import (
         RUN_METADATA_FILE,
-        RUN_METADATA_MAX_BYTES,
         STATUS_RUNNING,
+        load_run_metadata,
         worker_liveness_for_meta,
     )
     meta_path = Path(run_dir) / RUN_METADATA_FILE
     try:
-        meta = load_json(meta_path, strict=True,
-                         max_bytes=RUN_METADATA_MAX_BYTES)
+        # Strict flavour of the shared reader: None means MISSING (or
+        # a JSON null — the exists() re-check below disambiguates);
+        # malformed/oversize/symlinked/non-object raises.
+        meta = load_run_metadata(Path(run_dir), strict=True)
     except (OSError, ValueError, RecursionError) as exc:
         raise BacklogError(
             f"run metadata at {meta_path} exists but cannot be read "

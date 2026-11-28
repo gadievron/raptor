@@ -17,7 +17,6 @@ import logging
 from collections import defaultdict
 from pathlib import Path
 
-from core.json import load_json
 from core.source.streams import preserving_stream_error
 
 logger = logging.getLogger(__name__)
@@ -177,9 +176,10 @@ def find_project_log_dirs(
             if not log_path.exists():
                 continue
             if target_path is not None:
-                manifest = child / ".raptor-run.json"
+                from core.run.metadata import RUN_METADATA_FILE, load_run_metadata
+                manifest = child / RUN_METADATA_FILE
                 if manifest.exists():
-                    m = load_json(manifest, max_bytes=1024 * 1024)
+                    m = load_run_metadata(child)
                     if m is None:
                         continue
                     try:

@@ -623,15 +623,6 @@ _LOG_MAX_AGE_ENV = "RAPTOR_LOG_REAP_MAX_AGE_D"
 _RUN_MAX_AGE_ENV = "RAPTOR_RUN_REAP_MAX_AGE_D"
 _DEFAULT_RUN_AGE_D = 30.0
 
-# Mirrors core.run.metadata.RUN_METADATA_FILE — literal here to keep
-# this module import-light (metadata imports US at start_run time).
-_RUN_METADATA_FILE = ".raptor-run.json"
-
-# Real run metadata is a few hundred bytes; 1 MiB is generous
-# headroom while keeping a planted oversize file unread.
-_RUN_METADATA_MAX_BYTES = 1 << 20
-
-
 def _max_age_seconds() -> float | None:
     """Age floor in seconds, or None when the sweep is disabled."""
     raw = os.environ.get(_MAX_AGE_ENV, "")
@@ -1371,16 +1362,17 @@ def _reap_runs(parent: Path, now: float | None) -> list[Path]:
             continue
         if d.name.startswith((".", "_")):
             continue
-        meta_path = d / _RUN_METADATA_FILE
-        # Bounded load (st_size gate before read): the sweep runs at
-        # the start of every run over whatever the parent dir holds,
-        # so a planted multi-GiB metadata file must not be buffered
-        # just to decide reapability. Oversize/malformed/unreadable
-        # all degrade to None → skip, matching the old best-effort
-        # except-continue behaviour.
-        from core.json.utils import load_json
+        # The shared bounded reader (lazy import: metadata imports US
+        # at start_run time, so this module stays import-light): the
+        # sweep runs at the start of every run over whatever the
+        # parent dir holds, so a planted multi-GiB metadata file must
+        # not be buffered just to decide reapability. Oversize /
+        # malformed / unreadable / symlinked all degrade to None →
+        # skip, matching the old best-effort except-continue
+        # behaviour.
+        from core.run.metadata import load_run_metadata
 
-        meta = load_json(meta_path, max_bytes=_RUN_METADATA_MAX_BYTES)
+        meta = load_run_metadata(d)
         if not isinstance(meta, dict):
             continue
         if meta.get("status") not in ("failed", "cancelled"):
@@ -1424,7 +1416,7 @@ def _reap_runs(parent: Path, now: float | None) -> list[Path]:
             continue
         # A resume can change status or timing without replacing the run
         # directory. Do not delete using the earlier metadata snapshot.
-        if load_json(meta_path, max_bytes=_RUN_METADATA_MAX_BYTES) != meta:
+        if load_run_metadata(d) != meta:
             continue
         if _remove_candidate_directory(d, st):
             reaped.append(d)

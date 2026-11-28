@@ -32,11 +32,10 @@ from core.orchestration.llm_json import list_at
 
 logger = logging.getLogger(__name__)
 
-# Byte budgets for the bridge's reads. Run metadata is a tiny
-# descriptor; the audit-run artifacts (constraints, graded findings,
-# chains, summaries, attack-surface, attack-paths) are findings-class
-# documents — 64 MiB matches the validate-bridge precedent.
-_MAX_RUN_META_BYTES = 1024 * 1024
+# Byte budget for the bridge's artifact reads (constraints, graded
+# findings, chains, summaries, attack-surface, attack-paths) —
+# findings-class documents, 64 MiB matches the validate-bridge
+# precedent. Run-metadata reads route through load_run_metadata.
 _MAX_AUDIT_ARTIFACT_BYTES = 64 * 1024 * 1024
 
 CONSTRAINTS_FILENAME = "constraints.json"
@@ -61,9 +60,8 @@ def find_audit_output(
     def _target_matches(d: Path) -> bool:
         if not target_path:
             return True
-        meta = load_json(
-            d / ".raptor-run.json", max_bytes=_MAX_RUN_META_BYTES,
-        )
+        from core.run.metadata import load_run_metadata
+        meta = load_run_metadata(d)
         if not isinstance(meta, dict):
             return False
         try:

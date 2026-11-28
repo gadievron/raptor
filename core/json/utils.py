@@ -214,7 +214,12 @@ def _reject_non_finite(token: str) -> Any:
     raise ValueError(msg)
 
 
-def _read_text_gated(p: Path, max_bytes: int | None) -> str:
+def _read_text_gated(
+    p: Path,
+    max_bytes: int | None,
+    *,
+    follow_symlinks: bool = True,
+) -> str:
     """Open-then-fstat read for :func:`load_json`.
 
     The implementation is the promoted
@@ -226,9 +231,13 @@ def _read_text_gated(p: Path, max_bytes: int | None) -> str:
     strict/lenient branches and every external catcher keep their
     contract; all other shapes (``ValueError`` for non-regular files,
     ``OSError``, ``UnicodeDecodeError``) pass through unchanged.
+    ``follow_symlinks=False`` adds ``O_NOFOLLOW``, refusing a
+    final-component symlink with ``ELOOP`` (an ``OSError``, so it
+    rides the same strict/lenient contract).
     """
     return _read_text_gated_impl(
-        p, max_bytes, budget_error=JsonBudgetExceededError,
+        p, max_bytes, follow_symlinks=follow_symlinks,
+        budget_error=JsonBudgetExceededError,
     )
 
 
@@ -238,6 +247,7 @@ def load_json(
     *,
     allow_non_finite: bool = False,
     max_bytes: int | None | _DefaultBudget = _USE_DEFAULT_BUDGET,
+    follow_symlinks: bool = True,
 ) -> Any | None:
     r"""Load a JSON file.
 
@@ -280,6 +290,17 @@ def load_json(
     ``json-unbounded:`` justification (enforced by
     ``.github/tests/test_load_json_budget_closure.py``).
 
+    ``follow_symlinks`` (keyword-only): ``False`` opens with
+    ``O_NOFOLLOW``, so a final-component symlink is refused with
+    ``ELOOP`` and follows the malformed-file contract
+    (``strict=True`` raises the ``OSError``, ``strict=False`` warns
+    and returns ``None``). For trust-bearing files that are always
+    written as regular files — a link in their place is a plant, not
+    a configuration. The existence precheck still resolves links, so
+    a DANGLING final-component link reads as "missing" (``None`` in
+    both modes). Default ``True``: config loaders legitimately read
+    through links.
+
     Backend note: parsing prefers orjson when installed; integer
     literals outside ``[-2**63, 2**64 - 1]`` then come back as lossy
     floats instead of exact ints (see :func:`_loads`). Callers that
@@ -294,13 +315,13 @@ def load_json(
     parse_constant = None if allow_non_finite else _reject_non_finite
     if strict:
         return _loads(
-            _read_text_gated(p, max_bytes),
+            _read_text_gated(p, max_bytes, follow_symlinks=follow_symlinks),
             parse_constant=parse_constant,
             allow_non_finite=allow_non_finite,
         )
     try:
         return _loads(
-            _read_text_gated(p, max_bytes),
+            _read_text_gated(p, max_bytes, follow_symlinks=follow_symlinks),
             parse_constant=parse_constant,
             allow_non_finite=allow_non_finite,
         )

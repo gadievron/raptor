@@ -1844,8 +1844,8 @@ def _find_previous_deps(output_dir: Path) -> Path | None:
         return None
     own_target = None
     try:
-        from core.json import load_json
-        _meta = load_json(output_dir / ".raptor-run.json")
+        from core.run.metadata import load_run_metadata
+        _meta = load_run_metadata(output_dir)
         own_target = (_meta or {}).get("target_path")             if isinstance(_meta, dict) else None
     except Exception:  # noqa: BLE001 — gate degrades to legacy
         own_target = None
@@ -1860,8 +1860,8 @@ def _find_previous_deps(output_dir: Path) -> Path | None:
             # session's HALF-WRITTEN) dependency list into the LLM
             # version-diff as "previous versions".
             try:
-                from core.json import load_json
-                smeta = load_json(sibling / ".raptor-run.json")
+                from core.run.metadata import load_run_metadata
+                smeta = load_run_metadata(sibling)
                 if isinstance(smeta, dict):
                     if smeta.get("status") == "running":
                         continue

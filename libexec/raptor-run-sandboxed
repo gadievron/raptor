@@ -208,14 +208,15 @@ def _ledger_output_dir() -> str | None:
     to None and the caller refuses.
     """
     try:
-        from core.json import load_json
+        from pathlib import Path
+
         from core.project.sessions import ledger_runs
-        from core.run.metadata import _session_alive_for_meta
+        from core.run.metadata import _session_alive_for_meta, load_run_metadata
         for record in ledger_runs(status="running"):
             run_dir = record.get("run_dir", "")
             if not run_dir or not os.path.isdir(run_dir):
                 continue
-            meta = load_json(os.path.join(run_dir, ".raptor-run.json"))
+            meta = load_run_metadata(Path(run_dir))
             if not isinstance(meta, dict) or meta.get("status") != "running":
                 continue
             try:

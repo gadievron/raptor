@@ -1077,7 +1077,8 @@ def _assess_completeness(out_dir: Path) -> dict[str, Any]:
     status: str | None = None
     meta_path = out_dir / ".raptor-run.json"
     if meta_path.is_file():
-        meta = load_json(meta_path, max_bytes=_MAX_RUN_META_BYTES)
+        from core.run.metadata import load_run_metadata
+        meta = load_run_metadata(out_dir)
         if isinstance(meta, dict):
             status = meta.get("status")
 
@@ -1116,7 +1117,8 @@ def _load_segments(out_dir: Path) -> dict[str, Any] | None:
     meta_path = out_dir / ".raptor-run.json"
     if not meta_path.is_file():
         return None
-    meta = load_json(meta_path, max_bytes=_MAX_RUN_META_BYTES)
+    from core.run.metadata import load_run_metadata
+    meta = load_run_metadata(out_dir)
     try:
         resumes = ((meta or {}).get("extra") or {}).get("resumes")
     except AttributeError:
@@ -1593,7 +1595,8 @@ def _run_meta_target(out_dir: Path) -> str:
     meta_path = out_dir / ".raptor-run.json"
     if not meta_path.is_file():
         return ""
-    meta = load_json(meta_path, max_bytes=_MAX_RUN_META_BYTES)
+    from core.run.metadata import load_run_metadata
+    meta = load_run_metadata(out_dir)
     if isinstance(meta, dict):
         return str(meta.get("target_path") or "")
     return ""

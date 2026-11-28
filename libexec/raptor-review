@@ -1077,8 +1077,8 @@ def _stale_source_root(
             reverse=True,
         )
         for run in runs:
-            meta = load_json(run / ".raptor-run.json",
-                             max_bytes=_MAX_META_BYTES)
+            from core.run.metadata import load_run_metadata
+            meta = load_run_metadata(run)
             if isinstance(meta, dict) and meta.get("target_path"):
                 p = Path(str(meta["target_path"]))
                 if p.is_dir():
@@ -1317,10 +1317,10 @@ def cmd_live(args) -> None:
         print("No run directory found (pass --out or activate a project).")
         return
     journal = out_dir / "review-journal.jsonl"
-    meta = out_dir / ".raptor-run.json"
 
     def _status() -> str:
-        data = load_json(meta, max_bytes=_MAX_META_BYTES)
+        from core.run.metadata import load_run_metadata
+        data = load_run_metadata(out_dir)
         if isinstance(data, dict):
             return data.get("status", "unknown")
         return "unknown"

@@ -36,8 +36,8 @@ def _context() -> tuple[str | None, str | None] | None:
             _, latest = max(enumerate(runs), key=lambda pair: (pair[1]['epoch'], pair[0]))
             found, pinned, _ = sessions.ledger_pin_witness(latest['run_dir'], pid=pid)
             if found and pinned is None:
-                record = load_json(Path(latest['run_dir']) / '.raptor-run.json',
-                                   strict=True, max_bytes=1024 * 1024)
+                from core.run.metadata import load_run_metadata
+                record = load_run_metadata(Path(latest['run_dir']), strict=True)
                 if isinstance(record, dict) and isinstance(record.get('target_path'), str):
                     return None, record['target_path']
         target = os.environ.get('RAPTOR_SESSION_TARGET')

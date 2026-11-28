@@ -1926,7 +1926,8 @@ def _current_content_hash(out_dir, target_path) -> str | None:
     """
     manifest_path = Path(out_dir) / ".raptor-run.json"
     if manifest_path.exists():
-        own = load_json(manifest_path, max_bytes=_MAX_RUN_META_BYTES)
+        from core.run.metadata import load_run_metadata
+        own = load_run_metadata(Path(out_dir))
         if isinstance(own, dict):
             own_hash = own.get("content_hash", "")
             if own_hash:
@@ -1968,7 +1969,8 @@ def import_sibling_joern_flows(
         sibling_hash = ""
         manifest_path = sibling_dir / ".raptor-run.json"
         if manifest_path.exists():
-            manifest = load_json(manifest_path, max_bytes=_MAX_RUN_META_BYTES)
+            from core.run.metadata import load_run_metadata
+            manifest = load_run_metadata(sibling_dir)
             sibling_hash = (
                 manifest.get("content_hash", "")
                 if isinstance(manifest, dict) else ""
@@ -2029,7 +2031,8 @@ def sibling_run_dirs(
         if target_path is not None:
             manifest = child / ".raptor-run.json"
             if manifest.exists():
-                m = load_json(manifest, max_bytes=_MAX_RUN_META_BYTES)
+                from core.run.metadata import load_run_metadata
+                m = load_run_metadata(child)
                 # Malformed metadata (valid JSON, wrong shape) is
                 # as disqualifying as unparseable JSON.
                 if not isinstance(m, dict):

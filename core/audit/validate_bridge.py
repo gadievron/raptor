@@ -579,7 +579,8 @@ def _extract_mitigation_profile(
 
 def _run_command(candidate_dir: Path) -> str:
     """Command recorded in the dir's run manifest ('' when absent)."""
-    manifest = _load_json(candidate_dir / ".raptor-run.json")
+    from core.run.metadata import load_run_metadata
+    manifest = load_run_metadata(candidate_dir)
     if not isinstance(manifest, dict):
         return ""
     return str(manifest.get("command") or "")
@@ -596,7 +597,8 @@ def _check_target_match(
     non-matching candidates are rejected cheaply without noisy
     warnings about relocated frames.
     """
-    manifest = _load_json(candidate_dir / ".raptor-run.json")
+    from core.run.metadata import load_run_metadata
+    manifest = load_run_metadata(candidate_dir)
     if manifest:
         sibling_target = manifest.get("target_path") or manifest.get("target", "")
         if sibling_target:
@@ -621,8 +623,9 @@ def _run_in_flight(candidate: Path) -> bool:
     NEIGHBOUR session's in-flight validate run has a partial
     findings.json that must never be imported as evidence (the target
     gate alone admitted it). Unreadable metadata reads as not in
-    flight (_load_json's warn+None contract)."""
-    meta = _load_json(candidate / ".raptor-run.json")
+    flight (the shared reader's warn+None contract)."""
+    from core.run.metadata import load_run_metadata
+    meta = load_run_metadata(candidate)
     return bool(isinstance(meta, dict) and meta.get("status") == "running")
 
 

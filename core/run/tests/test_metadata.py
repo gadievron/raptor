@@ -2148,28 +2148,31 @@ class TerminalFinaliserPreCheckTest(unittest.TestCase):
 
 
 class BudgetConstantSingleHomeTest(unittest.TestCase):
-    """metadata.py declares the run-metadata read budget
-    "single-homed" — but pin.py, tmp_reaper.py, and sessions.py carry
-    deliberate import-light mirrors (metadata imports them at run
-    time, so they cannot import it back at module init). The mirrors'
-    VALUES agreed only by coincidence; this pins them, so a budget or
-    filename change fails here until every spelling moves together."""
+    """metadata.py declares the run-metadata read budget and filename
+    single-homed. pin.py / tmp_reaper.py / sessions.py once carried
+    "import-light" value mirrors that agreed only by coincidence; the
+    mirrors are gone — pin imports the constant, the others route
+    reads through load_run_metadata. This pins the mirrors OUT so a
+    convenience copy cannot quietly re-grow and drift."""
 
-    def test_budget_mirrors_agree(self):
+    def test_pin_shares_the_single_homed_names(self):
+        from core.run import metadata, pin
+        self.assertIs(pin.RUN_METADATA_FILE, metadata.RUN_METADATA_FILE)
+        self.assertIs(pin.load_run_metadata, metadata.load_run_metadata)
+
+    def test_value_mirrors_stay_deleted(self):
         from core.project import sessions
         from core.run import pin, tmp_reaper
-        from core.run.metadata import RUN_METADATA_MAX_BYTES
-        self.assertEqual(pin._MAX_RUN_META_BYTES, RUN_METADATA_MAX_BYTES)
-        self.assertEqual(tmp_reaper._RUN_METADATA_MAX_BYTES,
-                         RUN_METADATA_MAX_BYTES)
-        self.assertEqual(sessions._MAX_ENTRY_BYTES * 16,
-                         RUN_METADATA_MAX_BYTES)
-
-    def test_filename_mirrors_agree(self):
-        from core.run import pin, tmp_reaper
-        self.assertEqual(pin.RUN_METADATA_FILE, RUN_METADATA_FILE)
-        self.assertEqual(tmp_reaper._RUN_METADATA_FILE,
-                         RUN_METADATA_FILE)
+        for mod, name in (
+            (pin, "_MAX_RUN_META_BYTES"),
+            (tmp_reaper, "_RUN_METADATA_MAX_BYTES"),
+            (tmp_reaper, "_RUN_METADATA_FILE"),
+            (sessions, "_RUN_METADATA_MAX_BYTES"),
+        ):
+            self.assertFalse(
+                hasattr(mod, name),
+                f"{mod.__name__}.{name} re-grew a private mirror of a "
+                f"single-homed core.run.metadata constant")
 
 
 class PromoteChecklistStreamingTest(unittest.TestCase):
@@ -2474,3 +2477,279 @@ class ChecklistInheritanceTargetMatchTest(_ProjectRunCase):
             self.assertTrue((run / "checklist.json").is_symlink())
             meta = load_json(run / RUN_METADATA_FILE)
             self.assertEqual(meta["status"], "running")
+
+
+class LoadRunMetadataContractTest(unittest.TestCase):
+    """The shared reader's refusal semantics, both flavours.
+
+    Non-strict collapses every refusal (symlinked, oversize,
+    malformed, non-object top) into None — callers treat the marker
+    as absent. Strict keeps None for MISSING only and raises on
+    everything else, so fail-closed consumers (live-run refusal
+    gates, target corroboration) can distinguish "no marker" from
+    "marker I must not trust"."""
+
+    def _write_marker(self, run: Path, payload: str) -> Path:
+        p = run / RUN_METADATA_FILE
+        p.write_text(payload, encoding="utf-8")
+        return p
+
+    def test_missing_marker_is_none_in_both_flavours(self):
+        with TemporaryDirectory() as d:
+            self.assertIsNone(load_run_metadata(Path(d)))
+            self.assertIsNone(load_run_metadata(Path(d), strict=True))
+
+    def test_regular_marker_loads(self):
+        with TemporaryDirectory() as d:
+            run = Path(d)
+            self._write_marker(run, '{"status": "running"}')
+            self.assertEqual(
+                load_run_metadata(run), {"status": "running"})
+            self.assertEqual(
+                load_run_metadata(run, strict=True),
+                {"status": "running"})
+
+    def test_symlinked_marker_is_refused(self):
+        # A symlink sitting where the marker belongs is a plant: the
+        # writer always creates a regular file atomically, and the
+        # run dir is sandbox-writable. Non-strict demotes to None;
+        # strict raises (fail-closed consumers refuse the run).
+        with TemporaryDirectory() as d:
+            run = Path(d)
+            real = run / "elsewhere.json"
+            real.write_text('{"status": "completed"}', encoding="utf-8")
+            (run / RUN_METADATA_FILE).symlink_to(real)
+            self.assertIsNone(load_run_metadata(run))
+            with self.assertRaises((OSError, ValueError)):
+                load_run_metadata(run, strict=True)
+
+    def test_dangling_symlink_reads_as_missing_nonstrict(self):
+        with TemporaryDirectory() as d:
+            run = Path(d)
+            (run / RUN_METADATA_FILE).symlink_to(run / "gone.json")
+            self.assertIsNone(load_run_metadata(run))
+
+    def test_non_object_top_demotes_or_raises(self):
+        with TemporaryDirectory() as d:
+            run = Path(d)
+            self._write_marker(run, '["not", "a", "dict"]')
+            self.assertIsNone(load_run_metadata(run))
+            with self.assertRaises(ValueError):
+                load_run_metadata(run, strict=True)
+
+    def test_malformed_marker_demotes_or_raises(self):
+        with TemporaryDirectory() as d:
+            run = Path(d)
+            self._write_marker(run, "{not json")
+            self.assertIsNone(load_run_metadata(run))
+            with self.assertRaises(ValueError):
+                load_run_metadata(run, strict=True)
+
+    def test_oversize_marker_demotes_or_raises(self):
+        from core.run.metadata import RUN_METADATA_MAX_BYTES
+        with TemporaryDirectory() as d:
+            run = Path(d)
+            with (run / RUN_METADATA_FILE).open("wb") as f:
+                f.truncate(RUN_METADATA_MAX_BYTES + 1)
+            self.assertIsNone(load_run_metadata(run))
+            with self.assertRaises(ValueError):
+                load_run_metadata(run, strict=True)
+
+
+def _run_meta_reader_offenders(
+    files: "list[tuple[str, str]]",
+) -> "list[str]":
+    """Alias-aware census body shared by the repo scan and its
+    non-vacuity check: flag every ``load_json``-family call whose
+    first argument names `.raptor-run.json` (literal, or the
+    RUN_METADATA_FILE constant, or a same-scope variable assigned
+    from either). Documented ratchet: aliasing across function
+    boundaries or through containers evades the taint tracking —
+    the census pins the idioms that actually existed."""
+    import ast
+
+    loaders = {"load_json", "load_json_unbounded", "_load_json"}
+
+    def _has_token(node: "ast.AST") -> bool:
+        for n in ast.walk(node):
+            if (isinstance(n, ast.Constant)
+                    and isinstance(n.value, str)
+                    and ".raptor-run.json" in n.value):
+                return True
+            if (isinstance(n, ast.Name)
+                    and n.id in ("RUN_METADATA_FILE",
+                                 "_RUN_METADATA_FILE")):
+                return True
+            if (isinstance(n, ast.Attribute)
+                    and n.attr in ("RUN_METADATA_FILE",
+                                   "_RUN_METADATA_FILE")):
+                return True
+        return False
+
+    offenders: list[str] = []
+    for rel, src in files:
+        if (".raptor-run.json" not in src
+                and "RUN_METADATA_FILE" not in src):
+            continue
+        try:
+            tree = ast.parse(src)
+        except SyntaxError:
+            continue
+
+        class _V(ast.NodeVisitor):
+            def __init__(self) -> None:
+                self.scopes: list[set[str]] = [set()]
+
+            def visit_FunctionDef(self, node: "ast.AST") -> None:
+                self.scopes.append(set())
+                self.generic_visit(node)
+                self.scopes.pop()
+
+            visit_AsyncFunctionDef = visit_FunctionDef
+
+            def visit_Assign(self, node: "ast.Assign") -> None:
+                if _has_token(node.value):
+                    for tgt in node.targets:
+                        if isinstance(tgt, ast.Name):
+                            self.scopes[-1].add(tgt.id)
+                self.generic_visit(node)
+
+            def visit_Call(self, node: "ast.Call") -> None:
+                import ast as _ast
+                name = ""
+                if isinstance(node.func, _ast.Name):
+                    name = node.func.id
+                elif isinstance(node.func, _ast.Attribute):
+                    name = node.func.attr
+                if name in loaders and node.args:
+                    arg = node.args[0]
+                    names = {n.id for n in _ast.walk(arg)
+                             if isinstance(n, _ast.Name)}
+                    tainted: set[str] = set().union(*self.scopes)
+                    if _has_token(arg) or names & tainted:
+                        offenders.append(f"{rel}:{node.lineno}")
+                self.generic_visit(node)
+
+        _V().visit(tree)
+    return offenders
+
+
+class RunMetadataReaderCensusTest(unittest.TestCase):
+    """Repo-wide widening of the per-package closure test above: the
+    `.raptor-run.json` marker is read by audit bridges, project
+    machinery, SCA/fuzzing packages, the agentic entry point, and
+    libexec launchers — five of which had grown contradictory private
+    reader contracts (budgets of 1 MiB vs 8 MiB vs unbounded-default,
+    and a symlink-policy split). Every reader must route through
+    ``core.run.metadata.load_run_metadata`` — the ONE hardened
+    contract (1 MiB budget, O_NOFOLLOW, fd-regularity, grow-recheck)
+    — so the census forbids any load_json-family call targeting the
+    marker outside metadata.py itself."""
+
+    _SCAN_PKGS = ("core", "packages", "plugins", "engine")
+    # The self-test harness parses the marker IT just wrote inside its
+    # own scratch run as a plain fixture assertion — not a production
+    # reader; json.loads there is outside the load_json family anyway.
+    _SKIP_NAMES = {"raptor-self-test"}
+
+    def _repo_sources(self) -> "list[tuple[str, str]]":
+        repo = Path(__file__).resolve().parents[3]
+        out: list[tuple[str, str]] = []
+
+        def _want(p: Path) -> bool:
+            sp = str(p.relative_to(repo))
+            if "/tests/" in f"/{sp}/" or p.name.startswith("test_"):
+                return False
+            if sp == "core/run/metadata.py":
+                return False  # the single home itself
+            return p.name not in self._SKIP_NAMES
+
+        for pkg in self._SCAN_PKGS:
+            d = repo / pkg
+            if not d.is_dir():
+                continue
+            for py in sorted(d.rglob("*.py")):
+                if _want(py):
+                    out.append((str(py.relative_to(repo)),
+                                py.read_text(encoding="utf-8")))
+        for entry in ("raptor.py", "raptor_agentic.py"):
+            p = repo / entry
+            if p.is_file():
+                out.append((entry, p.read_text(encoding="utf-8")))
+        lx = repo / "libexec"
+        if lx.is_dir():
+            for p in sorted(lx.iterdir()):
+                if not p.is_file() or not _want(p):
+                    continue
+                try:
+                    head = p.open("rb").read(64)
+                except OSError:
+                    continue
+                if b"python" in head:
+                    out.append((str(p.relative_to(repo)),
+                                p.read_text(encoding="utf-8")))
+        return out
+
+    def test_no_reader_bypasses_the_shared_contract(self):
+        offenders = _run_meta_reader_offenders(self._repo_sources())
+        self.assertEqual(
+            offenders, [],
+            "load_json-family call targeting .raptor-run.json outside "
+            "core/run/metadata.py — route it through "
+            f"load_run_metadata: {offenders}")
+
+    def test_no_private_marker_constant_regrows(self):
+        import re
+        pat = re.compile(r"""=\s*["']\.raptor-run\.json["']""")
+        offenders = [
+            f"{rel}:{i}"
+            for rel, src in self._repo_sources()
+            for i, line in enumerate(src.splitlines(), 1)
+            if pat.search(line)
+        ]
+        self.assertEqual(
+            offenders, [],
+            "private '.raptor-run.json' constant outside "
+            "core/run/metadata.py — import RUN_METADATA_FILE instead: "
+            f"{offenders}")
+
+    def test_census_catches_aliased_offender(self):
+        # Non-vacuity, both idioms the audit actually found: a direct
+        # literal argument and a same-scope aliased path variable.
+        direct = (
+            "from core.json import load_json\n"
+            "def f(d):\n"
+            "    return load_json(d / '.raptor-run.json')\n"
+        )
+        aliased = (
+            "from core.json import load_json\n"
+            "def f(d):\n"
+            "    meta_path = d / RUN_METADATA_FILE\n"
+            "    return load_json(meta_path, max_bytes=1024)\n"
+        )
+        clean = (
+            "from core.run.metadata import load_run_metadata\n"
+            "def f(d):\n"
+            "    return load_run_metadata(d)\n"
+        )
+        self.assertEqual(
+            _run_meta_reader_offenders([("direct.py", direct)]),
+            ["direct.py:3"])
+        self.assertEqual(
+            _run_meta_reader_offenders([("aliased.py", aliased)]),
+            ["aliased.py:4"])
+        self.assertEqual(
+            _run_meta_reader_offenders([("clean.py", clean)]), [])
+
+    def test_census_sees_the_known_reader_homes(self):
+        # Second non-vacuity direction: the scan surface must actually
+        # include the packages the migrated readers live in.
+        rels = {rel for rel, _src in self._repo_sources()}
+        for expected in (
+            "core/run/pin.py",
+            "core/audit/validate_bridge.py",
+            "packages/sca/pipeline.py",
+            "raptor_agentic.py",
+            "libexec/raptor-lifecycle-hook",
+        ):
+            self.assertIn(expected, rels)

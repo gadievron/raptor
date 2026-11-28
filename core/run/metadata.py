@@ -35,7 +35,7 @@ RUN_METADATA_MAX_BYTES = 1024 * 1024
 
 
 def _load_meta(path: Path) -> Any:
-    """Read a ``.raptor-run.json`` under the shared byte budget.
+    """Read a ``.raptor-run.json`` under the shared reader contract.
 
     EVERY reader of the metadata file in this module routes through
     here (or :func:`load_run_metadata`, its run-dir spelling) — the
@@ -45,9 +45,14 @@ def _load_meta(path: Path) -> Any:
     OOM inside the contention gate (every future start in the
     project loads every sibling's metadata), the victim run's own
     finalisers, and resume — the exact lanes the budget exists for.
-    The closure test derives the reader set and pins the routing.
+    ``follow_symlinks=False``: the marker is always written as a
+    regular file (atomic ``save_json``), so a symlink in its place
+    is a plant steering the read at orchestrator-readable bytes —
+    refused, matching the bash hook twin (raptor-hook-json). The
+    closure test derives the reader set and pins the routing.
     """
-    return load_json(path, max_bytes=RUN_METADATA_MAX_BYTES)
+    return load_json(path, max_bytes=RUN_METADATA_MAX_BYTES,
+                     follow_symlinks=False)
 
 
 class RunOwnershipError(ValueError):
@@ -3096,15 +3101,40 @@ def tracked_run(output_dir: Path, command: str,
         raise
 
 
-def load_run_metadata(run_dir: Path) -> dict[str, Any] | None:
+def load_run_metadata(
+    run_dir: Path, *, strict: bool = False,
+) -> dict[str, Any] | None:
     """Load .raptor-run.json from a run directory. Returns None if missing.
 
-    Byte-budgeted (same 1 MiB the start_run ownership probe applies to
-    this exact file): the run dir is sandbox-writable mid-run, so an
-    oversize plant loads as None instead of buffering unbounded — the
-    bash hook's read of the same file is capped for the same reason.
+    THE reader for this file, repo-wide (the closure test in
+    core/run/tests/test_metadata.py pins out-of-module readers to this
+    helper so private budgets and symlink-policy forks cannot re-grow):
+
+    * byte-budgeted at :data:`RUN_METADATA_MAX_BYTES` (same 1 MiB the
+      start_run ownership probe applies; the run dir is
+      sandbox-writable mid-run, so an oversize plant must load as a
+      refusal instead of buffering unbounded — the bash hook's read of
+      the same file is capped for the same reason);
+    * symlink-refusing (``O_NOFOLLOW``): the marker is always written
+      as a regular file, so a link in its place is a plant;
+    * non-object top levels are never returned as metadata.
+
+    ``strict=False`` (default): any refusal — malformed, oversize,
+    unreadable, symlinked, non-object — degrades to ``None`` like a
+    missing file. ``strict=True``: ``None`` means MISSING only;
+    everything else raises (``ValueError`` for a non-object top) —
+    for consumers that must distinguish legacy absence from tamper.
     """
-    return _load_meta(run_dir / RUN_METADATA_FILE)
+    path = Path(run_dir) / RUN_METADATA_FILE
+    meta = load_json(path, strict=strict,
+                     max_bytes=RUN_METADATA_MAX_BYTES,
+                     follow_symlinks=False)
+    if meta is None or isinstance(meta, dict):
+        return meta
+    if strict:
+        msg = f"non-object run metadata: {path}"
+        raise ValueError(msg)
+    return None
 
 
 def corroborate_target_path(run_dir: Path, candidate) -> str | None:

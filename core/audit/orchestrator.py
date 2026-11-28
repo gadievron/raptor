@@ -769,11 +769,11 @@ def _update_run_progress(
     try:
         from datetime import datetime, timezone
 
-        from core.json import load_json, save_json
-        from core.run.metadata import _metadata_lock
+        from core.json import save_json
+        from core.run.metadata import _metadata_lock, load_run_metadata
 
         with _metadata_lock(meta_path):
-            meta = load_json(meta_path)
+            meta = load_run_metadata(out_dir)
             if not isinstance(meta, dict):
                 return
             extra = meta.setdefault("extra", {})
