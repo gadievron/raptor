@@ -389,6 +389,133 @@ def _enrich_finding_with_ast_view(
         )
 
 
+def _enrich_finding_context(
+    finding: dict[str, Any],
+    checklist: dict[str, Any] | None,
+    repo_path: Path,
+    graph_db_path: Path | None,
+) -> None:
+    """Attach per-finding context before analysis. Mutates ``finding``.
+
+    Three independent, read-only-input enrichments:
+      1. Function metadata from the inventory checklist (name /
+         priority merge).
+      2. Graph memory from prior /understand runs (sqlite, one
+         connection per query).
+      3. The compact AST view (``_enrich_finding_with_ast_view``).
+
+    Thread-safe: every shared input is read-only here (the checklist
+    lookup index is lock-protected, the graph store opens a fresh
+    connection per call, the tree-sitter parser cache is per-thread);
+    the only mutation is this finding's own dict.
+    """
+    # Attach function metadata from inventory checklist.
+    # Gate on missing "name" (not missing metadata dict):
+    # upstream parsers may pre-populate metadata with
+    # class/attribute fields but omit the function name,
+    # and synthesis needs name to build a seed.
+    existing_meta = finding.get("metadata") or {}
+    if checklist and not existing_meta.get("name"):
+        fpath = finding.get("file_path") or finding.get("file") or ""
+        sl = finding.get("start_line")
+        fline = (
+            sl if sl is not None
+            else finding.get("startLine", 0)
+        )
+        func = _lookup_function(
+            checklist, fpath, fline,
+            repo_root=str(repo_path),
+        )
+        if func:
+            inv_meta = func.get("metadata") or {}
+            merged = {**existing_meta, **inv_meta}
+            if func.get("name"):
+                merged["name"] = func["name"]
+            finding["metadata"] = merged
+        if func and func.get("priority"):
+            metadata = finding.get("metadata") or {}
+            metadata["priority"] = func["priority"]
+            if func.get("priority_reason"):
+                metadata["priority_reason"] = func["priority_reason"]
+            finding["metadata"] = metadata
+
+    try:
+        if graph_db_path and graph_db_path.exists():
+            fpath = finding.get("file_path") or finding.get("file") or ""
+            fline = finding.get("start_line") if finding.get("start_line") is not None else finding.get("startLine", 0)
+            from core.understand_graph import prompt_context_for_location
+            graph_context = prompt_context_for_location(
+                graph_db_path, fpath, fline,
+                target_path=str(repo_path),
+            )
+            if graph_context:
+                metadata = finding.get("metadata") or {}
+                metadata["graph_context"] = graph_context
+                finding["metadata"] = metadata
+    except Exception:
+        logger.debug("graph prompt context lookup skipped", exc_info=True)
+
+    # Per-function AST view enrichment. Sits outside the
+    # metadata-enrichment gate above so findings that arrive
+    # pre-populated with metadata (from upstream scanners) still get
+    # ast_view. See ``_enrich_finding_with_ast_view`` for the contract.
+    _enrich_finding_with_ast_view(finding, repo_path)
+
+
+def _enrichment_workers() -> int:
+    """Pool size for the per-finding context-enrichment fan-out.
+
+    Reuses ``tuning.json``'s ``max_inventory_workers``: the workload
+    has the same shape as the inventory extractor pool (tree-sitter
+    parse + sqlite reads + checklist lookups per item), so one
+    operator knob governs both. More workers than that cap would
+    recreate the transient tree-RSS peak the inventory bound exists to
+    contain; fewer would re-serialize minutes of single-core wall time
+    between scan and dispatch on large finding sets for no resource
+    saving.
+    """
+    try:
+        from core.tuning import load_tuning
+        return max(1, load_tuning().max_inventory_workers)
+    except Exception:  # noqa: BLE001
+        return min(8, os.cpu_count() or 4)
+
+
+def _enrich_findings_concurrently(
+    findings: list[dict[str, Any]],
+    checklist: dict[str, Any] | None,
+    repo_path: Path,
+    graph_db_path: Path | None,
+) -> None:
+    """Fan ``_enrich_finding_context`` over the findings on a thread
+    pool. Mutates each finding in place; completion order is
+    irrelevant (workers never touch another worker's finding and all
+    shared inputs are read-only), so results are deterministic.
+
+    Errors re-raise in submission order — same surface as the old
+    serial loop, where the first failing finding aborted the run.
+    """
+    if not findings:
+        return
+    workers = min(len(findings), _enrichment_workers())
+    if workers <= 1:
+        for finding in findings:
+            _enrich_finding_context(
+                finding, checklist, repo_path, graph_db_path)
+        return
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(
+        max_workers=workers, thread_name_prefix="finding-enrich",
+    ) as pool:
+        futures = [
+            pool.submit(_enrich_finding_context,
+                        finding, checklist, repo_path, graph_db_path)
+            for finding in findings
+        ]
+        for future in futures:
+            future.result()
+
+
 class VulnerabilityContext:
     """Represents a vulnerability with full context for autonomous analysis."""
 
@@ -3746,6 +3873,27 @@ class AutonomousSecurityAgentV2:
         # ``results`` (see ``_suppressed_result_dict``).
         from core.run.finding_status import SKIPPED, SKIPPED_DEAD_CODE
 
+        # Per-finding context enrichment (checklist metadata, graph
+        # memory, AST view), fanned over a thread pool BEFORE the
+        # analysis loop. The loop below only read its own finding's
+        # enrichment and nothing in it writes the enrichment inputs
+        # (checklist / graph store / source tree), so hoisting the
+        # whole stage preserves per-finding ordering (enrich →
+        # chokepoints → LLM) exactly. On large finding sets the old
+        # serial in-loop enrichment was minutes of single-core wall
+        # time between scan and dispatch.
+        if unique_findings:
+            if is_prep:
+                print(f"  Enriching {len(unique_findings)} findings...",
+                      flush=True)
+            else:
+                logger.info("Enriching %d findings (context pre-stage)",
+                            len(unique_findings))
+        _enrich_findings_concurrently(
+            unique_findings, checklist,
+            self.repo_path, self.graph_db_path,
+        )
+
         with HackerProgress(
             total=len(unique_findings),
             operation="Analyzing vulnerabilities",
@@ -3764,59 +3912,9 @@ class AutonomousSecurityAgentV2:
                     logger.info("VULNERABILITY %d/%d", idx, len(unique_findings))
                     logger.info("%s", '█' * 70)
 
-                # Attach function metadata from inventory checklist.
-                # Gate on missing "name" (not missing metadata dict):
-                # upstream parsers may pre-populate metadata with
-                # class/attribute fields but omit the function name,
-                # and synthesis needs name to build a seed.
-                existing_meta = finding.get("metadata") or {}
-                if checklist and not existing_meta.get("name"):
-                    fpath = finding.get("file_path") or finding.get("file") or ""
-                    sl = finding.get("start_line")
-                    fline = (
-                        sl if sl is not None
-                        else finding.get("startLine", 0)
-                    )
-                    func = _lookup_function(
-                        checklist, fpath, fline,
-                        repo_root=str(self.repo_path),
-                    )
-                    if func:
-                        inv_meta = func.get("metadata") or {}
-                        merged = {**existing_meta, **inv_meta}
-                        if func.get("name"):
-                            merged["name"] = func["name"]
-                        finding["metadata"] = merged
-                    if func and func.get("priority"):
-                        metadata = finding.get("metadata") or {}
-                        metadata["priority"] = func["priority"]
-                        if func.get("priority_reason"):
-                            metadata["priority_reason"] = func["priority_reason"]
-                        finding["metadata"] = metadata
-
-                try:
-                    if self.graph_db_path and self.graph_db_path.exists():
-                        fpath = finding.get("file_path") or finding.get("file") or ""
-                        fline = finding.get("start_line") if finding.get("start_line") is not None else finding.get("startLine", 0)
-                        from core.understand_graph import prompt_context_for_location
-                        graph_context = prompt_context_for_location(
-                            self.graph_db_path, fpath, fline,
-                            target_path=str(self.repo_path),
-                        )
-                        if graph_context:
-                            metadata = finding.get("metadata") or {}
-                            metadata["graph_context"] = graph_context
-                            finding["metadata"] = metadata
-                except Exception:
-                    logger.debug("graph prompt context lookup skipped", exc_info=True)
-
-                # Per-function AST view enrichment. Sits outside the
-                # metadata-enrichment gate above so findings that
-                # arrive pre-populated with metadata (from upstream
-                # scanners) still get ast_view. See
-                # ``_enrich_finding_with_ast_view`` for the contract.
-                _enrich_finding_with_ast_view(finding, self.repo_path)
-
+                # Context enrichment (checklist metadata, graph memory,
+                # AST view) already ran in the concurrent pre-stage
+                # above — see _enrich_findings_concurrently.
                 vuln = VulnerabilityContext(finding, self.repo_path)
 
                 # 0. Pre-flight: D-1 fixture-detection. When the
