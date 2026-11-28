@@ -933,3 +933,64 @@ def test_sequential_worker_abort_propagates(tmp_path, monkeypatch, abort):
             baseline_packs=[('first', 'first.yaml'), ('last', 'last.yaml')],
         )
     assert seen == ['first']
+
+
+# ---------------------------------------------------------------------------
+# Abort paths must cancel still-queued pack scans
+# ---------------------------------------------------------------------------
+
+
+class TestParallelAbortCancelsQueued:
+    """An abort escaping the parallel collection loop (the fail-loud
+    SandboxSetupError re-raise, or a Ctrl-C landing in the result()
+    wait) must not let still-queued pack scans start and run to
+    completion during executor shutdown."""
+
+    @pytest.mark.parametrize(
+        'abort', [KeyboardInterrupt, _scanner_mod.SandboxSetupError])
+    def test_abort_cancels_queued_packs(self, tmp_path, monkeypatch, abort):
+        import threading
+
+        started = threading.Event()
+        go = threading.Event()
+        seen: list[str] = []
+
+        def worker(name, *args, **kwargs):
+            seen.append(name)
+            if name == 'aborts':
+                raise abort('owned abort')
+            if name == 'parks':
+                # Park the single worker while the abort propagates on
+                # the main thread, so the third pack is still queued
+                # when the shutdown cancels it. 2s: generous against
+                # scheduler stalls between the abort re-raise and the
+                # cancel (microseconds of work), small enough to keep
+                # the suite fast.
+                started.set()
+                threading.Timer(2.0, go.set).start()
+                go.wait(timeout=10)
+            report = tmp_path / f'semgrep_{name}.sarif'
+            report.write_text('{"runs": []}')
+            return str(report), True
+
+        monkeypatch.setattr(_scanner_mod, 'run_single_semgrep', worker)
+        monkeypatch.setattr(RaptorConfig, 'MAX_SEMGREP_WORKERS', 1)
+        with pytest.raises(abort):
+            semgrep_scan_parallel(
+                tmp_path, [], tmp_path, timeout=10,
+                baseline_packs=[('aborts', 'aborts.yaml'),
+                                ('parks', 'parks.yaml'),
+                                ('third', 'third.yaml')],
+            )
+        assert 'third' not in seen
+
+    def test_executor_shutdown_cancels_queued_futures_in_source(self):
+        # The executor must NOT be context-managed: __exit__ is
+        # shutdown(wait=True) without cancel_futures, which dequeues
+        # and fully executes every queued pack scan before the abort
+        # continues.
+        source = _SCANNER_PATH.read_text(encoding='utf-8')
+        body = source[source.index('def semgrep_scan_parallel('):
+                      source.index('def semgrep_scan_sequential(')]
+        assert 'executor.shutdown(wait=True, cancel_futures=True)' in body
+        assert 'with ThreadPoolExecutor' not in body

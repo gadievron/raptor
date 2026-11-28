@@ -1365,7 +1365,8 @@ def semgrep_scan_parallel(
         len(configs), RaptorConfig.MAX_SEMGREP_WORKERS,
         _detect_total_ram_mb(),
     )
-    with ThreadPoolExecutor(max_workers=RaptorConfig.MAX_SEMGREP_WORKERS) as executor:
+    executor = ThreadPoolExecutor(max_workers=RaptorConfig.MAX_SEMGREP_WORKERS)
+    try:
         future_to_config = {
             executor.submit(
                 run_single_semgrep,
@@ -1407,6 +1408,16 @@ def semgrep_scan_parallel(
             except Exception as exc:  # noqa: BLE001
                 logger.error("Semgrep scan '%s' raised exception: %s", name, exc)
                 failed_scans.append(name)
+    finally:
+        # An abort escaping the collection loop — the SandboxSetupError
+        # re-raise above, or a Ctrl-C landing in as_completed/result() —
+        # must not let still-QUEUED pack scans start and run to
+        # completion behind it: a context-managed executor's exit is
+        # shutdown(wait=True) WITHOUT cancel_futures, which does exactly
+        # that (potentially many timeout-bounded Semgrep invocations
+        # after the abort). Cancel what never started; wait out what
+        # did — same shape as _run_stage_lanes below.
+        executor.shutdown(wait=True, cancel_futures=True)
 
     # Detect the missing-SARIF case (worker returned success + a
     # SARIF path, but no file actually exists on disk). Pre-fix,
