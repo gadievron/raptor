@@ -97,6 +97,20 @@ class TestTargetGateBeforeGlobalFallback:
         assert got == []
 
 
+class TestExcludeResolvedComparison:
+    def test_symlinked_origin_still_excluded(self, tmp_path):
+        # The ledger tier compares resolved paths; pre-fix the sibling
+        # scan compared raw, so an origin dir handed in via a symlinked
+        # path matched itself as a "sibling".
+        proj = tmp_path / "proj"
+        origin = _mk_run(proj, "validate-1")
+        link = proj / "validate-link"
+        link.symlink_to(origin)
+
+        got = collect_sibling_runs(link, MARKER, search_global=False)
+        assert got == []
+
+
 class TestRecordedTargetMatches:
     def test_metadata_less_dir_admitted(self, tmp_path):
         d = _mk_run(tmp_path, "legacy-run")

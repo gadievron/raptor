@@ -215,11 +215,19 @@ def _scan_dir(
     except OSError:
         return
 
+    # Resolved comparison, same as the ledger tier — an origin dir
+    # handed in via a symlinked path must still exclude itself.
+    try:
+        exclude_resolved = exclude.resolve()
+    except OSError:
+        exclude_resolved = exclude
+
     for child in children:
         try:
             if not child.is_dir():
                 continue
-            if child == exclude:
+            resolved = child.resolve()
+            if resolved == exclude_resolved:
                 continue
             if child.name.startswith((".", "_")):
                 continue
@@ -230,7 +238,6 @@ def _scan_dir(
         except OSError:
             continue
 
-        resolved = child.resolve()
         if resolved not in seen:
             seen.add(resolved)
             results.append(child)
