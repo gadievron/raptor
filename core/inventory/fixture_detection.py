@@ -314,9 +314,10 @@ def _default_qualified_name(file_path: str, function: str) -> str:
     if not file_path or not function:
         return ""
     norm = file_path.replace(os.sep, "/")
-    # Strip extension; common Python / JS / Go cases. Other
-    # languages fall back to bare function name (rejected as
-    # too-coarse by the resolver).
+    # Strip extension; common Python / JS / Go cases. Unlisted
+    # extensions stay embedded in the dotted path
+    # (``src/foo/bar.c + run`` → ``src.foo.bar.c.run``) — harmless,
+    # the resolver matches on tail-name tokens.
     for ext in (".py", ".js", ".ts", ".jsx", ".tsx", ".go", ".rb", ".java"):
         if norm.endswith(ext):
             norm = norm[: -len(ext)]
