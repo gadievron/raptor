@@ -293,7 +293,7 @@ from core.inventory.binary_builder import BINARY_PATH_PREFIX
 if TYPE_CHECKING:
     from .final_log_flush import _FinalLogSnapshot
     from concurrent.futures import Future
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterable, Iterator
 
     from .claims import ClaimRevision
     from .journal import ReviewJournalEntry
@@ -13572,6 +13572,41 @@ def _route_ops_struct_receipts(
     return routed
 
 
+def _gaps_by_file(
+    gaps: list[dict[str, Any]],
+) -> dict[Any, list[dict[str, Any]]]:
+    """Index gaps by their ``file`` field, preserving gap-list order.
+
+    Replaces the standing-Coccinelle lane's linear whole-list scans —
+    one per C file (for the gap-spans cache digest) and one per rule
+    match (for enclosing-function attribution), O(gaps) each — with a
+    single O(gaps) pass. Keyed on the raw ``file`` value (no default)
+    so lookups reproduce the original ``gap.get("file") == x`` filters
+    exactly, including gaps carrying an explicit empty-string file.
+    """
+    by_file: dict[Any, list[dict[str, Any]]] = {}
+    for gap in gaps:
+        by_file.setdefault(gap.get("file"), []).append(gap)
+    return by_file
+
+
+def _enclosing_gap_name(
+    file_gaps: Iterable[dict[str, Any]], line: int,
+) -> str:
+    """Name of the first gap (in gap-list order) whose span holds line.
+
+    The FIRST containing span wins, mirroring the pre-index linear
+    scan (and the ordering contract of ``gap_spans_digest``). A falsy
+    ``line_end`` widens to ``line_start + 9999``, as before.
+    """
+    for gap in file_gaps:
+        gs = gap.get("line_start", 0)
+        ge = gap.get("line_end", gs + 9999)
+        if gs <= line <= (ge or gs + 9999):
+            return gap.get("name", "")
+    return ""
+
+
 def _run_mechanical_detectors(
     gaps: list[dict[str, Any]],
     config: OrchestratorConfig,
@@ -14418,11 +14453,14 @@ def _run_mechanical_detectors(
                     if any(fp.endswith(ext) for ext in _C_EXTS)
                 ]
                 ordered_rules = [Path(p) for p in sorted(standing_rules)]
+                # One O(gaps) indexing pass replaces a linear rescan of
+                # the whole gaps list per C file and per rule match.
+                gaps_by_file = _gaps_by_file(gaps)
                 for src_fp, c_file in c_files:
                     if not c_file.is_file():
                         continue
                     file_gaps_sha = gap_spans_digest(
-                        g for g in gaps if g.get("file") == src_fp
+                        gaps_by_file.get(src_fp, ())
                     )
                     if cocci_key is not None:
                         cached_recs = _profile_call(
@@ -14490,15 +14528,9 @@ def _run_mechanical_detectors(
                                 )
                             except ValueError:
                                 rel = ""
-                            func_name = ""
-                            for gap in gaps:
-                                if gap.get("file") != rel:
-                                    continue
-                                gs = gap.get("line_start", 0)
-                                ge = gap.get("line_end", gs + 9999)
-                                if gs <= f_line <= (ge or gs + 9999):
-                                    func_name = gap.get("name", "")
-                                    break
+                            func_name = _enclosing_gap_name(
+                                gaps_by_file.get(rel, ()), f_line,
+                            )
                             if func_name:
                                 desc = match.message or str(match)
                                 rec = (
