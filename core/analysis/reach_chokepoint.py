@@ -277,8 +277,20 @@ def record_suppression(
         # ``extra`` — the "best-effort, never propagate" contract must
         # be structural, not dependent on every caller's enclosing
         # except.
-        logger.debug(
-            "reach_chokepoint: failed to write suppression record: %s", e)
+        #
+        # WARNING, not debug: a suppressed finding whose receipt never
+        # persisted is indistinguishable from "never suppressed" in the
+        # audit trail, so the drop must be visible at default log
+        # level. Callers that want fail-closed behaviour (keep the
+        # finding when its receipt cannot be persisted) can act on the
+        # ``False`` return.
+        logger.warning(
+            "reach_chokepoint: failed to write suppression receipt to "
+            "%s (%s: %s) — the suppression decision has NO durable "
+            "record; verdict=%s finding=%s",
+            out_dir / "suppressions.jsonl", type(e).__name__, e,
+            verdict,
+            finding.get("finding_id") or finding.get("id") or "<no id>")
         return False
 
 

@@ -259,6 +259,34 @@ def test_record_suppression_swallows_unserialisable_extra(tmp_path):
     assert not p.exists() or "f1" not in p.read_text()
 
 
+def test_record_suppression_write_failure_warns_with_receipt_path(
+        tmp_path, caplog) -> None:
+    # A suppression whose receipt never persisted is indistinguishable
+    # from "never suppressed" in the audit trail — the failure must be
+    # visible at default log level and name the receipt path, the
+    # error, and the finding, so the operator can tie a missing record
+    # back to its cause. (Returns False so callers can fail closed.)
+    import logging
+
+    from core.analysis.reach_chokepoint import record_suppression
+    with caplog.at_level(logging.WARNING,
+                         logger="core.analysis.reach_chokepoint"):
+        ok = record_suppression(
+            tmp_path, finding={"finding_id": "f-warn"},
+            verdict="binary_oracle_absent", reason="r",
+            extra={"bad": object()},  # forces TypeError in the writer
+        )
+    assert ok is False
+    warnings = [r for r in caplog.records
+                if r.levelno >= logging.WARNING
+                and "suppression receipt" in r.getMessage()]
+    assert warnings, "write failure must log at WARNING"
+    msg = warnings[0].getMessage()
+    assert str(tmp_path / "suppressions.jsonl") in msg
+    assert "f-warn" in msg
+    assert "binary_oracle_absent" in msg
+
+
 def test_non_numeric_line_does_not_raise(tmp_path):
     """check_suppress(line="N/A") raised ValueError out of the
     chokepoint into the /agentic + /codeql consumer loops — the one
