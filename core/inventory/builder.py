@@ -1073,12 +1073,16 @@ def build_inventory(
                 # escalation instead; see _shutdown_pool_clean.
                 _shutdown_pool_clean(pool)
     else:
+        # Same gap-context wrapper as the pooled path: without
+        # parse_origin a budget-abandoned parse records an
+        # ``<unattributed content sha256:…>`` gap, and digest-keyed
+        # records dedupe distinct same-content files into one record.
         for filepath in file_list:
             _collect_result(
-                _process_single_file(filepath, target, exclude_patterns,
-                                     skip_generated, old_files_by_path,
-                                     allow_unreachable, macro_config, build_tus,
-                                     crate_modules)
+                _process_one_with_gap_context(
+                    filepath, target, exclude_patterns, skip_generated,
+                    old_files_by_path, allow_unreachable, macro_config,
+                    build_tus, crate_modules)
             )
 
     # Sort for consistent output

@@ -73,6 +73,43 @@ def test_worker_wrapper_gaps_only_result(monkeypatch, tmp_path):
     assert len(result["_analysis_gaps"]) == 1
 
 
+def test_serial_path_attributes_chokepoint_gaps(monkeypatch, tmp_path):
+    """The serial loop must run the same gap-context wrapper as the
+    pooled path: a chokepoint gap recorded while a file is processed
+    must name that file — unattributed digest records dedupe, so two
+    distinct files with the same content would collapse into one."""
+    import core.sandbox.summary as summary
+
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    monkeypatch.setattr(summary, "_active_run_dir", run_dir)
+
+    def fake_process(filepath: Path, *args):
+        # Mimic a parse chokepoint with no origin of its own
+        # (core.inventory._ts_cache._record_gap's attribution rule).
+        origin = gaps.current_parse_origin()
+        if origin is None:
+            origin = "<unattributed content sha256:deadbeef len=6>"
+        gaps.record_analysis_gap(
+            file_path=origin, reason="parser budget exceeded",
+            tool="tree-sitter",
+        )
+        return None
+
+    monkeypatch.setattr(builder, "_process_single_file", fake_process)
+
+    target = tmp_path / "repo"
+    target.mkdir()
+    (target / "a.py").write_text("x = 1\n")
+    (target / "b.py").write_text("x = 1\n")
+    out = tmp_path / "out"
+    builder.build_inventory(str(target), output_dir=str(out), parallel=False)
+
+    records = gaps.load_gaps(run_dir)
+    named = sorted(r["file_path"] for r in records)
+    assert named == ["a.py", "b.py"], records
+
+
 def test_build_inventory_persists_hostile_file_gap(monkeypatch, tmp_path):
     """End-to-end: a tree salted with the crafted JS file yields a
     durable gap record in the active run dir — never a silent skip."""
