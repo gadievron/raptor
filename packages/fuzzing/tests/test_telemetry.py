@@ -200,6 +200,118 @@ class TestFuzzingTelemetry(unittest.TestCase):
         self.assertIn("campaign_end", captured)
 
 
+class TestDispatchLockDiscipline(unittest.TestCase):
+    """Event dispatch (JSONL write + on_event callback) and status-line
+    renders must run OUTSIDE the non-reentrant state lock: a re-entrant
+    callback self-deadlocked and a blocked stderr pipe stalled every
+    fuzzer thread. Probed structurally (can the state lock be taken at
+    callback/write time?) instead of a hang-prone deadlock repro."""
+
+    def test_on_event_callback_runs_without_state_lock(self):
+        results = []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tel = FuzzingTelemetry(out_dir=Path(tmp))
+
+            def probe(ev):
+                acquired = tel._lock.acquire(blocking=False)
+                results.append((ev.kind, acquired))
+                if acquired:
+                    tel._lock.release()
+
+            tel.on_event = probe
+            tel.start()
+            tel.record_payload(b"x", source="llm")
+            tel.update_stats(total_executions=1, paths_found=1)
+            tel.record_crash("./crash-001", signal="SIGSEGV")
+            tel.record_timeout("./t")
+            tel.record_oom("./o")
+            tel.record_error("boom")
+            tel.stop()
+
+        # Collected and asserted afterwards: dispatch swallows callback
+        # exceptions, so an assert inside the probe would vanish.
+        self.assertTrue(results)
+        held_during = [kind for kind, acquired in results if not acquired]
+        self.assertEqual(
+            held_during, [],
+            f"state lock held while dispatching: {held_during}",
+        )
+
+    def test_reentrant_callback_does_not_deadlock(self):
+        # Guarded re-entrancy: only re-enter when the probe proved the
+        # lock is free, so a regression fails the probe assert above
+        # instead of hanging pytest on a real deadlock.
+        completed = []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tel = FuzzingTelemetry(out_dir=Path(tmp))
+
+            def probe(ev):
+                if ev.kind != "crash":
+                    return
+                acquired = tel._lock.acquire(blocking=False)
+                if acquired:
+                    tel._lock.release()
+                    tel.on_event = None  # no recursion past one level
+                    tel.record_error("nested from callback")
+                    completed.append(True)
+
+            tel.on_event = probe
+            tel.start()
+            tel.record_crash("./crash-001", signal="SIGSEGV")
+            tel.stop()
+
+        self.assertEqual(completed, [True])
+
+    def test_status_line_render_runs_without_state_lock(self):
+        results = []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tel = FuzzingTelemetry(out_dir=Path(tmp))
+            class _ProbeStream(io.StringIO):
+                def write(self, text):
+                    results.append(tel._lock.acquire(blocking=False))
+                    if results[-1]:
+                        tel._lock.release()
+                    return super().write(text)
+
+            tel._reporter = StatusLineReporter(
+                stream=_ProbeStream(), refresh_interval_seconds=0,
+            )
+            tel.start()
+            tel.update_stats(total_executions=100)
+            tel.stop()
+
+        self.assertTrue(results)
+        self.assertTrue(
+            all(results),
+            "state lock held during a status-line stream write",
+        )
+
+    def test_render_skipped_while_render_lock_contended(self):
+        # A wedged render must wedge at most itself: concurrent
+        # updaters skip the best-effort repaint instead of queueing.
+        buf = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp:
+            tel = FuzzingTelemetry(out_dir=Path(tmp))
+            tel._reporter = StatusLineReporter(
+                stream=buf, refresh_interval_seconds=0,
+            )
+            tel.start()
+            buf.truncate(0)
+            buf.seek(0)
+            self.assertTrue(tel._render_lock.acquire(blocking=False))
+            try:
+                tel.update_stats(total_executions=1)  # must not block
+            finally:
+                tel._render_lock.release()
+            self.assertEqual(buf.getvalue(), "")
+            # Stats themselves still updated — only the repaint skipped.
+            self.assertEqual(tel.stats.total_executions, 1)
+            tel.stop()
+
+
 class TestEventTrailHardening(unittest.TestCase):
     """The events trail lives in a reused output dir a previous
     campaign's hostile child had write on — planted symlinks/FIFOs at

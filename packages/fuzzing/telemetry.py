@@ -20,7 +20,7 @@ import logging
 import sys
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, TextIO, TYPE_CHECKING
 
@@ -209,6 +209,13 @@ class FuzzingTelemetry:
         self.summary_path = self.out_dir / "fuzz-summary.json"
 
         self._lock = threading.Lock()
+        # Serialises status-line renders only. Separate from _lock
+        # (which guards stats/event state) so a blocked stderr pipe
+        # can wedge at most the one thread already rendering — never
+        # every fuzzer thread queued on the state lock. Render
+        # attempts that lose the non-blocking acquire are simply
+        # skipped: the status line is rate-limited best-effort output.
+        self._render_lock = threading.Lock()
         self._events_fp: TextIO | None = None
         self._reporter = StatusLineReporter(
             refresh_interval_seconds=refresh_interval_seconds
@@ -241,6 +248,11 @@ class FuzzingTelemetry:
         with self._lock:
             self.stats.started = time.time()
             self.stats.last_path_at = self.stats.started
+            event = FuzzEvent(
+                kind="campaign_start",
+                timestamp=self.stats.started,
+                payload={"fuzzer": self.stats.fuzzer, "target": self.stats.target},
+            )
             # Hardened append open: campaigns reuse output dirs, and
             # a previous campaign's (attacker-built) target had write
             # there — a planted symlink at the predictable trail name
@@ -251,58 +263,72 @@ class FuzzingTelemetry:
                 closefd=True,
                 opener=lambda path, _flags: open_hardened_append(path),
             )
-            try:
-                self._emit(FuzzEvent(
-                    kind="campaign_start",
-                    timestamp=self.stats.started,
-                    payload={"fuzzer": self.stats.fuzzer, "target": self.stats.target},
-                ))
-                logger.info(
-                    "Fuzzing campaign started: fuzzer=%s target=%s", self.stats.fuzzer, self.stats.target
-                )
-            except BaseException:
+        # Emit OUTSIDE the lock: _dispatch writes to the (possibly
+        # blocking) trail and invokes the arbitrary on_event callback —
+        # neither may run while holding the non-reentrant state lock.
+        # Startup still OWNS the just-opened writer until it returns:
+        # a cancellation escaping the callback or the startup log
+        # (BaseException — _dispatch swallows only Exception) retires
+        # the writer instead of leaking it.
+        try:
+            self._dispatch([(event, True)])
+            logger.info(
+                "Fuzzing campaign started: fuzzer=%s target=%s",
+                self.stats.fuzzer, self.stats.target,
+            )
+        except BaseException:
+            with self._lock:
                 stream, self._events_fp = self._events_fp, None
-                if stream is not None:
-                    try:
-                        stream.close()
-                    except BaseException:
-                        pass  # Retain startup failure after consuming the event writer.
-                raise
+            if stream is not None:
+                try:
+                    stream.close()
+                except BaseException:
+                    pass  # Retain startup failure after consuming the event writer.
+            raise
 
     def stop(self) -> None:
         with self._lock:
             self.stats.duration_s = time.time() - self.stats.started
-            failed = False
-            try:
-                self._emit(FuzzEvent(
-                    kind="campaign_end",
-                    timestamp=time.time(),
-                    payload=self.stats.to_dict(),
-                ))
-                self._reporter.finish(self.stats)
-            except BaseException:
-                failed = True
-                raise
-            finally:
-                stream, self._events_fp = self._events_fp, None
-                if stream is not None:
-                    try:
-                        stream.close()
-                    except BaseException:
-                        if not failed:
-                            raise
-            from core.json import save_json
-            save_json(self.summary_path, self.stats.to_dict())
-            logger.info(
-                "Fuzzing campaign complete: %.1fs, "
-                "%s execs, "
-                "%s crashes, "
-                "%s paths",
-                self.stats.duration_s,
-                self.stats.total_executions,
-                self.stats.crashes,
-                self.stats.paths_found,
+            end_event = FuzzEvent(
+                kind="campaign_end",
+                timestamp=time.time(),
+                payload=self.stats.to_dict(),
             )
+            summary = self.stats.to_dict()
+            final_stats = self._stats_snapshot()
+        # Trail write + callback + stderr render + summary write all
+        # happen OUTSIDE the lock (see _dispatch docstring); the event
+        # fp is consumed under the lock afterwards so late writers see
+        # None (and a racing in-flight write fails closed as ValueError
+        # inside _dispatch) rather than a dangling closed handle.
+        failed = False
+        try:
+            self._dispatch([(end_event, True)])
+            self._reporter.finish(final_stats)
+        except BaseException:
+            failed = True
+            raise
+        finally:
+            with self._lock:
+                stream, self._events_fp = self._events_fp, None
+            if stream is not None:
+                try:
+                    stream.close()
+                except BaseException:
+                    if not failed:
+                        raise
+        from core.json import save_json
+        save_json(self.summary_path, summary)
+        logger.info(
+            "Fuzzing campaign complete: %.1fs, "
+            "%s execs, "
+            "%s crashes, "
+            "%s paths",
+            summary["duration_s"],
+            summary["total_executions"],
+            summary["crashes"],
+            summary["paths_found"],
+        )
 
     def record_payload(
         self,
@@ -317,6 +343,7 @@ class FuzzingTelemetry:
         not write each payload to disk, just count them and keep an
         excerpt of the most recent for live display.
         """
+        pending: list[tuple[FuzzEvent, bool]] = []
         with self._lock:
             self.stats.payloads_generated += 1
             if isinstance(payload, bytes):
@@ -328,14 +355,16 @@ class FuzzingTelemetry:
             # (high signal, low volume); skip for fuzzer-generated payloads
             # to avoid drowning the JSONL.
             if source == "llm":
-                self._emit(FuzzEvent(
+                pending.append((FuzzEvent(
                     kind="payload_generated",
                     timestamp=time.time(),
                     payload={"source": source, "excerpt": excerpt, "rationale": rationale[:200]},
-                ))
+                ), True))
+        self._dispatch(pending)
 
     def update_stats(self, **kwargs) -> None:
         """Update the cumulative stats. Triggers status line refresh."""
+        pending: list[tuple[FuzzEvent, bool]] = []
         with self._lock:
             old_paths = self.stats.paths_found
             self.stats.update_from(**kwargs)
@@ -343,11 +372,11 @@ class FuzzingTelemetry:
             # First path -- significant event
             if old_paths == 0 and self.stats.paths_found > 0 and not self._announced_first_path:
                 self._announced_first_path = True
-                self._emit(FuzzEvent(
+                pending.append((FuzzEvent(
                     kind="first_path",
                     timestamp=time.time(),
                     payload={"after_seconds": self.stats.duration_s},
-                ))
+                ), True))
 
             # New paths reset plateau timer
             if self.stats.paths_found > old_paths:
@@ -359,11 +388,11 @@ class FuzzingTelemetry:
             self.stats.plateau_seconds = int(since_last)
             if since_last > self.plateau_threshold and not self._plateau_announced:
                 self._plateau_announced = True
-                self._emit(FuzzEvent(
+                pending.append((FuzzEvent(
                     kind="plateau",
                     timestamp=time.time(),
                     payload={"seconds": int(since_last)},
-                ))
+                ), True))
 
             # Lightweight stat event. Persist a bounded progression to
             # the JSONL trail: the module contract promises the
@@ -378,7 +407,7 @@ class FuzzingTelemetry:
             )
             if persist:
                 self._last_exec_stat_disk = now
-            self._emit(FuzzEvent(
+            pending.append((FuzzEvent(
                 kind="exec_stat",
                 timestamp=now,
                 payload={
@@ -387,65 +416,99 @@ class FuzzingTelemetry:
                     "paths_found": self.stats.paths_found,
                     "corpus_size": self.stats.corpus_size,
                 },
-            ), force_disk=persist)
+            ), persist))
 
-            self._reporter.render(self.stats)
+            render_stats = self._stats_snapshot()
+
+        self._dispatch(pending)
+        # Render outside the state lock, serialised by its own
+        # non-blocking lock: a wedged stderr pipe stalls at most the
+        # thread already inside render; concurrent updaters skip the
+        # (rate-limited, best-effort) repaint instead of queueing.
+        if self._render_lock.acquire(blocking=False):
+            try:
+                self._reporter.render(render_stats)
+            finally:
+                self._render_lock.release()
 
     def record_crash(self, crash_path: str, signal: str = "") -> None:
         with self._lock:
             self.stats.crashes += 1
-            self._emit(FuzzEvent(
+            event = FuzzEvent(
                 kind="crash",
                 timestamp=time.time(),
                 payload={"path": str(crash_path), "signal": signal},
-            ))
-            logger.warning("CRASH FOUND: %s (%s)", crash_path, signal)
+            )
+        self._dispatch([(event, True)])
+        logger.warning("CRASH FOUND: %s (%s)", crash_path, signal)
 
     def record_timeout(self, input_path: str = "") -> None:
         with self._lock:
             self.stats.timeouts += 1
-            self._emit(FuzzEvent(
+            event = FuzzEvent(
                 kind="timeout",
                 timestamp=time.time(),
                 payload={"path": str(input_path)},
-            ))
+            )
+        self._dispatch([(event, True)])
 
     def record_oom(self, input_path: str = "") -> None:
         with self._lock:
             self.stats.oom_events += 1
-            self._emit(FuzzEvent(
+            event = FuzzEvent(
                 kind="oom",
                 timestamp=time.time(),
                 payload={"path": str(input_path)},
-            ))
+            )
+        self._dispatch([(event, True)])
 
     def record_error(self, message: str) -> None:
-        with self._lock:
-            self._emit(FuzzEvent(
-                kind="fuzzer_error",
-                timestamp=time.time(),
-                payload={"message": message[:500]},
-            ))
-            logger.error("Fuzzer error: %s", message)
+        event = FuzzEvent(
+            kind="fuzzer_error",
+            timestamp=time.time(),
+            payload={"message": message[:500]},
+        )
+        self._dispatch([(event, True)])
+        logger.error("Fuzzer error: %s", message)
 
-    def _emit(self, event: FuzzEvent, *, force_disk: bool = True) -> None:
-        """Write to JSONL and call the optional callback. Caller holds the lock."""
-        # Significant events: log line + disk
-        is_significant = event.kind in self._significant_event_kinds
-        if (is_significant or force_disk) and self._events_fp:
-            try:
-                self._events_fp.write(
-                    json.dumps(event.to_dict(), default=str) + "\n"
-                )
-            except (OSError, ValueError) as e:
-                # OSError: disk/pipe failure; ValueError: closed file
-                # or circular reference in the event payload.
-                logger.debug("Telemetry write failed: %s", e)
-        if self.on_event:
-            try:
-                self.on_event(event)
-            except Exception:
-                logger.debug("telemetry on_event callback failed", exc_info=True)
+    def _stats_snapshot(self) -> CampaignStats:
+        """Copy of the current stats. Caller holds the lock; the copy
+        lets renders/finishes read a consistent view after release."""
+        return replace(self.stats)
+
+    def _dispatch(self, events: list[tuple[FuzzEvent, bool]]) -> None:
+        """Write queued ``(event, force_disk)`` pairs to the JSONL
+        trail and invoke the optional callback.
+
+        Runs WITHOUT the state lock, deliberately: the trail write can
+        block (full pipe, slow disk) and ``on_event`` is arbitrary
+        caller code that may re-enter ``record_*``/``update_stats`` —
+        under the old emit-under-lock shape a re-entrant callback
+        self-deadlocked on the non-reentrant lock and a blocked write
+        stalled every fuzzer thread. Events from concurrent callers may
+        interleave on disk out of mutation order; each carries its own
+        timestamp, so the trail stays attributable. A stop() racing a
+        late event closes the fp: the write then fails with ValueError,
+        which is caught and logged below (the trail is best-effort by
+        contract).
+        """
+        for event, force_disk in events:
+            is_significant = event.kind in self._significant_event_kinds
+            fp = self._events_fp
+            if (is_significant or force_disk) and fp:
+                try:
+                    fp.write(
+                        json.dumps(event.to_dict(), default=str) + "\n"
+                    )
+                except (OSError, ValueError) as e:
+                    # OSError: disk/pipe failure; ValueError: closed file
+                    # or circular reference in the event payload.
+                    logger.debug("Telemetry write failed: %s", e)
+            if self.on_event:
+                try:
+                    self.on_event(event)
+                except Exception:
+                    logger.debug("telemetry on_event callback failed", exc_info=True)
 
     def snapshot(self) -> dict[str, Any]:
         """Return the current stats snapshot (for the UI)."""
