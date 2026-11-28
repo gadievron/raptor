@@ -21,6 +21,8 @@ import sys
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -892,36 +894,52 @@ def orchestrate(
     # evidence injection below (see source_intel_inject for
     # per-finding fan-out). Best-effort — failures collapse to
     # "no source_intel evidence this run" without affecting dispatch.
-    try:
+    def _preseed_source_intel() -> None:
         from packages.llm_analysis.source_intel_inject import (
             prepare_source_intel,
         )
         prepare_source_intel(repo_path, checklist=checklist)
-    except Exception as e:  # noqa: BLE001
-        logger.debug("source_intel pre-seed failed (%s); continuing", e)
 
     # Pre-seed flow traces (via the understand bridge's three-tier
     # discovery, anchored at this run's out_dir) + the checklist for
     # per-finding flow-trace / caller-call-site prompt context.
-    try:
+    def _preseed_flow_context() -> None:
         from packages.llm_analysis.flow_context_inject import (
             prepare_flow_context,
         )
         prepare_flow_context(
             repo_path, checklist=checklist, run_dir=out_dir,
         )
-    except Exception as e:  # noqa: BLE001
-        logger.debug("flow-context pre-seed failed (%s); continuing", e)
 
     # Pre-seed attached Ghidra databases (operator-registered .gpr
     # attachments on the active project) for per-finding RE context.
     # Cache-only on this auto path: the sandboxed import happened at
     # attach time, never unprompted at run start.
-    try:
+    def _preseed_ghidra() -> None:
         from packages.ghidra.context_inject import prepare_ghidra_context
         prepare_ghidra_context(repo_path, refresh=True)
-    except Exception as e:  # noqa: BLE001
-        logger.debug("ghidra pre-seed failed (%s); continuing", e)
+
+    # The three pre-seeds are independent (disjoint lock-protected
+    # caches: source-intel results, flow-trace bridge state, Ghidra
+    # context) and only READ the shared checklist, so they run
+    # concurrently instead of stacking their I/O/subprocess waits.
+    # Worker count is structural — one per independent pre-seed, not a
+    # tuning dimension: more workers would idle, fewer re-serializes
+    # best-effort waits for no resource saving (each lane is one
+    # mostly-blocking call).
+    _preseed_lanes: tuple[tuple[str, Callable[[], None]], ...] = (
+        ("source_intel", _preseed_source_intel),
+        ("flow-context", _preseed_flow_context),
+        ("ghidra", _preseed_ghidra),
+    )
+    with ThreadPoolExecutor(max_workers=len(_preseed_lanes)) as _preseed_pool:
+        for _lane_name, _lane_fut in [
+            (name, _preseed_pool.submit(fn)) for name, fn in _preseed_lanes
+        ]:
+            try:
+                _lane_fut.result()
+            except Exception as e:  # noqa: BLE001
+                logger.debug("%s pre-seed failed (%s); continuing", _lane_name, e)
 
     # Optional rank-then-spend: reorder BEFORE the cap below so a
     # max_findings / max_cost truncation drops the least promising
@@ -1202,14 +1220,34 @@ def orchestrate(
         # claude-opus credited with the override when claude-opus
         # actually probed clean.
         _failed_probe_models: list = []
-        for _probe_model in _models_to_probe:
-            _pname = _probe_model.model_name if hasattr(_probe_model, "model_name") else str(_probe_model)
-            _pprofile = get_profile_for(_pname)
+
+        def _run_probe(
+            _pm: Any,
+        ) -> tuple[str, Any, Any, RuntimeError | None]:
+            _pn = _pm.model_name if hasattr(_pm, "model_name") else str(_pm)
+            _pp = get_profile_for(_pn)
             try:
-                probe_result = probe_envelope_compatibility(
-                    _probe_model, _pprofile, dispatch_fn, strict=True,
+                _pr = probe_envelope_compatibility(
+                    _pm, _pp, dispatch_fn, strict=True,
                 )
-            except RuntimeError as _probe_err:
+            except RuntimeError as _pe:
+                return _pn, _pp, None, _pe
+            return _pn, _pp, _pr, None
+
+        # The probes are independent LLM calls (one per model); run
+        # them concurrently and fold the outcomes in ORIGINAL model
+        # order so telemetry records and the profile intersection stay
+        # identical to the serial walk. Ceiling: the already-resolved
+        # max_parallel (this run's LLM concurrency ceiling) — a probe
+        # is a real dispatch and must not exceed what analysis
+        # dispatch itself is allowed.
+        _probe_workers = max(1, min(len(_models_to_probe), max_parallel))
+        with ThreadPoolExecutor(max_workers=_probe_workers) as _probe_pool:
+            _probe_outcomes = list(
+                _probe_pool.map(_run_probe, _models_to_probe),
+            )
+        for _pname, _pprofile, probe_result, _probe_err in _probe_outcomes:
+            if _probe_err is not None:
                 defense_telemetry.set_probe_result(_pname, False)
                 _probe_failed = True
                 _failed_probe_models.append((_pname, str(_probe_err)))
@@ -1218,8 +1256,8 @@ def orchestrate(
             if not probe_result.compatible:
                 _probe_failed = True
                 _failed_probe_models.append((_pname, probe_result.error))
-                # Continue probing remaining models so each gets
-                # its own telemetry record.
+                # Every model keeps its own telemetry record even when
+                # an earlier one already failed.
                 continue
             _probed_profiles.append(_pprofile)
         # Intersect profiles for multi-model — AND every boolean
@@ -1233,9 +1271,9 @@ def orchestrate(
             # both code paths that set `_probe_failed=True` (the
             # `except RuntimeError` branch and the
             # `not probe_result.compatible` branch) also append to
-            # this list. `probe_result` itself may be unbound when
-            # every model raised RuntimeError (the strict-mode
-            # path), so refer to `_failed_probe_models` instead.
+            # this list. `probe_result` itself is None when a model
+            # raised RuntimeError (the strict-mode path), so refer
+            # to `_failed_probe_models` instead.
             # Probe error strings can quote provider/model-authored
             # bytes — escape + bound before the stderr banners below.
             _fail_summary = sanitise_for_terminal("; ".join(
