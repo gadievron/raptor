@@ -1741,8 +1741,10 @@ Examples:
               file=sys.stderr)
         sys.exit(SANDBOX_ENGAGE_EXIT_CODE)
     except Exception as e:
-        # RaptorLogger has no .exception method
-        logger.error("Fatal error: %s", e, exc_info=True)  # noqa: G201
+        # One-line error at ERROR; the full traceback only at DEBUG so the
+        # console (INFO) shows the designed message, not a stack dump.
+        logger.error("Fatal error: %s", e)
+        logger.debug("Fatal error traceback", exc_info=True)
         print(f"\n✗ Fatal error: {sanitise_for_terminal(str(e), max_len=2000)}", file=sys.stderr)
         sys.exit(1)
 
