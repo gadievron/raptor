@@ -299,12 +299,37 @@ def _download(tag: str, dest: Path) -> tuple[str, str]:
     raise RuntimeError(msg)
 
 
+# Per-member cap on the declared uncompressed size. Not smaller: the
+# bundled joern-cli jars run hundreds of MB and grow across releases —
+# a false refusal bricks every matrix run. Not larger: the whole
+# extracted release fits this script's documented ~5 GB disk budget,
+# so a single member claiming more is not a plausible joern asset and
+# is refused before any disk is spent on it.
+_MAX_MEMBER_BYTES = 4 * 1024 * 1024 * 1024
+
+
 def _extract(archive: Path, dest: Path) -> Path:
-    """Unzip preserving unix mode bits; return the joern-cli dir."""
+    """Unzip preserving unix permission bits; return the joern-cli dir.
+
+    The archive is a download (TOFU-pinned — a first-fetch MITM or
+    compromised release asset controls member names and modes), so
+    every member must pass the ``core.zip`` hardening predicate before
+    extraction, and the applied mode is masked to permission bits
+    only: an archive-declared setuid/setgid/sticky bit must never
+    reach disk.
+    """
+    from core.zip import UnsafeMemberReason, safe_member_reason
     with zipfile.ZipFile(archive) as zf:
         for info in zf.infolist():
+            reason = safe_member_reason(info, max_size=_MAX_MEMBER_BYTES)
+            if reason is not UnsafeMemberReason.SAFE:
+                msg = (
+                    "refusing unsafe archive member "
+                    f"{_sft(info.filename, max_len=200)}: {reason.value}"
+                )
+                raise RuntimeError(msg)
             extracted = Path(zf.extract(info, dest))
-            mode = info.external_attr >> 16
+            mode = (info.external_attr >> 16) & 0o777
             if mode:
                 extracted.chmod(mode)
     for launcher in dest.rglob("joern"):
