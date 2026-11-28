@@ -214,16 +214,26 @@ class OobListener:
     @property
     def callback_base(self) -> str:
         host = self._callback_host or self._bind_host
+        should_warn = False
         if (
             host in ("0.0.0.0", "::") and self._callback_host is None  # noqa: S104
-            and not self._warned_wildcard_callback
         ):
+            # Test-and-set under the listener lock: concurrent mints
+            # evaluate this property, and an unlocked check-then-set
+            # on the warn-once flag duplicates the warning. Safe to
+            # take here — mint() releases the lock before reading the
+            # property; the warning itself is emitted after release
+            # (logging handlers can block).
+            with self._lock:
+                if not self._warned_wildcard_callback:
+                    self._warned_wildcard_callback = True
+                    should_warn = True
+        if should_warn:
             # Wildcard bind with no operator-asserted callback host:
             # minted canaries would tell the target to fetch from ITS
             # OWN loopback/interface, so the listener could never see a
             # genuine callback. Mint them anyway (local targets still
             # work) but say so loudly — once, not per minted canary.
-            self._warned_wildcard_callback = True
             logger.warning(
                 "OOB callback host defaults to the bind interface %s — "
                 "remote targets cannot reach it; pass an externally "
@@ -317,6 +327,11 @@ class OobListener:
     ) -> None:
         """Lock held by caller. Non-token requests match open
         expectations by path marker within their window."""
+        # Monotonic for the expiry comparison only (expires_at is a
+        # monotonic deadline); the recorded hit carries wall-clock
+        # received_at like every token-tier hit — monotonic is
+        # seconds since an arbitrary origin and lands in reports as
+        # a nonsense timestamp decades off epoch.
         now = time.monotonic()
         path = _strip_ctl(str(handler.path or ""), 256)
         for expectation in self._expectations:
@@ -336,7 +351,7 @@ class OobListener:
                 user_agent=_strip_ctl(
                     str(handler.headers.get("User-Agent", "")), 256,
                 ),
-                received_at=now,
+                received_at=time.time(),
             ))
 
     def hits_for(self, token: str) -> list[OobHit]:
