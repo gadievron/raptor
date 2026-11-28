@@ -244,6 +244,34 @@ class TestReaderPreParseContainment:
             finally:
                 json_utils._orjson = saved
 
+    def test_merge_refusal_names_the_recovery_remedy(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture,
+    ):
+        """The merge's unreadable-index refusal must name the operator
+        remedy (move the index aside, rebuild via the reindex sweep),
+        not just report "NOT merged" — the index is derived state and
+        recovery is lossless, so the error owes the next action."""
+        import logging
+
+        project = tmp_path / "project"
+        run = tmp_path / "run"
+        project.mkdir()
+        run.mkdir()
+        index = project / INDEX_FILENAME
+        index.write_text("{ not json\n")
+        (run / JOURNAL_FILENAME).write_bytes(_valid_line(0))
+        with caplog.at_level(logging.ERROR,
+                             logger="core.coverage.journal"):
+            assert merge_run_into_index(project, run) == 0
+        errors = [r.getMessage() for r in caplog.records
+                  if r.levelno >= logging.ERROR
+                  and "NOT merged" in r.getMessage()]
+        assert errors, "merge refusal must log at ERROR"
+        msg = errors[0]
+        assert str(index) in msg
+        assert "to recover" in msg
+        assert "journal reindex --project" in msg
+
     def test_hostile_index_row_quarantined_and_never_dropped(
         self, tmp_path: Path,
     ):

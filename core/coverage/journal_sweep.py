@@ -244,7 +244,11 @@ def _sweep_project_locked(project: "Project", project_dir: Path,
         try:
             _load_index(report.index_path, for_write=True)
         except IndexUnreadable as exc:
-            raise SweepRefused(f"refusing to sweep: {exc}") from exc
+            from core.coverage.journal import index_recovery_remedy
+            raise SweepRefused(
+                f"refusing to sweep: {exc}; "
+                f"{index_recovery_remedy(report.index_path, project.name)}"
+            ) from exc
 
     from core.project.findings_utils import run_is_imported
     resolved_project = project_dir.resolve()

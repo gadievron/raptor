@@ -3614,7 +3614,10 @@ def merge_into_index(project_dir: Path, run_dir: Path, *,
         try:
             index = _load_index(index_path, for_write=True)
         except IndexUnreadable as e:
-            logger.error("journal: %s — run %s NOT merged", e, run_dir)
+            logger.error(
+                "journal: %s — run %s NOT merged (the run journal "
+                "keeps its rows); %s", e, run_dir,
+                index_recovery_remedy(index_path))
             return 0
         merged = 0
 
@@ -4145,6 +4148,27 @@ class IndexUnreadable(RuntimeError):
     it: 'starting fresh' at write time silently destroyed every
     accumulated verdict (including MAC-stamped finding rows) when an
     attacker inflated the index past its cap via per-run merges."""
+
+
+def index_recovery_remedy(index_path: Path,
+                          project_name: str | None = None) -> str:
+    """The operator remedy line for an unreadable project index.
+
+    Every refusal that stems from :class:`IndexUnreadable` must name
+    the next action, not just the wall: the index is a derived
+    document (run journals keep every row), so recovery is lossless —
+    move the damaged file aside, then re-project every run through
+    the sweep. Shared so the merge refusal and the sweep refusal
+    speak with one voice. ``project_name`` is the REGISTERED name
+    (the project's output dir can be named differently); callers that
+    only hold the directory leave it None and the remedy shows a
+    placeholder.
+    """
+    project = project_name or "<project-name>"
+    return (
+        f"to recover, move {index_path} aside and rebuild it from the "
+        "run journals (which keep every row): libexec/raptor-audit "
+        f"journal reindex --project {project}")
 
 
 def _load_index(path: Path, for_write: bool = False

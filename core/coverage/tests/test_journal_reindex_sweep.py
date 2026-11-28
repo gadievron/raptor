@@ -402,6 +402,12 @@ class TestSweepCore:
             _sweep(project_env.name)
         assert str(index_path) in str(exc.value)
         assert index_path.read_text(encoding="utf-8") == "{ not json\n"
+        # The refusal must name the next action, not just the wall:
+        # move the damaged index aside, rebuild via the sweep.
+        msg = str(exc.value)
+        assert "to recover" in msg
+        assert "journal reindex --project" in msg
+        assert project_env.name in msg
 
     def test_unreadable_run_journal_is_disclosed_not_a_clean_no_op(
         self, project_env,
