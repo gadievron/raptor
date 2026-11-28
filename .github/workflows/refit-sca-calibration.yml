@@ -157,10 +157,15 @@ jobs:
           packages/sca/scripts/refit-calibration --apply --update-snapshot
           rc=$?
           echo "refit exit: $rc"
-          # Only exit 3 (genuine error) should fail the workflow.
-          if [ $rc -eq 3 ]; then
-            exit 1
-          fi
+          # 0/1/2 are the documented in-contract outcomes. Everything
+          # else — 3 (genuine error) and the codes the contract never
+          # emits (127 script missing, 126 not executable, 137 OOM,
+          # 139 segfault) — must fail: a renamed or crashing refit
+          # script would otherwise stay green forever, never refitting.
+          case "$rc" in
+            0|1|2) ;;
+            *) exit 1 ;;
+          esac
 
       - name: Diff?
         if: steps.gate.outputs.should_refit == 'true'
