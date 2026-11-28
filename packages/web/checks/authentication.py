@@ -1,8 +1,18 @@
-"""ASVS V2 -- Authentication checks (passive and low-impact active probes)."""
+"""ASVS V2 -- Authentication checks (passive and low-impact active probes).
+
+Error-handling contract: probe swallows are TRANSPORT-ONLY
+(``requests.RequestException`` — counted by the client and surfaced by
+the scanner's degradation accounting). Parse errors, logic bugs, and
+finding construction must never be swallowed: the scanner records a
+crashed check into the scan summary, whereas a broad per-probe swallow
+turned a confirmed finding into a silent clean pass.
+"""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+
+import requests
 
 from packages.web.checks.base import Check, CheckCategory, registry
 
@@ -39,7 +49,9 @@ class AccountEnumerationCheck(Check):
                 login_path,
                 data={"username": "admin", "password": "SomeWrongPassword!1"},
             )
-        except Exception:
+        except requests.RequestException:
+            # Transport failure: counted by the client; the scanner
+            # reports the check as degraded coverage, not a clean pass.
             return []
 
         # Status code difference
@@ -111,7 +123,9 @@ class BruteForceProtectionCheck(Check):
                     },
                 )
                 responses.append(resp.status_code)
-            except Exception:
+            except requests.RequestException:
+                # Transport failure mid-sequence: stop probing; the
+                # client counts it for the degradation summary.
                 break
 
         if len(responses) < 3:
@@ -138,12 +152,12 @@ class BruteForceProtectionCheck(Check):
                 login_path,
                 data={"username": "admin", "password": "raptor_final_probe"},
             )
-            lockout_text = any(
-                kw in last.text.lower()
-                for kw in ("locked", "captcha", "too many", "rate limit", "blocked")
-            )
-        except Exception:
-            lockout_text = False
+        except requests.RequestException:
+            last = None
+        lockout_text = last is not None and any(
+            kw in last.text.lower()
+            for kw in ("locked", "captcha", "too many", "rate limit", "blocked")
+        )
 
         if not has_lockout and not lockout_text:
             return [self._result(
@@ -187,54 +201,62 @@ class DefaultCredentialsCheck(Check):
             return []
 
         for username, password in self._DEFAULTS:
+            pre_cookies = dict(client.get_cookies() or {})
             try:
-                pre_cookies = dict(client.get_cookies() or {})
                 resp = client.post(
                     login_path,
                     data={"username": username, "password": password},
                 )
-                from bs4 import BeautifulSoup
-                soup = BeautifulSoup(resp.content, "html.parser")
-                still_on_login = bool(soup.find("input", {"type": "password"}))
-                if still_on_login or resp.status_code not in (200, 302):
-                    continue
-
-                # "No password field on the final page" is not login
-                # proof (a failed login that redirects to any form-less
-                # page passes it). A critical claim needs positive
-                # session evidence: the server granted/changed a session
-                # cookie AND the login page no longer offers the form.
-                post_cookies = dict(client.get_cookies() or {})
-                session_granted = any(
-                    pre_cookies.get(name) != value
-                    for name, value in post_cookies.items()
-                )
-                if not session_granted:
-                    continue
-                verify = client.get(login_path)
-                verify_soup = BeautifulSoup(verify.content, "html.parser")
-                if verify_soup.find("input", {"type": "password"}):
-                    continue
-
-                return [self._result(
-                        passed=False, url=target_url.rstrip("/") + login_path,
-                        evidence=(
-                            f"Login succeeded with username='{username}' "
-                            f"password='{password}' (session cookie granted; "
-                            "login form no longer offered)"
-                        ),
-                        detail=(
-                            f"Default credentials '{username}'/'{password}' were accepted. "
-                            "This allows immediate, unauthenticated access to the application."
-                        ),
-                        recommendation=(
-                            "Remove or change all default credentials before deploying to production. "
-                            "Force a password change on first login for any default accounts."
-                        ),
-                        severity="critical", asvs_ref="ASVS 5.0 V2.1.1",
-                    )]
-            except Exception:
+            except requests.RequestException:
+                # Transport-only swallow. A parse error or a raise in
+                # finding construction below must PROPAGATE — the
+                # scanner records a crashed check; swallowing it here
+                # turned a CONFIRMED critical default-credential login
+                # into a silent clean pass.
                 continue
+            from bs4 import BeautifulSoup
+            soup = BeautifulSoup(resp.content, "html.parser")
+            still_on_login = bool(soup.find("input", {"type": "password"}))
+            if still_on_login or resp.status_code not in (200, 302):
+                continue
+
+            # "No password field on the final page" is not login
+            # proof (a failed login that redirects to any form-less
+            # page passes it). A critical claim needs positive
+            # session evidence: the server granted/changed a session
+            # cookie AND the login page no longer offers the form.
+            post_cookies = dict(client.get_cookies() or {})
+            session_granted = any(
+                pre_cookies.get(name) != value
+                for name, value in post_cookies.items()
+            )
+            if not session_granted:
+                continue
+            try:
+                verify = client.get(login_path)
+            except requests.RequestException:
+                continue
+            verify_soup = BeautifulSoup(verify.content, "html.parser")
+            if verify_soup.find("input", {"type": "password"}):
+                continue
+
+            return [self._result(
+                    passed=False, url=target_url.rstrip("/") + login_path,
+                    evidence=(
+                        f"Login succeeded with username='{username}' "
+                        f"password='{password}' (session cookie granted; "
+                        "login form no longer offered)"
+                    ),
+                    detail=(
+                        f"Default credentials '{username}'/'{password}' were accepted. "
+                        "This allows immediate, unauthenticated access to the application."
+                    ),
+                    recommendation=(
+                        "Remove or change all default credentials before deploying to production. "
+                        "Force a password change on first login for any default accounts."
+                    ),
+                    severity="critical", asvs_ref="ASVS 5.0 V2.1.1",
+                )]
         return []
 
 
@@ -257,11 +279,14 @@ def _find_login_path(client, discovery: dict | None) -> str | None:
     for path in candidates:
         try:
             resp = client.get(path)
-            if resp.status_code in (200, 302):
-                from bs4 import BeautifulSoup
-                soup = BeautifulSoup(resp.content, "html.parser")
-                if soup.find("input", {"type": "password"}):
-                    return path
-        except Exception:
+        except requests.RequestException:
+            # Transport failure on one candidate: try the next; the
+            # client counts it for the degradation summary. Parse
+            # errors propagate to the scanner's crashed-check record.
             continue
+        if resp.status_code in (200, 302):
+            from bs4 import BeautifulSoup
+            soup = BeautifulSoup(resp.content, "html.parser")
+            if soup.find("input", {"type": "password"}):
+                return path
     return None

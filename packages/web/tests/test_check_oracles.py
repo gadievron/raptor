@@ -232,6 +232,56 @@ def test_accepted_default_credentials_with_session_are_critical():
     assert findings[0].severity == "critical"
 
 
+class _UndecodableResponse:
+    """Response whose body access explodes — the hostile-parse leg."""
+
+    status_code = 200
+    url = "https://t.example/"
+
+    @property
+    def content(self) -> bytes:
+        raise ValueError("undecodable body")
+
+
+def test_undecodable_login_response_crashes_check_not_clean_pass():
+    """A non-transport error mid-probe must PROPAGATE so the scanner
+    records a crashed check — the broad per-probe swallow converted a
+    confirmed critical default-credential login into a silent clean
+    pass when the success page tripped a parse/decode error."""
+    import pytest
+
+    from packages.web.checks.authentication import DefaultCredentialsCheck
+
+    def handler(method, path, client=None, **_kw):
+        if method == "POST":
+            client._cookies["sessionid"] = "granted-token"
+            return _UndecodableResponse()
+        return FakeResponse(200, '<form><input type="password"></form>')
+
+    discovery = {"forms": [{"action": "https://t.example/login"}]}
+    with pytest.raises(ValueError):
+        DefaultCredentialsCheck().run(
+            FakeClient(handler), "https://t.example", discovery=discovery,
+        )
+
+
+def test_transport_errors_are_still_swallowed_per_probe():
+    """Transport failures keep the historical skip (the client counts
+    them for the degradation summary): the check returns no findings
+    and does not crash."""
+    import requests
+
+    from packages.web.checks.authentication import DefaultCredentialsCheck
+
+    def handler(method, path, **_kw):
+        raise requests.ConnectionError("target died")
+
+    discovery = {"forms": [{"action": "https://t.example/login"}]}
+    assert DefaultCredentialsCheck().run(
+        FakeClient(handler), "https://t.example", discovery=discovery,
+    ) == []
+
+
 # -- cache deception calibration ----------------------------------------------
 
 
