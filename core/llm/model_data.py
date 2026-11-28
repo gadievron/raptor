@@ -579,6 +579,55 @@ def price_for(
     )
 
 
+# Catalog-miss fallback: the ONE per-1K-token average rate every config
+# builder uses when a model id resolves to no ``MODEL_COSTS`` row.
+# Config builders must not re-hardcode per-token prices — inline copies
+# drifted into four contradictory values, one of them a stale legacy
+# Opus rate ($15/$75 per MTok) that over-counted budgets 3×.
+# Why not higher: the fallback only fires for catalog-miss models
+# (typically a newly released mid-tier default); a frontier-priced
+# fallback would spuriously trip ``max_cost_usd`` caps on cheap models.
+# Why not lower: a near-zero fallback would book catalog-miss usage as
+# almost free and effectively disable budget-cap enforcement.
+FALLBACK_AVG_COST_PER_1K: float = 0.005
+
+
+def avg_cost_per_1k(
+    model: str,
+    *,
+    default_per_1k: float = FALLBACK_AVG_COST_PER_1K,
+) -> float:
+    """Average of the input/output per-1K USD rates for ``model``.
+
+    The single source of truth for ``ModelConfig.cost_per_1k_tokens``
+    construction. Resolution routes through :func:`resolve_model_costs`
+    (canonical id-form chain, Bedrock regional surcharge). Catalog-miss
+    models return ``default_per_1k`` — callers whose models are genuinely
+    free (local Ollama) pass ``default_per_1k=0.0``; everything else keeps
+    the shared :data:`FALLBACK_AVG_COST_PER_1K` so all providers price a
+    catalog miss identically. A census test pins this: no other runtime
+    module may hardcode per-token prices.
+    """
+    costs = resolve_model_costs(model)
+    if not costs:
+        return default_per_1k
+    return (costs.get("input", 0.0) + costs.get("output", 0.0)) / 2.0
+
+
+# Bare class-token fallback prices, USD per MILLION tokens (input, output).
+# Class tokens ("opus") name a model family, not a catalog row, so
+# ``price_for`` can't resolve them; consumers (cve-diff agent loop) try
+# ``price_for`` first and fall back to this table for bare aliases.
+# Single-homed here with ``MODEL_COSTS`` so a generation price change is
+# one edit — a duplicated copy of this table once drifted to the legacy
+# Opus $15/$75 rate and burned a cost budget at triple speed.
+MODEL_CLASS_FALLBACK_PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
+    "opus": (5.0, 25.0),
+    "sonnet": (3.0, 15.0),
+    "haiku": (1.0, 5.0),
+}
+
+
 # Anthropic-specific cache pricing multipliers (vs base input rate).
 # Two write durations exist: 5-minute (1.25×) and 1-hour (2×).
 # Cache reads are 0.1× for legacy models; 0.05× for Opus/Sonnet 5.5,

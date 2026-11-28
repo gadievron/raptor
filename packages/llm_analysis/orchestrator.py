@@ -185,7 +185,10 @@ class CostTracker:
             # Estimate ~2K input tokens + ~500 output tokens per analysis call
             rates = resolve_model_costs(model_name) if model_name else None
             if rates:
-                avg_cost = (2.0 * rates.get("input", 0.003)) + (0.5 * rates.get("output", 0.015))
+                # Catalog rows always carry both keys; the 0.0 defaults
+                # only guard a malformed row — per-token prices are
+                # single-homed in core.llm.model_data, never inlined here.
+                avg_cost = (2.0 * rates.get("input", 0.0)) + (0.5 * rates.get("output", 0.0))
             else:
                 avg_cost = 0.03  # Conservative default
 

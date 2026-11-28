@@ -42,12 +42,12 @@ def __dir__():
 
 # Re-export from submodules for backward compatibility
 from .model_data import (
-    MODEL_COSTS,
     MODEL_LIMITS,
     PROVIDER_DEFAULT_MODELS,
     PROVIDER_ENDPOINTS,
     PROVIDER_ENV_KEYS,
     PROVIDER_FAST_MODELS,
+    avg_cost_per_1k,
 )
 
 from core.llm.model_brokers import model_broker, read_broker_key
@@ -232,11 +232,9 @@ def _get_best_thinking_model() -> Optional['ModelConfig']:
                             # prefixed, and combined id forms all
                             # resolve their catalog row).
                             from core.llm.model_data import (
-                                resolve_model_costs,
                                 resolve_model_limits,
                             )
-                            cost_info = resolve_model_costs(entry_model) or {}
-                            cost_per_1k = (cost_info.get('input', 0.005) + cost_info.get('output', 0.005)) / 2
+                            cost_per_1k = avg_cost_per_1k(entry_model)
 
                             # Determine max_tokens and max_context from config or limits
                             limits = resolve_model_limits(entry_model) or {}
@@ -319,7 +317,6 @@ def _build_anthropic_config() -> Optional['ModelConfig']:
         return None
     default_model = PROVIDER_DEFAULT_MODELS["anthropic"]
     limits = MODEL_LIMITS.get(default_model, {})
-    costs = MODEL_COSTS.get(default_model, {})
     return ModelConfig(
         provider="anthropic",
         model_name=default_model,
@@ -327,7 +324,7 @@ def _build_anthropic_config() -> Optional['ModelConfig']:
         max_tokens=limits.get("max_output", _DEFAULT_MAX_OUTPUT_FRONTIER),
         max_context=limits.get("max_context", _DEFAULT_MAX_CONTEXT_FRONTIER),
         temperature=0.7,
-        cost_per_1k_tokens=(costs.get("input", 0.015) + costs.get("output", 0.075)) / 2,  # type: ignore[attr-defined]
+        cost_per_1k_tokens=avg_cost_per_1k(default_model),
     )
 
 
@@ -352,8 +349,7 @@ def _build_openai_compat_config(provider_name: str) -> Optional['ModelConfig']:
         return None
     default_model = PROVIDER_DEFAULT_MODELS[provider_name]
     limits = MODEL_LIMITS.get(default_model, {})
-    costs = MODEL_COSTS.get(default_model, {})
-    avg_cost = (costs.get("input", 0.005) + costs.get("output", 0.005)) / 2 if costs else 0.002  # type: ignore[attr-defined]
+    avg_cost = avg_cost_per_1k(default_model)
     return ModelConfig(
         provider=provider_name,
         model_name=default_model,
@@ -640,10 +636,7 @@ def _build_bedrock_config() -> Optional['ModelConfig']:
         if mismatch:
             logger.warning("bedrock: %s", mismatch)
     limits = MODEL_LIMITS.get(bare_default, {})
-    costs = MODEL_COSTS.get(bare_default, {})
-    avg_cost_per_1k = (
-        (costs.get("input", 0.005) + costs.get("output", 0.025)) / 2  # type: ignore[attr-defined]
-    )
+    cost_per_1k = avg_cost_per_1k(bare_default)
     return ModelConfig(
         provider="bedrock",
         model_name=model_name,
@@ -670,7 +663,7 @@ def _build_bedrock_config() -> Optional['ModelConfig']:
         max_tokens=limits.get("max_output", _DEFAULT_MAX_OUTPUT_FRONTIER),
         max_context=limits.get("max_context", _DEFAULT_MAX_CONTEXT_FRONTIER),
         temperature=0.7,
-        cost_per_1k_tokens=avg_cost_per_1k,
+        cost_per_1k_tokens=cost_per_1k,
         bedrock_api=bedrock_api,
         aws_profile=os.getenv("RAPTOR_BEDROCK_PROFILE") or None,
         aws_region=os.getenv("RAPTOR_BEDROCK_REGION") or None,
@@ -1103,15 +1096,14 @@ def _model_config_from_entry(entry: dict) -> 'ModelConfig':
     # probe and silently runs with the generic fallback limits — an 8K
     # output ceiling and 32K context on a 128K/1M catalog model, the
     # truncation failure mode _resolve_model_entry's docstring records.
-    from core.llm.model_data import resolve_model_costs, resolve_model_limits
+    from core.llm.model_data import resolve_model_limits
     limits = resolve_model_limits(model_name) or {}
-    costs = resolve_model_costs(model_name) or {}
-    if costs:
-        cost_per_1k = (costs.get("input", 0.005) + costs.get("output", 0.005)) / 2
-    elif provider == "ollama":
-        cost_per_1k = 0.0
+    # Local Ollama models are genuinely free on catalog miss; every
+    # other provider prices a miss at the shared fallback rate.
+    if provider == "ollama":
+        cost_per_1k = avg_cost_per_1k(model_name, default_per_1k=0.0)
     else:
-        cost_per_1k = 0.005
+        cost_per_1k = avg_cost_per_1k(model_name)
 
     # Honour the operator-configured remote Ollama host (see
     # ``_get_configured_models`` for the same fix in the cold-start
@@ -1229,8 +1221,10 @@ def _build_fast_model_for(primary: 'ModelConfig') -> Optional['ModelConfig']:
         return None
 
     limits = MODEL_LIMITS.get(fast_name, {})
-    costs = MODEL_COSTS.get(fast_name, {})
-    cost_per_1k = (costs.get("input", 0.0) + costs.get("output", 0.0)) / 2  # type: ignore[attr-defined]
+    # Fast-tier names come from PROVIDER_FAST_MODELS (always catalogued);
+    # a miss here means the catalog row was removed — treat as free
+    # rather than inventing a price for a hardwired fast tier.
+    cost_per_1k = avg_cost_per_1k(fast_name, default_per_1k=0.0)
 
     # Same Ollama-host fix as the cold-start + user-config paths —
     # inherit ``primary.api_base`` for Ollama since the primary was
@@ -1353,7 +1347,6 @@ def _get_default_fallback_models() -> list['ModelConfig']:
             if _is_primary("anthropic", model_name):
                 continue
             limits = MODEL_LIMITS.get(model_name, {})
-            costs = MODEL_COSTS.get(model_name, {})
             fallbacks.append(ModelConfig(
                 provider="anthropic",
                 model_name=model_name,
@@ -1361,7 +1354,7 @@ def _get_default_fallback_models() -> list['ModelConfig']:
                 max_tokens=limits.get("max_output", 32000),
                 max_context=limits.get("max_context", 1000000),
                 temperature=0.7,
-                cost_per_1k_tokens=(costs.get("input", 0.003) + costs.get("output", 0.015)) / 2,  # type: ignore[attr-defined]
+                cost_per_1k_tokens=avg_cost_per_1k(model_name),
             ))
 
     if "openai" not in config_providers and os.getenv("OPENAI_API_KEY"):
@@ -1369,7 +1362,6 @@ def _get_default_fallback_models() -> list['ModelConfig']:
             if _is_primary("openai", model_name):
                 continue
             limits = MODEL_LIMITS.get(model_name, {})
-            costs = MODEL_COSTS.get(model_name, {})
             fallbacks.append(ModelConfig(
                 provider="openai",
                 model_name=model_name,
@@ -1378,7 +1370,7 @@ def _get_default_fallback_models() -> list['ModelConfig']:
                 max_tokens=limits.get("max_output", 16384),
                 max_context=limits.get("max_context", 128000),
                 temperature=0.7,
-                cost_per_1k_tokens=(costs.get("input", 0.006) + costs.get("output", 0.030)) / 2,  # type: ignore[attr-defined]
+                cost_per_1k_tokens=avg_cost_per_1k(model_name),
             ))
 
     if "gemini" not in config_providers and os.getenv("GEMINI_API_KEY"):
@@ -1386,7 +1378,6 @@ def _get_default_fallback_models() -> list['ModelConfig']:
             if _is_primary("gemini", model_name):
                 continue
             limits = MODEL_LIMITS.get(model_name, {})
-            costs = MODEL_COSTS.get(model_name, {})
             fallbacks.append(ModelConfig(
                 provider="gemini",
                 model_name=model_name,
@@ -1395,7 +1386,7 @@ def _get_default_fallback_models() -> list['ModelConfig']:
                 max_tokens=limits.get("max_output", 8192),
                 max_context=limits.get("max_context", 1000000),
                 temperature=0.7,
-                cost_per_1k_tokens=(costs.get("input", 0.002) + costs.get("output", 0.010)) / 2,  # type: ignore[attr-defined]
+                cost_per_1k_tokens=avg_cost_per_1k(model_name),
             ))
 
     if (
@@ -1411,7 +1402,7 @@ def _get_default_fallback_models() -> list['ModelConfig']:
                 max_tokens=8192,
                 max_context=128000,
                 temperature=0.7,
-                cost_per_1k_tokens=0.002,
+                cost_per_1k_tokens=avg_cost_per_1k("mistral-large-latest"),
             ))
 
     # Add local models

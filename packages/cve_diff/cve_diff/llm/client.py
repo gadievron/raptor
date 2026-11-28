@@ -19,19 +19,18 @@ import time
 from dataclasses import dataclass, field
 
 from core.llm.config import ModelConfig
+from core.llm.model_data import MODEL_CLASS_FALLBACK_PRICES_PER_MTOK
 from core.llm.providers import LLMProvider, create_provider
 
 # Bare-alias fallback ONLY — core.llm.model_data.price_for() is the
 # authoritative per-model table and consumers must try it first (see
 # agent/loop.py:_price). This table catches class tokens ("opus") that
-# price_for can't resolve. It had drifted badly: "opus" said $15/$75
-# per M-token while every current Opus generation is $5/$25 — a 3x
-# over-count that burned the loop's cost budget at triple speed.
-MODEL_PRICES: dict[str, tuple[float, float]] = {
-    "opus": (5.0, 25.0),
-    "sonnet": (3.0, 15.0),
-    "haiku": (1.0, 5.0),
-}
+# price_for can't resolve. A locally duplicated copy had drifted badly
+# ("opus" said $15/$75 per M-token while every current Opus generation
+# is $5/$25 — a 3x over-count that burned the loop's cost budget at
+# triple speed), so the values now live beside MODEL_COSTS in
+# core.llm.model_data; this name remains the package's public surface.
+MODEL_PRICES: dict[str, tuple[float, float]] = MODEL_CLASS_FALLBACK_PRICES_PER_MTOK
 
 
 @dataclass(frozen=True)
