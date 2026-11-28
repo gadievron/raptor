@@ -75,7 +75,7 @@ def _finding(fid: str = "F1") -> dict:
 
 def _run(agent, findings, checklist=None, monkeypatch=None):
     monkeypatch.setattr(
-        agent_mod, "parse_sarif_findings", lambda _p: list(findings),
+        agent_mod, "parse_sarif_findings_cached", lambda _p: list(findings),
     )
     monkeypatch.setattr(
         agent_mod, "deduplicate_findings", lambda fs: fs,

@@ -204,7 +204,7 @@ def _run_loop(agent, monkeypatch, findings: list[dict]) -> dict:
         hooks, "store_finding_verdict", lambda *a, **k: False,
     )
     monkeypatch.setattr(
-        agent_mod, "parse_sarif_findings", lambda _p: list(findings),
+        agent_mod, "parse_sarif_findings_cached", lambda _p: list(findings),
     )
     monkeypatch.setattr(agent_mod, "deduplicate_findings", lambda fs: fs)
     return agent.process_findings(

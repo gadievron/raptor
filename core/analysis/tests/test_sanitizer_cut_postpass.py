@@ -335,6 +335,54 @@ class TestScannerWiring:
         from core.config import RaptorConfig
         assert RaptorConfig.SANITIZER_CUT_POSTPASS_ENABLED is True
 
+    def test_scanner_hands_over_the_merged_document(self):
+        # The scanner just built and wrote combined.sarif — it hands
+        # the in-memory document to the post-pass instead of letting
+        # it re-read the file.
+        src = (
+            Path(__file__).resolve().parents[3]
+            / "packages" / "static-analysis" / "scanner.py"
+        ).read_text()
+        assert "preloaded_documents=(" in src
+        assert "{str(merged): merged_data} if merged_exists else None" in src
+
+
+class TestPreloadedDocuments:
+    def test_preloaded_document_is_not_reread(self, tmp_path, monkeypatch):
+        repo, _, sarif_path, out = _write(tmp_path, _SAFE_JAVA)
+        document = json.loads(sarif_path.read_text())
+
+        import core.sarif.parser as sarif_parser
+
+        def _no_reread(path):
+            raise AssertionError("preloaded document must not be re-read")
+
+        monkeypatch.setattr(
+            sarif_parser, "parse_sarif_findings_cached", _no_reread)
+        stats = run_postpass(
+            [sarif_path], repo, out,
+            preloaded_documents={str(sarif_path): document})
+        # The finding came out of the handed-over document.
+        assert stats["examined"] == 1
+        # And its parse was published for later consumers of the file.
+        sidecar = sarif_path.parent / (
+            f".{sarif_path.name}.findings-cache.json")
+        cached = json.loads(sidecar.read_text())
+        assert len(cached["findings"]) == 1
+
+    def test_unpreloaded_paths_use_the_findings_cache(self, tmp_path,
+                                                      monkeypatch):
+        repo, _, sarif_path, out = _write(tmp_path, _SAFE_JAVA)
+        import core.sarif.parser as sarif_parser
+        calls: list[Path] = []
+        real = sarif_parser.parse_sarif_findings_cached
+        monkeypatch.setattr(
+            sarif_parser, "parse_sarif_findings_cached",
+            lambda path: calls.append(path) or real(path))
+        stats = run_postpass([sarif_path], repo, out)
+        assert stats["examined"] == 1
+        assert calls == [sarif_path]
+
 
 class TestConstantGate:
     _TRICK = """import javax.servlet.http.HttpServletRequest;

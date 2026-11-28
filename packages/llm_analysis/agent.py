@@ -63,7 +63,10 @@ from core.source.windows import read_text_line_window_capped
 from core.progress import HackerProgress
 from core.run.output import unique_run_suffix
 from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError
-from core.sarif.parser import deduplicate_findings, parse_sarif_findings
+from core.sarif.parser import (
+    deduplicate_findings,
+    parse_sarif_findings_cached,
+)
 from packages.llm_analysis.cc_dispatch import _safe_id
 
 logger = get_logger()
@@ -3656,7 +3659,10 @@ class AutonomousSecurityAgentV2:
         else:
             all_findings = []
             for sarif_path in (sarif_paths or []):
-                findings = parse_sarif_findings(Path(sarif_path))
+                # Cached: reuses the findings sidecar when the
+                # parent process already parsed this file (the
+                # OpenAnt dedup step) or an earlier phase did.
+                findings = parse_sarif_findings_cached(Path(sarif_path))
                 logger.info(
                     "Loaded %d findings from %s",
                     len(findings), Path(sarif_path).name,

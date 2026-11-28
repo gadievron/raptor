@@ -583,12 +583,20 @@ def run_postpass(
     budget_seconds: float = 180.0,
     extra_source_patterns: Iterable[str] = (),
     enforce: bool = True,
+    preloaded_documents: Mapping[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run the sanitizer-cut gate over every eligible SARIF finding.
 
     Returns the stats dict (also logged as a one-line summary). Any
     unexpected per-finding failure is a refusal, never an exception —
     the post-pass must not be able to fail a scan.
+
+    ``preloaded_documents`` maps ``str(path)`` of an entry in
+    *sarif_paths* to its already-loaded SARIF document — for callers
+    that just BUILT and wrote the file (the scanner's combined merge)
+    so the pass does not re-read bytes the caller still holds. The
+    parsed findings are also published as a sidecar cache so later
+    consumers of the same file skip the document walk.
     """
     from core.analysis.finding_resolver import ResolvedFinding, resolve_finding
     from core.analysis.sanitizer_cut import (
@@ -598,7 +606,11 @@ def run_postpass(
         record_sanitizer_cut_suppression,
     )
     from core.dataflow.sanitizer_catalog import sanitizer_callables_for_cwe
-    from core.sarif.parser import parse_sarif_findings
+    from core.sarif.parser import (
+        parse_sarif_document,
+        parse_sarif_findings_cached,
+        write_findings_sidecar,
+    )
 
     # Enforcement is bounded by the earning contract, not the caller:
     # enforce=True only takes effect while the sanitizer_dominated
@@ -633,7 +645,13 @@ def run_postpass(
     findings: list[dict[str, Any]] = []
     for sarif in sarif_paths:
         try:
-            findings.extend(parse_sarif_findings(Path(sarif)))
+            document = (preloaded_documents or {}).get(str(sarif))
+            if document is not None:
+                parsed = parse_sarif_document(document)
+                write_findings_sidecar(Path(sarif), parsed)
+            else:
+                parsed = parse_sarif_findings_cached(Path(sarif))
+            findings.extend(parsed)
         except Exception as exc:  # noqa: BLE001 — hostile/malformed SARIF must not kill the pass
             logger.warning("sanitizer-cut post-pass: unreadable SARIF %s: %s", sarif, exc)
 

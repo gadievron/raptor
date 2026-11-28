@@ -4861,10 +4861,13 @@ def main() -> int:
                 raw += recover_dropped_verdicts(
                     oa_out, oa_result.get("pipeline_output") or {})
                 if raw and not _openant_only and all_sarif_files:
-                    from core.sarif.parser import parse_sarif_findings
+                    # Cached: the prep subprocess parses the same corpus
+                    # later — whichever side parses first publishes the
+                    # findings sidecar and the other side reuses it.
+                    from core.sarif.parser import parse_sarif_findings_cached
                     sarif_flist = []
                     for sf in all_sarif_files:
-                        sarif_flist.extend(parse_sarif_findings(str(sf)))
+                        sarif_flist.extend(parse_sarif_findings_cached(str(sf)))
                     merged, dropped = deduplicate_with_sarif(
                         raw, sarif_flist, repo_path=original_repo_path)
                     openant_findings = [f for f in merged if f.get("tool") == "openant"]

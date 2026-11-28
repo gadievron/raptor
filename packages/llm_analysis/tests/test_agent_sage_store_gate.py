@@ -136,7 +136,7 @@ def _run(agent, monkeypatch, *, analysis_crashes: bool,
 
     the_finding = finding if finding is not None else _finding()
     monkeypatch.setattr(
-        agent_mod, "parse_sarif_findings", lambda _p: [the_finding],
+        agent_mod, "parse_sarif_findings_cached", lambda _p: [the_finding],
     )
     monkeypatch.setattr(agent_mod, "deduplicate_findings", lambda fs: fs)
     report = agent.process_findings(
@@ -213,7 +213,7 @@ class TestSageStoreAbstainedVerdicts:
             lambda *a, **k: (stored.append(a), True)[1],
         )
         monkeypatch.setattr(
-            agent_mod, "parse_sarif_findings", lambda _p: [_finding()],
+            agent_mod, "parse_sarif_findings_cached", lambda _p: [_finding()],
         )
         monkeypatch.setattr(agent_mod, "deduplicate_findings", lambda fs: fs)
         report = agent.process_findings(

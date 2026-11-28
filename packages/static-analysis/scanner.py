@@ -4461,6 +4461,12 @@ def main() -> None:
                     postpass_inputs, repo_path, out_dir,
                     extra_source_patterns=source_wrapper_names,
                     enforce=enforce_on,
+                    # The combined document was just built and written
+                    # above — hand it over so the pass does not re-read
+                    # the file it is sitting next to in memory.
+                    preloaded_documents=(
+                        {str(merged): merged_data} if merged_exists else None
+                    ),
                 )
                 enforced = (
                     (sanitizer_cut_postpass_stats or {})

@@ -1531,6 +1531,138 @@ def _uri_escapes_root(uri: str, source_root: Path) -> bool:
     return resolved != root and not str(resolved).startswith(str(root) + "/")
 
 
+# --- Parsed-findings sidecar cache -----------------------------------
+#
+# The same SARIF corpus is parsed by several consumers across process
+# boundaries in one run (the parent process for scanner dedup, the
+# prep subprocess for analysis, the sanitizer-cut post-pass). The
+# sidecar persists the NORMALIZED findings list next to the SARIF so
+# later consumers load the much smaller findings JSON instead of
+# re-walking the full document. Strictly best-effort: a missing,
+# stale, unreadable, or malformed sidecar falls back to a real parse,
+# and any rewrite of the SARIF (e.g. the sanitizer-cut enforcement
+# rewrite of combined.sarif) changes its stat signature and
+# invalidates the sidecar.
+_FINDINGS_SIDECAR_VERSION = 1
+
+
+def _findings_sidecar_path(sarif_path: Path) -> Path:
+    """Hidden sibling of the SARIF file.
+
+    Dot-prefixed and suffixed ``.findings-cache.json`` so none of the
+    run-dir artifact globs (``semgrep_*.json``, ``coverage-*.json``,
+    ``*.sarif``, ...) ever pick the cache up as a report.
+    """
+    return sarif_path.parent / f".{sarif_path.name}.findings-cache.json"
+
+
+def _sarif_stat_signature(sarif_path: Path) -> list[int] | None:
+    """Stat identity of the SARIF file's current content.
+
+    Same field set as core.json's in-process memo: (st_dev, st_ino,
+    st_size, st_mtime_ns, st_ctime_ns) — a rewrite-in-place or a
+    replace both change it.
+    """
+    try:
+        st = os.stat(sarif_path)
+    except OSError:
+        return None
+    return [
+        st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns,
+    ]
+
+
+def _write_findings_sidecar(
+    sarif_path: Path,
+    signature: list[int],
+    findings: list[dict[str, Any]],
+) -> None:
+    """Best-effort atomic publish; failure to cache is never an error."""
+    from core.json import save_json
+    try:
+        save_json(
+            _findings_sidecar_path(sarif_path),
+            {
+                "version": _FINDINGS_SIDECAR_VERSION,
+                "signature": signature,
+                "findings": findings,
+            },
+            stream=True,
+        )
+    except (OSError, ValueError, TypeError) as exc:
+        logger.debug(
+            "findings sidecar not written for %s: %s", sarif_path, exc,
+        )
+
+
+def write_findings_sidecar(
+    sarif_path: Path | str, findings: list[dict[str, Any]],
+) -> None:
+    """Publish a findings sidecar for *sarif_path* as it stands NOW.
+
+    For callers that already hold the parsed findings of the file's
+    current content (e.g. the sanitizer-cut post-pass parsing an
+    in-memory document the scanner just wrote) and want later
+    consumers to reuse them.
+    """
+    sarif_path = Path(sarif_path)
+    signature = _sarif_stat_signature(sarif_path)
+    if signature is None:
+        return
+    _write_findings_sidecar(sarif_path, signature, findings)
+
+
+def _load_findings_sidecar(sarif_path: Path) -> list[dict[str, Any]] | None:
+    """Return cached findings only when the sidecar provably matches
+    the SARIF file's current content; None means "do a real parse"."""
+    signature = _sarif_stat_signature(sarif_path)
+    if signature is None:
+        return None
+    sidecar = _findings_sidecar_path(sarif_path)
+    data = load_json(sidecar, max_bytes=SARIF_MAX_BYTES)
+    if not isinstance(data, dict):
+        return None
+    if data.get("version") != _FINDINGS_SIDECAR_VERSION:
+        return None
+    if data.get("signature") != signature:
+        return None
+    findings = data.get("findings")
+    if not isinstance(findings, list):
+        return None
+    if not all(isinstance(f, dict) for f in findings):
+        return None
+    return findings
+
+
+def parse_sarif_findings_cached(
+    sarif_path: Path | str,
+) -> list[dict[str, Any]]:
+    """:func:`parse_sarif_findings` behind the findings sidecar cache.
+
+    Only the default normalization is cacheable (``source_root=None``,
+    no occurrences) — callers needing either must use the uncached
+    function. On a miss the file is parsed and, if its stat signature
+    is unchanged across the parse (a file swapped mid-parse must not
+    stamp the new content's signature onto the old content's
+    findings), the sidecar is published for later consumers. Empty
+    results are never cached: parse failures also return ``[]`` and
+    must stay retryable.
+    """
+    sarif_path = Path(sarif_path)
+    cached = _load_findings_sidecar(sarif_path)
+    if cached is not None:
+        return cached
+    before = _sarif_stat_signature(sarif_path)
+    findings = parse_sarif_findings(sarif_path)
+    if (
+        findings
+        and before is not None
+        and before == _sarif_stat_signature(sarif_path)
+    ):
+        _write_findings_sidecar(sarif_path, before, findings)
+    return findings
+
+
 def parse_sarif_findings(
     sarif_path: Path, source_root: Path | None = None,
 ) -> list[dict[str, Any]]:
