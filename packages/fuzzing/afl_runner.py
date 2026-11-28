@@ -50,6 +50,38 @@ logger = get_logger()
 
 _AFL_INT_RE = re.compile(r"^-?\d+")
 
+# Host /proc root used by the campaign-stop pid recovery. A module
+# binding (not a literal) so tests can point the scan at a fabricated
+# tree instead of the live process table.
+_PROC_ROOT = Path("/proc")
+
+
+def _proc_starttime(pid: int) -> str | None:
+    """``starttime`` (field 22 of ``/proc/<pid>/stat``) — the standard
+    pid-reuse discriminator: the kernel assigns it once, at fork, so a
+    recycled pid carries a different value and a recorded
+    (pid, starttime) pair that still matches proves the recorded
+    process incarnation — not a stranger that inherited its pid — is
+    the one about to be signalled. Parsed after the last ``)`` because
+    comm (field 2) is attacker-arbitrary bytes and may itself contain
+    spaces and parentheses. None when unreadable (process gone, or no
+    procfs off-Linux).
+    """
+    try:
+        stat = (_PROC_ROOT / str(pid) / "stat").read_bytes().decode(
+            "utf-8", errors="replace",
+        )
+    except OSError:
+        return None
+    close_paren = stat.rfind(")")
+    if close_paren < 0:
+        return None
+    fields = stat[close_paren + 2:].split()
+    idx = 22 - 3  # fields[0] is stat field 3
+    if len(fields) <= idx:
+        return None
+    return fields[idx]
+
 # Stats keys that can carry the path/corpus discovery count across AFL++
 # versions. Single source of truth — raptor_agentic's fuzz phase summary
 # consumes the same tuple so the two lists cannot drift.
@@ -120,7 +152,10 @@ class _SandboxedAFLInstance:
     process located by scanning ``/proc`` for this instance's unique
     argv — the host sees the real PID even when the sandbox runs the
     campaign in a PID namespace, and afl-fuzz installs a SIGTERM
-    handler that stops the campaign and reaps the target.
+    handler that stops the campaign and reaps the target. The scan
+    only nominates a candidate; signal delivery is identity-verified
+    (pidfd, or (pid, starttime) re-checked at kill time — see
+    ``_host_pid_handle``), never a bare cmdline-matched pid.
     """
 
     _JOIN_GRACE_S = 15
@@ -219,61 +254,160 @@ class _SandboxedAFLInstance:
             return self.result.returncode
         return None
 
-    def _host_pid(self) -> int | None:
-        """Find this instance's afl-fuzz host PID via its unique argv.
-
-        The campaign's argv is unique per instance: ``afl-fuzz`` argv0,
-        the campaign output directory after ``-o``, and this instance's
-        name after ``-M``/``-S``. AFL writes only its namespace-local
-        PID into ``fuzzer_stats``, which is useless for host-side
-        signalling — the /proc scan recovers the host PID instead.
+    def _cmdline_matches(self, pid: int) -> bool:
+        """True when ``/proc/<pid>/cmdline`` names this instance's
+        afl-fuzz: ``afl-fuzz`` argv0, the campaign output directory,
+        and this instance's name after ``-M``/``-S``.
         """
-        needle_out = str(self.output_dir)
         try:
-            proc_entries = list(Path("/proc").iterdir())
+            raw = (_PROC_ROOT / str(pid) / "cmdline").read_bytes()
+        except OSError:
+            return False
+        args = [
+            a.decode("utf-8", errors="replace")
+            for a in raw.split(b"\0") if a
+        ]
+        if not args or Path(args[0]).name != "afl-fuzz":
+            return False
+        if str(self.output_dir) not in args:
+            return False
+        for flag in ("-M", "-S"):
+            try:
+                idx = args.index(flag)
+            except ValueError:
+                continue
+            if idx + 1 < len(args) and args[idx + 1] == self.name:
+                return True
+        return False
+
+    @staticmethod
+    def _open_pidfd(pid: int) -> int | None:
+        """A pidfd for ``pid``, or None where pidfds are unavailable
+        (pre-5.3 kernels, off-Linux) or the process is already gone.
+        """
+        opener = getattr(os, "pidfd_open", None)
+        sender = getattr(signal, "pidfd_send_signal", None)
+        if opener is None or sender is None:
+            return None
+        try:
+            return opener(pid)
+        except OSError:
+            return None
+
+    def _host_pid_handle(self) -> tuple[int, int | None, str | None] | None:
+        """Pinned identity handle for this instance's afl-fuzz host
+        process: ``(pid, pidfd, starttime)``.
+
+        AFL writes only its namespace-local PID into ``fuzzer_stats``,
+        which is useless for host-side signalling — a /proc argv scan
+        recovers the host PID instead. But a cmdline match alone must
+        never be a kill credential (pid reuse between scan and signal;
+        argv is attacker-choosable by target code in the sandbox), so
+        the scan only NOMINATES a candidate and then pins its
+        incarnation: open a pidfd (which names exactly one process
+        incarnation), then re-verify cmdline + starttime AFTER the pin
+        — a pid recycled before the pidfd opened cannot pass the
+        re-check, because starttime is assigned once per incarnation.
+        Where pidfds are unavailable the (pid, starttime) pair is the
+        pinned identity and is re-verified immediately before each
+        kill instead.
+
+        Residual, deliberate: a sandboxed target can still exec a
+        decoy whose argv mimics afl-fuzz and absorb the stop signal —
+        both the decoy and the real fuzzer are same-uid processes in
+        our own sandbox, so no scan can tell them apart. The blast
+        radius is bounded to one verified same-sandbox process and the
+        sandbox ``timeout=`` wedge net still reaps the campaign.
+        """
+        try:
+            proc_entries = list(_PROC_ROOT.iterdir())
         except OSError:
             return None
         for pid_dir in proc_entries:
             if not pid_dir.name.isdigit():
                 continue
-            try:
-                raw = (pid_dir / "cmdline").read_bytes()
-            except OSError:
+            pid = int(pid_dir.name)
+            # Kill doctrine: pid <= 1 is never a signal target,
+            # whatever the (scannable, spoofable) cmdline claims.
+            if pid <= 1:
                 continue
-            args = [
-                a.decode("utf-8", errors="replace")
-                for a in raw.split(b"\0") if a
-            ]
-            if not args or Path(args[0]).name != "afl-fuzz":
+            if not self._cmdline_matches(pid):
                 continue
-            if needle_out not in args:
+            starttime = _proc_starttime(pid)
+            if starttime is None:
+                continue  # exited between the match and the pin
+            pidfd = self._open_pidfd(pid)
+            # Re-verify after pinning: if the pid was recycled between
+            # the cmdline match and the pidfd open / starttime read,
+            # the recycled incarnation cannot present both the same
+            # argv and the same starttime.
+            if (_proc_starttime(pid) != starttime
+                    or not self._cmdline_matches(pid)):
+                if pidfd is not None:
+                    with contextlib.suppress(OSError):
+                        os.close(pidfd)
                 continue
-            for flag in ("-M", "-S"):
-                try:
-                    idx = args.index(flag)
-                except ValueError:
-                    continue
-                if idx + 1 < len(args) and args[idx + 1] == self.name:
-                    return int(pid_dir.name)
+            return pid, pidfd, starttime
         return None
 
+    def _signal_verified(
+        self,
+        pid: int,
+        pidfd: int | None,
+        starttime: str | None,
+        sig: signal.Signals,
+    ) -> bool:
+        """Deliver ``sig`` to the pinned afl-fuzz incarnation only.
+
+        pidfd path: race-free by construction — the fd names one
+        process incarnation, so a recycled pid can never absorb the
+        signal (ESRCH means the pinned process already exited).
+        Fallback path (no pidfd support): re-verify (cmdline,
+        starttime) immediately before the kill; the residual window is
+        the single instruction between the re-read and ``os.kill``,
+        minimised rather than eliminated. Returns True only when a
+        signal was actually sent.
+        """
+        if pidfd is not None:
+            try:
+                signal.pidfd_send_signal(pidfd, sig)
+            except OSError:
+                return False
+            return True
+        if _proc_starttime(pid) != starttime or not self._cmdline_matches(pid):
+            return False
+        try:
+            os.kill(pid, sig)
+        except (ProcessLookupError, PermissionError):
+            return False
+        return True
+
     def request_stop(self) -> None:
-        """Stop the campaign: SIGTERM afl-fuzz, escalate to SIGKILL."""
+        """Stop the campaign: SIGTERM afl-fuzz, escalate to SIGKILL.
+
+        Every signal goes through the verified-identity handle from
+        ``_host_pid_handle`` (pidfd, or (pid, starttime) re-verified
+        at kill time) — never a bare cmdline-scanned pid.
+        """
         if not self.is_running():
             return
-        pid = self._host_pid()
-        if pid is not None:
-            try:
-                os.kill(pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError):
-                pid = None
-        self._thread.join(self._JOIN_GRACE_S)
-        if self._thread.is_alive() and pid is not None:
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
-            self._thread.join(5)
+        handle = self._host_pid_handle()
+        signalled = False
+        try:
+            if handle is not None:
+                pid, pidfd, starttime = handle
+                signalled = self._signal_verified(
+                    pid, pidfd, starttime, signal.SIGTERM,
+                )
+            self._thread.join(self._JOIN_GRACE_S)
+            if self._thread.is_alive() and handle is not None and signalled:
+                pid, pidfd, starttime = handle
+                self._signal_verified(pid, pidfd, starttime, signal.SIGKILL)
+                self._thread.join(5)
+        finally:
+            if handle is not None and handle[1] is not None:
+                with contextlib.suppress(OSError):
+                    os.close(handle[1])
         if self._thread.is_alive():
             logger.warning(
                 "AFL instance %s did not stop on request; the sandbox "
