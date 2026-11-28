@@ -117,6 +117,28 @@ def test_composer_dev_branch_after_release() -> None:
     assert composer_cmp("1.0.0", "dev-master") == -1
 
 
+def test_composer_patch_suffix_ranks_above_release() -> None:
+    """``1.0.0-p1`` is a patch RE-release: above ``1.0.0`` (PHP
+    version_compare's pl/p tier), not equal to it."""
+    assert composer_cmp("1.0.0-p1", "1.0.0") == 1
+    assert composer_cmp("1.0.0", "1.0.0-p1") == -1
+    assert composer_cmp("1.0.0-p1", "1.0.0-p2") == -1
+    assert composer_cmp("1.0.0-patch1", "1.0.0") == 1
+
+
+def test_composer_rejects_unrecognised_tail() -> None:
+    """Prefix-anchored matching silently dropped the tail and reported
+    garbage equal to the base release."""
+    with pytest.raises(ValueError):
+        composer_cmp("1.0.0zzz-weird", "1.0.0")
+    with pytest.raises(ValueError):
+        composer_cmp("1.0.0-preview", "1.0.0")
+
+
+def test_composer_build_metadata_ignored() -> None:
+    assert composer_cmp("1.0.0+abc", "1.0.0") == 0
+
+
 def test_composer_in_range_via_dispatcher() -> None:
     events = [{"introduced": "6.0.0"}, {"fixed": "6.4.0"}]
     assert in_range("Packagist", "6.3.0", events) is True
