@@ -175,7 +175,11 @@ def test_corpus_job_keeps_real_drivers_and_toolchain_skip_refusal():
     assert 'rustup component add llvm-tools' in script(named_step(source, 'Install Rust llvm-tools (profraw format match)'))
     refuse = script(named_step(source, 'Refuse an all-skipped measurement run'))
     assert 'executed = tests - skipped' in refuse
-    assert 'if executed == 0:' in refuse and 'sys.exit(1)' in refuse
+    # Errored drivers are not measurements, and the executed floor is a
+    # majority (3 of 5 drivers), not merely >0 — a single surviving
+    # driver must not read as a green measurement week.
+    assert 'if errors:' in refuse
+    assert 'if executed < 3:' in refuse and 'sys.exit(1)' in refuse
 
 
 @pytest.mark.parametrize('file,name', [
