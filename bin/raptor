@@ -844,10 +844,14 @@ export RAPTOR_SESSION_TARGET="$CHECK_TARGET"
 
 # Clear the screen BEFORE the pre-flight checks so their stderr
 # (trust warnings, project-mismatch prompts) stays visible instead
-# of being wiped just before exec. Best-effort: `clear` exits nonzero
-# when TERM is unset/unknown (TERM-less supervisors, forced commands)
-# and must not abort the launcher under set -e.
-clear 2>/dev/null || true
+# of being wiped just before exec. Only when stdout is a terminal:
+# `clear` gates on TERM, not on a TTY, so a piped/tee'd/CI launch would
+# embed a raw clear-screen escape in the captured log (and replaying
+# that log with `cat` blanks the operator's terminal). Best-effort:
+# `clear` exits nonzero when TERM is unset/unknown (TERM-less
+# supervisors, forced commands) and must not abort the launcher under
+# set -e.
+if [ -t 1 ]; then clear 2>/dev/null || true; fi
 # Same policy shared with raptor_agentic.py + build_detector.py.
 if [ -n "$CHECK_TARGET" ]; then
     set +e
