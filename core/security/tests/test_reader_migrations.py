@@ -31,8 +31,10 @@ else:
     result = _process_single_file(path, path.parent, [])
     assert result['_excluded'] is True, result
     # The binary-content probe is the first regular-file reader; it refuses
-    # non-regular inputs conservatively before the later inventory read.
-    assert result['_reason'] == 'binary_content', result
+    # non-regular inputs conservatively before the later inventory read,
+    # and records them under their true reason ('unreadable', not
+    # 'binary_content') so the operator is pointed at the right remedy.
+    assert result['_reason'] == 'unreadable', result
 print('refused')
 """, str(fifo), reader], cwd=Path(__file__).resolve().parents[3], timeout=8,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True,
