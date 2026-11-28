@@ -106,7 +106,6 @@ def test_tool_chain_does_not_turn_math_into_verification_or_refutation(tmp_path,
 
 def test_alternative_flow_predicates_cannot_demote_a_finding(tmp_path, monkeypatch):
     from core.audit import path_feasibility
-    from core.analysis import lifecycle_audit_integration
 
     (tmp_path / "record.c").write_text(SOURCE)
     calls = []
@@ -114,7 +113,6 @@ def test_alternative_flow_predicates_cannot_demote_a_finding(tmp_path, monkeypat
         calls.append((args, kwargs))
         raise AssertionError("alternative traces are not one conjunction")
     monkeypatch.setattr(path_feasibility, "check_path_feasibility", forbidden_combination)
-    monkeypatch.setattr(lifecycle_audit_integration, "check_lifecycle_at_function", lambda **kw: [])
     outcome = orch.ReviewOutcome(file="record.c", function="Read", line=1,
                                  status="finding", body="claim", hypothesis="claim")
     outcome.review_result = {"cwe_class": "CWE-190"}

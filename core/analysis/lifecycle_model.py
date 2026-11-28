@@ -1,15 +1,16 @@
-"""Data model for lifecycle-precondition analysis.
+"""Guard and site data model for guard-conjunction collection.
 
-A :class:`StateField` records every write site (with the conjunction of
-guards dominating that write) and every security-relevant read site.
-The checker (:mod:`core.analysis.lifecycle_checker`) compares the two sets to
-find read sites whose reachable paths are not covered by any write-site
-precondition.
+A :class:`Guard` is one condition dominating a code site; a
+:class:`WriteSite` / :class:`ReadSite` records a field access together
+with the conjunction of guards dominating it.  The producer is
+:mod:`core.analysis.lifecycle_collector`, whose guard extraction also
+serves the audit release-order, field-census, and resource-bounds
+checkers.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 
@@ -103,75 +104,3 @@ class ReadSite:
             guards=frozenset(Guard.from_dict(g) for g in data.get("guards", [])),
             security_relevant=data.get("security_relevant", True),
         )
-
-
-@dataclass
-class StateField:
-    """A struct/object field with lifecycle-sensitive semantics.
-
-    The field carries a security-relevant invariant that depends on
-    a precondition holding at read time.  If ANY write site's guard
-    set is not covered at a read site, the invariant may not carry.
-    """
-
-    name: str
-    struct_type: str
-    invariant: str
-    write_sites: list[WriteSite] = field(default_factory=list)
-    read_sites: list[ReadSite] = field(default_factory=list)
-    cwe: str = ""
-    notes: str = ""
-
-    def to_dict(self) -> dict[str, Any]:
-        d: dict[str, Any] = {
-            "name": self.name,
-            "struct_type": self.struct_type,
-            "invariant": self.invariant,
-            "write_sites": [w.to_dict() for w in self.write_sites],
-            "read_sites": [r.to_dict() for r in self.read_sites],
-        }
-        if self.cwe:
-            d["cwe"] = self.cwe
-        if self.notes:
-            d["notes"] = self.notes
-        return d
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> StateField:
-        return cls(
-            name=data["name"],
-            struct_type=data["struct_type"],
-            invariant=data["invariant"],
-            write_sites=[WriteSite.from_dict(w) for w in data.get("write_sites", [])],
-            read_sites=[ReadSite.from_dict(r) for r in data.get("read_sites", [])],
-            cwe=data.get("cwe", ""),
-            notes=data.get("notes", ""),
-        )
-
-    @property
-    def write_guard_conditions(self) -> frozenset[str]:
-        """Union of all guard condition strings across write sites."""
-        return frozenset(
-            g.condition for ws in self.write_sites for g in ws.guards
-        )
-
-
-@dataclass
-class LifecycleFinding:
-    """A read site where a state field's invariant may not carry."""
-
-    state_field: StateField
-    read_site: ReadSite
-    missing_guards: frozenset[str]
-    confidence: str = "medium"
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "field": self.state_field.name,
-            "struct_type": self.state_field.struct_type,
-            "invariant": self.state_field.invariant,
-            "read_site": self.read_site.to_dict(),
-            "missing_guards": sorted(self.missing_guards),
-            "confidence": self.confidence,
-            "cwe": self.state_field.cwe,
-        }

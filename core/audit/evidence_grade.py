@@ -169,9 +169,12 @@ _TOOL_NAMESPACES = frozenset(VALID_EVIDENCE_TOOLS | {
     # llm-claimed:). Rejecting them force-demoted genuine
     # confirmations at the journal chokepoint and fired the CRITICAL
     # injection alarm on legitimate runs:
-    #   lifecycle           — bare "lifecycle" (orchestrator
-    #                         _proactive_validate, lifecycle
-    #                         precondition check)
+    #   lifecycle           — bare "lifecycle" (historical: the
+    #                         orchestrator's lifecycle-precondition
+    #                         check, removed with its never-wired
+    #                         producer; kept so journal rows written
+    #                         by older runs are not force-demoted
+    #                         at the chokepoint)
     #   api_boundary        — "api_boundary:caller-contract"
     #                         (api_boundary.RULE_ID)
     #   integer_truncation  — "integer_truncation:<rule_id>"

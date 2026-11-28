@@ -1623,7 +1623,6 @@ def _make_tier_counters() -> dict[str, TierCounters]:
         "secondary_sweep": TierCounters(),
         "sweep_validate": TierCounters(),
         "primary_sweep": TierCounters(),
-        "lifecycle": TierCounters(),
         "triage_skip": TierCounters(),
         "joern_guard": TierCounters(),
         "joern_flow": TierCounters(),
@@ -27596,44 +27595,6 @@ def _proactive_validate(
     # it neither proves this defect nor exhausts the code's possible paths.
     # In particular, alternative traces must never be AND-ed into a
     # purported refutation of the entire finding.
-
-    # Lifecycle-precondition check: detect context-drift bugs where a
-    # state field is read without the guard that held at write time
-    try:
-        from core.analysis.lifecycle_audit_integration import (
-            check_lifecycle_at_function,
-            format_lifecycle_evidence,
-        )
-
-        lc_findings = check_lifecycle_at_function(
-            file_path=outcome.file,
-            function_name=outcome.function,
-            source="",
-            out_dir=config.out_dir,
-        )
-        if lc_findings:
-            confirmed_tools.append("lifecycle")
-            if tier_counters:
-                _increment_tier_dict(tier_counters, "lifecycle", "confirmed")
-            if discovered_evidence:
-                evidence_text = format_lifecycle_evidence(lc_findings)
-                if evidence_text:
-                    _inject_discovered_evidence(
-                        discovered_evidence,
-                        outcome.file,
-                        outcome.function,
-                        "lifecycle",
-                        evidence_text,
-                    )
-    except ImportError:
-        pass
-    except Exception:
-        logger.debug(
-            "lifecycle check failed for %s:%s",
-            outcome.file,
-            outcome.function,
-            exc_info=True,
-        )
 
     if confirmed_tools:
         tool_label = "+".join(confirmed_tools)
