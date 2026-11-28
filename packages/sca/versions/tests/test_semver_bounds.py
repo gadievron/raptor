@@ -18,6 +18,10 @@ from packages.sca.versions import semver
     ("1.x", ("1.0.0", "2.0.0")), ("1.2.x", ("1.2.0", "1.3.0")),
     ("2", ("2.0.0", "3.0.0")), ("1.2", ("1.2.0", "1.3.0")),
     ("2.7.0", (None, None)), ("=2.7.0", (None, None)),
+    # Exact pins whose prerelease/build tail contains x/X/* are still
+    # pins, not x-ranges — only the numeric core may carry wildcards.
+    ("2.3.4-xyz", (None, None)), ("=1.2.3-x.1", (None, None)),
+    ("2.3.4-beta.X", (None, None)), ("2.3.4+x.build", (None, None)),
     ("*", (None, None)), ("^1 || ^2", (None, None)), ("", (None, None)),
     ("2.7.0 >=2.0.0 <3.0.0", ("2.0.0", "3.0.0")),
     ("2.7.0 ^2.0.0", ("2.0.0", "3.0.0")),

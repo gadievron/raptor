@@ -338,7 +338,13 @@ def bounds(spec: str) -> tuple[str | None, str | None]:
             c = _loose_components(operand)
             if c is None:
                 continue
-            if c[3] >= 3 and not any(ch in operand for ch in "xX*"):
+            # Wildcard detection must look only at the NUMERIC CORE —
+            # the same text _loose_components parsed. Prerelease/build
+            # tails legitimately contain x/X/* ("2.3.4-xyz",
+            # "1.2.3-beta.X") and must not turn an exact pin into a
+            # fabricated x-range corridor.
+            core = re.split(r"[-+]", operand.strip().lstrip("v"), maxsplit=1)[0]
+            if c[3] >= 3 and not any(ch in core for ch in "xX*"):
                 continue               # fully-specified exact: no bound
             lowers.append(_join(c))
             uppers.append(f"{c[0] + 1}.0.0" if c[3] == 1
