@@ -1655,6 +1655,75 @@ def _reap_scan_lanes_on_abort() -> None:
         )
 
 
+class _RunJoernServer:
+    """Run-scoped Joern graph client — one broker lease for the run.
+
+    Each phase used to boot its own client and close it on exit; the
+    broker reaps the worker shortly after its last lease closes, so a
+    run touching Joern from several phases (reachability pre-pass,
+    joern-scan, the auto-enable path) paid worker admission + graph
+    import per phase. This holder hands every in-process consumer the
+    SAME client and keeps its lease open between phases: the broker
+    shares workers across leases keyed by graph digest, so later
+    consumers — including child processes binding the same cached
+    CPG — land on the warm worker.
+
+    Consumers never run concurrently (the scan-lane gating defers the
+    pre-pass while the joern-scan lane is active); the lock only
+    covers handle creation and teardown. Teardown is atexit-registered
+    on first boot — the run process IS the run scope, and the broker
+    also self-heals (the lease connection closing at process death
+    releases the worker).
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._client = None
+        self._failed = False
+
+    def client(self):
+        """The shared client, created lazily (None once creation failed)."""
+        with self._lock:
+            if self._failed:
+                return None
+            if self._client is None:
+                try:
+                    from packages.joern.client import GraphClient
+                    self._client = GraphClient.from_tunables()
+                    import atexit
+                    atexit.register(self.stop)
+                except Exception:  # noqa: BLE001 — joern is best-effort
+                    logger.debug("run-scoped joern client unavailable",
+                                 exc_info=True)
+                    self._failed = True
+                    return None
+            return self._client
+
+    def acquire(self, cpg):
+        """The shared client bound to ``cpg`` (same-graph rebinds skip
+        the lease churn), or None when unavailable / binding failed."""
+        srv = self.client()
+        if srv is None:
+            return None
+        try:
+            if not srv.ensure_graph(cpg):
+                return None
+        except Exception:  # noqa: BLE001 — joern is best-effort
+            logger.debug("run-scoped joern bind failed", exc_info=True)
+            return None
+        return srv
+
+    def stop(self) -> None:
+        with self._lock:
+            client, self._client = self._client, None
+            self._failed = False
+        if client is not None:
+            try:
+                client.stop()
+            except Exception:  # noqa: BLE001 — teardown is best-effort
+                logger.debug("run-scoped joern stop failed", exc_info=True)
+
+
 def _safe_int(value) -> int:
     if value is None:
         return 0
@@ -3641,8 +3710,19 @@ def main() -> int:
         # Accessor read (either on-disk form): unreadable/corrupt
         # input reads as {} → normalised to None below.
         scan_inventory = _read_checklist(out_dir) or None
+    # Run-scoped Joern client: every in-process consumer (reachability
+    # pre-pass, joern-scan lane, PHASE 1a serial/auto path) shares one
+    # broker lease so the worker JVM + imported graph survive between
+    # phases instead of being re-admitted per phase. Torn down at
+    # process exit (atexit, registered on first boot).
+    _run_joern = _RunJoernServer()
+
     def _try_cached_joern(target: Path, run_out_dir: Path):
-        """Start a Joern server only if a cached CPG exists for this project."""
+        """Bind the run-scoped Joern client to this project's cached CPG.
+
+        Returns None (no server) unless a cached CPG already exists —
+        the prepass never pays a CPG build.
+        """
         try:
             from packages.joern.prereqs import is_available
             if not is_available():
@@ -3654,24 +3734,17 @@ def main() -> int:
             cpg = load_cached_cpg(target, project_dir)
             if cpg is None:
                 return None
-            from packages.joern.client import GraphClient
-            srv = GraphClient.from_tunables()
-            srv.start()
-            # Checked contract: import_cpg returns False on handled
+            # Checked contract: binding returns None on handled
             # failures — an unchecked call here handed the prepass a
             # CPG-less server that read as loaded (same class as the
             # audit-path fix in core/audit/joern_backend).
-            if not srv.bind_graph(cpg):
+            srv = _run_joern.acquire(cpg)
+            if srv is None:
                 logger.warning(
                     "Joern cached-CPG import failed for prepass — "
                     "running without the joern reachability channel")
-                try:
-                    srv.stop()
-                except Exception:
-                    logger.debug("prepass server stop failed",
-                                 exc_info=True)
                 return None
-            logger.info("Joern server started with cached CPG for prepass")
+            logger.info("Joern server bound to cached CPG for prepass")
             return srv
         except Exception:
             logger.debug("Joern cached CPG not available for prepass",
@@ -3694,18 +3767,17 @@ def main() -> int:
             # comment). Waiting BEFORE the Joern boot keeps the JVM
             # from idling for the whole map run.
             _understand_bg.wait_completed()
+        # Run-scoped client: no stop here — the lease stays open so
+        # later phases (and same-graph child processes, via the
+        # broker's digest-keyed worker sharing) reuse the warm worker.
         joern_srv = _try_cached_joern(original_repo_path, out_dir)
-        try:
-            return run_reachability_prepass(
-                target=original_repo_path,
-                agentic_out_dir=out_dir,
-                allow_unreachable=getattr(args, "allow_unreachable", False),
-                joern_server=joern_srv,
-                inventory=scan_inventory,
-            )
-        finally:
-            if joern_srv is not None:
-                joern_srv.stop()
+        return run_reachability_prepass(
+            target=original_repo_path,
+            agentic_out_dir=out_dir,
+            allow_unreachable=getattr(args, "allow_unreachable", False),
+            joern_server=joern_srv,
+            inventory=scan_inventory,
+        )
 
     all_sarif_files = []
     semgrep_metrics = {}
@@ -4006,7 +4078,9 @@ def main() -> int:
                         _target: Path = original_repo_path,
                         _out: Path = out_dir,
                     ):
-                        return run_joern_scan_phase(_target, _out)
+                        return run_joern_scan_phase(
+                            _target, _out,
+                            joern_server=_run_joern.client())
 
                     _joern_bg = _BackgroundPhase("joern-scan", _joern_lane)
                     _scan_lanes.append(_joern_bg)
@@ -4536,8 +4610,16 @@ def main() -> int:
                 joern_outcome = _joern_bg.result()
             else:
                 print(f"\n[*] Running Joern CPG scan ({_joern_reason})...")
+                # The run-scoped client may still be serving an
+                # overlapped reachability pre-pass; a rebind here would
+                # cut its queries mid-flight. The join is bounded by
+                # the pre-pass itself (started at scanner launch,
+                # normally long done by this post-collection point); a
+                # deferred pre-pass runs later on this thread — no-op.
+                _reachability_bg.wait_completed()
                 joern_outcome = run_joern_scan_phase(
-                    original_repo_path, out_dir)
+                    original_repo_path, out_dir,
+                    joern_server=_run_joern.client())
             joern_scan_metrics = joern_outcome.metrics()
             joern_findings_count = joern_outcome.finding_count
             if joern_outcome.sarif_path is not None:

@@ -47,8 +47,14 @@ __all__ = [
 ]
 
 
-def _release_session_resources(srv, cpg, cache_dir, reach_token, *, preserve_error=False):
-    """Attempt every teardown without replacing a session's original error."""
+def _release_session_resources(srv, cpg, cache_dir, reach_token, *,
+                               preserve_error=False, borrowed=False):
+    """Attempt every teardown without replacing a session's original error.
+
+    ``borrowed``: the server belongs to the caller (run-scoped reuse) —
+    its lease stays open across sessions, so the stop is skipped; the
+    owner tears it down at run teardown.
+    """
     actions = []
     if reach_token is not None:
         def reset_reach():
@@ -58,7 +64,8 @@ def _release_session_resources(srv, cpg, cache_dir, reach_token, *, preserve_err
                 return
             reset_joern_server(reach_token)
         actions.append(reset_reach)
-    actions.append(srv.stop)
+    if not borrowed:
+        actions.append(srv.stop)
     if cpg is not None and (cache_dir is None or cpg.owned_dir is not None):
         actions.append(lambda: cleanup_cpg(cpg))
     first_error = None
@@ -82,6 +89,7 @@ def joern_session(
     register_reach_audit: bool = True,
     exclude_dirs: tuple[str, ...] = (),
     scope_exclude_dirs: tuple[str, ...] = (),
+    server: JoernServer | None = None,
 ) -> Iterator[JoernServer | None]:
     """Context manager for a cross-tool Joern session.
 
@@ -90,6 +98,13 @@ def joern_session(
     caller's scope COMPLEMENT — semantic coverage exclusions that key
     the CPG cache slot (see
     :func:`packages.joern.runner.build_cpg_cached`).
+
+    ``server``: a caller-owned (run-scoped) client to reuse instead of
+    creating one per session. The session binds the graph on it (a
+    same-graph rebind is skipped — ``GraphClient.ensure_graph``) and
+    leaves the lease OPEN on exit: the caller stops it at run teardown,
+    so sequential phases share one worker instead of paying JVM
+    admission + graph import per phase.
 
     Boots a Joern server, builds/loads the CPG, imports it into
     the server, and optionally registers the server with
@@ -112,13 +127,17 @@ def joern_session(
     if tunables is None:
         tunables = JoernTunables.from_tuning()
 
-    srv = JoernServer.from_tunables(tunables)
-    try:
-        srv.start()
-    except Exception:
-        _logger.debug("Joern server failed to start", exc_info=True)
-        yield None
-        return
+    borrowed = server is not None
+    if borrowed:
+        srv = server
+    else:
+        srv = JoernServer.from_tunables(tunables)
+        try:
+            srv.start()
+        except Exception:
+            _logger.debug("Joern server failed to start", exc_info=True)
+            yield None
+            return
 
     cpg = None
     reach_token = None
@@ -169,7 +188,9 @@ def joern_session(
         if cpg.exists():
             from .client import GraphClient
             if isinstance(srv, GraphClient):
-                if cpg.build_failed or not srv.bind_graph(cpg, timeout=tunables.import_timeout_s):
+                # ensure_graph: same-graph rebinds on a reused client
+                # skip the lease churn; a fresh client always binds.
+                if cpg.build_failed or not srv.ensure_graph(cpg, timeout=tunables.import_timeout_s):
                     yield None
                     return
             elif not srv.import_cpg(cpg.path, timeout=tunables.import_timeout_s):
@@ -188,4 +209,5 @@ def joern_session(
         failed = True
         raise
     finally:
-        _release_session_resources(srv, cpg, cache_dir, reach_token, preserve_error=failed)
+        _release_session_resources(srv, cpg, cache_dir, reach_token,
+                                   preserve_error=failed, borrowed=borrowed)

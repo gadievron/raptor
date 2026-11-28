@@ -572,6 +572,46 @@ class TestOverlapOrderingContracts:
         # Lane bodies are print-free by the _BackgroundPhase contract.
         assert "print(" not in lane_body
 
+    def test_prepass_lane_leaves_run_scoped_lease_open(self):
+        # The lane must NOT stop the client it bound — the open lease
+        # keeps the broker worker (JVM + imported graph) warm for the
+        # later joern-scan phase and for same-graph child processes
+        # (the broker shares workers across leases by graph digest).
+        lane_def = self.source.index("def _reachability_prepass_lane")
+        lane_end = self.source.index("all_sarif_files = []", lane_def)
+        lane_body = self.source[lane_def:lane_end]
+        assert "joern_srv = _try_cached_joern(" in lane_body
+        assert ".stop()" not in lane_body
+        assert "finally" not in lane_body
+
+    def test_prepass_bind_goes_through_run_scoped_holder(self):
+        # The prepass binds the cached CPG on the RUN-SCOPED client —
+        # no per-phase client construction or unconditional rebind left
+        # in the path.
+        fn = self.source.index("def _try_cached_joern")
+        end = self.source.index("def _reachability_prepass_lane", fn)
+        body = self.source[fn:end]
+        assert "_run_joern.acquire(cpg)" in body
+        assert "GraphClient" not in body
+        assert "bind_graph" not in body
+
+    def test_joern_scan_call_sites_share_run_scoped_client(self):
+        # Both run_joern_scan_phase call sites (the overlap lane and
+        # the PHASE 1a serial path) ride the run-scoped client so a
+        # prepass-warmed worker is reused instead of re-admitted.
+        assert self.source.count("joern_server=_run_joern.client()") == 2
+
+    def test_serial_joern_scan_waits_for_prepass_lane(self):
+        # The serial path rebinds the SHARED client: it must wait for
+        # an overlapped prepass first, or the rebind would cut the
+        # prepass queries mid-flight. (Deferred prepass: no-op wait.)
+        phase_1a = self.source.index("# PHASE 1a: JOERN CPG SCAN")
+        wait = self.source.index(
+            "_reachability_bg.wait_completed()", phase_1a)
+        serial_run = self.source.index(
+            "joern_outcome = run_joern_scan_phase(", phase_1a)
+        assert wait < serial_run
+
     def test_cli_entry_interrupt_reaps_before_backstop(self):
         # The Ctrl-C arm of _cli_entry must reap still-live scan lanes
         # BEFORE closing the lifecycle marker: the collection-region
@@ -601,3 +641,127 @@ class TestOverlapOrderingContracts:
             # The nearest reap above the backstop belongs to the same
             # arm: no other backstop call sits between them.
             assert "_backstop_lifecycle" not in arm[reap:]
+
+# ---------------------------------------------------------------------------
+# _RunJoernServer — the run-scoped Joern client holder
+# ---------------------------------------------------------------------------
+
+
+class _StubJoernClient:
+    def __init__(self) -> None:
+        self.ensured: list[object] = []
+        self.stopped = 0
+        self.ensure_result: object = True
+
+    def ensure_graph(self, cpg: object) -> bool:
+        self.ensured.append(cpg)
+        if isinstance(self.ensure_result, Exception):
+            raise self.ensure_result
+        return bool(self.ensure_result)
+
+    def stop(self) -> None:
+        self.stopped += 1
+
+
+class TestRunScopedJoernServer:
+    """One broker lease per run: boot-once, memoized failure, teardown."""
+
+    def _holder(self, monkeypatch, factory):
+        agentic = _import_agentic()
+        from packages.joern import client as joern_client
+        monkeypatch.setattr(joern_client.GraphClient, "from_tunables",
+                            classmethod(lambda cls: factory()))
+        return agentic._RunJoernServer()
+
+    def test_client_boots_once_and_registers_teardown(self, monkeypatch):
+        import atexit
+        registered: list[object] = []
+        monkeypatch.setattr(atexit, "register", registered.append)
+        boots: list[_StubJoernClient] = []
+
+        def factory() -> _StubJoernClient:
+            stub = _StubJoernClient()
+            boots.append(stub)
+            return stub
+
+        holder = self._holder(monkeypatch, factory)
+        first = holder.client()
+        second = holder.client()
+        assert first is second
+        assert len(boots) == 1
+        # Teardown rides atexit so an abort path that skips the normal
+        # epilogue still releases the lease.
+        assert registered == [holder.stop]
+
+    def test_boot_failure_is_memoized(self, monkeypatch):
+        boots: list[int] = []
+
+        def factory() -> _StubJoernClient:
+            boots.append(1)
+            raise RuntimeError("no broker")
+
+        holder = self._holder(monkeypatch, factory)
+        assert holder.client() is None
+        assert holder.client() is None
+        # A failed boot is not retried per phase — joern is best-effort
+        # and the failure mode (no broker) does not self-heal mid-run.
+        assert len(boots) == 1
+
+    def test_acquire_binds_through_ensure_graph(self, monkeypatch):
+        stub = _StubJoernClient()
+        holder = self._holder(monkeypatch, lambda: stub)
+        cpg = object()
+        assert holder.acquire(cpg) is stub
+        assert stub.ensured == [cpg]
+
+    @pytest.mark.parametrize("failure", [False, RuntimeError("bind failed")])
+    def test_acquire_failure_returns_none(self, monkeypatch, failure):
+        stub = _StubJoernClient()
+        stub.ensure_result = failure
+        holder = self._holder(monkeypatch, lambda: stub)
+        # Best-effort contract: a failed/raising bind reads as "no
+        # server", never as an exception into the caller.
+        assert holder.acquire(object()) is None
+
+    def test_stop_releases_and_allows_fresh_boot(self, monkeypatch):
+        boots: list[_StubJoernClient] = []
+
+        def factory() -> _StubJoernClient:
+            stub = _StubJoernClient()
+            boots.append(stub)
+            return stub
+
+        holder = self._holder(monkeypatch, factory)
+        first = holder.client()
+        holder.stop()
+        assert first is not None
+        assert first.stopped == 1
+        second = holder.client()
+        assert second is not first
+        assert len(boots) == 2
+
+    def test_stop_resets_failure_memo(self, monkeypatch):
+        outcomes: list[object] = [RuntimeError("transient"),
+                                  _StubJoernClient()]
+
+        def factory() -> _StubJoernClient:
+            outcome = outcomes.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        holder = self._holder(monkeypatch, factory)
+        assert holder.client() is None
+        holder.stop()
+        assert holder.client() is not None
+
+    def test_stop_without_boot_is_a_noop(self, monkeypatch):
+        boots: list[int] = []
+
+        def factory() -> _StubJoernClient:
+            boots.append(1)
+            return _StubJoernClient()
+
+        holder = self._holder(monkeypatch, factory)
+        holder.stop()
+        assert boots == []

@@ -94,6 +94,20 @@ class GraphClient(JoernServer):
         path = Path(cpg_path).resolve(strict=True)
         return self.bind_graph(JoernCPG(path, path.parent), timeout=timeout)
 
+    def ensure_graph(self, cpg: JoernCPG, *, timeout=None):
+        """Bind ``cpg`` unless a live lease on that graph is already held.
+
+        ``bind_graph`` unconditionally closes the current lease and
+        acquires a fresh one — worker churn (JVM admission + graph
+        import at the controller) even when the requested graph is the
+        one already bound. Run-scoped reuse goes through here so a
+        same-graph rebind costs a status probe, not a worker restart.
+        """
+        if (self._cpg_loaded and self._cpg_path == cpg.path.resolve()
+                and self.is_alive()):
+            return True
+        return self.bind_graph(cpg, timeout=timeout)
+
     def import_code(self, target_path, *, timeout=300):
         from .runner import build_cpg, cleanup_cpg
         graph = build_cpg(Path(target_path), timeout=timeout,

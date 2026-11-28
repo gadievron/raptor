@@ -636,6 +636,41 @@ class TestPhaseWithStubServer(unittest.TestCase):
         srv.query_script.assert_not_called()
         self.assertFalse(outcome.degraded)
 
+    def test_caller_server_forwarded_to_session(self):
+        # A run-scoped client handed in by the orchestrator must reach
+        # joern_session's server= parameter — otherwise every scan
+        # phase boots (and tears down) its own broker lease instead of
+        # reusing the warm worker.
+        from contextlib import contextmanager
+        from unittest.mock import MagicMock, patch
+
+        import packages.joern as joern_pkg
+        import packages.joern.lang_config as lang_config
+        from core.orchestration.joern_scan import run_joern_scan_phase
+
+        srv = MagicMock()
+        srv.run_tiered_sweep.return_value = _stub_result()
+        srv.query_script.return_value = _stub_result()
+        captured: dict = {}
+
+        @contextmanager
+        def _session(*args, **kwargs):
+            captured.update(kwargs)
+            yield srv
+
+        shared = object()
+        with TemporaryDirectory() as tmp:
+            target = Path(tmp) / "repo"
+            target.mkdir()
+            (target / "a.cc").write_text("int main() { return 0; }\n")
+            out_dir = Path(tmp) / "out" / "run"
+            out_dir.mkdir(parents=True)
+            with patch.object(joern_pkg, "joern_session", _session), \
+                    patch.object(lang_config, "detect_language",
+                                 return_value="java"):
+                run_joern_scan_phase(target, out_dir, joern_server=shared)
+        self.assertIs(captured.get("server"), shared)
+
     def test_missing_sentinel_marks_outcome_degraded(self):
         # The vacuity guard's error must surface in metrics as a
         # degraded run, not just as warning text.

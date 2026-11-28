@@ -693,6 +693,7 @@ def run_joern_scan_phase(
     out_dir: Path,
     *,
     query_timeout_s: int | None = None,
+    joern_server=None,
 ) -> JoernScanOutcome:
     """Run the Joern scan phase and write ``<out_dir>/joern/joern.sarif``.
 
@@ -703,6 +704,12 @@ def run_joern_scan_phase(
     per-language tuning profile. Never raises for operational
     failures — the outcome carries ``errors``/``degraded`` and the
     caller decides how loudly to surface them.
+
+    ``joern_server``: optional caller-owned run-scoped client (see
+    ``joern_session``'s ``server`` parameter). The session binds the
+    scan CPG on it and leaves the lease open on exit, so the phases of
+    one run share a single worker instead of each re-paying JVM
+    admission + graph import.
     """
     outcome = JoernScanOutcome()
     t0 = time.monotonic()
@@ -748,7 +755,7 @@ def run_joern_scan_phase(
     try:
         with joern_session(
             target_path, cache_dir=cache_dir, tunables=tunables,
-            exclude_dirs=exclude_dirs,
+            exclude_dirs=exclude_dirs, server=joern_server,
         ) as srv:
             if srv is None:
                 outcome.errors.append(
