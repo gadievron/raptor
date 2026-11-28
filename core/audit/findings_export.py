@@ -397,12 +397,14 @@ def build_graded_finding(
     if impact:
         finding["impact"] = impact
 
+    # Parsed model JSON: a string where the schema says object must be
+    # dropped, not raise an AttributeError that kills the whole export.
     spec_dev = review_result.get("spec_deviation")
-    if spec_dev and spec_dev.get("deviation"):
+    if isinstance(spec_dev, dict) and spec_dev.get("deviation"):
         finding["spec_deviation"] = spec_dev
 
     ts_viol = review_result.get("typestate_violation")
-    if ts_viol and ts_viol.get("violation_kind"):
+    if isinstance(ts_viol, dict) and ts_viol.get("violation_kind"):
         finding["typestate_violation"] = ts_viol
 
     # File pile-up dampening audit trail (see pipeline.dampen_file_pileup):
@@ -572,19 +574,58 @@ def export_findings(
             if status == "clean":
                 # Retain rejected theories without turning clean reviews
                 # into findings or downstream validation candidates.
-                clean_review_traces.append(build_graded_finding(outcome)["verification_trace"])
+                try:
+                    clean_review_traces.append(build_graded_finding(outcome)["verification_trace"])
+                except Exception:  # noqa: BLE001 — export must not fail the run
+                    logger.warning(
+                        "clean review trace build failed for %s:%s — trace dropped",
+                        getattr(outcome, "file", ""),
+                        getattr(outcome, "function", ""),
+                        exc_info=True,
+                    )
             if getattr(outcome, "clean_basis", "") == "gate_resolved":
                 gate_resolved_clean += 1
             continue
 
         file_path = getattr(outcome, "file", "")
-        key = f"{file_path}:{getattr(outcome, 'function', '')}"
+        func_val = getattr(outcome, "function", "")
+        key = f"{file_path}:{func_val}"
         ev_record = evidence_index.get(key) if evidence_index else None
-        finding = build_graded_finding(
-            outcome, ev_record,
-            file_class=classify_file_class(file_path, vendor_verdicts),
-            tree_class=classify_tree_class(file_path, vendor_verdicts),
-        )
+        try:
+            finding = build_graded_finding(
+                outcome, ev_record,
+                file_class=classify_file_class(file_path, vendor_verdicts),
+                tree_class=classify_tree_class(file_path, vendor_verdicts),
+            )
+        except Exception:  # noqa: BLE001 — export must not fail the run
+            # Per-finding isolation: one malformed model field must not
+            # kill findings-graded.json for every other finding. The
+            # failed one exports a degraded record instead of vanishing
+            # (a finding-shaped outcome is never silently dropped).
+            logger.warning(
+                "graded-finding build failed for %s — exporting degraded record",
+                key, exc_info=True,
+            )
+            line_val = getattr(outcome, "line", 0)
+            hypothesis_val = str(getattr(outcome, "hypothesis", "") or "")
+            finding = {
+                "id": getattr(outcome, "finding_id", "")
+                or f"{file_path}:{func_val}:{line_val}",
+                "file": file_path,
+                "function": func_val,
+                "line": line_val,
+                "status": status,
+                "hypothesis": hypothesis_val,
+                "title": hypothesis_val[:120]
+                or f"{status} in {func_val}",
+                "vuln_type": "",
+                "depth": getattr(outcome, "depth", "L1"),
+                "confidence": Confidence.LOW.value,
+                "verification_tier": "speculative",
+                "evidence_chain": [],
+                "tree_class": classify_tree_class(file_path, vendor_verdicts),
+                "export_degraded": True,
+            }
         findings.append(finding)
 
     result: dict[str, Any] = {

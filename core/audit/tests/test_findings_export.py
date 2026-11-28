@@ -166,6 +166,28 @@ class TestBuildGradedFinding:
         finding = build_graded_finding(outcome)
         assert finding["typestate_violation"]["violation_kind"] == "double_free"
 
+    def test_string_spec_deviation_and_typestate_dropped(self):
+        """Model JSON with string-shaped object fields must not crash.
+
+        ``"spec_deviation": "returns -1 instead of NULL"`` raised an
+        AttributeError inside grading, and the unguarded export loop
+        then lost findings-graded.json for every finding in the run.
+        """
+        outcome = FakeOutcome(
+            review_result={
+                "hypothesis": "overflow",
+                "spec_deviation": "returns -1 instead of NULL",
+                "typestate_violation": "confirmed",
+            },
+        )
+        finding = build_graded_finding(outcome)
+        assert "spec_deviation" not in finding
+        assert "typestate_violation" not in finding
+        assert not any(
+            "spec deviation" in e.get("description", "")
+            for e in finding["evidence_chain"]
+        )
+
     def test_fabricated_typestate_claim_not_high_confidence(self):
         """A model-authored ``typestate_violation.confirmed`` with no
         pipeline-injected typestate context must not export
@@ -265,6 +287,31 @@ class TestExportFindings:
         export = export_findings(outcomes)
         assert export["stats"]["total"] == 1
         assert export["stats"]["gate_resolved_clean"] == 1
+
+    def test_malformed_outcome_degrades_without_killing_export(self):
+        """One malformed model field must not lose the whole export.
+
+        The failed finding ships as a degraded record (marked, low
+        confidence) instead of vanishing — a finding-shaped outcome is
+        never silently dropped by its own export error.
+        """
+        outcomes = [
+            FakeOutcome(review_result={"hypothesis": "a"}),
+            FakeOutcome(
+                function="bad_fn",
+                # Non-iterable where the schema says list: raises inside
+                # build_graded_finding.
+                review_result={"hypothesis": "b", "hypotheses": 7},
+            ),
+        ]
+        export = export_findings(outcomes)
+        assert export["stats"]["total"] == 2
+        degraded = [f for f in export["findings"] if f.get("export_degraded")]
+        assert len(degraded) == 1
+        assert degraded[0]["function"] == "bad_fn"
+        assert degraded[0]["status"] == "finding"
+        assert degraded[0]["confidence"] == "low"
+        assert degraded[0]["verification_tier"] == "speculative"
 
     def test_stats_by_confidence(self):
         outcomes = [

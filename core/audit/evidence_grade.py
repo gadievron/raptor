@@ -1660,15 +1660,18 @@ def grade_review_result(
             hypothesis[:200],
         ))
 
+    # Both fields are parsed model JSON: a string where the schema says
+    # object ("spec_deviation": "returns -1 instead of NULL") must grade
+    # as absent, not raise an AttributeError out of the export loop.
     spec_dev = rr.get("spec_deviation")
-    if spec_dev and spec_dev.get("deviation"):
+    if isinstance(spec_dev, dict) and spec_dev.get("deviation"):
         items.append(grade_evidence(
             EvidenceSource.LLM_SPEC,
-            f"spec deviation: {spec_dev['deviation'][:150]}",
+            f"spec deviation: {str(spec_dev['deviation'])[:150]}",
         ))
 
     ts_viol = rr.get("typestate_violation")
-    if ts_viol and ts_viol.get("confirmed"):
+    if isinstance(ts_viol, dict) and ts_viol.get("confirmed"):
         # ``typestate_violation`` is parsed model JSON — a claim, not
         # the mechanical typestate checker's output. Grading it
         # ``mechanical:typestate`` at HIGH let a fabricated
