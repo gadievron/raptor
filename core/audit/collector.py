@@ -378,6 +378,7 @@ def append_journal_for_outcome(
                 and binary_scope.matches(outcome, gap) and binary_scope.current(target_path))
 
     if not binary_current():
+        logger.warning("journal binary module binding not current at admission")
         return None
     raw_history = initial_review.get("review_claims")
     history = read_history(raw_history)
@@ -601,6 +602,14 @@ def append_journal_for_outcome(
         logger.debug("source hash computation failed for %s", outcome.file, exc_info=True)
 
     if (not binary_current() or (binary_scope is not None and source_hash != binary_scope.module_anchor())):
+        # Distinguish the two refusals: a drifted module binding vs a run-dir
+        # checklist that cannot resolve this item's anchor (missing file entry
+        # sha256 / absent checklist.json leaves source_hash empty).
+        logger.warning(
+            "journal binary admission refused for %s:%s (%s)",
+            outcome.file, outcome.function,
+            "module binding not current" if not binary_current()
+            else "checklist anchor mismatch or unresolved")
         return None
     if binary_scope is not None:
         from .original_binary_callee_continuation import collector_anchor as collector_anchor
