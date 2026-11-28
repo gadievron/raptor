@@ -219,6 +219,39 @@ def _load_generated_exploit(agent_out_dir: Path, crash_id: str) -> str | None:
     return exploit_file.read_text(encoding="utf-8")
 
 
+def _emit_validate_handoff(
+    binary_path: Path,
+    crashes_dir: Path | str | None,
+    out_dir: Path,
+    limit: int,
+) -> Path | None:
+    """Emit ``crashes_for_validation.json`` for the /fuzz → /validate handoff.
+
+    Reuses the agentic fuzz phase's producer (deduped, replayed,
+    validation-schema crash findings) so a standalone /fuzz run leaves
+    the same artifact behind — raptor-validation-helper stage 0
+    discovers it from a sibling run when /validate is later run on the
+    same target without ``--findings``. Best-effort by contract: a
+    handoff failure must never degrade the fuzz run that produced the
+    crashes.
+    """
+    if not crashes_dir:
+        return None
+    try:
+        from raptor_agentic import _prepare_fuzz_crashes_for_validate
+        artifacts = _prepare_fuzz_crashes_for_validate(
+            binary_path=Path(binary_path),
+            fuzzing_result={"crashes_dir": str(crashes_dir)},
+            fuzz_out=Path(out_dir),
+            limit=limit,
+        )
+    except Exception as e:  # noqa: BLE001 — handoff is additive only
+        logger.debug("validate handoff emission skipped: %s", e)
+        return None
+    findings_path = artifacts.get("findings") if isinstance(artifacts, dict) else None
+    return Path(findings_path) if findings_path else None
+
+
 def _campaign_execs(afl_runner: AFLRunner) -> int:
     """Executions-done from the campaign's AFL stats, 0 when absent.
 
@@ -1618,6 +1651,15 @@ Examples:
     )
 
     print(f"   Report: {report_file}")
+
+    # /fuzz → /validate handoff: the agentic fuzz phase already emits
+    # validation-schema crash findings; leave the same artifact here so
+    # a later /validate on this target imports the crash triage instead
+    # of dropping it on the floor.
+    handoff_path = _emit_validate_handoff(
+        binary_path, crashes_dir, out_dir, args.max_crashes)
+    if handoff_path:
+        print(f"   Validate handoff: {handoff_path}")
 
     if args.autonomous and memory:
         print("\n Autonomous Learning:")

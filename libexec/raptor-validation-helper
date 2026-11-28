@@ -4327,6 +4327,58 @@ def _bridge_audit_output(out_dir, target=None):
         print(f"  Audit bridge: enriched {enriched_steps} attack-path steps with callee contracts")
 
 
+#: Validation-schema crash findings emitted by /fuzz and the agentic
+#: fuzz phase (raptor_agentic._prepare_fuzz_crashes_for_validate).
+FUZZ_CRASH_FINDINGS_FILENAME = "crashes_for_validation.json"
+
+#: Run-metadata size cap for sibling discovery (same bound as the
+#: audit bridge: .raptor-run.json is a small framework-written file —
+#: anything larger is not it).
+_MAX_RUN_META_BYTES = 1024 * 1024
+
+
+def _find_fuzz_crash_findings(out_dir, target=None):
+    """Locate a sibling fuzz run's crashes_for_validation.json.
+
+    The /fuzz → /validate handoff: both the standalone fuzz pipeline
+    and the agentic fuzz phase leave validation-schema crash findings
+    in their run dir. When stage 0 runs WITHOUT an explicit
+    ``--findings``, the newest sibling fuzz artifact for the SAME
+    target is imported — the natural "/fuzz then /validate" operator
+    sequence previously dropped the crash triage on the floor. Same
+    two-tier discovery as the audit bridge (project siblings, then
+    global out/ gated on a target match). A fuzz run's recorded target
+    is the fuzzed binary, which may live INSIDE a source-tree validate
+    target — equality or containment both match; candidates without
+    run metadata are skipped when a target is known (cross-target
+    artifacts must never steer a run just because they share an out
+    root).
+    """
+    try:
+        from core.orchestration.run_discovery import find_sibling_run
+    except ImportError:
+        return None
+
+    def _target_matches(d: Path) -> bool:
+        meta = load_json(d / ".raptor-run.json",
+                         max_bytes=_MAX_RUN_META_BYTES)
+        if not isinstance(meta, dict):
+            return False
+        try:
+            stored = Path(str(meta.get("target_path", ""))).resolve()
+            wanted = Path(target).resolve()
+        except (OSError, ValueError):
+            return False
+        return stored == wanted or stored.is_relative_to(wanted)
+
+    best = find_sibling_run(
+        Path(out_dir), FUZZ_CRASH_FINDINGS_FILENAME,
+        search_global=bool(target),
+        dir_filter=_target_matches if target else None,
+    )
+    return (best / FUZZ_CRASH_FINDINGS_FILENAME) if best else None
+
+
 def _reenrich_attack_paths(out_dir: "str | Path",
                            target: "str | None" = None) -> None:
     """Re-run the audit bridge's attack-path enrichment once paths exist.
@@ -4635,8 +4687,23 @@ def prepare_0(workdir_unused, target=None, explicit_out=None, no_bridge=False,
 
         (out_dir / "build").mkdir(exist_ok=True)
 
+        # /fuzz → /validate handoff: with no explicit --findings, a
+        # sibling fuzz run's crash findings for the SAME target become
+        # the import (discovery doctrine: _find_fuzz_crash_findings).
+        # Honors --no-bridge like every other sibling-run consumer, and
+        # an explicit --findings always wins.
+        fuzz_findings = None
+        if not findings_path and not no_bridge:
+            fuzz_findings = _find_fuzz_crash_findings(out_dir, target)
+
         if findings_path:
             _import_findings_file(findings_path, out_dir / "findings.json",
+                                  target=target, include_dark=include_dark)
+        elif fuzz_findings:
+            print(f"  Fuzz bridge: importing crash findings from "
+                  f"{fuzz_findings.parent.name}/{fuzz_findings.name} "
+                  f"(--no-bridge opts out; --findings overrides)")
+            _import_findings_file(fuzz_findings, out_dir / "findings.json",
                                   target=target, include_dark=include_dark)
         else:
             # Mode state must reflect THIS invocation both ways (same
@@ -4671,7 +4738,8 @@ def prepare_0(workdir_unused, target=None, explicit_out=None, no_bridge=False,
                 render_warning_lines,
             )
             findings_container = (load_json(out_dir / "findings.json")
-                                  if findings_path else None)
+                                  if (findings_path or fuzz_findings)
+                                  else None)
             assessment = assess_capabilities(
                 target, run_dir=out_dir,
                 findings=(findings_container
