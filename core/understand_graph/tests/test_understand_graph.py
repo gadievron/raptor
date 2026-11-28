@@ -248,6 +248,60 @@ def test_graph_path_prefers_project_containing_run_dir(tmp_path, monkeypatch):
     assert graph_path_for_run(run_dir, str(target)) == project_b / "graph" / "raptor.graph.sqlite"
 
 
+def test_graph_path_resolution_failure_is_loud(tmp_path, monkeypatch, caplog):
+    """A project-resolution ERROR still degrades to the run-local DB,
+    but loudly: warning log + durable marker in the run output. The
+    silent fork fragmented cross-run graph memory invisibly."""
+    import logging
+
+    from core.understand_graph.store import PROJECT_RESOLUTION_FAILED_MARKER
+
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+
+    def _boom(self):
+        raise RuntimeError("registry unreadable")
+
+    monkeypatch.setattr(
+        "core.project.project.ProjectManager.list_projects", _boom)
+
+    with caplog.at_level(logging.WARNING, logger="core.understand_graph.store"):
+        resolved = graph_path_for_run(run_dir, str(tmp_path / "target"))
+
+    # Degrade direction unchanged: the ingest still lands run-local.
+    assert resolved == run_dir / "graph" / "raptor.graph.sqlite"
+    warnings = [
+        r.getMessage() for r in caplog.records
+        if r.levelno >= logging.WARNING
+    ]
+    assert any("project resolution failed" in m for m in warnings)
+    marker = run_dir / "graph" / PROJECT_RESOLUTION_FAILED_MARKER
+    assert marker.exists()
+    body = marker.read_text()
+    assert "project resolution failed" in body
+    assert "registry unreadable" in body
+
+
+def test_graph_path_healthy_resolution_writes_no_marker(tmp_path, monkeypatch):
+    """The marker is a failure signal only — a healthy standalone-run
+    resolution must not drop it."""
+    from core.understand_graph.store import PROJECT_RESOLUTION_FAILED_MARKER
+
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    monkeypatch.setattr(
+        "core.project.project.ProjectManager.list_projects",
+        lambda self: [],
+    )
+    monkeypatch.setattr(
+        "core.project.project.ProjectManager.get_active",
+        lambda self: None,
+    )
+    assert graph_path_for_run(run_dir) == (
+        run_dir / "graph" / "raptor.graph.sqlite")
+    assert not (run_dir / "graph" / PROJECT_RESOLUTION_FAILED_MARKER).exists()
+
+
 def test_concurrent_writers_wal_mode(tmp_path):
     """Two threads writing nodes and edges concurrently must not lose data."""
     from concurrent.futures import ThreadPoolExecutor, as_completed

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
 import stat
@@ -16,6 +17,13 @@ from core.source import open_regular
 from .schema import SCHEMA_VERSION
 
 GRAPH_FILENAME = "raptor.graph.sqlite"
+
+logger = logging.getLogger(__name__)
+
+# Marker dropped in the run's graph dir when project resolution ERRORED
+# and the graph DB silently would have forked to a run-local store —
+# the loud half of the degrade (one line appended per failure).
+PROJECT_RESOLUTION_FAILED_MARKER = "PROJECT-RESOLUTION-FAILED.txt"
 
 # Per-connection write-lock wait before sqlite raises "database is
 # locked". Module constant so contention tests can shrink it.
@@ -115,6 +123,44 @@ def _quarantine_corrupt_graph(path: Path, exc: Exception) -> None:
             )
 
 
+def _signal_project_resolution_failure(run_dir: Path, exc: BaseException) -> None:
+    """Make the run-local graph fallback LOUD when resolution errored.
+
+    The fallback itself is the right degrade direction (never lose the
+    ingest), but silently forking to a run-local DB during a registry
+    hiccup fragments cross-run graph memory with zero operator signal:
+    later healthy runs resolve the project DB again and the degraded
+    window's ingest is invisible forever. Warn, and best-effort drop a
+    marker next to the run-local DB so the fork is discoverable from
+    the run output long after the log scrolled by.
+    """
+    from core.security.log_sanitisation import sanitise_for_terminal
+
+    fallback = run_dir / "graph" / GRAPH_FILENAME
+    reason = sanitise_for_terminal(f"{type(exc).__name__}: {exc}")
+    logger.warning(
+        "graph: project resolution failed (%s) — graph DB falls back to "
+        "run-local %s; this run's graph memory will NOT join the "
+        "project-owned DB (marker: %s)",
+        reason, fallback, PROJECT_RESOLUTION_FAILED_MARKER,
+    )
+    try:
+        marker_dir = run_dir / "graph"
+        marker_dir.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        with open(marker_dir / PROJECT_RESOLUTION_FAILED_MARKER,
+                  "a", encoding="utf-8") as f:
+            f.write(
+                f"{stamp} project resolution failed ({reason}); graph "
+                f"ingest degraded to run-local {GRAPH_FILENAME}\n",
+            )
+    except OSError:
+        logger.debug(
+            "graph: could not write %s under %s",
+            PROJECT_RESOLUTION_FAILED_MARKER, run_dir, exc_info=True,
+        )
+
+
 def graph_path_for_run(run_dir: Path, target_path: Optional[str] = None) -> Path:
     """Return the graph DB path for a run or project.
 
@@ -152,8 +198,10 @@ def graph_path_for_run(run_dir: Path, target_path: Optional[str] = None) -> Path
                         return Path(active.output_dir) / "graph" / GRAPH_FILENAME
                 except OSError:
                     pass
-    except Exception:
-        pass
+    except Exception as exc:
+        # Degrading to the run-local DB is right; degrading SILENTLY
+        # is the defect — signal before falling through.
+        _signal_project_resolution_failure(run_dir, exc)
 
     if target_path:
         try:
@@ -162,8 +210,8 @@ def graph_path_for_run(run_dir: Path, target_path: Optional[str] = None) -> Path
             matched = ProjectManager().find_project_for_target(str(target_path))
             if matched is not None:
                 return Path(matched.output_dir) / "graph" / GRAPH_FILENAME
-        except Exception:
-            pass
+        except Exception as exc:
+            _signal_project_resolution_failure(run_dir, exc)
 
     # If the caller passed a project root directly, use its graph directory.
     try:
