@@ -164,6 +164,81 @@ class TestFailureContract:
         assert "pool.shutdown(wait=True, cancel_futures=True)" in body
         assert "with ThreadPoolExecutor" not in body
 
+    def test_collection_handler_demotes_exception_only_in_source(self):
+        # The awaited-all-then-reraise demotion must catch Exception,
+        # not BaseException: CPython delivers Ctrl-C to the main
+        # thread — i.e. inside the result() wait where the main thread
+        # spends essentially all of its time — and a BaseException
+        # handler there files the KeyboardInterrupt as first_error and
+        # keeps collecting, so queued lanes still start and run to
+        # completion minutes past the operator's abort.
+        source = _SCANNER_PATH.read_text(encoding="utf-8")
+        body = source[source.index("def _run_stage_lanes("):
+                      source.index("def run_python_sql_stage(")]
+        assert "except Exception as exc:" in body
+        assert "except BaseException" not in body
+
+
+class TestOperatorAbort:
+    @pytest.mark.parametrize("abort_type", [KeyboardInterrupt, SystemExit])
+    def test_abort_from_result_wait_propagates_and_cancels_queued(
+            self, abort_type):
+        # An abort surfacing from future.result() — Ctrl-C delivery to
+        # the main thread, or an abort raised inside a lane and
+        # re-raised by result() (the same escape point) — must
+        # propagate IMMEDIATELY, not be demoted to first_error and
+        # re-raised after every remaining lane ran. The single worker
+        # is parked in the second lane while the abort propagates, so
+        # the third lane is still queued when the finally cancels it;
+        # the timer then releases the worker so shutdown's wait
+        # returns.
+        started = threading.Event()
+        go = threading.Event()
+        third_ran = threading.Event()
+
+        def _aborts() -> None:
+            raise abort_type("operator abort")
+
+        def _parks() -> None:
+            started.set()
+            # 2s park: generous against scheduler stalls between the
+            # abort re-raise and the finally's cancel (microseconds of
+            # work), small enough to keep the suite fast.
+            threading.Timer(2.0, go.set).start()
+            go.wait(timeout=10)
+
+        def _third() -> None:
+            third_ran.set()
+
+        with pytest.raises(abort_type):
+            _run_stage_lanes(
+                [("aborts", _aborts), ("parks", _parks), ("third", _third)],
+                sequential=False, max_workers=1,
+            )
+        assert not third_ran.is_set()
+
+    def test_ordinary_failures_still_awaited_then_reraised(self):
+        # The abort narrowing must not regress the Exception contract:
+        # every lane is awaited, then the FIRST failure in lane order
+        # re-raises.
+        ran: list[str] = []
+
+        def _fails() -> None:
+            raise ValueError("lane failure")
+
+        def _second() -> None:
+            ran.append("second")
+
+        def _third() -> None:
+            ran.append("third")
+
+        with pytest.raises(ValueError, match="lane failure"):
+            _run_stage_lanes(
+                [("fails", _fails), ("second", _second), ("third", _third)],
+                sequential=False, max_workers=1,
+            )
+        assert sorted(ran) == ["second", "third"]
+
 
 class TestInlineExecution:
     def test_sequential_runs_on_calling_thread(self):

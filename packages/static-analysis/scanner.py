@@ -2220,7 +2220,15 @@ def _run_stage_lanes(
     Failure contract: every submitted lane is awaited even after one
     raises (no lane's subprocess is left running when the error
     propagates), then the FIRST failure in lane order re-raises — the
-    same exception the sequential path would surface.
+    same exception the sequential path would surface. That
+    awaited-all-then-reraise demotion applies to ``Exception`` only:
+    an abort (KeyboardInterrupt / SystemExit) surfacing from a
+    ``result()`` wait — where the main thread spends essentially all
+    of its time, i.e. exactly where CPython delivers a Ctrl-C —
+    propagates IMMEDIATELY so the ``finally`` cancels still-queued
+    lanes instead of starting them behind the operator's abort.
+    Already-running lanes are still waited out (subprocess-wait-bound
+    by their own timeouts), so nothing is orphaned.
 
     ``sequential`` (the --sequential debug flag) and a single lane run
     inline; ``max_workers`` ties lane concurrency to the same tuning
@@ -2230,7 +2238,7 @@ def _run_stage_lanes(
         return {name: fn() for name, fn in lanes}
     width = max(1, min(len(lanes), max_workers))
     results: dict[str, Any] = {}
-    first_error: BaseException | None = None
+    first_error: Exception | None = None
     pool = ThreadPoolExecutor(
         max_workers=width, thread_name_prefix="scan-stage",
     )
@@ -2239,7 +2247,12 @@ def _run_stage_lanes(
         for name, future in futures:
             try:
                 results[name] = future.result()
-            except BaseException as exc:  # noqa: BLE001 — awaited-all-then-reraise, see docstring
+            except Exception as exc:
+                # Ordinary lane failures only. A BaseException here is
+                # an abort delivered in (or raised through) result() —
+                # demoting it to first_error kept QUEUED lanes running
+                # for minutes after a Ctrl-C; let it fly into the
+                # finally, which cancels them.
                 logger.warning("stage lane %s failed", name)
                 if first_error is None:
                     first_error = exc
