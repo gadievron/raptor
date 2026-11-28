@@ -32,8 +32,10 @@ suppress.
 
 The verdict flows through the existing reachability chokepoint: /codeql +
 /agentic skip LLM analysis on absent-function findings (pre-LLM
-hard-suppress); /validate's demoter clamps attack-path proximity; /understand
---map annotates entry-points and sinks with the per-binary verdict + tier.
+hard-suppress); /validate's demoter clamps attack-path proximity. /understand
+has no verdict consumer — its binary lane is the mitigation enricher
+(`raptor-enrich-context-map-mitigation`), which reads exploit-feasibility
+posture, not oracle classifications.
 
 ## Operator usage
 

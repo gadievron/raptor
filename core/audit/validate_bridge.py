@@ -14,9 +14,14 @@ Freshness: verdict HISTORY is freshness-gated per file (SHA-256 via
 ``_stale_history_files``); feasibility verdicts, runtime evidence and
 mitigation profiles remain freshness-blind — candidates match purely
 on target path, so a run against an older checkout of the same path
-still contributes those as current evidence. A build-ID keyed cache
-exists (core/audit/build_id_cache.py) but is not wired into this
-flow — binaries may be re-analysed across commands.
+still contributes those as current evidence. Build-ID gating is not
+possible here today: /validate's findings.json records no binary
+identity (build-ID or content hash) on its feasibility / mitigation
+records, so this bridge has nothing to compare against the build-ID
+keyed cache (core/audit/build_id_cache.py — consumed instead by the
+audit binary bridge via ``load_binary_bridge(build_id_cache=...)``).
+Gating these imports needs the /validate producer to stamp the
+analysed binary's identity first.
 """
 
 from __future__ import annotations
