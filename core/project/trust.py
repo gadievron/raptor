@@ -330,16 +330,19 @@ def _run_archive_identity(
     from core.run.metadata import load_run_metadata
     from core.run.pin import resolve_run_pin
     from core.run.provenance import run_target
+    from core.run.resume_state_provenance import verified_target_path
     marker_dir = resolve_run_pin(run_dir).run_dir
     if marker_dir is None:
         return None, None
     meta = load_run_metadata(Path(marker_dir))
     stamp = run_target(meta)
     if isinstance(stamp, dict) and stamp.get("source") == "archive":
-        recorded = meta.get("target_path") if isinstance(meta, dict) else None
-        if isinstance(recorded, str) and recorded:
-            return stamp, recorded
-        return stamp, None
+        # Only the AUTHENTICATED sealed target rides out: the marker
+        # is in the sandbox write grant and the caller path-compares
+        # this value. Unstamped/tampered → None (the stamp witness
+        # abstains; the content-addressed cache-dir witness remains).
+        recorded = verified_target_path(meta or {}, Path(marker_dir))
+        return stamp, recorded
     return None, None
 
 
@@ -393,7 +396,15 @@ def _archive_target_equivalent(run_res: Path, proj_res: Path,
                 if recorded is not None:
                     try:
                         rec_res = Path(recorded).resolve()
-                        if run_res == rec_res or rec_res in run_res.parents:
+                        # Bound the containment arm: a recorded target
+                        # that resolves to a filesystem root would
+                        # vouch for EVERY path on that filesystem — no
+                        # legitimate archive extraction lives at "/",
+                        # so a root-recorded marker is tamper-shaped
+                        # and this witness abstains.
+                        if rec_res != Path(rec_res.anchor) and (
+                                run_res == rec_res
+                                or rec_res in run_res.parents):
                             return True
                     except OSError:
                         pass

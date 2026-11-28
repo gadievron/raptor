@@ -620,14 +620,52 @@ class OutermostMarkerTest(_PinCase):
 
 
 class OneTargetGateTest(_PinCase):
-    def _pinned_run(self, target: str) -> Path:
+    def _pinned_run(self, target: str, *, stamp: bool = True) -> Path:
         d = self.root / "out" / "pinned" / "audit_1"
         d.mkdir(parents=True)
-        save_json(d / RUN_METADATA_FILE, {
+        meta = {
             "status": "completed", "project": "pinned",
             "project_source": "session", "target_path": target,
-        })
+        }
+        if stamp:
+            # The gate only trusts a sealed target whose authorship
+            # stamp verifies — mirror what start_run writes.
+            from core.run.resume_state_provenance import (
+                stamp_target_path,
+            )
+            stamp_target_path(meta, d)
+        save_json(d / RUN_METADATA_FILE, meta)
         return d
+
+    def test_unstamped_target_fails_closed(self):
+        # A sealed target WITHOUT a verifying authorship stamp is
+        # exactly what a marker rewrite produces (the writer cannot
+        # mint without the key) — the privileged-write gate must not
+        # honour it.
+        from core.run.pin import pinned_write_target_ok
+        d = self._pinned_run(str(self.root / "code"), stamp=False)
+        self.assertFalse(pinned_write_target_ok(d))
+
+    def test_stamp_from_another_run_dir_fails_closed(self):
+        # Run-dir binding: a genuine stamp copied from a different
+        # run's marker must not vouch here.
+        from core.run.pin import pinned_write_target_ok
+        from core.run.resume_state_provenance import (
+            TARGET_PATH_PROVENANCE_KEY, stamp_target_path,
+        )
+        donor = self.root / "out" / "pinned" / "audit_donor"
+        donor.mkdir(parents=True)
+        meta = {
+            "status": "completed", "project": "pinned",
+            "project_source": "session",
+            "target_path": str(self.root / "code"),
+        }
+        stamp_target_path(meta, donor)
+        self.assertIn(TARGET_PATH_PROVENANCE_KEY, meta)
+        d = self.root / "out" / "pinned" / "audit_1"
+        d.mkdir(parents=True)
+        save_json(d / RUN_METADATA_FILE, meta)
+        self.assertFalse(pinned_write_target_ok(d))
 
     def test_matching_target_passes(self):
         from core.run.pin import pinned_write_target_ok

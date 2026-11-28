@@ -1480,6 +1480,16 @@ def start_run(output_dir: Path, command: str,
                 logger.debug("pin: could not seal the project target "
                              "into the run marker", exc_info=True)
         freeze_run_pin(output_dir, pin_project, pin_source)
+        # Seal the target's authorship beside the value (same key
+        # discipline as the worker stamp above): the marker lives in
+        # the sandbox write grant, and consumers grant target_path
+        # real authority (one-target write gate, recovered-target
+        # corroboration, archive equivalence, the digest's host-side
+        # fuzz census). Stamped LAST so it covers the final value —
+        # whether operator-supplied or inherited from the pinned
+        # project just above.
+        from core.run.resume_state_provenance import stamp_target_path
+        stamp_target_path(metadata, output_dir)
         # Order: persist metadata FIRST, then mark as active.
         #
         # Pre-fix `set_active_run_dir(output_dir)` ran BEFORE `save_json`.
@@ -3147,6 +3157,15 @@ def corroborate_target_path(run_dir: Path, candidate) -> str | None:
     ``.raptor-run.json`` at :func:`start_run` is the authoritative
     record of what this run was pointed at.
 
+    Only the AUTHENTICATED sealed value corroborates: the marker sits
+    in the sandbox write grant, so the ``target_path`` consumed here
+    must carry a verifying authorship stamp
+    (:func:`core.run.resume_state_provenance.verified_target_path`).
+    A sealed value WITHOUT one — legacy pre-stamp runs included —
+    cannot vouch for the candidate; corroboration then refuses rather
+    than letting a rewritten seal "corroborate" the tampered artefact
+    that copied it.
+
     Returns ``None`` when the candidate is consistent with the sealed
     path, or when there is nothing to corroborate against (no metadata
     file, no ``target_path`` field — older runs). Returns a
@@ -3160,6 +3179,16 @@ def corroborate_target_path(run_dir: Path, candidate) -> str | None:
     sealed = (meta or {}).get("target_path")
     if not sealed or not isinstance(sealed, str):
         return None
+    from core.run.resume_state_provenance import verified_target_path
+    if verified_target_path(meta or {}, Path(run_dir)) is None:
+        from core.security.log_sanitisation import sanitise_for_terminal
+        return (
+            f"the target_path sealed in {RUN_METADATA_FILE} "
+            f"({sanitise_for_terminal(sealed, max_len=200)}) has no "
+            f"verifying authorship stamp (legacy pre-stamp run, moved "
+            f"run dir, or a rewritten marker) — it cannot corroborate "
+            f"the recovered path; pass the target explicitly"
+        )
     try:
         if Path(sealed).resolve() == Path(candidate).resolve():
             return None

@@ -14,11 +14,18 @@ per-purpose key:
 * the **persisted cost cap** (``max_cost_usd`` in a pipeline's pinned
   run config) — a rewritten cap (``0``/huge) silently lifted the
   operator's budget on resume.
+* the **sealed run target** (``target_path`` in the run metadata) —
+  the authoritative record of what the run was pointed at. Consumers
+  grant it real authority: the one-target gate admits privileged
+  project-store writes on it, target corroboration vets recovered
+  paths against it, the archive-equivalence arm path-compares it, and
+  the digest's fuzz census WALKS it host-side. Unstamped it was
+  rewritable by anything holding the run-dir write grant.
 
-Both are resume-state integrity records with the same writer (the run
-owner) and the same reader (the resume path), so they deliberately
+All are resume-state integrity records with the same writer (the run
+owner) and the same reader (the readback path), so they deliberately
 share ONE key file — ``$XDG_DATA_HOME/raptor/resume-state-mac.key`` —
-distinct per-``kind`` fields keep the two token spaces from cross-
+distinct per-``kind`` fields keep the token spaces from cross-
 verifying. The key is never shared with any OTHER subsystem's key file
 (:mod:`core.security.mac_key` doctrine) and lives outside every
 LLM-writable and sandbox-readable tree. A verified token proves the
@@ -75,8 +82,12 @@ WORKER_PROVENANCE_KEY = "tool_pid_provenance"
 #: Run-config key under which the cost-cap token is stored.
 COST_CAP_PROVENANCE_KEY = "max_cost_usd_provenance"
 
+#: Metadata key under which the sealed-target token is stored.
+TARGET_PATH_PROVENANCE_KEY = "target_path_provenance"
+
 _WORKER_KIND = "run-worker-liveness"
 _COST_CAP_KIND = "audit-resume-cost-cap"
+_TARGET_KIND = "run-target-path"
 
 _warned_paths: set[str] = set()
 
@@ -344,13 +355,72 @@ def verify_cost_cap(config: Mapping[str, Any], out_dir: Path) -> bool:
         return False
 
 
+# ── Sealed run targets (run metadata) ────────────────────────────────
+
+def _target_fields(value: str, out_dir: Path) -> dict[str, str]:
+    return {
+        "kind": _TARGET_KIND,
+        "target_path": value,
+        "run_dir": str(Path(out_dir).resolve()),
+    }
+
+
+def stamp_target_path(record: dict[str, Any], out_dir: Path) -> None:
+    """Stamp a metadata dict's sealed ``target_path`` at write time,
+    bound to *out_dir* — the run dir the metadata is persisted under
+    (a stamped target copied into another run's marker must not vouch
+    there). A record WITHOUT a target — or one minted with no usable
+    key — ends up with no token: readers treat the sealed target as
+    unverified (legacy posture: warn / fail closed at trust-granting
+    branches, never crash)."""
+    record.pop(TARGET_PATH_PROVENANCE_KEY, None)
+    value = record.get("target_path")
+    if not isinstance(value, str) or not value:
+        return
+    try:
+        token = _mint(_target_fields(value, out_dir))
+    except OSError:
+        # Unresolvable run dir: persist unstamped — demote-never-error.
+        return
+    if token:
+        record[TARGET_PATH_PROVENANCE_KEY] = token
+
+
+def verified_target_path(
+    record: Mapping[str, Any], out_dir: Path,
+) -> str | None:
+    """The record's sealed ``target_path`` when its stamp verifies for
+    THIS run dir under THIS install's key, else None — for unstamped
+    (legacy pre-upgrade / foreign / attacker-rewritten) records, for a
+    stamp copied from another run dir, and on any verification failure.
+    Never raises: None is the caller's degrade path (the gates treat
+    the target as unrecorded or refuse, per their own posture)."""
+    if not isinstance(record, Mapping):
+        return None
+    value = record.get("target_path")
+    if not isinstance(value, str) or not value:
+        return None
+    token = record.get(TARGET_PATH_PROVENANCE_KEY)
+    if not token:
+        return None
+    try:
+        if _verify(_target_fields(value, out_dir), token):
+            return value
+    except OSError:
+        return None
+    return None
+
+
 __all__ = [
     "COST_CAP_PROVENANCE_KEY",
+    "TARGET_PATH_PROVENANCE_KEY",
     "WORKER_PROVENANCE_KEY",
     "first_unverified_liveness_report",
     "key_usable",
     "stamp_cost_cap",
+    "stamp_target_path",
     "stamp_worker_record",
+    "verified_target_path",
     "verify_cost_cap",
     "verify_worker_record",
 ]

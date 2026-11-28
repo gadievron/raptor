@@ -586,10 +586,23 @@ def pinned_write_target_ok(out_dir: str | os.PathLike[str],
     """
     if target is None:
         pinned = False
+        unverified = False
         try:
             meta = load_run_metadata(Path(out_dir))
             target = (meta or {}).get("target_path")
             pinned = isinstance(meta, dict) and "project" in meta
+            if isinstance(target, str) and target:
+                # The marker sits in the sandbox write grant: the gate
+                # may only trust a sealed target whose authorship
+                # stamp verifies for this run dir. Unstamped (legacy
+                # pre-stamp, moved dir) or tampered → fail closed
+                # below, same posture as the deleted-field forgery.
+                from core.run.resume_state_provenance import (
+                    verified_target_path,
+                )
+                unverified = (
+                    verified_target_path(meta or {}, Path(out_dir))
+                    is None)
         except Exception:  # noqa: BLE001 — unreadable metadata: no target
             target = None
         if target is not None and not isinstance(target, str):
@@ -605,6 +618,14 @@ def pinned_write_target_ok(out_dir: str | os.PathLike[str],
                 "target_path — every pinned marker is written with "
                 "one, so its absence is tamper-shaped; suppressing "
                 "the project-store write (fail closed)", out_dir)
+            return False
+        if target and unverified:
+            logger.warning(
+                "pin: run %s records a target_path without a verifying "
+                "authorship stamp (legacy pre-stamp run, moved run "
+                "dir, or a rewritten marker) — suppressing the "
+                "project-store write (fail closed); re-run with an "
+                "explicit --target to re-seal it", out_dir)
             return False
     if not target:
         return True

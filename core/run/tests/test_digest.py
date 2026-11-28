@@ -14,13 +14,18 @@ from core.run.digest import (
 )
 
 
-def _meta(run: Path, **over):
+def _meta(run: Path, _stamp_target: bool = True, **over):
     meta = {
         "command": "agentic",
         "timestamp": "2026-01-01T00:00:00+00:00",
         "status": "completed",
     }
     meta.update(over)
+    if _stamp_target and meta.get("target_path"):
+        # Mirror start_run: the fuzz census walks only a sealed target
+        # whose authorship stamp verifies.
+        from core.run.resume_state_provenance import stamp_target_path
+        stamp_target_path(meta, run)
     (run / ".raptor-run.json").write_text(json.dumps(meta),
                                           encoding="utf-8")
 
@@ -438,6 +443,24 @@ class TestFuzzHarnessLine:
         out = render_run_digest(d)
         assert "What matters" in out
         assert "fuzz harness" not in out
+
+    def test_unverified_target_path_skips_census(
+            self, tmp_path, monkeypatch):
+        # The sealed target drives a host-side filesystem WALK; a
+        # marker rewrite (or a legacy pre-stamp marker) must not steer
+        # it — unverified targets skip the census entirely.
+        target = self._target_with_harnesses(tmp_path)
+        run = tmp_path / "run"
+        run.mkdir()
+        _meta(run, _stamp_target=False, target_path=str(target))
+        import packages.fuzzing.harness_census as hc
+
+        def _explode(_path):  # pragma: no cover - trap
+            raise AssertionError(
+                "census must not walk an unverified target")
+
+        monkeypatch.setattr(hc, "census_fuzz_harnesses", _explode)
+        assert read_run_digest(run).fuzz_harness_counts == {}
 
     def test_absent_or_bogus_target_path_skips(self, tmp_path):
         run = tmp_path / "run"

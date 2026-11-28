@@ -1,6 +1,7 @@
-"""Authorship tokens over resume-state fields (worker liveness +
-persisted cost caps) — mint/verify round trips, tamper rejection, and
-the demote-never-error degrade shapes readers rely on."""
+"""Authorship tokens over resume-state fields (worker liveness,
+persisted cost caps, sealed run targets) — mint/verify round trips,
+tamper rejection, and the demote-never-error degrade shapes readers
+rely on."""
 
 from __future__ import annotations
 
@@ -189,6 +190,74 @@ class TestCostCap:
         assert not rsp.verify_cost_cap(cfg, tmp_path)
 
 
+class TestTargetPath:
+    def test_stamp_then_verified_returns_value(self, tmp_path: Path):
+        record = {"target_path": "/src/app"}
+        rsp.stamp_target_path(record, tmp_path)
+        assert rsp.TARGET_PATH_PROVENANCE_KEY in record
+        assert rsp.verified_target_path(record, tmp_path) == "/src/app"
+
+    def test_json_round_trip_verifies(self, tmp_path: Path):
+        import json
+        record = {"target_path": "/src/app"}
+        rsp.stamp_target_path(record, tmp_path)
+        assert rsp.verified_target_path(
+            json.loads(json.dumps(record)), tmp_path) == "/src/app"
+
+    def test_tampered_target_fails(self, tmp_path: Path):
+        # The rewrite class: a run-dir writer swapping the sealed
+        # target for a tree it controls must not be vouched for.
+        record = {"target_path": "/src/app"}
+        rsp.stamp_target_path(record, tmp_path)
+        record["target_path"] = "/attacker/tree"
+        assert rsp.verified_target_path(record, tmp_path) is None
+
+    def test_cross_run_copy_fails(self, tmp_path: Path):
+        # A stamped target copied into ANOTHER run's marker must not
+        # vouch there: the token binds the run dir it was minted for.
+        record = {"target_path": "/src/app"}
+        rsp.stamp_target_path(record, tmp_path / "run-a")
+        assert rsp.verified_target_path(
+            record, tmp_path / "run-a") == "/src/app"
+        assert rsp.verified_target_path(
+            record, tmp_path / "run-b") is None
+
+    def test_legacy_unstamped_fails_quietly(self, tmp_path: Path):
+        assert rsp.verified_target_path(
+            {"target_path": "/src/app"}, tmp_path) is None
+        assert rsp.verified_target_path({}, tmp_path) is None
+
+    def test_non_mapping_fails_quietly(self, tmp_path: Path):
+        assert rsp.verified_target_path(None, tmp_path) is None  # type: ignore[arg-type]
+
+    def test_targetless_record_never_stamped(self, tmp_path: Path):
+        record = {"status": "running"}
+        rsp.stamp_target_path(record, tmp_path)
+        assert rsp.TARGET_PATH_PROVENANCE_KEY not in record
+
+    def test_non_string_target_never_stamped(self, tmp_path: Path):
+        record = {"target_path": ["not", "a", "string"]}
+        rsp.stamp_target_path(record, tmp_path)
+        assert rsp.TARGET_PATH_PROVENANCE_KEY not in record
+
+    def test_restamp_replaces_stale_token(self, tmp_path: Path):
+        record = {"target_path": "/src/app"}
+        rsp.stamp_target_path(record, tmp_path)
+        record["target_path"] = "/src/other"
+        rsp.stamp_target_path(record, tmp_path)
+        assert rsp.verified_target_path(record, tmp_path) == "/src/other"
+
+    def test_worker_token_never_cross_verifies(self, tmp_path: Path):
+        # Shared key, distinct kinds: a worker token replayed into the
+        # target slot must not verify even for the same run dir.
+        donor = {"tool_pid": 4242, "tool_pid_start": "1"}
+        rsp.stamp_worker_record(donor, tmp_path)
+        record = {"target_path": "/src/app",
+                  rsp.TARGET_PATH_PROVENANCE_KEY:
+                      donor[rsp.WORKER_PROVENANCE_KEY]}
+        assert rsp.verified_target_path(record, tmp_path) is None
+
+
 class TestUnresolvableRunDir:
     """A run-dir path that cannot be resolved demotes, never errors."""
 
@@ -234,6 +303,18 @@ class TestUnresolvableRunDir:
         rsp.stamp_cost_cap(config, tmp_path)
         with self._vanished_cwd(tmp_path) as rel:
             assert rsp.verify_cost_cap(config, rel) is False
+
+    def test_stamp_target_persists_unstamped(self, tmp_path: Path):
+        record = {"target_path": "/src/app"}
+        with self._vanished_cwd(tmp_path) as rel:
+            rsp.stamp_target_path(record, rel)
+        assert rsp.TARGET_PATH_PROVENANCE_KEY not in record
+
+    def test_verified_target_degrades_none(self, tmp_path: Path):
+        record = {"target_path": "/src/app"}
+        rsp.stamp_target_path(record, tmp_path)
+        with self._vanished_cwd(tmp_path) as rel:
+            assert rsp.verified_target_path(record, rel) is None
 
 
 class TestKeyHandling:

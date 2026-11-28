@@ -1407,6 +1407,62 @@ class TestCorroborateTargetPath(unittest.TestCase):
             self.assertIsNone(corroborate_target_path(run_dir, None))
             self.assertIsNone(corroborate_target_path(run_dir, ""))
 
+    def test_start_run_stamps_the_sealed_target(self):
+        from core.run.resume_state_provenance import (
+            TARGET_PATH_PROVENANCE_KEY,
+            verified_target_path,
+        )
+        with TemporaryDirectory() as d:
+            target = Path(d) / "repo"
+            target.mkdir()
+            run_dir = Path(d) / "run"
+            start_run(run_dir, "audit", target=target)
+            meta = load_json(run_dir / RUN_METADATA_FILE)
+            self.assertIn(TARGET_PATH_PROVENANCE_KEY, meta)
+            self.assertEqual(
+                verified_target_path(meta, run_dir), str(target))
+
+    def test_unstamped_sealed_target_cannot_corroborate(self):
+        """The marker lives in the run dir — writable by sandboxed
+        children and build steps — so a sealed target with no verifying
+        authorship stamp (legacy / rewritten) must refuse to vouch for
+        a recovered path, even a 'matching' one."""
+        from core.run.metadata import corroborate_target_path
+        with TemporaryDirectory() as d:
+            target = Path(d) / "repo"
+            target.mkdir()
+            run_dir = Path(d) / "run"
+            start_run(run_dir, "audit", target=target)
+            marker = run_dir / RUN_METADATA_FILE
+            meta = load_json(marker)
+            from core.run.resume_state_provenance import (
+                TARGET_PATH_PROVENANCE_KEY,
+            )
+            meta.pop(TARGET_PATH_PROVENANCE_KEY, None)
+            save_json(marker, meta)
+            msg = corroborate_target_path(run_dir, target)
+            self.assertIsNotNone(msg)
+            self.assertIn("authorship stamp", msg)
+
+    def test_rewritten_sealed_target_cannot_corroborate(self):
+        """A marker rewrite that swaps the sealed target (keeping the
+        stale stamp) must not vouch for the swapped-in path."""
+        from core.run.metadata import corroborate_target_path
+        with TemporaryDirectory() as d:
+            target = Path(d) / "repo"
+            target.mkdir()
+            evil = Path(d) / "evil"
+            evil.mkdir()
+            run_dir = Path(d) / "run"
+            start_run(run_dir, "audit", target=target)
+            marker = run_dir / RUN_METADATA_FILE
+            meta = load_json(marker)
+            meta["target_path"] = str(evil)
+            save_json(marker, meta)
+            msg = corroborate_target_path(run_dir, evil)
+            self.assertIsNotNone(msg)
+            self.assertIn("authorship stamp", msg)
+
 
 class TestCoverageProgress(_ProjectRunCase):
     _checklist = TestRunCoverageSnapshot._checklist

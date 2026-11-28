@@ -115,6 +115,11 @@ class RunDigest:
     residue_journal_unreadable: bool = False
     # target (sealed into .raptor-run.json at start_run)
     target_path: str | None = None
+    # True only when the sealed target's authorship stamp verifies
+    # for this run dir (core.run.resume_state_provenance): host-side
+    # consumers that WALK the path (the fuzz census) require it;
+    # display lanes may render the unverified value escaped.
+    target_path_verified: bool = False
     # shipped fuzz harnesses on the target tree, engine → count
     # (packages.fuzzing.harness_census; read once at digest build,
     # terminal runs only). Empty when none found / census failed.
@@ -179,6 +184,9 @@ def _read_lifecycle(digest: RunDigest) -> None:
     target = meta.get("target_path")
     if isinstance(target, str) and target:
         digest.target_path = target
+        from core.run.resume_state_provenance import verified_target_path
+        digest.target_path_verified = (
+            verified_target_path(meta, digest.run_dir) is not None)
     extra = meta.get("extra")
     if isinstance(extra, dict):
         err = extra.get("error")
@@ -548,13 +556,16 @@ def _read_fuzz_census(digest: RunDigest) -> None:
     Terminal runs only: ``raptor-run-status`` polls this reader on
     LIVE runs, and the census (cheap as it is) must never become a
     per-poll tree scan or a mid-pipeline stage. The target path is
-    the one sealed into ``.raptor-run.json`` at start_run; the
-    census only ever READS the tree, and the digest line renders
-    counts + engine-name constants — never target-derived names.
+    the one sealed into ``.raptor-run.json`` at start_run — walked
+    ONLY when its authorship stamp verifies (the marker is in the
+    sandbox write grant; a rewritten path must not steer a host-side
+    tree walk). The census only ever READS the tree, and the digest
+    line renders counts + engine-name constants — never
+    target-derived names.
     """
     if digest.status == "running":
         return
-    if not digest.target_path:
+    if not digest.target_path or not digest.target_path_verified:
         return
     target = Path(digest.target_path)
     if not target.is_dir():

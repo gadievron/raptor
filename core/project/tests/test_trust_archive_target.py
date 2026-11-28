@@ -69,9 +69,12 @@ class ArchiveProjectFixture(unittest.TestCase):
         return d
 
     def _run_dir(self, target_path: Path, *,
-                 archive_sha: str | None = None) -> Path:
+                 archive_sha: str | None = None,
+                 stamp_target: bool = True) -> Path:
         """A pinned run dir whose marker records *target_path* and,
-        optionally, an archive acquisition stamp."""
+        optionally, an archive acquisition stamp. ``stamp_target=False``
+        writes a legacy/tampered-shaped marker whose sealed target
+        carries no authorship stamp."""
         run_dir = Path(self.project.output_dir) / "scan-20260925-000000-x"
         run_dir.mkdir(parents=True, exist_ok=True)
         manifest: dict = {}
@@ -89,6 +92,9 @@ class ArchiveProjectFixture(unittest.TestCase):
             "manifest": manifest,
             "status": "running",
         }
+        if stamp_target:
+            from core.run.resume_state_provenance import stamp_target_path
+            stamp_target_path(marker, run_dir)
         (run_dir / ".raptor-run.json").write_text(
             json.dumps(marker), encoding="utf-8")
         return run_dir
@@ -109,6 +115,38 @@ class TestManifestShaWitness(ArchiveProjectFixture):
         run_dir = self._run_dir(extracted, archive_sha="0" * 64)
         self.assertFalse(
             run_target_matches_project(str(extracted), str(run_dir)))
+
+    def test_matching_sha_off_cache_needs_verified_recorded_target(self):
+        # The recorded target the stamp witness path-compares comes
+        # from the run marker — writable by sandboxed children — so it
+        # only rides when its authorship stamp verifies. Control: a
+        # stamped off-cache recorded target matches.
+        extracted = self.root / "elsewhere"
+        extracted.mkdir()
+        run_dir = self._run_dir(extracted, archive_sha=self.sha)
+        self.assertTrue(
+            run_target_matches_project(str(extracted), str(run_dir)))
+
+    def test_unstamped_recorded_target_abstains(self):
+        # Same marker shape without the authorship stamp (legacy or
+        # rewritten): the stamp witness abstains, and off the
+        # extraction cache nothing else vouches — fail closed.
+        extracted = self.root / "elsewhere"
+        extracted.mkdir()
+        run_dir = self._run_dir(extracted, archive_sha=self.sha,
+                                stamp_target=False)
+        self.assertFalse(
+            run_target_matches_project(str(extracted), str(run_dir)))
+
+    def test_root_recorded_target_abstains(self):
+        # A recorded target resolving to the filesystem root would put
+        # EVERY path inside it via the containment arm; no legitimate
+        # extraction lives at "/", so the witness abstains.
+        run_dir = self._run_dir(Path("/"), archive_sha=self.sha)
+        foreign = self.root / "foreign"
+        foreign.mkdir()
+        self.assertFalse(
+            run_target_matches_project(str(foreign), str(run_dir)))
 
     def test_no_acquisition_stamp_fails_closed_off_cache(self):
         # No stamp AND a target outside the project's extraction

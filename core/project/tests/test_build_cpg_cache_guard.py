@@ -119,9 +119,11 @@ class TestTargetCorroboration:
         understand_dir = _make_understand_dir(tmp_path)
         sealed_target = tmp_path / "sealed-src"
         sealed_target.mkdir()
+        from core.run.resume_state_provenance import stamp_target_path
+        meta = {"target_path": str(sealed_target)}
+        stamp_target_path(meta, understand_dir)
         (understand_dir / ".raptor-run.json").write_text(
-            json.dumps({"target_path": str(sealed_target)}),
-            encoding="utf-8",
+            json.dumps(meta), encoding="utf-8",
         )
         rc, built = _run_main(
             cpg_cli, monkeypatch, understand_dir, is_project=True,
@@ -133,6 +135,24 @@ class TestTargetCorroboration:
     def test_matching_sealed_target_builds(self, cpg_cli, monkeypatch,
                                            tmp_path: Path):
         understand_dir = _make_understand_dir(tmp_path)
+        from core.run.resume_state_provenance import stamp_target_path
+        meta = {"target_path": str(tmp_path / "src")}
+        stamp_target_path(meta, understand_dir)
+        (understand_dir / ".raptor-run.json").write_text(
+            json.dumps(meta), encoding="utf-8",
+        )
+        rc, built = _run_main(
+            cpg_cli, monkeypatch, understand_dir, is_project=True,
+        )
+        assert rc == 0
+        assert len(built) == 1
+
+    def test_unstamped_sealed_target_refuses(self, cpg_cli, monkeypatch,
+                                             tmp_path: Path, capsys):
+        # The run marker is itself a run-dir artefact: a sealed target
+        # with no verifying authorship stamp (legacy or rewritten) must
+        # refuse to corroborate, even when the paths agree.
+        understand_dir = _make_understand_dir(tmp_path)
         (understand_dir / ".raptor-run.json").write_text(
             json.dumps({"target_path": str(tmp_path / "src")}),
             encoding="utf-8",
@@ -140,5 +160,6 @@ class TestTargetCorroboration:
         rc, built = _run_main(
             cpg_cli, monkeypatch, understand_dir, is_project=True,
         )
-        assert rc == 0
-        assert len(built) == 1
+        assert rc == 1
+        assert built == []
+        assert "authorship stamp" in capsys.readouterr().err
