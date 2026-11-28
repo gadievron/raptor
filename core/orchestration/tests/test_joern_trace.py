@@ -90,6 +90,21 @@ class TestExtractSourceSink:
         _, sink = extract_source_sink(trace)
         assert sink == "execute"
 
+    def test_scalar_meta_and_steps_degrade(self):
+        """LLM-authored traces can render meta as prose and steps rows
+        as strings; pre-fix meta.get()/step.get() raised AttributeError
+        instead of degrading."""
+        trace = {
+            "meta": "freeform prose",
+            "steps": [
+                {"type": "sink", "definition": "memcpy(out, buf, n)"},
+                "a bare string step",
+            ],
+        }
+        source, sink = extract_source_sink(trace)
+        assert source is None
+        assert sink == "memcpy"
+
 
 class TestEnrichTraceWithJoern:
     def test_confirmed_flow_annotates_and_upgrades(self):

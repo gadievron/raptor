@@ -5,10 +5,35 @@ from __future__ import annotations
 from core.testing.processes import run_in_process_group as _run_memory_process
 
 from core.orchestration.validate_joern import (
+    _clear_prior_annotations,
     attach_slice_evidence,
     confirm_finding_flow,
     enrich_attack_surface_with_taint,
 )
+
+
+class TestClearPriorAnnotations:
+    def test_scalar_rows_skipped(self):
+        """LLM-authored surfaces carry scalar rows in sources/sinks;
+        pre-fix .pop() on a string row raised AttributeError."""
+        surface = {
+            "sources": [
+                "GET /route",
+                {"method": "f", "has_taint_flow": True},
+            ],
+            "sinks": [
+                42,
+                {"location": "a.c:5", "taint_reached_from": ["f"]},
+            ],
+            "taint_summary": {"flows": 1},
+        }
+        _clear_prior_annotations(surface)
+        assert "has_taint_flow" not in surface["sources"][1]
+        assert "taint_reached_from" not in surface["sinks"][1]
+        assert "taint_summary" not in surface
+        # Scalar rows survive untouched.
+        assert surface["sources"][0] == "GET /route"
+        assert surface["sinks"][0] == 42
 
 
 class FakeFlow:

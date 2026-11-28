@@ -63,7 +63,11 @@ def extract_source_sink(trace: dict[str, Any]) -> tuple[str | None, str | None]:
     Sink: ``meta.target_sink`` when it is a plain name, else the call
     name parsed from the last sink-type step's ``definition``.
     """
-    meta = trace.get("meta") or {}
+    # Traces are LLM-authored JSON — meta and steps rows can arrive as
+    # scalars; degrade to "nothing extracted" instead of crashing.
+    meta = trace.get("meta")
+    if not isinstance(meta, dict):
+        meta = {}
 
     source = meta.get("entry_point")
     if not _is_identifier(source):
@@ -74,6 +78,8 @@ def extract_source_sink(trace: dict[str, Any]) -> tuple[str | None, str | None]:
         sink = _last_call_name(sink)
     if not sink:
         for step in reversed(trace.get("steps") or []):
+            if not isinstance(step, dict):
+                continue
             if step.get("type") == "sink":
                 sink = _last_call_name(step.get("definition"))
                 if not _is_identifier(sink):

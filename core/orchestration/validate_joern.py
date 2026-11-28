@@ -192,10 +192,17 @@ def _sink_call_name(
 
 
 def _clear_prior_annotations(attack_surface: dict[str, Any]) -> None:
+    # The surface is LLM-authored: sources/sinks rows can be bare
+    # strings or other scalars — skip those instead of crashing on
+    # .pop() (there is nothing to clear on a scalar row anyway).
     for source in attack_surface.get("sources") or []:
+        if not isinstance(source, dict):
+            continue
         for key in _SOURCE_KEYS:
             source.pop(key, None)
     for sink in attack_surface.get("sinks") or []:
+        if not isinstance(sink, dict):
+            continue
         for key in _SINK_KEYS:
             sink.pop(key, None)
     attack_surface.pop("taint_summary", None)
