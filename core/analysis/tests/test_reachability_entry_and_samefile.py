@@ -129,6 +129,42 @@ def test_function_called_only_from_test_file_entry_is_not_reachable():
     assert _er(inv, "tests/test_app.c", "run_app", 1) != "reachable"
 
 
+def test_framework_decorated_test_fixture_does_not_seed_entries():
+    # The framework entry sets (decorator- and registration-derived)
+    # are built over the FULL inventory — the entry-set union must
+    # apply the same test-path filter as the item walk above, or a
+    # decorated test helper (``@pytest.fixture``, a fixture app's
+    # ``@app.route``) seeds the entry set and every production
+    # function it calls reads entry-reachable.
+    prod = _file("pkg/mod.py", "python",
+                 [_fn("_helper", 1)], [])
+    test = _file("tests/test_x.py", "python",
+                 [_fn("fix", 1)],
+                 [{"caller": "fix", "chain": ["_helper"], "line": 2}],
+                 imports={"_helper": "pkg.mod._helper"})
+    test["call_graph"]["decorated_functions"] = [
+        {"name": "fix", "line": 1, "decorators": [["pytest", "fixture"]]},
+    ]
+    inv = _inv(prod, test)
+    assert _er(inv, "pkg/mod.py", "_helper", 1) == "no_path_from_entry"
+
+
+def test_framework_decorated_prod_function_still_seeds_entries():
+    # Two-direction: the identical decorated shape in a PRODUCTION
+    # file must keep seeding the entry set.
+    prod = _file("pkg/mod.py", "python",
+                 [_fn("_helper", 1)], [])
+    app = _file("pkg/app.py", "python",
+                [_fn("view", 1)],
+                [{"caller": "view", "chain": ["_helper"], "line": 2}],
+                imports={"_helper": "pkg.mod._helper"})
+    app["call_graph"]["decorated_functions"] = [
+        {"name": "view", "line": 1, "decorators": [["app", "route"]]},
+    ]
+    inv = _inv(prod, app)
+    assert _er(inv, "pkg/mod.py", "_helper", 1) == "reachable"
+
+
 # ---------------------------------------------------------------------------
 # Same-file bare-name fast-path: header includes are not name bindings
 # ---------------------------------------------------------------------------

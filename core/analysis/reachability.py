@@ -3483,13 +3483,14 @@ def _entry_functions(inventory: dict[str, Any]) -> frozenset:
             continue
         lang = fr.get("language") or ""
         path = fr.get("path") or ""
-        # Test files never seed entries. The framework entry sets below
-        # are built with exclude_test_files=True; without the same
-        # exclusion here a test-file item (a test ``main``, a public
-        # test helper) seeds the entry set, and forward_closure expands
-        # SEED nodes normally (it only blocks traversal INTO test-file
-        # callees) — so production functions called only from tests
-        # read entry-reachable.
+        # Test files never seed entries. Without this exclusion a
+        # test-file item (a test ``main``, a public test helper) seeds
+        # the entry set, and forward_closure expands SEED nodes
+        # normally (it only blocks traversal INTO test-file callees) —
+        # so production functions called only from tests read
+        # entry-reachable. The framework entry sets unioned in below
+        # need the same filter: the index deliberately builds them over
+        # the FULL inventory and leaves filtering to the public API.
         if _is_test_file(path):
             continue
         items = fr.get("items", []) or []
@@ -3507,8 +3508,14 @@ def _entry_functions(inventory: dict[str, Any]) -> frozenset:
                     line=int(item.get("line_start") or 0),
                 ))
     idx = _get_or_build_index(inventory, exclude_test_files=True)
-    entries |= idx.framework_callable
-    entries |= idx.framework_registered
+    # Same test-path filter the other public consumers apply: a
+    # ``@app.route`` on a test helper (fixture apps are full of them)
+    # must not seed the entry set, or every production function the
+    # test app calls reads entry-reachable.
+    entries |= {fn for fn in idx.framework_callable
+                if fn.file_path not in idx.test_paths}
+    entries |= {fn for fn in idx.framework_registered
+                if fn.file_path not in idx.test_paths}
     frozen = frozenset(entries)
     with _ENTRY_SET_CACHE_LOCK:
         _ENTRY_SET_CACHE[inv_id] = (inventory, frozen)
