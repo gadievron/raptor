@@ -26,12 +26,29 @@ def test_unknown_signal_number_is_labelled():
         "signal:UNKNOWN(99)")
 
 
-def test_canary_classifies_stack_smashing_for_every_shape():
+def test_canary_with_sigabrt_classifies_stack_smashing():
     canary = b"... *** stack smashing detected ***: terminated\n"
-    for rc, timed_out in ((0, False), (1, False),
-                          (-signal.SIGABRT, False), (None, True)):
-        assert daemon_mod._classify_exit(rc, canary, timed_out) == (
-            "stack_smashing"), (rc, timed_out)
+    out = daemon_mod._classify_exit(-signal.SIGABRT, canary, False)
+    assert out == "stack_smashing"
+
+
+def test_printed_canary_message_alone_does_not_forge_the_class():
+    """The stderr substring is target-printable: a hostile target that
+    writes the glibc message and exits 0 (or any non-SIGABRT shape)
+    must classify by its real wait status — glibc's fortify abort
+    always terminates with SIGABRT, so the co-signal requirement
+    costs no true positives."""
+    canary = b"... *** stack smashing detected ***: terminated\n"
+    assert daemon_mod._classify_exit(0, canary, False) == "clean"
+    assert daemon_mod._classify_exit(1, canary, False) == "exit:1"
+    assert daemon_mod._classify_exit(
+        -signal.SIGSEGV, canary, False) == "signal:SIGSEGV"
+    assert daemon_mod._classify_exit(None, canary, True) == "timeout"
+
+
+def test_sigabrt_without_the_canary_message_is_a_plain_signal():
+    assert daemon_mod._classify_exit(
+        -signal.SIGABRT, b"", False) == "signal:SIGABRT"
 
 
 def test_plain_classes():

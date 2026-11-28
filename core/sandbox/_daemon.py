@@ -1045,10 +1045,20 @@ def _classify_exit(rc: "int | None", target_stderr: bytes,
     timeout. The verbs used to disagree — the probe emitted numeric
     ``signal:{-rc}`` and had no canary check, so a consumer keying on
     either spelling missed the other verb's runs and probe runs never
-    classified stack smashing. The canary overrides every other class
-    (a smashed stack is the verdict whether the process was reaped,
-    exited "cleanly" through a handler, or timed out)."""
-    if _CANARY_ABORT_SIGNAL in (target_stderr or b""):
+    classified stack smashing.
+
+    The canary verdict requires BOTH the glibc message on stderr AND
+    the SIGABRT wait status. The stderr substring alone is
+    target-printable — any process can write ``stack smashing
+    detected`` to fd 2 and exit 0, forging a canary abort that never
+    happened into crash triage — while glibc's fortify abort path
+    (``__stack_chk_fail`` → ``__libc_message`` → ``abort()``) always
+    terminates the process with SIGABRT, so demanding the co-signal
+    costs no true positives. The combined check still overrides the
+    plain ``signal:SIGABRT`` class: with the message present, the
+    kernel-attributed abort is the canary's."""
+    if (_CANARY_ABORT_SIGNAL in (target_stderr or b"")
+            and rc is not None and rc == -signal.SIGABRT):
         return "stack_smashing"
     if timed_out:
         return "timeout"
