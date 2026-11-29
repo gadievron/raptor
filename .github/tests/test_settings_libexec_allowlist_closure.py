@@ -65,15 +65,7 @@ PROMPT_INTENDED: dict[str, str] = {
 # decision, owed and tracked here, not made by this test. Moving a
 # name out of this table = adding its settings.json entry in the
 # same reviewed change.
-PENDING_OPERATOR_DECISION: dict[str, str] = {
-    "raptor-crash-analysis-outcome": (
-        "mechanical run-dir-scoped verified-outcome recorder "
-        "(crash-analysis.md step 11), same nature as the allowlisted "
-        "raptor-run-lifecycle / raptor-verified-outcomes stubs; "
-        "pre-approval owed so dispatched /crash-analysis runs do not "
-        "skip the recording step on a denied prompt"
-    ),
-}
+PENDING_OPERATOR_DECISION: dict[str, str] = {}
 
 
 def _doc_files() -> list[Path]:

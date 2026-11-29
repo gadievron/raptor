@@ -16,6 +16,7 @@
       "Bash(libexec/raptor-build-cpg-cache *)",
       "Bash(libexec/raptor-clone-repo *)",
       "Bash(libexec/raptor-coverage-summary *)",
+      "Bash(libexec/raptor-crash-analysis-outcome *)",
       "Bash(libexec/raptor-cve-checker *)",
       "Bash(libexec/raptor-cve-diff *)",
       "Bash(libexec/raptor-cve-env *)",
