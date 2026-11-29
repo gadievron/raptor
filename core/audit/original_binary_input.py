@@ -2903,8 +2903,14 @@ def _postloop_plain(ticket,outcome,*,physical):
     if type(review) is not dict or not frozenset(map(type,review)).issubset((str,)):
         return False
     history=dict.get(review,'review_claims')
+    # A committed binary callee-continuation re-review always records the
+    # binary contexts it consumed under 'binary_inputs' (an uncommittable
+    # capture never publishes), so with the validated projection that key is
+    # required; without it every retained-input key stays refused. Source-
+    # family retained inputs are never plain for the binary postloop.
     if (type(history) is not dict or not frozenset(map(type,history)).issubset((str,))
-            or any(name in history for name in ('source_inputs','reference_inputs','binary_inputs'))):
+            or any(name in history for name in ('source_inputs','reference_inputs'))
+            or ('binary_inputs' in history)!=(projection is not None)):
         return False
     _bc=_BINARY_CHECKER_BINDING
     _bf=_bc[0]
