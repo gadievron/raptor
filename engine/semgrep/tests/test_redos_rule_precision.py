@@ -89,6 +89,7 @@ def _semgrep_lines_by_rule(targets: list[Path]) -> dict[str, dict[str, set[int]]
     return out
 
 
+@pytest.mark.integration  # Real pinned Semgrep scan runs in the engine native phase.
 @pytest.mark.skipif(shutil.which("semgrep") is None, reason="semgrep not installed")
 def test_exact_tp_lines_fire_and_tn_fixtures_stay_silent():
     targets = sorted({f for pair in _PRECISION_CASES.values() for f in pair})

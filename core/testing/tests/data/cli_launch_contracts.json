@@ -1044,7 +1044,7 @@
     "engine/semgrep/tests/test_pkcs_padding_precision.py": "caae27bc1de6fda515e94d5e2a59fe4b4a1c658916cedc7bc69e05ca51078bbd",
     "engine/semgrep/tests/test_prng_jvm_precision.py": "dcc21c8b44488c01056b9f6f0fed2a05180383033cad767095baa32282d7e54a",
     "engine/semgrep/tests/test_pycryptodome_nonce_precision.py": "08062eea109e45b1cf34a39442b3d6e26507a1ff0dbca94ada4c79bea7074d52",
-    "engine/semgrep/tests/test_redos_rule_precision.py": "5e3f56f0b595ce0be0b2f89a2f17cf2e79701d23922f7cd1f6383c14cfba5108",
+    "engine/semgrep/tests/test_redos_rule_precision.py": "a2e5a3dd378623c2263b47e8698bc45b13674cd821c732f71d8f10c7e06dd9fe",
     "engine/semgrep/tests/test_rule_fixtures.py": "af47abd56a157e9d330b2108d849aa5c442a0492c90ea7f9269a42b88d217102",
     "engine/semgrep/tests/test_sql_argument_precision.py": "2364d95b8759982df5ce93a9c64ea82aa339e1114b9b23d46b5c058eea5bbff0",
     "engine/semgrep/tests/test_tls_session_precision.py": "3f14697fb7760afe5dcbb6b015e9b6fe4f449d0ce6e26e4884c0fd7f3abd8aa4",
