@@ -1598,6 +1598,13 @@ class AuditKnowledgeRuntime:
                 or callee_endpoint_binding[5] is not None):
             raise ValueError('original_callee_endpoint_changed_after_lookup')
         if callee_capture is not None:
+            # The binary family carries no source study manifest — it returns
+            # the full (None, inputs, True) triple rather than fabricating
+            # source stamps; only that exact honest shape passes through.
+            if (type(callee_capture) is tuple and len(callee_capture)==3
+                    and callee_capture[0] is None and type(callee_capture[1]) is tuple
+                    and callee_capture[2] is True):
+                return callee_capture
             if (type(callee_capture) is not tuple or len(callee_capture)!=2
                     or type(callee_capture[0]) is not dict or type(callee_capture[1]) is not tuple):
                 raise ValueError('original_callee_input_capture_shape')
