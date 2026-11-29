@@ -27025,6 +27025,18 @@ def _verify_hypotheses_immediate(
 
     for hyp, claim_revision in zip(hypotheses, revisions):
         mechanism = hyp["mechanism"]
+        if claim_revision.hypothesis != hyp:
+            # Post-intake lineage drift: the retained revision no longer
+            # states this claim, and a changed statement requires a new
+            # verification record. Leave the claim untested — the archive
+            # intake join quarantines the mismatch — rather than failing
+            # the whole unit.
+            logger.warning(
+                "ihv: %s:%s — claim revision drifted after intake; skipping"
+                " verification for '%s'",
+                file_path, function_name, mechanism[:60],
+            )
+            continue
         material_admission = _claim_material_admission(outcome, mechanism)
         verifications.append(ClaimVerification(hyp, claim_revision=claim_revision, material_admission=material_admission))
         hyp_cwe = hyp.get("cwe", cwe) or cwe
