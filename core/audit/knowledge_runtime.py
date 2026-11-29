@@ -141,6 +141,7 @@ class AuditKnowledgeRuntime:
         self._reserving: set[tuple[str, str, int]] = set()
         self._context_deltas: dict[tuple, dict] = {}
         self._binary_external_payloads: dict[tuple, tuple[str, object]] = {}
+        self._binary_dispatch_contexts: dict[tuple, dict] = {}
         self._external_deliveries: dict[str, list[list[dict]]] = {}
         self._conditional_payloads: dict[tuple, object] = {}
         self._conditional_dispatched: dict[str, object] = {}
@@ -2848,7 +2849,8 @@ class AuditKnowledgeRuntime:
     def enrich_context(self, ctx: dict, reservation: KnowledgeReservation) -> bool:
         if not self._owned_reservation(reservation):
             return False
-        if not self._same_snapshot(self._origin(ctx), reservation.origin) or not self.can_publish(reservation):
+        if (not self._same_snapshot(self._origin(ctx), reservation.origin)
+                or not self.can_publish(reservation, dispatch_ctx=ctx)):
             return False
         with self._lock:
             cycle = self._cycles[self._key(reservation.origin)]
@@ -2879,11 +2881,17 @@ class AuditKnowledgeRuntime:
                     if not isinstance(payload, BinarySubjectContext) or not payload.current(ctx):
                         return False
                     ctx[field] = payload
+                    # Native currency is identity-pinned to this ctx; record it
+                    # so ctx-less can_publish callers can recheck the payload.
+                    with self._lock:
+                        self._binary_dispatch_contexts[(self._key(reservation.origin), spec["context_id"])] = ctx
                 elif spec["kind"] == "binary_callee_assessments":
                     from .binary_callee_assessments import BinaryCalleeAssessmentContext
                     if not isinstance(payload, BinaryCalleeAssessmentContext) or not payload.current(ctx):
                         return False
                     ctx[field] = payload
+                    with self._lock:
+                        self._binary_dispatch_contexts[(self._key(reservation.origin), spec["context_id"])] = ctx
                 elif spec["kind"] == "binary_callers":
                     from .binary_callers import BinaryCallerContext
                     if not isinstance(payload, BinaryCallerContext) or not payload.current(ctx):
@@ -2918,7 +2926,8 @@ class AuditKnowledgeRuntime:
         return True
 
     def _binary_selected_payloads_current(self, reservation: KnowledgeReservation,
-                                      fresh_scopes: list[BinaryReviewPublicationScope]) -> bool:
+                                      fresh_scopes: list[BinaryReviewPublicationScope],
+                                      dispatch_ctx: dict | None = None) -> bool:
         """Recheck original advisory contributors, including after journal append.
 
         Post-dispatch checks use the invocation's retained payload, not a later
@@ -2955,14 +2964,29 @@ class AuditKnowledgeRuntime:
                 # A copied ctx breaks native identity-pinned context
                 # currency; when the payload is already the view's own
                 # object the install is a no-op — validate the view itself.
-                ctx = (original_ctx if original_ctx.get(spec["context_key"]) is payload
+                # Pre-dispatch there is no scope for this pass yet and the
+                # cycle-input view is an earlier phase's ctx; the retained
+                # payload is pinned to the ctx it was enriched into, so
+                # validate that ctx — the caller's when it holds it, else
+                # the enrich-time record (ctx-less callers such as the
+                # re-review prepare gate cannot thread the dispatch ctx).
+                if fresh_scopes:
+                    recorded = None
+                else:
+                    with self._lock:
+                        recorded = self._binary_dispatch_contexts.get((key, spec["context_id"]))
+                ctx = (dispatch_ctx if not fresh_scopes and isinstance(dispatch_ctx, dict)
+                       and dispatch_ctx.get(spec["context_key"]) is payload
+                       else recorded if isinstance(recorded, dict)
+                       and recorded.get(spec["context_key"]) is payload
+                       else original_ctx if original_ctx.get(spec["context_key"]) is payload
                        else {**original_ctx, spec["context_key"]: payload})
                 if (not payload.current(ctx)
                         or context_spec(ctx, kind=spec["kind"], version=spec["version"]) != spec):
                     return False
         return True
 
-    def can_publish(self, reservation: KnowledgeReservation) -> bool:
+    def can_publish(self, reservation: KnowledgeReservation, dispatch_ctx: dict | None = None) -> bool:
         if not self._owned_reservation(reservation):
             return False
         origin = reservation.origin
@@ -2972,7 +2996,7 @@ class AuditKnowledgeRuntime:
                 fresh_scopes = [scope for (pass_id, _attempt), (scope, original) in self._binary_review_scopes.items()
                                 if pass_id == reservation.packet.pass_id and self._same_snapshot(original, origin)]
             return (not invalid and self._current_binary_cycle_input(origin) is not None
-                    and self._binary_selected_payloads_current(reservation, fresh_scopes)
+                    and self._binary_selected_payloads_current(reservation, fresh_scopes, dispatch_ctx)
                     and all(scope.current(self.target_root) for scope in fresh_scopes)
                     and not reservation.packet.references and not reservation.packet.explanations
                     and not reservation.packet.caller_contexts and bool(reservation.packet.external_context_ids))
