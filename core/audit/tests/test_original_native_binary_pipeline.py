@@ -160,6 +160,10 @@ def invoke(runtime,config,bundle,gap,checklist,*,returned_payload=None):
     result=orch.OrchestratorResult()
     outcome=runtime.wrap_unit(orch.review_one_function)(gap,SharedState(checklist=checklist),
         config,reviewer,result,start_time=monotonic(),knowledge_runtime=runtime)
+    # The orchestrator flushes knowledge events to the audit log at run
+    # checkpoints before archive/assessment consumers read; a single-unit
+    # invoke owes the same flush or the issuance join finds no events.
+    runtime.write_artifacts(config.out_dir)
     return outcome,result,receipts
 
 

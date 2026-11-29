@@ -158,9 +158,24 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
                 adversarial=False,enable_session_context=False,propagate_constraints=False,on_demand_synthesis=False,
                 open_discovery=False,joern_overrides={'enabled':False},no_binary_oracle=True,iris=False,
                 sage_recall=False,domain_model_import=False,dynamic_validation=False,library_replay=False,
-                cross_run_import=False,annotations_read=False,llm_budget_client=bundle.client,max_seconds=600)
+                cross_run_import=False,annotations_read=False,llm_budget_client=bundle.client,max_seconds=7200)
             config._knowledge_checkpoint_requirement='required';config._knowledge_checkpoint_policy='bc63-core-v1'
-            config.run_deadline_monotonic=monotonic()+600
+            # Three continuation rounds (caller, leaf, caller) consult this one
+            # clock, and the deadline binds at each round's pre-dispatch knowledge
+            # checkpoints (~84s floor per consultation; the single-unit fixture
+            # budgets 240s — see test_original_native_binary_pipeline). Measured
+            # across three runs on a loaded host (the test's own setprofile
+            # observer slows every pass): the first two rounds dispatch at
+            # ~230s and ~1030s, and the continuation round's own pre-dispatch
+            # pass (decompile + bundle walks) lands its checkpoint anywhere
+            # from ~2000s to past 3600s elapsed depending on load, so 1800s
+            # and 3600s budgets both left less than the floor and the
+            # re-review was refused pre-dispatch. 7200s keeps ~2x headroom
+            # over the worst measured checkpoint; the cap adds no idle wait
+            # on a pass because the publication tail never consults the
+            # deadline — it only bounds how long a genuinely stalled run can
+            # hang before failing.
+            config.run_deadline_monotonic=monotonic()+7200
             if mode=='healthy-no-deadline':
                 config.max_seconds=0;config.run_deadline_monotonic=None
             previous=sys.getprofile();previous_thread=threading.getprofile()
@@ -561,7 +576,7 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
         assert fresh[0]['source_inputs'] is None
         from core.audit.assessment_record import load_assessment_records,assessment_record_blocks
         report=load_assessment_records(out)
-        assert any(record['body']==body for record in report['records'])
+        assert any(record.get('body')==body for record in report['records'])
         blocks=assessment_record_blocks({'returned_reviewer_assessments':report})
         assert blocks and body in get_renderer('markdown').render(
             ReportDocument('Returned assessments', 'audit', 'archive', blocks=blocks)

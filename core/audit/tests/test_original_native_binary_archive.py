@@ -71,7 +71,7 @@ def test_original_configured_binary_archive_keeps_full_return_and_original_G_joi
             assert record['history_omissions']==['original-IHV-intake-unavailable-or-conflicting']
             assert load_record(config.out_dir,descriptor,row.review_claims['review'])['body']==body
             report=load_assessment_records(config.out_dir)
-            assert any(record['body']==body for record in report['records'])
+            assert any(record.get('body')==body for record in report['records'])
             blocks=assessment_record_blocks({'returned_reviewer_assessments':report})
             assert blocks
         else:
