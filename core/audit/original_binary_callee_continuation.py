@@ -1021,7 +1021,12 @@ def _round_observation(roots,custody):
     pending=list(reversed(roots));seen=set();observed=[];retained=[];remaining=32768
     while pending:
         current,depth=pending.pop();retained.append(current);remaining-=1
-        if remaining<0 or depth>48:raise ValueError('original_binary_round_view_budget')
+        # depth cap 96: the native bundle's RE-graph pin measures maxdepth 50
+        # (22247 nodes) at the three-continuation callee fixture, so the prior
+        # cap of 48 refused every real native round; ~2x measured keeps the
+        # runaway-recursion guard meaningful while the 32768-node budget stays
+        # the work bound.
+        if remaining<0 or depth>96:raise ValueError('original_binary_round_view_budget')
         observed_kind=CType(current)
         if current is None or observed_kind is bool or observed_kind is int or observed_kind is str:
             if observed_kind is str and len(current)>2*1024*1024:raise ValueError('original_binary_round_view_text')
