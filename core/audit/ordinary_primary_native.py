@@ -72,6 +72,11 @@ def _builtin_pin(value):
             if len(children) != length:
                 raise ValueError('ordinary_native_pure_sequence_changed')
             return ('list', tuple(visit(child, depth + 1, True) for child in children))
+        if kind is tuple:
+            # Client accounting identities carry tuple-typed fields
+            # (e.g. beneficiaries); snapshot them tagged so tuple != list.
+            reserve(len(item))
+            return ('tuple', tuple(visit(child, depth + 1, True) for child in item))
         if kind is float:
             if not _ISFINITE(item):
                 raise ValueError('ordinary_native_pure_float')
