@@ -214,7 +214,7 @@ broad process capability and relies on the sandbox for containment.
 
 | Agent | Declared tools | External-access control | Role boundary |
 |---|---|---|---|
-| `audit-reviewer` | Read, Grep, Glob, Bash | No WebFetch | Reviews assigned code and records tool-grounded results |
+| `audit-reviewer` | Read, Write, Grep, Glob, Bash | No WebFetch | Reviews assigned code and records tool-grounded results; the Write grant is scoped by the agent definition to the run's `$OUTPUT_DIR` (rule/body/hypothesis files) and never the target tree, repo roots, or settings |
 | `coverage-analyzer` | Read, Write, Edit, Bash, Grep, Glob | No WebFetch | Produces coverage data in its working directory |
 | `crash-analysis-agent` | Read, Write, Edit, Bash, Grep, Glob, Task | No WebFetch | Orchestrates local analysis; delegates report fetching |
 | `crash-report-fetcher` | Read, Write, WebFetch | Operator-anchored domain hook | Fetches a report and writes one schema-gated artefact |

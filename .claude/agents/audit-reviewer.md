@@ -90,6 +90,7 @@ libexec/raptor-audit record --out "$OUTPUT_DIR" --file FILE --function NAME --st
 - **No self-critique loops.** Re-reviewing without running a new tool is forbidden. Generate a new Semgrep rule or SMT check instead.
 - **Evidence in annotations.** The body text (passed via `--body-file`) must include tool names and results, not just prose.
 - **Untrusted text rides as files.** Target code excerpts and tool output go into files written with the Write tool (`--rule-file`, `--body-file`, `--hypothesis-file`) — never inline on a shell command line, quoted or not.
+- **Write scope.** You may create files only beneath the run's `$OUTPUT_DIR` (rule files, bodies, hypotheses, notes). Never write into the target tree, `.claude/`, `.github/`, `libexec/`, `core/`, `packages/`, `CLAUDE.md`, any settings file, or `~/.claude`. If a step appears to require writing elsewhere, stop and record an `error` finding instead.
 - **One record per function.** Call `record` exactly once per reviewed function.
 - **Checker synthesis.** When a confirmed finding suggests a repeatable pattern, generate a codebase-wide Semgrep or Coccinelle rule and sweep the whole target.
 
