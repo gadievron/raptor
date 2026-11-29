@@ -305,6 +305,34 @@ def test_quarantine_predicate_ignores_symlinked_findings(tmp_path):
     assert not (run / IMPORTED_RUN_MARKER_FILE).exists()
 
 
+def test_symlinked_findings_refused_at_both_seams(tmp_path):
+    """A symlinked findings.json is refused end to end, not just at adopt.
+
+    The seams must AGREE: the adopt seam (lstat) already refused the
+    link, so if the load seam followed it, the planted engine rows
+    would skip quarantine (no imported-run marker) yet still render in
+    merged project views as this project's own Exploitable findings —
+    unmarked, local-looking, attacker-chosen. Pin both halves: never
+    adopted, and zero rows loaded.
+    """
+    real = tmp_path / "real.json"
+    real.write_text(json.dumps(_engine_payload([{
+        "title": "planted", "status": "exploitable", "severity": "critical",
+        "file": "a.c", "line": 1,
+    }])))
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "findings.json").symlink_to(real)
+
+    # Adopt seam: not an engine run, never quarantined or marked.
+    assert quarantine_engine_run(run) is False
+    assert not (run / IMPORTED_RUN_MARKER_FILE).exists()
+    assert run_is_imported(run) is False
+
+    # Load seam: the linked payload never loads as project-local rows.
+    assert load_findings_from_dir(run) == []
+
+
 # --------------------------------------------------- document capture
 
 

@@ -196,9 +196,20 @@ def _load_size_gated_json(path: Path, *, strict: bool = False) -> Any | None:
     capped read, so a file that grows between the advisory ``stat()``
     and the read is refused instead of buffered unbounded (the
     previous name-based pre-gate alone left exactly that window).
+
+    Regular files only, in BOTH modes (``lstat`` + ``S_ISREG``, and
+    the read itself opens with ``O_NOFOLLOW``): the adopt seam
+    (``core.project.xv2_ingest._engine_findings_payload``) refuses
+    symlinked artifacts the same way, and the two seams must agree —
+    a symlinked findings.json that dodges adopt-time quarantine must
+    not load here and render as project-local rows. Do NOT soften the
+    non-strict branch back to ``stat()``: following the link reads
+    attacker-chosen out-of-tree bytes into merged project views. Do
+    NOT drop the warning: a run vanishing from a merged view must
+    stay diagnosable.
     """
     try:
-        info = path.lstat() if strict else path.stat()
+        info = path.lstat()
         size = info.st_size
     except FileNotFoundError:
         return None
@@ -206,8 +217,20 @@ def _load_size_gated_json(path: Path, *, strict: bool = False) -> Any | None:
         if strict:
             raise
         return None
-    if strict and not stat.S_ISREG(info.st_mode):
-        raise ValueError(f"Cannot merge findings from non-regular file: {path}")
+    if not stat.S_ISREG(info.st_mode):
+        if strict:
+            raise ValueError(
+                f"Cannot merge findings from non-regular file: {path}")
+        logger.warning(
+            "skipping %s: not a regular file (symlink or special file) "
+            "— refused by the same policy the adopt seam applies; this "
+            "run's findings are EXCLUDED from every merged project "
+            "view (/project findings, report, correlate, diff). If the "
+            "link is yours, replace it with the real file; if its "
+            "origin is unknown, treat it as planted.",
+            path,
+        )
+        return None
     if size > MAX_FINDINGS_JSON_BYTES:
         if strict:
             raise ValueError(f"Cannot merge oversized findings file: {path}")
@@ -224,7 +247,8 @@ def _load_size_gated_json(path: Path, *, strict: bool = False) -> Any | None:
         )
         return None
     try:
-        data = load_json(path, strict=strict, max_bytes=MAX_FINDINGS_JSON_BYTES)
+        data = load_json(path, strict=strict, max_bytes=MAX_FINDINGS_JSON_BYTES,
+                         follow_symlinks=False)
     except RecursionError as exc:
         raise ValueError(f"Findings JSON is nested too deeply: {path}") from exc
     if strict and data is None:
