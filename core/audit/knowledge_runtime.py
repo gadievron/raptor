@@ -4496,8 +4496,6 @@ def _runtime_binary_round_definition():
             if installed is None:return None
             reservation,roots,custody,expected,aliases,method_aliases,state_pin=installed
             CMember,CDictionary,CRef,FunctionType,absent,original_layouts,policy_roles=custody[1:]
-            layouts={id(layout[0]):layout for layout in original_layouts}
-            deadline_classes,semantic_layout,physical_layout=policy_roles
             for namespace,name,original in aliases:
                 if (CType(namespace) is not dict or any(CType(key) is not str for key in dict.keys(namespace))
                         or dict.get(namespace,name,absent) is not original):
@@ -4505,103 +4503,7 @@ def _runtime_binary_round_definition():
             for cls,name,function in method_aliases:
                 if type.__getattribute__(cls,'__dict__').get(name) is not function:
                     raise ValueError('original_binary_round_final_method_changed')
-            # Original C/primitive observations only. All application references are
-            # temporary; the resulting immutable pin contains identities and DATA.
-            pending=list(reversed(roots));seen=set();observed=[];retained=[];remaining=32768
-            while pending:
-                current,depth=pending.pop();retained.append(current);remaining-=1
-                if remaining<0 or depth>48:raise ValueError('original_binary_round_view_budget')
-                observed_kind=CType(current)
-                if current is None or observed_kind is bool or observed_kind is int or observed_kind is str:
-                    if observed_kind is str and len(current)>2*1024*1024:raise ValueError('original_binary_round_view_text')
-                    observed.append(('primitive',observed_kind,current));continue
-                if observed_kind is float:
-                    if current-current!=0:raise ValueError('original_binary_round_view_nonfinite')
-                    observed.append(('primitive',observed_kind,current));continue
-                if id(current) in seen:
-                    observed.append(('backref',id(observed_kind),id(current)));continue
-                seen.add(id(current))
-                if observed_kind is CRef:
-                    child=current();callback=current.__callback__
-                    observed.append(('weak',id(current),id(child),id(callback)))
-                    if child is not None:pending.append((child,depth+1))
-                    continue
-                if observed_kind is FunctionType:
-                    closure=current.__closure__;keywords=current.__kwdefaults__
-                    if (keywords is not None and (CType(keywords) is not dict or len(keywords)>256
-                            or any(CType(key) is not str for key in dict.keys(keywords)))):
-                        raise ValueError('original_binary_round_function_keywords')
-                    observed.append(('function',id(current),id(current.__code__),id(current.__globals__),
-                        id(current.__defaults__),id(keywords),id(closure),
-                        tuple((key,id(child)) for key,child in dict.items(keywords)) if keywords is not None else (),
-                        tuple(id(cell.cell_contents) for cell in closure) if closure is not None else ()))
-                    continue
-                if observed_kind is dict:
-                    if len(current)>65536:raise ValueError('original_binary_round_dictionary_budget')
-                    entries=tuple(dict.items(current));keys=[key for key,_ in entries];key_work=list(keys)
-                    while key_work:
-                        key=key_work.pop();key_type=CType(key)
-                        if key_type is str or key_type is int or key_type is bool or key is None:continue
-                        if key_type is tuple and len(key)<=8:
-                            if any(CType(child) is not str and CType(child) is not int for child in key):
-                                raise ValueError('original_binary_round_dictionary_key')
-                            continue
-                        if key_type is CRef:continue
-                        raise ValueError('original_binary_round_dictionary_key')
-                    observed.append(('dict',id(current),len(entries)))
-                    for key,child in reversed(entries):
-                        pending.append((child,depth+1));pending.append((key,depth+1))
-                    continue
-                if observed_kind is tuple or observed_kind is list:
-                    if len(current)>65536:raise ValueError('original_binary_round_sequence_budget')
-                    observed.append(('sequence',observed_kind,id(current),len(current)))
-                    pending.extend((child,depth+1) for child in reversed(current));continue
-                if observed_kind is set or observed_kind is frozenset:
-                    if len(current)>65536:raise ValueError('original_binary_round_set_budget')
-                    children=tuple(current)
-                    for child in children:
-                        child_type=CType(child)
-                        if child_type is str or child_type is int:continue
-                        if child_type is tuple and len(child)<=8 and all(CType(part) is str or CType(part) is int for part in child):continue
-                        raise ValueError('original_binary_round_set_member')
-                    # Different primitive kinds are never compared against each other.
-                    closed=tuple(sorted((('str',child) if CType(child) is str else ('int',child)
-                        if CType(child) is int else ('tuple',child)) for child in children))
-                    observed.append(('set',observed_kind,id(current),closed));continue
-                layout=dict.get(layouts,id(observed_kind))
-                if layout is None:
-                    # Opaque SDK/client/lock/code handles carry identity only and never
-                    # become receipts. Every protocol owner/input class has a layout.
-                    observed.append(('opaque',id(observed_kind),id(current)));continue
-                cls,names,mro,dictionary,slots,namespace_fields=layout
-                if (observed_kind is not cls or type.__getattribute__(cls,'__mro__') is not mro
-                        or (dictionary is not None and ((layout is not semantic_layout and (type(dictionary) is not CGet or dictionary.__name__!='__dict__'
-                    or not any(base is dictionary.__objclass__ for base in mro)
-                    or type.__getattribute__(dictionary.__objclass__,'__dict__').get('__dict__') is not dictionary))
-                or (layout is semantic_layout and (type.__getattribute__(cls,'__dict__').get('__dict__') is not None
-                    or type.__getattribute__(semantic_layout[2][1],'__dict__').get('__dict__') is not dictionary))))
-                        or any(type.__getattribute__(base,'__dict__').get(name,absent) is not original
-                            for base,name,original in namespace_fields)):
-                    raise ValueError('original_binary_round_record_layout')
-                values=[]
-                if dictionary is not None:
-                    raw=CDictionary.__get__(dictionary,current,cls)
-                    if (CType(raw) is not dict or len(raw)>512 or any(CType(key) is not str for key in dict.keys(raw))):
-                        raise ValueError('original_binary_round_record_dictionary')
-                    values=[dict.__getitem__(raw,name) for name in names]
-                else:
-                    for slot in slots:
-                        try:values.append(CMember.__get__(slot,current,cls))
-                        except AttributeError:values.append(absent)
-                observed.append(('record',id(cls),id(current),tuple(id(value) for value in values)))
-                for field_name,child in reversed(tuple(zip(names,values))):
-                    if (field_name=='deadline' and any(cls is original for original in deadline_classes)
-                            and CType(child) is float and child-child!=0):
-                        if child>0:
-                            observed.append(('policy-deadline-positive-infinity',id(cls),field_name));continue
-                        raise ValueError('original_binary_round_view_nonfinite')
-                    pending.append((child,depth+1))
-            original_observation=tuple(observed)
+            original_observation=((_binary_call_args:=(roots,custody)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','_round_observation') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(type,dict.keys(_binary_ib[2]))).issubset((str,)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(type,dict.keys(_binary_ib[7]))).issubset((str,)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(type,dict.keys(_binary_ib[8]))).issubset((str,)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(type,dict.keys(_binary_pr[4]))).issubset((str,)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(type,dict.keys(_binary_pr[0]))).issubset((str,)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(type,dict.keys(_binary_pr[6]))).issubset((str,)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(type,dict.keys(_binary_pr[2].__dict__))).issubset((str,)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
             if original_observation!=expected or issuance[5][0] is not state_pin:
                 raise ValueError('original_binary_round_changed_after_install_return')
             successful=True
