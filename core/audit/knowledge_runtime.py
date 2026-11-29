@@ -2679,10 +2679,15 @@ class AuditKnowledgeRuntime:
                 payload = {"resolution": value.get("resolution", ""),
                            "mechanical_reachable": value.get("mechanical_reachable"),
                            "mechanical_has_flow": value.get("mechanical_has_flow")}
-            captured_ctx = dict(ctx)
-            captured_ctx[field] = payload
-            if context_spec(captured_ctx, kind=kind, version=version) != spec:
-                return False
+            if ctx.get(field) is not payload:
+                # Only reduced payloads need the re-render proof; when the
+                # retained payload is the ctx's own object the copy changes
+                # nothing, and a copied ctx breaks native identity-pinned
+                # context currency.
+                captured_ctx = dict(ctx)
+                captured_ctx[field] = payload
+                if context_spec(captured_ctx, kind=kind, version=version) != spec:
+                    return False
             external_payload = field, payload
         elif origin.source_identity is None:
             return False
@@ -2947,8 +2952,11 @@ class AuditKnowledgeRuntime:
                                 else BinarySubjectContext)
                 if not isinstance(payload, payload_type):
                     return False
-                ctx = dict(original_ctx)
-                ctx[spec["context_key"]] = payload
+                # A copied ctx breaks native identity-pinned context
+                # currency; when the payload is already the view's own
+                # object the install is a no-op — validate the view itself.
+                ctx = (original_ctx if original_ctx.get(spec["context_key"]) is payload
+                       else {**original_ctx, spec["context_key"]: payload})
                 if (not payload.current(ctx)
                         or context_spec(ctx, kind=spec["kind"], version=spec["version"]) != spec):
                     return False
