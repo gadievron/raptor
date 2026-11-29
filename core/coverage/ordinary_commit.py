@@ -358,9 +358,19 @@ def _predecessor_shape(value,depth=0):
             or not 0<len(value['origin_run'])<=4096 or not Path(value['origin_run']).is_absolute()):
         return False
     parent=value['descriptor']
+    if type(parent) is not dict:
+        return False
+    # Binary-family descriptors extend the source form with binary_anchor
+    # (version 3); admission's descriptor() accepts both — mirror it here.
+    # Anchor-to-row equality stays with the artifact MAC, which binds the
+    # exact originally signed row; this check is lexical shape only.
+    keys=frozenset(parent)
+    binary=keys==_BINARY_DESCRIPTOR_KEYS
     if (type(value['row_sha256']) is not str or _HEX64.fullmatch(value['row_sha256']) is None
-            or type(parent) is not dict or frozenset(parent)!=_DESCRIPTOR_KEYS
-            or type(parent.get('version')) is not int or parent['version']!=2
+            or (not binary and keys!=_DESCRIPTOR_KEYS)
+            or type(parent.get('version')) is not int or parent['version']!=(3 if binary else 2)
+            or (binary and (type(parent.get('binary_anchor')) is not str
+                or _BINARY_ANCHOR.fullmatch(parent['binary_anchor']) is None))
             or parent.get('role')!=ROLE or type(parent.get('accounting_complete')) is not bool
             or type(parent.get('commit_id')) is not str or _HEX32.fullmatch(parent['commit_id']) is None
             or not ordinary_run_binding_data(parent.get('run_binding'))):
