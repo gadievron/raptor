@@ -1,9 +1,9 @@
 {
-  "title": "cve-2021-3156-privesc-sudo195 \u2014 Structural Negative (priv_esc-class assessment)",
+  "title": "demo-privesc-structneg \u2014 Structural Negative (priv_esc-class assessment)",
   "kind": "exploit-v2-run",
   "snapshot_id": "b8f1acffcd924964",
   "metadata": {
-    "spec_name": "cve-2021-3156-privesc-sudo195",
+    "spec_name": "demo-privesc-structneg",
     "spec_digest": "dfbd489409089fca",
     "effect": "priv_esc",
     "milestone": 0,
@@ -52,7 +52,7 @@
               "rows": [
                 [
                   "target",
-                  "cve-2021-3156-privesc-sudo195"
+                  "demo-privesc-structneg"
                 ],
                 [
                   "spec digest",
@@ -76,7 +76,7 @@
                 ],
                 [
                   "confinement",
-                  "container:xp-sudo-glibc231 [gdb,no-strace]"
+                  "container:xp-demo-target [gdb,no-strace]"
                 ],
                 [
                   "executions",
@@ -242,7 +242,7 @@
               "rows": [
                 [
                   "target",
-                  "cve-2021-3156-privesc-sudo195"
+                  "demo-privesc-structneg"
                 ],
                 [
                   "spec digest",
@@ -266,7 +266,7 @@
                 ],
                 [
                   "confinement",
-                  "container:xp-sudo-glibc231 [gdb,no-strace]"
+                  "container:xp-demo-target [gdb,no-strace]"
                 ],
                 [
                   "executions",

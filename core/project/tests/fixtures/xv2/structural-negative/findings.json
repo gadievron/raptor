@@ -1,7 +1,7 @@
 {
   "producer": "exploit-v2",
   "run": {
-    "spec_name": "cve-2021-3156-privesc-sudo195",
+    "spec_name": "demo-privesc-structneg",
     "spec_digest": "dfbd489409089fca",
     "mode": "mechanical"
   },
@@ -11,7 +11,7 @@
       "tool": "exploit-v2",
       "rule_id": "priv_esc-class assessment",
       "vuln_type": "priv_esc-class assessment",
-      "message": "cve-2021-3156-privesc-sudo195: Structural Negative (milestone M0, priv_esc-class)",
+      "message": "demo-privesc-structneg: Structural Negative (milestone M0, priv_esc-class)",
       "severity": "info",
       "confidence": "low",
       "final_status": "ruled_out",
