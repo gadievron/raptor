@@ -646,7 +646,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
             or ack_state[3]!='acknowledged'):
         return 'committed_review_not_current'
     ack_namespace=ModuleType.__getattribute__(g,'__dict__')
-    if type(ack_namespace) is not dict or not frozenset(map(type, dict.keys(ack_namespace))).issubset((str,)):
+    if type(ack_namespace) is not dict or not frozenset(map(type,dict.keys(ack_namespace))).issubset((str,)):
         return 'committed_review_not_current'
     ack_tickets=dict.get(ack_namespace,'_TICKETS')
     if (type(ack_tickets) is not dict or any(type(identity) is not int for identity in dict.keys(ack_tickets))):
@@ -737,7 +737,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
         publication_lock=_LOCK
         handoff_layout=_LAYOUT
         g_namespace=ModuleType.__getattribute__(g,'__dict__')
-        if type(g_namespace) is not dict or not frozenset(map(type, dict.keys(g_namespace))).issubset((str,)):
+        if type(g_namespace) is not dict or not frozenset(map(type,dict.keys(g_namespace))).issubset((str,)):
             return 'committed_review_not_selected'
         g_maps=tuple(dict.get(g_namespace,name) for name in ('_EPOCHS','_TICKETS','_DERIVED'))
         if any(type(mapping) is not dict or any(type(key) is not int for key in dict.keys(mapping)) for mapping in g_maps):
@@ -750,6 +750,14 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
         record_views=(*cas_state[0],
             (ticket,ticket_layout,(('material',ack_state[1]),('descriptor',ack_state[2]))),
             (ticket_pin,pin_layout,tuple(pin_values.items())))
+        if original_input_row is None:
+            # Binary-family admissions are issued in the binary module's sealed
+            # registry, never in this module's _INPUTS: re-validate identity and
+            # currency through its endpoints while delegation is still open.
+            if (type(data['admission']) is not _BINARY_INPUT_TYPE
+                    or _input(data['admission']) is not original_input
+                    or not _input_current(data['admission'],physical=True)):
+                return 'committed_review_not_selected'
         # Last delegated policy lookup. NOTHING below calls _read, a packet/G
         # checker, a material reader, counter helper or filesystem operation.
         untally,tally=_original_counter_functions()
@@ -759,14 +767,14 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
             # must not trigger equality during these final identity checks.
             if (_ISSUED is not issued_map or _INPUTS is not original_input_map
                     or type(g_namespace) is not dict
-                    or not frozenset(map(type, dict.keys(g_namespace))).issubset((str,))):
+                    or not frozenset(map(type,dict.keys(g_namespace))).issubset((str,))):
                 return 'committed_review_not_selected'
             for mapping in (issued_map,original_input_map,*g_maps):
                 if (type(mapping) is not dict or len(mapping)>65536
                         or any(type(identity) is not int for identity in dict.keys(mapping))):
                     return 'committed_review_not_selected'
             for raw in (runtime_raw,result_raw,config_raw):
-                if type(raw) is not dict or len(raw)>4096 or not frozenset(map(type, dict.keys(raw))).issubset((str,)):
+                if type(raw) is not dict or len(raw)>4096 or not frozenset(map(type,dict.keys(raw))).issubset((str,)):
                     return 'committed_review_not_selected'
             if (type(clock) is not BuiltinFunctionType or clock is not _monotonic
                     or clock.__name__!='monotonic' or clock.__module__!='time'):
@@ -788,8 +796,16 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                     or dict.get(_ISSUED,id(value)) is not original_row
                     or _ISSUED is not issued_map
                     or _INPUTS is not original_input_map
-                    or dict.get(original_input_map,id(data['admission'])) is not original_input_row
-                    or original_input_row[1] is not original_input):
+                    or dict.get(original_input_map,id(data['admission'])) is not original_input_row):
+                return 'committed_review_not_selected'
+            # The source family enrolls its admission in this module's _INPUTS;
+            # a binary-family admission is issued in the binary module's sealed
+            # registry (re-validated through its endpoints before the last
+            # delegated lookup above), so its local row stays absent.
+            if original_input_row is None:
+                if type(data['admission']) is not _BINARY_INPUT_TYPE:
+                    return 'committed_review_not_selected'
+            elif original_input_row[1] is not original_input:
                 return 'committed_review_not_selected'
             if (dict.get(g_namespace,'_CALLEE_LOCAL_POLICY') is not callee_policy
                     or dict.get(g_namespace,'_CALLEE_STATE_CUSTODY') is not callee_state_custody
@@ -800,17 +816,19 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                     or dict.get(g_namespace,'_CALLEE_LOOKUP_BINDING') is not callee_lookup
                     or dict.get(g_namespace,'_CALLEE_ORIGINAL_BINDING') is not callee_lookup
                     or type(callee_namespace) is not dict or len(callee_namespace)>16384
-                    or not frozenset(map(type, dict.keys(callee_namespace))).issubset((str,))
+                    or not frozenset(map(type,dict.keys(callee_namespace))).issubset((str,))
                     or dict.get(callee_namespace,'_LOCK') is not publication_lock
                     or dict.get(callee_namespace,'_LAYOUT') is not handoff_layout
                     or dict.get(callee_namespace,'_ISSUED') is not issued_map
                     or dict.get(callee_namespace,'_INPUTS') is not original_input_map
                     or dict.get(callee_namespace,'_PACKET_LAYOUTS') is not packet_map
-                    or type(original_input_row) is not tuple or len(original_input_row)!=3
-                    or original_input_row[0] is not data['admission']
                     or type(original_input) is not dict
+                    or not frozenset(map(type,dict.keys(original_input))).issubset((str,))):
+                return 'committed_review_not_selected'
+            if original_input_row is not None and (
+                    type(original_input_row) is not tuple or len(original_input_row)!=3
+                    or original_input_row[0] is not data['admission']
                     or len(original_input)!=len(original_input_row[2])
-                    or not frozenset(map(type, dict.keys(original_input))).issubset((str,))
                     or any(dict.get(original_input,name,_LAYOUT_ABSENT) is not child
                         for name,child in original_input_row[2])):
                 return 'committed_review_not_selected'
@@ -860,12 +878,12 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                     if len(actual)!=len(original):return 'committed_review_not_selected'
                     policy_checks.extend(zip(actual,original))
                 elif kind is dict:
-                    if len(actual)!=len(original) or not frozenset(map(type, dict.keys(actual))).issubset((str,)):
+                    if len(actual)!=len(original) or not frozenset(map(type,dict.keys(actual))).issubset((str,)):
                         return 'committed_review_not_selected'
                     policy_checks.extend((dict.get(actual,name,_LAYOUT_ABSENT),child) for name,child in original)
                 else:return 'committed_review_not_selected'
             if (ModuleType.__getattribute__(g,'__dict__') is not g_namespace
-                    or not frozenset(map(type, dict.keys(g_namespace))).issubset((str,))
+                    or not frozenset(map(type,dict.keys(g_namespace))).issubset((str,))
                     or any(dict.get(g_namespace,name) is not original for name,original in zip(('_EPOCHS','_TICKETS','_DERIVED'),g_maps))):
                 return 'committed_review_not_selected'
             for mapping,identity,original in zip(g_maps,(id(data['epoch']),id(ticket),id(candidate)),g_entries):
@@ -887,7 +905,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                     or any(cell.cell_contents is not original for cell,original in zip(close_cells,close_values))
                     or type(close_descriptor) is not GetSetDescriptorType
                     or type(close_raw) is not dict or len(close_raw)>64
-                    or not frozenset(map(type, dict.keys(close_raw))).issubset((str,))
+                    or not frozenset(map(type,dict.keys(close_raw))).issubset((str,))
                     or GetSetDescriptorType.__get__(close_descriptor,close_function,FunctionType) is not close_raw
                     or dict.get(close_raw,'original_caller_cleanup_custody') is not close_custody
                     or type(close_issued) is not tuple or len(close_issued)!=1
@@ -913,7 +931,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                         current_pin=MemberDescriptorType.__get__(slots[field_names.index('_pin')],obj,cls)
                     else:
                         pin_raw=GetSetDescriptorType.__get__(dictionary,obj,cls)
-                        if type(pin_raw) is not dict or not frozenset(map(type, dict.keys(pin_raw))).issubset((str,)):
+                        if type(pin_raw) is not dict or not frozenset(map(type,dict.keys(pin_raw))).issubset((str,)):
                             return 'committed_review_not_selected'
                         current_pin=dict.get(pin_raw,'_pin')
                     if current_pin is not ticket_pin:return 'committed_review_not_selected'
@@ -928,12 +946,12 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                 else:
                     raw=GetSetDescriptorType.__get__(dictionary,obj,cls)
                     if (type(raw) is not dict or len(raw)>4096
-                            or not frozenset(map(type, dict.keys(raw))).issubset((str,))):
+                            or not frozenset(map(type,dict.keys(raw))).issubset((str,))):
                         return 'committed_review_not_selected'
                     for name,original in original_fields:
                         if dict.get(raw,name,_LAYOUT_ABSENT) is not original:return 'committed_review_not_selected'
             for raw in (runtime_raw,result_raw,config_raw):
-                if type(raw) is not dict or len(raw)>4096 or not frozenset(map(type, dict.keys(raw))).issubset((str,)):
+                if type(raw) is not dict or len(raw)>4096 or not frozenset(map(type,dict.keys(raw))).issubset((str,)):
                     return 'committed_review_not_selected'
             if (dict.get(runtime_raw,'_closed') is not False
                     or dict.get(runtime_raw,'_active') is not scheduled[0]
@@ -945,7 +963,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                 return 'committed_review_not_selected'
             active,units=scheduled[0],scheduled[1]
             if (type(active) is not dict or type(units) is not dict or len(active)>256 or len(units)>256
-                    or not frozenset(map(type, dict.keys(active))).issubset((str,))
+                    or not frozenset(map(type,dict.keys(active))).issubset((str,))
                     or any(type(key) is not tuple or len(key)!=3 or type(key[0]) is not str
                         or type(key[1]) is not str or type(key[2]) is not int for key in dict.keys(units))
                     or dict.get(active,scheduled[3]) is not reservation
@@ -953,7 +971,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                 return 'committed_review_not_selected'
             registry_raw=GetSetDescriptorType.__get__(_REGISTRY_STORAGE,data['registry'],AssessmentOwners)
             if (type(registry_raw) is not dict or len(registry_raw)>4096
-                    or not frozenset(map(type, dict.keys(registry_raw))).issubset((str,))
+                    or not frozenset(map(type,dict.keys(registry_raw))).issubset((str,))
                     or dict.get(registry_raw,'active') is not True):return 'committed_review_not_selected'
             for name,original in registry_view.items():
                 if dict.get(registry_raw,name,_LAYOUT_ABSENT) is not original:return 'committed_review_not_selected'
@@ -979,7 +997,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
             for outcome,expected in ((candidate,material),(prior,prior_material)):
                 if type(outcome) is not cls:return 'committed_review_not_selected'
                 raw=GetSetDescriptorType.__get__(dictionary,outcome,cls)
-                if type(raw) is not dict or len(raw)>512 or not frozenset(map(type, dict.keys(raw))).issubset((str,)):
+                if type(raw) is not dict or len(raw)>512 or not frozenset(map(type,dict.keys(raw))).issubset((str,)):
                     return 'committed_review_not_selected'
                 if (dict.get(raw,'review_input_scope') is not expected[1]
                         or dict.get(raw,'binary_publication_scope') is not expected[2]
@@ -1007,7 +1025,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                         if len(actual)!=len(original):return 'committed_review_not_selected'
                         checks.extend(zip(actual,original))
                     elif kind is dict:
-                        if (len(actual)!=len(original) or not frozenset(map(type, dict.keys(actual))).issubset((str,))):
+                        if (len(actual)!=len(original) or not frozenset(map(type,dict.keys(actual))).issubset((str,))):
                             return 'committed_review_not_selected'
                         checks.extend((dict.get(actual,name,_LAYOUT_ABSENT),child) for name,child in original)
                     else:return 'committed_review_not_selected'
@@ -1019,7 +1037,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
             for offset,item in enumerate(outcomes):
                 if type(item) is not cls:return 'committed_review_not_selected'
                 raw=GetSetDescriptorType.__get__(dictionary,item,cls)
-                if type(raw) is not dict or not frozenset(map(type, dict.keys(raw))).issubset((str,)):
+                if type(raw) is not dict or not frozenset(map(type,dict.keys(raw))).issubset((str,)):
                     return 'committed_review_not_selected'
                 line=dict.get(raw,'line')
                 if line is None:line=0
@@ -1045,7 +1063,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
                 elif type(current) is not type(original) or current!=original:return 'committed_review_not_selected'
             for binding,keywords in zip(counter_bindings,(None,(('append',True),('reused',False),('book_cost',True)))):
                 namespace,name,function,code,defaults,kwdefaults=binding
-                if (type(namespace) is not dict or not frozenset(map(type, dict.keys(namespace))).issubset((str,))
+                if (type(namespace) is not dict or not frozenset(map(type,dict.keys(namespace))).issubset((str,))
                         or dict.get(namespace,name) is not function or type(function) is not FunctionType
                         or function.__code__ is not code or function.__globals__ is not namespace
                         or function.__defaults__ is not defaults or function.__kwdefaults__ is not kwdefaults):
@@ -1094,7 +1112,7 @@ def publish_original_callee(config, result, runtime, reservation, prior, candida
     if type(data['admission']) is _BINARY_INPUT_TYPE:
         try:
             from .original_binary_archive import record_original_binary_archive_adoption as record_original_binary_archive_adoption
-            ((_binary_call_args:=(candidate,acknowledgement,gap,result)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_archive','record_original_binary_archive_adoption') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(type, dict.keys(_binary_ib[2]))).issubset((str,)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(type, dict.keys(_binary_ib[7]))).issubset((str,)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(type, dict.keys(dict.copy(_binary_ib[8])))).issubset((str,)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(type, dict.keys(_binary_pr[4]))).issubset((str,)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(type, dict.keys(_binary_pr[0]))).issubset((str,)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(type, dict.keys(_binary_pr[6]))).issubset((str,)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(type, dict.keys(_binary_pr[2].__dict__))).issubset((str,)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+            ((_binary_call_args:=(candidate,acknowledgement,gap,result)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_archive','record_original_binary_archive_adoption') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(type,dict.keys(_binary_ib[2]))).issubset((str,)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(type,dict.keys(_binary_ib[7]))).issubset((str,)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(type,dict.keys(dict.copy(_binary_ib[8])))).issubset((str,)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(type,dict.keys(_binary_pr[4]))).issubset((str,)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(type,dict.keys(_binary_pr[0]))).issubset((str,)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(type,dict.keys(_binary_pr[6]))).issubset((str,)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(type,dict.keys(_binary_pr[2].__dict__))).issubset((str,)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
         except Exception as archive_error:
             if g._protected(archive_error):raise
             # Actual G ACK/canonical CAS already succeeded; missing optional
