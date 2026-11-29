@@ -486,6 +486,14 @@ class TestBatchedPassBudgetTerminal:
         # dominates wallclock (~40s of real detector runs on the
         # fixture); the seam has its own wiring tests.
         import core.audit.orchestrator as orch
+        from core.audit import capabilities
+
+        # Budget dispatch is under test, not host-tool discovery or study.
+        monkeypatch.setattr(
+            capabilities, "probe_capabilities",
+            lambda *a, **kw: capabilities.AuditCapabilities(),
+        )
+        monkeypatch.setattr(orch, "_study_consumer", lambda *a, **kw: None)
         monkeypatch.setattr(
             orch, "_run_mechanical_detectors",
             # Full variadic signature + the real (dict, set) return

@@ -117,6 +117,8 @@ class TestFailureModes:
         assert doc["literals"] == {"core/mod.py": 1}
 
 
+# This full-tree AST census runs in the nightly tier; focused controls stay fast.
+@pytest.mark.slow
 class TestLiveTree:
     def test_real_repo_has_zero_scripts_imports_and_recorded_literals(
             self, gate):

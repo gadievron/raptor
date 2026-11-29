@@ -95,6 +95,27 @@ jobs:
             uv export --locked --no-hashes --output-file "$RUNNER_TEMP/tier-requirements.txt"
             uv pip sync --system "$RUNNER_TEMP/tier-requirements.txt"
           fi
+      - name: Install engine native tooling
+        if: inputs.tier == 'engine'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Keep the pinned CLI separate from the reconciled project env.
+          export UV_TOOL_DIR="$RUNNER_TEMP/semgrep-tools"
+          export UV_TOOL_BIN_DIR="$RUNNER_TEMP/semgrep-bin"
+          uv tool install --python "$(command -v python3)" "$(cat .github/scripts/semgrep-cli.txt)"
+          echo "$UV_TOOL_BIN_DIR" >> "$GITHUB_PATH"
+      - name: Install LLM-analysis native tooling
+        if: inputs.tier == 'llm_analysis'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The slim dependency image does not contain the C/C++ toolchain
+          # needed by the owned exploit compile-and-execute fixtures.
+          if ! command -v gcc >/dev/null 2>&1 || ! command -v g++ >/dev/null 2>&1; then
+            apt-get update
+            apt-get install -y --no-install-recommends build-essential
+          fi
       - name: Run tests
         env:
           TEST_PATH: ${{ inputs.test_path }}

@@ -64,10 +64,18 @@ def test_all_semgrep_installers_use_the_pin_and_include_it_in_download_cache_inp
             assert len(installers) == 1
             assert f'"$(cat {PIN})"' in script(installers[0])
             assert not re.search(r'semgrep==[0-9]', script(installers[0]))
+            if (path.name, match[1]) == ('_tier.yml', 'image'):
+                # The image already supplies uv. Its per-job tool env is
+                # uncached and isolated from project dependency reconciliation.
+                install = script(installers[0])
+                assert 'export UV_TOOL_DIR="$RUNNER_TEMP/semgrep-tools"' in install
+                assert 'export UV_TOOL_BIN_DIR="$RUNNER_TEMP/semgrep-bin"' in install
+                assert 'echo "$UV_TOOL_BIN_DIR" >> "$GITHUB_PATH"' in install
+                continue
             uv = named_step(body, 'Install uv')
             assert {'uv.lock', 'pyproject.toml', 'uv.toml', PIN} <= set(
                 re.findall(r'^            (\S+)$', uv, re.M))
-    assert owners == set(CONSUMERS)
+    assert owners == set(CONSUMERS) | {('_tier.yml', 'image')}
 
 
 @pytest.mark.parametrize('file,name', [

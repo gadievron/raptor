@@ -40,7 +40,7 @@
     ".github/scripts/tests/test_check_mypy_universe.py": "b2fcc7e8fb4e0a5c3eb386e8a34dbe956bd2cdba90724201f034e7313a17dc66",
     ".github/scripts/tests/test_check_optional_dep_imports.py": "76c42574ad38002b6d7f77212880723a94dfd6cf7d9ccd36c23cbb9ca2e2b291",
     ".github/scripts/tests/test_check_reporting_commands.py": "d42629f9ab3d85937bf1f2379446eec1e1639c03a4b856ccefbbe36c84d0396d",
-    ".github/scripts/tests/test_check_scripts_isolation.py": "d61b2c978aaa3cf19763afeded551aafb7eb6f8c93146a703cd5d55414a6c1cc",
+    ".github/scripts/tests/test_check_scripts_isolation.py": "28aa8d52526a8f42b200de25f9a46b0fd71b0e2ca2261ff6f1bbeeb7f4679f17",
     ".github/scripts/tests/test_check_skip_budget.py": "3304a40453b55d95ef549246640016a73a28a8da05d6ceaea049aa05b21ae332",
     ".github/scripts/tests/test_check_transcript_seam.py": "97a681a1bc1373209bc7645afc0539b0856af143e05d665d053c65a0cd50bf1a",
     ".github/scripts/tests/test_check_vocab_lists.py": "897c4abe0e1f7f0586c56e6ca837fe215317b7c6570f013278cedccd0a045e12",
@@ -137,13 +137,14 @@
     ".github/tests/test_sca_pr_comment.py": "0c2ebbe32732c6f77142752d3508cc7f75076aaa29a3b5fc50a1b3d1448ad7e0",
     ".github/tests/test_sca_self_bump_report.py": "12c19cc5f4ada9f709d3eec25b56d1efef0eeeadd59b5b7b2cf1aa58a5b6cd9b",
     ".github/tests/test_scan_restart_identity.py": "91073d4a33c48713d0453835179214a313c7ff547d12a941b7361f04ad878485",
-    ".github/tests/test_scheduled_ci_provisioning.py": "856dcb24566004ce3f4161c92c228d7b8d3bedf2e8fc3ec2f27ad27f4be23879",
+    ".github/tests/test_scheduled_ci_provisioning.py": "c2936b7d4683b60c6be1b6be385d7ede8df9c2fb859d1c231ee67e9d239901ae",
     ".github/tests/test_setup_venv_cache.py": "b8a2aeb88d93dda48b7c32db9cc178e23082f8759611ed14654a970e4fefd94d",
     ".github/tests/test_static_boundary_contracts.py": "c85fa61c51f66c2bd85e8d85b43f5c73eb7096b4577cc877ee8a579023d3882c",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
     ".github/tests/test_test_impact.py": "00c5342ea68d19cb91ab0f1014e5559a06e86ca1af6c13ff4ad2186d3f98e2ad",
     ".github/tests/test_test_scope.py": "f9373d1baf49ffc8ca7e769d220370cc35263a851b77810e2a59647a9e11d314",
     ".github/tests/test_tier_marker_selection.py": "fd9c9ce9778b0a21370a71bdcbc54d47495c2a764f2524f6febc2ce121420367",
+    ".github/tests/test_tier_native_tooling.py": "f24fcd3af3ca09c24c50a2cea4445d65d25e78d7b5e3263e4c1a950facf893df",
     ".github/tests/test_ubuntu_apt_fallback.py": "2b7e2dd4697c5d5144f56b2fe2901f12969edd641e3fa9af68c559ee08af73a6",
     ".github/tests/test_use_system_node.py": "dbb2861e0b135ef93d6cf101c976d76e632424556f679f8ccfa65a3c0d4d869e",
     ".github/tests/test_wall_budget_marker.py": "ee0b97df7553b2962c235233c5709a395e30c3a08df3556715bc7c514e56d1be",
@@ -203,7 +204,7 @@
     "core/audit/tests/test_checklist_target_mismatch.py": "a799f4da44796ed6baaf11da9d9a153cd78dcae0597abeefbd934a3b3ca78d63",
     "core/audit/tests/test_compiler_sweep.py": "fcfd1fd4100756f1cb14371a7fbc247593c6a51eebdc119dfcc6e3242ea6853e",
     "core/audit/tests/test_consistency_wiring.py": "58e2c360eb9bac1eb88e11c0231d49be98d52e792dc380f94a3dc5b55d9b6724",
-    "core/audit/tests/test_context_key_closure.py": "b8f2c25ce8e48d118cb10bcafe21eca0c73d914dac8eea3fe53030ec41f6ee9e",
+    "core/audit/tests/test_context_key_closure.py": "bea1ad4b8ce31197068838ba64cba02022361594d5f475bc477724988d29d228",
     "core/audit/tests/test_corpus_fetch_git_safety.py": "f6d35d4549a366e7d00bf2f99b9c23042f7c9f3946d5d5fc293a80d2f3ffe582",
     "core/audit/tests/test_cwe_dispatch_encoding.py": "adce91a4b7c5caaca2680468a316c5ae49798c9248733781d4d57c550b011b7f",
     "core/audit/tests/test_cwe_dispatch_php.py": "39dd611ad736a9d7554037d1057e7133eff144eeac17bed3c4fdf6c794e777ba",
@@ -8179,6 +8180,38 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_tier_marker_selection.py:test_tier_shell_preserves_disjoint_marker_selection: delegates through reviewed helper(s) _run_tier; producer source and this exact caller are pinned."
+    },
+    {
+      "path": ".github/tests/test_tier_native_tooling.py",
+      "scope": "_run_tooling",
+      "signature": "639b4cd00632c27d054b55559464b97354f6c1d9da5b74c6bff02f62337bd6bc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_tier_native_tooling.py:_run_tooling: executes the trusted image provisioning shell with a test-owned PATH of apt/uv/compiler stubs, explicit private environment and output files, and a bounded synchronous wait; no real package installation or network."
+    },
+    {
+      "path": ".github/tests/test_tier_native_tooling.py",
+      "scope": "test_engine_installs_pinned_semgrep_outside_project_environment",
+      "signature": "5b6257af0152ef3930c65afca482e890e163a673b4d3b968d51433ec92c91d56",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_tier_native_tooling.py:test_engine_installs_pinned_semgrep_outside_project_environment: executes the trusted image provisioning shell with a test-owned PATH of apt/uv/compiler stubs, explicit private environment and output files, and a bounded synchronous wait; no real package installation or network."
+    },
+    {
+      "path": ".github/tests/test_tier_native_tooling.py",
+      "scope": "test_llm_toolchain_install_is_needed_only_when_a_compiler_is_missing",
+      "signature": "f5b679be571671c8924cac4e12f19d5e9095448a5406e18048b48edf000e5e77",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_tier_native_tooling.py:test_llm_toolchain_install_is_needed_only_when_a_compiler_is_missing: executes the trusted image provisioning shell with a test-owned PATH of apt/uv/compiler stubs, explicit private environment and output files, and a bounded synchronous wait; no real package installation or network."
+    },
+    {
+      "path": ".github/tests/test_tier_native_tooling.py",
+      "scope": "test_native_tool_install_failure_stops_before_tests",
+      "signature": "3991acf3f747d83bf69bcfd438a97ca71f0670c1c5161a89ecd94282cb9e29fc",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_tier_native_tooling.py:test_native_tool_install_failure_stops_before_tests: executes the trusted image provisioning shell with a test-owned PATH of apt/uv/compiler stubs, explicit private environment and output files, and a bounded synchronous wait; no real package installation or network."
     },
     {
       "path": ".github/tests/test_ubuntu_apt_fallback.py",

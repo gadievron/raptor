@@ -17,8 +17,16 @@ import pytest
 
 pytest.importorskip("openai")
 
+import core.llm.providers as providers
 from core.llm.config import ModelConfig
 from core.llm.providers import LLMProvider, OpenAICompatibleProvider
+
+
+@pytest.fixture(autouse=True)
+def fresh_stream_capabilities(monkeypatch):
+    # Each case owns its endpoint capability history; restore the borrowed
+    # process cache when the test finishes.
+    monkeypatch.setattr(providers, "_STREAM_OPTIONS_UNSUPPORTED_WARNED", set())
 
 
 def _provider() -> OpenAICompatibleProvider:
@@ -97,7 +105,7 @@ def test_turn_stream_requests_and_reports_usage():
     assert provider.total_cost > 0.0
 
 
-def test_turn_stream_drops_rejected_stream_options():
+def test_turn_stream_drops_rejected_stream_options(caplog):
     """An endpoint that 400s on stream_options gets it dropped and the
     call retried — zero-usage streaming, not a dead stream."""
     import httpx
@@ -126,6 +134,14 @@ def test_turn_stream_drops_rejected_stream_options():
     assert usage and usage[0].input_tokens == 0 and usage[0].output_tokens == 0
     done = [c for c in chunks if c.type == "done"]
     assert done and done[0].stop_reason.value == "complete"
+
+    # The endpoint remains unsupported within one test, without spending
+    # another rejected request or repeating the operator warning.
+    list(provider.turn_stream([], []))
+    assert len(captured) == 3
+    assert "stream_options" not in captured[-1]
+    assert sum("rejects stream_options.include_usage" in record.getMessage()
+               for record in caplog.records) == 1
 
 
 def test_turn_stream_drops_stream_options_on_old_sdk():

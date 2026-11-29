@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from core.analysis._joern_lines import (
     parse_marker_line,
     parse_marker_records,
@@ -325,6 +327,8 @@ class TestAnsiRegexSingleHome:
                         offenders.append(f"{rel}:{node.lineno}")
         return offenders, scanned
 
+    # This full-tree AST census runs in the nightly tier; focused controls stay fast.
+    @pytest.mark.slow
     def test_sgr_pattern_single_homed(self):
         offenders, scanned = self._offenders()
         assert not offenders, (

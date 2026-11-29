@@ -24,6 +24,8 @@ Shape covered: an ``ast.Subscript`` whose value is a direct call to
 import ast
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[3]
 
 _RUNTIME_TREES = ("core", "packages", "libexec", "plugins", "engine")
@@ -50,6 +52,8 @@ def _is_escape_call(node: ast.AST) -> bool:
     return name == "escape_nonprintable"
 
 
+# This full-tree AST census runs in the nightly tier; focused controls stay fast.
+@pytest.mark.slow
 def test_no_silent_clip_of_escaped_text_in_runtime_trees() -> None:
     offenders: list[str] = []
     scanned = 0

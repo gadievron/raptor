@@ -181,6 +181,8 @@ def context_key_inventory():
                  for entries in json.loads(result.stdout))
 
 
+# This full-tree AST census runs in the nightly tier; focused controls stay fast.
+@pytest.mark.slow
 class TestContextKeyClosure:
     def test_every_written_key_has_a_reader(self, context_key_inventory):
         writes, reads = context_key_inventory

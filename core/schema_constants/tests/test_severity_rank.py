@@ -9,6 +9,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 from core.schema_constants import SEVERITY_RANKS, severity_rank
 
 REPO = Path(__file__).resolve().parents[3]
@@ -110,6 +112,8 @@ def _is_severity_rank_dict(node: ast.Dict) -> bool:
     )
 
 
+# This full-tree AST census runs in the nightly tier; focused controls stay fast.
+@pytest.mark.slow
 def test_no_severity_rank_tables_outside_the_single_home() -> None:
     offenders: list[str] = []
     scanned = 0

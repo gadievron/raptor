@@ -174,6 +174,8 @@ def _direct_subprocess_calls(fn: ast.AST) -> bool:
     return False
 
 
+# This full-tree AST census runs in the nightly tier; focused controls stay fast.
+@pytest.mark.slow
 def test_no_git_wrapper_copies_outside_the_single_home() -> None:
     offenders: list[str] = []
     scanned = 0

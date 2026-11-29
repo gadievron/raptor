@@ -35,6 +35,8 @@ import ast
 import re
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 #: Runtime trees swept. Tests are excluded (fixtures legitimately pin
@@ -144,6 +146,8 @@ def _swept_files() -> list[Path]:
     return files
 
 
+# This full-tree AST census runs in the nightly tier; focused controls stay fast.
+@pytest.mark.slow
 def test_no_runtime_module_redeclares_the_vocabulary() -> None:
     violations: list[str] = []
     for path in _swept_files():

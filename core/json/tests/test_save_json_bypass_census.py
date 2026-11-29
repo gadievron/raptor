@@ -18,6 +18,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 # core/json/tests → core/json → core → repo root. Anchored to this
 # file, not RAPTOR_DIR, so the census inspects its own worktree.
 REPO = Path(__file__).resolve().parents[3]
@@ -92,6 +94,8 @@ def _offenders() -> tuple[list[str], int]:
 
 
 class TestSaveJsonBypassCensus:
+    # This full-tree AST census runs in the nightly tier; focused controls stay fast.
+    @pytest.mark.slow
     def test_no_inline_json_dumps_into_atomic_writers(self):
         hits, scanned = _offenders()
         offenders = [

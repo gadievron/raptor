@@ -17,6 +17,8 @@ import ast
 from collections import Counter
 from pathlib import Path
 
+import pytest
+
 from core.schema_constants import AUDIT_STATUSES, POSITIVE_STATUSES, READY_STATUSES
 
 AUDIT_DIR = Path(__file__).resolve().parents[1]
@@ -167,6 +169,8 @@ def _scan_status_literals() -> Counter[tuple[str, str]]:
     return found
 
 
+# This full-tree AST census runs in the nightly tier; focused controls stay fast.
+@pytest.mark.slow
 def test_no_new_adhoc_status_literals() -> None:
     found = _scan_status_literals()
     baseline = Counter()
