@@ -527,10 +527,13 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
     assert not bundle.client._attempt_reservation_store.pending()
     paid=bundle.client._attempt_reservation_store.reported()
     assert len(paid)==len(receipts) and bundle.client.reported_spend_usd>0
-    assert {row['attempt_id'] for row in paid}=={receipt.owner.attempt_id for receipt in receipts}
+    # Stored attempt_id is the primary-owner association; the signed invoices
+    # carry client-minted accounting attempt ids — one unique invoice per
+    # dispatch, joined to owners through the archive's reported_attempt_ids.
+    assert len({row['attempt_id'] for row in paid})==len(paid)
     assert all(receipt.runtime._closed for receipt in receipts)
     rows=journal.require_complete_entries(out)
-    admitted=[row for row in rows if KEY in (row.metadata or {}) and row_admitted(row,out_dir=out)]
+    admitted=[row for row in rows if KEY in (row.review_claims or {}) and row_admitted(row,out_dir=out)]
     continuations=[row for row in admitted if descriptor(row)['disposition']=='actual-original-binary-callee-continuation']
     if mode in ('healthy','healthy-no-deadline','changed-assessment'):
         assert names[2:]==['owned_caller'] and len(receipts)==3
@@ -547,6 +550,10 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
         from core.audit.original_binary_archive import load_original_binary_archives
         records,omitted=load_original_binary_archives(out)
         assert omitted==0 and len(records)==3
+        assert sorted(record['attempt_id'] for record in records)==sorted(
+            receipt.owner.attempt_id for receipt in receipts)
+        assert {invoice for record in records for invoice in record['reported_attempt_ids']}=={
+            row['attempt_id'] for row in paid}
         fresh=[record for record in records if record['attempt_id']==receipts[2].owner.attempt_id]
         assert len(fresh)==1 and fresh[0]['body']==body
         assert fresh[0]['authoritative'] is False and fresh[0]['native_sdk_attested'] is False

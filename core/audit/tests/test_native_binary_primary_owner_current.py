@@ -90,6 +90,12 @@ def test_genuine_original_binary_initial_owner_and_newer_owner_refusals(
         assert not publication.original_live_acknowledged(outcome, completion.pending.entry, gap)
         assert len(bundle.state['requests']) == 1
         paid, = bundle.client._attempt_reservation_store.reported()
+        # Check archive associations without removing committed-review proof.
+        from core.audit.original_binary_archive import load_original_binary_archives
+        saved, omitted = load_original_binary_archives(config.out_dir)
+        assert omitted == 0 and len(saved) == 1
+        assert saved[0]['attempt_id'] == owner.attempt_id
+        assert saved[0]['reported_attempt_ids'] == [paid['attempt_id']]
         committed_review = completion.pending.entry.review_claims['review']
         assert committed_review['attempt_id'] == owner.attempt_id
         assert committed_review['origin']['pass_id'] == owner.pass_id == receipt.origin.pass_id
