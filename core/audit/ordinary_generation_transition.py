@@ -1878,7 +1878,10 @@ _DECLARATIONS={}  # type: dict[int, tuple[ref[object], ref[object], tuple[object
 def _child_metadata(owner,origin):
     g=_g()
     left=g._read_g_fields(owner,_OWNER_METADATA_LAYOUT)
-    right=g._read_g_fields(origin,_ORIGIN_METADATA_LAYOUT)
+    origin_layout=_ORIGIN_METADATA_LAYOUTS.get(type(origin))
+    if origin_layout is None:
+        raise ValueError('ordinary generation foreign origin record')
+    right=g._read_g_fields(origin,origin_layout)
     occurrence=left['occurrence']
     if (type(occurrence) is not tuple or len(occurrence)!=3
             or any(type(part) is not str for part in occurrence[:2])
@@ -1950,8 +1953,12 @@ _LAYOUTS = {kind: _g()._capture_g_layout(kind, tuple(kind.__dataclass_fields__))
 from . import orchestrator as _root_orchestrator
 from .assessment_publication import AssessmentOwner as _RootAssessmentOwner
 from .knowledge_requests import KnowledgeOrigin as _RootKnowledgeOrigin
+from .binary_review_scope import BinaryKnowledgeOrigin as _RootBinaryKnowledgeOrigin
 _OWNER_METADATA_LAYOUT=_g()._capture_g_layout(_RootAssessmentOwner,tuple(_RootAssessmentOwner.__dataclass_fields__))
-_ORIGIN_METADATA_LAYOUT=_g()._capture_g_layout(_RootKnowledgeOrigin,tuple(_RootKnowledgeOrigin.__dataclass_fields__))
+# The G-field read is exact-type; binary origins are a sibling dataclass, so
+# each origin family needs its own definition-epoch layout, selected by type.
+_ORIGIN_METADATA_LAYOUTS={kind:_g()._capture_g_layout(kind,tuple(kind.__dataclass_fields__))
+    for kind in (_RootKnowledgeOrigin,_RootBinaryKnowledgeOrigin)}
 _root_replacement_type = vars(_root_orchestrator)['_InitialReviewReplacement']
 _g()._LAYOUTS[_root_replacement_type] = _g()._capture_g_layout(_root_replacement_type, tuple(_root_replacement_type.__dataclass_fields__))
 del _root_orchestrator, _root_replacement_type
