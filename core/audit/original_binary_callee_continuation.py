@@ -1054,9 +1054,11 @@ def _round_observation(roots,custody):
                 key=key_work.pop();key_type=CType(key)
                 if key_type is str or key_type is int or key_type is bool or key is None:continue
                 if key_type is tuple and len(key)<=8:
-                    if any(CType(child) is not str and CType(child) is not int for child in key):
-                        raise ValueError('original_binary_round_dictionary_key')
-                    continue
+                    # Runtime tables key on nested tuples (the context-delta
+                    # table keys on ((file,function,index),context_id)), so
+                    # tuple members recurse through the same key rules instead
+                    # of a flat str/int check.
+                    key_work.extend(key);continue
                 if key_type is CRef:continue
                 raise ValueError('original_binary_round_dictionary_key')
             observed.append(('dict',id(current),len(entries)))
