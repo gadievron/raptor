@@ -924,6 +924,13 @@ class TestE2EEgressProxy(unittest.TestCase):
         it); example.com generally is not."""
         if not shutil.which("curl"):
             self.skipTest("curl not installed")
+        # The egress proxy reads its upstream from the (scrubbed) env
+        # at creation, so this live fetch needs DIRECT egress; on
+        # proxy-only hosts skip loudly instead of timing out.
+        from core.testing.live_network import direct_egress_skip_reason
+        reason = direct_egress_skip_reason("github.com")
+        if reason:
+            self.skipTest(reason)
         r = sandbox_run(
             ["curl", "-sSI", "--max-time", "15", "--write-out",
              "%{stderr}\ncurl timings: dns=%{time_namelookup} connect=%{time_connect} "

@@ -245,6 +245,10 @@ class TestOSVLive:
     """Live OSV hit — marked `integration`, skipped by default."""
 
     def test_live_curl(self) -> None:
+        from core.testing.live_network import direct_egress_skip_reason
+        reason = direct_egress_skip_reason("api.osv.dev")
+        if reason:
+            pytest.skip(reason)
         result = OSVDiscoverer().fetch("CVE-2023-38545")
         assert result is not None
         assert any(t.repository_url == "https://github.com/curl/curl" for t in result.tuples)

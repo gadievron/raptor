@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 
+from core.testing.live_network import direct_egress_skip_reason
 from cve_diff.discovery.osv import OSVDiscoverer
 
 
@@ -22,6 +23,9 @@ def test_osv_live_discovers_curl_cve_2023_38545() -> None:
     over a year — so this test shouldn't start failing because OSV retired
     or rewrote the record.
     """
+    reason = direct_egress_skip_reason("api.osv.dev")
+    if reason:
+        pytest.skip(reason)
     result = OSVDiscoverer().fetch("CVE-2023-38545")
     assert result is not None, "OSV returned None — network or rate-limit?"
     assert result.confidence > 0, f"low confidence from OSV: {result.confidence}"
