@@ -1880,10 +1880,18 @@ def _definition():
                     raise ValueError('original_binary_callee_incurred_definition_changed')
             outer=frame.f_back;controller=None if outer is None else outer.f_back
             if kind=='billing-issue':
+                # Each producer frame reads its own handoff dict (_read builds a
+                # fresh mapping per call), so row can only be the transition
+                # frame's data; the controller is pinned through the returned-
+                # transition payload objects it supplied (outcome/billing/unit)
+                # rather than an impossible cross-frame dict identity.
                 if (outer is None or outer.f_code is not tcode or outer.f_globals is not common
                         or controller is None or controller.f_code is not icode or controller.f_globals is not common
                         or outer.f_locals.get('value') is not value or outer.f_locals.get('data') is not row
-                        or controller.f_locals.get('value') is not value or controller.f_locals.get('data') is not row):
+                        or controller.f_locals.get('value') is not value
+                        or dict.get(row,'outcome') is not controller.f_locals.get('outcome')
+                        or dict.get(row,'billing') is not controller.f_locals.get('billing')
+                        or dict.get(row,'unit') is not controller.f_locals.get('issued')):
                     raise ValueError('original_binary_callee_incurred_not_original_return')
                 if CType(row) is not dict or any(CType(k) is not str for k in dict.keys(row)):
                     raise ValueError('original_binary_callee_incurred_return_shape')
