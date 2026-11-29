@@ -1216,7 +1216,11 @@ def seal_original_callee(original, changed, candidates, runtime_type, result_typ
     from core.concepts.subject_study import SubjectExplanation,SubjectMaterial
     for cls in (KnowledgeReservation,KnowledgeContinuation,KnowledgeOrigin,SourceIdentity,BinaryKnowledgeOrigin,BinaryInputIdentity,
                 CallerContextAnswer,CallerContextMaterial,CallerContextRequest,CallerContextBatch,SubjectExplanation,SubjectMaterial):
-        _PACKET_LAYOUTS[cls]=g._capture_g_layout(cls,tuple(field.name for field in fields(cls)))
+        # Init fields only: BinaryInputIdentity.domain is an init=False plain
+        # default — a class attribute that never enters an instance __dict__,
+        # so the G-field dict read would refuse every identity. No other
+        # listed class carries init=False fields.
+        _PACKET_LAYOUTS[cls]=g._capture_g_layout(cls,tuple(field.name for field in fields(cls) if field.init))
     from . import caller_review_context as requests
     fn=runtime_type.__dict__['_register_caller_requests']
     _REQUEST_REGISTER_BINDING=(fn.__globals__,'_register_caller_requests',fn,fn.__code__,fn.__defaults__,fn.__kwdefaults__)

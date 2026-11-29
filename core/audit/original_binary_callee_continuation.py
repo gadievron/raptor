@@ -733,7 +733,7 @@ def seal_original_binary_callee():
         'config':layout(orch.OrchestratorConfig,('binary_native_initial_only',)),
         'result':layout(orch.OrchestratorResult,('outcomes',)),
         'scope':layout(BinaryReviewPublicationScope,tuple(field.name for field in fields(BinaryReviewPublicationScope))),
-        'identity':layout(BinaryInputIdentity,tuple(field.name for field in fields(BinaryInputIdentity))),
+        'identity':layout(BinaryInputIdentity,tuple(field.name for field in fields(BinaryInputIdentity) if field.init)),
         'origin':layout(BinaryKnowledgeOrigin,tuple(field.name for field in fields(BinaryKnowledgeOrigin))),
         'reservation':layout(KnowledgeReservation,tuple(field.name for field in fields(KnowledgeReservation))),
         'packet':layout(KnowledgeContinuation,tuple(field.name for field in fields(KnowledgeContinuation)))}
