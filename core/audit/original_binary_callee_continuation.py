@@ -1680,8 +1680,10 @@ def _definition():
                 with tables[0],registry_lock,runtime_lock,cycle_lock,tables[2],tables[1],lock:
                     for cls,name,member in method_bindings:
                         if type.__getattribute__(cls,'__dict__').get(name,bound['layout_absent']) is not member:raise ValueError('original_binary_round_class_changed')
-                    for ns,name,original in global_bindings:
-                        if CType(ns) is not dict or any(CType(k) is not str for k in dict.keys(ns)) or dict.get(ns,name,bound['layout_absent']) is not original:raise ValueError('original_binary_round_dependency_changed')
+                    # Loop variables must not reuse `ns`: the final-custody
+                    # gate below still reads the issuance namespace.
+                    for binding_ns,binding_name,binding_original in global_bindings:
+                        if CType(binding_ns) is not dict or any(CType(k) is not str for k in dict.keys(binding_ns)) or dict.get(binding_ns,binding_name,bound['layout_absent']) is not binding_original:raise ValueError('original_binary_round_dependency_changed')
                     absent=custody[5];original_layouts=custody[6];policy_roles=custody[7]
                     layouts={id(layout[0]):layout for layout in original_layouts}
                     deadline_classes,semantic_layout,physical_layout=policy_roles
