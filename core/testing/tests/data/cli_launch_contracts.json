@@ -545,7 +545,7 @@
     "core/sandbox/tests/test_disable_attribution.py": "83e56257547868cf75f32cbe40013722023b4f6df0dc0de2b20fb654d353a8b4",
     "core/sandbox/tests/test_disable_consent.py": "d8ae11d654d0273b3fce59098eadd6117db6d233825547226de14e7fe6976709",
     "core/sandbox/tests/test_disable_consent_read_io.py": "af4be9075bf5f6df2ff5569576a4b73dfa7e92a9f3cf01766f8a69c33b36295b",
-    "core/sandbox/tests/test_e2e_sandbox.py": "45c42bc4c7f13230c60e61ede60809adfdf03d7d1bb30f4b082e3e7cf2960ed6",
+    "core/sandbox/tests/test_e2e_sandbox.py": "925b4e3c482945dc0b8a18031e8486dd3207998b929d349b670986dda28f5463",
     "core/sandbox/tests/test_ebadf_synthetic_result.py": "4f7b01eb6f7fb1663fa1f9f3d1131aaff1044fdb0cf54958391f73ccd0d69680",
     "core/sandbox/tests/test_engagement_failloud.py": "bce6e7974b40eeb9f2685991de627d50781ba8da13d48541d47d7003af438ab7",
     "core/sandbox/tests/test_evidence_lifecycle.py": "d9c74599d19c62a98671ed7195bdccdb1ad9b8e0243633bfb973add08a4d8321",
@@ -628,7 +628,7 @@
     "core/sandbox/tests/test_supervised.py": "dc1164194cba710c50021fb2dfa4888cd22b2f977c15db14e90e93c37706e9a3",
     "core/sandbox/tests/test_supervised_invariants.py": "38a567343586acd87c4202a520e47105145e0248dac18f703b2eb47eb5218c56",
     "core/sandbox/tests/test_supervised_scan_churn_live.py": "d4811765736563961920663575735895734804470423c9905feb7fa96aa56983",
-    "core/sandbox/tests/test_supervised_waiter_contract.py": "7d0ea8cc783ea71ada5df35438d765ab9195fe56035742578a07ce495fb381db",
+    "core/sandbox/tests/test_supervised_waiter_contract.py": "ec0884ea025d2907759d08688a5554c777882eba45750c674cf565fe95d1be1f",
     "core/sandbox/tests/test_supervisor_pipe_ownership.py": "f4631507471f5042e1ced99baf42d956d5ac457593c68570edf5a65bc48f7aeb",
     "core/sandbox/tests/test_sysv_ipc_deny.py": "cf62e72ae9aa7fd400a3084b57c42f50a919947ccf0c0544a50ab6c7eab07e7e",
     "core/sandbox/tests/test_teardown_first_dispatch.py": "7e89909bfa51913f6005ec6fe3fab12c280da40b5ba1988bc50a24c69f2e334a",
@@ -702,6 +702,7 @@
     "core/testing/fds.py": "8a0e1e43e0ccbf582bd45f9965013b5b03b4af5f48453c676fa5e07786e2487f",
     "core/testing/git_hermeticity.py": "ed1c1ae8ad74ba48645fb36ffb75a52923ea41e45523c889c26180db5cbc7c39",
     "core/testing/gitrepo.py": "9cea364bdde76b5e3ecf5e38f030723a99c4e5f5438f3fdffc7c7219233b51d3",
+    "core/testing/live_network.py": "c8d0a86e3acd66717e8dacaf8c87596a2b6d68921cdc124ad8c698252fb41dc7",
     "core/testing/llm_connections.py": "5a2261a5878eb1088922741f3c0a70faaa6965e479e8bcdac9e73cd99fa4cc81",
     "core/testing/llm_env.py": "84b289f71d6c3ba0e709eb56c0f682ff8af589852181b7179a09456b6f8824f1",
     "core/testing/llm_hosts_tripwire.py": "17cfa18eed2b1951588dcabd44e73f76da2399767b011f4969b800517840e659",
@@ -768,7 +769,7 @@
     "core/testing/tests/test_cli_handler_attachment_ownership.py": "a16d9ccc08d0d8f1651a3adf03d8000c6acc2c9ab92febf50ad5899ec9e268cb",
     "core/testing/tests/test_cli_import_lifetime.py": "7c259ba8112c237e479d6226552db3a812506382ee9d5520e5c70d2593bd3e5c",
     "core/testing/tests/test_cli_import_ownership.py": "1ab144ffc503c6fbe290aa303395ff2b7816b2edc42ab360749d1385662e76e2",
-    "core/testing/tests/test_cli_launch_inventory.py": "25fbb1e255dd04ab622d07ef66fecabfc576cb35919516b20c8eec425548ddac",
+    "core/testing/tests/test_cli_launch_inventory.py": "7d6adcfbfb5c4599fed8efc8ffd3cc967eff425566666164594022f3d16e96ec",
     "core/testing/tests/test_cli_launch_ownership.py": "31a75dd16b25068b009deef11a11f8849926412e3740d87b5fb2095037f37910",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
     "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "5cecb20ab5382c42715648bba654c2921f99af5e7735c80d9728b83a16e73769",
@@ -6496,15 +6497,15 @@
       "scope": "_run_help",
       "signature": "b915387c16143f6e97ef075986ac86a3734e2dc080fc29b4eda60952eb46449e",
       "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_libexec_help_contract.py:_run_help: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_libexec_help_contract.py:_run_help: launches operator-facing libexec CLIs with -h/--help under a test-owned minimal environment (PATH/HOME/TMPDIR plus _RAPTOR_TRUSTED, dep preflight opted out) to pin the help contract; a first-party CLI launch with a reviewed custom environment, not an external-tool probe."
     },
     {
       "path": ".github/tests/test_libexec_help_contract.py",
       "scope": "test_help_request_prints_help_and_exits_zero",
       "signature": "b2abec0421098cf381e5c7923c9d136d54730a09e6f4b589a5a8c6b48b0c265c",
       "count": 1,
-      "contract": "non-cli-probe",
+      "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_libexec_help_contract.py:test_help_request_prints_help_and_exits_zero: delegates through reviewed helper(s) _run_help; producer source and this exact caller are pinned."
     },
     {
@@ -6584,15 +6585,15 @@
       "scope": "_help_output",
       "signature": "714258be671fc55b6b6464a6c2870adb5528482048b04e6e19b097ed13f66871",
       "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_mode_help_prog_names.py:_help_output: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_mode_help_prog_names.py:_help_output: launches raptor.py mode parsers with --help under a test-owned minimal environment (PATH/HOME/TMPDIR, dep preflight opted out) to pin usage prog names; a first-party CLI launch with a reviewed custom environment, not an external-tool probe."
     },
     {
       "path": ".github/tests/test_mode_help_prog_names.py",
       "scope": "test_mode_help_names_the_mode",
       "signature": "b8f5febe71a12b7bcbb9c1dfaacb08b9302a25e76cc594603d4bdc3be0709ef1",
       "count": 1,
-      "contract": "non-cli-probe",
+      "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_mode_help_prog_names.py:test_mode_help_names_the_mode: delegates through reviewed helper(s) _help_output; producer source and this exact caller are pinned."
     },
     {
@@ -6600,7 +6601,7 @@
       "scope": "test_top_level_help_names_the_mode_argument",
       "signature": "98b490c9b12d09e4a7884385b942376b58e728a69bb80c20ef48d61b0fe78748",
       "count": 1,
-      "contract": "non-cli-probe",
+      "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_mode_help_prog_names.py:test_top_level_help_names_the_mode_argument: delegates through reviewed helper(s) _help_output; producer source and this exact caller are pinned."
     },
     {

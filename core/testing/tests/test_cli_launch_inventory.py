@@ -203,6 +203,43 @@ def test_repository_launch_contracts_are_closed():
     assert routers == catalogue["shell_routers"], "shell routing changed; review transitive Python launch ownership"
 
 
+def test_cli_help_launch_helpers_carry_launch_owning_contracts():
+    """The two help-contract launch helpers are classed as real CLI
+    launches with reviewed custom environments, not external-tool
+    probes.
+
+    ``_run_help`` and ``_help_output`` build their own strict child
+    environments and launch every libexec CLI / ``raptor.py`` mode —
+    they own a launch environment. Pin the class in both directions: a
+    drift back to ``non-cli-probe`` would exempt first-party CLI
+    launches from environment-ownership review, and a drift to
+    ``standalone`` would falsely claim the reviewed shared launchers
+    (``run_standalone_cli``/``standalone_cli_env``) own these commands.
+    """
+    import json
+
+    catalogue = json.loads(
+        (Path(__file__).parent / "data/cli_launch_contracts.json").read_text())
+    helpers = {
+        (".github/tests/test_libexec_help_contract.py", "_run_help"),
+        (".github/tests/test_mode_help_prog_names.py", "_help_output"),
+    }
+    seen = set()
+    for record in catalogue["sites"]:
+        key = (record["path"], record["scope"])
+        if key in helpers:
+            seen.add(key)
+            assert record["contract"] == "owned-custom-launch", (
+                f"{key}: help-contract launch helper reclassified to "
+                f"{record['contract']!r}; these helpers launch first-party "
+                f"CLIs under test-owned environments"
+            )
+            assert "external tool or library/OS probe" not in record["purpose"], (
+                f"{key}: purpose reverted to the non-cli-probe boilerplate"
+            )
+    assert seen == helpers, f"catalogue records missing for {helpers - seen}"
+
+
 def test_environment_factory_without_its_own_spawn_is_a_source_witness(tmp_path):
     from core.testing.cli_launch_inventory import source_witnesses
 
