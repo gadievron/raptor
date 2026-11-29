@@ -93,6 +93,22 @@ def _launch_supervised_waiter(script: str, *, live_w_preclosed: bool = False):
         try:
             if not live_w_preclosed:
                 os.close(live_w)
+            # Pin the four forwarded signals back to SIG_DFL in the
+            # waiter host: a test session launched under nohup (or any
+            # daemonised harness) carries SIGHUP=SIG_IGN, and an
+            # IGNORED disposition — unlike a caught one — survives
+            # both fork and exec, so the waiter's exec'd target would
+            # silently discard the forwarded SIGHUP and the reap
+            # deadline fires (observed: deterministic [supervised-1]
+            # failure in nohup-detached full-battery runs). Do NOT
+            # widen this to all signals or move it into
+            # supervised.py: inheriting the supervisor's dispositions
+            # is intentional production fork semantics — only the four
+            # signals this battery itself sends are pinned, and only
+            # in the test stand-in.
+            for _sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP,
+                         signal.SIGQUIT):
+                signal.signal(_sig, signal.SIG_DFL)
             _set_subreaper()
             sup._run_ns_init_waiter(live_r, _sh_target(script))
         except BaseException:
