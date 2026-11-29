@@ -1425,4 +1425,4 @@ def _define_original_open_binary_archive():
 original_open_binary_archive=_define_original_open_binary_archive()
 del _define_original_open_binary_archive
 
-_ORIGINAL_BINARY_ENDPOINT_BINDINGS=_seal_binary_endpoint_catalog(('_closed_fields','_registered','_identity_current','_annotation_original','_produced_identity','_raw_current','_joined','_builtin_pin','_outcome_pin','_outcome_pin_current','_material_objects','_material_pin_current','_material_pin','_outcome_result','_archive_native_fields','original_open_binary_archive'))
+_ORIGINAL_BINARY_ENDPOINT_BINDINGS=_seal_binary_endpoint_catalog(('_closed_fields','_registered','_identity_current','_annotation_original','_produced_identity','_raw_current','_joined','_builtin_pin','_outcome_pin','_outcome_pin_current','_material_objects','_material_pin_current','_material_pin','_outcome_result','_archive_native_fields','original_open_binary_archive','_issue_objects','_native_rows','_no_other_family','_objects_values','_raw_pointer_current','_refused','_response_pin','_result_value'))
