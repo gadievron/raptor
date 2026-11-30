@@ -168,6 +168,19 @@ jobs:
             --lane "${TIER}/image" \
             "$@"
 
+      # Required-executed families: a manifest-listed family that this
+      # lane collected must have run at least one test, and none of its
+      # skips may cite a provisioning prerequisite the lane is supposed
+      # to install. Families the path filter did not collect pass with
+      # a notice — their files' existence is still verified.
+      - name: Check required test families actually executed
+        run: |
+          set -- --junit-xml "$RUNNER_TEMP/pytest-junit.xml"
+          if [ -f "$RUNNER_TEMP/pytest-native-junit.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-native-junit.xml"
+          fi
+          python3 .github/scripts/check_required_executed.py "$@"
+
       - name: Retain per-profile JUnit reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -266,6 +279,15 @@ jobs:
           python3 .github/scripts/check_skip_budget.py \
             --lane "${TIER}/runner" \
             "$@"
+      # Same required-executed family gate as the image path: both
+      # provisioning paths must prove the manifest-listed families ran.
+      - name: Check required test families actually executed
+        run: |
+          set -- --junit-xml "$RUNNER_TEMP/pytest-junit.xml"
+          if [ -f "$RUNNER_TEMP/pytest-native-junit.xml" ]; then
+            set -- "$@" --junit-xml "$RUNNER_TEMP/pytest-native-junit.xml"
+          fi
+          python3 .github/scripts/check_required_executed.py "$@"
       - name: Retain per-profile JUnit reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

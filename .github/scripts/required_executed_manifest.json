@@ -1,0 +1,15 @@
+{
+  "witness-execution": {
+    "files": [
+      "packages/llm_analysis/tests/test_exploit_verify_execute.py",
+      "packages/llm_analysis/tests/test_exploit_verify_forgery.py"
+    ],
+    "forbidden_skip_patterns": [
+      "gcc not available",
+      "no C\\+\\+ compiler",
+      "-fsanitize=address not usable",
+      "ASAN runtime prerequisite"
+    ],
+    "note": "The compile-and-execute witness oracle's only dynamic proof. These tests gate on the C/C++ toolchain and a working ASan runtime; CI provisions both, so any such skip in CI means the lane silently stopped being tested."
+  }
+}
