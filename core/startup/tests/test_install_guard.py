@@ -86,6 +86,33 @@ def test_precompile_is_hashed_and_refreshes_after_pull(tmp_path, monkeypatch):
     assert cache.read_bytes()[4:8] == b'\x03\0\0\0'
 
 
+@pytest.mark.parametrize("environment_name", [".venv", "custom-environment"])
+def test_precompile_leaves_dependency_caches_untouched(tmp_path, monkeypatch, environment_name):
+    monkeypatch.setattr(guard, "ROOT", tmp_path)
+    application = tmp_path / "app.py"
+    application.write_text("VALUE = 1\n")
+    environment = tmp_path / environment_name
+    dependency = environment / "lib" / "python3.14" / "site-packages" / "dependency.py"
+    dependency.parent.mkdir(parents=True)
+    (environment / "pyvenv.cfg").write_text("home = /usr/bin\n")
+    dependency.write_text("VALUE = 2\n")
+    cache = Path(importlib.util.cache_from_source(str(dependency)))
+    cache.parent.mkdir()
+    cache.write_bytes(b"existing dependency cache")
+    real_scandir = guard.os.scandir
+
+    def scan(path):
+        if Path(path) == environment:
+            raise PermissionError("dependency environment is not writable")
+        return real_scandir(path)
+
+    patch_module_attribute(monkeypatch, guard, "os", "scandir", scan)
+    guard.precompile()
+    assert Path(importlib.util.cache_from_source(str(application))).is_file()
+    assert cache.read_bytes() == b"existing dependency cache"
+    assert not list(cache.parent.glob(".raptor-pyc-*"))
+
+
 def test_precompile_rejects_writable_aliases(tmp_path, monkeypatch):
     monkeypatch.setattr(guard, 'ROOT', tmp_path)
     source = tmp_path / 'app.py'

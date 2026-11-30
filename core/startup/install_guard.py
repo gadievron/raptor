@@ -444,7 +444,7 @@ def _bytecode_stream(node: int, mode: str):
 
 
 def _bytecode_sources():
-    excluded = {"out", ".git", "__pycache__", "node_modules", "tests", "fixtures", "corpus"}
+    excluded = {"out", ".git", ".venv", "__pycache__", "node_modules", "tests", "fixtures", "corpus"}
     output = str(installation_output())
     pending = [str(ROOT)]
     while pending:
@@ -456,7 +456,11 @@ def _bytecode_sources():
                 if entry.is_symlink():
                     continue
                 if entry.is_dir(follow_symlinks=False):
-                    if entry.name not in excluded:
+                    # Dependency environments own their caches. They can be
+                    # read-only (for example after a privileged tool install),
+                    # and Python can import their sources without writing pyc.
+                    if (entry.name not in excluded
+                            and not (Path(entry.path) / "pyvenv.cfg").is_file()):
                         pending.append(entry.path)
                     continue
                 # Only Python sources and their caches need preparation.

@@ -673,7 +673,7 @@
     "core/startup/tests/test_cleanup_approval.py": "ab69d604bd49a699b297050eff929e84c79cbabdc353ad9ce57ae5dcfd2082a3",
     "core/startup/tests/test_cli_parser_acceptance.py": "bbd25c4a283d178fdef146e2a1cb07de030e92ccb77825eb3abf9c6b0620eb5d",
     "core/startup/tests/test_cli_smoke.py": "110ac5efe831f36be155d5c7b5f7fa6e3028978dd956ba67bc78d20aa2706f10",
-    "core/startup/tests/test_install_guard.py": "0b55dc40b4673e5772b3db1132a207ab5beb5c66cb407b111ad495718c5de7ab",
+    "core/startup/tests/test_install_guard.py": "928851a50652680ae3f6ff1ecf18fcefcf415bfd282bba9c15f69754a9d2fa8f",
     "core/startup/tests/test_install_launcher.py": "f38c628fbd239fd03edb66b6a29d7a3aa41bdce2f4d9f6b8dec9504e482a3a6d",
     "core/startup/tests/test_install_mount_acceptance.py": "52376ec36e9513814b8e2ae916e7dae9b56633938b2ba5d231a86e27a0fc123c",
     "core/startup/tests/test_install_namespace.py": "1a1f5c87f4973f0b9f2866ee63b6da67030474e4c74382b3287f7b9a7315997a",
