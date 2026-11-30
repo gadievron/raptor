@@ -36,21 +36,32 @@ _FORKER = r"""
 import json, os, sys, time
 pidfile = sys.argv[1]
 mode = sys.argv[2] if len(sys.argv) > 2 else "exit"
+write_delay = float(sys.argv[3]) if len(sys.argv) > 3 else 0.0
+ready_read, ready_write = os.pipe()
 pid = os.fork()
 if pid == 0:
+    os.close(ready_read)
     devnull = os.open(os.devnull, os.O_RDWR)
     for fd in (0, 1, 2):
         os.dup2(devnull, fd)
-    with open(pidfile, "w") as f:
-        f.write(str(os.getpid()))
+    try:
+        with open(pidfile, "w") as f:
+            if write_delay:
+                time.sleep(write_delay)
+            f.write(str(os.getpid()))
+        os.write(ready_write, b"1")
+    finally:
+        os.close(ready_write)
     time.sleep(120)
     os._exit(0)
-# Direct child: wait until the grandchild has written its pidfile so
-# the test never races the fork.
-for _ in range(200):
-    if os.path.exists(pidfile):
-        break
-    time.sleep(0.01)
+# File existence precedes its write/close. Wait for explicit completion
+# before the leader can exit and the handler retires the process group.
+os.close(ready_write)
+try:
+    if os.read(ready_read, 1) != b"1":
+        raise RuntimeError("grandchild exited before publishing its pid")
+finally:
+    os.close(ready_read)
 if mode == "echo":
     line = sys.stdin.readline()
     sys.stdout.write(line)
@@ -125,7 +136,9 @@ class TestProbeSweepsDescendants:
     def test_success_path(self, tmp_path):
         pidfile = str(tmp_path / "gpid")
         resp = _daemon._handle_probe({
-            "target_argv": [sys.executable, "-c", _FORKER, pidfile, "echo"],
+            # Keep the pidfile present but empty to exercise the readiness
+            # handshake rather than relying on a favourable write schedule.
+            "target_argv": [sys.executable, "-c", _FORKER, pidfile, "echo", "0.25"],
             "steps": [{"send_template": "marco\\n",
                        "recv_until": "newline"}],
             "per_recv_timeout": 5.0,
