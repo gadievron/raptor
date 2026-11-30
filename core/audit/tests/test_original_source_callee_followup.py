@@ -488,8 +488,20 @@ def test_original_source_callee_ACK_then_fresh_scalar_caller_actual_outer_run(
                 targeted.close()
     assert seen.get('wire_valid') and all(seen['wire_valid'])
     assert receipts and receipts[0].runtime._closed is True
-    rows=(journal.load_entries_checked(out).entries if fault in _GUARD_FAULTS
-        else journal.require_complete_entries(out))
+    if fault=='no-ACK':
+        # The continuation claim row tampered after its WAL append never
+        # minted an ordinary-commit artifact, so it stays pending: the
+        # spend-authorizing chokepoint must refuse the journal rather than
+        # serve a partial verdict set, and the loaded view must account for
+        # the unusable row without admitting it.
+        with pytest.raises(journal.JournalIncomplete,match='ordinary_commit_pending'):
+            journal.require_complete_entries(out)
+        loaded=journal.load_entries_checked(out,fresh=True)
+        assert loaded.complete is False and loaded.ordinary_pending==1
+        rows=loaded.entries
+    else:
+        rows=(journal.load_entries_checked(out).entries if fault in _GUARD_FAULTS
+            else journal.require_complete_entries(out))
     admitted=[row for row in rows if has_descriptor(row) and row_admitted(row,out_dir=out)]
     callee_rows=[row for row in admitted if descriptor(row)['disposition']=='actual-original-callee-continuation']
     caller_rows=[row for row in admitted if descriptor(row)['disposition']=='actual-original-scalar-continuation']
@@ -570,3 +582,143 @@ def test_original_source_callee_ACK_then_fresh_scalar_caller_actual_outer_run(
         assert not callee._REQUEST_FRONTS
     assert not any(len(row)==3 and row[1]['runtime'] is receipts[0].runtime for row in callee._INPUTS.values())
     assert not any(len(row)==9 and row[1] is receipts[0].runtime for row in callee._PHASES.values())
+
+
+def test_original_callee_history_snapshot_descriptor_none_skips_row(sdk_clients,tmp_path,monkeypatch):
+    """History snapshot survives journal rows whose optional descriptor is None.
+
+    The historical-DATA snapshot walks the run's journal through the pinned
+    committed-snapshot and descriptor readers. Rows the descriptor reader
+    cannot authenticate (including non-claim rows served as-is) yield None and
+    must be skipped as unusable — never dereferenced, never matched, and never
+    admitted. Valid rows keep their ordinary occurrence match/mismatch
+    behavior, and the failed-before-ACK record stays unpublished.
+    """
+    target,out=tmp_path/'target',tmp_path/'out'
+    target.mkdir()
+    source=target/'unit.py'
+    source.write_text('def leaf(n):\n    return n + 1\n\ndef caller(n):\n'
+        '    if n < 0:\n        return caller(0)\n    return leaf(n)\n')
+    inventory={'target_path':str(target),'files':[{'path':'unit.py','language':'python','items':[
+        {'kind':'function','name':'leaf','line_start':1,'line_end':2,'sloc':2,'pinned':True,'force_review':True},
+        {'kind':'function','name':'caller','line_start':4,'line_end':7,'sloc':4,'pinned':True,'force_review':True}]}]}
+    save_checklist(out,inventory)
+    save_json(out/'audit-run-config.json',{'target_path':str(target.resolve()),'checkpoint_io_timeout_s':30.})
+    monkeypatch.setattr(orch,'_run_mechanical_detectors',lambda *a,**k:({},set()))
+    monkeypatch.setattr(orch,'_resolve_joern_evidence_raw',lambda *a,**k:({},None))
+    seen,receipts,names={},[],[]
+    from core.audit import ordinary_primary_publication as g
+    from core.coverage import ordinary_commit
+    descriptor_code=ordinary_commit.descriptor.__code__
+    access_code=g._CALLEE_HISTORICAL_CUSTODY[0].__code__
+    observed=[]
+    body='Actual supplied caller code remains advisory, with no mechanical proof.\n'*40+'END-ORIGINAL-CALLER'
+    handle=acquire_run_lock(out,'original source callee history snapshot descriptor none')
+    assert handle is not None and handle.held
+    with ExitStack() as lifetime:
+        lifetime.callback(handle.release)
+        lifetime.enter_context(tracked_run(out,'audit',target=str(target.resolve())))
+        bundle=sdk_clients(run_dir=out,max_calls=8,token_cap=30000,usage='known',retries=1)
+        def wire(request):
+            receipt=primary._active_primary.get()
+            valid=receipt is not None and primary.native_primary_input(receipt.context) is receipt
+            seen.setdefault('wire_valid',[]).append(valid)
+            if not valid:
+                names.append('unbound')
+                return
+            receipts.append(receipt)
+            names.append(receipt.origin.function)
+        bundle.state['handler']=wire
+        def response(value):
+            name=names[-1]
+            if len(names)<=2:
+                payload={'status':'suspicious' if name=='leaf' else 'clean',
+                    'body':'Leaf input bound is unresolved.' if name=='leaf' else 'Caller assumes a checked bound.',
+                    'reading_list':[]}
+                if name=='leaf':payload['hypothesis']='leaf may omit an arithmetic input bound'
+                else:payload['relies_on']=[{'callee':'leaf','file':'unit.py','line_start':1,
+                    'assumption':'leaf validates n before arithmetic'}]
+            elif len(names)==3:
+                payload={'status':'clean',
+                    'body':'Actual callee assessment requests its real recursive caller code.',
+                    'hypothesis':'','reading_list':[],
+                    'caller_context_requests':[{'file':'unit.py','function':'caller',
+                        'line_start':4,'reason':'Inspect the recursive caller source before reassessment.'}]}
+            else:
+                payload={'status':'suspicious','body':body,'reading_list':[],
+                    'hypothesis':'caller still relies on an unresolved arithmetic input bound'}
+            value['choices'][0]['message']['tool_calls'][0]['function']['arguments']=json.dumps(payload)
+            return value
+        bundle.state['transform']=response
+        schema={**SOURCE_ONLY_REVIEW_SCHEMA,'properties':{**SOURCE_ONLY_REVIEW_SCHEMA['properties'],
+            'status':{'type':'string','enum':['clean','suspicious','finding']},
+            'hypothesis':{'type':'string'},'relies_on':{'type':'array','items':{'type':'object',
+                'properties':{'callee':{'type':'string'},'file':{'type':'string'},'line_start':{'type':'integer'},
+                    'assumption':{'type':'string'}},'required':['callee','file','line_start','assumption'],
+                'additionalProperties':False}},'caller_context_requests':{'type':'array','items':{'type':'object',
+                    'properties':{'file':{'type':'string'},'function':{'type':'string'},'line_start':{'type':'integer'},
+                        'reason':{'type':'string'}},'required':['file','function','line_start','reason'],
+                    'additionalProperties':False}}}}
+        reviewer=make_review_fn(bundle.client,schema=schema,
+            system_prompt='Inspect supplied source; return bounded review JSON.',escalate_clean=False)
+        config=orch.OrchestratorConfig(target_path=target,out_dir=out,inventory=inventory,
+            max_workers=1,review_passes=1,resume=False,batch_sloc_threshold=0,prefilter=False,
+            prefilter_skip=False,triage=False,vendored_triage=False,validate=False,immediate_verify=False,
+            sweep_validate_findings=False,deepen_suspicious=False,max_refinements=0,clean_check=False,
+            adversarial=False,enable_session_context=False,propagate_constraints=False,on_demand_synthesis=False,
+            open_discovery=False,joern_overrides={'enabled':False},no_binary_oracle=True,iris=False,
+            sage_recall=False,domain_model_import=False,dynamic_validation=False,library_replay=False,
+            cross_run_import=False,annotations_read=False,llm_budget_client=bundle.client,max_seconds=600)
+        config._knowledge_checkpoint_requirement='required'
+        config._knowledge_checkpoint_policy='bc63-core-v1'
+        config.run_deadline_monotonic=monotonic()+600
+        previous=sys.getprofile()
+        previous_thread=threading.getprofile()
+        def observe(frame,event,value):
+            if previous is not None:previous(frame,event,value)
+            if frame.f_code is journal.append_entry.__code__ and event=='return':
+                entry=frame.f_locals['entry']
+                if (not seen.get('no_ACK') and has_descriptor(entry)
+                        and descriptor(entry)['disposition']=='actual-original-callee-continuation'):
+                    # Break the signed row after its WAL append: the follow-up
+                    # fails before ACK, so the finalizer's history snapshot
+                    # walks the journal, and this row's descriptor reads None.
+                    entry.body+=' altered after original WAL append'
+                    seen['no_ACK']=True
+            if (frame.f_code is descriptor_code and event=='return'
+                    and frame.f_back is not None and frame.f_back.f_code is access_code):
+                record=frame.f_back.f_locals.get('record')
+                if record is not None:
+                    observed.append((value if value is None or type(value) is not dict
+                        else tuple(value['occurrence'])==tuple(record[1])))
+        sys.setprofile(observe)
+        threading.setprofile(observe)
+        try:
+            with isolated_audit_shutdown(orch):
+                orch.run_orchestrator(config,reviewer)
+        finally:
+            sys.setprofile(previous)
+            threading.setprofile(previous_thread)
+    assert seen.get('no_ACK') is True
+    assert seen.get('wire_valid') and all(seen['wire_valid'])
+    assert len(names)==3
+    # The real pinned boundary saw an unavailable (None) descriptor and
+    # skipped it without faulting, alongside ordinary valid rows.
+    assert None in observed
+    assert True in observed or False in observed
+    # The tampered claim row's ordinary-commit artifact never minted, so the
+    # row stays pending: the spend-authorizing chokepoint must refuse the
+    # journal rather than serve a partial verdict set, and the loaded view
+    # must account for the unusable row without admitting it.
+    with pytest.raises(journal.JournalIncomplete,match='ordinary_commit_pending'):
+        journal.require_complete_entries(out)
+    loaded=journal.load_entries_checked(out,fresh=True)
+    assert loaded.complete is False and loaded.ordinary_pending==1
+    rows=loaded.entries
+    admitted=[row for row in rows if has_descriptor(row) and row_admitted(row,out_dir=out)]
+    assert not [row for row in admitted
+        if descriptor(row)['disposition']=='actual-original-callee-continuation']
+    assert not [row for row in admitted
+        if descriptor(row)['disposition']=='actual-original-scalar-continuation']
+    assert bundle.client.reported_spend_usd>0
+    assert all(receipt.unit_lease.closed.is_set() for receipt in receipts)
