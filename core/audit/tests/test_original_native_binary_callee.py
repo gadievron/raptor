@@ -681,3 +681,32 @@ def test_original_source_callee_never_looks_up_binary_billing(sdk_clients,tmp_pa
     finally:
         sys.setprofile(previous);threading.setprofile(previous_thread)
     assert calls==[]
+
+
+def _observation_custody():
+    # Mirror of the custody tuple assembled in _definition(): the primitive C
+    # accessors plus empty layout/policy tables — a nested-tuple graph only
+    # exercises the primitive and sequence branches the node budget meters.
+    import weakref
+    from types import FunctionType, GetSetDescriptorType
+    return (type,MemberDescriptorType,GetSetDescriptorType,weakref.ref,
+        FunctionType,object(),(),((),None,None))
+
+
+def test_original_binary_round_observation_budget_accepts_state_inflated_graph():
+    # Two-direction pin for the 262144-node observation budget. Accept
+    # direction: a 48621-node graph — well past the prior 32768 budget that
+    # refused genuine state-inflated rounds under battery load — must observe
+    # cleanly, one observation per visited node.
+    graph=tuple(tuple(range(220)) for _ in range(220))
+    observation=binary_callee._round_observation([(graph,0)],_observation_custody())
+    assert observation[0]==('sequence',tuple,id(graph),220)
+    assert len(observation)==1+220+220*220
+
+
+def test_original_binary_round_observation_budget_refuses_runaway_graph():
+    # Refuse direction: a runaway graph past the budget (270921 nodes) must
+    # still hit the runaway guard, so the budget raise did not unbound the walk.
+    graph=tuple(tuple(range(520)) for _ in range(520))
+    with pytest.raises(ValueError,match='^original_binary_round_view_budget$'):
+        binary_callee._round_observation([(graph,0)],_observation_custody())

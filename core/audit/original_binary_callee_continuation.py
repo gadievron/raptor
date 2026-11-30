@@ -4,6 +4,7 @@ Recorded direct calls and model assessments remain advisory DATA. This module
 never fabricates a source identity, refunds a consumed call, or grants G from a
 cache row. Common original callee processing owns publication and its final CAS.
 """
+import copyreg
 from dataclasses import fields
 from hashlib import sha256
 import sys
@@ -884,6 +885,12 @@ def seal_original_binary_callee():
         # cache and raise AttributeError instead.
         try:type.__getattribute__(sealed_base,'__annotations__')
         except AttributeError:pass
+        # Likewise materialize copyreg's lazy __slotnames__ cache: the first
+        # copy/pickle of an instance writes it into the class __dict__, so a
+        # post-seal first copy would drift the sealed key tuple the same way.
+        # _slotnames itself swallows the setattr refusal on static builtin
+        # bases, which can never gain the key.
+        copyreg._slotnames(sealed_base)
     bound['round_originals']=(round_custody,record_layouts,methods,
         (orch._run_callee_continuations,orch._run_callee_continuations.__code__,vars(orch),
             tuple(value for value in orch._run_callee_continuations.__code__.co_consts
@@ -1027,14 +1034,24 @@ def _round_observation(roots,custody):
     deadline_classes,semantic_layout,physical_layout=policy_roles
     # Original C/primitive observations only. All application references are
     # temporary; the resulting immutable pin contains identities and DATA.
-    pending=list(reversed(roots));seen=set();observed=[];retained=[];remaining=32768
+    # node budget 262144: the quiet three-continuation fixture measures 22247
+    # nodes, but the pinned roots include the live runtime/result/config
+    # state, which grows with accumulated run history — a full-battery
+    # measurement over 236 genuine rounds peaked at 36295 nodes, with 52
+    # rounds over the prior 32768 budget (each a genuine round that budget
+    # refused nondeterministically under load). ~7.2x the measured battery
+    # peak absorbs state-inflated graphs while the per-container caps below
+    # (65536 entries) stay the pathological-shape bound and the O(nodes)
+    # walk keeps the cost ceiling trivial; lower re-introduces the
+    # load-correlated refusals, higher only delays runaway detection.
+    pending=list(reversed(roots));seen=set();observed=[];retained=[];remaining=262144
     while pending:
         current,depth=pending.pop();retained.append(current);remaining-=1
         # depth cap 96: the native bundle's RE-graph pin measures maxdepth 50
-        # (22247 nodes) at the three-continuation callee fixture, so the prior
-        # cap of 48 refused every real native round; ~2x measured keeps the
-        # runaway-recursion guard meaningful while the 32768-node budget stays
-        # the work bound.
+        # (22247 nodes) at the quiet three-continuation callee fixture and 62
+        # under full-battery state inflation, so the prior cap of 48 refused
+        # every real native round; ~1.5x the battery-measured depth keeps the
+        # runaway-recursion guard meaningful.
         if remaining<0 or depth>96:raise ValueError('original_binary_round_view_budget')
         observed_kind=CType(current)
         if current is None or observed_kind is bool or observed_kind is int or observed_kind is str:
