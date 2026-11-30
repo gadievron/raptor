@@ -929,7 +929,12 @@ def ruff_findings(tree: Path, files: list[str]) -> tuple[set[tuple[str, str, str
 # tier 3 — derived composed gate battery
 # --------------------------------------------------------------------------
 
-_DYNAMIC_TOKEN_RE = re.compile(r"\$\{\{|\$\(|`|\$[A-Za-z_{]")
+# A token is dynamic if it carries a GHA expression, command
+# substitution, or any shell parameter expansion — named variables
+# AND the special/positional parameters ($@ $* $# $? $! $$ $0-$9 $-),
+# which a workflow step builds at run time (e.g. ``set -- ...`` arg
+# lists) and which are never reproducible in the composed battery.
+_DYNAMIC_TOKEN_RE = re.compile(r"\$\{\{|\$\(|`|\$[A-Za-z_{@*#?!$0-9-]")
 
 
 _BLOCK_SCALARS = ("|", "|-", "|+", ">", ">-", ">+")
