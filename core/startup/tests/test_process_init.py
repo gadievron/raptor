@@ -70,7 +70,14 @@ def test_stripped_marker_restored_when_kernel_posture_verifies(monkeypatch):
     # mounts still apply. The kernel posture, not the marker, decides.
     from core.startup import install_guard, process_init
 
-    monkeypatch.delenv("RAPTOR_INSTALL_PROTECTED", raising=False)
+    # Seed the name through monkeypatch FIRST: _install_protection_active()
+    # writes the marker back via plain os.environ, and delenv on an ABSENT
+    # name records nothing — without the seed the restored marker would
+    # leak into this process and steer every later test that hands its
+    # environ to a subprocess (process_init in the child then demands
+    # hardened import paths an unprotected checkout cannot provide).
+    monkeypatch.setenv("RAPTOR_INSTALL_PROTECTED", "leak-canary")
+    monkeypatch.delenv("RAPTOR_INSTALL_PROTECTED")
     monkeypatch.setattr(install_guard, "verify_inside", lambda: None)
     assert process_init._install_protection_active() is True
     assert os.environ["RAPTOR_INSTALL_PROTECTED"] == "1"

@@ -29,8 +29,11 @@ def _run(*args, env_extra=None, trusted=True):
         home.mkdir()
         scratch.mkdir()
         env = dict(os.environ)
+        # RAPTOR_INSTALL_PROTECTED is session posture, not dispatch input:
+        # inherited into a shim running from a writable checkout it makes
+        # process_init demand hardened import paths that cannot exist there.
         for name in ("_RAPTOR_SCRATCH_AUTH", "RAPTOR_SESSION_PID", "RAPTOR_SESSION_TOKEN",
-                     "_RAPTOR_TRUSTED", "CLAUDECODE"):
+                     "_RAPTOR_TRUSTED", "CLAUDECODE", "RAPTOR_INSTALL_PROTECTED"):
             env.pop(name, None)
         env.update(HOME=str(home), TMPDIR=str(scratch), TEMP=str(scratch), TMP=str(scratch),
                    RAPTOR_REGISTRY_HOME=str(home / ".raptor"),
