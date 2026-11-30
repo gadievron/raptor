@@ -85,11 +85,18 @@ LABEL org.opencontainers.image.source="https://github.com/gadievron/raptor" \
 # python3 + libpython3.11 are spatch's scripting runtime (see the build
 # stage: the interpreter path is baked, and the shared library must be
 # installed explicitly — it is not pulled in by python3).
+# build-essential (gcc/g++ + libasan) is the llm_analysis tier's witness
+# compile-and-execute toolchain; baking it here pins the toolchain to
+# the image's content hash (weekly + on-manifest-change rebuilds)
+# instead of re-resolving it from the Debian archive on every tier run.
+# _tier.yml keeps a command -v–guarded apt-get as the fallback for the
+# window where a checkout expects the toolchain but the published image
+# predates this line.
 # ca-certificates is already present in the slim image. Tiers that
-# require heavier system tooling (sandbox namespaces, radare2/gcc) stay
+# require heavier system tooling (sandbox namespaces, radare2) stay
 # on the runner rather than bloating this image.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git jq python3 libpython3.11 \
+    && apt-get install -y --no-install-recommends git jq python3 libpython3.11 build-essential \
     && rm -rf /var/lib/apt/lists/*
 
 # spatch for the engine tier's per-rule fixture tests and the
