@@ -16,6 +16,7 @@ import logging
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass
@@ -480,6 +481,7 @@ def _run_python_harness(
     # in DANGEROUS_ENV_VARS), and the prelude gives identical import
     # behaviour without weakening that contract.
     from core.sandbox import SandboxSetupError, run_untrusted
+    from core.sandbox.python_paths import python_runtime_tool_paths
 
     with tempfile.TemporaryDirectory(
             prefix="raptor_dyn_", dir=exec_workdir()) as tmpdir:
@@ -492,12 +494,13 @@ def _run_python_harness(
         try:
             try:
                 run_result = run_untrusted(
-                    ["python3", str(harness_path)],
+                    [sys.executable, str(harness_path)],
                     target=str(target_path),
                     output=tmpdir,
                     cwd=tmpdir,
                     env=safe_env,
                     caller_label="dynamic_sweep_python_harness",
+                    tool_paths=python_runtime_tool_paths(),
                     capture_output=True, text=True,
                     timeout=_HARNESS_TIMEOUT_S,
                     max_capture_bytes=_MAX_CAPTURE_BYTES,

@@ -345,16 +345,19 @@ class TestHarnessContainment:
         """strict_env strips PYTHONPATH, so the target path must ride
         in a sys.path prelude inside the harness script instead."""
         import time
+        import sys
         from pathlib import Path
         from unittest import mock
 
         from core.audit.dynamic_sweep import _run_python_harness
+        from core.sandbox.python_paths import python_runtime_tool_paths
 
         outcome = FakeOutcome(file="mod.py", hypothesis="null deref")
         config = FakeConfig(target_path=str(tmp_path))
         seen = {}
 
         def fake_run(cmd, **kw):
+            seen["command"] = cmd
             seen["code"] = Path(cmd[1]).read_text()
             seen["kwargs"] = kw
             return self._ok()
@@ -362,6 +365,8 @@ class TestHarnessContainment:
         with mock.patch("core.sandbox.run_untrusted", side_effect=fake_run):
             result = _run_python_harness(outcome, {}, config, time.monotonic())
         assert result is not None and result.ran is True
+        assert seen["command"][0] == sys.executable
+        assert seen["kwargs"]["tool_paths"] == python_runtime_tool_paths()
         prelude = f"sys.path.insert(0, {str(tmp_path)!r})"
         assert prelude in seen["code"].splitlines()[1]
         assert "PYTHONPATH" not in (seen["kwargs"].get("env") or {})

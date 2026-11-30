@@ -59,7 +59,7 @@ jobs:
   probe:
     # Availability gate: attempt the WSL2 setup once and publish the
     # verdict; the real jobs run only on a confirmed-WSL2 image.
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 30
     outputs:
       wsl2: ${{ steps.verdict.outputs.wsl2 }}
@@ -132,7 +132,7 @@ jobs:
           {
             echo "## WSL2 live leg skipped"
             echo ""
-            echo "The windows-2022 runner image did not provide a"
+            echo "The windows-2025 runner image did not provide a"
             echo "working WSL2 environment on this run (see the probe"
             echo "job summary). All WSL2 jobs were skipped by the"
             echo "availability gate."
@@ -148,7 +148,7 @@ jobs:
   verify-live:
     needs: probe
     if: needs.probe.outputs.wsl2 == 'true'
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 60
     steps:
       - name: Checkout repository
@@ -238,7 +238,7 @@ jobs:
   wsl-tests:
     needs: probe
     if: needs.probe.outputs.wsl2 == 'true'
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 90
     steps:
       - name: Checkout repository
@@ -333,7 +333,7 @@ jobs:
   sandbox-live:
     needs: probe
     if: needs.probe.outputs.wsl2 == 'true'
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 60
     steps:
       - name: Checkout repository

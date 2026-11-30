@@ -6,7 +6,7 @@ assert mode in {"dotdot", "relative", "symlink", "root_symlink", "safe_child", "
 output = Path(sys.argv[3]).resolve()
 assert not output.exists() and output.parent.is_dir()
 source = root / "core/testing/state_isolation.py"
-assert hashlib.sha256(source.read_bytes()).hexdigest() == "95f54d66b9986de9d8147cd8364931e33c82f19ddfbb7e23c7150fcdd7152f14"
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "ecaf2c49950d3ed95971d346ff6a7a7020434b16f98644f75f6ce2cd65093493"
 tree = ast.parse(source.read_bytes())
 fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "pin_user_state_dirs")
 stop = next(i for i, n in enumerate(fn.body) if isinstance(n, ast.ImportFrom) and n.module == "core.security")

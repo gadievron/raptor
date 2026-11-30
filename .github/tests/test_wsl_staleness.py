@@ -164,3 +164,16 @@ def test_wsl1_capture_exports_its_setup_outcome():
     marker_body = jobs["wsl1-report-unavailable"]
     assert "needs: wsl1-capture" in marker_body
     assert "needs.wsl1-capture.outputs.setup_outcome != 'success'" in marker_body
+
+
+@pytest.mark.parametrize("job_id", ["probe", "verify-live", "wsl-tests", "sandbox-live"])
+def test_wsl2_jobs_use_the_preinstalled_wsl2_runner(job_id):
+    body = workflow_jobs()[job_id]
+    assert "runs-on: windows-2025" in body
+    assert "wsl-version: 2" in body
+
+
+def test_wsl1_capture_keeps_its_inbox_runner():
+    body = workflow_jobs()["wsl1-capture"]
+    assert "runs-on: windows-2022" in body
+    assert "wsl-version: 1" in body
