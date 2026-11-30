@@ -556,6 +556,65 @@ def stamp_binary_sha256(doc: dict, binary_path: Path) -> None:
         logger.debug("could not hash %s", binary_path, exc_info=True)
 
 
+def rebase_inventory_to_database(
+    inventory: Any, db: Any, *, module_sha256: str,
+) -> bool:
+    """Translate a module's checklist items into *db*'s address domain.
+
+    A checklist producer may record the ELF file's own vaddrs and
+    symbol sizes (r2, objdump, nm) while the run's analysis database
+    rebases PIE modules to its import-time image base. Every identity
+    the run records downstream — view issuance, the publication scope,
+    the journal staleness anchor — is bound to the database that issued
+    the view, so the checklist must speak that database's domain before
+    the run starts. For each item of the entry whose ``sha256`` matches
+    *module_sha256*: an exact-address hit in *db* means the domains
+    already agree (database-built checklists, non-PIE modules) and the
+    item is left alone; on a miss, retry the SAME occurrence translated
+    by the database's recorded ``image_base`` and accept only an
+    exact-start hit whose name cross-checks (when both sides carry real
+    symbols) — never a fallback to another occurrence. Accepted items
+    are re-stamped with the database function's address and size (the
+    nested ``metadata`` mirror too, when present).
+
+    Returns True when any item changed, so the caller knows to
+    re-persist the checklist — the journal fold re-resolves anchors
+    from the PERSISTED checklist, not the in-memory one.
+    """
+    base = ((db.metadata or {}) if db is not None else {}).get("image_base")
+    if type(base) is not int or isinstance(base, bool) or base <= 0:
+        return False
+    changed = False
+    files = inventory.get("files") if isinstance(inventory, dict) else None
+    for entry in files or []:
+        if not isinstance(entry, dict) or entry.get("sha256") != module_sha256:
+            continue
+        for item in entry.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            metadata = item.get("metadata")
+            metadata = metadata if isinstance(metadata, dict) else {}
+            address = item.get("address", metadata.get("address"))
+            if type(address) is not int or isinstance(address, bool):
+                continue
+            if db.function_by_address(address) is not None:
+                continue
+            candidate = db.function_by_address(address + base)
+            if candidate is None or not (
+                    candidate.is_auto_named
+                    or candidate.name == item.get("name")):
+                continue
+            item["address"] = candidate.address
+            if "address" in metadata:
+                metadata["address"] = candidate.address
+            if type(candidate.size) is int and candidate.size > 0:
+                item["size"] = candidate.size
+                if "size" in metadata:
+                    metadata["size"] = candidate.size
+            changed = True
+    return changed
+
+
 #: re-database.json read ceiling. RAPTOR-written, but derived from a
 #: hostile binary's decompilation/symbols — a pathological import can
 #: balloon it. Bound to the ONE shared RE-database constant (never a
