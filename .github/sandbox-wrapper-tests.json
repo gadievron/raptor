@@ -484,7 +484,12 @@
       "contracts": [
         "packages/exploit_feasibility/tests/test_runtime_probe_floor.py::test_runtime_probe_obeys_floor",
         "packages/exploit_feasibility/tests/test_sandboxed_probes.py::TestKernelSeccompPosture::test_posture_probe_pins_sandbox_posture"
-      ]
+      ],
+      "contract_platforms": {
+        "darwin": [
+          "packages/exploit_feasibility/tests/test_runtime_probe_floor.py::test_runtime_probe_obeys_floor"
+        ]
+      }
     },
     {
       "source": "packages/exploit_feasibility/toolexec.py",
