@@ -126,19 +126,21 @@ runs:
         ADDITIONAL_PACKAGES: ${{ inputs.additional-packages }}
       run: |
         set -euo pipefail
+        # --exec does not start a login shell. Supply Linux's root PATH
+        # explicitly so /usr/sbin tools and package hooks are resolvable.
+        wsl_root() {
+          wsl.exe -d "$DISTRO_NAME" -u root --exec /usr/bin/env \
+            PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin "$@"
+        }
         if [ -n "$SHELL_USER" ]; then
-          if ! wsl.exe -d "$DISTRO_NAME" -u root --exec id -u "$SHELL_USER" \
-              >/dev/null 2>&1; then
-            wsl.exe -d "$DISTRO_NAME" -u root --exec \
-              useradd --create-home --shell /bin/bash "$SHELL_USER"
+          if ! wsl_root id -u "$SHELL_USER" >/dev/null 2>&1; then
+            wsl_root useradd --create-home --shell /bin/bash "$SHELL_USER"
           fi
         fi
         if [ -n "$ADDITIONAL_PACKAGES" ]; then
           read -r -a packages <<< "$ADDITIONAL_PACKAGES"
-          wsl.exe -d "$DISTRO_NAME" -u root --exec \
-            env DEBIAN_FRONTEND=noninteractive apt-get update --quiet
-          wsl.exe -d "$DISTRO_NAME" -u root --exec \
-            env DEBIAN_FRONTEND=noninteractive \
+          wsl_root DEBIAN_FRONTEND=noninteractive apt-get update --quiet
+          wsl_root DEBIAN_FRONTEND=noninteractive \
             apt-get install --quiet --yes "${packages[@]}"
         fi
 

@@ -79,6 +79,7 @@
     ".github/tests/test_codeql_source_scope.py": "c7cea753e0570e8648e9035007d5d4d139b8a8a85a8e9d468ba82d11c7d57426",
     ".github/tests/test_collect_native_notices.py": "897b9da3b2d9b9ae597c11578f01e0f7f0db47fde66f5d597e871dd3c46b308f",
     ".github/tests/test_collect_npm_native_notices.py": "9f4e02bf08cc38441bb71abc83a6973ce5271a1453246cd63a7db37ab2fcb746",
+    ".github/tests/test_conftest_backend_env_scrub.py": "1bfea23ba0b81793924da41f7197ca9ba5d5591890c90ca3b709ef82a421ec3e",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
     ".github/tests/test_container_chromium.py": "82d35b9b1abc2ca0e4f190876b8cbb30ae497c45e7aa98efe10843df44be205c",
     ".github/tests/test_container_npm_notices.py": "8432196c4380b70fb73d28fdcd4a6cc949916b075921317668b5b1e3eaf78132",
@@ -152,6 +153,7 @@
     ".github/tests/test_wrapper_runner_environment.py": "0cb9551c097208d5e2bf9ff0a20b8a93d79985586607207c032ebd95b6499dc9",
     ".github/tests/test_wrapper_runner_parallelism.py": "58dad669bb326014914297cde0ad95765ec3ab5a3c16d8a0a14ed2bf511368d6",
     ".github/tests/test_wrapper_workflow_setup.py": "49e7bffa14ad0cfd9ef69077ca6a9acda59cf13ec00bb8f953c0e0f960a24e79",
+    ".github/tests/test_wsl_setup.py": "aebfa1b58f3774f19d4d2af17f8378774db03089da1ec27e038c60fc1f76b34b",
     ".github/tests/test_wsl_staleness.py": "881eeda8f3155e9792cb6baa15392890c91a88c8158af04d3db878e2c2fa0007",
     "conftest.py": "bb87670260907ba9294f23e549ecd9d91c719151feeb75405478371b7d511b7c",
     "core/analysis/tests/test_binary_oracle.py": "7fd4f3b4776e8e24ba50423460b87b050df83855ca3ee1740628c402ce8ee1bc",
@@ -1338,8 +1340,7 @@
     "packages/web/tests/test_poc.py": "ea6315d58681dd2916b17b68683d53df66cf907ae3c8eaee3c34dfb1a3398170",
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
-    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
-    ".github/tests/test_conftest_backend_env_scrub.py": "1bfea23ba0b81793924da41f7197ca9ba5d5591890c90ca3b709ef82a421ec3e"
+    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b"
   },
   "sites": [
     {
@@ -8461,6 +8462,46 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "literal action body with owned dpkg-query/sudo stand-ins; conditional install and existing sysctl command ordering only, no host change"
+    },
+    {
+      "path": ".github/tests/test_wsl_setup.py",
+      "scope": "_provision",
+      "signature": "a997407d8c2ed4c694d149ff682c44b59a0f8242e74dfe6ce1d5a55a7c38cac2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned WSL provisioning shell with a private PATH containing only the test wsl.exe stub, temporary HOME and call log, fixed inputs, captured output and a ten-second timeout; no Windows commands, users or package installs run."
+    },
+    {
+      "path": ".github/tests/test_wsl_setup.py",
+      "scope": "test_new_user_and_packages_have_linux_administration_path",
+      "signature": "3c265d2746008487d6ead947a4efbc8e76561cd05d87414d475453b515384c25",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned WSL provisioning shell with a private PATH containing only the test wsl.exe stub, temporary HOME and call log, fixed inputs, captured output and a ten-second timeout; no Windows commands, users or package installs run."
+    },
+    {
+      "path": ".github/tests/test_wsl_setup.py",
+      "scope": "test_existing_user_is_not_recreated",
+      "signature": "b34640d9f67c44d6e967b50857c1b17d500764a530f7d8e9b77d11ec8240c8f1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned WSL provisioning shell with a private PATH containing only the test wsl.exe stub, temporary HOME and call log, fixed inputs, captured output and a ten-second timeout; no Windows commands, users or package installs run."
+    },
+    {
+      "path": ".github/tests/test_wsl_setup.py",
+      "scope": "test_optional_inputs_only_run_requested_provisioning",
+      "signature": "931c545ba2e5e54ecb89dbdcba7cf8c8ef010d8b75b370d05cd8882a8741d234",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned WSL provisioning shell with a private PATH containing only the test wsl.exe stub, temporary HOME and call log, fixed inputs, captured output and a ten-second timeout; no Windows commands, users or package installs run."
+    },
+    {
+      "path": ".github/tests/test_wsl_setup.py",
+      "scope": "test_provisioning_failure_stops_subsequent_commands",
+      "signature": "470bd22227bd767713899159c768e1550516fb620235eada4f4b1206b0de9cab",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Owned WSL provisioning shell with a private PATH containing only the test wsl.exe stub, temporary HOME and call log, fixed inputs, captured output and a ten-second timeout; no Windows commands, users or package installs run."
     },
     {
       "path": ".github/tests/test_wsl_staleness.py",
