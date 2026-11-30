@@ -696,7 +696,7 @@
     "core/taint/tests/__init__.py": "a2e9298392860ca0781aa1edc7573fe2496ed39833b859206b0a650abb0958dc",
     "core/taint/tests/test_engine_hostile.py": "bdef804b0c3f7b6850cb924d54372d3eae39321de39acede19e37db4eaf36370",
     "core/testing/__init__.py": "f2bc310e8e120d06204d7bd5782a90f1be31122d4adf541b354782ffafd4b695",
-    "core/testing/asan.py": "d112e21988f9b8a7fd2374a667f3e1e9e3624a823c24985711b609a888ad08e6",
+    "core/testing/asan.py": "571e2aed822b204cf125293430ac988c3ead9bff49696881a0d5a702894cf88c",
     "core/testing/audit_shutdown.py": "e3195bbfe1e0a887092edfa282323bb9fe8953a99a5e3f3b0405d99f6a09f0b5",
     "core/testing/cli_launch_inventory.py": "ffa15459a75c01c06a300a2750999c4a99880cd807d5c5b8ce928026f4fefef3",
     "core/testing/expected_crash.py": "ad4e2a879ad1d0c0c936cc4959ecc93e1d8e65f9eaa8f28ad1a897df1ee81852",
@@ -739,7 +739,7 @@
     "core/testing/tests/test_annotation_fifo_release_ownership.py": "960a38d11d7d0bc8e188ce804f545e8e760a98de5ccb57f4cf6fafedf07e5f79",
     "core/testing/tests/test_annotation_holder_retirement_ownership.py": "dad29876778e3df76ee16058c067926c4acec7c91eb3be469375010588a90eb1",
     "core/testing/tests/test_announcement_thread_ownership.py": "b7cf28177b4086917abe11f95861cbbbe68848dfa093ca32aab93a1329cd5e0c",
-    "core/testing/tests/test_asan.py": "c378f5d796ba91c07ca73363cfc004c7cdba730491db919d2c733d74185b1085",
+    "core/testing/tests/test_asan.py": "0a71b581c484d99088010dc70514a86f318f953f9633759d90dce62af6741f5d",
     "core/testing/tests/test_asan_transport_scope.py": "e65a9d1ef07509ab0b6c4accf32445e888796881e4c0ae11a18976b5b8106a9b",
     "core/testing/tests/test_async_loop_ownership.py": "efb2678bee33e5c1397401b9536903fb443d6af2a98e0fd86acaab711beaa2b5",
     "core/testing/tests/test_atomic_fifo_finalizer_ownership.py": "71a3bb1dd3d55938875dd9dad68116062ca0074349c9557f669a0614f403a4f0",
@@ -31575,11 +31575,19 @@
     },
     {
       "path": "core/testing/asan.py",
-      "scope": "_runtime_unavailable_reason",
-      "signature": "2b2173e3390227b5fda1dcb52e1380ab0de3ec4d59382e88e658fba8da5df02f",
+      "scope": "_probe_exec",
+      "signature": "72efe405db6cfedab2e9d885454e95636977df2954e4a2112a2fbbcc5034b4a0",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "core/testing/asan.py:_runtime_unavailable_reason: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+      "purpose": "core/testing/asan.py:_probe_exec: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": "core/testing/asan.py",
+      "scope": "_runtime_unavailable_reason",
+      "signature": "c0b0be463b38a57f6c267bd00fa0fff9ce72f4460482fffaa42eb7078e5d2fd2",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/testing/asan.py:_runtime_unavailable_reason: delegates through reviewed helper(s) _probe_exec; producer source and this exact caller are pinned."
     },
     {
       "path": "core/testing/asan.py",
@@ -31812,6 +31820,22 @@
       "count": 2,
       "contract": "non-cli-probe",
       "purpose": "core/testing/tests/test_asan.py:test_clean_runtime_probe_checks_execution_and_is_cached: delegates through reviewed helper(s) core.testing.asan._runtime_unavailable_reason; producer source and this exact caller are pinned."
+    },
+    {
+      "path": "core/testing/tests/test_asan.py",
+      "scope": "test_eternal_startup_loop_skips_honestly_within_the_tier_wall",
+      "signature": "44576289dae948566c4efbcc016edeaea1d6e09cac61ddea8c07d672b45c9a6b",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/testing/tests/test_asan.py:test_eternal_startup_loop_skips_honestly_within_the_tier_wall: delegates through reviewed helper(s) core.testing.asan._runtime_unavailable_reason; producer source and this exact caller are pinned."
+    },
+    {
+      "path": "core/testing/tests/test_asan.py",
+      "scope": "test_transient_startup_loop_recovers_without_a_skip",
+      "signature": "44576289dae948566c4efbcc016edeaea1d6e09cac61ddea8c07d672b45c9a6b",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/testing/tests/test_asan.py:test_transient_startup_loop_recovers_without_a_skip: delegates through reviewed helper(s) core.testing.asan._runtime_unavailable_reason; producer source and this exact caller are pinned."
     },
     {
       "path": "core/testing/tests/test_asan.py",
