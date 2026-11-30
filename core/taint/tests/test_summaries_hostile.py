@@ -15,6 +15,7 @@ The extractor parses ATTACKER BYTES. Contract under hostility:
 from __future__ import annotations
 
 import ast
+import gc
 import random
 import re
 import time
@@ -22,6 +23,7 @@ import time
 import pytest
 
 from core.taint.packs import PackSet, load_packs
+from core.testing.wallclock import cpu_budget
 from core.taint.tests import HAND_COMPUTED_PACKS
 from core.taint.summaries import (
     MAX_SOURCE_FILE_BYTES,
@@ -538,7 +540,7 @@ def test_growth_ratio_pin_n_vs_2n(specs: SpecIndex) -> None:
     # shipped functions-times-bytes quadratic; n=600 reds on it).
     # This is a TREND BELT: a quadratic with a tiny constant slips a
     # ratio pin at any affordable n — the load-bearing cost rail is
-    # the max-shape WALL pin below, which reds on both the
+    # the max-shape CPU pin below, which reds on both the
     # large-constant and the tiny-constant injection.
     n = 600
     t_n = _timed_summarize(_synthetic_module(n), specs)
@@ -548,38 +550,29 @@ def test_growth_ratio_pin_n_vs_2n(specs: SpecIndex) -> None:
     assert ratio <= 2.7, f"super-linear growth: ratio {ratio:.2f}"
 
 
-# The 74k-function cap-shape file is genuine multi-second work;
-# measured over the fast tier's budget on loaded CI shards. The
-# internal 15s wall pin below still reds the nightly lane on any
-# quadratic injection.
+# The 74k-function cap-shape file is genuine multi-second work.
 @pytest.mark.slow
-def test_many_tiny_functions_max_shape_wall(tmp_path, specs: SpecIndex) -> None:
-    # The cross-function cost dimension, pinned DIRECTLY: a file at
-    # the read cap holding 74k one-line functions (the shape that
-    # turns any per-function whole-file pass — hashing included —
-    # into minutes of work). Bound calibration (both directions):
-    # the clean linear pipeline runs ~3s, so 15s keeps ~5x slow-host
-    # headroom; the cheapest quadratic injection measured ~30s with
-    # real host variance (29.8s-35.0s across two hosts), so 15s
-    # keeps ~2x red margin — a 30s bound was host-marginal against
-    # exactly the regression this pin exists to catch. The
-    # large-constant quadratic it also guards took over three
-    # minutes on this shape.
+def test_many_tiny_functions_max_shape_cpu(tmp_path, specs: SpecIndex) -> None:
+    # Pin functions-times-file-size work at the read cap. Keep the 15s
+    # rail: whole-file hashing per function must still fail it. Process
+    # CPU excludes worker descheduling while retaining all parsing,
+    # extraction and workload-GC costs; cpu_budget also reports wall time.
     n = 74_000
     src = "".join(f"def f{i}(a):\n    return a\n" for i in range(n))
     src += "# " + "y" * (MAX_SOURCE_FILE_BYTES - len(src) - 10) + "\n"
     assert len(src) <= MAX_SOURCE_FILE_BYTES
     path = tmp_path / "many.py"
     path.write_text(src)
-    start = time.monotonic()
-    idx = index_module(path, module_name="m")
-    assert idx.ok
-    results = summarize_module(idx, specs)
-    elapsed = time.monotonic() - start
+    # Retire unreachable cycles from previous tests before starting the
+    # bill. Collections triggered by this workload stay enabled and charged.
+    gc.collect()
+    with cpu_budget(15.0, "74k functions at the source cap"):
+        idx = index_module(path, module_name="m")
+        assert idx.ok
+        results = summarize_module(idx, specs)
     assert len(results) == n
     assert not any(s.opaque for s in results)
     assert all(s.content_hash for s in results)
-    assert elapsed < 15.0, f"max shape took {elapsed:.1f}s"
 
 
 def test_adversarial_worst_shape_within_budget(specs: SpecIndex) -> None:
