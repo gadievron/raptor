@@ -11,6 +11,7 @@ from .binary_endpoint_registry import (SEALED_CHECKER as _BINARY_CHECKER_BINDING
 
 
 from contextlib import contextmanager
+import copyreg
 from pathlib import Path, PurePath
 import re
 import sys
@@ -76,6 +77,12 @@ def _layout(cls):
         type.__getattribute__(cls, '__annotations__')
     except AttributeError:
         pass
+    # Likewise materialize copyreg's lazy __slotnames__ cache: the first
+    # copy/pickle of an instance writes it into the class __dict__, and a
+    # post-capture first copy would make the unchanged class read as drifted.
+    # _slotnames itself swallows the setattr refusal on static builtin types,
+    # which can never gain the key.
+    copyreg._slotnames(cls)
     fields = dict(vars(cls))
     descriptor = fields.get('__dict__')
     if descriptor is not None and type(descriptor) is not GetSetDescriptorType:

@@ -197,3 +197,17 @@ def test_binary_input_layout_pins_survive_annotation_materialization():
         except AttributeError:
             pass
     assert binary_input._layouts_current()
+
+
+def test_binary_input_layout_pins_survive_slotnames_materialization():
+    # copyreg caches __slotnames__ into the class __dict__ on the first
+    # copy/pickle of an instance; the import-time layout snapshots must
+    # already contain that cache so an unchanged class never reads as
+    # drifted afterwards. Static builtin types refuse the cache write (inside
+    # _slotnames) and can never gain the key.
+    import copyreg
+    from core.audit import original_binary_input as binary_input
+    assert binary_input._layouts_current()
+    for cls, _fields, _descriptor, _c_layout in binary_input._LAYOUTS:
+        copyreg._slotnames(cls)
+    assert binary_input._layouts_current()
