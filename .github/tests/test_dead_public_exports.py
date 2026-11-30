@@ -241,6 +241,12 @@ class TestGateDirections:
 
 
 class TestShippedTree:
+    # Full live-tree gate run in a child interpreter — genuine cost
+    # (several seconds solo, observed 10.4s under a whole-repo parallel
+    # battery's load). 30s keeps roughly 3x headroom over the worst
+    # observed load spike so the sweep never flakes on a busy runner,
+    # while still bounding a real hang far below the tier wall.
+    @pytest.mark.wall_budget(30)
     def test_live_tree_passes_the_gate(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(SCRIPT)],
