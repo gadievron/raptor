@@ -69,6 +69,12 @@
       "api_path": "/v1"
     },
     {
+      "name": "morse",
+      "auth_scheme": "Bearer",
+      "upstream_base_url": "https://inference.trymorse.ai",
+      "api_path": "/v1"
+    },
+    {
       "name": "openrouter",
       "auth_scheme": "Bearer",
       "upstream_base_url": "https://openrouter.ai",
