@@ -145,7 +145,13 @@ def test_actual_cmd_run_binary_lifecycle_report_and_retirement(
     argv=['raptor-audit','run',str(target),'--out',str(out),
         '--binary-native-backend',str(backend),'--binary-native-initial-only','--integer-abi','unknown',
         '--budget','1','--pin',binary_path_key(target)+':owned_audit_value',
-        '--review-passes','1','--max-cost','0.12','--max-time','120',
+        # max-time bounds the orchestrator's knowledge-runtime deadline; the
+        # in-orchestrator decompile sweep alone can need >2min on a loaded
+        # parallel CI host, and an expired deadline refuses the review
+        # dispatch (unit_validity) instead of failing loudly. The run returns
+        # as soon as its single review completes, so a generous budget never
+        # slows a passing run; shrinking it reintroduces load-dependent flakes.
+        '--review-passes','1','--max-cost','0.12','--max-time','600',
         '--no-supervisor-bound','--no-auto-siblings','--no-binary-oracle',
         '--no-study-lib','--codeql-db',str(out/'unused-codeql-db'),
         '--project','-','--max-workers','1']
