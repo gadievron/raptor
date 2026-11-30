@@ -156,7 +156,7 @@ def test_actual_raw_binary_full_API_report_and_retirement(
         assert len(result.outcomes)==1 and result.outcomes[0].status!='error'
         rows=journal.load_entries(out,fresh=True)
         assert len(rows)==(2 if status=='finding' else 1)
-        latest=journal.latest_entry(out,entry['path']+':'+item['name'])
+        latest=journal.latest_entry(out,journal.make_function_key(entry['path'],item['name']))
         assert latest is not None and row_admitted(latest,out_dir=out)
         assert latest.body==result.outcomes[0].body and latest.verdict==result.outcomes[0].status
         if status=='finding':
