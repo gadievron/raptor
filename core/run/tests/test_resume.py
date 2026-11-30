@@ -367,9 +367,11 @@ class TestEligibility(unittest.TestCase):
         with TemporaryDirectory() as d:
             out = Path(d) / "run"
             start_run(out, "example")
-            self._mark_running(out, os.getpid(), stamp=True)
+            self._mark_running(out, os.getpid(), tool_pid_start="owned-start", stamp=True)
             meta_path = out / RUN_METADATA_FILE
             meta = load_json(meta_path)
+            # Seed a nonempty starttime even when the host cannot sample one,
+            # so removing it always changes the authenticated tuple.
             # Keep the token, rewrite the tuple underneath it: drop
             # the starttime so the record reads as a live bare-pid
             # (a mismatching starttime would read as a recycled pid —

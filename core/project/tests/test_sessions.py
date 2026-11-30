@@ -751,12 +751,11 @@ class UseCommandAwarenessTest(unittest.TestCase):
                          lambda pid: "claude"
                          if pid in (os.getpid(), self.FAKE_SELF)
                          else None),
-            # The fake session pid has no /proc entry; give it a
-            # stable fake starttime so writer validation and the
-            # subsequent authoritative read both succeed.
+            # Match the native identity shape: Linux has a starttime;
+            # other platforms use the coherent unavailable-identity sentinel.
             patch.object(sessions, "proc_starttime",
-                         lambda pid: "7777" if pid == self.FAKE_SELF
-                         else _REAL_STARTTIME(pid)),
+                         lambda pid: ("7777" if sys.platform == "linux" else None)
+                         if pid == self.FAKE_SELF else _REAL_STARTTIME(pid)),
         ):
             p.start()
             self.addCleanup(p.stop)

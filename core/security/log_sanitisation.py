@@ -51,6 +51,8 @@ authority to drop. Per-record log-line escaping keeps its documented,
 weaker guarantee — only that no control byte reaches the TTY.
 """
 
+from __future__ import annotations
+
 
 _STRUCTURAL_WHITESPACE = frozenset(('\n', '\t'))
 

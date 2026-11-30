@@ -1012,6 +1012,9 @@ def test_precompile_without_affinity_validates_all_sources_serially(tmp_path, mo
 
 def _mount_posture(monkeypatch, tmp_path, writable_names=(), extra_anchors=()):
     """A fake protected layout for verify_inside's depth pass."""
+    # Platform admission has its own refusal test; this fixture exercises
+    # the Linux mount-posture checks on every development host.
+    monkeypatch.setattr(guard, 'require_platform', lambda: None)
     root = tmp_path / 'install'
     (root / 'vendor').mkdir(parents=True)
     (root / 'out').mkdir()
