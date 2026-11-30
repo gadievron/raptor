@@ -1230,8 +1230,8 @@
     "packages/llm_analysis/tests/fixtures/iris_e2e/src/real_command_injection.py": "d8f72e142d68ed4c64ed4cdac0ff9f88699755608a89e050392b66fb9e7b621d",
     "packages/llm_analysis/tests/test_agentic_dv_reporting.py": "fdd148a8b719cba3c5e3f5f4d4ce1f693bb09dfc630022af31c177ce289d1345",
     "packages/llm_analysis/tests/test_cli_help.py": "6a31a23d05055433b93ce28b735aea5da2482235409feb1a3e3aa67e34511a55",
-    "packages/llm_analysis/tests/test_exploit_verify_execute.py": "bb84bc151761095901ec22098b26b63111614fd29a2ec8de1e51607106239178",
-    "packages/llm_analysis/tests/test_exploit_verify_forgery.py": "e8d14446e8c5567eb44ed0cb4374f31673007818cfcec52ddc83c396fa2143b9",
+    "packages/llm_analysis/tests/test_exploit_verify_execute.py": "e250315d426d89c5219aef0a22eda1f84203f410778b6c7d51f7e97423a76739",
+    "packages/llm_analysis/tests/test_exploit_verify_forgery.py": "d69855b02c8e79f58ba73197108a89881817a46ade5a96cf591315631efcb3fb",
     "packages/llm_analysis/tests/test_package_exports.py": "35980d604a5e8390d0ffacb57f3c44ebd51480d586dac3c63e653773139a7b4f",
     "packages/llm_analysis/tests/test_patch_gate.py": "ca7a835b1574e8f0770f546e9d060577349c9af53e554dcff6040102a643bf87",
     "packages/openant/tests/conftest.py": "cbd0b64e76006469b2f34d729a39f7ab278e4abf0649297c632aadbbeba75aa1",
@@ -48943,6 +48943,62 @@
     },
     {
       "path": "packages/llm_analysis/tests/test_exploit_verify_execute.py",
+      "scope": "TestSupervisorInstrumentedLane._run_supervisor",
+      "signature": "f417c60ea721a91610ee6c26f6717ec77be7def1ccd227894adb10380c176fc0",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "packages/llm_analysis/tests/test_exploit_verify_execute.py:TestSupervisorInstrumentedLane._run_supervisor: shared helper launching the in-repo exec supervisor source (python -I -c) around fixed owned child snippets to pin the supervisor's per-mode lane semantics; no external tools."
+    },
+    {
+      "path": "packages/llm_analysis/tests/test_exploit_verify_execute.py",
+      "scope": "TestSupervisorInstrumentedLane.test_plain_mode_keeps_full_aslr",
+      "signature": "5c9434c3fe8688b004dd03e34d65a0d0e7409c354c1ee9029b29729412f7b19c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "packages/llm_analysis/tests/test_exploit_verify_execute.py:TestSupervisorInstrumentedLane.test_plain_mode_keeps_full_aslr: delegates through reviewed helper(s) TestSupervisorInstrumentedLane._run_supervisor; asserts the plain supervisor mode leaves child ASLR untouched."
+    },
+    {
+      "path": "packages/llm_analysis/tests/test_exploit_verify_execute.py",
+      "scope": "TestSupervisorInstrumentedLane.test_plain_mode_never_holds_or_retries_sentinel_output",
+      "signature": "785d27db9761725e0e5b4172cc7d3d2fb3e7748063b55295302c3fba0e00def3",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "packages/llm_analysis/tests/test_exploit_verify_execute.py:TestSupervisorInstrumentedLane.test_plain_mode_never_holds_or_retries_sentinel_output: delegates through reviewed helper(s) TestSupervisorInstrumentedLane._run_supervisor; owned child prints sentinel lines in plain mode, pinning that the validation lane neither holds output nor respawns."
+    },
+    {
+      "path": "packages/llm_analysis/tests/test_exploit_verify_execute.py",
+      "scope": "TestSupervisorInstrumentedLane.test_sanitized_genuine_report_passes_through",
+      "signature": "5c4aeba15ec2870ed9b37c9b09dac7bfe23025afb1df63929785054498a958e6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "packages/llm_analysis/tests/test_exploit_verify_execute.py:TestSupervisorInstrumentedLane.test_sanitized_genuine_report_passes_through: delegates through reviewed helper(s) TestSupervisorInstrumentedLane._run_supervisor; owned child emits a genuine-shaped sanitizer report then dies by signal, pinning that real reports are relayed unheld."
+    },
+    {
+      "path": "packages/llm_analysis/tests/test_exploit_verify_execute.py",
+      "scope": "TestSupervisorInstrumentedLane.test_sanitized_mode_aslr_matches_host_capability",
+      "signature": "ac17162387f4b7b03276e76df361b88e7da7ca12c9e84a558661f13035ed57f8",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "packages/llm_analysis/tests/test_exploit_verify_execute.py:TestSupervisorInstrumentedLane.test_sanitized_mode_aslr_matches_host_capability: delegates through reviewed helper(s) TestSupervisorInstrumentedLane._run_supervisor plus a local ctypes personality capability probe; asserts the sanitized mode's ADDR_NO_RANDOMIZE matches what the host permits."
+    },
+    {
+      "path": "packages/llm_analysis/tests/test_exploit_verify_execute.py",
+      "scope": "TestSupervisorInstrumentedLane.test_sanitized_recovers_after_transient_startup_crash",
+      "signature": "5c4aeba15ec2870ed9b37c9b09dac7bfe23025afb1df63929785054498a958e6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "packages/llm_analysis/tests/test_exploit_verify_execute.py:TestSupervisorInstrumentedLane.test_sanitized_recovers_after_transient_startup_crash: delegates through reviewed helper(s) TestSupervisorInstrumentedLane._run_supervisor; owned child fails once in startup-crash shape then succeeds, pinning the respawn recovery path."
+    },
+    {
+      "path": "packages/llm_analysis/tests/test_exploit_verify_execute.py",
+      "scope": "TestSupervisorInstrumentedLane.test_sanitized_startup_crash_loop_exhausts_to_startup_record",
+      "signature": "5c4aeba15ec2870ed9b37c9b09dac7bfe23025afb1df63929785054498a958e6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "packages/llm_analysis/tests/test_exploit_verify_execute.py:TestSupervisorInstrumentedLane.test_sanitized_startup_crash_loop_exhausts_to_startup_record: delegates through reviewed helper(s) TestSupervisorInstrumentedLane._run_supervisor; owned child emulates the sanitizer startup crash-loop to pin the exhaustion record."
+    },
+    {
+      "path": "packages/llm_analysis/tests/test_exploit_verify_execute.py",
       "scope": "test_declared_target_binary_is_runnable_outside_tmp",
       "signature": "756c2e5e6fc83fa564a245c10083c3640c9fcf024503e7a5f47585ef57a9d72c",
       "count": 1,
@@ -48968,7 +49024,7 @@
     {
       "path": "packages/llm_analysis/tests/test_exploit_verify_execute.py",
       "scope": "test_supervisor_does_not_busy_spin_when_streams_closed",
-      "signature": "ca5eb5e33bebf5cbe58e7f6d2b3feb14717c0c39ffd86af15e7cc78f21e7ce6f",
+      "signature": "4e523ba7d3b74d0dec25a6349a1358a803bf74dc01af76a86b6203f902a8e2d3",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "packages/llm_analysis/tests/test_exploit_verify_execute.py:test_supervisor_does_not_busy_spin_when_streams_closed: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
