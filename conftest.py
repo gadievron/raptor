@@ -130,9 +130,15 @@ if os.environ.get("RAPTOR_TEST_LIVE_LLM") != "1":
 # them ambiently — dropping them makes developer-shell runs
 # CI-identical. Tests that exercise the Bedrock/Vertex overlays set
 # the vars explicitly (monkeypatch.setenv, which runs after this
-# import-time scrub and wins).
-for _backend_var in ("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
-    os.environ.pop(_backend_var, None)
+# import-time scrub and wins). The scrub honors the same single
+# opt-in spelling as the transport kill switch above: a deliberately
+# live session (RAPTOR_TEST_LIVE_LLM=1) on a Bedrock-/Vertex-only
+# host must reach the real CLI WITH its backend selection, or the
+# opted-in live tests would spawn a CLI pointed at a backend the
+# host cannot serve.
+if os.environ.get("RAPTOR_TEST_LIVE_LLM") != "1":
+    for _backend_var in ("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+        os.environ.pop(_backend_var, None)
 
 # Semgrep phones home on any invocation (semgrep.dev version check,
 # anonymous metrics) unless suppressed; tests that shell out to a real

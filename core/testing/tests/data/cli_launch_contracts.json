@@ -153,7 +153,7 @@
     ".github/tests/test_wrapper_runner_parallelism.py": "58dad669bb326014914297cde0ad95765ec3ab5a3c16d8a0a14ed2bf511368d6",
     ".github/tests/test_wrapper_workflow_setup.py": "49e7bffa14ad0cfd9ef69077ca6a9acda59cf13ec00bb8f953c0e0f960a24e79",
     ".github/tests/test_wsl_staleness.py": "7bacd9a6e20f55e5e71664aa0c9174cd86cf89577ddb7b528e5c4672a6a6657b",
-    "conftest.py": "0906ae5bb9e00ed9a6d28f8b9f62b89320139c273745242f906dff96cd6ec7ba",
+    "conftest.py": "bb87670260907ba9294f23e549ecd9d91c719151feeb75405478371b7d511b7c",
     "core/analysis/tests/test_binary_oracle.py": "7fd4f3b4776e8e24ba50423460b87b050df83855ca3ee1740628c402ce8ee1bc",
     "core/analysis/tests/test_binary_oracle_autodetect.py": "d904a18148c4e074694d6bbd9f35a555656f3e56e24b2ce0977453604c7b0534",
     "core/analysis/tests/test_binary_oracle_cli.py": "9f2691e424be637aaec1a4edc6449129837f7bd4b1649200f74d6a57a03bc97e",
@@ -1338,7 +1338,8 @@
     "packages/web/tests/test_poc.py": "ea6315d58681dd2916b17b68683d53df66cf907ae3c8eaee3c34dfb1a3398170",
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
-    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b"
+    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
+    ".github/tests/test_conftest_backend_env_scrub.py": "1bfea23ba0b81793924da41f7197ca9ba5d5591890c90ca3b709ef82a421ec3e"
   },
   "sites": [
     {
@@ -5164,6 +5165,30 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_collect_npm_native_notices.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
+    },
+    {
+      "path": ".github/tests/test_conftest_backend_env_scrub.py",
+      "scope": "_env_after_conftest_import",
+      "signature": "2ee91f5dba2cbd25719f03b0aeaeaafa47f027143a8297bc776363d243c16fd5",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_conftest_backend_env_scrub.py:_env_after_conftest_import: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": ".github/tests/test_conftest_backend_env_scrub.py",
+      "scope": "test_ambient_backend_selection_is_scrubbed_when_not_live",
+      "signature": "a1670453bbfd180b7558286c729b0019b1cb741334297b326b76fdb925938131",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_conftest_backend_env_scrub.py:test_ambient_backend_selection_is_scrubbed_when_not_live: delegates through reviewed helper(s) _env_after_conftest_import; producer source and this exact caller are pinned."
+    },
+    {
+      "path": ".github/tests/test_conftest_backend_env_scrub.py",
+      "scope": "test_live_session_keeps_backend_selection_and_transport",
+      "signature": "19e749978cc71783064e337ced5d522383225ff4e243aaeecc8ebde3ddf58b5e",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_conftest_backend_env_scrub.py:test_live_session_keeps_backend_selection_and_transport: delegates through reviewed helper(s) _env_after_conftest_import; producer source and this exact caller are pinned."
     },
     {
       "path": ".github/tests/test_contact_gate_tiers.py",
