@@ -117,6 +117,23 @@ os.environ.setdefault(
 if os.environ.get("RAPTOR_TEST_LIVE_LLM") != "1":
     os.environ["RAPTOR_CC_TRANSPORT_DISABLED"] = "1"
 
+# The ambient CLI-backend selection is operator config of the same
+# kind and must not steer tests either. With CLAUDE_CODE_USE_BEDROCK
+# exported in the developer's shell, every test that builds a real CLI
+# child env (``cc_subprocess_env(mint_aws_credentials=True)`` under
+# ``run_skill_dispatch``/``invoke_cc`` — the spawn itself is mocked,
+# but the env build runs first) takes the Bedrock branch and resolves
+# the developer's ACTUAL AWS credential chain: a live botocore network
+# call, observed stalling each such test for ~5 minutes behind an
+# unreachable STS endpoint and copying real secret material into
+# unit-test env dicts. CI exports neither var, so no test may rely on
+# them ambiently — dropping them makes developer-shell runs
+# CI-identical. Tests that exercise the Bedrock/Vertex overlays set
+# the vars explicitly (monkeypatch.setenv, which runs after this
+# import-time scrub and wins).
+for _backend_var in ("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"):
+    os.environ.pop(_backend_var, None)
+
 # Semgrep phones home on any invocation (semgrep.dev version check,
 # anonymous metrics) unless suppressed; tests that shell out to a real
 # semgrep — directly or through libexec — otherwise burn connect
