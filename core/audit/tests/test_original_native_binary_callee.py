@@ -82,7 +82,7 @@ def contextual_executable(tmp_path_factory):
 @pytest.mark.slow
 @pytest.mark.parametrize('mode',['healthy','changed-assessment','copied-context','view-after-render','abi-after-render','context-owner-after-render','billing-getter-alias','billing-getter-code','billing-getter-defaults','billing-dependency-caller-alias','billing-dependency-caller-code','billing-dependency-read-alias','billing-dependency-read-code','billing-dependency-fresh-alias','billing-dependency-fresh-code','billing-receipt-copied-row','billing-receipt-copied-billing','billing-receipt-material','billing-receipt-layout','billing-private-container','billing-private-pins','billing-private-cost','billing-private-duration','billing-private-joint-input-row','billing-private-callback-code','billing-private-callback-closure','billing-private-joint-receipt','billing-private-joint-receipt-row','billing-private-nested-pair','round-copy-witness','round-unissued-witness','round-view-after-WAL','round-abi-after-WAL','round-namespace-after-WAL','round-context-slot-after-WAL','round-latest-after-WAL','round-writer-body-return','round-final-map-return','round-protected-after-WAL','healthy-no-deadline','round-written-body-foreign','round-cursor-return-retire','round-clock-calls','round-clock-active','round-clock-unknown','round-clock-busy','round-clock-unit-governor','round-clock-study-governor','round-primary-admission-cleanup-keyboard','round-primary-base-cleanup-budget','round-primary-ordinary-cleanup-budget'])
 def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
-        sdk_clients,tmp_path,monkeypatch,contextual_executable,mode):
+        sdk_clients,tmp_path,monkeypatch,contextual_executable,caplog,mode):
     target=tmp_path/'owned.bin';target.write_bytes(contextual_executable)
     out=tmp_path/'out'
     backend=Path('/usr/local/bin/analyzeHeadless')
@@ -529,7 +529,17 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
                                     else 'original_binary_callee_incurred_material_changed' if mode.endswith('-material')
                                     else 'original_binary_callee_incurred_receipt_changed')
                                 assert str(failure)==expected
-                            else:assert str(failure)=='original_binary_callee_billing_endpoint_changed'
+                            else:
+                                # The booking site's billing-specific refusal is contained
+                                # per-unit (logged, reservation failed); the run-level
+                                # refusal comes from the next custody checkpoint's
+                                # full-policy lookup.
+                                assert str(failure)=='original_callee_endpoint_changed'
+                                contained=[record for record in caplog.records
+                                    if 'callee continuation failed' in record.getMessage()
+                                    and record.exc_info is not None and type(record.exc_info[1]) is ValueError
+                                    and str(record.exc_info[1])=='original_binary_callee_billing_endpoint_changed']
+                                assert contained
                             seen['refusal']=True;result=None
             finally:
                 sys.setprofile(previous);threading.setprofile(previous_thread)
