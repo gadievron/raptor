@@ -750,7 +750,10 @@ def assemble_binary_context(
     ctx["shared_state"] = {}
     ctx["crypto_inventory"] = {}
     ctx["ownership_model"] = {}
-    ctx["role_context"] = ""
+    # Dict, not str: the reachability gate reads role_context with .get(),
+    # matching the source path's _classify_role return type. Empty means
+    # "no role data" — falsy for the prompt renderer, no demotion authority.
+    ctx["role_context"] = {}
     ctx["type_definitions"] = _related_types(func, db)
     ctx["macro_definitions"] = ""
     ctx["flow_traces"] = []
