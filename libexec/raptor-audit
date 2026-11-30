@@ -1887,6 +1887,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             args.binary_native_backend = validate_native_binary_selection(
                 target_path, args.binary_native_backend,
                 review_passes=args.review_passes, models=args.model,
+                prior_journal_dirs=getattr(args, 'prior_journal', None) or None,
                 initial_only=getattr(args, "binary_native_initial_only", False))
         except (OSError, ValueError) as exc:
             print(f"error: {sanitise_for_terminal(str(exc), max_len=300)}", file=sys.stderr)
@@ -5043,7 +5044,7 @@ def main() -> int:
     )
     p_run.add_argument('--binary-native-backend', default=None, metavar='ABSOLUTE_PATH',
         help='Explicit installed analyzeHeadless for a fresh native raw-binary ordinary audit; '
-             'external caches/projects, panel and resume are unsupported.')
+             'external caches/projects, imported journals, panel and resume are unsupported.')
     p_run.add_argument('--binary-native-initial-only', action='store_true',
         help='Require explicit initial-assessment-only binary mode; no clean/refine/deepen '
              'or auxiliary generations, Full, panel or resume. Requires --binary-native-backend.')
