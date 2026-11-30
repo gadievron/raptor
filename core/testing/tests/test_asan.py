@@ -22,7 +22,15 @@ def clear_probe_cache(monkeypatch):
             monkeypatch.undo()
 
 
-@pytest.mark.parametrize('mode', ['healthy', 'hang', 'compile-hang', 'compile-failure', 'startup-failure', 'no-main-marker'])
+_DEADLYSIGNAL_SPEW = 'AddressSanitizer:DEADLYSIGNAL\n' * 4
+
+
+@pytest.mark.parametrize('mode', [
+    'healthy', 'hang', 'compile-hang', 'compile-failure',
+    'startup-failure', 'no-main-marker',
+    'startup-crash-loop', 'startup-crash-transient',
+    'startup-crash-timeout-then-ok',
+])
 def test_clean_runtime_probe_checks_execution_and_is_cached(monkeypatch, mode):
     from core.config import RaptorConfig
     calls = []
@@ -39,15 +47,39 @@ def test_clean_runtime_probe_checks_execution_and_is_cached(monkeypatch, mode):
             return SimpleNamespace(returncode=1 if mode == 'compile-failure' else 0)
         if mode == 'hang':
             raise subprocess.TimeoutExpired(command, 5)
+        # Stochastic sanitizer startup collision: DEADLYSIGNAL spew with
+        # no report body. The loop variant never recovers; the transient
+        # variants recover after two crashes / one banner-carrying hang.
+        if mode == 'startup-crash-loop' or (
+                mode == 'startup-crash-transient' and len(calls) <= 3):
+            return SimpleNamespace(returncode=-11, stdout='',
+                                   stderr=_DEADLYSIGNAL_SPEW)
+        if mode == 'startup-crash-timeout-then-ok' and len(calls) == 2:
+            raise subprocess.TimeoutExpired(
+                command, 5, stderr=_DEADLYSIGNAL_SPEW.encode())
         return SimpleNamespace(returncode=1 if mode == 'startup-failure' else 0,
-                               stdout='' if mode == 'no-main-marker' else 'raptor-asan-main\n')
+                               stdout='' if mode == 'no-main-marker' else 'raptor-asan-main\n',
+                               stderr='')
     patch_module_attribute(monkeypatch, asan, 'subprocess', 'run', run)
     reason = asan._runtime_unavailable_reason('/usr/bin/c++')
-    assert (reason is None) == (mode == 'healthy')
+    assert (reason is None) == (mode in (
+        'healthy', 'startup-crash-transient', 'startup-crash-timeout-then-ok'))
     assert asan._runtime_unavailable_reason('/usr/bin/c++') == reason
-    assert len(calls) == (1 if mode in ('compile-failure', 'compile-hang') else 2)
+    expected_calls = {
+        'compile-failure': 1,
+        'compile-hang': 1,
+        # compile + 8 collision-shaped attempts, then the honest skip
+        'startup-crash-loop': 9,
+        # compile + 2 collisions + 1 clean completion
+        'startup-crash-transient': 4,
+        # compile + 1 banner-carrying timeout + 1 clean completion
+        'startup-crash-timeout-then-ok': 3,
+    }.get(mode, 2)
+    assert len(calls) == expected_calls
     if mode == 'compile-hang':
         assert 'compilation timed out' in reason
+    if mode == 'startup-crash-loop':
+        assert 'failed in sanitizer startup on every attempt' in reason
 
 
 def test_unusable_runtime_is_a_prerequisite_skip(monkeypatch):

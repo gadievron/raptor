@@ -36,24 +36,52 @@ def _runtime_unavailable_reason(compiler: str) -> str | None:
         env = RaptorConfig.get_safe_env()
         env["TMPDIR"] = str(root)
         env["ASAN_OPTIONS"] = "detect_leaks=0:symbolize=0:abort_on_error=0"
-        stage = "compile"
         try:
             built = subprocess.run(
                 [compiler, "-fsanitize=address", "-x", "c++", "-", "-o", str(binary)],
                 input=_CLEAN_SOURCE, timeout=15, env=env, cwd=os.sep,
                 capture_output=True, text=True,
             )
-            if built.returncode:
-                return f"clean ASAN probe did not compile (exit {built.returncode})"
-            stage = "startup"
-            ran = subprocess.run([str(binary)], timeout=5, env=env, cwd=os.sep,
-                                 capture_output=True, text=True)
         except subprocess.TimeoutExpired:
-            if stage == "compile":
-                return "clean ASAN probe compilation timed out"
-            return "clean ASAN probe timed out before successful completion"
+            return "clean ASAN probe compilation timed out"
         except OSError as exc:
             return f"clean ASAN probe unavailable ({type(exc).__name__})"
+        if built.returncode:
+            return f"clean ASAN probe did not compile (exit {built.returncode})"
+        # Some installed runtimes fail BEFORE main with per-exec
+        # probability (ASLR placing a mapping inside the sanitizer
+        # shadow region): repeated "AddressSanitizer:DEADLYSIGNAL"
+        # lines with no report body, either looping until the timeout
+        # or dying fast by signal. That is a property of the individual
+        # exec, not of the installation — retry exactly that shape so a
+        # stochastic collision cannot masquerade as a missing runtime
+        # and silently skip the sanitizer test family. 8 attempts bound
+        # the residual false-skip probability near 1e-4 at the worst
+        # measured ~28% per-exec collision rate; more attempts only
+        # delay the honest skip on a deterministically broken runtime
+        # (each attempt is one no-op binary run).
+        for _ in range(8):
+            try:
+                ran = subprocess.run([str(binary)], timeout=5, env=env, cwd=os.sep,
+                                     capture_output=True, text=True)
+            except subprocess.TimeoutExpired as exc:
+                raw_err = exc.stderr
+                # text=True yields str at runtime, but TimeoutExpired is
+                # annotated bytes-or-None — handle both shapes.
+                err: str | None = (
+                    raw_err.decode("utf-8", "replace")
+                    if isinstance(raw_err, bytes) else raw_err
+                )
+                if err and "AddressSanitizer:DEADLYSIGNAL" in err:
+                    continue  # startup crash-loop variant: exec-local
+                return "clean ASAN probe timed out before successful completion"
+            except OSError as exc:
+                return f"clean ASAN probe unavailable ({type(exc).__name__})"
+            if ran.returncode and "AddressSanitizer:DEADLYSIGNAL" in (ran.stderr or ""):
+                continue  # startup fast-death variant: exec-local
+            break
+        else:
+            return "clean ASAN probe failed in sanitizer startup on every attempt"
         if ran.returncode or ran.stdout.strip() != "raptor-asan-main":
             return f"clean ASAN probe did not complete normally (exit {ran.returncode})"
     return None
