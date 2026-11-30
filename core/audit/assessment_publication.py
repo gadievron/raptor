@@ -108,13 +108,22 @@ class AssessmentOwners:
             delattr(completion.outcome, "_primary_completion")
 
     def close(self):
+        # Deactivation revokes every grant that demands liveness, and the
+        # transient maps are cleared here. primary_completions survives —
+        # like the current-owner map it is membership custody, and the
+        # final-status rejournal pass re-proves its corrective appends
+        # against it after this normal close. retire_primary_completions()
+        # (called when that pass finishes) performs the deferred clear.
         with _RUN_OWNER_LOCK,self.lock:
             self.active=False
-            retired=tuple(self.primary_completions.values())
-            self.primary_completions.clear()
             self.primary_processing.clear()
             self.primary_publications.clear()
             self.published.clear()
+
+    def retire_primary_completions(self):
+        with _RUN_OWNER_LOCK,self.lock:
+            retired=tuple(self.primary_completions.values())
+            self.primary_completions.clear()
         for completion in retired:
             self._retire_primary_completion(completion)
 

@@ -711,6 +711,19 @@ def original_assessment_owner_current(owner):
         return False
 
 
+def original_assessment_owner_retired_current(owner):
+    """Identity custody after normal registry close; foreign metadata denies."""
+    try:
+        value = _owner_metadata(owner)
+        registry = _fields(value['registry'])
+        config = _fields(value['config'])
+        key = value['occurrence']
+        return (dict.get(_occurrences(registry['current']), key) is owner
+            and dict.get(_occurrences(config['_assessment_publication_owners']), key) is owner)
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
 def begin_original_panel(runtime, config, ctx, handles, *, family):
     """Called lexically by original _multi_pass_review before workers start."""
     _require(_caller((_codes()[0],)), 'begin_caller')

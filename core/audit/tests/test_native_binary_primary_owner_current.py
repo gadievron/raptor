@@ -1,6 +1,7 @@
 """Original owner-current identities; DATA shape never grants native proof."""
 from copy import copy
 from dataclasses import replace
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -46,6 +47,81 @@ def test_actual_public_source_owner_keeps_positive_source_line_requirement(tmp_p
         assert panel.original_assessment_owner_current(owner)
     registry.close()
     assert not panel.original_assessment_owner_current(owner)
+
+
+def test_actual_public_source_owner_retired_reader_tracks_membership_only(tmp_path):
+    # The rejournal pass runs after the registry closes normally; its
+    # retired-custody reader grants on occurrence membership alone, so it
+    # must survive close() while refusing every membership break and every
+    # foreign shape exactly like its live sibling.
+    (tmp_path / 'unit.c').write_text('int f(void) { return 0; }\n')
+    identity = capture_source_identity(tmp_path, 'unit.c')
+    assert identity is not None
+    config = orch.OrchestratorConfig(target_path=tmp_path, out_dir=tmp_path / 'out')
+    registry = AssessmentOwners()
+    origin = KnowledgeOrigin(uuid4().hex, 'unit.c', 'f', 1, 1, identity)
+    owner = registry.begin(origin, uuid4().hex, config)
+    assert owner is not None
+    assert panel.original_assessment_owner_retired_current(owner)
+    duplicate = copy(owner)
+    assert duplicate is not owner and duplicate.occurrence == owner.occurrence
+    assert not panel.original_assessment_owner_retired_current(duplicate)
+    registry.close()
+    # Normal close retires the live reader but preserves membership custody.
+    assert not panel.original_assessment_owner_current(owner)
+    assert panel.original_assessment_owner_retired_current(owner)
+    registry.current[owner.occurrence] = duplicate
+    assert not panel.original_assessment_owner_retired_current(owner)
+    registry.current[owner.occurrence] = owner
+    assert panel.original_assessment_owner_retired_current(owner)
+    config._assessment_publication_owners[owner.occurrence] = duplicate
+    assert not panel.original_assessment_owner_retired_current(owner)
+    del config._assessment_publication_owners[owner.occurrence]
+    assert not panel.original_assessment_owner_retired_current(owner)
+    config._assessment_publication_owners[owner.occurrence] = owner
+    assert panel.original_assessment_owner_retired_current(owner)
+    assert not panel.original_assessment_owner_retired_current(None)
+    assert not panel.original_assessment_owner_retired_current(object())
+
+
+def test_owner_registry_close_preserves_completions_until_retirement():
+    # close() revokes liveness and clears the transient maps but keeps the
+    # completion custody the rejournal pass re-proves its appends against;
+    # retire_primary_completions() performs the deferred clear and detach.
+    registry = AssessmentOwners()
+    completion = SimpleNamespace(outcome=SimpleNamespace())
+    completion.outcome._primary_completion = completion
+    detached = SimpleNamespace(outcome=SimpleNamespace())
+    registry.primary_completions[('unit.c', 'f', 1)] = completion
+    registry.primary_completions[('unit.c', 'g', 2)] = detached
+    registry.primary_processing[('unit.c', 'f', 1)] = completion
+    registry.primary_publications[('unit.c', 'f', 1)] = completion
+    registry.published[('unit.c', 'f', 1)] = completion
+    registry.close()
+    assert registry.active is False
+    assert not registry.primary_processing
+    assert not registry.primary_publications
+    assert not registry.published
+    assert registry.primary_completions[('unit.c', 'f', 1)] is completion
+    assert completion.outcome._primary_completion is completion
+    registry.retire_primary_completions()
+    assert not registry.primary_completions
+    assert not hasattr(completion.outcome, '_primary_completion')
+    assert not hasattr(detached.outcome, '_primary_completion')
+    # Retirement is idempotent on an already-cleared registry.
+    registry.retire_primary_completions()
+    assert not registry.primary_completions
+
+
+def test_retire_rejournal_completions_tolerates_ownerless_config(tmp_path):
+    # The owner map is created lazily by AssessmentOwners.begin, so a run
+    # that never began an assessment owner reaches the call-site retirement
+    # with no map on the config; retirement must be a silent no-op that
+    # does not materialize the map either.
+    config = orch.OrchestratorConfig(target_path=tmp_path, out_dir=tmp_path / 'out')
+    assert '_assessment_publication_owners' not in vars(config)
+    orch._retire_rejournal_completions(config)
+    assert '_assessment_publication_owners' not in vars(config)
 
 
 @pytest.mark.slow

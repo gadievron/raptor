@@ -1066,6 +1066,18 @@ class OrchestratorConfig:
     # last-row-wins read with a verdict the export never saw.
     failed_review_recovery_attempts: int = 1
     _verdicts_finalized: bool = False
+    # Retired-custody window: True only while THIS run's final-status
+    # rejournal pass is appending corrective rows. The pass runs after
+    # the runtime has closed normally, so the published-input identity
+    # check swaps its three end-of-run liveness terms for a
+    # membership-only owner custody read while the window is open (see
+    # primary_review_input.original_published_input_identity_current).
+    # Set and cleared ONLY by the orchestrator around its two
+    # _rejournal_final_statuses call sites — at the call sites, not
+    # inside the pass, so observers of the pass's return can still
+    # prove the corrective appends' custody; never an operator or
+    # caller input.
+    _rejournal_retired_custody: bool = False
     # ── Accumulated-knowledge gates ────────────────────────────────
     # Every gate below defaults ON — today's production behaviour.
     # The corpus runner's cold profile turns them off so a
@@ -13171,10 +13183,17 @@ def _run_audit_body(
     # Journal entries were committed mid-loop, pre-resolution — append
     # corrective entries so the journal reflects final statuses (dark
     # included) before the export and report read it.
+    # The retired-custody window stays open across the pass's return so
+    # return observers can still prove the corrective appends' custody;
+    # the finally then closes it and retires the preserved completions.
+    config._rejournal_retired_custody = True
     try:
         _rejournal_final_statuses(result, config)
     except Exception:
         logger.debug("re-journal pass failed", exc_info=True)
+    finally:
+        config._rejournal_retired_custody = False
+        _retire_rejournal_completions(config)
     try:
         if final_log_flush is not None:
             final_log_flush.finish(result)
@@ -13447,10 +13466,16 @@ def _sigterm_salvage(
         except Exception:
             logger.debug("salvage: collector flush failed", exc_info=True)
 
+    # Same window discipline as the normal-path call site; the shutdown
+    # term keeps every salvage append refused while it is open.
+    config._rejournal_retired_custody = True
     try:
         _rejournal_final_statuses(result, config)
     except Exception:
         logger.debug("salvage: re-journal pass failed", exc_info=True)
+    finally:
+        config._rejournal_retired_custody = False
+        _retire_rejournal_completions(config)
     try:
         if final_log_flush is not None:
             final_log_flush.finish(result)
@@ -35205,6 +35230,30 @@ def _post_loop_receipt_rescue(
                 result.suspicious += 1
         flipped += 1
     return flipped
+
+
+def _retire_rejournal_completions(config: OrchestratorConfig) -> None:
+    """Retire the completion custody the rejournal pass consumed.
+
+    The assessment-owner registry preserves primary_completions across
+    its normal close (see AssessmentOwners.close) so the final-status
+    rejournal pass can re-prove its corrective appends against it. The
+    pass is that custody's last consumer: call this at its call sites
+    once it has returned — not inside the pass itself, so observers of
+    the pass's return still see the completion custody intact.
+    """
+    registries = {}
+    # The owner map is created lazily by AssessmentOwners.begin; a run that
+    # never began an assessment owner has no map and nothing to retire.
+    for owner in dict(getattr(config, "_assessment_publication_owners", None) or {}).values():
+        registry = getattr(owner, "registry", None)
+        if registry is not None:
+            registries[id(registry)] = registry
+    for registry in registries.values():
+        try:
+            registry.retire_primary_completions()
+        except Exception:
+            logger.debug("completion retirement failed", exc_info=True)
 
 
 def _rejournal_final_statuses(

@@ -528,6 +528,13 @@ def _original_owner_current(owner):
     return _PANEL_LOOKUP_BINDING[2]('original_assessment_owner_current')(owner)
 
 
+def _original_owner_retired_current(owner):
+    from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+    if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+        raise ValueError('original_panel_lookup_binding_changed')
+    return _PANEL_LOOKUP_BINDING[2]('original_assessment_owner_retired_current')(owner)
+
+
 @dataclass(frozen=True)
 class PrimaryReviewInput:
     runtime: object
@@ -797,6 +804,14 @@ def original_published_input_identity_current(receipt,ctx):
     physical recapture and its own exact receipt are additionally mandatory.
     It preserves issued identity and formatter outcome while allowing normal
     sealing/lease closure. Invalidation, replacement and owner changes deny.
+
+    While the run's own final-status rejournal pass is active (the config's
+    retired-custody window, opened only by the orchestrator around that
+    pass's call sites), the normal end-of-run retirement terms — runtime
+    closure, registry deactivation and the owner's active-registry custody —
+    are replaced by a membership-only owner custody check. Verdict
+    finalisation and shutdown still deny: retirement tolerance never
+    outlives the process decision.
     """
     from .orchestrator import is_shutdown_requested
     state=_issued(receipt)
@@ -810,12 +825,14 @@ def original_published_input_identity_current(receipt,ctx):
             or receipt.config.target_path!=receipt.target_value
             or receipt.config.out_dir!=receipt.out_value
             or receipt.config._verdicts_finalized or is_shutdown_requested()
-            or receipt.runtime._closed or not receipt.owner.registry.active
             or receipt.owner.registry is not receipt.runtime._assessment_owners
-            or receipt.owner.config is not receipt.config
-            or not _original_owner_current(receipt.owner)):
+            or receipt.owner.config is not receipt.config):
         return False
-    return True
+    if receipt.config._rejournal_retired_custody is True:
+        return _original_owner_retired_current(receipt.owner)
+    return (not receipt.runtime._closed
+            and receipt.owner.registry.active
+            and _original_owner_current(receipt.owner))
 
 
 # Both domains retain physical I/O outside semantic owner locks.
