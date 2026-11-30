@@ -281,7 +281,7 @@ class TestExtractScalarMarker:
 
 
 class TestAnsiRegexSingleHome:
-    """The SGR-strip pattern lives in _joern_lines.ANSI_SGR_RE only.
+    r"""The SGR-strip pattern lives in _joern_lines.ANSI_SGR_RE only.
 
     Five byte-identical ``re.compile(r"\x1b\[[0-9;]*m")`` copies once
     coexisted across the Joern transport consumers; a widening fix
