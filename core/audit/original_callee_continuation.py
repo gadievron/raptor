@@ -2140,6 +2140,13 @@ def _define_callee_historical_DATA():
                                 or any(dict.get(keywords,key,_LAYOUT_ABSENT) is not original for key,original in keyword_values)))):
                         raise ValueError('original_callee_history_signed_endpoint_changed')
                     claim=function(owned)
+                    if claim is None:
+                        # The optional descriptor reader returns None for rows
+                        # it cannot authenticate (including non-claim journal
+                        # rows served as-is). Such a row attests nothing for
+                        # any occurrence; it must stay unusable, not fault the
+                        # history snapshot.
+                        continue
                     if tuple(claim['occurrence']) != record[1]:
                         continue
                     dependency=dependencies[3]
