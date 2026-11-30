@@ -1611,7 +1611,15 @@ def _record_toolchain_screen_disclosure(
 
 
 def _is_glance(task: Any, shared: Any) -> bool:
-    """True when the task is classified as GLANCE by the triage pass."""
+    """True when the task may join a glance BATCH: classified GLANCE by
+    the triage pass AND measurable as a batch member. Binary checklist
+    units carry no source identity, so batch issuance
+    (original_glance_members.original_batch_invocation) refuses them by
+    design — they must take the individual review path instead.
+    """
+    from core.inventory.binary_builder import BINARY_PATH_PREFIX
+    if str(task.gap.get("file", "")).startswith(BINARY_PATH_PREFIX):
+        return False
     triage_results = getattr(shared, "triage_results", None)
     if not triage_results:
         return False
