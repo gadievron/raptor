@@ -323,9 +323,15 @@ class _Producer:
 
 def _original_review_closure(original):
     # Bind the actual maintained function bodies, never a copied flag or DTO.
+    # The expected code objects come from the factory's def-time snapshot,
+    # not the live make_review_fn attribute: the factory may be wrapped for
+    # bounded schema injection while still returning genuine closures, and a
+    # check-time attribute swap must not re-anchor the authentic bodies.
     from . import llm_review
-    constants = llm_review.make_review_fn.__code__.co_consts
-    codes = {value.co_name: value for value in constants if type(value) is CodeType}
+    codes = llm_review._REVIEW_FACTORY_CODES
+    if (type(codes) is not dict
+            or any(type(value) is not CodeType for value in codes.values())):
+        raise ValueError('ordinary_native_not_original_review_factory')
     if (type(original) is not FunctionType or original.__globals__ is not vars(llm_review)
             or original.__code__ is not codes.get('review_fn')):
         raise ValueError('ordinary_native_not_original_review_factory')

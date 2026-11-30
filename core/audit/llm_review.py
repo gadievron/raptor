@@ -15,6 +15,7 @@ import contextlib
 import logging
 import sqlite3
 import time
+from types import CodeType
 from typing import Any, TYPE_CHECKING
 
 from core.schema_constants import AuditStatus, POSITIVE_STATUSES
@@ -1928,6 +1929,20 @@ def make_review_fn(
     setattr(review_fn, "_knowledge_single_call_contract", True)
     setattr(review_fn, "_knowledge_observed_client_contract", True)
     return review_fn
+
+
+# Def-time snapshot of the factory's inner code objects. Closure
+# validation (ordinary_primary_native._original_review_closure) compares
+# against these rather than re-reading make_review_fn from the module at
+# check time: the factory may be legitimately wrapped (bounded review
+# schema injection) while still returning genuine closures, and a
+# check-time swap of the module attribute must not be able to re-anchor
+# what counts as the authentic review function either.
+_REVIEW_FACTORY_CODES = {
+    const.co_name: const
+    for const in make_review_fn.__code__.co_consts
+    if type(const) is CodeType
+}
 
 
 def call_llm_for_rule_refinement(
