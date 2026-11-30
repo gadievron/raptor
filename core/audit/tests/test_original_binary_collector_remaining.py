@@ -32,6 +32,7 @@ from core.audit.tests.test_original_native_binary_pipeline import owned_executab
 from core.audit.tests.test_original_ordinary_source_producer import SOURCE_ONLY_REVIEW_SCHEMA, _reading_response
 from core.audit.tests.test_ordinary_primary_durable_G import closed_optional_metadata as closed_optional_metadata
 from core.coverage import journal, journal_mac, ordinary_commit
+from core.inventory import save_checklist
 from core.inventory.binary_builder import build_binary_checklist
 from core.json import save_json
 from core.llm.budget_errors import LLMBudgetExceededError
@@ -200,10 +201,15 @@ def two_original_binary_units(sdk_clients, tmp_path, owned_executable_bytes):
         selected = [(entry, item) for entry in inventory['files'] for item in entry['items']
             if item['name'] in ('owned_audit_value', 'main')]
         assert len(selected) == 2 and {item['name'] for _, item in selected} == {'owned_audit_value', 'main'}
-        # Keep genuine file grouping and original item objects.
-        checklist = {'files': [{'path': entry['path'], 'items': [item for source, item in selected
+        # Keep genuine file grouping, original item objects, and the builder's
+        # file-entry fields (sha256 above all), and persist checklist.json:
+        # journal admission recomputes the binary anchor from the run-dir
+        # checklist (record.binary_source_hash) and refuses the publication
+        # when the anchor cannot be resolved (see binary_case).
+        checklist = {'files': [{**entry, 'items': [item for source, item in selected
             if source is entry]} for entry in inventory['files']
             if any(source is entry for source, _ in selected)]}
+        save_checklist(out, checklist)
         bundle = sdk_clients(run_dir=out, max_calls=8, token_cap=30000)
         save_json(out / 'audit-run-config.json', {'target_path': str(target.resolve()),
             'binary_native_backend_path': str(Path('/usr/local/bin/analyzeHeadless').resolve())})
