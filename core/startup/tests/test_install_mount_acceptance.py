@@ -409,7 +409,8 @@ time.sleep(60)
             try:
                 if init.read_text().rsplit(')', 1)[1].split()[0] == 'Z':
                     break
-            except FileNotFoundError:
+            except (FileNotFoundError, ProcessLookupError):
+                # procfs can lose the task after opening its stat file.
                 break
             time.sleep(0.02)
         else:
