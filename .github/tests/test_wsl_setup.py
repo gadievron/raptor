@@ -19,6 +19,7 @@ def _provision(tmp_path, *, user="raptor", packages="python3 git", exists=False,
     stub = toolbin / "wsl.exe"
     stub.write_text(f"#!{sys.executable}\n" + textwrap.dedent('''\
         import json, os, sys
+        assert os.environ.get('MSYS_NO_PATHCONV') == '1'
         args = sys.argv[1:]
         assert args[:5] == ['-d', 'owned distro', '-u', 'root', '--exec'], args
         assert args[5] == '/usr/bin/env', args

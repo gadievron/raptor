@@ -129,7 +129,8 @@ runs:
         # --exec does not start a login shell. Supply Linux's root PATH
         # explicitly so /usr/sbin tools and package hooks are resolvable.
         wsl_root() {
-          wsl.exe -d "$DISTRO_NAME" -u root --exec /usr/bin/env \
+          # Git Bash must pass Linux paths verbatim to the native WSL CLI.
+          MSYS_NO_PATHCONV=1 wsl.exe -d "$DISTRO_NAME" -u root --exec /usr/bin/env \
             PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin "$@"
         }
         if [ -n "$SHELL_USER" ]; then
