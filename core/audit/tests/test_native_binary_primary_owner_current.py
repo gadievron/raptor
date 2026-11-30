@@ -106,3 +106,18 @@ def test_genuine_original_binary_initial_owner_and_newer_owner_refusals(
         assert bundle.client.reported_spend_usd > 0
         assert module.current() and read.current()
         caps(bundle)
+
+
+def test_binary_input_layout_pins_survive_annotation_materialization():
+    # The interpreter caches lazily-computed annotations into the class
+    # __dict__ on the first __annotations__ read; the import-time layout
+    # snapshots must already contain that cache so an unchanged class never
+    # reads as drifted afterwards.
+    from core.audit import original_binary_input as binary_input
+    assert binary_input._layouts_current()
+    for cls, _fields, _descriptor, _c_layout in binary_input._LAYOUTS:
+        try:
+            type.__getattribute__(cls, '__annotations__')
+        except AttributeError:
+            pass
+    assert binary_input._layouts_current()

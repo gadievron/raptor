@@ -67,6 +67,15 @@ class _BinarySource:
 def _layout(cls):
     if type(cls) is not type:
         raise ValueError('binary input original metaclass unavailable')
+    # Materialize the interpreter's lazy annotation cache before snapshotting:
+    # the first __annotations__ read on 3.14+ adds __annotate_func__ /
+    # __annotations_cache__ to the class __dict__, and a post-capture first
+    # read would make _layouts_current() report drift on an unchanged class.
+    # Static builtin types never cache and raise AttributeError instead.
+    try:
+        type.__getattribute__(cls, '__annotations__')
+    except AttributeError:
+        pass
     fields = dict(vars(cls))
     descriptor = fields.get('__dict__')
     if descriptor is not None and type(descriptor) is not GetSetDescriptorType:
