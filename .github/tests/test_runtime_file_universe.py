@@ -238,6 +238,12 @@ class TestExcludedDirsHostNoRuntimeImportedCode:
             tmp_path, runtime_file_universe(tmp_path))
         assert offenders == []
 
+    # Full live-tree AST sweep — genuine cost (~6s solo, observed 11.3s
+    # under a whole-repo parallel battery's load). 30s keeps roughly 3x
+    # headroom over the worst observed load spike so the sweep never
+    # flakes on a busy runner, while still bounding a real hang far
+    # below the tier wall.
+    @_path_pytest.mark.wall_budget(30)
     def test_live_tree_runtime_code_never_imports_excluded_dirs(self):
         offenders = _excluded_import_offenders(REPO, runtime_file_universe())
         assert not offenders, offenders
