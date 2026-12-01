@@ -4,7 +4,7 @@ The claims in the [WSL guide](../../docs/wsl.md) that only a real WSL kernel can
 magic on the automount, Landlock availability on the stock kernel,
 flock/rename client-locality, the consent ceremony, the sandbox
 masks, the WSL1 refusal — are exercised nightly by
-[`wsl.yml`](../workflows/wsl.yml) on `windows-2025` runners for WSL2 and a `windows-2022` runner for WSL1
+[`wsl.yml`](../workflows/wsl.yml) on `windows-2025` runners for both WSL2 and WSL1
 (WSL2 via the repo-local `.github/actions/wsl-setup` composite —
 first-party, sha256-pinned rootfs; a probe job gates the leg and
 reports a detected skip when the runner image cannot host WSL2).

@@ -459,7 +459,9 @@ jobs:
     # rather than the WSL2 probe. The outcome is exported so the
     # detected-skip marker job below can count consecutive
     # unavailable runs (same staleness contract as report-unavailable).
-    runs-on: windows-2022
+    # This image pre-enables WSL1 and includes the modern WSL host
+    # package; windows-2022 only advertises the inbox component.
+    runs-on: windows-2025
     timeout-minutes: 60
     outputs:
       setup_outcome: ${{ steps.setup.outcome }}
@@ -564,7 +566,7 @@ jobs:
           {
             echo "## WSL1 capture skipped"
             echo ""
-            echo "The windows-2022 runner image did not provide a"
+            echo "The windows-2025 runner image did not provide a"
             echo "working WSL1 environment on this run (see the"
             echo "wsl1-capture job summary); its capture and refusal"
             echo "steps were skipped."

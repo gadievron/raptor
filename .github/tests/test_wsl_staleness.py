@@ -173,7 +173,7 @@ def test_wsl2_jobs_use_the_preinstalled_wsl2_runner(job_id):
     assert "wsl-version: 2" in body
 
 
-def test_wsl1_capture_keeps_its_inbox_runner():
+def test_wsl1_capture_uses_modern_host_without_changing_distro_version():
     body = workflow_jobs()["wsl1-capture"]
-    assert "runs-on: windows-2022" in body
+    assert "runs-on: windows-2025" in body
     assert "wsl-version: 1" in body
