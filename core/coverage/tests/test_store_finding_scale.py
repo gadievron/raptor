@@ -12,6 +12,7 @@ preserve.
 
 from __future__ import annotations
 
+import gc
 import time
 
 import pytest
@@ -61,14 +62,15 @@ class TestLinkFindingScale:
         # Perf baseline (slow tier): 4x the rows must not blow up the
         # time. Sizes chosen so the linear case is well under a second
         # while the quadratic one measured SECONDS (~20s at 40k).
-        # process_time excludes scheduler preemptions and GC pauses
-        # that wall-clock absorbs on loaded parallel runners.
+        # CPU time excludes scheduler preemption. Collect old unreachable
+        # objects before each sample; workload GC remains enabled and charged.
         def _run(n: int) -> float:
             store = CoverageStore(tmp_path / f"coverage-{n}.json")
             findings = [
                 {"id": f"F{i}", "file": "src/a.c", "line": 5}
                 for i in range(n)
             ]
+            gc.collect()
             t0 = time.process_time()
             import_findings(store, findings)
             return time.process_time() - t0

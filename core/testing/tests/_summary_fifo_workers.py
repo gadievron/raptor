@@ -44,6 +44,9 @@ if fault:
 fired = []
 workers, readers, closed, sentinels, peer_fds, peer_closed, violations = [], [], [], [], [], [], []
 entered = threading.Event()
+reader_selected = threading.Event()
+peer_attempted = threading.Event()
+fifo_identity = None
 renamed = []
 original_summary = summary.summarize_and_write
 os_view = ModuleType('os')
@@ -53,12 +56,18 @@ def open_reader(path, flags, *args, **kwargs):
     if selected:
         assert stat.S_ISFIFO(Path(path).lstat().st_mode)
         assert flags & os.O_NONBLOCK and flags & os.O_ACCMODE == os.O_RDONLY
-        renamed.append(Path(path))
+        if fault and stage == 'start' and timing == 'after':
+            reader_selected.set()
+            assert peer_attempted.wait(10), 'cleanup never attempted the renamed FIFO'
+        else:
+            renamed.append(Path(path))
         entered.set()
         if mode != 'normal':
             flags &= ~os.O_NONBLOCK
     fd = os.open(path, flags, *args, **kwargs)
     if selected:
+        if fault and stage == 'start' and timing == 'after':
+            renamed.append(Path(path))
         stamp = os.fstat(fd)
         readers.append((fd, stamp.st_dev, stamp.st_ino))
     return fd
@@ -81,7 +90,14 @@ native_os = ModuleType('os')
 vars(native_os).update(vars(os))
 def open_peer(path, flags):
     assert flags == os.O_WRONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0)
-    assert Path(path) in renamed or Path(path) == scratch / summary.DENIALS_FILE
+    peer_attempted.set()
+    peer_path = Path(path)
+    assert peer_path.parent == scratch
+    assert (peer_path.name == summary.DENIALS_FILE
+            or peer_path.name.startswith(summary.DENIALS_FILE + '.summarising.'))
+    stamp = peer_path.lstat()
+    assert stat.S_ISFIFO(stamp.st_mode)
+    assert (stamp.st_dev, stamp.st_ino) == fifo_identity
     fd = os.open(path, flags)
     peer_fds.append(fd)
     return fd
@@ -97,11 +113,17 @@ class Worker(threading.Thread):
         self.done = inspect.getclosurevars(kwargs['target']).nonlocals['done']
         workers.append(self)
     def start(self):
+        global fifo_identity
+        stamp = (scratch / summary.DENIALS_FILE).lstat()
+        assert stat.S_ISFIFO(stamp.st_mode)
+        fifo_identity = (stamp.st_dev, stamp.st_ino)
         if fault and stage == 'start' and timing == 'before':
             fired.append(True)
             raise failure
         super().start()
         if fault and stage == 'start':
+            assert reader_selected.wait(10), 'reader never selected renamed FIFO'
+            assert not renamed
             fired.append(True)
             raise failure
     def join(self, timeout=None):

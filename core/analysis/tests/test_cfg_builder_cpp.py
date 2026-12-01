@@ -258,15 +258,15 @@ class TestScale:
         # per function; a per-node list-membership scan made the build
         # ~4x slower per statement-count doubling (9s at 16k). Bound
         # generously: quadratic blows through this, linear does not.
-        import time
+        import gc
+        from core.testing.wallclock import cpu_budget
         n = 16000
         body = "".join(f"    int v{i} = {i};\n" for i in range(n))
         src = "void f(void) {\n" + body + "}\n"
-        t0 = time.monotonic()
-        cfg = _build(src)
-        elapsed = time.monotonic() - t0
+        gc.collect()
+        with cpu_budget(5.0, f"straight-line CFG build at n={n}"):
+            cfg = _build(src)
         assert cfg is not None
-        assert elapsed < 5.0, f"CFG build took {elapsed:.1f}s at n={n}"
 
 
 class TestHostileBytes:
