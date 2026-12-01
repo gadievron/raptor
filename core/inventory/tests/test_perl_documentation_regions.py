@@ -66,3 +66,41 @@ def test_inventory_persists_perl_limitation(tmp_path):
     record, = inv["files"]
     assert record["source_limitations"] == ["perl-regex-only", "perl-leading-pod-to-eof"]
     assert not any(item["kind"] == "function" for item in record["items"])
+
+
+@pytest.mark.parametrize("package", ["package Example;", "package Example::Nested;", "  package Example;  "])
+def test_package_prologue_pod_cannot_mint_phantom_subroutine(package):
+    source = package + "\n=pod\n\nsub phantom {}\n\n=cut\nsub real {}\n"
+    assert [(f.name, f.line_start, f.line_end) for f in PerlExtractor().extract("module.pm", source)] == [("real", 7, 7)]
+    view = leading_perl_view(source)
+    assert view.text.split("\n")[0] == package
+    assert len(view.text) == len(source)
+
+
+@pytest.mark.parametrize("marker", ["__DATA__", "__END__"])
+def test_package_prologue_data_cannot_mint_payload(marker):
+    assert PerlExtractor().extract("module.pm", "package Example;\n" + marker + "\nsub phantom {}\n") == []
+
+
+@pytest.mark.parametrize("statement", ["package Example {", "package Example 1.0;", "package Example; print 1;", "package Example; # comment", "my $text = q{", 'my $text = "'])
+def test_ambiguous_package_context_does_not_hide_later_text(statement):
+    source = statement + "\npackage Nested;\n=pod\nsub uncertain {}\n=cut\n"
+    assert leading_perl_view(source).text == source
+
+
+def test_multiple_package_prologues_keep_crlf_positions():
+    source = "package A;\r\n=pod\r\nCafé\r\n=cut\r\npackage A::B;\r\n=pod\r\nsub phantom {}\r\n=cut\r\nsub real {}\r\n"
+    assert [(f.name, f.line_start, f.line_end) for f in PerlExtractor().extract("module.pm", source)] == [("real", 9, 9)]
+
+
+def test_package_pod_inventory_retains_regex_uncertainty(tmp_path):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "module.pm").write_text("package Example;\n=pod\nsub phantom {}\n=cut\nsub real {}\n")
+    first = build_inventory(str(source), str(tmp_path / "out"), parallel=False)
+    second = build_inventory(str(source), str(tmp_path / "out"), parallel=False)
+    for inventory in (first, second):
+        record, = inventory["files"]
+        assert record["source_limitations"] == ["perl-regex-only"]
+        functions = [item for item in record["items"] if item["kind"] == "function"]
+        assert [(item["name"], item["line_start"]) for item in functions] == [("real", 5)]

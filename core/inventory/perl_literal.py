@@ -1,6 +1,7 @@
 """Proven leading Perl documentation/data regions for heuristic extraction.
 
-Only the file prologue before any Perl statement is considered. Later POD,
+Only the file prologue, including standalone unversioned package declarations,
+is considered. Later POD,
 heredocs and quote-like operators require a real Perl lexer and stay untouched.
 This view cannot establish call or execution absence.
 """
@@ -8,6 +9,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import re
+
+
+_PACKAGE = re.compile(
+    r"[ \t]*package[ \t]+[A-Za-z_][A-Za-z0-9_]*"
+    r"(?:::[A-Za-z_][A-Za-z0-9_]*)*[ \t]*;[ \t]*"
+)
 
 
 _COMMAND = re.compile(r"^=[A-Za-z][A-Za-z0-9_]*(?:[ \t]|$)")
@@ -22,7 +29,8 @@ class PerlPrologueView:
 def leading_perl_view(content: str) -> PerlPrologueView:
     """Blank leading POD and leading end/data markers without moving lines.
 
-    A first real statement ends admission permanently: a later '=pod' or
+    A standalone unversioned package declaration preserves admission. Any other
+    first real statement ends admission permanently: a later '=pod' or
     '__END__' may be inside a quote, so it is never guessed to be documentation.
     An ambiguous cut spelling keeps raw source and explicitly reports refusal.
     """
@@ -43,6 +51,8 @@ def leading_perl_view(content: str) -> PerlPrologueView:
                 if out[pos] not in "\r\n":
                     out[pos] = " "
         elif not line.strip() or line.lstrip(" \t").startswith("#"):
+            pass
+        elif _PACKAGE.fullmatch(line):
             pass
         elif line in ("__DATA__", "__END__"):
             for pos in range(offset, len(out)):
