@@ -36,50 +36,77 @@ if name == 'dpkg':
     raise SystemExit(0)
 config = pathlib.Path(os.environ['APT_CONFIG'])
 text = config.read_text()
-source = pathlib.Path(re.search(r'Dir::Etc::sourcelist "([^"]+)";', text)[1])
-lists = pathlib.Path(re.search(r'Dir::State::lists "([^"]+)";', text)[1])
+source = pathlib.Path(re.search(r'Dir::Etc::sourcelist "([^\"]+)";', text)[1])
+lists = pathlib.Path(re.search(r'Dir::State::lists "([^\"]+)";', text)[1])
+archives = pathlib.Path(re.search(r'Dir::Cache::archives "([^\"]+)";', text)[1])
 stage = config.parent.name
-phase = ('browser' if name == 'python-owned' and os.environ.get('COMBINED_BROWSER')
-         else 'update' if 'update' in sys.argv else 'install')
+command = sys.argv[4:] if name == 'timeout' else sys.argv
+command_name = pathlib.Path(command[0]).name
+phase = ('plan' if command_name == 'python-owned' else
+         'update' if 'update' in command else
+         'simulate' if '-s' in command else
+         'download' if '--download-only' in command else 'install')
+failures = os.environ.get('FAIL_PHASES', '').split(',')
+if name == 'timeout' and stage + ':timeout-' + phase not in failures:
+    env = dict(os.environ, OWNED_TIMEOUT=sys.argv[3])
+    raise SystemExit(subprocess.call(command, env=env))
 row = dict(name=name, args=sys.argv[1:], stage=stage, phase=phase,
            config=text, sources=source.read_text(), lists=str(lists),
+           archives=str(archives), limit=os.environ.get('OWNED_TIMEOUT'),
            empty_lists=not any(lists.iterdir()))
 with open(os.environ['CALL_LOG'], 'a') as output:
     output.write(json.dumps(row) + '\n')
+if name == 'timeout':
+    raise SystemExit(124)
 if phase == 'update':
     (lists / 'owned-index').write_text(stage)
-failures = os.environ.get('FAIL_PHASES', '').split(',')
 if stage + ':' + phase in failures:
     raise SystemExit(100)
-if (phase == 'install' and 'one-package' in sys.argv
-        and stage + ':parser' in failures):
-    raise SystemExit(100)
-if phase == 'browser':
-    # Match Playwright's real two-command dependency installer. The shell
-    # helper supplies strict signed routes through its scoped APT_CONFIG.
-    status = subprocess.call(['apt-get', 'update'])
-    if not status:
-        status = subprocess.call(['apt-get', 'install', '-y', '--no-install-recommends', 'owned-chromium'])
-    raise SystemExit(status)
-# Model apt's warning-only update unless strict index failure mode is set.
+if phase == 'plan':
+    assert sys.argv[1:] == ['-m', 'playwright', 'install-deps', '--dry-run', 'chromium']
+    status = subprocess.call(['apt-get', 'install', '-s', '--no-install-recommends', 'owned-chromium'])
+    if status:
+        raise SystemExit(status)
+    plan = os.environ.get('FAKE_PLAN', 'missing')
+    if plan == 'installed':
+        print('All system dependencies are installed.')
+        raise SystemExit(0)
+    if plan == 'injection':
+        print('Missing system dependencies (1):\n  $(touch /not-an-owned-path)')
+    elif plan == 'flag':
+        print('Missing system dependencies (1):\n  --allow-unauthenticated')
+    elif plan == 'count':
+        print('Missing system dependencies (2):\n  owned-chromium')
+    elif plan in ('unknown', 'zero-unknown'):
+        print('unexpected plan format')
+        if plan == 'zero-unknown':
+            raise SystemExit(0)
+    else:
+        print('Missing system dependencies (2):\n  owned-chromium\n  owned-fonts')
+    raise SystemExit(1)
 if stage == 'primary' and phase == 'update' and os.environ.get('WARN_UPDATE'):
     raise SystemExit(100 if ('APT::Update::Error-Mode=any' in sys.argv
-                            or 'APT::Update::Error-Mode \"any\";' in text) else 0)
+                            or 'APT::Update::Error-Mode "any";' in text) else 0)
+if phase == 'download':
+    (archives / 'owned-debs').write_text(stage)
+if phase == 'install':
+    assert '--no-download' in sys.argv
+    assert row['limit'] is None, 'dpkg configuration must not have a timeout'
+    assert (archives / 'owned-debs').exists(), 'offline install has no acquired packages'
 '''
-    for name in ('apt-get', 'dpkg', 'python-owned'):
+    for name in ('apt-get', 'dpkg', 'python-owned', 'timeout'):
         path = tools / name
         path.write_text(fake)
         path.chmod(0o700)
 
     def run(*, failures='', warning=False, codename='noble', system='ubuntu',
-            arch='amd64', missing_key=False, mode='packages'):
+            arch='amd64', missing_key=False, mode='packages', plan='missing'):
         release.write_text(f'ID={system}\nVERSION_CODENAME={codename}\n')
         if missing_key:
             keyring.unlink()
-        env = dict(os.environ, PATH=str(tools) + os.pathsep + os.defpath,
+        env = dict(os.environ, FAKE_PLAN=plan, PATH=str(tools) + os.pathsep + os.defpath,
                    CALL_LOG=str(log), FAIL_PHASES=failures,
-                   FAKE_ARCH=arch, WARN_UPDATE='1' if warning else '',
-                   COMBINED_BROWSER='1' if mode == 'packages-playwright' else '')
+                   FAKE_ARCH=arch, WARN_UPDATE='1' if warning else '')
         args = ['bash', str(helper), mode]
         if mode == 'packages':
             args += ['one-package', 'another-package']
@@ -95,11 +122,12 @@ if stage == 'primary' and phase == 'update' and os.environ.get('WARN_UPDATE'):
 
 
 @pytest.mark.parametrize('failures,expected,status', [
-    ('', [('primary', 'update'), ('primary', 'install')], 0),
-    ('primary:update', [('primary', 'update'), ('fallback', 'update'), ('fallback', 'install')], 0),
-    ('primary:install', [('primary', 'update'), ('primary', 'install'), ('fallback', 'update'), ('fallback', 'install')], 0),
+    ('', [('primary', 'update'), ('primary', 'download'), ('primary', 'install')], 0),
+    ('primary:update', [('primary', 'update'), ('fallback', 'update'), ('fallback', 'download'), ('fallback', 'install')], 0),
+    ('primary:download', [('primary', 'update'), ('primary', 'download'), ('fallback', 'update'), ('fallback', 'download'), ('fallback', 'install')], 0),
     ('primary:update,fallback:update', [('primary', 'update'), ('fallback', 'update')], 100),
-    ('primary:install,fallback:install', [('primary', 'update'), ('primary', 'install'), ('fallback', 'update'), ('fallback', 'install')], 100),
+    ('primary:download,fallback:download', [('primary', 'update'), ('primary', 'download'), ('fallback', 'update'), ('fallback', 'download')], 100),
+    ('primary:install', [('primary', 'update'), ('primary', 'download'), ('primary', 'install')], 100),
 ])
 def test_bounded_routes_preserve_setup_failures(apt_runner, failures, expected, status):
     result, calls = apt_runner(failures=failures)
@@ -108,9 +136,12 @@ def test_bounded_routes_preserve_setup_failures(apt_runner, failures, expected, 
     for call in calls:
         if call['phase'] == 'update':
             assert call['empty_lists']
+            assert call['limit'] == '45s'
             assert 'APT::Update::Error-Mode=any' in call['args']
         else:
-            assert call['args'] == ['install', '-y', '--no-install-recommends', '--', 'one-package', 'another-package']
+            option = '--download-only' if call['phase'] == 'download' else '--no-download'
+            assert call['args'] == ['install', '-y', '--no-install-recommends', option, '--', 'one-package', 'another-package']
+            assert call['limit'] == ('90s' if call['phase'] == 'download' else None)
         assert 'Acquire::Retries "2";' in call['config']
         assert 'Acquire::https::Timeout "20";' in call['config']
         assert 'Dir::Etc::sourceparts "-";' in call['config']
@@ -119,19 +150,21 @@ def test_bounded_routes_preserve_setup_failures(apt_runner, failures, expected, 
         assert all('signed-by=' in row for row in call['sources'].splitlines())
     updates = [call for call in calls if call['phase'] == 'update']
     assert len({call['lists'] for call in updates}) == len(updates)
+    assert len({call['archives'] for call in calls}) == 1
     if len(updates) == 2:
         assert 'https://mirrors.kernel.org/ubuntu' in updates[1]['sources']
         assert 'archive.ubuntu.com' not in updates[1]['sources']
-    assert 'stage=primary' in result.stderr
-    if status:
+    if status and failures != 'primary:install':
         assert 'failed on both signed archive routes' in result.stderr
+    if failures == 'primary:install':
+        assert 'offline install failed' in result.stderr
 
 
 def test_warning_only_incomplete_index_is_a_failed_route(apt_runner):
     result, calls = apt_runner(warning=True)
     assert result.returncode == 0, result.stderr
     assert [(call['stage'], call['phase']) for call in calls] == [
-        ('primary', 'update'), ('fallback', 'update'), ('fallback', 'install')]
+        ('primary', 'update'), ('fallback', 'update'), ('fallback', 'download'), ('fallback', 'install')]
     assert 'index refresh failed status=100' in result.stderr
 
 
@@ -142,8 +175,7 @@ def test_each_route_keeps_actual_release_and_security_pockets(apt_runner, codena
     for call in calls:
         rows = call['sources'].splitlines()
         assert len(rows) == 3
-        pockets = [row.split()[-5] for row in rows]
-        assert pockets == [codename, codename + '-updates', codename + '-security']
+        assert [row.split()[-5] for row in rows] == [codename, codename + '-updates', codename + '-security']
         assert all(row.endswith('main restricted universe multiverse') for row in rows)
 
 
@@ -156,12 +188,49 @@ def test_unsupported_or_unsigned_setup_never_invokes_apt(apt_runner, kwargs):
 
 
 def test_playwright_dependency_install_inherits_each_scoped_config(apt_runner):
-    result, calls = apt_runner(mode='playwright', failures='primary:install')
+    result, calls = apt_runner(mode='playwright', failures='primary:download')
+    assert result.returncode == 0, result.stderr
+    plans = [call for call in calls if call['phase'] == 'plan']
+    assert [call['stage'] for call in plans] == ['primary', 'fallback']
+    assert all(call['limit'] == '15s' for call in plans)
+    installs = [call for call in calls if call['phase'] == 'install']
+    assert len(installs) == 1 and installs[0]['stage'] == 'fallback'
+    assert installs[0]['args'][-2:] == ['owned-chromium', 'owned-fonts']
+
+
+@pytest.mark.parametrize('mode', ['packages', 'playwright', 'packages-playwright'])
+@pytest.mark.parametrize('phase', ['update', 'download'])
+def test_acquisition_deadline_reaches_fallback_without_installing_primary(apt_runner, mode, phase):
+    result, calls = apt_runner(mode=mode, failures='primary:timeout-' + phase)
+    assert result.returncode == 0, result.stderr
+    assert any(call['name'] == 'timeout' and call['stage'] == 'primary' and call['phase'] == phase for call in calls)
+    installs = [call for call in calls if call['phase'] == 'install']
+    assert [call['stage'] for call in installs] == ['fallback']
+    assert installs[0]['limit'] is None
+
+
+def test_both_acquisition_deadlines_stay_failed(apt_runner):
+    result, calls = apt_runner(mode='playwright', failures='primary:timeout-download,fallback:timeout-download')
+    assert result.returncode == 124
+    assert not any(call['phase'] == 'install' for call in calls)
+    assert 'failed on both signed archive routes' in result.stderr
+
+
+@pytest.mark.parametrize('plan', ['injection', 'flag', 'count', 'unknown', 'zero-unknown'])
+def test_unknown_playwright_plan_never_downloads_or_installs(apt_runner, plan):
+    result, calls = apt_runner(mode='playwright', plan=plan)
+    assert result.returncode != 0
+    assert not any(call['phase'] in ('download', 'install') for call in calls)
+
+
+@pytest.mark.parametrize('mode', ['playwright', 'packages-playwright'])
+def test_already_installed_browser_preserves_parser_packages(apt_runner, mode):
+    result, calls = apt_runner(mode=mode, plan='installed')
     assert result.returncode == 0, result.stderr
     installs = [call for call in calls if call['phase'] == 'install']
-    assert [call['stage'] for call in installs] == ['primary', 'fallback']
-    assert all(call['name'] == 'python-owned' for call in installs)
-    assert all(call['args'] == ['-m', 'playwright', 'install-deps', 'chromium'] for call in installs)
+    assert len(installs) == (mode == 'packages-playwright')
+    if installs:
+        assert installs[0]['args'][-2:] == ['one-package', 'another-package']
 
 
 def test_workflows_use_scoped_helper_before_browser_download():
@@ -175,6 +244,8 @@ def test_workflows_use_scoped_helper_before_browser_download():
         assert 'with-ubuntu-apt.sh ' + mode in workflow
         assert '"$GITHUB_WORKSPACE/$VENV_PATH/bin/python"' in workflow
         assert workflow.index('with-ubuntu-apt.sh ' + mode) < workflow.index(download)
+    browser_step = nightly.split('- name: Install Chromium for native browser tests', 1)[1].split('- name:', 1)[0]
+    assert 'timeout-minutes: 8' in browser_step
     helper = HELPER.read_text()
     assert 'trusted=yes' not in helper
     assert 'Check-Valid-Until' not in helper
@@ -185,40 +256,28 @@ def test_workflows_use_scoped_helper_before_browser_download():
 @pytest.mark.parametrize('failures,status,stages', [
     ('', 0, ['primary']),
     ('primary:update', 0, ['primary', 'fallback']),
-    ('primary:browser', 0, ['primary', 'fallback']),
-    ('primary:parser', 0, ['primary', 'fallback']),
-    ('primary:parser,fallback:parser', 100, ['primary', 'fallback']),
+    ('primary:download', 0, ['primary', 'fallback']),
+    ('primary:download,fallback:download', 100, ['primary', 'fallback']),
 ])
 def test_combined_browser_and_parser_install_share_one_refresh_per_route(apt_runner, failures, status, stages):
     result, calls = apt_runner(mode='packages-playwright', failures=failures)
-    assert result.returncode == status, result.stdout + result.stderr
-    browsers = [call for call in calls if call['name'] == 'python-owned']
-    assert [call['stage'] for call in browsers] == stages
+    assert result.returncode == status, result.stderr
     updates = [call for call in calls if call['phase'] == 'update']
-    assert len(updates) <= len(stages)
-    assert len({call['stage'] for call in updates}) == len(updates)
-    for call in calls:
-        assert 'APT::Update::Error-Mode "any";' in call['config']
-        assert 'AllowUnauthenticated "false"' in call['config']
-        assert all('signed-by=' in row for row in call['sources'].splitlines())
-    parser_installs = [call for call in calls if 'one-package' in call['args']]
-    for call in parser_installs:
-        assert call['args'] == ['install', '-y', '--no-install-recommends', '--', 'one-package', 'another-package']
-        assert any(update['stage'] == call['stage'] for update in updates)
-    if not failures:
-        assert [(call['name'], call['phase']) for call in calls] == [
-            ('python-owned', 'browser'), ('apt-get', 'update'),
-            ('apt-get', 'install'), ('apt-get', 'install')]
-        assert len(parser_installs) == 1
-    if status:
-        assert 'failed on both signed archive routes' in result.stderr
+    assert [call['stage'] for call in updates] == stages
+    downloads = [call for call in calls if call['phase'] == 'download']
+    for call in downloads:
+        assert call['args'][-4:] == ['one-package', 'another-package', 'owned-chromium', 'owned-fonts']
+    assert len({call['archives'] for call in calls}) == 1
+    assert all('AllowUnauthenticated "false"' in call['config'] for call in calls)
+    installs = [call for call in calls if call['phase'] == 'install']
+    assert len(installs) == (0 if status else 1)
 
 
 def test_combined_playwright_update_warning_uses_independent_fallback(apt_runner):
     result, calls = apt_runner(mode='packages-playwright', warning=True)
     assert result.returncode == 0, result.stderr
     assert [call['stage'] for call in calls if call['phase'] == 'update'] == ['primary', 'fallback']
-    assert [call['stage'] for call in calls if 'one-package' in call['args']] == ['fallback']
+    assert [call['stage'] for call in calls if call['phase'] == 'install'] == ['fallback']
 
 
 def test_other_ubuntu_jobs_reuse_signed_archives_without_replacing_llvm_sources():

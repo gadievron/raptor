@@ -146,7 +146,7 @@
     ".github/tests/test_test_scope.py": "f9373d1baf49ffc8ca7e769d220370cc35263a851b77810e2a59647a9e11d314",
     ".github/tests/test_tier_marker_selection.py": "fd9c9ce9778b0a21370a71bdcbc54d47495c2a764f2524f6febc2ce121420367",
     ".github/tests/test_tier_native_tooling.py": "f24fcd3af3ca09c24c50a2cea4445d65d25e78d7b5e3263e4c1a950facf893df",
-    ".github/tests/test_ubuntu_apt_fallback.py": "2b7e2dd4697c5d5144f56b2fe2901f12969edd641e3fa9af68c559ee08af73a6",
+    ".github/tests/test_ubuntu_apt_fallback.py": "caf1b812f278965dc75f2ebf02930cd6d33efcfee5ca9bf6a1eb725b62d801db",
     ".github/tests/test_use_system_node.py": "dbb2861e0b135ef93d6cf101c976d76e632424556f679f8ccfa65a3c0d4d869e",
     ".github/tests/test_wall_budget_marker.py": "ee0b97df7553b2962c235233c5709a395e30c3a08df3556715bc7c514e56d1be",
     ".github/tests/test_wrapper_fixture_collection.py": "672db7e98b81f2f1215cbef8dcdbf6c783b19f401f7f3cbd1dd3aedb351ae421",
@@ -8282,7 +8282,7 @@
     {
       "path": ".github/tests/test_ubuntu_apt_fallback.py",
       "scope": "test_playwright_dependency_install_inherits_each_scoped_config",
-      "signature": "3bb617dc7a2cc5b448b1e3a95ec6ea1ac48c449934d27d47aef5cfd82b6b4bdf",
+      "signature": "c8102bd128bffc3bdfa7e70541eb5796d57225e7f2e27f0ad985f1e7b445209d",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_ubuntu_apt_fallback.py:test_playwright_dependency_install_inherits_each_scoped_config: Literal provisioning helper copy uses owned OS-release/keyring/temp fixtures and executable APT/dpkg/Python stand-ins; no real package manager, sudo, network or host settings."
@@ -52478,6 +52478,38 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "test/data/python_sql_injection.py:convert_file: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": ".github/tests/test_ubuntu_apt_fallback.py",
+      "scope": "test_acquisition_deadline_reaches_fallback_without_installing_primary",
+      "signature": "366f5152b5c31eef80263b1b3893e57a0329b48746a4221a014d328b3945bb25",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Owned APT provisioning fixture: verifies acquisition deadlines, mirror fallback and strict pinned Playwright plan parsing using private executable stand-ins. No real APT, sudo, network, browser or host package mutation; offline install only follows successful owned acquisition."
+    },
+    {
+      "path": ".github/tests/test_ubuntu_apt_fallback.py",
+      "scope": "test_both_acquisition_deadlines_stay_failed",
+      "signature": "15d27c26d9541a85c1ed55a5c2c6ec30e5f2c1a8dd35d7192714c2ef8a091302",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Owned APT provisioning fixture: verifies acquisition deadlines, mirror fallback and strict pinned Playwright plan parsing using private executable stand-ins. No real APT, sudo, network, browser or host package mutation; offline install only follows successful owned acquisition."
+    },
+    {
+      "path": ".github/tests/test_ubuntu_apt_fallback.py",
+      "scope": "test_unknown_playwright_plan_never_downloads_or_installs",
+      "signature": "95236d84cb56293d85f840f3cad5f75989019b05c12d1eeb57fedf9fc413ef65",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Owned APT provisioning fixture: verifies acquisition deadlines, mirror fallback and strict pinned Playwright plan parsing using private executable stand-ins. No real APT, sudo, network, browser or host package mutation; offline install only follows successful owned acquisition."
+    },
+    {
+      "path": ".github/tests/test_ubuntu_apt_fallback.py",
+      "scope": "test_already_installed_browser_preserves_parser_packages",
+      "signature": "608d6269d9cc31389028c19e5278a4ef51379356392c30a973cdf633714f7506",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Owned APT provisioning fixture: verifies acquisition deadlines, mirror fallback and strict pinned Playwright plan parsing using private executable stand-ins. No real APT, sudo, network, browser or host package mutation; offline install only follows successful owned acquisition."
     }
   ],
   "shell_routers": {
