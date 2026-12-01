@@ -170,13 +170,13 @@ jobs:
         # visibility probes; reached from the primary distro through
         # wsl.exe interop. No shell user: the wsl-bash registration
         # above stays owned by the primary distro, and the probes
-        # only run coreutils/util-linux binaries already in the base
-        # image.
+        # use an explicitly provisioned Python reader.
         uses: ./.github/actions/wsl-setup
         with:
           distribution-name: ${{ env.WSL_SECOND_DISTRO }}
           wsl-version: 2
           set-default: 'false'
+          additional-packages: python3 util-linux
 
       - name: Clone to the distro filesystem and install deps
         # $PWD inside wsl-bash is the workspace mapped through the
@@ -257,7 +257,17 @@ jobs:
           distribution-name: Ubuntu-24.04
           wsl-version: 2
           wsl-shell-user: raptor
-          additional-packages: python3 python3-venv python3-pip git
+          additional-packages: python3 python3-venv python3-pip git uidmap util-linux
+
+      - name: Distro namespace prerequisites (root)
+        # Mirrors the Linux CI jobs: allow unprivileged user
+        # namespaces where the distro's policy restricts them.
+        # Best-effort — a WSL kernel without the sysctl simply
+        # doesn't restrict.
+        shell: bash
+        run: |
+          set -euo pipefail
+          MSYS_NO_PATHCONV=1 wsl.exe -d "$WSL_DISTRO" -u root --exec /usr/sbin/sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
       - name: Clone twins to the distro filesystem and install deps
         shell: wsl-bash {0}
@@ -358,7 +368,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          wsl.exe -d "$WSL_DISTRO" -u root -- sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          MSYS_NO_PATHCONV=1 wsl.exe -d "$WSL_DISTRO" -u root --exec /usr/sbin/sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
       - name: Clone to the distro filesystem and install deps
         shell: wsl-bash {0}

@@ -255,14 +255,16 @@ def probe_lsm_list(_ctx: Context) -> ProbeResult:
     return ProbeResult(STATUS_RECORDED, value=value)
 
 
-def probe_landlock_absent(_ctx: Context) -> ProbeResult:
-    _require_wsl()
+def _landlock_available() -> bool:
     from core.sandbox.landlock import check_landlock_available
-    got = check_landlock_available()
-    status = STATUS_PASS if got is False else STATUS_FAIL
-    return ProbeResult(status, value=got, expected=False,
-                       detail="stock WSL2 kernel expectation; a kernel "
-                              "shipping Landlock flips this loudly")
+    return check_landlock_available()
+
+
+def probe_landlock_available(_ctx: Context) -> ProbeResult:
+    _require_wsl()
+    return ProbeResult(STATUS_RECORDED, value=_landlock_available(),
+                       detail="live kernel capability; consent checks verify "
+                              "the corresponding floor and grant behaviour")
 
 
 def probe_v9fs_magic(_ctx: Context) -> ProbeResult:
@@ -437,7 +439,14 @@ def probe_flock_cross_distro(ctx: Context) -> ProbeResult:
                               "9p file at once (client-local locking)")
 
 
-_RENAME_READER = ("for i in $(seq 1 200); do md5sum {path}; done")
+_RENAME_READER = """\
+import hashlib
+import pathlib
+import sys
+path = pathlib.Path(sys.argv[1])
+for _ in range(200):
+    print(hashlib.md5(path.read_bytes()).hexdigest(), flush=True)
+"""
 
 
 def probe_rename_cross_client(ctx: Context) -> ProbeResult:
@@ -466,7 +475,7 @@ def probe_rename_cross_client(ctx: Context) -> ProbeResult:
     try:
         proc = _run_in_distro(
             other,
-            ["sh", "-c", _RENAME_READER.format(path=str(target))],
+            ["/usr/bin/python3", "-I", "-c", _RENAME_READER, str(target)],
             timeout=300)
     finally:
         stop.set()
@@ -474,14 +483,15 @@ def probe_rename_cross_client(ctx: Context) -> ProbeResult:
     seen = {line.split()[0] for line in proc.stdout.splitlines()
             if line.strip()}
     torn = sorted(seen - digests)
-    status = STATUS_PASS if proc.returncode == 0 and not torn else STATUS_FAIL
+    status = STATUS_PASS if proc.returncode == 0 and len(proc.stdout.splitlines()) == 200 and not torn else STATUS_FAIL
     return ProbeResult(status,
                        value={"reads": len(proc.stdout.splitlines()),
                               "distinct_digests": len(seen),
                               "unexpected_digests": torn},
                        expected={"unexpected_digests": []},
                        detail="cross-client reader sees whole-payload "
-                              "bytes only during os.replace churn")
+                              "bytes only during os.replace churn; "
+                              f"reader rc={proc.returncode}, stderr={proc.stderr[-600:]}")
 
 
 def probe_interop_plumbing(_ctx: Context) -> ProbeResult:
@@ -599,7 +609,12 @@ def probe_grant_via_pty(_ctx: Context) -> ProbeResult:
     rc, transcript = _pty_grant()
     status_after = host_consent.marker_status()
     got = {"rc": rc, "applies": status_after["applies"]}
-    expected = {"rc": 0, "applies": True}
+    available = _landlock_available()
+    expected = {"rc": 3 if available else 0, "applies": not available}
+    if available and (status_after["present"]
+                                  or "Landlock is available" not in transcript):
+        return ProbeResult(STATUS_FAIL, value=got, expected=expected,
+                           detail=transcript)
     status = STATUS_PASS if got == expected else STATUS_FAIL
     return ProbeResult(status, value=got, expected=expected,
                        detail=transcript)
@@ -608,13 +623,17 @@ def probe_grant_via_pty(_ctx: Context) -> ProbeResult:
 def probe_posture_banner(_ctx: Context) -> ProbeResult:
     _require_wsl()
     from core.startup import wsl
-    lines = wsl.wsl_advisories(landlock_ok=False)
+    available = _landlock_available()
+    lines = wsl.wsl_advisories(landlock_ok=available)
     hit = any("untrusted floor ns-only by host consent" in ln
               for ln in lines)
+    if available:
+        hit = not any("host consent" in ln or "without Landlock" in ln
+                      for ln in lines)
     status = STATUS_PASS if hit else STATUS_FAIL
     return ProbeResult(status, value=lines,
-                       expected="posture line replaces the refusal "
-                                "advisory after the grant")
+                       expected="native Landlock posture without consent, or "
+                                "consented ns-only posture without Landlock")
 
 
 def probe_floor_host_consent(_ctx: Context) -> ProbeResult:
@@ -625,6 +644,9 @@ def probe_floor_host_consent(_ctx: Context) -> ProbeResult:
     got = {"tier": getattr(tier, "name", str(tier)), "source": source}
     expected = {"tier": tiers.ContainmentTier.NS_NOMOUNT.name,
                 "source": tiers.FLOOR_SOURCE_HOST}
+    if _landlock_available():
+        expected = {"tier": tiers.ContainmentTier.MOUNT_NS.name,
+                    "source": tiers.FLOOR_SOURCE_DEFAULT}
     status = STATUS_PASS if got == expected else STATUS_FAIL
     return ProbeResult(status, value=got, expected=expected)
 
@@ -647,10 +669,12 @@ def probe_env_plus_marker(_ctx: Context) -> ProbeResult:
 
 _LIVE_RUN_CHILD = """\
 import sys
+import tempfile
 sys.path.insert(0, sys.argv[1])
 from core.sandbox import context
-r = context.run_untrusted(["/bin/echo", "live-probe-ok"],
-                          capture_output=True, text=True, timeout=60)
+with tempfile.TemporaryDirectory(prefix="wsl-live-") as target:
+    r = context.run_untrusted(["/bin/echo", "live-probe-ok"],
+                          target=target, capture_output=True, text=True, timeout=60)
 sys.stdout.write(r.stdout)
 sys.exit(r.returncode)
 """
@@ -669,11 +693,12 @@ def probe_live_ns_only_run(_ctx: Context) -> ProbeResult:
     got = {"rc": proc.returncode,
            "echoed": "live-probe-ok" in proc.stdout,
            "degrade_notices": notices}
-    ok = proc.returncode == 0 and got["echoed"] and notices == 1
+    expected_notices = 0 if _landlock_available() else 1
+    ok = proc.returncode == 0 and got["echoed"] and notices == expected_notices
     status = STATUS_PASS if ok else STATUS_FAIL
     return ProbeResult(status, value=got,
                        expected={"rc": 0, "echoed": True,
-                                 "degrade_notices": 1},
+                                 "degrade_notices": expected_notices},
                        detail=proc.stderr[-600:])
 
 
@@ -700,6 +725,8 @@ def probe_sandbox_setup_marker(_ctx: Context) -> ProbeResult:
     from core.sandbox import host_consent
     if host_consent.marker_status()["applies"]:
         return ProbeResult(STATUS_RECORDED, value="marker already applies")
+    if _landlock_available():
+        return ProbeResult(STATUS_RECORDED, value="Landlock available; full floor retained")
     host_consent.grant_preflight()
     path = host_consent.write_marker()
     return ProbeResult(STATUS_RECORDED, value=f"marker written: {path}")
@@ -1045,9 +1072,9 @@ REGISTRY: list[Item] = [
     Item("lsm-list", "baseline#3", "facts", KIND_RECORD,
          "/sys/kernel/security/lsm on the stock kernel",
          probe_lsm_list),
-    Item("landlock-absent", "baseline#2", "facts", KIND_ASSERT,
+    Item("landlock-availability", "baseline#2", "facts", KIND_RECORD,
          "Landlock availability on the stock WSL2 kernel",
-         probe_landlock_absent),
+         probe_landlock_available),
     Item("v9fs-magic-mnt", "baseline#1", "facts", KIND_ASSERT,
          "statfs f_type of /mnt/c (9p transport)",
          probe_v9fs_magic),

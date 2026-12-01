@@ -62,9 +62,9 @@
     ".github/scripts/tests/test_sca_test_matrix.py": "90c34bcffcb0ac6468a8ac0c997628c15ddb9f2ee6d975f8840268eb244092f6",
     ".github/scripts/tests/test_stamp_release_docs.py": "402ca6fc0703cabaa24898fc649d7506efa3383f2f6bf5fb3ebf3fbeee735d22",
     ".github/scripts/tests/test_update_published_image_docs.py": "ab902836498d5d5d1bc81db5f0f79ead2ea7ea6a4adc12010eb62cab9f7bb53a",
-    ".github/scripts/tests/test_wsl_verify_live.py": "05d73cc1279c8028eccb9046cc3449aedfb1ed840b5b584b945a59f55e0a6b30",
+    ".github/scripts/tests/test_wsl_verify_live.py": "ee0dbb9cdb94f388606e52eed799b712bbcc1f281318250d916b8b4169edd045",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
-    ".github/scripts/wsl_verify_live.py": "ec596d72d870c8b3686da690f91605afd9f1c9a655e3a4ae0dcbcdd7334deaeb",
+    ".github/scripts/wsl_verify_live.py": "50ce14d06234e0d1b1ccbced5b87f70dbdddd9b63198ae5772dca092e1c675d6",
     ".github/tests/conftest.py": "247388ed6d899c74bffdfabc3e222611f559ba17d7d56ceeb69207813abcd85b",
     ".github/tests/test_aggregate_gate_diagnostics.py": "4a9d01c275aad6db755497adc504ef3ed36def010a75fca2edefe08caf0dede3",
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
@@ -4378,10 +4378,10 @@
     {
       "path": ".github/scripts/wsl_verify_live.py",
       "scope": "probe_rename_cross_client",
-      "signature": "099c25e801f9d3729545c8e2a2aaf80436d5819d0da8dd7f53cb98aab2bbd369",
+      "signature": "f2af58e578f6f1ecca7792d19e270e90f7f33cc6208fe8ff76512a8b0ae3a6b3",
       "count": 1,
       "contract": "owned-session-or-refusal",
-      "purpose": ".github/scripts/wsl_verify_live.py:probe_rename_cross_client: delegates through reviewed helper(s) _run_in_distro; producer source and this exact caller are pinned."
+      "purpose": "Cross-distro rename visibility probe: the owned writer churns only its scratch file; the second distro runs its explicitly provisioned isolated Python interpreter with the scratch path as an argv element, collects 200 digests, and fails on reader errors, missing samples or torn payloads."
     },
     {
       "path": ".github/scripts/wsl_verify_live.py",

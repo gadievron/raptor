@@ -78,7 +78,7 @@ def test_asserted_item_set_pinned(mod):
         "env-plus-marker", "flock-cross-distro", "floor-host-consent",
         "grant-non-tty", "grant-via-pty", "interop-escape-mount-ns",
         "interop-escape-ns-only", "interop-plumbing", "kernel-family",
-        "landlock-absent", "live-ns-only-run", "machine-id",
+        "live-ns-only-run", "machine-id",
         "mkfifo-on-drvfs", "mnt-target-exemption", "mount-ns-masks",
         "posture-banner", "refusal-names-ceremony",
         "rename-cross-client", "revoke", "run-wsl-regrant",
@@ -89,11 +89,11 @@ def test_asserted_item_set_pinned(mod):
     }
     assert recorded == {
         "casefold-samples", "host-surfaces", "kernel-identity",
-        "lsm-list", "marker-setup", "per-dir-case-sensitive",
+        "landlock-availability", "lsm-list", "marker-setup", "per-dir-case-sensitive",
         "perf-pmu", "pregrant-clean", "wsl1-f-types",
         "wsl1-kernel-identity",
     }
-    assert len(asserted) == 32 and len(recorded) == 10
+    assert len(asserted) == 31 and len(recorded) == 11
     assert len(mod.REGISTRY) == 42
 
 
@@ -290,3 +290,107 @@ def test_interop_child_verdict(mod):
 
 def test_printable_passthrough(mod):
     assert mod._printable("plain ascii — ok") == "plain ascii — ok"
+
+
+@pytest.mark.parametrize("available", [False, True])
+def test_grant_matches_real_kernel_capability(mod, monkeypatch, available):
+    from core.sandbox import host_consent
+    monkeypatch.setattr(mod, "_require_wsl", lambda: None)
+    monkeypatch.setattr(mod, "_landlock_available", lambda: available)
+    monkeypatch.setattr(mod, "_pty_grant", lambda: (
+        3 if available else 0, "Landlock is available" if available else "granted"))
+    monkeypatch.setattr(host_consent, "marker_status", lambda: {
+        "applies": not available, "present": not available})
+    assert mod.probe_grant_via_pty(mod.Context()).status == mod.STATUS_PASS
+    monkeypatch.setattr(mod, "_pty_grant", lambda: (0, "granted"))
+    if available:
+        assert mod.probe_grant_via_pty(mod.Context()).status == mod.STATUS_FAIL
+
+
+@pytest.mark.parametrize("available", [False, True])
+def test_floor_matches_capability_without_lowering_default(mod, monkeypatch, available):
+    from core.sandbox import context, tiers
+    monkeypatch.setattr(mod, "_require_wsl", lambda: None)
+    monkeypatch.setattr(mod, "_landlock_available", lambda: available)
+    expected = ((tiers.ContainmentTier.MOUNT_NS, tiers.FLOOR_SOURCE_DEFAULT)
+                if available else (tiers.ContainmentTier.NS_NOMOUNT, tiers.FLOOR_SOURCE_HOST))
+    monkeypatch.setattr(context, "resolve_untrusted_floor", lambda: expected)
+    assert mod.probe_floor_host_consent(mod.Context()).status == mod.STATUS_PASS
+    monkeypatch.setattr(context, "resolve_untrusted_floor", lambda: (
+        tiers.ContainmentTier.LANDLOCK_ONLY, tiers.FLOOR_SOURCE_ENV))
+    assert mod.probe_floor_host_consent(mod.Context()).status == mod.STATUS_FAIL
+
+
+@pytest.mark.parametrize("available", [False, True])
+def test_live_run_checks_capability_notice_count(mod, monkeypatch, available):
+    import subprocess
+    monkeypatch.setattr(mod, "_require_wsl", lambda: None)
+    monkeypatch.setattr(mod, "_landlock_available", lambda: available)
+    stderr = "" if available else "proceeding on"
+    monkeypatch.setattr(mod.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+        a, 0, "live-probe-ok", stderr))
+    assert mod.probe_live_ns_only_run(mod.Context()).status == mod.STATUS_PASS
+    monkeypatch.setattr(mod.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+        a, 1, "", "floor refused"))
+    assert mod.probe_live_ns_only_run(mod.Context()).status == mod.STATUS_FAIL
+    assert "target=target" in mod._LIVE_RUN_CHILD
+
+
+@pytest.mark.parametrize("shape", ["complete", "empty", "torn", "error"])
+def test_rename_requires_complete_successful_reader(mod, monkeypatch, tmp_path, shape):
+    import hashlib
+    import subprocess
+    monkeypatch.setattr(mod, "_require_wsl", lambda: None)
+    monkeypatch.setattr(mod, "_second_distro", lambda ctx: "other")
+    monkeypatch.setattr(mod.Context, "drvfs_scratch", lambda ctx: tmp_path)
+    digest = hashlib.md5(b"A" * 65536).hexdigest()
+    lines = "\n".join([digest] * 200) + "\n"
+    if shape == "empty":
+        lines = ""
+    elif shape == "torn":
+        lines = "bad\n" + lines
+    def reader(distro, argv, timeout):
+        assert argv[:3] == ["/usr/bin/python3", "-I", "-c"]
+        assert argv[-1] == str(tmp_path / "swap.dat")
+        return subprocess.CompletedProcess(argv, 1 if shape == "error" else 0,
+                                           lines, "reader diagnostic")
+    monkeypatch.setattr(mod, "_run_in_distro", reader)
+    result = mod.probe_rename_cross_client(mod.Context())
+    assert result.status == (mod.STATUS_PASS if shape == "complete" else mod.STATUS_FAIL)
+    assert "reader diagnostic" in result.detail
+
+
+@pytest.mark.parametrize("available", [False, True])
+def test_banner_uses_live_landlock_posture(mod, monkeypatch, available):
+    from core.startup import wsl
+    monkeypatch.setattr(mod, "_require_wsl", lambda: None)
+    monkeypatch.setattr(mod, "_landlock_available", lambda: available)
+    def advisories(landlock_ok):
+        assert landlock_ok is available
+        return [] if available else ["untrusted floor ns-only by host consent"]
+    monkeypatch.setattr(wsl, "wsl_advisories", advisories)
+    assert mod.probe_posture_banner(mod.Context()).status == mod.STATUS_PASS
+    monkeypatch.setattr(wsl, "wsl_advisories", lambda **kw: ["without Landlock"])
+    assert mod.probe_posture_banner(mod.Context()).status == mod.STATUS_FAIL
+
+
+def test_rename_reader_reads_every_payload_without_shell(mod, monkeypatch, tmp_path, capsys):
+    import hashlib
+    target = tmp_path / "payload with spaces"
+    target.write_bytes(b"A" * 65536)
+    monkeypatch.setattr(sys, "argv", ["reader", str(target)])
+    exec(compile(mod._RENAME_READER, "<rename-reader>", "exec"), {})
+    lines = capsys.readouterr().out.splitlines()
+    assert lines == [hashlib.md5(target.read_bytes()).hexdigest()] * 200
+
+
+def test_wsl_test_jobs_provision_namespace_helpers():
+    import yaml
+    workflow = _SCRIPT.parents[1] / "workflows" / "wsl.yml"
+    jobs = yaml.safe_load(workflow.read_text())["jobs"]
+    for name in ("wsl-tests", "sandbox-live"):
+        steps = jobs[name]["steps"]
+        setup = next(step for step in steps if step.get("uses") == "./.github/actions/wsl-setup")
+        packages = setup["with"]["additional-packages"].split()
+        assert {"uidmap", "util-linux"} <= set(packages)
+        assert any("apparmor_restrict_unprivileged_userns" in step.get("run", "") for step in steps)

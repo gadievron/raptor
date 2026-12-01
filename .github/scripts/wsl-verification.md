@@ -12,9 +12,9 @@ reports a detected skip when the runner image cannot host WSL2).
 What the leg verifies:
 
 * **verify-live** — `.github/scripts/wsl_verify_live.py --section
-  facts`: environment facts (kernel identity, LSM list, folding
-  samples, perf surface) are recorded; expected values (V9FS magic on
-  `/mnt/c`, Landlock absent on the stock kernel, flock double-acquire
+  facts`: environment facts (kernel identity, Landlock availability,
+  LSM list, folding samples, perf surface) are recorded; expected values
+  (V9FS magic on `/mnt/c`, flock double-acquire
   across two distros, mkfifo failure and the TMPDIR advisory latch on
   drvfs) are asserted — a mismatch fails the job.
 * **wsl-tests** — `pytest -m wsl` plus the CRLF fixture set on three
