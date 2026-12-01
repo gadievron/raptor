@@ -485,3 +485,56 @@ def test_strip_child_startup_failure_is_not_mask_proof(mod, monkeypatch):
         returncode=1, stdout="", stderr="Python startup failed",
         sandbox_info={"mount_ns_active": True}))
     assert mod.probe_unshare_mask_strip(mod.Context()).status == mod.STATUS_FAIL
+
+
+@pytest.mark.parametrize("stage", ["create", "connect", "allowed"])
+def test_interop_child_records_socket_creation_denial(mod, monkeypatch, capsys, stage):
+    import socket
+    import glob
+    monkeypatch.setattr(glob, "glob", lambda pattern: ["/run/WSL/probe"])
+    closed = []
+    class ProbeSocket:
+        def settimeout(self, seconds):
+            pass
+        def connect(self, path):
+            if stage == "connect":
+                raise PermissionError(1, "denied")
+        def close(self):
+            closed.append(True)
+    def create(*args):
+        if stage == "create":
+            raise PermissionError(1, "denied")
+        return ProbeSocket()
+    monkeypatch.setattr(socket, "socket", create)
+    exec(compile(mod._CONNECT_CHILD, "<interop-connect>", "exec"), {})
+    stdout = capsys.readouterr().out
+    assert ("CONNECT ok" in stdout) is (stage == "allowed")
+    assert ("CONNECT denied 1" in stdout) is (stage != "allowed")
+    assert bool(closed) is (stage != "create")
+    assert mod._interop_child_verdict("PE OSError 1\n" + stdout) is (stage != "allowed")
+
+
+@pytest.mark.parametrize("stdout", ["", "PE timeout\nCONNECT denied 1", "PE OSError 1",
+                                     "CONNECT denied 1", "PE out True\nCONNECT denied 1"])
+def test_incomplete_or_successful_interop_output_never_proves_denial(mod, stdout):
+    assert not mod._interop_child_verdict(stdout)
+
+
+@pytest.mark.parametrize("denied", [False, True])
+def test_binfmt_probe_checks_write_open_without_registering_handler(mod, monkeypatch, capsys, denied):
+    import os
+    closed = []
+    def open_write(path, flags):
+        assert path == "/proc/sys/fs/binfmt_misc/register"
+        assert flags == os.O_WRONLY | os.O_CLOEXEC
+        if denied:
+            raise PermissionError(13, "denied")
+        return 98765
+    monkeypatch.setattr(os, "open", open_write)
+    monkeypatch.setattr(os, "close", lambda fd: closed.append(fd))
+    monkeypatch.setattr(os, "write", lambda *a: pytest.fail("must not register a handler"))
+    exec(compile(mod._BINFMT_WRITE_CHILD, "<binfmt-write-open>", "exec"), {})
+    stdout = capsys.readouterr().out
+    assert ("BINFMT_WRITE denied 13" in stdout) is denied
+    assert ("BINFMT_WRITE ok" in stdout) is not denied
+    assert closed == ([] if denied else [98765])

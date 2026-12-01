@@ -783,7 +783,8 @@ def probe_mount_ns_masks(_ctx: Context) -> ProbeResult:
         r = _sandbox_run(_MASK_CHILD, Path(tmp), skip_pid_ns=True)
     info = getattr(r, "sandbox_info", None) or {}
     if not info.get("mount_ns_active"):
-        raise ProbeSkip("mount-ns lane not taken on this host")
+        raise ProbeSkip(f"mount-ns lane not taken: backend={info.get('backend')}, "
+                        f"rc={r.returncode}, stderr={r.stderr[-600:]}")
     got = r.stdout
     ok = (r.returncode == 0
           and ("BINFMT []" in got or "BINFMT unlistable" in got)
@@ -817,21 +818,25 @@ import glob
 import socket
 paths = sorted(glob.glob("/run/WSL/*")) or ["/run/WSL/1_interop"]
 for p in paths[:4]:
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s = None
     try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.settimeout(10)
         s.connect(p)
         print("CONNECT ok", p)
     except OSError as e:
         print("CONNECT denied", e.errno)
     finally:
-        s.close()
+        if s is not None:
+            s.close()
 """
 
 
 def _interop_child_verdict(stdout: str) -> bool:
     """True when the probe output shows NO successful interop reach."""
-    return ("PE out True" not in stdout) and ("CONNECT ok" not in stdout)
+    return (("PE OSError " in stdout or "PE out False" in stdout)
+            and "CONNECT denied " in stdout
+            and "PE out True" not in stdout and "CONNECT ok" not in stdout)
 
 
 def probe_interop_escape_mount_ns(_ctx: Context) -> ProbeResult:
@@ -841,7 +846,8 @@ def probe_interop_escape_mount_ns(_ctx: Context) -> ProbeResult:
                          skip_pid_ns=True)
     info = getattr(r, "sandbox_info", None) or {}
     if not info.get("mount_ns_active"):
-        raise ProbeSkip("mount-ns lane not taken on this host")
+        raise ProbeSkip(f"mount-ns lane not taken: backend={info.get('backend')}, "
+                        f"rc={r.returncode}, stderr={r.stderr[-600:]}")
     ok = r.returncode == 0 and _interop_child_verdict(r.stdout)
     status = STATUS_PASS if ok else STATUS_FAIL
     return ProbeResult(status, value=r.stdout.strip().splitlines(),
@@ -870,17 +876,19 @@ def probe_interop_escape_ns_only(_ctx: Context) -> ProbeResult:
     return ProbeResult(status, value=r.stdout.strip().splitlines(),
                        expected="no interop reach and binfmt "
                                 "registration write denied on the "
-                                "consented ns-only lane",
+                                "active untrusted lane",
                        detail=r.stderr[-600:])
 
 
 _BINFMT_WRITE_CHILD = """\
+import os
 try:
-    with open("/proc/sys/fs/binfmt_misc/register", "w") as fh:
-        fh.write(":")
-    print("BINFMT_WRITE ok")
+    fd = os.open("/proc/sys/fs/binfmt_misc/register", os.O_WRONLY | os.O_CLOEXEC)
 except OSError as e:
     print("BINFMT_WRITE denied", e.errno)
+else:
+    os.close(fd)
+    print("BINFMT_WRITE ok")
 """
 
 _UNSHARE_STRIP_CHILD = """\
@@ -901,7 +909,8 @@ def probe_unshare_mask_strip(_ctx: Context) -> ProbeResult:
         r = _sandbox_run(_UNSHARE_STRIP_CHILD, Path(tmp), skip_pid_ns=True)
     info = getattr(r, "sandbox_info", None) or {}
     if not info.get("mount_ns_active"):
-        raise ProbeSkip("mount-ns lane not taken on this host")
+        raise ProbeSkip(f"mount-ns lane not taken: backend={info.get('backend')}, "
+                        f"rc={r.returncode}, stderr={r.stderr[-600:]}")
     lines = r.stdout
     view_line = ""
     for ln in lines.splitlines():
@@ -986,9 +995,11 @@ def probe_mnt_target_exemption(ctx: Context) -> ProbeResult:
                 capture_output=True, text=True, timeout=120)
     info = getattr(r, "sandbox_info", None) or {}
     if not info.get("mount_ns_active"):
-        raise ProbeSkip("mount-ns lane not taken on this host")
+        raise ProbeSkip(f"mount-ns lane not taken: backend={info.get('backend')}, "
+                        f"rc={r.returncode}, stderr={r.stderr[-600:]}")
     got = r.stdout
-    ok = ("TARGET in-tree-token" in got) and ("SIBLING denied" in got)
+    ok = (r.returncode == 0 and "TARGET in-tree-token" in got
+          and "SIBLING denied" in got)
     status = STATUS_PASS if ok else STATUS_FAIL
     return ProbeResult(status, value=got.strip().splitlines(),
                        expected=["TARGET readable (exempt tree)",
@@ -1148,13 +1159,13 @@ REGISTRY: list[Item] = [
          "advisories show the granted posture line",
          probe_posture_banner),
     Item("floor-host-consent", "consent#3", "consent", KIND_ASSERT,
-         "untrusted floor resolves to ns-only from the host marker",
+         "untrusted floor follows live Landlock capability and applicable consent",
          probe_floor_host_consent),
     Item("env-plus-marker", "consent#5", "consent", KIND_ASSERT,
          "both-set shape: env waiver wins with env attribution",
          probe_env_plus_marker),
     Item("live-ns-only-run", "consent#3", "consent", KIND_ASSERT,
-         "run_untrusted proceeds at the consented tier, one notice",
+         "run_untrusted proceeds at the active floor with the expected notice count",
          probe_live_ns_only_run),
     Item("revoke", "consent#3", "consent", KIND_ASSERT,
          "revoke removes the marker (non-TTY allowed)",
@@ -1173,7 +1184,7 @@ REGISTRY: list[Item] = [
          "PE exec + interop-socket connect from the mount-ns lane",
          probe_interop_escape_mount_ns),
     Item("interop-escape-ns-only", "hardening#5", "sandbox", KIND_ASSERT,
-         "PE exec, interop connect, binfmt write on the ns-only lane",
+         "PE exec, interop connect, binfmt write-open at the active untrusted floor",
          probe_interop_escape_ns_only),
     Item("unshare-mask-strip", "hardening#4", "sandbox", KIND_ASSERT,
          "nested unshare + umount against the binfmt mask",
