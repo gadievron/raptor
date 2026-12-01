@@ -672,9 +672,11 @@ import sys
 import tempfile
 sys.path.insert(0, sys.argv[1])
 from core.sandbox import context
-with tempfile.TemporaryDirectory(prefix="wsl-live-") as target:
+with tempfile.TemporaryDirectory(prefix="wsl-live-target-") as target, \
+     tempfile.TemporaryDirectory(prefix="wsl-live-output-") as output:
     r = context.run_untrusted(["/bin/echo", "live-probe-ok"],
-                          target=target, capture_output=True, text=True, timeout=60)
+                          target=target, output=output,
+                          capture_output=True, text=True, timeout=60)
 sys.stdout.write(r.stdout)
 sys.exit(r.returncode)
 """

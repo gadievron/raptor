@@ -394,3 +394,26 @@ def test_wsl_test_jobs_provision_namespace_helpers():
         packages = setup["with"]["additional-packages"].split()
         assert {"uidmap", "util-linux"} <= set(packages)
         assert any("apparmor_restrict_unprivileged_userns" in step.get("run", "") for step in steps)
+
+
+
+def test_live_child_supplies_distinct_owned_target_and_output(mod, monkeypatch, capsys):
+    from core.sandbox import context
+    from types import SimpleNamespace
+    captured = []
+    def run(argv, **kwargs):
+        target, output = Path(kwargs["target"]), Path(kwargs["output"])
+        assert target.is_dir() and output.is_dir()
+        assert target != output
+        assert argv == ["/bin/echo", "live-probe-ok"]
+        assert "fake_home" not in kwargs
+        captured.extend((target, output))
+        return SimpleNamespace(stdout="live-probe-ok\n", returncode=0)
+    monkeypatch.setattr(context, "run_untrusted", run)
+    monkeypatch.setattr(sys, "argv", ["probe", str(mod.REPO_ROOT)])
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    with pytest.raises(SystemExit) as exited:
+        exec(compile(mod._LIVE_RUN_CHILD, "<live-run-child>", "exec"), {})
+    assert exited.value.code == 0
+    assert capsys.readouterr().out == "live-probe-ok\n"
+    assert len(captured) == 2 and all(not path.exists() for path in captured)
