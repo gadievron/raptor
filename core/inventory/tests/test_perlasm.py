@@ -280,17 +280,24 @@ class TestGenerationAndCache:
             daemon=True)
         with ExitStack() as cleanup:
             def release_reader():
-                if t.ident is None or not t.is_alive():
+                if t.ident is None:
                     return
                 if not fifo_created.wait(timeout=10):
                     return
-                try:
-                    peer = _os.open(fifo_paths[0], _os.O_WRONLY | _os.O_NONBLOCK)
-                except OSError as exc:
-                    if exc.errno not in (errno.ENOENT, errno.ENXIO):
-                        raise
-                else:
-                    cleanup.callback(_os.close, peer)
+                import time
+                deadline = time.monotonic() + 10
+                pause = threading.Event()
+                while t.is_alive():
+                    try:
+                        peer = _os.open(fifo_paths[0], _os.O_WRONLY | _os.O_NONBLOCK)
+                    except OSError as exc:
+                        if exc.errno not in (errno.ENOENT, errno.ENXIO):
+                            raise
+                        assert time.monotonic() < deadline, "FIFO reader never offered a release peer"
+                        pause.wait(0.005)
+                    else:
+                        cleanup.callback(_os.close, peer)
+                        return
 
             with retiring_threads([t], release=release_reader, timeout=10):
                 t.start()

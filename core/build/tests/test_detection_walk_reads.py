@@ -34,15 +34,22 @@ def _run_bounded(fn, timeout=15, *, fifo):
     t = threading.Thread(target=lambda: result.append(fn()), daemon=True)
     with ExitStack() as cleanup:
         def release_reader():
-            if t.ident is None or not t.is_alive():
+            if t.ident is None:
                 return
-            try:
-                peer = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
-            except OSError as exc:
-                if exc.errno != errno.ENXIO:
-                    raise
-            else:
-                cleanup.callback(os.close, peer)
+            import time
+            deadline = time.monotonic() + timeout
+            pause = threading.Event()
+            while t.is_alive():
+                try:
+                    peer = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+                except OSError as exc:
+                    if exc.errno not in (errno.ENXIO,):
+                        raise
+                    assert time.monotonic() < deadline, "FIFO reader never offered a release peer"
+                    pause.wait(0.005)
+                else:
+                    cleanup.callback(os.close, peer)
+                    return
 
         with retiring_threads([t], release=release_reader, timeout=timeout):
             t.start()

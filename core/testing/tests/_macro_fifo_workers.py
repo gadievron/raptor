@@ -1,5 +1,6 @@
 import builtins
 from pathlib import Path
+import errno
 import os
 import socket
 import subprocess
@@ -39,6 +40,8 @@ failure = error('owned macro FIFO lifecycle fault') if error else None
 blocking = stage == 'start' and after
 fired, peers, peer_closed, sentinels = [], [], [], []
 entered = threading.Event()
+peer_attempted = threading.Event()
+first_enxio = []
 workers, reader_fds, closed = [], [], []
 fifo = scratch / 'compile_commands.json'
 os_view = ModuleType('os')
@@ -46,6 +49,8 @@ vars(os_view).update(vars(os))
 def blocking_open(path, flags, **kwargs):
     assert Path(path) == fifo and flags & os.O_NONBLOCK
     entered.set()
+    if blocking:
+        assert peer_attempted.wait(5), "cleanup never offered the first peer"
     fd = os.open(path, flags & ~os.O_NONBLOCK if blocking else flags, **kwargs)
     stamp = os.fstat(fd)
     reader_fds.append((fd, stamp.st_dev, stamp.st_ino))
@@ -93,7 +98,17 @@ peer_view = ModuleType('os')
 vars(peer_view).update(vars(os))
 def open_peer(path, flags):
     assert Path(path) == fifo and flags == os.O_WRONLY | os.O_NONBLOCK
-    fd = os.open(path, flags)
+    first = blocking and not peer_attempted.is_set()
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        if first:
+            assert exc.errno == errno.ENXIO
+            first_enxio.append(True)
+        raise
+    finally:
+        if first:
+            peer_attempted.set()
     stamp = os.fstat(fd)
     peers.append((fd, stamp.st_dev, stamp.st_ino))
     return fd
@@ -131,6 +146,7 @@ try:
     assert workers[0].outcome == (['refused'] if started else [])
     assert len(peers) == len(peer_closed)
     assert len(peers) == 1 if blocking else len(peers) <= 1
+    assert first_enxio == ([True] if blocking else [])
     if stage == 'normal':
         regular = scratch / 'regular.json'
         regular.write_text('{"defines":1}')

@@ -519,14 +519,16 @@ def _timed_summarize(source: str, specs: SpecIndex) -> float:
     # measured 2.80 that way in a nightly; see
     # core.testing.wallclock). A super-linear regression still burns
     # CPU; a descheduled worker accumulates none.
-    best = float("inf")
-    for _ in range(3):
-        idx = index_module_text(source, "gen.py", module_name="gen")
-        start = time.process_time()
-        results = summarize_module(idx, specs)
-        best = min(best, time.process_time() - start)
-        assert all(not s.opaque for s in results)
-    return best
+    idx = index_module_text(source, "gen.py", module_name="gen")
+    # Indexing can leave old AST cycles for the collector. Keep that
+    # unrelated heap out of the sample; workload GC stays enabled.
+    gc.collect()
+    start = time.process_time()
+    results = summarize_module(idx, specs)
+    elapsed = time.process_time() - start
+    assert all(not summary.opaque for summary in results)
+    del results, idx
+    return elapsed
 
 
 @pytest.mark.slow
@@ -543,8 +545,12 @@ def test_growth_ratio_pin_n_vs_2n(specs: SpecIndex) -> None:
     # the max-shape CPU pin below, which reds on both the
     # large-constant and the tiny-constant injection.
     n = 600
-    t_n = _timed_summarize(_synthetic_module(n), specs)
-    t_2n = _timed_summarize(_synthetic_module(2 * n), specs)
+    sources = (_synthetic_module(n), _synthetic_module(2 * n))
+    samples = ([], [])
+    for _ in range(3):
+        for source, timings in zip(sources, samples):
+            timings.append(_timed_summarize(source, specs))
+    t_n, t_2n = (min(timings) for timings in samples)
     assert t_n > 0
     ratio = t_2n / t_n
     assert ratio <= 2.7, f"super-linear growth: ratio {ratio:.2f}"

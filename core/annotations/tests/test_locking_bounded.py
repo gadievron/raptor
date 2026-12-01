@@ -122,15 +122,22 @@ def test_fifo_at_lock_path_is_refused_loudly(tmp_path: Path):
 
         def release_reader() -> None:
             nonlocal peer
-            if peer is not None or thread.ident is None or not thread.is_alive():
+            if peer is not None or thread.ident is None:
                 return
-            try:
-                peer = os.open(tmp_path / "notes.md.lock", os.O_WRONLY | os.O_NONBLOCK)
-            except OSError as exc:
-                if exc.errno != errno.ENXIO:
-                    raise
-            else:
-                peers.callback(os.close, peer)
+            import time
+            deadline = time.monotonic() + 10
+            pause = threading.Event()
+            while thread.is_alive():
+                try:
+                    peer = os.open(tmp_path / "notes.md.lock", os.O_WRONLY | os.O_NONBLOCK)
+                except OSError as exc:
+                    if exc.errno not in (errno.ENXIO,):
+                        raise
+                    assert time.monotonic() < deadline, "FIFO reader never offered a release peer"
+                    pause.wait(0.005)
+                else:
+                    peers.callback(os.close, peer)
+                    return
 
         with retiring_threads([thread], release=release_reader, timeout=10):
             thread.start()

@@ -1,4 +1,5 @@
 import builtins
+import errno
 from pathlib import Path
 import os
 import socket
@@ -44,6 +45,8 @@ repo = scratch / 'a' / 'b' / 'c' / 'repo'
 repo.mkdir(parents=True)
 fifo = repo / ('a.c' if mode == 'header' else 'CMakeLists.txt')
 entered = threading.Event()
+peer_attempted = threading.Event()
+first_enxio = []
 workers, reader_fds, closed, sentinels, violations = [], [], [], [], []
 os_view = ModuleType('os')
 vars(os_view).update(vars(os))
@@ -52,6 +55,8 @@ def blocking_open(path, flags, *args, **kwargs):
         return os.open(path, flags, *args, **kwargs)
     assert flags & os.O_NONBLOCK and flags & os.O_NOFOLLOW
     entered.set()
+    if blocking:
+        assert peer_attempted.wait(5), "cleanup never offered the first peer"
     fd = os.open(path, flags & ~os.O_NONBLOCK if blocking else flags, *args, **kwargs)
     stamp = os.fstat(fd)
     reader_fds.append((fd, stamp.st_dev, stamp.st_ino))
@@ -116,7 +121,17 @@ peer_view = ModuleType('os')
 vars(peer_view).update(vars(os))
 def open_peer(path, flags):
     assert Path(path) == fifo and flags == os.O_WRONLY | os.O_NONBLOCK
-    fd = os.open(path, flags)
+    first = blocking and not peer_attempted.is_set()
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        if first:
+            assert exc.errno == errno.ENXIO
+            first_enxio.append(True)
+        raise
+    finally:
+        if first:
+            peer_attempted.set()
     stamp = os.fstat(fd)
     peers.append((fd, stamp.st_dev, stamp.st_ino))
     return fd
@@ -154,6 +169,7 @@ try:
         assert workers[0].result == ([False] if started else [])
     assert len(peers) == len(peer_closed)
     assert len(peers) == 1 if blocking else len(peers) <= 1
+    assert first_enxio == ([True] if blocking else [])
     if mode == 'cmake' and stage == 'normal':
         regular = scratch / 'regular'
         regular.mkdir()

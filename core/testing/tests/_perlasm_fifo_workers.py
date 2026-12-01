@@ -1,5 +1,6 @@
 import builtins
 from pathlib import Path
+import errno
 import os
 import socket
 import subprocess
@@ -38,6 +39,8 @@ stage, after = sys.argv[4], sys.argv[5] == 'True'
 failure = error('owned perlasm FIFO lifecycle fault') if error else None
 blocking = stage == 'start' and after
 entered = threading.Event()
+peer_attempted = threading.Event()
+first_enxio = []
 workers, fifo_paths, reader_fds, reader_closed, peers, peer_closed, sentinels, fired = [], [], [], [], [], [], [], []
 os_view = ModuleType('os')
 vars(os_view).update(vars(os))
@@ -46,6 +49,8 @@ def open_output(path, flags, *args, **kwargs):
         assert flags & os.O_NONBLOCK and flags & os.O_NOFOLLOW
         fifo_paths.append(Path(path))
         entered.set()
+        if blocking:
+            assert peer_attempted.wait(5), "cleanup never offered the first peer"
         fd = os.open(path, flags & ~os.O_NONBLOCK if blocking else flags, *args, **kwargs)
         stamp = os.fstat(fd)
         reader_fds.append((fd, stamp.st_dev, stamp.st_ino))
@@ -93,7 +98,17 @@ peer_view = ModuleType('os')
 vars(peer_view).update(vars(os))
 def open_peer(path, flags):
     assert Path(path) == fifo_paths[0] and flags == os.O_WRONLY | os.O_NONBLOCK
-    fd = os.open(path, flags)
+    first = blocking and not peer_attempted.is_set()
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        if first:
+            assert exc.errno == errno.ENXIO
+            first_enxio.append(True)
+        raise
+    finally:
+        if first:
+            peer_attempted.set()
     stamp = os.fstat(fd)
     peers.append((fd, stamp.st_dev, stamp.st_ino))
     return fd
@@ -139,6 +154,7 @@ with pytest.MonkeyPatch.context() as patch:
             assert cached is None and gap is not None and 'regular file' in gap
         assert len(peers) == len(peer_closed)
         assert len(peers) == 1 if blocking else len(peers) <= 1
+        assert first_enxio == ([True] if blocking else [])
         assert not list((scratch / 'cache').glob('*.S'))
     finally:
         rescue = None
