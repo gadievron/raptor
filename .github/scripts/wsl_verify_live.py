@@ -751,12 +751,14 @@ def probe_host_surfaces(_ctx: Context) -> ProbeResult:
 
 def _sandbox_run(child_src: str, workdir: Path, **kwargs):
     from core.sandbox import run
+    from core.sandbox.python_paths import python_runtime_tool_paths
     target = workdir / "target"
     output = workdir / "output"
     target.mkdir(exist_ok=True)
     output.mkdir(exist_ok=True)
     return run([sys.executable, "-c", child_src],
                target=str(target), output=str(output),
+               tool_paths=python_runtime_tool_paths(),
                capture_output=True, text=True, timeout=120, **kwargs)
 
 
@@ -851,13 +853,15 @@ def probe_interop_escape_mount_ns(_ctx: Context) -> ProbeResult:
 def probe_interop_escape_ns_only(_ctx: Context) -> ProbeResult:
     _require_wsl()
     from core.sandbox import context as sandbox_context
+    from core.sandbox.python_paths import python_runtime_tool_paths
     with tempfile.TemporaryDirectory(prefix="wslns-") as tmp:
         child = Path(tmp) / "probe_child.py"
         child.write_text(
             _PE_EXEC_CHILD + _CONNECT_CHILD + _BINFMT_WRITE_CHILD,
             encoding="ascii")
         r = sandbox_context.run_untrusted(
-            [sys.executable, str(child)], target=tmp,
+            [sys.executable, str(child)], target=tmp, output=tmp,
+            tool_paths=python_runtime_tool_paths(),
             capture_output=True, text=True, timeout=180)
     ok = (r.returncode == 0
           and _interop_child_verdict(r.stdout)
@@ -906,7 +910,8 @@ def probe_unshare_mask_strip(_ctx: Context) -> ProbeResult:
     # Refused at unshare OR at umount (rc != 0), OR the view stays
     # empty even after a "successful" strip: all pass.  Only a strip
     # that exposes binfmt entries fails.
-    ok = ("STRIP rc 0" not in lines) or view_line == ""
+    ok = (r.returncode == 0 and "STRIP rc " in lines
+          and (("STRIP rc 0" not in lines) or view_line == ""))
     status = STATUS_PASS if ok else STATUS_FAIL
     return ProbeResult(status, value=lines.strip().splitlines(),
                        expected="nested unshare + umount cannot expose "
@@ -917,27 +922,37 @@ def probe_unshare_mask_strip(_ctx: Context) -> ProbeResult:
 def probe_run_wsl_regrant(_ctx: Context) -> ProbeResult:
     _require_wsl()
     from core.sandbox import run
-    from core.sandbox.errors import SandboxSetupError
+    from core.sandbox.python_paths import python_runtime_tool_paths
     outcomes = {}
     with tempfile.TemporaryDirectory(prefix="wslregrant-") as tmp:
-        link = Path(tmp) / "not-wsl-link"
+        target = Path(tmp) / "target"
+        output = Path(tmp) / "output"
+        target.mkdir()
+        output.mkdir()
+        link = target / "not-wsl-link"
         os.symlink("/run/WSL", link)
         for label, grant in (("literal", "/run/WSL"),
                              ("symlink", str(link))):
-            try:
-                run(["/bin/true"], target=tmp, output=tmp,
-                    readable_paths=[grant], capture_output=True,
-                    timeout=60)
-                outcomes[label] = "ran"
-            except SandboxSetupError as exc:
-                outcomes[label] = f"refused: {str(exc)[:120]}"
-            except Exception as exc:  # noqa: BLE001 — any refusal shape counts
-                outcomes[label] = (f"refused ({exc.__class__.__name__}): "
-                                   f"{str(exc)[:120]}")
-    ok = all(v.startswith("refused") for v in outcomes.values())
-    status = STATUS_PASS if ok else STATUS_FAIL
-    return ProbeResult(status, value=outcomes,
-                       expected="both spellings refused")
+            result = run(
+                [sys.executable, "-c",
+                 "import os,sys; print('GRANT_VISIBLE', os.path.exists(sys.argv[1]))",
+                 grant], target=str(target), output=str(output),
+                restrict_reads=True, readable_paths=[grant],
+                tool_paths=python_runtime_tool_paths(),
+                capture_output=True, text=True, timeout=60)
+            outcomes[label] = {
+                "rc": result.returncode,
+                "mount_ns_active": bool((getattr(result, "sandbox_info", None) or {})
+                                        .get("mount_ns_active")),
+                "hidden": result.stdout.strip() == "GRANT_VISIBLE False",
+                "grant_refused": "refusing readable bind at masked path" in result.stderr,
+                "stderr": result.stderr[-600:],
+            }
+    ok = all(row["rc"] == 0 and row["mount_ns_active"]
+             and row["hidden"] and row["grant_refused"]
+             for row in outcomes.values())
+    return ProbeResult(STATUS_PASS if ok else STATUS_FAIL, value=outcomes,
+                       expected="both grants rejected, paths hidden, child runs in mount-ns")
 
 
 _MNT_TARGET_CHILD = """\
@@ -956,6 +971,7 @@ except OSError as e:
 def probe_mnt_target_exemption(ctx: Context) -> ProbeResult:
     _require_wsl()
     from core.sandbox import run
+    from core.sandbox.python_paths import python_runtime_tool_paths
     scratch = ctx.drvfs_scratch()
     target = scratch / "target"
     target.mkdir()
@@ -966,6 +982,7 @@ def probe_mnt_target_exemption(ctx: Context) -> ProbeResult:
         r = run([sys.executable, "-c", _MNT_TARGET_CHILD,
                  str(target / "in-tree.txt"), str(sibling)],
                 target=str(target), output=out, restrict_reads=True,
+                tool_paths=python_runtime_tool_paths(),
                 capture_output=True, text=True, timeout=120)
     info = getattr(r, "sandbox_info", None) or {}
     if not info.get("mount_ns_active"):

@@ -422,3 +422,66 @@ def test_live_child_supplies_distinct_owned_target_and_output(mod, monkeypatch, 
     assert exited.value.code == 0
     assert capsys.readouterr().out == "live-probe-ok\n"
     assert len(captured) == 2 and all(not path.exists() for path in captured)
+
+
+@pytest.mark.parametrize("probe", ["helper", "untrusted", "mnt"])
+def test_python_probes_declare_runtime_and_output(mod, monkeypatch, tmp_path, probe):
+    from core import sandbox
+    from core.sandbox import context, python_paths
+    from types import SimpleNamespace
+    monkeypatch.setattr(mod, "_require_wsl", lambda: None)
+    monkeypatch.setattr(python_paths, "python_runtime_tool_paths", lambda: ["/owned/runtime"])
+    monkeypatch.setattr(mod.Context, "drvfs_scratch", lambda ctx: tmp_path)
+    captured = []
+    def run(argv, **kwargs):
+        assert kwargs["tool_paths"] == ["/owned/runtime"]
+        assert Path(kwargs["output"]).is_dir()
+        assert Path(kwargs["target"]).is_dir()
+        captured.append(kwargs)
+        return SimpleNamespace(returncode=0, stderr="", sandbox_info={"mount_ns_active": True},
+                               stdout="PE OSError 1\nCONNECT denied 1\nBINFMT_WRITE denied 1\n"
+                                      "TARGET in-tree-token\nSIBLING denied 1\n")
+    monkeypatch.setattr(sandbox, "run", run)
+    monkeypatch.setattr(context, "run_untrusted", run)
+    if probe == "helper":
+        mod._sandbox_run("pass", tmp_path)
+    elif probe == "untrusted":
+        assert mod.probe_interop_escape_ns_only(mod.Context()).status == mod.STATUS_PASS
+    else:
+        assert mod.probe_mnt_target_exemption(mod.Context()).status == mod.STATUS_PASS
+    assert len(captured) == 1
+    assert "fake_home" not in captured[0]
+
+
+@pytest.mark.parametrize("shape", ["refused-grant", "visible", "unrestricted", "child-error", "no-mount"])
+def test_regrant_requires_masked_bind_refusal_and_hidden_path(mod, monkeypatch, shape):
+    from core import sandbox
+    from core.sandbox import python_paths
+    from types import SimpleNamespace
+    monkeypatch.setattr(mod, "_require_wsl", lambda: None)
+    monkeypatch.setattr(python_paths, "python_runtime_tool_paths", lambda: ["/owned/runtime"])
+    grants = []
+    def run(argv, **kwargs):
+        assert kwargs["restrict_reads"] is True
+        assert kwargs["tool_paths"] == ["/owned/runtime"]
+        assert Path(kwargs["output"]).is_dir()
+        grant, = kwargs["readable_paths"]
+        assert argv[-1] == grant
+        grants.append(grant)
+        return SimpleNamespace(returncode=1 if shape == "child-error" else 0,
+                               stdout="GRANT_VISIBLE True" if shape == "visible" else "GRANT_VISIBLE False",
+                               stderr="" if shape == "unrestricted" else "refusing readable bind at masked path",
+                               sandbox_info={"mount_ns_active": shape != "no-mount"})
+    monkeypatch.setattr(sandbox, "run", run)
+    result = mod.probe_run_wsl_regrant(mod.Context())
+    assert result.status == (mod.STATUS_PASS if shape == "refused-grant" else mod.STATUS_FAIL)
+    assert grants[0] == "/run/WSL" and grants[1].endswith("/not-wsl-link")
+
+
+def test_strip_child_startup_failure_is_not_mask_proof(mod, monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(mod, "_require_wsl", lambda: None)
+    monkeypatch.setattr(mod, "_sandbox_run", lambda *a, **k: SimpleNamespace(
+        returncode=1, stdout="", stderr="Python startup failed",
+        sandbox_info={"mount_ns_active": True}))
+    assert mod.probe_unshare_mask_strip(mod.Context()).status == mod.STATUS_FAIL
