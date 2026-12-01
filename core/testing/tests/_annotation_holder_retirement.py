@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 assert sys.flags.isolated and sys.flags.optimize == 0 and sys.dont_write_bytecode
 HERE=Path(__file__).resolve().parent
-CFG={'source_sha256': 'cd8457b918476475911c49de96f0ad14e48e7b1e98534be13387161dc5a0d56f', 'function_sha256': '715c8028f1023348f40eceacda2d6cacad8b7dede69096f349c4273ee9031eae'}
+CFG={'source_sha256': '62c386e4116b262dde77a7063f22e6adfd5bd01eeb4a5da2282af9ad233ca3d3', 'function_sha256': '715c8028f1023348f40eceacda2d6cacad8b7dede69096f349c4273ee9031eae'}
 parser=argparse.ArgumentParser();parser.add_argument('root',type=Path);parser.add_argument('mode',choices=('error','interrupt'));parser.add_argument('output',type=Path)
 a=parser.parse_args()
 source=a.root/'core/annotations/tests/test_locking_bounded.py';raw=source.read_bytes();assert hashlib.sha256(raw).hexdigest()==CFG['source_sha256']

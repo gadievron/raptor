@@ -126,7 +126,7 @@ def test_fifo_at_lock_path_is_refused_loudly(tmp_path: Path):
                 return
             import time
             deadline = time.monotonic() + 10
-            pause = threading.Event()
+            pause = done
             while thread.is_alive():
                 try:
                     peer = os.open(tmp_path / "notes.md.lock", os.O_WRONLY | os.O_NONBLOCK)
