@@ -1643,6 +1643,19 @@ def seal_original_gate_resolution(original):
             if historical is not None:
                 retained.append((outcome,historical))
                 continue  # Historical DATA only: never pretend it has current G.
+            # A replacement attempt (an enriched re-review) begins its
+            # successor owner before its own call is admitted, retiring this
+            # outcome's G custody; if that attempt then aborts (budget
+            # refusal, deadline) no successor outcome ever arrives and the
+            # superseded claim is still in the result. It has no current G
+            # authority — decline the revision so the demotion stands,
+            # instead of failing the whole run's post-loop on the strict
+            # read below. Non-current custody only ever declines.
+            if not g._original_scalar_function_binding_current(g._PANEL_LOOKUP_BINDING,None):
+                raise ValueError('original_panel_lookup_binding_changed')
+            if not g._PANEL_LOOKUP_BINDING[2]('original_assessment_owner_current')(
+                    _record_field(_record_field(ticket,'receipt'),'owner')):
+                continue
             epoch = g._g_read(ticket, 'epoch')
             if not g._reasoned_storage_current(epoch):
                 raise ValueError('ordinary G resolver storage lifetime changed')
