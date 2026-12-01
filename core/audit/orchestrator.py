@@ -35383,6 +35383,26 @@ def _rejournal_final_statuses(
                                  and not getattr(outcome, "provisional", False))))
         if prior.verdict == outcome.status and not _confirm_provisional and not refresh_echo:
             continue
+        from .ordinary_primary_publication import original_late_advanced_current
+        if original_late_advanced_current(outcome):
+            # A late dark fold applied a witness confirmation after this
+            # plain acknowledged original primary's admission. The durable
+            # journal keeps the admitted G verdict: the fold's successor
+            # record is retained DATA, never an authoritative assessment
+            # or a correction grant, so no corrective row is minted from
+            # it. The promotion still reaches this run's report and audit
+            # log. Declining here is the designed decision — the
+            # collector's enrichment transition serves only the main-pass
+            # 'processed' window, and falling through turned every such
+            # outcome into a swallowed per-outcome error. Post-loop
+            # dispositions that revise an outcome never match the
+            # predicate; their corrective rows keep flowing.
+            logger.debug(
+                "re-journal: %s:%s advanced past its original "
+                "association; durable journal row retained",
+                outcome.file, outcome.function,
+            )
+            continue
         # Carry the corrected entry's span AND strategy record
         # forward. The old minimal gap ({"line_start": line})
         # journaled the corrective row with strategies=[] and a

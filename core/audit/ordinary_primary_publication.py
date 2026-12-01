@@ -1938,6 +1938,29 @@ def require_original_completion_or_publication(outcome):
 
 
 
+def original_late_advanced_current(outcome) -> bool:
+    """A plain acknowledged original primary whose outcome advanced past its
+    admitted material — the exact state a late dark fold leaves behind (the
+    fold requires past/failure/generation_projection/postprocessing all None
+    and the staged promotion then changes the live material). Post-loop
+    dispositions that revise an outcome stamp one of those four fields, so
+    they never match: their corrective journal rows keep flowing.
+    """
+    ticket = _ticket(outcome)
+    if ticket is None:
+        return False
+    if (_g_read(ticket, 'stage') != 'acknowledged'
+            or _g_read(ticket, 'past') is not None
+            or _g_read(ticket, 'failure') is not None
+            or _g_read(ticket, 'generation_projection') is not None
+            or _g_read(ticket, 'postprocessing') is not None):
+        return False
+    try:
+        return not _same_material(outcome, _g_read(ticket, 'material'))
+    except ValueError:
+        return False
+
+
 def original_acknowledged_display(original):
     module = sys.modules.get(original.__module__)
     if type(original) is not FunctionType or module is None or original.__globals__ is not vars(module):
