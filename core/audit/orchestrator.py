@@ -1066,18 +1066,6 @@ class OrchestratorConfig:
     # last-row-wins read with a verdict the export never saw.
     failed_review_recovery_attempts: int = 1
     _verdicts_finalized: bool = False
-    # Retired-custody window: True only while THIS run's final-status
-    # rejournal pass is appending corrective rows. The pass runs after
-    # the runtime has closed normally, so the published-input identity
-    # check swaps its three end-of-run liveness terms for a
-    # membership-only owner custody read while the window is open (see
-    # primary_review_input.original_published_input_identity_current).
-    # Set and cleared ONLY by the orchestrator around its two
-    # _rejournal_final_statuses call sites — at the call sites, not
-    # inside the pass, so observers of the pass's return can still
-    # prove the corrective appends' custody; never an operator or
-    # caller input.
-    _rejournal_retired_custody: bool = False
     # ── Accumulated-knowledge gates ────────────────────────────────
     # Every gate below defaults ON — today's production behaviour.
     # The corpus runner's cold profile turns them off so a
@@ -13186,13 +13174,15 @@ def _run_audit_body(
     # The retired-custody window stays open across the pass's return so
     # return observers can still prove the corrective appends' custody;
     # the finally then closes it and retires the preserved completions.
-    config._rejournal_retired_custody = True
+    from .primary_review_input import (
+        close_retired_custody_window, open_retired_custody_window)
+    _custody_token = open_retired_custody_window(config)
     try:
         _rejournal_final_statuses(result, config)
     except Exception:
         logger.debug("re-journal pass failed", exc_info=True)
     finally:
-        config._rejournal_retired_custody = False
+        close_retired_custody_window(config, _custody_token)
         _retire_rejournal_completions(config)
     try:
         if final_log_flush is not None:
@@ -13468,13 +13458,15 @@ def _sigterm_salvage(
 
     # Same window discipline as the normal-path call site; the shutdown
     # term keeps every salvage append refused while it is open.
-    config._rejournal_retired_custody = True
+    from .primary_review_input import (
+        close_retired_custody_window, open_retired_custody_window)
+    _custody_token = open_retired_custody_window(config)
     try:
         _rejournal_final_statuses(result, config)
     except Exception:
         logger.debug("salvage: re-journal pass failed", exc_info=True)
     finally:
-        config._rejournal_retired_custody = False
+        close_retired_custody_window(config, _custody_token)
         _retire_rejournal_completions(config)
     try:
         if final_log_flush is not None:
@@ -41377,6 +41369,11 @@ del _seal_original_callee,_OriginalCalleeRuntime
 from .dark_review_ownership import bind_original_late_runner as _bind_original_late_runner
 _bind_original_late_runner(_run_dark_verification)
 del _bind_original_late_runner
+
+# Rejournal retirement tolerance answers only to these two call sites.
+from .primary_review_input import anchor_rejournal_custody_callers as _anchor_rejournal_custody_callers
+_anchor_rejournal_custody_callers((_run_audit_body.__code__, _sigterm_salvage.__code__))
+del _anchor_rejournal_custody_callers
 
 from .original_binary_callee_continuation import seal_original_binary_callee as seal_original_binary_callee
 ((_binary_call_args:=()),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','seal_original_binary_callee') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[2])))).issubset((id(str),)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[7])))).issubset((id(str),)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(id, map(type, dict.keys(dict.copy(_binary_ib[8]))))).issubset((id(str),)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[4])))).issubset((id(str),)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[0])))).issubset((id(str),)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(id, map(type, dict.keys(_binary_pr[6])))).issubset((id(str),)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[2].__dict__)))).issubset((id(str),)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]  # type: ignore[assignment]  # Original shared call-argument vector intentionally has variable tuple length.

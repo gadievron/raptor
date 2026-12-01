@@ -3,14 +3,15 @@
 This transient receipt records the source actually supplied. It cannot restore
 an owner, acknowledge a review, or grant proof or reference applicability.
 """
-from types import FunctionType as _BinaryFunctionType, ModuleType as _BinaryModuleType
+import sys
+from types import CodeType as _BinaryCodeType, FunctionType as _BinaryFunctionType, ModuleType as _BinaryModuleType
 from .binary_endpoint_registry import SEALED_CHECKER as _BINARY_CHECKER_BINDING, SEALED_ACCESSOR as _BINARY_ACCESSOR_BINDING, PEERS as _BINARY_ENDPOINT_PEERS
 
 from dataclasses import dataclass, field
 from pathlib import Path
 from contextlib import contextmanager
 from contextvars import ContextVar
-from threading import Event, Lock, RLock
+from threading import Event, Lock, RLock, get_ident
 from weakref import ref
 from typing import TYPE_CHECKING
 if TYPE_CHECKING is True:
@@ -535,6 +536,84 @@ def _original_owner_retired_current(owner):
     return _PANEL_LOOKUP_BINDING[2]('original_assessment_owner_retired_current')(owner)
 
 
+# ── Retired-custody window ──────────────────────────────────────────────
+# While a run's final-status rejournal pass appends corrective rows, the
+# published-input identity check swaps its three end-of-run liveness terms
+# for a membership-only owner custody read. That swap is a grant, and a
+# writable config flag is not proof of issued authority — so the tolerance
+# is bound to an opaque token window that only the orchestrator's two
+# anchored rejournal call sites can open, spendable only on the thread
+# that opened it. The anchor is single-shot at orchestrator import; the
+# token never leaves the opening call site's frame.
+_REJOURNAL_CUSTODY_ANCHOR = []
+_REJOURNAL_CUSTODY_WINDOWS = {}
+_REJOURNAL_CUSTODY_LOCK = Lock()
+
+
+def anchor_rejournal_custody_callers(codes):
+    """Single-shot: seal the two authorized rejournal caller code objects.
+
+    Accepted only once, from core.audit.orchestrator module level, with the
+    code objects of the two functions that wrap the rejournal pass. The
+    anchored module globals join the caller proof, so a foreign function
+    compiled to a matching name can never open the window.
+    """
+    caller = sys._getframe(1)
+    if (_REJOURNAL_CUSTODY_ANCHOR
+            or caller.f_code.co_name != '<module>'
+            or caller.f_globals.get('__name__') != 'core.audit.orchestrator'
+            or type(codes) is not tuple or len(codes) != 2
+            or type(codes[0]) is not _BinaryCodeType
+            or type(codes[1]) is not _BinaryCodeType
+            or codes[0].co_name != '_run_audit_body'
+            or codes[1].co_name != '_sigterm_salvage'):
+        raise ValueError('rejournal_custody_anchor_refused')
+    _REJOURNAL_CUSTODY_ANCHOR.append((caller.f_globals, codes[0], codes[1]))
+
+
+def open_retired_custody_window(config):
+    """Issue the retirement-tolerance token for ``config``; caller-proven.
+
+    Only the anchored orchestrator call sites — proven by frame code AND
+    anchored module-globals identity, never by name — may open. One window
+    per config at a time; the returned opaque token is the only value
+    ``close_retired_custody_window`` accepts back.
+    """
+    if not _REJOURNAL_CUSTODY_ANCHOR:
+        raise ValueError('rejournal_custody_anchor_missing')
+    anchored_globals, body_code, salvage_code = _REJOURNAL_CUSTODY_ANCHOR[0]
+    caller = sys._getframe(1)
+    if (caller.f_globals is not anchored_globals
+            or (caller.f_code is not body_code
+                and caller.f_code is not salvage_code)):
+        raise ValueError('rejournal_retired_custody_not_original_caller')
+    token = object()
+    with _REJOURNAL_CUSTODY_LOCK:
+        if id(config) in _REJOURNAL_CUSTODY_WINDOWS:
+            raise ValueError('rejournal_retired_custody_window_already_open')
+        _REJOURNAL_CUSTODY_WINDOWS[id(config)] = (ref(config), token, get_ident())
+    return token
+
+
+def close_retired_custody_window(config, token):
+    """Retire the window; a wrong config, wrong token or no window refuses."""
+    with _REJOURNAL_CUSTODY_LOCK:
+        row = _REJOURNAL_CUSTODY_WINDOWS.get(id(config))
+        if row is None or row[0]() is not config or row[1] is not token:
+            raise ValueError('rejournal_retired_custody_close_refused')
+        del _REJOURNAL_CUSTODY_WINDOWS[id(config)]
+
+
+def _retired_custody_window_active(config):
+    # Config-identity bound (the weakref disproves id reuse) and spendable
+    # only on the opening thread — the rejournal pass runs synchronously on
+    # the thread that opened the window.
+    with _REJOURNAL_CUSTODY_LOCK:
+        row = _REJOURNAL_CUSTODY_WINDOWS.get(id(config))
+    return (row is not None and row[0]() is config
+            and row[2] == get_ident())
+
+
 @dataclass(frozen=True)
 class PrimaryReviewInput:
     runtime: object
@@ -806,8 +885,9 @@ def original_published_input_identity_current(receipt,ctx):
     sealing/lease closure. Invalidation, replacement and owner changes deny.
 
     While the run's own final-status rejournal pass is active (the config's
-    retired-custody window, opened only by the orchestrator around that
-    pass's call sites), the normal end-of-run retirement terms — runtime
+    retired-custody window — an opaque token issued only to the
+    orchestrator's two anchored rejournal call sites, spendable only on the
+    thread that opened it), the normal end-of-run retirement terms — runtime
     closure, registry deactivation and the owner's active-registry custody —
     are replaced by a membership-only owner custody check. Verdict
     finalisation and shutdown still deny: retirement tolerance never
@@ -828,7 +908,7 @@ def original_published_input_identity_current(receipt,ctx):
             or receipt.owner.registry is not receipt.runtime._assessment_owners
             or receipt.owner.config is not receipt.config):
         return False
-    if receipt.config._rejournal_retired_custody is True:
+    if _retired_custody_window_active(receipt.config):
         return _original_owner_retired_current(receipt.owner)
     return (not receipt.runtime._closed
             and receipt.owner.registry.active
