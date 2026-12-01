@@ -137,6 +137,7 @@ KIND_CONSTRUCTOR = "constructor"
 KIND_DECORATOR = "decorator"
 KIND_DICT_DISPATCH = "dict_dispatch"
 KIND_GETATTR_DISPATCH = "getattr_dispatch"
+KIND_FUNCTION_ALIAS = "function_alias"
 
 # --- unresolved reasons -----------------------------------------------------
 
@@ -629,6 +630,9 @@ class _FileFacts:
     # table name → list of value chains.
     dispatch_tables: dict[str, list[list[str]]] = field(
         default_factory=dict)
+    # Syntactically closed, same-file alias -> bare function observations.
+    # These are candidate routes, never static call or absence authority.
+    function_aliases: dict[str, CallGraphNode] = field(default_factory=dict)
     # local bound name → dotted target (absolute imports as written,
     # relative imports resolved against this file's package).
     import_table: dict[str, str] = field(default_factory=dict)
@@ -918,6 +922,38 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
             facts.import_table[bound] = target
 
     # Sanitised dynamic-fact tables (see _FileFacts docstring).
+    aliases_raw = cg.get("function_aliases")
+    if aliases_raw is not None:
+        from core.inventory.python_function_aliases import (
+            FUNCTION_ALIAS_CAP, FUNCTION_ALIAS_NAME_CAP,
+        )
+
+        if not isinstance(aliases_raw, dict):
+            asm.bump("malformed_facts")
+        elif len(aliases_raw) > FUNCTION_ALIAS_CAP:
+            # Refuse the whole table rather than silently accepting a prefix.
+            asm.mark_cap("function_aliases")
+            asm.bump("function_aliases_dropped_cap", len(aliases_raw))
+        else:
+            target_nodes: dict[str, CallGraphNode | None] = {}
+            for alias, target in aliases_raw.items():
+                if (not isinstance(alias, str) or not isinstance(target, str)
+                        or len(alias) > FUNCTION_ALIAS_NAME_CAP
+                        or len(target) > FUNCTION_ALIAS_NAME_CAP
+                        or not alias.isidentifier() or not target.isidentifier()
+                        or alias == target):
+                    asm.bump("malformed_facts")
+                    continue
+                if target not in target_nodes:
+                    candidates = [rec for rec in facts.fn_defs.get(target, ())
+                                  if not rec.nested_in_function and rec.class_name is None]
+                    target_nodes[target] = candidates[0].node if len(candidates) == 1 else None
+                candidate = target_nodes[target]
+                if (alias in facts.defs_by_bare or alias in facts.import_table
+                        or alias in facts.classes or candidate is None):
+                    asm.bump("function_alias_candidates_refused")
+                    continue
+                facts.function_aliases[alias] = candidate
     tables_raw = asm.as_dict(cg.get("dispatch_tables"))
     for tname, chains in tables_raw.items():
         if not isinstance(chains, (list, tuple)):
@@ -1383,6 +1419,14 @@ def _emit_file_edges(asm: _Assembler, facts: _FileFacts,
             line=line,
         )
         sink.emit(facts, line, caller, tuple(chain), res)
+        # A plain alias call remains its original unresolved/static site above.
+        # Add only an independent, same-file candidate observation; these facts
+        # cannot manufacture imports, select one ambiguous def, or upgrade a
+        # source-graph negative conclusion.
+        if len(chain) == 1 and chain[0] in facts.function_aliases:
+            sink.edge(caller, facts.function_aliases[chain[0]], TIER_HEURISTIC_DYNAMIC,
+                      KIND_FUNCTION_ALIAS, line)
+            asm.bump("function_alias_candidates")
 
     # Decorator applications: ``@deco`` runs when the def statement
     # executes. The def may be nested, but attributing the edge to
@@ -1568,6 +1612,7 @@ __all__ = [
     "KIND_CONSTRUCTOR",
     "KIND_DECORATOR",
     "KIND_DICT_DISPATCH",
+    "KIND_FUNCTION_ALIAS",
     "KIND_GETATTR_DISPATCH",
     "KIND_METHOD_CALL",
     "MODULE_NODE_NAME",

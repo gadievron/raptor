@@ -1094,6 +1094,17 @@ class TestDefaultCacheDir:
             builder, "_DEFAULT_INVENTORY_CACHE_ROOT",
             tmp_path / "tmp-inventory-cache",
         )
+        # Observe the real helper's configuration-aware selection. The
+        # builder supplies producer/configuration salts even without C flags.
+        selected = []
+        real_default_cache_dir = builder.default_cache_dir
+
+        def observe_default_cache(*args, **kwargs):
+            directory = real_default_cache_dir(*args, **kwargs)
+            selected.append(directory)
+            return directory
+
+        monkeypatch.setattr(builder, "default_cache_dir", observe_default_cache)
         src = tmp_path / "src"
         src.mkdir()
         (src / "app.py").write_text("def main(): pass\n")
@@ -1104,10 +1115,13 @@ class TestDefaultCacheDir:
 
         # Second call against the same target — must load the
         # existing checklist from the default cache and reuse it.
-        cache_dir = builder.default_cache_dir(str(src))
+        assert len(selected) == 1
+        cache_dir = selected[0]
+        assert cache_dir.parent == tmp_path / "tmp-inventory-cache"
         assert (cache_dir / "checklist.json").is_file()
         inv2 = builder.build_inventory(str(src))
         # Same content; reused parsed entries
+        assert selected == [cache_dir, cache_dir]
         assert inv2["total_files"] == 1
         assert inv2["files"][0]["sha256"] == inv1["files"][0]["sha256"]
 

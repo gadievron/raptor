@@ -712,6 +712,8 @@ class FileCallGraph:
     # SUBSCRIPT ROOT (the table being indexed), not a callee name.
     # ``getattr_calls``: (line, caller_or_None, attr_or_None) triples.
     dispatch_tables: dict[str, list[list[str]]] = field(default_factory=dict)
+    # Closed one-hop Python alias observations; candidates, never source edges.
+    function_aliases: dict[str, str] = field(default_factory=dict, kw_only=True)
     subscript_calls: list[CallSite] = field(default_factory=list)
     getattr_calls: list[tuple[int, str | None, str | None]] = field(
         default_factory=list,
@@ -878,6 +880,10 @@ class FileCallGraph:
         # The literal dynamic-dispatch facts are omitted when empty
         # (the common case for every file that doesn't use the
         # idiom) — same size rationale as ``argument_identifiers``.
+        if self.function_aliases:
+            aliases = _bounded_function_aliases(self.function_aliases)
+            if aliases:
+                out["function_aliases"] = aliases
         if self.dispatch_tables:
             out["dispatch_tables"] = {
                 name: [list(ch) for ch in chains]
@@ -933,11 +939,17 @@ class FileCallGraph:
                 out["parse_errors"] = True
             if self.boundaries:
                 out["boundaries"] = [dict(b) for b in self.boundaries]
+        if (self.unresolved_parse_incomplete
+                or not _function_alias_payload_is_valid(self.function_aliases)):
+            out["unresolved_parse_incomplete"] = True
+            out["indirection"] = sorted(set(out["indirection"]) | {INDIRECTION_INCOMPLETE_PARSE})
         return out
 
     @classmethod
     def from_dict(cls, d: dict) -> FileCallGraph:
         rel = d.get("relative_imports") or []
+        alias_payload = d.get("function_aliases", {})
+        alias_loss = not _function_alias_payload_is_valid(alias_payload)
         return cls(
             imports=dict(d.get("imports") or {}),
             calls=[
@@ -967,7 +979,8 @@ class FileCallGraph:
                 chain=list(c.get("chain") or []), reasons=list(c.get("reasons") or []),
             ) for c in (d.get("unresolved_calls") or [])],
             indirection=set(d.get("indirection") or []) | (
-                {INDIRECTION_UNRESOLVED_CALL} if d.get("unresolved_calls") else set()),
+                {INDIRECTION_UNRESOLVED_CALL} if d.get("unresolved_calls") else set()) | (
+                {INDIRECTION_INCOMPLETE_PARSE} if alias_loss else set()),
             getattr_targets=set(d.get("getattr_targets") or []),
             classes=[
                 ClassDef(
@@ -993,7 +1006,7 @@ class FileCallGraph:
             unresolved_call_schema=int(d.get("unresolved_call_schema") or 0),
             unresolved_call_observations=[dict(call) for call in (d.get("unresolved_call_observations") or []) if isinstance(call, dict)],
             unresolved_calls_omitted=max(0, int(d.get("unresolved_calls_omitted") or 0)),
-            unresolved_parse_incomplete=d.get("unresolved_parse_incomplete") is True,
+            unresolved_parse_incomplete=(d.get("unresolved_parse_incomplete") is True or alias_loss),
             unresolved_source_sha256=d.get("unresolved_source_sha256") or "",
             excluded_regions=list(d.get("excluded_regions") or []),
             symbol_schema=int(d.get("symbol_schema") or 0),
@@ -1009,6 +1022,7 @@ class FileCallGraph:
             # lack the keys — default to empty (consumers degrade to
             # the file-scoped indirection flags, exactly the pre-fact
             # behaviour).
+            function_aliases=_bounded_function_aliases(alias_payload),
             dispatch_tables={
                 str(name): [
                     [str(p) for p in ch]
@@ -1076,6 +1090,22 @@ class FileCallGraph:
         )
 
 
+
+
+def _function_alias_payload_is_valid(value: Any) -> bool:
+    """Admit an optional candidate map as a whole, never a hidden prefix."""
+    from core.inventory.python_function_aliases import FUNCTION_ALIAS_CAP, FUNCTION_ALIAS_NAME_CAP
+
+    return (isinstance(value, dict) and len(value) <= FUNCTION_ALIAS_CAP
+            and all(isinstance(name, str) and isinstance(target, str)
+                    and len(name) <= FUNCTION_ALIAS_NAME_CAP and len(target) <= FUNCTION_ALIAS_NAME_CAP
+                    and name.isidentifier() and target.isidentifier()
+                    for name, target in value.items()))
+
+
+def _bounded_function_aliases(value: Any) -> dict[str, str]:
+    """Bound the optional candidate map in both serialization directions."""
+    return dict(value) if _function_alias_payload_is_valid(value) else {}
 
 
 def _record_unresolved_call(graph: FileCallGraph, node: Any, caller: str | None,
@@ -1303,9 +1333,20 @@ class _PythonCallGraph(ast.NodeVisitor):
         # when tagging calls.
         self._class_stack: list[ClassDef] = []
         self._typed_dispatch_tables: set[str] = set()
+        self._function_alias_names: frozenset[str] = frozenset()
 
     def visit_Module(self, node: ast.Module) -> None:
+        from core.inventory.python_function_aliases import collect_function_aliases
+
         self._typed_dispatch_tables = _stable_annotated_dispatch_tables(node)
+        aliases = collect_function_aliases(node)
+        self.graph.function_aliases = aliases.aliases
+        self._function_alias_names = aliases.opaque_names
+        if aliases.incomplete:
+            # Fact admission is incomplete, not evidence that omitted aliases
+            # have no calls. No synthetic invocation or caller is invented.
+            self.graph.unresolved_parse_incomplete = True
+            self.graph.indirection.add(INDIRECTION_INCOMPLETE_PARSE)
         self.generic_visit(node)
 
     # ------------------------------------------------------------------
@@ -1549,6 +1590,11 @@ class _PythonCallGraph(ast.NodeVisitor):
 
     def visit_Call(self, node: ast.Call) -> None:
         chain = _attribute_chain(node.func)
+        if isinstance(node.func, ast.Name) and node.func.id in self._function_alias_names:
+            _record_unresolved_call(
+                self.graph, node, self._enclosing[-1] if self._enclosing else None,
+                "function_value_alias", offsets=self._byte_offsets,
+            )
         if chain is None:
             # Non-name callee — but ``HANDLERS[key](...)`` (Subscript)
             # is dict-of-functions dispatch, a real opaque-dispatch
@@ -8622,7 +8668,12 @@ def estimate_call_graph_bytes(graph: FileCallGraph) -> int:
     the safe direction for a memory guard).
     """
     getsizeof = sys.getsizeof
+    if not _function_alias_payload_is_valid(graph.function_aliases):
+        # Invalid/over-budget direct carriers must trip retention limits without
+        # walking an unbounded payload. Decoding already refuses the map.
+        return sys.maxsize
     total = _EST_GRAPH_BASE_BYTES
+    total += 8 + getsizeof(graph.function_aliases)  # keyword-only slot and retained map
     total += _est_symbol_payload((graph.scopes, graph.definitions, graph.excluded_regions))
     # Additional quality/generalized-loss fields coexist with the original Go API.
     total += 7 * 8 + _est_symbol_payload((
@@ -8654,6 +8705,10 @@ def estimate_call_graph_bytes(graph: FileCallGraph) -> int:
         total += (_EST_ENTRY_BYTES + getsizeof(ri[1])
                   + getsizeof(ri[2])
                   + (getsizeof(ri[3]) if ri[3] else 0))
+    if _function_alias_payload_is_valid(graph.function_aliases):
+        for name, target in graph.function_aliases.items():
+            total += (_EST_ENTRY_BYTES + getsizeof(name) + getsizeof(target)
+                      + len(name.encode("utf-8")) + len(target.encode("utf-8")))
     for name, chains in graph.dispatch_tables.items():
         total += (_EST_ENTRY_BYTES + getsizeof(name)
                   + sum(64 + _est_strs(ch) for ch in chains))
