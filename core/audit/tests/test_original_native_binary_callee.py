@@ -710,3 +710,55 @@ def test_original_binary_round_observation_budget_refuses_runaway_graph():
     graph=tuple(tuple(range(520)) for _ in range(520))
     with pytest.raises(ValueError,match='^original_binary_round_view_budget$'):
         binary_callee._round_observation([(graph,0)],_observation_custody())
+
+
+def test_original_binary_round_dictionary_shared_tuple_key_dag_validates_once():
+    # A shared-tuple DAG key doubles the unmetered pre-pass per nesting level
+    # (depth 22 already measures 16777215 pops); the id-seen dedup validates
+    # each distinct tuple once, so a depth-60 DAG (2**60 pops undeduplicated)
+    # observes cleanly and the outer walk's own backref dedup pins it.
+    key=('k','k')
+    for _ in range(60):key=(key,key)
+    table={key:1}
+    observation=binary_callee._round_observation([(table,0)],_observation_custody())
+    assert observation[0]==('dict',id(table),1)
+    assert len(observation)==125
+
+
+def test_original_binary_round_dictionary_key_depth_refuses_runaway_nesting():
+    # The key pre-pass carries the outer walk's depth cap (96): a 97-deep
+    # single-member chain refuses in key validation, not later (or never)
+    # in the outer node walk.
+    chain='k'
+    for _ in range(97):chain=(chain,)
+    with pytest.raises(ValueError,match='^original_binary_round_dictionary_key_budget$'):
+        binary_callee._round_observation([({chain:1},0)],_observation_custody())
+
+
+def test_original_binary_round_dictionary_key_budget_accepts_context_delta_tables():
+    # Accept direction for the 589824-pop key budget: a genuine wide
+    # context-delta table — ((file,function,index),context_id) keys — costs
+    # six pops per key and must validate and observe cleanly.
+    table={(('unit.py','caller',index),index):index for index in range(8192)}
+    observation=binary_callee._round_observation([(table,0)],_observation_custody())
+    assert observation[0]==('dict',id(table),8192)
+    assert sum(1 for entry in observation if entry[0]=='dict')==1
+
+
+def test_original_binary_round_dictionary_key_budget_refuses_runaway_width():
+    # Refuse direction: 8100 distinct two-level 8x8 tuple keys cost 73 pops
+    # each (591300 total), past the one-pop-per-key-plus-eight-per-expansion
+    # ceiling a full-width flat tuple-keyed table can genuinely reach — the
+    # pre-pass refuses before the outer walk resumes accounting.
+    counter=iter(range(10**9))
+    table={tuple(tuple(next(counter) for _ in range(8)) for _ in range(8)):1
+        for _ in range(8100)}
+    with pytest.raises(ValueError,match='^original_binary_round_dictionary_key_budget$'):
+        binary_callee._round_observation([(table,0)],_observation_custody())
+
+
+def test_original_binary_round_dictionary_key_type_verdict_unchanged():
+    # The meters split the budget refusal from the type verdict: a foreign
+    # key type still refuses with the original key error.
+    with pytest.raises(ValueError,match='^original_binary_round_dictionary_key$'):
+        binary_callee._round_observation([({1.5:1},0)],_observation_custody())

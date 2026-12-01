@@ -1080,16 +1080,33 @@ def _round_observation(roots,custody):
             continue
         if observed_kind is dict:
             if len(current)>65536:raise ValueError('original_binary_round_dictionary_budget')
-            entries=tuple(dict.items(current));keys=[key for key,_ in entries];key_work=list(keys)
+            entries=tuple(dict.items(current));key_work=[(key,0) for key,_ in entries]
+            # Key validation is a pre-pass that runs before the outer walk's
+            # node/depth accounting resumes, so it carries the same meters:
+            # the outer depth cap (96) bounds nesting, an id-seen set bounds
+            # shared-tuple DAGs to one validation per distinct tuple (same
+            # verdict either way — validation is pure shape), and a per-dict
+            # pop budget bounds total pre-pass work. budget 589824 = 65536*9:
+            # the entry cap above already bounds top-level keys at 65536, and
+            # a full-width table of 8-member tuple keys costs exactly one pop
+            # per key plus eight per expansion; lower refuses genuine
+            # full-width tuple-keyed tables, higher only delays runaway
+            # detection on shapes the outer 262144-node budget refuses anyway.
+            key_seen=set();key_remaining=589824
             while key_work:
-                key=key_work.pop();key_type=CType(key)
+                key,key_depth=key_work.pop();key_remaining-=1
+                if key_remaining<0 or key_depth>96:
+                    raise ValueError('original_binary_round_dictionary_key_budget')
+                key_type=CType(key)
                 if key_type is str or key_type is int or key_type is bool or key is None:continue
                 if key_type is tuple and len(key)<=8:
                     # Runtime tables key on nested tuples (the context-delta
                     # table keys on ((file,function,index),context_id)), so
                     # tuple members recurse through the same key rules instead
                     # of a flat str/int check.
-                    key_work.extend(key);continue
+                    if id(key) in key_seen:continue
+                    key_seen.add(id(key))
+                    key_work.extend((part,key_depth+1) for part in key);continue
                 if key_type is CRef:continue
                 raise ValueError('original_binary_round_dictionary_key')
             observed.append(('dict',id(current),len(entries)))
