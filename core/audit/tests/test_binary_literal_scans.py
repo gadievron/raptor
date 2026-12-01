@@ -381,6 +381,85 @@ def test_literal_rejects_foreign_peers_key_without_callbacks():
     assert binary._literal(None) == ("atom", None)
 
 
+def _posing_class(callbacks):
+    # The strongest key-type forgery: a METACLASS that hashes like str and
+    # claims equality with str. Any hash- or ==-based key-type scan both
+    # executes these callbacks mid-scan and concludes the key type is str
+    # (reflected comparison tries PosingMeta.__eq__ first because PosingMeta
+    # subclasses type). Only identity-pure scans refuse it callback-zero.
+    class PosingMeta(type):
+        def __hash__(cls):
+            callbacks.append("metaclass hash")
+            return hash(str)
+
+        def __eq__(cls, other):
+            callbacks.append("metaclass equality")
+            return True
+
+    class Poser(metaclass=PosingMeta):
+        pass
+
+    return Poser
+
+
+def test_literal_rejects_metaclass_poser_key_without_callbacks():
+    callbacks: list[str] = []
+    poser_class = _posing_class(callbacks)
+    assert (poser_class == str) is True
+    assert hash(poser_class) == hash(str)
+    assert callbacks == ["metaclass equality", "metaclass hash"]
+    callbacks.clear()
+
+    key = poser_class()
+    namespace = binary._BINARY_CHECKER_BINDING[2]
+    dict.__setitem__(namespace, key, None)
+    try:
+        with pytest.raises(ValueError, match="original_binary_endpoint_checker_changed"):
+            binary._literal(None)
+    finally:
+        dict.__delitem__(namespace, key)
+    assert callbacks == []
+    assert binary._literal(None) == ("atom", None)
+
+
+def test_binding_current_false_on_metaclass_poser_key_without_callbacks():
+    from core.audit.binary_endpoint_registry import PEERS, binding_current
+
+    catalog = PEERS["core.audit.original_binary_input"]
+    assert binding_current(catalog, ("_fields",)) is True
+    callbacks: list[str] = []
+    key = _posing_class(callbacks)()
+    namespace = vars(binary)
+    dict.__setitem__(namespace, key, None)
+    try:
+        assert binding_current(catalog, ("_fields",)) is False
+    finally:
+        dict.__delitem__(namespace, key)
+    assert callbacks == []
+    assert binding_current(catalog, ("_fields",)) is True
+
+
+def test_profile_rejects_metaclass_poser_function_metadata_without_callbacks():
+    from core.audit.binary_endpoint_registry import _profile
+
+    def endpoint():
+        return None
+
+    assert _profile("owned", "endpoint", endpoint)[0][:3] == (
+        "owned", "endpoint", endpoint)
+    callbacks: list[str] = []
+    key = _posing_class(callbacks)()
+    dict.__setitem__(endpoint.__dict__, key, None)
+    try:
+        with pytest.raises(ValueError, match="binary endpoint function metadata unavailable"):
+            _profile("owned", "endpoint", endpoint)
+    finally:
+        dict.__delitem__(endpoint.__dict__, key)
+    assert callbacks == []
+    assert _profile("owned", "endpoint", endpoint)[0][:3] == (
+        "owned", "endpoint", endpoint)
+
+
 def test_binding_current_false_on_poisoned_enrolled_namespace_without_callbacks():
     from core.audit.binary_endpoint_registry import PEERS, binding_current
 

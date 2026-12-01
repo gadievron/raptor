@@ -69,7 +69,7 @@ def _read_policy_fields(obj, layout):
             raise ValueError('original_study_panel_semantic_layout_changed')
     raw = GetSetDescriptorType.__get__(dictionary, obj, cls)
     if (type(raw) is not dict or len(raw) > 512
-            or not frozenset(map(type,dict.keys(raw))).issubset((str,))):
+            or not frozenset(map(id,map(type,dict.keys(raw)))).issubset((id(str),))):
         raise ValueError('original_study_panel_semantic_dictionary_changed')
     value = dict.get(raw, '_job_call_limit', absent)
     if type(value) is not int or value <= 0:

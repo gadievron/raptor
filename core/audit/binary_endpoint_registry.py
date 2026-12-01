@@ -45,7 +45,7 @@ def _profile(namespace,name,function):
     closure=function.__closure__
     cells=tuple(cell.cell_contents for cell in closure) if closure is not None else ()
     dictionary=function.__dict__
-    if type(dictionary) is not dict or not frozenset(map(type, dictionary)).issubset((str,)):
+    if type(dictionary) is not dict or not frozenset(map(id, map(type, dictionary))).issubset((id(str),)):
         raise ValueError('binary endpoint function metadata unavailable')
     wrapped=dict.get(dictionary,'__wrapped__')
     row=(namespace,name,function,function.__code__,function.__globals__,defaults,keywords,

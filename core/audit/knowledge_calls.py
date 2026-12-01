@@ -94,7 +94,7 @@ def _call_original_dark_scope(scope,name,arguments):
     try:
         endpoint=binding[2]('invoke_original_dark_scope_callback')
         if (type(endpoint) is not tuple or len(endpoint)!=6 or type(endpoint[0]) is not dict
-                or not frozenset(map(type,dict.keys(endpoint[0]))).issubset((str,))
+                or not frozenset(map(id,map(type,dict.keys(endpoint[0])))).issubset((id(str),))
                 or type(endpoint[1]) is not str or endpoint[1]!='invoke_original_dark_scope_callback'
                 or type(endpoint[2]) is not FunctionType
                 or dict.get(endpoint[0],endpoint[1]) is not endpoint[2]

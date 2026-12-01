@@ -153,7 +153,7 @@ def _primitive_pin(value):
 
 
 def _source_context(context):
-    if type(context) is not dict or len(context) > 512 or not frozenset(map(type,dict.keys(context))).issubset((str,)):
+    if type(context) is not dict or len(context) > 512 or not frozenset(map(id,map(type,dict.keys(context)))).issubset((id(str),)):
         raise ValueError('original_flow_publication_context_shape')
     names = ('file','function','line_start','source','language')
     return _primitive_pin(tuple(dict.get(context,name) for name in names))
@@ -195,7 +195,7 @@ def _original_map_get(mapping, flow):
             or type.__getattribute__(WeakKeyDictionary, '__dict__').get('__dict__') is not _WEAK_DICT):
         raise ValueError('original_flow_publication_weak_storage_changed')
     instance = GetSetDescriptorType.__get__(_WEAK_DICT, mapping, WeakKeyDictionary)
-    if type(instance) is not dict or len(instance) > 64 or not frozenset(map(type,dict.keys(instance))).issubset((str,)):
+    if type(instance) is not dict or len(instance) > 64 or not frozenset(map(id,map(type,dict.keys(instance)))).issubset((id(str),)):
         raise ValueError('original_flow_publication_weak_storage_keys')
     raw = dict.get(instance, 'data')
     if type(raw) is not dict or len(raw) > 4096:

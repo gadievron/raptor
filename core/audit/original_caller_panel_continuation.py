@@ -106,7 +106,7 @@ def _original_retained_receipt_definition():
             raise ValueError('original_caller_retained_issuer_binding_changed')
         namespace,name,function,code,defaults,keywords=binding
         if (type(namespace) is not dict or len(namespace)>4096
-                or not frozenset(map(type,dict.keys(namespace))).issubset((str,))
+                or not frozenset(map(id,map(type,dict.keys(namespace)))).issubset((id(str),))
                 or type(name) is not str or name!='_retain_original_caller_DATA'
                 or type(function) is not FunctionType or type(code) is not CodeType
                 or dict.get(namespace,name) is not function
@@ -910,7 +910,7 @@ def publish_original_caller_panel(config, result, runtime, reservation, prior, c
             or ack_state[3]!='acknowledged'):
         return 'committed_review_not_current'
     ack_namespace=ModuleType.__getattribute__(g,'__dict__')
-    if type(ack_namespace) is not dict or not frozenset(map(type,dict.keys(ack_namespace))).issubset((str,)):
+    if type(ack_namespace) is not dict or not frozenset(map(id,map(type,dict.keys(ack_namespace)))).issubset((id(str),)):
         return 'committed_review_not_current'
     ack_tickets=dict.get(ack_namespace,'_TICKETS')
     if (type(ack_tickets) is not dict or any(type(identity) is not int for identity in dict.keys(ack_tickets))):
@@ -998,7 +998,7 @@ def publish_original_caller_panel(config, result, runtime, reservation, prior, c
         publication_lock=_LOCK
         handoff_layout=_LAYOUT
         g_namespace=ModuleType.__getattribute__(g,'__dict__')
-        if type(g_namespace) is not dict or not frozenset(map(type,dict.keys(g_namespace))).issubset((str,)):
+        if type(g_namespace) is not dict or not frozenset(map(id,map(type,dict.keys(g_namespace)))).issubset((id(str),)):
             return 'committed_review_not_selected'
         g_maps=tuple(dict.get(g_namespace,name) for name in ('_EPOCHS','_TICKETS','_DERIVED'))
         if any(type(mapping) is not dict or any(type(key) is not int for key in dict.keys(mapping)) for mapping in g_maps):
@@ -1019,7 +1019,7 @@ def publish_original_caller_panel(config, result, runtime, reservation, prior, c
             # Original configured native width/model policy is repeated AFTER
             # the last delegated counter lookup, without a new live baseline.
             policy=cas_state[1][8]
-            if (type(config_raw) is not dict or not frozenset(map(type,dict.keys(config_raw))).issubset((str,))
+            if (type(config_raw) is not dict or not frozenset(map(id,map(type,dict.keys(config_raw)))).issubset((id(str),))
                     or type(policy) is not tuple or len(policy)!=5):
                 return 'committed_review_not_selected'
             models=dict.get(config_raw,'models')
@@ -1054,7 +1054,7 @@ def publish_original_caller_panel(config, result, runtime, reservation, prior, c
                     or dict.get(_SCHEDULED_PINS,id(reservation)) is not scheduled):
                 return 'committed_review_not_selected'
             if (ModuleType.__getattribute__(g,'__dict__') is not g_namespace
-                    or not frozenset(map(type,dict.keys(g_namespace))).issubset((str,))
+                    or not frozenset(map(id,map(type,dict.keys(g_namespace)))).issubset((id(str),))
                     or any(dict.get(g_namespace,name) is not original for name,original in zip(('_EPOCHS','_TICKETS','_DERIVED'),g_maps))):
                 return 'committed_review_not_selected'
             for mapping,identity,original in zip(g_maps,(id(data['epoch']),id(ticket),id(candidate)),g_entries):
@@ -1076,7 +1076,7 @@ def publish_original_caller_panel(config, result, runtime, reservation, prior, c
                     or any(cell.cell_contents is not original for cell,original in zip(close_cells,close_values))
                     or type(close_descriptor) is not GetSetDescriptorType
                     or type(close_raw) is not dict or len(close_raw)>64
-                    or not frozenset(map(type,dict.keys(close_raw))).issubset((str,))
+                    or not frozenset(map(id,map(type,dict.keys(close_raw)))).issubset((id(str),))
                     or GetSetDescriptorType.__get__(close_descriptor,close_function,FunctionType) is not close_raw
                     or dict.get(close_raw,'original_caller_cleanup_custody') is not close_custody
                     or type(close_issued) is not tuple or len(close_issued)!=1
@@ -1102,7 +1102,7 @@ def publish_original_caller_panel(config, result, runtime, reservation, prior, c
                         current_pin=MemberDescriptorType.__get__(slots[field_names.index('_pin')],obj,cls)
                     else:
                         pin_raw=GetSetDescriptorType.__get__(dictionary,obj,cls)
-                        if type(pin_raw) is not dict or not frozenset(map(type,dict.keys(pin_raw))).issubset((str,)):
+                        if type(pin_raw) is not dict or not frozenset(map(id,map(type,dict.keys(pin_raw)))).issubset((id(str),)):
                             return 'committed_review_not_selected'
                         current_pin=dict.get(pin_raw,'_pin')
                     if current_pin is not ticket_pin:return 'committed_review_not_selected'
@@ -1117,12 +1117,12 @@ def publish_original_caller_panel(config, result, runtime, reservation, prior, c
                 else:
                     raw=GetSetDescriptorType.__get__(dictionary,obj,cls)
                     if (type(raw) is not dict or len(raw)>4096
-                            or not frozenset(map(type,dict.keys(raw))).issubset((str,))):
+                            or not frozenset(map(id,map(type,dict.keys(raw)))).issubset((id(str),))):
                         return 'committed_review_not_selected'
                     for name,original in original_fields:
                         if dict.get(raw,name,_LAYOUT_ABSENT) is not original:return 'committed_review_not_selected'
             for raw in (runtime_raw,result_raw,config_raw):
-                if type(raw) is not dict or len(raw)>4096 or not frozenset(map(type,dict.keys(raw))).issubset((str,)):
+                if type(raw) is not dict or len(raw)>4096 or not frozenset(map(id,map(type,dict.keys(raw)))).issubset((id(str),)):
                     return 'committed_review_not_selected'
             if (dict.get(runtime_raw,'_closed') is not False
                     or dict.get(runtime_raw,'_active') is not scheduled[3]
@@ -1134,7 +1134,7 @@ def publish_original_caller_panel(config, result, runtime, reservation, prior, c
                 return 'committed_review_not_selected'
             active,units=scheduled[3],scheduled[4]
             if (type(active) is not dict or type(units) is not dict or len(active)>256 or len(units)>256
-                    or not frozenset(map(type,dict.keys(active))).issubset((str,))
+                    or not frozenset(map(id,map(type,dict.keys(active)))).issubset((id(str),))
                     or any(type(key) is not tuple or len(key)!=3 or type(key[0]) is not str
                         or type(key[1]) is not str or type(key[2]) is not int for key in dict.keys(units))
                     or dict.get(active,scheduled[6]) is not reservation
@@ -1142,7 +1142,7 @@ def publish_original_caller_panel(config, result, runtime, reservation, prior, c
                 return 'committed_review_not_selected'
             registry_raw=GetSetDescriptorType.__get__(_REGISTRY_STORAGE,data['registry'],AssessmentOwners)
             if (type(registry_raw) is not dict or len(registry_raw)>4096
-                    or not frozenset(map(type,dict.keys(registry_raw))).issubset((str,))
+                    or not frozenset(map(id,map(type,dict.keys(registry_raw)))).issubset((id(str),))
                     or dict.get(registry_raw,'active') is not True):return 'committed_review_not_selected'
             for name,original in registry_view.items():
                 if dict.get(registry_raw,name,_LAYOUT_ABSENT) is not original:return 'committed_review_not_selected'
@@ -1168,7 +1168,7 @@ def publish_original_caller_panel(config, result, runtime, reservation, prior, c
             for outcome,expected in ((candidate,material),(prior,prior_material)):
                 if type(outcome) is not cls:return 'committed_review_not_selected'
                 raw=GetSetDescriptorType.__get__(dictionary,outcome,cls)
-                if type(raw) is not dict or len(raw)>512 or not frozenset(map(type,dict.keys(raw))).issubset((str,)):
+                if type(raw) is not dict or len(raw)>512 or not frozenset(map(id,map(type,dict.keys(raw)))).issubset((id(str),)):
                     return 'committed_review_not_selected'
                 if (dict.get(raw,'review_input_scope') is not expected[1]
                         or dict.get(raw,'binary_publication_scope') is not expected[2]
@@ -1196,7 +1196,7 @@ def publish_original_caller_panel(config, result, runtime, reservation, prior, c
                         if len(actual)!=len(original):return 'committed_review_not_selected'
                         checks.extend(zip(actual,original))
                     elif kind is dict:
-                        if (len(actual)!=len(original) or not frozenset(map(type,dict.keys(actual))).issubset((str,))):
+                        if (len(actual)!=len(original) or not frozenset(map(id,map(type,dict.keys(actual)))).issubset((id(str),))):
                             return 'committed_review_not_selected'
                         checks.extend((dict.get(actual,name,_LAYOUT_ABSENT),child) for name,child in original)
                     else:return 'committed_review_not_selected'
@@ -1208,7 +1208,7 @@ def publish_original_caller_panel(config, result, runtime, reservation, prior, c
             for offset,item in enumerate(outcomes):
                 if type(item) is not cls:return 'committed_review_not_selected'
                 raw=GetSetDescriptorType.__get__(dictionary,item,cls)
-                if type(raw) is not dict or not frozenset(map(type,dict.keys(raw))).issubset((str,)):
+                if type(raw) is not dict or not frozenset(map(id,map(type,dict.keys(raw)))).issubset((id(str),)):
                     return 'committed_review_not_selected'
                 line=dict.get(raw,'line')
                 if line is None:line=0
@@ -1234,7 +1234,7 @@ def publish_original_caller_panel(config, result, runtime, reservation, prior, c
                 elif type(current) is not type(original) or current!=original:return 'committed_review_not_selected'
             for binding,keywords in zip(counter_bindings,(None,(('append',True),('reused',False),('book_cost',True)))):
                 namespace,name,function,code,defaults,kwdefaults=binding
-                if (type(namespace) is not dict or not frozenset(map(type,dict.keys(namespace))).issubset((str,))
+                if (type(namespace) is not dict or not frozenset(map(id,map(type,dict.keys(namespace)))).issubset((id(str),))
                         or dict.get(namespace,name) is not function or type(function) is not FunctionType
                         or function.__code__ is not code or function.__globals__ is not namespace
                         or function.__defaults__ is not defaults or function.__kwdefaults__ is not kwdefaults):
@@ -1512,7 +1512,7 @@ def capture_original_caller_reservation(runtime, reservation, required_calls):
     active, units = dict.get(raw, '_active'), dict.get(raw, '_active_units')
     if (type(active) is not dict or type(units) is not dict
             or len(active)>256 or len(units)>256
-            or not frozenset(map(type,dict.keys(active))).issubset((str,))
+            or not frozenset(map(id,map(type,dict.keys(active)))).issubset((id(str),))
             or any(type(key) is not tuple or len(key)!=3 or type(key[0]) is not str
                 or type(key[1]) is not str or type(key[2]) is not int for key in dict.keys(units))
             or dict.get(active, pass_id) is not None
@@ -1577,7 +1577,7 @@ def _scheduled_current(runtime, config, reservation):
             or dict.get(raw,'_active') is not row[3] or dict.get(raw,'_active_units') is not row[4]
             or type(row[3]) is not dict or type(row[4]) is not dict
             or len(row[3])>256 or len(row[4])>256
-            or not frozenset(map(type,dict.keys(row[3]))).issubset((str,))
+            or not frozenset(map(id,map(type,dict.keys(row[3])))).issubset((id(str),))
             or any(type(key) is not tuple or len(key)!=3 or type(key[0]) is not str
                 or type(key[1]) is not str or type(key[2]) is not int for key in dict.keys(row[4]))):
         return False
@@ -2051,7 +2051,7 @@ def _retain_original_caller_DATA(value,candidate,acknowledgement,reason):
         if not g._original_scalar_function_binding_current(reader,None):
             raise ValueError('original_caller_retention_event_reader_changed')
         actual=reader[2](owner_data['out_dir'])
-        if not any(type(entry) is dict and frozenset(map(type,dict.keys(entry))).issubset((str,))
+        if not any(type(entry) is dict and frozenset(map(id,map(type,dict.keys(entry)))).issubset((id(str),))
                 and g._g_builtin_pin({name:item for name,item in dict.items(entry) if name!='integrity'})==expected
                 for entry in actual):
             raise ValueError('original_caller_retention_event_not_durable')
@@ -2079,7 +2079,7 @@ def _retain_original_caller_DATA(value,candidate,acknowledgement,reason):
                     or dict.get(_CALLER_HISTORY,key) is not row or dict.get(_CALLER_HISTORY_PINS,key) is not row):
                 raise ValueError('original_caller_retention_changed_at_issue')
             result_raw=GetSetDescriptorType.__get__(_RESULT_STORAGE,result,_RESULT_TYPE)
-            if (type(result_raw) is not dict or not frozenset(map(type,dict.keys(result_raw))).issubset((str,))
+            if (type(result_raw) is not dict or not frozenset(map(id,map(type,dict.keys(result_raw)))).issubset((id(str),))
                     or dict.get(result_raw,'_lock') is not fixed[12]
                     or dict.get(result_raw,'outcomes') is not fixed[13]):
                 raise ValueError('original_caller_retention_slot_changed_at_issue')
@@ -2091,7 +2091,7 @@ def _retain_original_caller_DATA(value,candidate,acknowledgement,reason):
                 if any(type(key) is not str for key in namespace) or namespace.get(name,_LAYOUT_ABSENT) is not original:raise ValueError('original_caller_retention_material_changed_at_issue')
             if type(prior) is not cls:raise ValueError('original_caller_retention_material_changed_at_issue')
             outcome_raw=GetSetDescriptorType.__get__(dictionary,prior,cls)
-            if type(outcome_raw) is not dict or len(outcome_raw)>512 or not frozenset(map(type,dict.keys(outcome_raw))).issubset((str,)):raise ValueError('original_caller_retention_material_changed_at_issue')
+            if type(outcome_raw) is not dict or len(outcome_raw)>512 or not frozenset(map(id,map(type,dict.keys(outcome_raw)))).issubset((id(str),)):raise ValueError('original_caller_retention_material_changed_at_issue')
             if (dict.get(outcome_raw,'review_input_scope') is not fixed[5][1]
                     or dict.get(outcome_raw,'binary_publication_scope') is not fixed[5][2]
                     or dict.get(outcome_raw,'claim_refutations') is not fixed[5][3]):raise ValueError('original_caller_retention_material_changed_at_issue')
@@ -2114,7 +2114,7 @@ def _retain_original_caller_DATA(value,candidate,acknowledgement,reason):
                     if len(actual)!=len(original):raise ValueError('original_caller_retention_material_changed_at_issue')
                     checks.extend(zip(actual,original))
                 elif kind is dict:
-                    if len(actual)!=len(original) or not frozenset(map(type,dict.keys(actual))).issubset((str,)):raise ValueError('original_caller_retention_material_changed_at_issue')
+                    if len(actual)!=len(original) or not frozenset(map(id,map(type,dict.keys(actual)))).issubset((id(str),)):raise ValueError('original_caller_retention_material_changed_at_issue')
                     checks.extend((dict.get(actual,name,_LAYOUT_ABSENT),child) for name,child in original)
                 else:raise ValueError('original_caller_retention_material_changed_at_issue')
             # Exact prior remains the unique canonical object for its original occurrence.
@@ -2122,7 +2122,7 @@ def _retain_original_caller_DATA(value,candidate,acknowledgement,reason):
             for item in fixed[13]:
                 if type(item) is not cls:raise ValueError('original_caller_retention_material_changed_at_issue')
                 item_raw=GetSetDescriptorType.__get__(dictionary,item,cls)
-                if type(item_raw) is not dict or not frozenset(map(type,dict.keys(item_raw))).issubset((str,)):raise ValueError('original_caller_retention_material_changed_at_issue')
+                if type(item_raw) is not dict or not frozenset(map(id,map(type,dict.keys(item_raw)))).issubset((id(str),)):raise ValueError('original_caller_retention_material_changed_at_issue')
                 site=(dict.get(item_raw,'file'),dict.get(item_raw,'function'),dict.get(item_raw,'line'))
                 if type(site[0]) is not str or type(site[1]) is not str or type(site[2]) is not int:raise ValueError('original_caller_retention_material_changed_at_issue')
                 if site==fixed[4]:
@@ -2153,7 +2153,7 @@ def _retain_original_caller_DATA(value,candidate,acknowledgement,reason):
                 if any(type(key) is not str for key in namespace) or namespace.get(name,_LAYOUT_ABSENT) is not original:raise ValueError('original_caller_retention_material_changed_at_issue')
             if type(prior) is not cls:raise ValueError('original_caller_retention_material_changed_at_issue')
             outcome_raw=GetSetDescriptorType.__get__(dictionary,prior,cls)
-            if type(outcome_raw) is not dict or len(outcome_raw)>512 or not frozenset(map(type,dict.keys(outcome_raw))).issubset((str,)):raise ValueError('original_caller_retention_material_changed_at_issue')
+            if type(outcome_raw) is not dict or len(outcome_raw)>512 or not frozenset(map(id,map(type,dict.keys(outcome_raw)))).issubset((id(str),)):raise ValueError('original_caller_retention_material_changed_at_issue')
             if (dict.get(outcome_raw,'review_input_scope') is not fixed[5][1]
                     or dict.get(outcome_raw,'binary_publication_scope') is not fixed[5][2]
                     or dict.get(outcome_raw,'claim_refutations') is not fixed[5][3]):raise ValueError('original_caller_retention_material_changed_at_issue')
@@ -2176,7 +2176,7 @@ def _retain_original_caller_DATA(value,candidate,acknowledgement,reason):
                     if len(actual)!=len(original):raise ValueError('original_caller_retention_material_changed_at_issue')
                     checks.extend(zip(actual,original))
                 elif kind is dict:
-                    if len(actual)!=len(original) or not frozenset(map(type,dict.keys(actual))).issubset((str,)):raise ValueError('original_caller_retention_material_changed_at_issue')
+                    if len(actual)!=len(original) or not frozenset(map(id,map(type,dict.keys(actual)))).issubset((id(str),)):raise ValueError('original_caller_retention_material_changed_at_issue')
                     checks.extend((dict.get(actual,name,_LAYOUT_ABSENT),child) for name,child in original)
                 else:raise ValueError('original_caller_retention_material_changed_at_issue')
             # Exact prior remains the unique canonical object for its original occurrence.
@@ -2184,7 +2184,7 @@ def _retain_original_caller_DATA(value,candidate,acknowledgement,reason):
             for item in fixed[13]:
                 if type(item) is not cls:raise ValueError('original_caller_retention_material_changed_at_issue')
                 item_raw=GetSetDescriptorType.__get__(dictionary,item,cls)
-                if type(item_raw) is not dict or not frozenset(map(type,dict.keys(item_raw))).issubset((str,)):raise ValueError('original_caller_retention_material_changed_at_issue')
+                if type(item_raw) is not dict or not frozenset(map(id,map(type,dict.keys(item_raw)))).issubset((id(str),)):raise ValueError('original_caller_retention_material_changed_at_issue')
                 site=(dict.get(item_raw,'file'),dict.get(item_raw,'function'),dict.get(item_raw,'line'))
                 if type(site[0]) is not str or type(site[1]) is not str or type(site[2]) is not int:raise ValueError('original_caller_retention_material_changed_at_issue')
                 if site==fixed[4]:
@@ -2238,7 +2238,7 @@ def _retain_original_caller_DATA(value,candidate,acknowledgement,reason):
                     try:
                         result_raw=cleanup_get_storage(cleanup_result_descriptor,result,cleanup_result_type)
                         if (type(result_raw) is not dict
-                                or not frozenset(map(type,dict.keys(result_raw))).issubset((str,))
+                                or not frozenset(map(id,map(type,dict.keys(result_raw)))).issubset((id(str),))
                                 or dict.get(result_raw,'_lock') is not fixed[12]
                                 or dict.get(result_raw,'outcomes') is not fixed[13]):
                             raise ValueError('original_caller_retention_cleanup_slot_changed')
@@ -2250,7 +2250,7 @@ def _retain_original_caller_DATA(value,candidate,acknowledgement,reason):
                             if any(type(key) is not str for key in namespace) or namespace.get(name,cleanup_absent) is not original:raise ValueError('original_caller_retention_cleanup_material_changed')
                         if type(prior) is not cls:raise ValueError('original_caller_retention_cleanup_material_changed')
                         outcome_raw=cleanup_get_storage(dictionary,prior,cls)
-                        if type(outcome_raw) is not dict or len(outcome_raw)>512 or not frozenset(map(type,dict.keys(outcome_raw))).issubset((str,)):raise ValueError('original_caller_retention_cleanup_material_changed')
+                        if type(outcome_raw) is not dict or len(outcome_raw)>512 or not frozenset(map(id,map(type,dict.keys(outcome_raw)))).issubset((id(str),)):raise ValueError('original_caller_retention_cleanup_material_changed')
                         if (dict.get(outcome_raw,'review_input_scope') is not fixed[5][1]
                                 or dict.get(outcome_raw,'binary_publication_scope') is not fixed[5][2]
                                 or dict.get(outcome_raw,'claim_refutations') is not fixed[5][3]):raise ValueError('original_caller_retention_cleanup_material_changed')
@@ -2273,7 +2273,7 @@ def _retain_original_caller_DATA(value,candidate,acknowledgement,reason):
                                 if len(actual)!=len(original):raise ValueError('original_caller_retention_cleanup_material_changed')
                                 checks.extend(zip(actual,original))
                             elif kind is dict:
-                                if len(actual)!=len(original) or not frozenset(map(type,dict.keys(actual))).issubset((str,)):raise ValueError('original_caller_retention_cleanup_material_changed')
+                                if len(actual)!=len(original) or not frozenset(map(id,map(type,dict.keys(actual)))).issubset((id(str),)):raise ValueError('original_caller_retention_cleanup_material_changed')
                                 checks.extend((dict.get(actual,name,cleanup_absent),child) for name,child in original)
                             else:raise ValueError('original_caller_retention_cleanup_material_changed')
                         # Exact prior remains the unique canonical object for its original occurrence.
@@ -2281,7 +2281,7 @@ def _retain_original_caller_DATA(value,candidate,acknowledgement,reason):
                         for item in fixed[13]:
                             if type(item) is not cls:raise ValueError('original_caller_retention_cleanup_material_changed')
                             item_raw=cleanup_get_storage(dictionary,item,cls)
-                            if type(item_raw) is not dict or not frozenset(map(type,dict.keys(item_raw))).issubset((str,)):raise ValueError('original_caller_retention_cleanup_material_changed')
+                            if type(item_raw) is not dict or not frozenset(map(id,map(type,dict.keys(item_raw)))).issubset((id(str),)):raise ValueError('original_caller_retention_cleanup_material_changed')
                             site=(dict.get(item_raw,'file'),dict.get(item_raw,'function'),dict.get(item_raw,'line'))
                             if type(site[0]) is not str or type(site[1]) is not str or type(site[2]) is not int:raise ValueError('original_caller_retention_cleanup_material_changed')
                             if site==fixed[4]:
@@ -2409,7 +2409,7 @@ def original_caller_retained_DATA_snapshot(result,config,outcome):
                 or MemberDescriptorType.__get__(_RETAINED_LAYOUT[4][0],row[4][1],_RetainedCallerData) is not fixed
                 or MemberDescriptorType.__get__(_RETAINED_LAYOUT[4][1],row[4][1],_RetainedCallerData) is not True):return None
         raw=GetSetDescriptorType.__get__(_RESULT_STORAGE,result,_RESULT_TYPE)
-        if (type(raw) is not dict or not frozenset(map(type,dict.keys(raw))).issubset((str,))
+        if (type(raw) is not dict or not frozenset(map(id,map(type,dict.keys(raw)))).issubset((id(str),))
                 or dict.get(raw,'_lock') is not fixed[12] or dict.get(raw,'outcomes') is not fixed[13]
                 or tuple(id(item) for item in fixed[13])!=tuple(pointer for pointer,_ in snapshot[2])):return None
         # Original C-layout/material comparison, without delegated readers.
@@ -2420,7 +2420,7 @@ def original_caller_retained_DATA_snapshot(result,config,outcome):
             if any(type(key) is not str for key in namespace) or namespace.get(name,_LAYOUT_ABSENT) is not original:return None
         if type(outcome) is not cls:return None
         outcome_raw=GetSetDescriptorType.__get__(dictionary,outcome,cls)
-        if type(outcome_raw) is not dict or len(outcome_raw)>512 or not frozenset(map(type,dict.keys(outcome_raw))).issubset((str,)):return None
+        if type(outcome_raw) is not dict or len(outcome_raw)>512 or not frozenset(map(id,map(type,dict.keys(outcome_raw)))).issubset((id(str),)):return None
         if (dict.get(outcome_raw,'review_input_scope') is not fixed[5][1]
                 or dict.get(outcome_raw,'binary_publication_scope') is not fixed[5][2]
                 or dict.get(outcome_raw,'claim_refutations') is not fixed[5][3]):return None
@@ -2443,7 +2443,7 @@ def original_caller_retained_DATA_snapshot(result,config,outcome):
                 if len(actual)!=len(original):return None
                 checks.extend(zip(actual,original))
             elif kind is dict:
-                if len(actual)!=len(original) or not frozenset(map(type,dict.keys(actual))).issubset((str,)):return None
+                if len(actual)!=len(original) or not frozenset(map(id,map(type,dict.keys(actual)))).issubset((id(str),)):return None
                 checks.extend((dict.get(actual,name,_LAYOUT_ABSENT),child) for name,child in original)
             else:return None
         # Exact prior remains the unique canonical object for its original occurrence.
@@ -2451,7 +2451,7 @@ def original_caller_retained_DATA_snapshot(result,config,outcome):
         for item in fixed[13]:
             if type(item) is not cls:return None
             item_raw=GetSetDescriptorType.__get__(dictionary,item,cls)
-            if type(item_raw) is not dict or not frozenset(map(type,dict.keys(item_raw))).issubset((str,)):return None
+            if type(item_raw) is not dict or not frozenset(map(id,map(type,dict.keys(item_raw)))).issubset((id(str),)):return None
             site=(dict.get(item_raw,'file'),dict.get(item_raw,'function'),dict.get(item_raw,'line'))
             if type(site[0]) is not str or type(site[1]) is not str or type(site[2]) is not int:return None
             if site==fixed[4]:
