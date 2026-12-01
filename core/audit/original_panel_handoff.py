@@ -3313,6 +3313,14 @@ def claim_original_panel_slot(result,reviewed_outcomes,occurrence):
     runtime=g._g_read(epoch,'runtime');config=g._g_read(epoch,'config')
     if g._g_read(epoch,'result') is not result:
         raise ValueError('original_panel_slot_original_result')
+    # No assessment owner has ever begun on this config: begin() creates
+    # the owners map lazily, so a run's first forced review reaches this
+    # claim with the field absent and the strict layout read below refuses.
+    # There is no slot to claim yet — decline to the plain lock-based
+    # supersede, the less-privileged path. Absence only ever declines.
+    state=object.__getattribute__(config,'__dict__')
+    if type(state) is not dict or '_assessment_publication_owners' not in state:
+        return (False,None)
     from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current
     if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
         raise ValueError('original_panel_lookup_binding_changed')
