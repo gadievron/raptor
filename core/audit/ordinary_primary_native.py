@@ -321,25 +321,51 @@ class _Producer:
     config: object
 
 
+_REVIEW_FACTORY_CODE_PIN = None
+
+
+def anchor_review_factory_codes(pin):
+    """Accept the review factory's def-time code identity, exactly once.
+
+    Issued by core.audit.llm_review at module level immediately after the
+    factory definition. The consumer keeps the issued immutable tuple and
+    never re-reads a factory-module attribute, so a later attribute swap
+    cannot re-anchor what counts as the authentic bodies, and no mutable
+    mapping exists whose keys a colliding forgery could collide with.
+    """
+    import sys
+    global _REVIEW_FACTORY_CODE_PIN
+    frame = sys._getframe(1)
+    if (_REVIEW_FACTORY_CODE_PIN is not None
+            or frame.f_code.co_name != '<module>'
+            or frame.f_globals.get('__name__') != 'core.audit.llm_review'
+            or type(pin) is not tuple or len(pin) != 2
+            or any(type(code) is not CodeType for code in pin)
+            or pin[0].co_name != 'review_fn' or pin[1].co_name != '_single_pass'):
+        raise ValueError('ordinary_native_not_original_review_factory')
+    _REVIEW_FACTORY_CODE_PIN = (pin[0], pin[1])
+
+
 def _original_review_closure(original):
     # Bind the actual maintained function bodies, never a copied flag or DTO.
     # The expected code objects come from the factory's def-time snapshot,
-    # not the live make_review_fn attribute: the factory may be wrapped for
-    # bounded schema injection while still returning genuine closures, and a
-    # check-time attribute swap must not re-anchor the authentic bodies.
-    from . import llm_review
-    codes = llm_review._REVIEW_FACTORY_CODES
-    if (type(codes) is not dict
-            or any(type(value) is not CodeType for value in codes.values())):
+    # issued once into _REVIEW_FACTORY_CODE_PIN, not from any live factory
+    # module attribute: the factory may be wrapped for bounded schema
+    # injection while still returning genuine closures, and a check-time
+    # attribute swap must not re-anchor the authentic bodies.
+    pin = _REVIEW_FACTORY_CODE_PIN
+    if pin is None:
         raise ValueError('ordinary_native_not_original_review_factory')
+    review_code, single_code = pin
+    from . import llm_review
     if (type(original) is not FunctionType or original.__globals__ is not vars(llm_review)
-            or original.__code__ is not codes.get('review_fn')):
+            or original.__code__ is not review_code):
         raise ValueError('ordinary_native_not_original_review_factory')
     cells = dict(zip(original.__code__.co_freevars,
                      (cell.cell_contents for cell in original.__closure__ or ())))
     single = cells.get('_single_pass')
     if (type(single) is not FunctionType or single.__globals__ is not vars(llm_review)
-            or single.__code__ is not codes.get('_single_pass')):
+            or single.__code__ is not single_code):
         raise ValueError('ordinary_native_not_original_single_pass')
     single_cells = dict(zip(single.__code__.co_freevars,
                             (cell.cell_contents for cell in single.__closure__ or ())))

@@ -1931,18 +1931,27 @@ def make_review_fn(
     return review_fn
 
 
-# Def-time snapshot of the factory's inner code objects. Closure
+# Def-time issuance of the factory's inner code objects. Closure
 # validation (ordinary_primary_native._original_review_closure) compares
-# against these rather than re-reading make_review_fn from the module at
-# check time: the factory may be legitimately wrapped (bounded review
-# schema injection) while still returning genuine closures, and a
-# check-time swap of the module attribute must not be able to re-anchor
-# what counts as the authentic review function either.
-_REVIEW_FACTORY_CODES = {
-    const.co_name: const
-    for const in make_review_fn.__code__.co_consts
-    if type(const) is CodeType
-}
+# against the issued pin rather than re-reading make_review_fn from the
+# module at check time: the factory may be legitimately wrapped (bounded
+# review schema injection) while still returning genuine closures, and a
+# check-time swap of a module attribute must not be able to re-anchor
+# what counts as the authentic review function either. The identity is
+# pushed once, at module level, as an immutable tuple — no mutable
+# module-level code map remains to swap or poison with colliding keys.
+def _issue_review_factory_codes():
+    def code_constant(name):
+        for const in make_review_fn.__code__.co_consts:
+            if type(const) is CodeType and const.co_name == name:
+                return const
+        raise ValueError("ordinary review factory code unavailable")
+    return (code_constant("review_fn"), code_constant("_single_pass"))
+
+
+from .ordinary_primary_native import anchor_review_factory_codes as _anchor_review_factory_codes
+_anchor_review_factory_codes(_issue_review_factory_codes())
+del _anchor_review_factory_codes, _issue_review_factory_codes
 
 
 def call_llm_for_rule_refinement(
