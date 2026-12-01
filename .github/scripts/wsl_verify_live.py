@@ -1039,7 +1039,9 @@ def probe_wsl1_refusal(_ctx: Context) -> ProbeResult:
     from core.sandbox import run
     from core.sandbox.errors import SandboxSetupError
     try:
-        run(["/bin/true"], capture_output=True, timeout=60)
+        # Reach the platform gate independently of network-enforcement
+        # preflight, which also correctly refuses a capability-empty host.
+        run(["/bin/true"], block_network=False, capture_output=True, timeout=60)
     except SandboxSetupError as exc:
         text = str(exc)
         got = {"raised": "SandboxSetupError",

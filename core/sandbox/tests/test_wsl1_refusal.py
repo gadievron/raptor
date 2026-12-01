@@ -66,6 +66,29 @@ class TestWsl1Refusal:
         # Fail-closed means the target never executed.
         assert not marker.exists()
 
+    def test_platform_refusal_without_any_backend(self, monkeypatch, tmp_path):
+        import ctypes.util
+        from core.sandbox import context, _spawn
+        # Use the process libc fallback so library discovery cannot launch
+        # ldconfig before the executor tripwire is installed.
+        monkeypatch.setattr(ctypes.util, "find_library", lambda name: None)
+        _mock_flavour(monkeypatch, wsl=True, wsl2=False)
+        for name in ("check_net_available", "check_mount_available",
+                     "check_landlock_available", "check_seccomp_available"):
+            monkeypatch.setattr(context, name, lambda: False)
+        monkeypatch.setattr(_spawn, "mount_ns_available", lambda: False)
+        monkeypatch.setattr(context, "_get_landlock_abi", lambda: 0)
+        monkeypatch.setattr(context.subprocess, "Popen",
+                            lambda *a, **k: pytest.fail("WSL1 command reached an executor"))
+        marker = tmp_path / "executed"
+        with pytest.raises(SandboxSetupError) as error:
+            context.run(["/usr/bin/touch", str(marker)], block_network=False,
+                        capture_output=True, text=True, timeout=30)
+        assert "WSL1" in str(error.value)
+        assert "wsl --set-version" in str(error.value)
+        assert "--no-sandbox" in str(error.value)
+        assert not marker.exists()
+
     def test_policy_carrying_run_refuses_on_wsl1(
             self, monkeypatch, tmp_path):
         # A sandbox-engaging shape (target/output/network policy)

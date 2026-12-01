@@ -538,3 +538,19 @@ def test_binfmt_probe_checks_write_open_without_registering_handler(mod, monkeyp
     assert ("BINFMT_WRITE denied 13" in stdout) is denied
     assert ("BINFMT_WRITE ok" in stdout) is not denied
     assert closed == ([] if denied else [98765])
+
+
+
+def test_wsl1_platform_probe_does_not_depend_on_network_backend(mod, monkeypatch):
+    from core import sandbox
+    from core.sandbox.errors import SandboxSetupError
+    monkeypatch.setattr(mod, "_require_wsl", lambda: None)
+    calls = []
+    def run(argv, **kwargs):
+        assert kwargs["block_network"] is False
+        assert not kwargs.get("disabled", False)
+        calls.append(argv)
+        raise SandboxSetupError("WSL1 cannot sandbox", "Upgrade to WSL2")
+    monkeypatch.setattr(sandbox, "run", run)
+    assert mod.probe_wsl1_refusal(mod.Context()).status == mod.STATUS_PASS
+    assert calls == [["/bin/true"]]
