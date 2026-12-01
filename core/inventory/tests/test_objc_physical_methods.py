@@ -50,7 +50,7 @@ def test_multiline_body_and_crlf_keep_original_signature_and_lines():
     source = "- (void)load:(int)x\r\n from:(int)y\r\n{\r\n}\r\n"
     method, = ObjCExtractor().extract("owned.mm", source)
     assert (method.name, method.line_start, method.line_end) == ("load", 1, 4)
-    assert method.signature == "- (void)load:(int)x"
+    assert method.signature == "- (void)load:(int)x\r\n from:(int)y"
 
 
 def test_heuristic_limit_remains_explicit_for_repeated_methods():

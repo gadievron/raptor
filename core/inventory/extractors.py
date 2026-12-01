@@ -1995,11 +1995,12 @@ class ObjCExtractor:
     """
 
     _METHOD_RE = re.compile(r'^\s*[-+]\s*\([^)]*\)\s*([A-Za-z_]\w*)')
+    _SIGNATURE_CAP = 512
+    _SIGNATURE_TRUNCATION = " … [truncated]"
 
     def extract(self, filepath: str, content: str) -> list[FunctionInfo]:
         from core.source.strip import blank_c_noncode
 
-        raw_lines = content.split('\n')
         code = blank_c_noncode(content)
         lines = code.split('\n')
         functions: list[FunctionInfo] = []
@@ -2034,11 +2035,24 @@ class ObjCExtractor:
                     or terminators[pos].group() != "{"):
                 continue
             name = match.group(1)
+            # Keep every selector component in a multiline header as display
+            # context. These character offsets come from the same-length
+            # literal view; they do not supply a semantic selector identity.
+            header_start, header_end = offset, positions[pos]
+            while header_start < header_end and content[header_start].isspace():
+                header_start += 1
+            while header_end > header_start and content[header_end - 1].isspace():
+                header_end -= 1
+            if header_end - header_start > self._SIGNATURE_CAP:
+                prefix = self._SIGNATURE_CAP - len(self._SIGNATURE_TRUNCATION)
+                signature = content[header_start:header_start + prefix] + self._SIGNATURE_TRUNCATION
+            else:
+                signature = content[header_start:header_end]
             functions.append(FunctionInfo(
                 name=name,
                 line_start=i + 1,
                 line_end=None,
-                signature=raw_lines[i].strip()[:200],
+                signature=signature,
             ))
         # Method spans from one shared brace-event pass (the
         # CExtractor idiom — same lexical rules as the per-header
