@@ -385,15 +385,20 @@ def test_rename_reader_reads_every_payload_without_shell(mod, monkeypatch, tmp_p
 
 
 def test_wsl_test_jobs_provision_namespace_helpers():
-    import yaml
+    import re
     workflow = _SCRIPT.parents[1] / "workflows" / "wsl.yml"
-    jobs = yaml.safe_load(workflow.read_text())["jobs"]
+    body = workflow.read_text().split("\njobs:\n", 1)[1]
+    parts = re.split(r"^  (\S+):\n", body, flags=re.MULTILINE)
+    jobs = {parts[i]: parts[i + 1] for i in range(1, len(parts) - 1, 2)}
     for name in ("wsl-tests", "sandbox-live"):
-        steps = jobs[name]["steps"]
-        setup = next(step for step in steps if step.get("uses") == "./.github/actions/wsl-setup")
-        packages = setup["with"]["additional-packages"].split()
-        assert {"uidmap", "util-linux"} <= set(packages)
-        assert any("apparmor_restrict_unprivileged_userns" in step.get("run", "") for step in steps)
+        steps = jobs[name].split("      - name:")
+        setup, = [step for step in steps
+                  if "uses: ./.github/actions/wsl-setup" in step]
+        packages = re.search(r"^          additional-packages: (.+)$",
+                             setup, flags=re.MULTILINE)
+        assert packages is not None
+        assert {"uidmap", "util-linux"} <= set(packages.group(1).split())
+        assert any("apparmor_restrict_unprivileged_userns" in step for step in steps)
 
 
 
