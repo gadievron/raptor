@@ -525,29 +525,33 @@ class TestRunOrchestrator:
         if result.reviewed < 2:
             assert result.terminated_by == "max_cost_usd"
 
-    def test_time_budget_terminates(self, tmp_path: Path):
-        target, out = _setup_target(tmp_path)
+    def test_time_budget_terminates(self, tmp_path: Path, monkeypatch):
+        # An exhausted pre-runtime checkpoint budget must refuse before any
+        # review or cold model probe; it is not an ordinary completed run.
+        from types import SimpleNamespace
+        from time import monotonic
+        from core.audit import orchestrator
+        from core.llm import concurrency
 
+        target, out = _setup_target(tmp_path)
         config = _review_contract_config(
-            target_path=target, out_dir=out,
-            max_seconds=0.001,
-            resume=False,
-            joern_overrides={"enabled": False},
+            target_path=target, out_dir=out, max_seconds=0.001,
+            resume=False, joern_overrides={"enabled": False},
             open_discovery=False,
         )
-
-        import time
-        def slow_review(ctx, config):
-            time.sleep(0.01)
-            return ReviewOutcome(
-                file=ctx["file"],
-                function=ctx["function"],
-                status="clean",
-                body="ok",
-            )
-
-        result = run_orchestrator(config, slow_review)
-        assert result.terminated_by in ("max_seconds", "complete")
+        # Anchor only the run clock in the past; the real checkpoint deadline
+        # checker remains unchanged and observes actual monotonic time.
+        expired_start = monotonic() - 1.0
+        monkeypatch.setattr(orchestrator, "time", SimpleNamespace(monotonic=lambda: expired_start))
+        calls = []
+        def forbidden(*args, **kwargs):
+            calls.append("review-or-model-probe")
+            raise AssertionError("expired startup must not call a review/model probe")
+        monkeypatch.setattr(concurrency, "warm_claudecode_probe", forbidden)
+        with pytest.raises(ValueError, match="^checkpoint_commit_deadline_unavailable_or_expired$"):
+            run_orchestrator(config, forbidden)
+        assert calls == []
+        assert config._knowledge_resume_runtime is None
 
     def test_review_fn_exception_records_error(self, tmp_path: Path):
         target, out = _setup_target(tmp_path)

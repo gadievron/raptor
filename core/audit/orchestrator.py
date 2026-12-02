@@ -2510,6 +2510,15 @@ def run_orchestrator(
                         "SIGTERM — forced exit before salvage completed",
                     )
 
+            def _retire_owned_sigterm_flush_hook() -> None:
+                # This registration exists before checkpoint/bootstrap can fail.
+                # Remove only this run's hook by identity; preserve other owners.
+                _sigterm_flush_hooks[:] = [
+                    hook for hook in _sigterm_flush_hooks
+                    if hook is not _mark_interrupted_on_forced_exit
+                ]
+
+            review_resources.register(_retire_owned_sigterm_flush_hook)
             _sigterm_flush_hooks.append(_mark_interrupted_on_forced_exit)
 
         _sink_guard_cache.clear()
