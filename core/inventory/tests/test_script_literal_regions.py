@@ -1,3 +1,10 @@
+"""Bounded script extraction improves literal ownership, not full semantics."""
+import pytest
+
+from core.inventory.extractors import AsmExtractor, ObjCExtractor, ShellExtractor, extract_items
+from core.inventory.shell_lexical import literal_shell_view, shell_brace_ends
+
+
 @pytest.mark.parametrize("opener", ["<<'TEXT'", '<<"TEXT"', r"<<\TEXT", "<<-'TEXT'"])
 def test_quoted_heredoc_never_mints_payload_function(opener):
     indent = "\t" if "<<-" in opener else ""
@@ -86,5 +93,16 @@ def test_objc_plain_c_phantoms_are_filtered_with_the_same_view():
     assert [f.name for f in ObjCExtractor().extract("object.m", source)] == ["real"]
 
 
+@pytest.mark.parametrize("directive", [".globl", ".global", "global"])
+def test_all_explicit_assembly_export_operands_receive_visibility(directive):
+    source = f"{directive} first, second # comment_name\nfirst:\n nop\nsecond:\n nop\nlocal:\n nop\n"
+    functions = AsmExtractor().extract("routine.s", source)
+    assert [(f.name, f.metadata.visibility) for f in functions] == [
+        ("first", "exported"), ("second", "exported"), ("local", None)]
 
 
+def test_assembly_symbol_type_suffix_preserves_existing_export():
+    source = "global first:function, second:function\nfirst:\n ret\nsecond:\n ret\n"
+    functions = AsmExtractor().extract("routine.asm", source)
+    assert [(f.name, f.metadata.visibility) for f in functions] == [
+        ("first", "exported"), ("second", "exported")]

@@ -2075,12 +2075,25 @@ class AsmExtractor:
     # Horizontal-only indent — the MULTILINE ^\s* idiom is
     # quadratic on blank-line runs in scanned asm.
     _GLOBL_RE = re.compile(
-        r'(?m)^[^\S\n]*(?:\.globa?l|global)\s+([A-Za-z_][\w.$]*)'
+        r'(?m)^[^\S\n]*(?:\.globa?l|global)[ \t]+([^\r\n]*)'
     )
+
+    _EXPORTED_NAME_RE = re.compile(r'[A-Za-z_][\w.$]*')
 
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
-        exported = set(self._GLOBL_RE.findall(content))
+        exported: set[str] = set()
+        for declaration in self._GLOBL_RE.findall(content):
+            # Explicit comma-separated symbols, not just the first operand.
+            # The supported label alphabet excludes these comment leaders.
+            for marker in (";", "#", "//"):
+                declaration = declaration.split(marker, 1)[0]
+            for operand in declaration.split(","):
+                # NASM optionally annotates an exported symbol as name:function.
+                # The annotation is not another symbol or an inferred alias.
+                name = operand.strip().partition(":")[0]
+                if self._EXPORTED_NAME_RE.fullmatch(name):
+                    exported.add(name)
         labels: list[tuple] = []  # (name, 0-based line index)
         for i, line in enumerate(lines):
             m = self._LABEL_RE.match(line)
@@ -2091,10 +2104,7 @@ class AsmExtractor:
                 continue  # local label — control flow, not a routine
             labels.append((name, i))
         functions: list[FunctionInfo] = []
-        seen: set = set()
         for idx, (name, i) in enumerate(labels):
-            if name in seen:
-                continue
             end = labels[idx + 1][1] if idx + 1 < len(labels) else len(lines)
             functions.append(FunctionInfo(
                 name=name,
@@ -2104,7 +2114,6 @@ class AsmExtractor:
                     visibility="exported" if name in exported else None,
                 ),
             ))
-            seen.add(name)
         return functions
 
 
