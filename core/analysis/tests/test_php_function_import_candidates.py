@@ -51,7 +51,7 @@ def test_function_import_reaches_actual_candidate_context(tmp_path, imported, ca
 @pytest.mark.parametrize("imported", [
     "use A\\f as alias;",
     "use A\\{function f as alias, const X};",
-    "use function A\\f as alias, A\\f as other;",
+    "use A\\f as alias, A\\h as other;",
     "use function A\\f as alias; use function A\\f as ALIAS;",
     "use function A\\f as alias; use Other;",
 ])
@@ -95,7 +95,7 @@ def test_old_inventory_rebuilds_lexical_alias_facts(tmp_path):
     from core.inventory import save_checklist
     first = inventory(tmp_path)
     old = deepcopy(first)
-    old["parse_fingerprint"] = old["parse_fingerprint"].replace("symbols=4|", "symbols=2|")
+    old["parse_fingerprint"] = old["parse_fingerprint"].replace("symbols=5|", "symbols=2|")
     for scope in old["files"][0]["call_graph"]["scopes"]:
         scope["imports"].pop("php_function_aliases", None)
     save_checklist(str(tmp_path / "inventory"), old)

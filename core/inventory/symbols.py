@@ -180,7 +180,7 @@ def analyse_symbols(content: str, language: str, tree: Any) -> dict[str, Any]:
             if not prefix or len(prefix) > 31 or any(not part.isidentifier() for part in prefix):
                 refuse()
                 return
-        elif len(named) == 1 and named[0].type == "namespace_use_clause":
+        elif 1 <= len(named) <= 128 and all(child.type == "namespace_use_clause" for child in named):
             clauses = named
         else:
             refuse()
@@ -190,11 +190,12 @@ def analyse_symbols(content: str, language: str, tree: Any) -> dict[str, Any]:
             refuse()
             return
         pending: dict[str, dict[str, Any]] = {}
-        for clause in clauses:
+        for position, clause in enumerate(clauses):
             kinds = [child.type for child in clause.children
                      if child.type in ("function", "const")]
             if (clause.type != "namespace_use_clause"
-                    or (grouped and kinds) or (not grouped and kinds != ["function"])):
+                    or (grouped and kinds)
+                    or (not grouped and kinds != (["function"] if position == 0 else []))):
                 refuse()
                 return
             alias_node = clause.child_by_field_name("alias")
