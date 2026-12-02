@@ -278,3 +278,86 @@ def test_duplicate_exact_code_targets_refuse_before_monitoring_changes():
         HealthyBinaryFrameObserver(lambda *_: None,
             ((target.__code__, ('call',)), (target.__code__, ('return',))), target.__code__)
     assert {tool: sys.monitoring.get_tool(tool) for tool in (3, 4)} == names
+
+
+def test_unselected_foreign_constants_inside_actual_billing_never_hash_or_compare():
+    calls = []
+    class ForeignConstant:
+        def __hash__(self):
+            calls.append('hash')
+            raise AssertionError('unselected billing-frame constant hashed')
+        def __eq__(self, _other):
+            calls.append('equality')
+            raise AssertionError('unselected billing-frame constant compared')
+    def dependency(value):
+        return value
+    # Keep actual CodeType references alive: integer IDs are never authority
+    # for a code object that can die and be recycled during observation.
+    dependency_codes = (dependency.__code__,)
+    dependency_code_ids = frozenset(map(id, dependency_codes))
+    foreign_code = dependency.__code__.replace(
+        co_consts=dependency.__code__.co_consts + (ForeignConstant(),))
+    foreign = FunctionType(foreign_code, globals(), 'foreign_billing_call')
+    # Equal content is not the selected function identity. No structural
+    # equality assertion is used by the observer or retained-code membership.
+    equal_code = dependency.__code__.replace()
+    equal_copy = FunctionType(equal_code, globals(), 'equal_copy_billing_call')
+    assert equal_code is not dependency.__code__
+    seen = []
+    unexpected = []
+    active = [False]
+    def billing(value):
+        assert dependency(value) is value
+        assert foreign(value) is value
+        assert equal_copy(value) is value
+        return value
+    def callback(frame, event, value):
+        if frame.f_code is billing.__code__:
+            if event == 'call':
+                active[0] = True
+            elif event == 'return':
+                active[0] = False
+        if event == 'call' and active[0]:
+            # Same exact identity-only predicate as the actual native fixture.
+            if id(frame.f_code) in dependency_code_ids:
+                unexpected.append(frame.f_code.co_name)
+            if frame.f_code is foreign_code:
+                assert frame.f_locals['value'] is argument
+                seen.append('foreign')
+            elif frame.f_code is equal_code:
+                assert frame.f_locals['value'] is argument
+                seen.append('equal-copy')
+    argument = object()
+    observer = _observer(callback, ((billing.__code__, ('call', 'return')),), billing)
+    tool = observer.tool_id
+    try:
+        assert billing(argument) is argument
+    finally:
+        observer.close()
+    assert unexpected == ['dependency']
+    assert seen == ['foreign', 'equal-copy']
+    assert calls == [] and active == [False]
+    _closed(observer, tool, (billing.__code__,))
+
+
+def test_actual_native_fixture_keeps_dependency_codes_alive_and_compares_identity():
+    """Prevent a fixture-only regression that VM observer unit tests cannot see."""
+    import ast
+    from pathlib import Path
+    path = Path(__file__).with_name('test_original_native_binary_callee.py')
+    tree = ast.parse(path.read_text())
+    assignments = [node for node in ast.walk(tree) if isinstance(node, ast.Assign)]
+    retained = [node for node in assignments if any(
+        isinstance(target, ast.Name) and target.id == 'dependency_codes'
+        for target in node.targets)]
+    assert len(retained) == 1 and isinstance(retained[0].value, ast.Tuple)
+    selected = [node for node in ast.walk(tree) if isinstance(node, ast.Compare)
+                and any(isinstance(op, ast.In) for op in node.ops)
+                and any(isinstance(value, ast.Name) and value.id == 'dependency_code_ids'
+                        for value in node.comparators)]
+    assert len(selected) == 1
+    assert ast.unparse(selected[0].left) == 'id(frame.f_code)'
+    assert not any(isinstance(node, ast.Compare)
+                   and any(isinstance(op, ast.In) for op in node.ops)
+                   and any(isinstance(value, ast.Name) and value.id == 'dependency_codes'
+                           for value in node.comparators) for node in ast.walk(tree))
