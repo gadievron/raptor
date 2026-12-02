@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-10-29T21:47:03Z",
+    "fetched_at": "2026-12-02T01:30:27Z",
     "git_ref": "tokio-1.35.0",
     "license": "MIT (RAPTOR-generated fields only; upstream advisory data retains its own terms)",
     "name": "RAPTOR SCA scan of tokio",
@@ -543,7 +543,7 @@
       "dep_version": "1.15.0",
       "direct": true,
       "ecosystem": "Cargo",
-      "epss": 0.0059,
+      "epss": 0.00612,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -558,7 +558,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tokio@1.15.0",
-      "raptor_risk_estimate": 5.885305515090022,
+      "raptor_risk_estimate": 5.8866512342546065,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -567,7 +567,7 @@
         "verdict": "not_function_reachable"
       },
       "risk_components": {
-        "final": 5.885305515090022
+        "final": 5.8866512342546065
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1253,7 +1253,7 @@
       "dep_version": "0.3.1",
       "direct": true,
       "ecosystem": "Cargo",
-      "epss": 0.00341,
+      "epss": 0.004,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1268,7 +1268,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tracing-subscriber@0.3.1",
-      "raptor_risk_estimate": 5.088214815652064,
+      "raptor_risk_estimate": 5.09134309551468,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1277,7 +1277,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.088214815652064
+        "final": 5.09134309551468
       },
       "severity": "medium",
       "ssvc_automatable": null,

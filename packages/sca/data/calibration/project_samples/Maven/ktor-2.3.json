@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-11-01T13:00:56Z",
+    "fetched_at": "2026-12-02T01:37:19Z",
     "git_ref": "2.3.7",
     "license": "MIT (RAPTOR-generated fields only; upstream advisory data retains its own terms)",
     "name": "RAPTOR SCA scan of ktor-2.3",
@@ -21,7 +21,7 @@
       "dep_version": "2.15.3",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00423,
+      "epss": 0.00309,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -36,7 +36,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.15.3",
-      "raptor_risk_estimate": 7.144418425457612,
+      "raptor_risk_estimate": 7.135938560330739,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -45,7 +45,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.144418425457612
+        "final": 7.135938560330739
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -115,7 +115,7 @@
       "dep_version": "2.15.3",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00443,
+      "epss": 0.00381,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -130,7 +130,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.15.3",
-      "raptor_risk_estimate": 5.826661914122724,
+      "raptor_risk_estimate": 5.822901477306676,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -139,7 +139,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.826661914122724
+        "final": 5.822901477306676
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -162,7 +162,7 @@
       "dep_version": "2.15.3",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00487,
+      "epss": 0.00563,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -177,7 +177,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.15.3",
-      "raptor_risk_estimate": 16.833813467453005,
+      "raptor_risk_estimate": 16.8471248762872,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -186,7 +186,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 16.833813467453005
+        "final": 16.8471248762872
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -256,7 +256,7 @@
       "dep_version": "2.15.3",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00368,
+      "epss": 0.00288,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -271,7 +271,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.15.3",
-      "raptor_risk_estimate": 5.82211299861944,
+      "raptor_risk_estimate": 5.817260822082606,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -280,7 +280,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.82211299861944
+        "final": 5.817260822082606
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -303,7 +303,7 @@
       "dep_version": "2.15.3",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00944,
+      "epss": 0.01066,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -318,7 +318,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.15.3",
-      "raptor_risk_estimate": 12.889032353543271,
+      "raptor_risk_estimate": 12.905315859527336,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -327,7 +327,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.889032353543271
+        "final": 12.905315859527336
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -350,7 +350,7 @@
       "dep_version": "2.15.3",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00628,
+      "epss": 0.00641,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -365,7 +365,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.15.3",
-      "raptor_risk_estimate": 16.85850963384276,
+      "raptor_risk_estimate": 16.860786585353875,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -374,7 +374,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 16.85850963384276
+        "final": 16.860786585353875
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -397,7 +397,7 @@
       "dep_version": "2.15.3",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.01226,
+      "epss": 0.01118,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -412,7 +412,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.15.3",
-      "raptor_risk_estimate": 8.97747848962522,
+      "raptor_risk_estimate": 8.967467442374222,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -421,7 +421,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.97747848962522
+        "final": 8.967467442374222
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -444,7 +444,7 @@
       "dep_version": "2.15.3",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00313,
+      "epss": 0.00271,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -459,7 +459,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.15.3",
-      "raptor_risk_estimate": 5.8187771272503666,
+      "raptor_risk_estimate": 5.816229734568528,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -468,7 +468,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.8187771272503666
+        "final": 5.816229734568528
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -491,7 +491,7 @@
       "dep_version": "2.15.3",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00572,
+      "epss": 0.00583,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -506,7 +506,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.15.3",
-      "raptor_risk_estimate": 16.848701227333354,
+      "raptor_risk_estimate": 16.85062787861199,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -515,7 +515,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 16.848701227333354
+        "final": 16.85062787861199
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -538,7 +538,7 @@
       "dep_version": "2.15.3",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00487,
+      "epss": 0.00563,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -553,7 +553,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/com.fasterxml.jackson.core/jackson-databind@2.15.3",
-      "raptor_risk_estimate": 16.833813467453005,
+      "raptor_risk_estimate": 16.8471248762872,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -562,7 +562,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 16.833813467453005
+        "final": 16.8471248762872
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -585,7 +585,7 @@
       "dep_version": "$jteVersion",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00304,
+      "epss": 0.00381,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -600,7 +600,7 @@
         "numeric": 0.7
       },
       "purl": "pkg:maven/gg.jte/jte@$jteVersion",
-      "raptor_risk_estimate": 6.853708300991095,
+      "raptor_risk_estimate": 6.859209685105024,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -609,7 +609,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.853708300991095
+        "final": 6.859209685105024
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -820,7 +820,7 @@
       "dep_version": "4.1.101.Final",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00665,
+      "epss": 0.00517,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -835,7 +835,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/io.netty/netty-codec-http2@4.1.101.Final",
-      "raptor_risk_estimate": 16.864990188143622,
+      "raptor_risk_estimate": 16.839067970940185,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -844,7 +844,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 16.864990188143622
+        "final": 16.839067970940185
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -914,7 +914,7 @@
       "dep_version": "4.1.101.Final",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00398,
+      "epss": 0.00291,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -929,7 +929,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/io.netty/netty-codec-http2@4.1.101.Final",
-      "raptor_risk_estimate": 7.582100886276074,
+      "raptor_risk_estimate": 7.5736519194431855,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -938,7 +938,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.582100886276074
+        "final": 7.5736519194431855
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -961,7 +961,7 @@
       "dep_version": "4.1.101.Final",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.0099,
+      "epss": 0.01071,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -976,7 +976,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/io.netty/netty-codec-http2@4.1.101.Final",
-      "raptor_risk_estimate": 16.921913975921438,
+      "raptor_risk_estimate": 16.936101135336834,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -985,7 +985,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 16.921913975921438
+        "final": 16.936101135336834
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -1008,7 +1008,7 @@
       "dep_version": "4.1.101.Final",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.01101,
+      "epss": 0.01177,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1023,7 +1023,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/io.netty/netty-codec-http2@4.1.101.Final",
-      "raptor_risk_estimate": 9.076581649496825,
+      "raptor_risk_estimate": 9.083713433500966,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1032,7 +1032,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 9.076581649496825
+        "final": 9.083713433500966
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -1055,7 +1055,7 @@
       "dep_version": "4.1.101.Final",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.01145,
+      "epss": 0.01451,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1070,7 +1070,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/io.netty/netty-codec-http2@4.1.101.Final",
-      "raptor_risk_estimate": 9.634412441534154,
+      "raptor_risk_estimate": 9.664878159402933,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1079,7 +1079,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 9.634412441534154
+        "final": 9.664878159402933
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -1149,7 +1149,7 @@
       "dep_version": "4.1.101.Final",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.02192,
+      "epss": 0.02177,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1164,7 +1164,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/io.netty/netty-handler@4.1.101.Final",
-      "raptor_risk_estimate": 17.132444415641235,
+      "raptor_risk_estimate": 17.129817163897645,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1173,7 +1173,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 17.132444415641235
+        "final": 17.129817163897645
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -1196,7 +1196,7 @@
       "dep_version": "4.1.101.Final",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00316,
+      "epss": 0.00424,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1211,7 +1211,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/io.netty/netty-handler@4.1.101.Final",
-      "raptor_risk_estimate": 9.991042955324815,
+      "raptor_risk_estimate": 10.002289934335197,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1220,7 +1220,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 9.991042955324815
+        "final": 10.002289934335197
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -1525,7 +1525,7 @@
       "dep_version": "5.2.1",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00464,
+      "epss": 0.00447,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1540,7 +1540,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.httpcomponents.client5/httpclient5@5.2.1",
-      "raptor_risk_estimate": 5.827935610463643,
+      "raptor_risk_estimate": 5.826904522949565,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1549,7 +1549,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.827935610463643
+        "final": 5.826904522949565
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1573,7 +1573,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.0086,
+      "epss": 0.00965,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1588,7 +1588,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 7.1769245751106325,
+      "raptor_risk_estimate": 7.184734977201173,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1597,7 +1597,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.1769245751106325
+        "final": 7.184734977201173
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1669,7 +1669,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.08969,
+      "epss": 0.20693,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1684,7 +1684,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 8.61796885386011,
+      "raptor_risk_estimate": 9.583973116993473,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1693,7 +1693,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.61796885386011
+        "final": 9.583973116993473
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -1767,7 +1767,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00361,
+      "epss": 0.00375,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1782,7 +1782,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 5.272472543250536,
+      "raptor_risk_estimate": 5.273241567456375,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1791,7 +1791,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.272472543250536
+        "final": 5.273241567456375
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1815,7 +1815,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00697,
+      "epss": 0.00707,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1830,7 +1830,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 8.267076756547889,
+      "raptor_risk_estimate": 8.267935042491905,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1839,7 +1839,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.267076756547889
+        "final": 8.267935042491905
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -1863,7 +1863,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.31824,
+      "epss": 0.42749,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1878,7 +1878,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 14.293186861594162,
+      "raptor_risk_estimate": 29.74115643171123,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -1887,7 +1887,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 14.293186861594162
+        "final": 29.74115643171123
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -1984,6 +1984,102 @@
       },
       "risk_components": {
         "final": 8.250426009233985
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "BIT-tomcat-2026-55956",
+          "CVE-2026-55956"
+        ],
+        "id": "GHSA-5v3h-fjv2-54fg"
+      },
+      "cvss_score": 6.5,
+      "dep_name": "org.apache.tomcat.embed:tomcat-embed-core",
+      "dep_version": "10.1.16",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.01527,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.apache.tomcat.embed:tomcat-embed-core:10.1.16:GHSA-5v3h-fjv2-54fg",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
+      "raptor_risk_estimate": 7.226539224581027,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 7.226539224581027
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "BIT-tomcat-2026-55957",
+          "CVE-2026-55957"
+        ],
+        "id": "GHSA-7895-gffq-w6jq"
+      },
+      "cvss_score": 7.3,
+      "dep_name": "org.apache.tomcat.embed:tomcat-embed-core",
+      "dep_version": "10.1.16",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.02855,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.apache.tomcat.embed:tomcat-embed-core:10.1.16:GHSA-7895-gffq-w6jq",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
+      "raptor_risk_estimate": 8.226900333579353,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 8.226900333579353
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -2155,7 +2251,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00526,
+      "epss": 0.00575,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2170,7 +2266,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 7.592208061552805,
+      "raptor_risk_estimate": 7.596077214588427,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2179,7 +2275,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.592208061552805
+        "final": 7.596077214588427
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2299,7 +2395,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.04263,
+      "epss": 0.04347,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2314,7 +2410,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 3.08633094870619,
+      "raptor_risk_estimate": 3.0889264054008936,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2323,7 +2419,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 3.08633094870619
+        "final": 3.0889264054008936
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -2347,7 +2443,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00274,
+      "epss": 0.00387,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2362,7 +2458,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 9.986669130154112,
+      "raptor_risk_estimate": 9.998436802637197,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2371,7 +2467,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 9.986669130154112
+        "final": 9.998436802637197
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -2443,7 +2539,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00654,
+      "epss": 0.00671,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2458,7 +2554,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 10.026241834079524,
+      "raptor_risk_estimate": 10.028012191886715,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2467,7 +2563,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.026241834079524
+        "final": 10.028012191886715
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -2491,7 +2587,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.03686,
+      "epss": 0.03812,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2506,7 +2602,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 8.523618425214158,
+      "raptor_risk_estimate": 8.534432828108754,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2515,7 +2611,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.523618425214158
+        "final": 8.534432828108754
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -2587,7 +2683,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.03143,
+      "epss": 0.03197,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2602,7 +2698,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 1.9214563929829318,
+      "raptor_risk_estimate": 1.9225069349784065,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2611,7 +2707,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 1.9214563929829318
+        "final": 1.9225069349784065
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -2635,7 +2731,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.30433,
+      "epss": 0.31707,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2650,7 +2746,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 12.55035997402039,
+      "raptor_risk_estimate": 12.677200903970794,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2659,7 +2755,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.55035997402039
+        "final": 12.677200903970794
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -2683,7 +2779,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00643,
+      "epss": 0.0066,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2698,7 +2794,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 10.025096308439581,
+      "raptor_risk_estimate": 10.026866666246768,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2707,7 +2803,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.025096308439581
+        "final": 10.026866666246768
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -2769,6 +2865,54 @@
     {
       "advisory": {
         "aliases": [
+          "BIT-tomcat-2026-53404",
+          "CVE-2026-53404"
+        ],
+        "id": "GHSA-h792-v28v-ppgr"
+      },
+      "cvss_score": 7.3,
+      "dep_name": "org.apache.tomcat.embed:tomcat-embed-core",
+      "dep_version": "10.1.16",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.00671,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.apache.tomcat.embed:tomcat-embed-core:10.1.16:GHSA-h792-v28v-ppgr",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
+      "raptor_risk_estimate": 8.04444934074429,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 8.04444934074429
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "BIT-tomcat-2025-61795",
           "CVE-2025-61795"
         ],
@@ -2779,7 +2923,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.01249,
+      "epss": 0.01278,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2794,7 +2938,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 5.875547592731336,
+      "raptor_risk_estimate": 5.8773065067259385,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2803,7 +2947,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.875547592731336
+        "final": 5.8773065067259385
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2827,7 +2971,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00575,
+      "epss": 0.00586,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2842,7 +2986,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 8.256605668030899,
+      "raptor_risk_estimate": 8.257549782569315,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2851,9 +2995,57 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.256605668030899
+        "final": 8.257549782569315
       },
       "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "BIT-tomcat-2026-55276",
+          "CVE-2026-55276"
+        ],
+        "id": "GHSA-mqg3-r7h5-24x4"
+      },
+      "cvss_score": 9.1,
+      "dep_name": "org.apache.tomcat.embed:tomcat-embed-core",
+      "dep_version": "10.1.16",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.00607,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.apache.tomcat.embed:tomcat-embed-core:10.1.16:GHSA-mqg3-r7h5-24x4",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
+      "raptor_risk_estimate": 10.021347315436119,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 10.021347315436119
+      },
+      "severity": "critical",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -2923,7 +3115,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00461,
+      "epss": 0.00468,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2938,7 +3130,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 8.24682120826912,
+      "raptor_risk_estimate": 8.247422008429933,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2947,7 +3139,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.24682120826912
+        "final": 8.247422008429933
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -2971,7 +3163,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.10173,
+      "epss": 0.10593,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2986,7 +3178,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 11.622897301884281,
+      "raptor_risk_estimate": 11.66903875423456,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -2995,7 +3187,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 11.622897301884281
+        "final": 11.66903875423456
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -3019,7 +3211,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.03437,
+      "epss": 0.02635,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3034,7 +3226,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 7.141887568374862,
+      "raptor_risk_estimate": 7.084066560898418,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3043,7 +3235,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.141887568374862
+        "final": 7.084066560898418
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3115,7 +3307,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.64413,
+      "epss": 0.54263,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3130,7 +3322,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 14.10201765016952,
+      "raptor_risk_estimate": 13.207626477442304,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3139,7 +3331,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 14.10201765016952
+        "final": 13.207626477442304
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -3211,7 +3403,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00447,
+      "epss": 0.00454,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3226,7 +3418,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@10.1.16",
-      "raptor_risk_estimate": 8.245619607947496,
+      "raptor_risk_estimate": 8.246220408108309,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3235,7 +3427,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.245619607947496
+        "final": 8.246220408108309
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -3259,7 +3451,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.0086,
+      "epss": 0.00965,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3274,7 +3466,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 7.1769245751106325,
+      "raptor_risk_estimate": 7.184734977201173,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3283,7 +3475,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.1769245751106325
+        "final": 7.184734977201173
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3355,7 +3547,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.08969,
+      "epss": 0.20693,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3370,7 +3562,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 8.61796885386011,
+      "raptor_risk_estimate": 9.583973116993473,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3379,7 +3571,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.61796885386011
+        "final": 9.583973116993473
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -3453,7 +3645,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00361,
+      "epss": 0.00375,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3468,7 +3660,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 5.272472543250536,
+      "raptor_risk_estimate": 5.273241567456375,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3477,7 +3669,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.272472543250536
+        "final": 5.273241567456375
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3549,7 +3741,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00697,
+      "epss": 0.00707,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3564,7 +3756,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 8.267076756547889,
+      "raptor_risk_estimate": 8.267935042491905,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3573,7 +3765,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.267076756547889
+        "final": 8.267935042491905
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -3597,7 +3789,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.31824,
+      "epss": 0.42749,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3612,7 +3804,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 14.293186861594162,
+      "raptor_risk_estimate": 29.74115643171123,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3621,7 +3813,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 14.293186861594162
+        "final": 29.74115643171123
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -3718,6 +3910,102 @@
       },
       "risk_components": {
         "final": 8.250426009233985
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "BIT-tomcat-2026-55956",
+          "CVE-2026-55956"
+        ],
+        "id": "GHSA-5v3h-fjv2-54fg"
+      },
+      "cvss_score": 6.5,
+      "dep_name": "org.apache.tomcat.embed:tomcat-embed-core",
+      "dep_version": "9.0.83",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.01527,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.apache.tomcat.embed:tomcat-embed-core:9.0.83:GHSA-5v3h-fjv2-54fg",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
+      "raptor_risk_estimate": 7.226539224581027,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 7.226539224581027
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "BIT-tomcat-2026-55957",
+          "CVE-2026-55957"
+        ],
+        "id": "GHSA-7895-gffq-w6jq"
+      },
+      "cvss_score": 7.3,
+      "dep_name": "org.apache.tomcat.embed:tomcat-embed-core",
+      "dep_version": "9.0.83",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.02855,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.apache.tomcat.embed:tomcat-embed-core:9.0.83:GHSA-7895-gffq-w6jq",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
+      "raptor_risk_estimate": 8.226900333579353,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 8.226900333579353
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -3889,7 +4177,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00526,
+      "epss": 0.00575,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3904,7 +4192,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 7.592208061552805,
+      "raptor_risk_estimate": 7.596077214588427,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -3913,7 +4201,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.592208061552805
+        "final": 7.596077214588427
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -4033,7 +4321,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.04263,
+      "epss": 0.04347,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4048,7 +4336,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 3.08633094870619,
+      "raptor_risk_estimate": 3.0889264054008936,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4057,7 +4345,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 3.08633094870619
+        "final": 3.0889264054008936
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -4081,7 +4369,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00274,
+      "epss": 0.00387,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4096,7 +4384,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 9.986669130154112,
+      "raptor_risk_estimate": 9.998436802637197,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4105,7 +4393,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 9.986669130154112
+        "final": 9.998436802637197
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -4177,7 +4465,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00654,
+      "epss": 0.00671,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4192,7 +4480,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 10.026241834079524,
+      "raptor_risk_estimate": 10.028012191886715,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4201,7 +4489,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.026241834079524
+        "final": 10.028012191886715
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -4225,7 +4513,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.03686,
+      "epss": 0.03812,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4240,7 +4528,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 8.523618425214158,
+      "raptor_risk_estimate": 8.534432828108754,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4249,7 +4537,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.523618425214158
+        "final": 8.534432828108754
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4321,7 +4609,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.03143,
+      "epss": 0.03197,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4336,7 +4624,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 1.9214563929829318,
+      "raptor_risk_estimate": 1.9225069349784065,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4345,7 +4633,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 1.9214563929829318
+        "final": 1.9225069349784065
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -4369,7 +4657,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.30433,
+      "epss": 0.31707,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4384,7 +4672,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 12.55035997402039,
+      "raptor_risk_estimate": 12.677200903970794,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4393,7 +4681,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.55035997402039
+        "final": 12.677200903970794
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4417,7 +4705,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00643,
+      "epss": 0.0066,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4432,7 +4720,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 10.025096308439581,
+      "raptor_risk_estimate": 10.026866666246768,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4441,7 +4729,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.025096308439581
+        "final": 10.026866666246768
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -4503,6 +4791,54 @@
     {
       "advisory": {
         "aliases": [
+          "BIT-tomcat-2026-53404",
+          "CVE-2026-53404"
+        ],
+        "id": "GHSA-h792-v28v-ppgr"
+      },
+      "cvss_score": 7.3,
+      "dep_name": "org.apache.tomcat.embed:tomcat-embed-core",
+      "dep_version": "9.0.83",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.00671,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.apache.tomcat.embed:tomcat-embed-core:9.0.83:GHSA-h792-v28v-ppgr",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
+      "raptor_risk_estimate": 8.04444934074429,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 8.04444934074429
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "BIT-tomcat-2025-61795",
           "CVE-2025-61795"
         ],
@@ -4513,7 +4849,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.01249,
+      "epss": 0.01278,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4528,7 +4864,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 5.875547592731336,
+      "raptor_risk_estimate": 5.8773065067259385,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4537,7 +4873,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.875547592731336
+        "final": 5.8773065067259385
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -4561,7 +4897,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00575,
+      "epss": 0.00586,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4576,7 +4912,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 8.256605668030899,
+      "raptor_risk_estimate": 8.257549782569315,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4585,9 +4921,57 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.256605668030899
+        "final": 8.257549782569315
       },
       "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "BIT-tomcat-2026-55276",
+          "CVE-2026-55276"
+        ],
+        "id": "GHSA-mqg3-r7h5-24x4"
+      },
+      "cvss_score": 9.1,
+      "dep_name": "org.apache.tomcat.embed:tomcat-embed-core",
+      "dep_version": "9.0.83",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.00607,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.apache.tomcat.embed:tomcat-embed-core:9.0.83:GHSA-mqg3-r7h5-24x4",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
+      "raptor_risk_estimate": 10.021347315436119,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 10.021347315436119
+      },
+      "severity": "critical",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 0,
@@ -4657,7 +5041,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00461,
+      "epss": 0.00468,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4672,7 +5056,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 8.24682120826912,
+      "raptor_risk_estimate": 8.247422008429933,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4681,7 +5065,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.24682120826912
+        "final": 8.247422008429933
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4705,7 +5089,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.10173,
+      "epss": 0.10593,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4720,7 +5104,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 11.622897301884281,
+      "raptor_risk_estimate": 11.66903875423456,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4729,7 +5113,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 11.622897301884281
+        "final": 11.66903875423456
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -4753,7 +5137,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.03437,
+      "epss": 0.02635,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4768,7 +5152,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 7.141887568374862,
+      "raptor_risk_estimate": 7.084066560898418,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4777,7 +5161,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.141887568374862
+        "final": 7.084066560898418
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -4849,7 +5233,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.64413,
+      "epss": 0.54263,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4864,7 +5248,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 14.10201765016952,
+      "raptor_risk_estimate": 13.207626477442304,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4873,7 +5257,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 14.10201765016952
+        "final": 13.207626477442304
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4945,7 +5329,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00447,
+      "epss": 0.00454,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -4960,7 +5344,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.83",
-      "raptor_risk_estimate": 8.245619607947496,
+      "raptor_risk_estimate": 8.246220408108309,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -4969,7 +5353,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.245619607947496
+        "final": 8.246220408108309
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -4993,7 +5377,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.0086,
+      "epss": 0.00965,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5008,7 +5392,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 7.1769245751106325,
+      "raptor_risk_estimate": 7.184734977201173,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5017,7 +5401,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.1769245751106325
+        "final": 7.184734977201173
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -5041,7 +5425,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.08969,
+      "epss": 0.20693,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5056,7 +5440,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 8.61796885386011,
+      "raptor_risk_estimate": 9.583973116993473,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5065,7 +5449,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.61796885386011
+        "final": 9.583973116993473
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -5089,7 +5473,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00361,
+      "epss": 0.00375,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5104,7 +5488,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 5.272472543250536,
+      "raptor_risk_estimate": 5.273241567456375,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5113,7 +5497,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.272472543250536
+        "final": 5.273241567456375
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -5137,7 +5521,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.31824,
+      "epss": 0.42749,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5152,7 +5536,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 14.293186861594162,
+      "raptor_risk_estimate": 29.74115643171123,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5161,7 +5545,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 14.293186861594162
+        "final": 29.74115643171123
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -5271,6 +5655,102 @@
     {
       "advisory": {
         "aliases": [
+          "BIT-tomcat-2026-55956",
+          "CVE-2026-55956"
+        ],
+        "id": "GHSA-5v3h-fjv2-54fg"
+      },
+      "cvss_score": 6.5,
+      "dep_name": "org.apache.tomcat:tomcat-catalina",
+      "dep_version": "10.1.16",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.01527,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.apache.tomcat:tomcat-catalina:10.1.16:GHSA-5v3h-fjv2-54fg",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
+      "raptor_risk_estimate": 7.226539224581027,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 7.226539224581027
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "BIT-tomcat-2026-55957",
+          "CVE-2026-55957"
+        ],
+        "id": "GHSA-7895-gffq-w6jq"
+      },
+      "cvss_score": 7.3,
+      "dep_name": "org.apache.tomcat:tomcat-catalina",
+      "dep_version": "10.1.16",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.02855,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.apache.tomcat:tomcat-catalina:10.1.16:GHSA-7895-gffq-w6jq",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
+      "raptor_risk_estimate": 8.226900333579353,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 8.226900333579353
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "BIT-tomcat-2025-24813",
           "CVE-2025-24813"
         ],
@@ -5333,7 +5813,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00526,
+      "epss": 0.00575,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5348,7 +5828,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 7.592208061552805,
+      "raptor_risk_estimate": 7.596077214588427,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5357,7 +5837,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.592208061552805
+        "final": 7.596077214588427
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -5477,7 +5957,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.04263,
+      "epss": 0.04347,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5492,7 +5972,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 3.08633094870619,
+      "raptor_risk_estimate": 3.0889264054008936,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5501,7 +5981,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 3.08633094870619
+        "final": 3.0889264054008936
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -5573,7 +6053,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00654,
+      "epss": 0.00671,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5588,7 +6068,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 10.026241834079524,
+      "raptor_risk_estimate": 10.028012191886715,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5597,7 +6077,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.026241834079524
+        "final": 10.028012191886715
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -5669,7 +6149,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.03143,
+      "epss": 0.03197,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5684,7 +6164,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 1.9214563929829318,
+      "raptor_risk_estimate": 1.9225069349784065,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5693,7 +6173,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 1.9214563929829318
+        "final": 1.9225069349784065
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -5717,7 +6197,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.30433,
+      "epss": 0.31707,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5732,7 +6212,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 12.55035997402039,
+      "raptor_risk_estimate": 12.677200903970794,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5741,7 +6221,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.55035997402039
+        "final": 12.677200903970794
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -5765,7 +6245,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00643,
+      "epss": 0.0066,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5780,7 +6260,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 10.025096308439581,
+      "raptor_risk_estimate": 10.026866666246768,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5789,7 +6269,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.025096308439581
+        "final": 10.026866666246768
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -5851,6 +6331,54 @@
     {
       "advisory": {
         "aliases": [
+          "BIT-tomcat-2026-53404",
+          "CVE-2026-53404"
+        ],
+        "id": "GHSA-h792-v28v-ppgr"
+      },
+      "cvss_score": 7.3,
+      "dep_name": "org.apache.tomcat:tomcat-catalina",
+      "dep_version": "10.1.16",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.00671,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.apache.tomcat:tomcat-catalina:10.1.16:GHSA-h792-v28v-ppgr",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
+      "raptor_risk_estimate": 8.04444934074429,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 8.04444934074429
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "BIT-tomcat-2025-61795",
           "CVE-2025-61795"
         ],
@@ -5861,7 +6389,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.01249,
+      "epss": 0.01278,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5876,7 +6404,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 5.875547592731336,
+      "raptor_risk_estimate": 5.8773065067259385,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5885,7 +6413,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.875547592731336
+        "final": 5.8773065067259385
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -5909,7 +6437,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00461,
+      "epss": 0.00468,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5924,7 +6452,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 8.24682120826912,
+      "raptor_risk_estimate": 8.247422008429933,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5933,7 +6461,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.24682120826912
+        "final": 8.247422008429933
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -5957,7 +6485,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.10173,
+      "epss": 0.10593,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -5972,7 +6500,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 11.622897301884281,
+      "raptor_risk_estimate": 11.66903875423456,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -5981,7 +6509,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 11.622897301884281
+        "final": 11.66903875423456
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -6005,7 +6533,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.03437,
+      "epss": 0.02635,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6020,7 +6548,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 7.141887568374862,
+      "raptor_risk_estimate": 7.084066560898418,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6029,7 +6557,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.141887568374862
+        "final": 7.084066560898418
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -6053,7 +6581,7 @@
       "dep_version": "10.1.16",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.64413,
+      "epss": 0.54263,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6068,7 +6596,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@10.1.16",
-      "raptor_risk_estimate": 14.10201765016952,
+      "raptor_risk_estimate": 13.207626477442304,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6077,7 +6605,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 14.10201765016952
+        "final": 13.207626477442304
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -6197,7 +6725,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.0086,
+      "epss": 0.00965,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6212,7 +6740,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
-      "raptor_risk_estimate": 7.1769245751106325,
+      "raptor_risk_estimate": 7.184734977201173,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6221,7 +6749,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.1769245751106325
+        "final": 7.184734977201173
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -6245,7 +6773,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00361,
+      "epss": 0.00375,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6260,7 +6788,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
-      "raptor_risk_estimate": 5.272472543250536,
+      "raptor_risk_estimate": 5.273241567456375,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6269,7 +6797,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.272472543250536
+        "final": 5.273241567456375
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -6293,7 +6821,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.31824,
+      "epss": 0.42749,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6308,7 +6836,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
-      "raptor_risk_estimate": 14.293186861594162,
+      "raptor_risk_estimate": 29.74115643171123,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6317,7 +6845,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 14.293186861594162
+        "final": 29.74115643171123
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -6427,6 +6955,102 @@
     {
       "advisory": {
         "aliases": [
+          "BIT-tomcat-2026-55956",
+          "CVE-2026-55956"
+        ],
+        "id": "GHSA-5v3h-fjv2-54fg"
+      },
+      "cvss_score": 6.5,
+      "dep_name": "org.apache.tomcat:tomcat-catalina",
+      "dep_version": "9.0.83",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.01527,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.apache.tomcat:tomcat-catalina:9.0.83:GHSA-5v3h-fjv2-54fg",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
+      "raptor_risk_estimate": 7.226539224581027,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 7.226539224581027
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "BIT-tomcat-2026-55957",
+          "CVE-2026-55957"
+        ],
+        "id": "GHSA-7895-gffq-w6jq"
+      },
+      "cvss_score": 7.3,
+      "dep_name": "org.apache.tomcat:tomcat-catalina",
+      "dep_version": "9.0.83",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.02855,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.apache.tomcat:tomcat-catalina:9.0.83:GHSA-7895-gffq-w6jq",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
+      "raptor_risk_estimate": 8.226900333579353,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 8.226900333579353
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "BIT-tomcat-2025-24813",
           "CVE-2025-24813"
         ],
@@ -6489,7 +7113,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00526,
+      "epss": 0.00575,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6504,7 +7128,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
-      "raptor_risk_estimate": 7.592208061552805,
+      "raptor_risk_estimate": 7.596077214588427,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6513,7 +7137,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.592208061552805
+        "final": 7.596077214588427
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -6633,7 +7257,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.04263,
+      "epss": 0.04347,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6648,7 +7272,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
-      "raptor_risk_estimate": 3.08633094870619,
+      "raptor_risk_estimate": 3.0889264054008936,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6657,7 +7281,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 3.08633094870619
+        "final": 3.0889264054008936
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -6729,7 +7353,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00654,
+      "epss": 0.00671,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6744,7 +7368,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
-      "raptor_risk_estimate": 10.026241834079524,
+      "raptor_risk_estimate": 10.028012191886715,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6753,7 +7377,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.026241834079524
+        "final": 10.028012191886715
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -6825,7 +7449,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.03143,
+      "epss": 0.03197,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6840,7 +7464,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
-      "raptor_risk_estimate": 1.9214563929829318,
+      "raptor_risk_estimate": 1.9225069349784065,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6849,7 +7473,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 1.9214563929829318
+        "final": 1.9225069349784065
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -6873,7 +7497,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.30433,
+      "epss": 0.31707,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6888,7 +7512,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
-      "raptor_risk_estimate": 12.55035997402039,
+      "raptor_risk_estimate": 12.677200903970794,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6897,7 +7521,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.55035997402039
+        "final": 12.677200903970794
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -6921,7 +7545,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00643,
+      "epss": 0.0066,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -6936,7 +7560,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
-      "raptor_risk_estimate": 10.025096308439581,
+      "raptor_risk_estimate": 10.026866666246768,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -6945,7 +7569,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.025096308439581
+        "final": 10.026866666246768
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -7007,6 +7631,54 @@
     {
       "advisory": {
         "aliases": [
+          "BIT-tomcat-2026-53404",
+          "CVE-2026-53404"
+        ],
+        "id": "GHSA-h792-v28v-ppgr"
+      },
+      "cvss_score": 7.3,
+      "dep_name": "org.apache.tomcat:tomcat-catalina",
+      "dep_version": "9.0.83",
+      "direct": true,
+      "ecosystem": "Maven",
+      "epss": 0.00671,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Maven:org.apache.tomcat:tomcat-catalina:9.0.83:GHSA-h792-v28v-ppgr",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
+      "raptor_risk_estimate": 8.04444934074429,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 8.04444934074429
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "BIT-tomcat-2025-61795",
           "CVE-2025-61795"
         ],
@@ -7017,7 +7689,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.01249,
+      "epss": 0.01278,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7032,7 +7704,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
-      "raptor_risk_estimate": 5.875547592731336,
+      "raptor_risk_estimate": 5.8773065067259385,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7041,7 +7713,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.875547592731336
+        "final": 5.8773065067259385
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -7065,7 +7737,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00461,
+      "epss": 0.00468,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7080,7 +7752,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
-      "raptor_risk_estimate": 8.24682120826912,
+      "raptor_risk_estimate": 8.247422008429933,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7089,7 +7761,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.24682120826912
+        "final": 8.247422008429933
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7113,7 +7785,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.10173,
+      "epss": 0.10593,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7128,7 +7800,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
-      "raptor_risk_estimate": 11.622897301884281,
+      "raptor_risk_estimate": 11.66903875423456,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7137,7 +7809,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 11.622897301884281
+        "final": 11.66903875423456
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -7161,7 +7833,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.03437,
+      "epss": 0.02635,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7176,7 +7848,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
-      "raptor_risk_estimate": 7.141887568374862,
+      "raptor_risk_estimate": 7.084066560898418,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7185,7 +7857,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.141887568374862
+        "final": 7.084066560898418
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -7209,7 +7881,7 @@
       "dep_version": "9.0.83",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.64413,
+      "epss": 0.54263,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7224,7 +7896,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.apache.tomcat/tomcat-catalina@9.0.83",
-      "raptor_risk_estimate": 14.10201765016952,
+      "raptor_risk_estimate": 13.207626477442304,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7233,7 +7905,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 14.10201765016952
+        "final": 13.207626477442304
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7352,7 +8024,7 @@
       "dep_version": "11.0.18",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.0031,
+      "epss": 0.00256,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7367,7 +8039,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.eclipse.jetty/jetty-server@11.0.18",
-      "raptor_risk_estimate": 5.8185951706302355,
+      "raptor_risk_estimate": 5.815319951467872,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7376,7 +8048,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.8185951706302355
+        "final": 5.815319951467872
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -7399,7 +8071,7 @@
       "dep_version": "11.0.18",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.0044,
+      "epss": 0.00252,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7414,7 +8086,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.eclipse.jetty/jetty-server@11.0.18",
-      "raptor_risk_estimate": 8.245018807786687,
+      "raptor_risk_estimate": 8.228883032039194,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7423,7 +8095,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 8.245018807786687
+        "final": 8.228883032039194
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7493,7 +8165,7 @@
       "dep_version": "9.4.53.v20231009",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.0031,
+      "epss": 0.00256,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7508,7 +8180,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.eclipse.jetty/jetty-server@9.4.53.v20231009",
-      "raptor_risk_estimate": 5.8185951706302355,
+      "raptor_risk_estimate": 5.815319951467872,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7517,7 +8189,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 5.8185951706302355
+        "final": 5.815319951467872
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -7587,7 +8259,7 @@
       "dep_version": "9.4.53.v20231009",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00548,
+      "epss": 0.00569,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7602,7 +8274,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.eclipse.jetty/jetty-server@9.4.53.v20231009",
-      "raptor_risk_estimate": 7.924116764142774,
+      "raptor_risk_estimate": 7.925847068605909,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7611,7 +8283,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.924116764142774
+        "final": 7.925847068605909
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7682,7 +8354,7 @@
       "dep_version": "2.3.32",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00854,
+      "epss": 0.00574,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7697,7 +8369,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.freemarker/freemarker@2.3.32",
-      "raptor_risk_estimate": 10.047069572987638,
+      "raptor_risk_estimate": 10.017910738516282,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7706,7 +8378,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 10.047069572987638
+        "final": 10.017910738516282
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -7776,7 +8448,7 @@
       "dep_version": "3.1.2.RELEASE",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.00851,
+      "epss": 0.00866,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7791,7 +8463,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.thymeleaf/thymeleaf@3.1.2.RELEASE",
-      "raptor_risk_estimate": 9.936353232102874,
+      "raptor_risk_estimate": 9.937898146802103,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7800,7 +8472,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 9.936353232102874
+        "final": 9.937898146802103
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -7823,7 +8495,7 @@
       "dep_version": "3.1.2.RELEASE",
       "direct": true,
       "ecosystem": "Maven",
-      "epss": 0.01102,
+      "epss": 0.01122,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7838,7 +8510,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:maven/org.thymeleaf/thymeleaf@3.1.2.RELEASE",
-      "raptor_risk_estimate": 9.962204804736627,
+      "raptor_risk_estimate": 9.964264691002263,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -7847,7 +8519,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 9.962204804736627
+        "final": 9.964264691002263
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -7870,7 +8542,7 @@
       "dep_version": "6.12.6",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00547,
+      "epss": 0.00539,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7885,7 +8557,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/ajv@6.12.6",
-      "raptor_risk_estimate": 15.023361982589622,
+      "raptor_risk_estimate": 15.022112258903059,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -7894,7 +8566,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.023361982589622
+        "final": 15.022112258903059
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -7917,7 +8589,7 @@
       "dep_version": "1.19.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00388,
+      "epss": 0.00473,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7932,7 +8604,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/body-parser@1.19.1",
-      "raptor_risk_estimate": 7.3497079933252545,
+      "raptor_risk_estimate": 7.356214749162379,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -7941,7 +8613,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.3497079933252545
+        "final": 7.356214749162379
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -7964,7 +8636,7 @@
       "dep_version": "1.19.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00824,
+      "epss": 0.00956,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -7979,7 +8651,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/body-parser@1.19.1",
-      "raptor_risk_estimate": 8.564377234988871,
+      "raptor_risk_estimate": 8.576098581503933,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -7988,7 +8660,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.564377234988871
+        "final": 8.576098581503933
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8011,7 +8683,7 @@
       "dep_version": "1.19.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00412,
+      "epss": 0.00376,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8026,7 +8698,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/body-parser@1.19.1",
-      "raptor_risk_estimate": 3.6267622961868695,
+      "raptor_risk_estimate": 3.625402766967253,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8035,7 +8707,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 3.6267622961868695
+        "final": 3.625402766967253
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -8105,7 +8777,7 @@
       "dep_version": "1.1.11",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00455,
+      "epss": 0.00491,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8120,7 +8792,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/brace-expansion@1.1.11",
-      "raptor_risk_estimate": 7.354836847926283,
+      "raptor_risk_estimate": 7.357592650398475,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8129,7 +8801,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.354836847926283
+        "final": 7.357592650398475
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8152,7 +8824,7 @@
       "dep_version": "1.1.11",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00447,
+      "epss": 0.00501,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8167,7 +8839,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/brace-expansion@1.1.11",
-      "raptor_risk_estimate": 6.373661187726651,
+      "raptor_risk_estimate": 6.377243730940503,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8176,7 +8848,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.373661187726651
+        "final": 6.377243730940503
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8199,7 +8871,7 @@
       "dep_version": "1.1.11",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00643,
+      "epss": 0.00655,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8214,7 +8886,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/brace-expansion@1.1.11",
-      "raptor_risk_estimate": 7.3692282608366275,
+      "raptor_risk_estimate": 7.370146861660691,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8223,7 +8895,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.3692282608366275
+        "final": 7.370146861660691
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8246,7 +8918,7 @@
       "dep_version": "1.1.11",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00428,
+      "epss": 0.00437,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8261,7 +8933,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/brace-expansion@1.1.11",
-      "raptor_risk_estimate": 5.195957463890976,
+      "raptor_risk_estimate": 5.196444322327731,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8270,7 +8942,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.195957463890976
+        "final": 5.196444322327731
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8340,7 +9012,7 @@
       "dep_version": "1.1.11",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00647,
+      "epss": 0.00583,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8355,7 +9027,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/brace-expansion@1.1.11",
-      "raptor_risk_estimate": 15.038983528671709,
+      "raptor_risk_estimate": 15.028985739179175,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8364,7 +9036,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.038983528671709
+        "final": 15.028985739179175
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8387,7 +9059,7 @@
       "dep_version": "1.1.11",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00586,
+      "epss": 0.00611,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8402,7 +9074,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/brace-expansion@1.1.11",
-      "raptor_risk_estimate": 11.29185152934759,
+      "raptor_risk_estimate": 11.294785704043695,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8411,7 +9083,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.29185152934759
+        "final": 11.294785704043695
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -8481,7 +9153,7 @@
       "dep_version": "2.0.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00455,
+      "epss": 0.00491,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8496,7 +9168,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/brace-expansion@2.0.1",
-      "raptor_risk_estimate": 7.354836847926283,
+      "raptor_risk_estimate": 7.357592650398475,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8505,7 +9177,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.354836847926283
+        "final": 7.357592650398475
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8528,7 +9200,7 @@
       "dep_version": "2.0.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00447,
+      "epss": 0.00501,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8543,7 +9215,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/brace-expansion@2.0.1",
-      "raptor_risk_estimate": 6.373661187726651,
+      "raptor_risk_estimate": 6.377243730940503,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8552,7 +9224,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.373661187726651
+        "final": 6.377243730940503
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8575,7 +9247,7 @@
       "dep_version": "2.0.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00643,
+      "epss": 0.00655,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8590,7 +9262,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/brace-expansion@2.0.1",
-      "raptor_risk_estimate": 7.3692282608366275,
+      "raptor_risk_estimate": 7.370146861660691,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8599,7 +9271,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.3692282608366275
+        "final": 7.370146861660691
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8622,7 +9294,7 @@
       "dep_version": "2.0.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00428,
+      "epss": 0.00437,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8637,7 +9309,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/brace-expansion@2.0.1",
-      "raptor_risk_estimate": 5.195957463890976,
+      "raptor_risk_estimate": 5.196444322327731,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8646,7 +9318,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.195957463890976
+        "final": 5.196444322327731
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -8716,7 +9388,7 @@
       "dep_version": "2.0.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00647,
+      "epss": 0.00583,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8731,7 +9403,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/brace-expansion@2.0.1",
-      "raptor_risk_estimate": 15.038983528671709,
+      "raptor_risk_estimate": 15.028985739179175,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8740,7 +9412,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.038983528671709
+        "final": 15.028985739179175
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8763,7 +9435,7 @@
       "dep_version": "2.0.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00586,
+      "epss": 0.00611,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8778,7 +9450,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/brace-expansion@2.0.1",
-      "raptor_risk_estimate": 11.29185152934759,
+      "raptor_risk_estimate": 11.294785704043695,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8787,7 +9459,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.29185152934759
+        "final": 11.294785704043695
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -8857,7 +9529,7 @@
       "dep_version": "4.19.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00658,
+      "epss": 0.00564,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8872,7 +9544,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/browserslist@4.19.1",
-      "raptor_risk_estimate": 15.040701898740735,
+      "raptor_risk_estimate": 15.026017645423579,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8881,7 +9553,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.040701898740735
+        "final": 15.026017645423579
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -8904,7 +9576,7 @@
       "dep_version": "4.19.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00655,
+      "epss": 0.00474,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -8919,7 +9591,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/browserslist@4.19.1",
-      "raptor_risk_estimate": 7.370146861660691,
+      "raptor_risk_estimate": 7.356291299231051,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -8928,7 +9600,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.370146861660691
+        "final": 7.356291299231051
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -9025,6 +9697,53 @@
         "final": 15.073507145513119
       },
       "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-137199"
+        ],
+        "id": "GHSA-ghv9-86vm-4v8m"
+      },
+      "cvss_score": 9.2,
+      "dep_name": "cross-spawn",
+      "dep_version": "7.0.3",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.0101,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:cross-spawn:7.0.3:GHSA-ghv9-86vm-4v8m",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/cross-spawn@7.0.3",
+      "raptor_risk_estimate": 9.074048486874835,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 9.074048486874835
+      },
+      "severity": "critical",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 1,
@@ -9139,7 +9858,7 @@
       "dep_version": "6.2.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00636,
+      "epss": 0.00354,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9154,7 +9873,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/engine.io@6.2.1",
-      "raptor_risk_estimate": 7.36869241035592,
+      "raptor_risk_estimate": 7.347105290990403,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -9163,7 +9882,54 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.36869241035592
+        "final": 7.347105290990403
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-137200"
+        ],
+        "id": "GHSA-v775-f652-7rv6"
+      },
+      "cvss_score": 7.5,
+      "dep_name": "engine.io",
+      "dep_version": "6.2.1",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00921,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:engine.io:6.2.1:GHSA-v775-f652-7rv6",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/engine.io@6.2.1",
+      "raptor_risk_estimate": 7.390509179927455,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 7.390509179927455
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -9186,7 +9952,7 @@
       "dep_version": "2.0.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00453,
+      "epss": 0.0028,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9201,7 +9967,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/extract-zip@2.0.1",
-      "raptor_risk_estimate": 7.943058447612052,
+      "raptor_risk_estimate": 7.928755832781367,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -9210,7 +9976,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.943058447612052
+        "final": 7.928755832781367
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -9233,7 +9999,7 @@
       "dep_version": "2.0.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00526,
+      "epss": 0.00461,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9248,7 +10014,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/extract-zip@2.0.1",
-      "raptor_risk_estimate": 12.152436988061801,
+      "raptor_risk_estimate": 12.144221592844547,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -9257,7 +10023,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 12.152436988061801
+        "final": 12.144221592844547
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -9280,7 +10046,7 @@
       "dep_version": "3.2.7",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00839,
+      "epss": 0.00898,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9295,7 +10061,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/flatted@3.2.7",
-      "raptor_risk_estimate": 15.068976897149314,
+      "raptor_risk_estimate": 15.07819360933774,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -9304,7 +10070,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.068976897149314
+        "final": 15.07819360933774
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -9327,7 +10093,7 @@
       "dep_version": "3.2.7",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00838,
+      "epss": 0.00938,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9342,7 +10108,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/flatted@3.2.7",
-      "raptor_risk_estimate": 16.793451548588475,
+      "raptor_risk_estimate": 16.810860985118726,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -9351,7 +10117,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 16.793451548588475
+        "final": 16.810860985118726
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -9468,7 +10234,7 @@
       "dep_version": "1.14.8",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00486,
+      "epss": 0.00642,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9483,7 +10249,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/follow-redirects@1.14.8",
-      "raptor_risk_estimate": 6.7686331080507065,
+      "raptor_risk_estimate": 6.779619573906518,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -9492,7 +10258,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.7686331080507065
+        "final": 6.779619573906518
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -9515,7 +10281,7 @@
       "dep_version": "4.1.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00541,
+      "epss": 0.00552,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9530,7 +10296,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/js-yaml@4.1.0",
-      "raptor_risk_estimate": 7.361420153832077,
+      "raptor_risk_estimate": 7.36226220458747,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -9539,7 +10305,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.361420153832077
+        "final": 7.36226220458747
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -9562,7 +10328,7 @@
       "dep_version": "4.1.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00585,
+      "epss": 0.00517,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9577,7 +10343,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/js-yaml@4.1.0",
-      "raptor_risk_estimate": 15.029298170100814,
+      "raptor_risk_estimate": 15.018675518764999,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -9586,7 +10352,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.029298170100814
+        "final": 15.018675518764999
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -9654,7 +10420,7 @@
       "dep_version": "4.1.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00415,
+      "epss": 0.00386,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9669,7 +10435,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/js-yaml@4.1.0",
-      "raptor_risk_estimate": 5.195254223926777,
+      "raptor_risk_estimate": 5.193685457852791,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -9678,7 +10444,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.195254223926777
+        "final": 5.193685457852791
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -9739,53 +10505,6 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-2950"
-        ],
-        "id": "GHSA-f23m-r3pf-42rh"
-      },
-      "cvss_score": 6.5,
-      "dep_name": "lodash",
-      "dep_version": "4.17.21",
-      "direct": false,
-      "ecosystem": "npm",
-      "epss": 0.00337,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:npm:lodash:4.17.21:GHSA-f23m-r3pf-42rh",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:npm/lodash@4.17.21",
-      "raptor_risk_estimate": 6.36636341451325,
-      "reachability": {
-        "confidence": {
-          "level": "medium",
-          "numeric": 0.7
-        },
-        "verdict": "not_reachable"
-      },
-      "risk_components": {
-        "final": 6.36636341451325
-      },
-      "severity": "medium",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 1,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
           "CVE-2026-4800"
         ],
         "id": "GHSA-r5fr-rjxr-66jc"
@@ -9795,7 +10514,7 @@
       "dep_version": "4.17.21",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.02808,
+      "epss": 0.03067,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9810,7 +10529,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/lodash@4.17.21",
-      "raptor_risk_estimate": 8.137755892272539,
+      "raptor_risk_estimate": 8.159168477481487,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -9819,7 +10538,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.137755892272539
+        "final": 8.159168477481487
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -9889,7 +10608,7 @@
       "dep_version": "3.1.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00525,
+      "epss": 0.00517,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9904,7 +10623,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/minimatch@3.1.1",
-      "raptor_risk_estimate": 11.28469214308908,
+      "raptor_risk_estimate": 11.283753207186326,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -9913,7 +10632,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.28469214308908
+        "final": 11.283753207186326
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -9936,7 +10655,7 @@
       "dep_version": "3.1.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00577,
+      "epss": 0.00569,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9951,7 +10670,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/minimatch@3.1.1",
-      "raptor_risk_estimate": 8.542444109312951,
+      "raptor_risk_estimate": 8.541733724675677,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -9960,7 +10679,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.542444109312951
+        "final": 8.541733724675677
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -9983,7 +10702,7 @@
       "dep_version": "3.1.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00576,
+      "epss": 0.00638,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -9998,7 +10717,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/minimatch@3.1.1",
-      "raptor_risk_estimate": 11.290677859469143,
+      "raptor_risk_estimate": 11.297954612715493,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10007,56 +10726,9 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.290677859469143
+        "final": 11.297954612715493
       },
       "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 1,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-118764"
-        ],
-        "id": "GHSA-g3hv-75wg-m249"
-      },
-      "cvss_score": 6.9,
-      "dep_name": "minimatch",
-      "dep_version": "3.1.1",
-      "direct": false,
-      "ecosystem": "npm",
-      "epss": 0.00291,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:npm:minimatch:3.1.1:GHSA-g3hv-75wg-m249",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:npm/minimatch@3.1.1",
-      "raptor_risk_estimate": 6.75490002573094,
-      "reachability": {
-        "confidence": {
-          "level": "medium",
-          "numeric": 0.7
-        },
-        "verdict": "not_reachable"
-      },
-      "risk_components": {
-        "final": 6.75490002573094
-      },
-      "severity": "medium",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 1,
@@ -10077,7 +10749,7 @@
       "dep_version": "5.0.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00525,
+      "epss": 0.00517,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10092,7 +10764,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/minimatch@5.0.1",
-      "raptor_risk_estimate": 11.28469214308908,
+      "raptor_risk_estimate": 11.283753207186326,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10101,7 +10773,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.28469214308908
+        "final": 11.283753207186326
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -10124,7 +10796,7 @@
       "dep_version": "5.0.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00577,
+      "epss": 0.00569,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10139,7 +10811,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/minimatch@5.0.1",
-      "raptor_risk_estimate": 8.542444109312951,
+      "raptor_risk_estimate": 8.541733724675677,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10148,7 +10820,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.542444109312951
+        "final": 8.541733724675677
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -10171,7 +10843,7 @@
       "dep_version": "5.0.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00576,
+      "epss": 0.00638,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10186,7 +10858,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/minimatch@5.0.1",
-      "raptor_risk_estimate": 11.290677859469143,
+      "raptor_risk_estimate": 11.297954612715493,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10195,56 +10867,9 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.290677859469143
+        "final": 11.297954612715493
       },
       "severity": "high",
-      "ssvc_automatable": null,
-      "ssvc_exploitation": null,
-      "transitive_depth": 1,
-      "version_match_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      }
-    },
-    {
-      "advisory": {
-        "aliases": [
-          "CVE-2026-118764"
-        ],
-        "id": "GHSA-g3hv-75wg-m249"
-      },
-      "cvss_score": 6.9,
-      "dep_name": "minimatch",
-      "dep_version": "5.0.1",
-      "direct": false,
-      "ecosystem": "npm",
-      "epss": 0.00291,
-      "exploit_evidence": {
-        "edb_ids": [],
-        "github_poc_urls": [],
-        "kev_listed": false,
-        "msf_modules": []
-      },
-      "exposure_factor": 0.0,
-      "finding_id": "sca:vuln:npm:minimatch:5.0.1:GHSA-g3hv-75wg-m249",
-      "in_kev": false,
-      "parser_confidence": {
-        "level": "high",
-        "numeric": 0.95
-      },
-      "purl": "pkg:npm/minimatch@5.0.1",
-      "raptor_risk_estimate": 6.75490002573094,
-      "reachability": {
-        "confidence": {
-          "level": "medium",
-          "numeric": 0.7
-        },
-        "verdict": "not_reachable"
-      },
-      "risk_components": {
-        "final": 6.75490002573094
-      },
-      "severity": "medium",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 1,
@@ -10312,7 +10937,7 @@
       "dep_version": "3.3.3",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.0033,
+      "epss": 0.00434,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10327,7 +10952,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/nanoid@3.3.3",
-      "raptor_risk_estimate": 8.030826444347555,
+      "raptor_risk_estimate": 8.039530697489358,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10336,7 +10961,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.030826444347555
+        "final": 8.039530697489358
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -10453,7 +11078,7 @@
       "dep_version": "3.3.3",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00296,
+      "epss": 0.00371,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10468,7 +11093,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/nanoid@3.3.3",
-      "raptor_risk_estimate": 7.244763181847327,
+      "raptor_risk_estimate": 7.250427886929059,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10477,7 +11102,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.244763181847327
+        "final": 7.250427886929059
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -10500,7 +11125,7 @@
       "dep_version": "2.3.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00425,
+      "epss": 0.00476,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10515,7 +11140,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/picomatch@2.3.1",
-      "raptor_risk_estimate": 5.195795177745391,
+      "raptor_risk_estimate": 5.198554042220332,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10524,7 +11149,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.195795177745391
+        "final": 5.198554042220332
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -10547,7 +11172,7 @@
       "dep_version": "2.3.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.0042,
+      "epss": 0.00459,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10562,7 +11187,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/picomatch@2.3.1",
-      "raptor_risk_estimate": 7.352157595522759,
+      "raptor_risk_estimate": 7.355143048200969,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10571,7 +11196,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.352157595522759
+        "final": 7.355143048200969
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -10641,7 +11266,7 @@
       "dep_version": "6.9.6",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00368,
+      "epss": 0.00423,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10656,7 +11281,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/qs@6.9.6",
-      "raptor_risk_estimate": 14.99539941510269,
+      "raptor_risk_estimate": 15.003991265447839,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10665,7 +11290,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 14.99539941510269
+        "final": 15.003991265447839
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -10688,7 +11313,7 @@
       "dep_version": "6.9.6",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.0045,
+      "epss": 0.00466,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10703,7 +11328,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/qs@6.9.6",
-      "raptor_risk_estimate": 6.177741441969654,
+      "raptor_risk_estimate": 6.178770274892607,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10712,7 +11337,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.177741441969654
+        "final": 6.178770274892607
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -10735,7 +11360,7 @@
       "dep_version": "6.9.6",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.15622,
+      "epss": 0.20035,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10750,7 +11375,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/qs@6.9.6",
-      "raptor_risk_estimate": 17.378310054463903,
+      "raptor_risk_estimate": 18.067688883066303,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10759,7 +11384,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 17.378310054463903
+        "final": 18.067688883066303
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -10782,7 +11407,7 @@
       "dep_version": "6.9.6",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00542,
+      "epss": 0.00534,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10797,7 +11422,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/qs@6.9.6",
-      "raptor_risk_estimate": 15.022580905285523,
+      "raptor_risk_estimate": 15.02133118159895,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10806,7 +11431,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.022580905285523
+        "final": 15.02133118159895
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -10874,7 +11499,7 @@
       "dep_version": "6.0.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.01122,
+      "epss": 0.01162,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10889,7 +11514,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/serialize-javascript@6.0.0",
-      "raptor_risk_estimate": 5.3322449354859875,
+      "raptor_risk_estimate": 5.334449577463744,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10898,7 +11523,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.3322449354859875
+        "final": 5.334449577463744
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -10922,7 +11547,7 @@
       "dep_version": "6.0.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00307,
+      "epss": 0.00324,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10937,7 +11562,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/serialize-javascript@6.0.0",
-      "raptor_risk_estimate": 2.05618208257359,
+      "raptor_risk_estimate": 2.0565464609004684,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10946,7 +11571,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 2.05618208257359
+        "final": 2.0565464609004684
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -10969,7 +11594,7 @@
       "dep_version": "6.0.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00491,
+      "epss": 0.00536,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -10984,7 +11609,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/serialize-javascript@6.0.0",
-      "raptor_risk_estimate": 5.787972884980134,
+      "raptor_risk_estimate": 5.790682757411124,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -10993,7 +11618,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.787972884980134
+        "final": 5.790682757411124
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -11061,7 +11686,7 @@
       "dep_version": "6.0.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.01122,
+      "epss": 0.01162,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11076,7 +11701,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/serialize-javascript@6.0.1",
-      "raptor_risk_estimate": 5.3322449354859875,
+      "raptor_risk_estimate": 5.334449577463744,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -11085,7 +11710,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.3322449354859875
+        "final": 5.334449577463744
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -11109,7 +11734,7 @@
       "dep_version": "6.0.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00307,
+      "epss": 0.00324,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11124,7 +11749,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/serialize-javascript@6.0.1",
-      "raptor_risk_estimate": 2.05618208257359,
+      "raptor_risk_estimate": 2.0565464609004684,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -11133,7 +11758,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 2.05618208257359
+        "final": 2.0565464609004684
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -11156,7 +11781,7 @@
       "dep_version": "6.0.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00491,
+      "epss": 0.00536,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11171,7 +11796,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/serialize-javascript@6.0.1",
-      "raptor_risk_estimate": 5.787972884980134,
+      "raptor_risk_estimate": 5.790682757411124,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -11180,7 +11805,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.787972884980134
+        "final": 5.790682757411124
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -11203,7 +11828,7 @@
       "dep_version": "4.2.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.0063,
+      "epss": 0.00543,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11218,7 +11843,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/socket.io-parser@4.2.1",
-      "raptor_risk_estimate": 7.3682331099438905,
+      "raptor_risk_estimate": 7.361573253969422,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -11227,7 +11852,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.3682331099438905
+        "final": 7.361573253969422
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -11250,7 +11875,7 @@
       "dep_version": "4.2.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00523,
+      "epss": 0.00572,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11265,7 +11890,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/socket.io-parser@4.2.1",
-      "raptor_risk_estimate": 8.537649013011338,
+      "raptor_risk_estimate": 8.542000118914656,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -11274,7 +11899,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.537649013011338
+        "final": 8.542000118914656
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -11297,7 +11922,7 @@
       "dep_version": "4.2.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.01059,
+      "epss": 0.01257,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11312,7 +11937,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/socket.io-parser@4.2.1",
-      "raptor_risk_estimate": 7.2037111403534215,
+      "raptor_risk_estimate": 7.218463869587897,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -11321,7 +11946,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 7.2037111403534215
+        "final": 7.218463869587897
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -11391,7 +12016,7 @@
       "dep_version": "1.0.2",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00455,
+      "epss": 0.00493,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11406,7 +12031,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/source-map-js@1.0.2",
-      "raptor_risk_estimate": 8.531610743594484,
+      "raptor_risk_estimate": 8.534985070621548,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -11415,7 +12040,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.531610743594484
+        "final": 8.534985070621548
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -11534,7 +12159,7 @@
       "dep_version": "2.1.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00553,
+      "epss": 0.00604,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11549,7 +12174,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/tar-fs@2.1.1",
-      "raptor_risk_estimate": 8.540312955401125,
+      "raptor_risk_estimate": 8.544841657463762,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -11558,9 +12183,56 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 8.540312955401125
+        "final": 8.544841657463762
       },
       "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-140012"
+        ],
+        "id": "GHSA-6jpm-p5cq-9q44"
+      },
+      "cvss_score": 5.3,
+      "dep_name": "terser",
+      "dep_version": "5.20.0",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00449,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:terser:5.20.0:GHSA-6jpm-p5cq-9q44",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/terser@5.20.0",
+      "raptor_risk_estimate": 5.19709346691007,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.19709346691007
+      },
+      "severity": "medium",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 1,
@@ -11581,7 +12253,7 @@
       "dep_version": "0.2.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00376,
+      "epss": 0.00404,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11596,7 +12268,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/tmp@0.2.1",
-      "raptor_risk_estimate": 11.267204461900274,
+      "raptor_risk_estimate": 11.270490737559918,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -11605,7 +12277,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.267204461900274
+        "final": 11.270490737559918
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -11628,7 +12300,7 @@
       "dep_version": "0.2.1",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00434,
+      "epss": 0.00409,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11643,7 +12315,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/tmp@0.2.1",
-      "raptor_risk_estimate": 11.274011747195246,
+      "raptor_risk_estimate": 11.271077572499133,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -11652,7 +12324,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.274011747195246
+        "final": 11.271077572499133
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -11675,7 +12347,7 @@
       "dep_version": "0.7.32",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.01725,
+      "epss": 0.01843,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11690,7 +12362,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/ua-parser-js@0.7.32",
-      "raptor_risk_estimate": 15.207383795436584,
+      "raptor_risk_estimate": 15.225817219813443,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -11699,7 +12371,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 15.207383795436584
+        "final": 15.225817219813443
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -11722,7 +12394,7 @@
       "dep_version": "5.82.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00233,
+      "epss": 0.0023,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11737,7 +12409,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/webpack@5.82.0",
-      "raptor_risk_estimate": 11.250420982638527,
+      "raptor_risk_estimate": 11.250068881674997,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -11746,7 +12418,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.250420982638527
+        "final": 11.250068881674997
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -11816,7 +12488,7 @@
       "dep_version": "5.82.0",
       "direct": false,
       "ecosystem": "npm",
-      "epss": 0.00233,
+      "epss": 0.0023,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -11831,7 +12503,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:npm/webpack@5.82.0",
-      "raptor_risk_estimate": 11.250420982638527,
+      "raptor_risk_estimate": 11.250068881674997,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -11840,9 +12512,56 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.250420982638527
+        "final": 11.250068881674997
       },
       "severity": "low",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-140009"
+        ],
+        "id": "GHSA-37g9-w4hg-h9qr"
+      },
+      "cvss_score": 7.5,
+      "dep_name": "ws",
+      "dep_version": "8.2.3",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00769,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:ws:8.2.3:GHSA-37g9-w4hg-h9qr",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/ws@8.2.3",
+      "raptor_risk_estimate": 7.378873569489303,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 7.378873569489303
+      },
+      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 1,
@@ -11982,6 +12701,53 @@
       },
       "risk_components": {
         "final": 15.160675372651147
+      },
+      "severity": "high",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-140009"
+        ],
+        "id": "GHSA-37g9-w4hg-h9qr"
+      },
+      "cvss_score": 7.5,
+      "dep_name": "ws",
+      "dep_version": "8.5.0",
+      "direct": false,
+      "ecosystem": "npm",
+      "epss": 0.00769,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:npm:ws:8.5.0:GHSA-37g9-w4hg-h9qr",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:npm/ws@8.5.0",
+      "raptor_risk_estimate": 7.378873569489303,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 7.378873569489303
       },
       "severity": "high",
       "ssvc_automatable": null,
