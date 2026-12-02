@@ -5325,6 +5325,7 @@ def _review_one_function_impl(
                 call_edge_index=call_edge_index,
                 checklist_index=checklist_index,
                 occurrences=shared.chain_occurrences,
+                functions=config.functions,
             )
         except Exception:
             logger.debug(
@@ -30749,6 +30750,7 @@ def _inject_chain_targets(
     checklist_index: dict[tuple, dict] | None = None,
     *,
     occurrences=None,
+    functions: list[str] | None = None,
 ) -> int:
     """Inject callers and callees of a confirmed finding into the TaskGraph.
 
@@ -30818,6 +30820,27 @@ def _inject_chain_targets(
             or occurrences.get((t_file, t_name)) != gap["line_start"]
         ):
             continue
+        if functions:
+            # The compact neighbour index omits class metadata. Recover it
+            # from the same exact checklist occurrence before qualified matching.
+            source_hit = _checklist_item_index(checklist).get((t_file, t_name))
+            if source_hit is None or source_hit[1].get("line_start", 0) != gap.get("line_start", 0):
+                continue
+            gap["metadata"] = dict(source_hit[1].get("metadata") or {})
+            # Neighbour context remains discoverable; explicit review selection
+            # also fences newly scheduled units. Reuse ordinary class/line
+            # matching without allowing a new task's pinned flag to bypass it.
+            simple: set[str] = set()
+            lined: dict[str, set[int]] = {}
+            for spec in functions:
+                head, _, last = spec.rpartition(":")
+                if head and last.isdigit():
+                    name = head if ":" in head else f"{t_file}:{head}"
+                    lined.setdefault(name, set()).add(int(last))
+                else:
+                    simple.add(spec if ":" in spec else f"{t_file}:{spec}")
+            if not _fn_filter_match(gap, (simple, lined)):
+                continue
         gap["force_review"] = True
         key = f"{t_file}:{t_name}:{gap.get('line_start', 0)}"
         if graph.inject_task(key, gap, finding_priority, requeue=True):
