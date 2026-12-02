@@ -151,9 +151,9 @@ class TestLanguageGate:
         # Exactly one semgrep leg, prepended to the baseline chain.
         baseline = self._chain_without_semgrep_keys(cwe, "src/index.php")
         assert chain[1:] == baseline
-        assert [e["config"]["query"] for e in chain if e["type"] == "codeql"] == [
-            str(codeql_chain_catalogue[lookup(cwe)["codeql"]]),
-        ]
+        # CodeQL has no PHP extractor: installed foreign-pack presence cannot
+        # make its query applicable. The curated PHP Semgrep positive remains.
+        assert [e["config"]["query"] for e in chain if e["type"] == "codeql"] == []
         assert [e["type"] for e in chain].count("semgrep") == 1
 
     @staticmethod
@@ -174,14 +174,19 @@ class TestLanguageGate:
         from the real table equals the chain built from the entry
         stripped of its semgrep keys — the semgrep leg is the ONLY
         delta the wiring introduces, and only on PHP targets."""
+        positive_languages = 0
+        query = lookup(cwe)["codeql"]
+        compatible_suffixes = {"py": {".py"}, "js": {".js"}}[query.split("/", 1)[0]]
         for path in _NON_PHP_PATHS:
             with_keys = _cwe_fallback_chain(cwe, "", path)
             without = self._chain_without_semgrep_keys(cwe, path)
             assert with_keys == without, (cwe, path)
-            assert [e["config"]["query"] for e in with_keys if e["type"] == "codeql"] == [
-                str(codeql_chain_catalogue[lookup(cwe)["codeql"]]),
-            ]
+            compatible = not path or Path(path).suffix in compatible_suffixes
+            expected_queries = [str(codeql_chain_catalogue[query])] if compatible else []
+            assert [e["config"]["query"] for e in with_keys if e["type"] == "codeql"] == expected_queries
+            positive_languages += bool(path and compatible)
             assert all(e["type"] != "semgrep" for e in with_keys)
+        assert positive_languages > 0  # Installed matching-language queries still dispatch.
 
     def test_sibling_class_untouched(self):
         # CWE-23 (relative path traversal) shares CWE-22's sink
