@@ -1,7 +1,6 @@
 """Conditional DOM reading through original native context and SDK transport."""
 from contextlib import ExitStack
 import json
-from pathlib import Path
 
 import pytest
 from core.audit import orchestrator as orch, pipeline, primary_review_input as primary
@@ -38,6 +37,10 @@ SOURCES={
     'created': 'export function render(s) {\n const local = document.implementation.createHTMLDocument("");\n local.body.innerHTML = "<p>" + s + "</p>";\n}',
     'escape': 'export function render(s, consume) {\n const local = document.implementation.createHTMLDocument("");\n local.body.innerHTML = "<p>" + s + "</p>";\n consume(local);\n}',
     'rebound': 'export function render(document, s) {\n const local = document.implementation.createHTMLDocument("");\n local.body.innerHTML = "<p>" + s + "</p>";\n}',
+    'returned': 'export function render(s) {\n const local = document.implementation.createHTMLDocument("");\n local.body.innerHTML = s;\n return local;\n}',
+    'stored': 'export function render(s) {\n const local = document.implementation.createHTMLDocument("");\n local.body.innerHTML = s;\n globalThis.saved = local;\n}',
+    'closure': 'export function render(s) {\n const local = document.implementation.createHTMLDocument("");\n local.body.innerHTML = s;\n return () => local;\n}',
+    'activated': 'export function render(s) {\n const local = document.implementation.createHTMLDocument("");\n local.body.innerHTML = s;\n document.body.appendChild(local.body);\n}',
 }
 
 
@@ -110,6 +113,14 @@ def test_original_native_dom_reference_reaches_sdk_without_deciding_response(
         text=json.dumps(request['messages'],ensure_ascii=False)
         assert 'createHTMLDocument constructs a new document tree' in text
         assert 'Scripting is disabled for nodes' in text
+        assert 'calling it does not expose lexical locals' in text
+        assert 'Scope exit is not escape' in text
+        assert 'innerHTML-created script elements do not execute by default' in text
+        assert 'event handlers can execute' in text
+        assert 'Trusted Types' in text
+        system_text=json.dumps(request.get('system'),ensure_ascii=False)
+        assert 'LEXICAL SCOPE AND ESCAPE' in system_text
+        assert 'downstream validation' in system_text
         assert 'Unknown consumers and escape effects remain unresolved' in text
         assert 'custom, shadowed, rebound or replaced' in text
         assert 'reference does not establish source/build/module correspondence' in text
@@ -117,6 +128,8 @@ def test_original_native_dom_reference_reaches_sdk_without_deciding_response(
         assert 'https://html.spec.whatwg.org/' in text
         if variant=='escape':assert 'consume(local)' in text
         if variant=='rebound':assert 'render(document, s)' in text
+        for name,fragment in [('returned','return local'),('stored','globalThis.saved'),('closure','return () => local'),('activated','appendChild(local.body)')]:
+            if variant==name:assert fragment in text
         outcome,=result.outcomes
         assert outcome.review_result['status']==supplied['status']
         assert outcome.review_result['cwe']==supplied['cwe']
@@ -131,8 +144,8 @@ def test_original_native_dom_reference_reaches_sdk_without_deciding_response(
 
 
 @pytest.mark.parametrize('suffix,language,pack',[
-    ('.jsx','javascript','javascript-security-2'),
-    ('.tsx','tsx','tsx-security-2'),
+    ('.jsx','javascript','javascript-security-3'),
+    ('.tsx','tsx','tsx-security-3'),
 ])
 def test_dom_alias_uses_existing_canonical_language_and_pack(suffix,language,pack):
     from core.inventory.languages import detect_language

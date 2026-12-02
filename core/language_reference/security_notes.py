@@ -12,7 +12,7 @@ PACK_VERSIONS = (
     ('csharp', 'csharp-security-1'),
     ('go', 'go-security-1'),
     ('java', 'java-security-1'),
-    ('javascript', 'javascript-security-2'),
+    ('javascript', 'javascript-security-3'),
     ('kotlin', 'kotlin-security-1'),
     ('lua', 'lua-security-1'),
     ('objc', 'objc-security-1'),
@@ -23,8 +23,8 @@ PACK_VERSIONS = (
     ('scala', 'scala-security-1'),
     ('shell', 'shell-security-1'),
     ('swift', 'swift-security-1'),
-    ('tsx', 'tsx-security-2'),
-    ('typescript', 'typescript-security-2'),
+    ('tsx', 'tsx-security-3'),
+    ('typescript', 'typescript-security-3'),
     ('yaml', 'yaml-security-1'),
 )
 
@@ -329,40 +329,36 @@ ENTRIES = (
 # One shared neutral API contract for JS and TS. These are standard-platform
 # conditions, never a claim that a target's object is the standard DOM.
 _DOM_DOCUMENT_RULE = (
-    "Under the standard DOM/HTML algorithms, createHTMLDocument constructs "
-    "a new document tree without creating or attaching a browsing context. "
-    "Scripting is disabled for nodes whose node document has no browsing "
-    "context. Parsing HTML text into such a document is not by itself "
-    "evidence of script execution in an active document. Conversely, an "
-    "HTML sink in an active document has a different execution context. "
-    "Trace the actual receiver and subsequent use rather than treating "
-    "all innerHTML assignments as equivalent."
+    "Standard createHTMLDocument constructs a new document tree without a browsing "
+    "context. Scripting is disabled for nodes there. Parsing is not by itself evidence "
+    "of script execution. innerHTML-created script elements do not execute by default; "
+    "event handlers can execute in a scripting-enabled active document. Trusted Types "
+    "parser-options policy can change script execution."
 )
 _DOM_DOCUMENT_CONDITIONS = (
-    "These rules require the standard DOM API identity; a custom, shadowed, "
-    "rebound or replaced object/method has an unresolved contract.",
-    "Creation alone establishes neither later activation nor permanent "
-    "isolation. Inspect returns, aliases, stored references, callbacks, "
-    "adoption/import and transfer into an active document. Unknown consumers "
-    "and escape effects remain unresolved, not assumed safe or exploitable.",
-    "Do not invent a future attachment absent from the source; do not infer "
-    "that attachment is impossible when the value escapes the shown scope.",
-    "HTML parsing, event handlers, resource loading and script execution are "
-    "distinct effects. This note does not prove a sanitizer, absence of all "
-    "effects, a vulnerability, or a target verdict.",
+    "Requires standard API identity; custom, shadowed, rebound or replaced APIs "
+    "have unresolved contracts.",
+    "In a complete ordinary JS/TS function, calling it does not expose lexical locals. "
+    "Require an evidenced return, external store, pass or escaping closure for later "
+    "access/activation. Scope exit is not escape or evidence of required cleanup.",
+    "Preserve actual escapes/adoption, aliases, hooks and incomplete/truncated scope. "
+    "Unknown consumers and escape effects remain unresolved; do not assume a fragment is complete.",
+    "Do not invent later activation or downstream validation. This is not sanitization, "
+    "no-effects proof, or a target verdict.",
 )
 _DOM_DOCUMENT_FACTS = (
     "actual runtime/platform and DOM API identity",
-    "receiver allocation and node document/browsing-context association",
-    "subsequent activation, transfer, adoption, aliases and escape consumers",
+    "node document and scripting context; policy; shown scope and escape paths",
 )
 _DOM_DOCUMENT_CITATIONS = (
     "https://dom.spec.whatwg.org/#dom-domimplementation-createhtmldocument",
     "https://html.spec.whatwg.org/multipage/webappapis.html#enabling-and-disabling-scripting",
+    "https://html.spec.whatwg.org/multipage/scripting.html#the-script-element",
+    "https://tc39.es/ecma262/2026/multipage/executable-code-and-execution-contexts.html#sec-getidentifierreference",
 )
 ENTRIES += (
     ReferenceEntry(
-        entry_id="javascript.dom-document-execution-context", version=1,
+        entry_id="javascript.dom-document-execution-context", version=2,
         language="javascript", editions=("es2015", "es2020", "es2022"),
         title="DOM document creation, HTML parsing and execution context",
         topics=("DOM", "createHTMLDocument", "innerHTML", "document", "scripting", "execution context"),
@@ -371,7 +367,7 @@ ENTRIES += (
         required_target_facts=_DOM_DOCUMENT_FACTS, citations=_DOM_DOCUMENT_CITATIONS,
     ),
     ReferenceEntry(
-        entry_id="typescript.dom-document-execution-context", version=1,
+        entry_id="typescript.dom-document-execution-context", version=2,
         language="typescript", editions=("typescript4.9", "typescript5"),
         title="DOM document creation, HTML parsing and execution context",
         topics=("DOM", "createHTMLDocument", "innerHTML", "document", "scripting", "execution context"),
@@ -380,7 +376,7 @@ ENTRIES += (
         required_target_facts=_DOM_DOCUMENT_FACTS, citations=_DOM_DOCUMENT_CITATIONS,
     ),
     ReferenceEntry(
-        entry_id="tsx.dom-document-execution-context", version=1,
+        entry_id="tsx.dom-document-execution-context", version=2,
         language="tsx", editions=("typescript4.9", "typescript5"),
         title="DOM document creation, HTML parsing and execution context",
         topics=("DOM", "createHTMLDocument", "innerHTML", "document", "scripting", "execution context"),
