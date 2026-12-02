@@ -752,7 +752,7 @@ def build_inventory(
     build_tus = extract_build_tus(target_path)  # type: ignore[arg-type]
     # Rust crate-module set (mod-tree membership), same role for .rs sources.
     crate_modules = extract_rust_crate_modules(target_path)  # type: ignore[arg-type]
-    cfg_fp = macro_config.fingerprint() if macro_config else ""
+    cfg_fp = (macro_config.fingerprint() if macro_config else "") + "|declarations-v2|go-call-identity-v1"
     # Fold the membership sets into the cache key: a compile_commands / mod-tree
     # change (a file added to / removed from the build) must invalidate cached
     # build_excluded marks even when file contents are unchanged.
@@ -864,7 +864,7 @@ def build_inventory(
     # entries parsed under a STALE macro config / TU set (stale
     # ``build_excluded`` marks, stale #ifdef blanking) after
     # compile_commands.json changes.
-    parse_fingerprint = cfg_fp + ("|unreachable" if allow_unreachable else "")
+    parse_fingerprint = "symbols=2|go-quality=2|unresolved-calls=1|typed-dispatch=1|script-literals=1|script-physical=1|perl-prologue=1|objc-physical=2|header-code-probe=1|tu-macros=1|" + cfg_fp + ("|unreachable" if allow_unreachable else "")
     old_parse_fp = (
         old_inventory.get('parse_fingerprint', '')
         if isinstance(old_inventory, dict) else ''

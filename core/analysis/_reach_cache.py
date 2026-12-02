@@ -105,7 +105,15 @@ logger = logging.getLogger(__name__)
 # over-claimed identity.
 # V13: direct C implementation includes contribute caller/callee edges.
 # An older index silently omits wrapper callers of included static helpers.
-_CACHE_VERSION = 13
+# V14: physical definition IDs distinguish same-line namespace declarations;
+# namespace extraction schema and parse configuration participate in the key.
+# V15: explicit Go identity/extraction loss is retained through graph readers.
+# V17: captured Go package values affect cross-file opaque-call loss;
+# V16: discarded invocation sites share loss accounting without inventing edges;
+# both extraction schemas participate in persisted adjacency identity.
+# V18: typed Go loss and generalized observations coexist without schema aliasing.
+# V19: Go file-level loss never synthesizes per-function uncertain callers.
+_CACHE_VERSION = 19
 
 # Test-override seam: when set (tests monkeypatch a tmp dir here) it
 # wins over the env-derived default. Production leaves it None so
@@ -130,7 +138,7 @@ def _cache_dir() -> Path:
 # entry of the same name. Also doubles as a cheap "is this a raptor
 # cache file" check before handing bytes to the JSON decoder. The
 # numeric suffix tracks ``_CACHE_VERSION``.
-_HEADER_MAGIC = b"RAPTOR-REACHABILITY-CACHE-V13\n"
+_HEADER_MAGIC = b"RAPTOR-REACHABILITY-CACHE-V19\n"
 
 # Suffix of current-format entries. Legacy ``.pickle`` entries are
 # never loaded, but eviction / clearing still sweeps them so retired
@@ -230,7 +238,8 @@ def compute_fingerprint(inventory: dict[str, Any]) -> str | None:
     The fingerprint folds:
       * ``_CACHE_VERSION``                         — schema-shape salt
       * extractor identity (available grammars)    — extraction quality
-      * sorted ``(path, sha256)`` over every file  — content shape
+      * inventory parse fingerprint               — producer/configuration
+      * sorted ``(path, sha256, symbol_schema)``    — content and identity shape
 
     Excluding ``mtime`` and other volatile fields is deliberate —
     two builds of the same source tree at different times should
@@ -243,6 +252,12 @@ def compute_fingerprint(inventory: dict[str, Any]) -> str | None:
     digest = hashlib.sha256()
     digest.update(f"v={_CACHE_VERSION}\n".encode("ascii"))
     digest.update(f"x={_extractor_identity()}\n".encode("utf-8"))
+    parse_fingerprint = inventory.get("parse_fingerprint", "")
+    if not isinstance(parse_fingerprint, str):
+        return None
+    digest.update(b"p=")
+    digest.update(parse_fingerprint.encode("utf-8"))
+    digest.update(b"\0")
     # Sort by path so dict-insertion-order variation across builders
     # doesn't change the fingerprint.
     rows = []
@@ -255,14 +270,29 @@ def compute_fingerprint(inventory: dict[str, Any]) -> str | None:
             # Missing sha256 on any file → can't form a stable
             # fingerprint. Bail out (auto-disable for this inventory).
             return None
-        rows.append((path, sha))
+        graph = fr.get("call_graph")
+        schema = graph.get("symbol_schema", 0) if isinstance(graph, dict) else 0
+        if not isinstance(schema, int) or isinstance(schema, bool):
+            return None
+        quality_schema = graph.get("graph_quality_schema", 0) if isinstance(graph, dict) else 0
+        unresolved_schema = graph.get("unresolved_call_schema", 0) if isinstance(graph, dict) else 0
+        if any(not isinstance(value, int) or isinstance(value, bool)
+               for value in (quality_schema, unresolved_schema)):
+            return None
+        rows.append((path, sha, schema, quality_schema, unresolved_schema))
     if not rows:
         return None
     rows.sort()
-    for path, sha in rows:
+    for path, sha, schema, quality_schema, unresolved_schema in rows:
         digest.update(path.encode("utf-8"))
         digest.update(b"\0")
         digest.update(sha.encode("ascii"))
+        digest.update(b"\0")
+        digest.update(str(schema).encode("ascii"))
+        digest.update(b"\0")
+        digest.update(str(quality_schema).encode("ascii"))
+        digest.update(b"\0")
+        digest.update(str(unresolved_schema).encode("ascii"))
         digest.update(b"\n")
     return digest.hexdigest()
 
@@ -305,7 +335,10 @@ def _index_to_jsonable(index: "_AdjacencyIndex") -> dict[str, Any]:
 
     def enc(node: Any) -> Any:
         if isinstance(node, InternalFunction):
-            return [node.file_path, node.name, node.line]
+            record = [node.file_path, node.name, node.line]
+            if node.definition_id:
+                record.append(node.definition_id)
+            return record
         return node.qualified_name
 
     return {
@@ -363,6 +396,7 @@ def _index_to_jsonable(index: "_AdjacencyIndex") -> dict[str, Any]:
             [enc(src), enc(dst), list(lines)]
             for (src, dst), lines in index.call_lines.items()
         ],
+        "unresolved_files": sorted(index.unresolved_files),
         "test_paths": sorted(index.test_paths),
     }
 
@@ -375,7 +409,7 @@ _MANDATORY_INDEX_FIELDS = frozenset({
     "uncertain_callees", "has_method_dispatch", "definitions",
     "class_of_method", "class_bases", "override_methods",
     "framework_callable", "framework_registered",
-    "qualified_to_internal", "call_lines", "test_paths",
+    "qualified_to_internal", "call_lines", "test_paths", "unresolved_files",
 })
 
 
@@ -400,12 +434,16 @@ def _index_from_jsonable(data: dict[str, Any]) -> "_AdjacencyIndex":
 
     def dec_internal(v: Any) -> Any:
         if (
-            not isinstance(v, list) or len(v) != 3
+            not isinstance(v, list) or len(v) not in (3, 4)
             or not isinstance(v[0], str) or not isinstance(v[1], str)
             or not isinstance(v[2], int) or isinstance(v[2], bool)
+            or (len(v) == 4 and not isinstance(v[3], str))
         ):
             raise ValueError(f"bad internal-function record: {v!r}")
-        return InternalFunction(file_path=v[0], name=v[1], line=v[2])
+        return InternalFunction(
+            file_path=v[0], name=v[1], line=v[2],
+            definition_id=v[3] if len(v) == 4 else "",
+        )
 
     def dec_node(v: Any) -> Any:
         if isinstance(v, str):
@@ -441,9 +479,9 @@ def _index_from_jsonable(data: dict[str, Any]) -> "_AdjacencyIndex":
         value = data.get(key, [])
         if not isinstance(value, list):
             raise ValueError(f"field {key} must be a list")
-        # test_paths is the sole scalar-list field; every other field
-        # encodes records as arrays, never iterable strings or objects.
-        if key != "test_paths" and any(not isinstance(row, list) for row in value):
+        # These two fields contain paths; every other field encodes records
+        # as arrays, never iterable strings or objects.
+        if key not in ("test_paths", "unresolved_files") and any(not isinstance(row, list) for row in value):
             raise ValueError(f"field {key} records must be lists")
         return value
 
@@ -515,6 +553,7 @@ def _index_from_jsonable(data: dict[str, Any]) -> "_AdjacencyIndex":
             )
             for src, dst, lines in rows("call_lines")
         },
+        unresolved_files={str_only(p) for p in rows("unresolved_files")},
         test_paths=frozenset(str_only(p) for p in rows("test_paths")),
     )
 
