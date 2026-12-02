@@ -129,7 +129,7 @@ class ReadyReviewFrame:
 
 def collect_ready_review_frames(runtime, result, config, checklist, context_map, evidence_index, *,
                                 ready_joern_gaps, call_edges, classifications,
-                                disagreements, cache, assemble):
+                                disagreements, cache, assemble, source_caller_keys=None):
     """Offer ready advisory sections for declared request owners before reserve.
 
     This is preparation only. Runtime retains sole reservation/call ownership;
@@ -146,11 +146,23 @@ def collect_ready_review_frames(runtime, result, config, checklist, context_map,
     # preparation requires its own module/range contract, not decompiler lines.
     if checklist.get("target_kind") == "binary":
         return {}
-    original_declarations = snapshot_callee_declarations(checklist)
+    original_declarations = (None if source_caller_keys is not None else snapshot_callee_declarations(checklist))
     owners = {(request.origin.file, request.origin.function, request.origin.line_start)
               for request in (*runtime.requests(), *runtime.caller_requests())
               if request.origin.source_identity is not None
               and type(request.origin.line_start) is int and request.origin.line_start > 0}
+    if source_caller_keys is not None:
+        if (type(source_caller_keys) is not frozenset or any(type(key) is not tuple or len(key)!=3
+                or type(key[0]) is not str or type(key[1]) is not str or type(key[2]) is not int
+                for key in source_caller_keys)):
+            raise ValueError('original_source_caller_keys_changed')
+        owners.intersection_update(source_caller_keys)
+    from .prepared_claim_pipeline import PreparedClaimPipeline
+    pipeline = getattr(config, "prepared_claim_pipeline", None)
+    conditional = (pipeline.conditional_review_contexts() if source_caller_keys is None and type(pipeline) is PreparedClaimPipeline else ())
+    conditional_by_site = {value.occurrence: value for value in conditional}
+    existing_request_owners = set(owners)
+    owners.update(conditional_by_site)
     with result._lock:
         outcomes = tuple(result.outcomes)
     grouped = defaultdict(list)
@@ -164,25 +176,37 @@ def collect_ready_review_frames(runtime, result, config, checklist, context_map,
                 gaps[key].append({**item, "file": record["path"]})
     eligible_gaps = [items[0] for items in gaps.values() if len(items) == 1]
     live = (prepare_ready_live_sinks(result, eligible_gaps, call_edges, classifications)
-            if classifications is not None else {})
-    mechanical = prepare_ready_disagreement_contexts(result, disagreements)
+            if source_caller_keys is None and classifications is not None else {})
+    mechanical = (prepare_ready_disagreement_contexts(result, disagreements) if source_caller_keys is None else {})
     frames = {}
     for key in sorted(owners):
         if len(grouped[key]) != 1 or len(gaps[key]) != 1:
             continue
         prior, gap = grouped[key][0], gaps[key][0]
-        if prior.status not in {"clean", "suspicious", "finding", "dormant"}:
+        conditional_input = conditional_by_site.get(key)
+        if conditional_input is not None and not conditional_input.acknowledged_for_outcome(prior):
+            # A newer unpublished checker request at the same occurrence must
+            # not borrow an older canonical assessment's journal ACK.
+            conditional_by_site.pop(key, None)
+            if key not in existing_request_owners:
+                continue
+        if (prior.status not in {"clean", "suspicious", "finding", "dormant"}
+                and not (prior.status == "dark" and key in conditional_by_site)):
             continue
-        bundle = build_callee_assessment_bundle(prior, outcomes, inventory=config.inventory,
+        bundle = (None if source_caller_keys is not None else build_callee_assessment_bundle(prior, outcomes, inventory=config.inventory,
             context_map=context_map, include_graph=config.propagate_constraints,
-            target_root=config.target_path, original_declarations=original_declarations)
+            target_root=config.target_path, original_declarations=original_declarations))
         contributors = bundle.contributors if bundle is not None else ()
         scopes = tuple(item.review_input_scope for item in (prior, *contributors)
                        if item.review_input_scope is not None)
+        if key in conditional_by_site:
+            scopes = (*scopes, conditional_by_site[key])
         if any(not scope.current(config.target_path) for scope in scopes):
             continue
         try:
             payload = {}
+            if key in conditional_by_site:
+                payload["conditional_result_context"] = conditional_by_site[key]
             if bundle is not None:
                 payload["callee_contract_violation"] = bundle.payload
             if key in live:
@@ -207,7 +231,11 @@ def collect_ready_review_frames(runtime, result, config, checklist, context_map,
             # Optional preparation never turns unavailable inputs into an
             # accepted context, nor aborts unrelated initial reviews.
             continue
-        offer_ready_joern_context(runtime, ctx, gap, ready_joern_gaps, evidence_index)
+        conditional_input = ctx.get("conditional_result_context")
+        if conditional_input is not None and conditional_input.bind_runtime(runtime):
+            runtime.offer_context_delta(ctx, kind="conditional_source_model", version=conditional_input.version)
+        if source_caller_keys is None:
+            offer_ready_joern_context(runtime, ctx, gap, ready_joern_gaps, evidence_index)
         offer_ready_live_sink_context(runtime, ctx)
         offer_ready_disagreement_context(runtime, ctx)
         value = render_callee_context(ctx.get("callee_contract_violation"), defend_identifier=_defend_identifier)

@@ -205,7 +205,7 @@ from typing import Callable, NamedTuple
 
 # Extensions handled by the hash-comment (Python/shell-style) scanner.
 _HASH_COMMENT_EXTS = (
-    ".py", ".pyi", ".sh", ".bash", ".rb", ".pl", ".tcl",
+    ".py", ".pyw", ".pyi", ".sh", ".bash", ".rb", ".pl", ".pm", ".tcl",
     ".yaml", ".yml", ".toml",
 )
 
@@ -222,7 +222,7 @@ _LUA_EXTS = (".lua",)
 # interpolation grammar (see _strip_python_like). Extensions not named
 # here keep the interpolation-free common denominator.
 _HASH_COMMENT_EXT_LANG = {
-    ".py": "python", ".pyi": "python",
+    ".py": "python", ".pyw": "python", ".pyi": "python",
     ".sh": "shell", ".bash": "bash",
     ".rb": "ruby", ".pl": "perl", ".pm": "perl",
     ".toml": "toml", ".yaml": "yaml", ".yml": "yaml",
@@ -353,6 +353,7 @@ _C_FAMILY_EXT_LANG = {
     ".rs": "rust", ".java": "java", ".go": "go",
     ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript",
     ".cjs": "javascript", ".ts": "typescript", ".tsx": "typescript",
+    ".mts": "typescript", ".cts": "typescript",
     ".php": "php", ".phtml": "php",
     ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift",
     ".cs": "csharp",

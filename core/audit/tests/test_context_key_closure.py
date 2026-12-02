@@ -173,7 +173,7 @@ def context_key_inventory():
         "for entries in _scan()]))\n"
     )
     result = run_standalone_cli(
-        [sys.executable, "-I", "-c", script, str(_AUDIT.parents[1])],
+        [sys.executable, "-I", "-B", "-c", script, str(_AUDIT.parents[1])],
         capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stdout + result.stderr

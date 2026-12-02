@@ -341,3 +341,46 @@ class TestFormatContractViolationsForPrompt:
 
     def test_empty_violations(self):
         assert format_contract_violations_for_prompt([]) == ""
+
+
+def test_callee_contract_source_snapshots_changing_getter_once():
+    class ChangingSummary:
+        preconditions = [FakePrecondition("ctx", 0, ["ctx != NULL"])]
+        taint_rules = []
+        reads = 0
+
+        @property
+        def source(self):
+            self.reads += 1
+            return "mechanical" if self.reads == 1 else None
+
+    summary = ChangingSummary()
+    contracts = extract_callee_contracts(
+        {"callees": [{"name": "callee", "file": "unit.c"}]},
+        {"unit.c:callee": summary},
+    )
+    assert len(contracts) == 1
+    assert contracts[0].source == "mechanical"
+    assert summary.reads == 1
+
+
+def test_callee_contract_source_fallback_uses_single_original_value():
+    for original in (None, "", 7):
+        class Summary:
+            preconditions = [FakePrecondition("ctx", 0, ["ctx != NULL"])]
+            taint_rules = []
+            reads = 0
+
+            @property
+            def source(self):
+                self.reads += 1
+                return original
+
+        summary = Summary()
+        contracts = extract_callee_contracts(
+            {"callees": [{"name": "callee", "file": "unit.c"}]},
+            {"unit.c:callee": summary},
+        )
+        assert len(contracts) == 1
+        assert contracts[0].source == "summary_unspecified"
+        assert summary.reads == 1

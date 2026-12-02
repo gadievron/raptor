@@ -1298,6 +1298,13 @@ def format_context_for_prompt(
             from .knowledge_calls import KnowledgeCallRefused
             raise KnowledgeCallRefused("binary_integer_abi_context_changed")
 
+    def deliver_primary(prompt, material, complete):
+        if primary_delivery_sink is not None:
+            from hashlib import sha256
+            primary_delivery_sink({"version":1,"source_material":material,
+                "prompt_sha256":sha256(prompt.encode("utf-8")).hexdigest(),
+                "complete":complete is True})
+
     if ctx.get("triage_bucket") == "glance":
         deliver_knowledge_context([], omission_reason="glance_packet")
         if caller_requests:
@@ -1313,7 +1320,14 @@ def format_context_for_prompt(
             if external_delivery_sink is not None and ctx.get("continuation_context_inputs"):
                 external_delivery_sink(context_delivery(ctx, rendered, rendered))
             glance += "\n" + synthesis_context
-        return abi_owner.render() + "\n\n" + glance if isinstance(abi_owner, BinaryIntegerContext) else glance
+        if failed_recovery_advisory:
+            glance = failed_recovery_advisory + '\n\n' + glance
+        rendered_glance=abi_owner.render() + "\n\n" + glance if isinstance(abi_owner,BinaryIntegerContext) else glance
+        if primary_delivery_sink is not None:
+            from core.llm.prompt_budget import estimate_tokens
+            deliver_primary(rendered_glance,glance_material,
+                budget_limit<=0 or estimate_tokens(rendered_glance)<=budget_limit)
+        return rendered_glance
 
     from core.llm.prompt_budget import PromptSection, fit_to_budget_report
 
@@ -1325,6 +1339,8 @@ def format_context_for_prompt(
     # A panel can share ctx. Source identity and rendered text must come
     # from the same snapshot even if another caller replaces ctx fields.
     source_ctx = dict(ctx)
+    primary_material=tuple(source_ctx.get(name) for name in
+        ("file","function","line_start","source","language"))
     source_text = source_ctx.get("source", "(not available)")
     history_requested = "prior_review_claims" in source_ctx
     history_text, history_definitions = prepare_history_presentation(source_ctx.get("prior_review_claims"))
@@ -3118,7 +3134,12 @@ def format_context_for_prompt(
         if caller_requests:
             deliver_caller_context(kept)
         deliver_claim_context(kept, source_elided=any(item.label == "source" for item in report.elisions))
-        return "\n".join(s.text for s in kept)
+        rendered_prompt="\n".join(s.text for s in kept)
+        deliver_primary(rendered_prompt,primary_material,
+            any(section.label=="source" for section in kept)
+            and not any(item.label=="source" for item in report.elisions)
+            and not report.overshoot_tokens)
+        return rendered_prompt
 
     if ctx.get("cross_entry_analysis"):
         ctx["cross_entry_rendered"] = True
@@ -3129,7 +3150,10 @@ def format_context_for_prompt(
     if caller_requests:
         deliver_caller_context(sections)
     deliver_claim_context(sections)
-    return "\n".join(s.text for s in sections)
+    rendered_prompt="\n".join(s.text for s in sections)
+    deliver_primary(rendered_prompt,primary_material,
+        any(section.label=="source" for section in sections))
+    return rendered_prompt
 
 
 # Cap the previously-considered block: re-review token budgets are

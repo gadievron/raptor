@@ -9,6 +9,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import re
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .function_assessment import CompletedAssessment
 
 from .knowledge_requests import KnowledgeOrigin
 from .refutation_source import SourceIdentity, capture_source_identity
@@ -50,6 +54,7 @@ class ReviewInputScope:
     origin: KnowledgeOrigin
     record_digest: str
     inputs: tuple[CapturedReviewInput, ...]
+    assessment: CompletedAssessment | None = None
 
     def roots(self) -> dict[str, Path] | None:
         if (not isinstance(self.inputs, tuple) or len(self.inputs) > MAX_LIVE_INPUTS
