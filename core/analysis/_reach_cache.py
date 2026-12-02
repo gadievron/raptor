@@ -116,7 +116,8 @@ logger = logging.getLogger(__name__)
 # V20: regex-only language records retain call loss even without a graph.
 # Language and graph availability are semantic inputs to the persisted index.
 # V21: Python function-value alias invocations retain opaque source-call loss.
-_CACHE_VERSION = 21
+# V22: retain source-bound absolute PHP candidates across incomplete imports.
+_CACHE_VERSION = 22
 
 # Test-override seam: when set (tests monkeypatch a tmp dir here) it
 # wins over the env-derived default. Production leaves it None so
@@ -141,7 +142,7 @@ def _cache_dir() -> Path:
 # entry of the same name. Also doubles as a cheap "is this a raptor
 # cache file" check before handing bytes to the JSON decoder. The
 # numeric suffix tracks ``_CACHE_VERSION``.
-_HEADER_MAGIC = b"RAPTOR-REACHABILITY-CACHE-V21\n"
+_HEADER_MAGIC = b"RAPTOR-REACHABILITY-CACHE-V22\n"
 
 # Suffix of current-format entries. Legacy ``.pickle`` entries are
 # never loaded, but eviction / clearing still sweeps them so retired

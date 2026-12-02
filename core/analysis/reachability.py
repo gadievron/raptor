@@ -1674,6 +1674,12 @@ def _get_or_build_index(
                     else:
                         tail = chain[-1]
                         idx.method_match.setdefault(tail, set()).add((caller_node, None))
+                        # PHP function lookup is case-insensitive. Retain the
+                        # physical candidate's spelling for caller recall too.
+                        if file_record.get("language") == "php" and call.get("absolute"):
+                            for target in targets:
+                                if isinstance(target, InternalFunction):
+                                    idx.method_match.setdefault(target.name, set()).add((caller_node, None))
                         idx.uncertain_callees.setdefault(caller_node, set()).add(".".join(chain))
                         idx.has_method_dispatch[caller_node] = True
                 else:
@@ -2208,12 +2214,17 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
     receiver = call.get("receiver_class")
     recover_private = (fr.get("language") in ("csharp", "c_sharp") and receiver
                        and not call.get("lookup_complete"))
-    if not call.get("lookup_complete") and not recover_private:
+    scopes = environment[3].get(fr.get("path"), {})
+    scope = scopes.get(call.get("scope_id"))
+    recover_php_absolute = bool(
+        fr.get("language") == "php" and call.get("absolute")
+        and not call.get("lookup_complete") and not receiver
+        and scope is not None and scope.get("identity_complete")
+    )
+    if not call.get("lookup_complete") and not recover_private and not recover_php_absolute:
         return [], False
     if fr.get("language") == "ruby" or call.get("receiver_type"):
         return [], False
-    scopes = environment[3].get(fr.get("path"), {})
-    scope = scopes.get(call.get("scope_id"))
     if scope is None:
         return [], False
     qualified = environment[1]
@@ -2257,6 +2268,11 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
         candidates = [(fn, d) for fn, d in qualified.get(key, [])
                       if d.get("linkage") != "internal" or fn.file_path == fr.get("path")]
         if candidates:
+            if recover_php_absolute:
+                # Absolute spelling bypasses lexical import aliases, but a
+                # physical declaration alone does not prove availability.
+                return [fn for fn, definition in candidates
+                        if definition.get("identity_complete")], False
             if len(candidates) == 1:
                 definition = candidates[0][1]
                 direct = not receiver or definition.get("dispatch") in ("direct", "private-direct")
@@ -2272,6 +2288,8 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
             # A namespace/type head ends lookup even when the requested member
             # is unavailable. Bare construction must not bind an outer function.
             return [], False
+    if recover_php_absolute:
+        return [], False
     if call.get("absolute") or (call.get("lookup_mode") == "qualified" and prefixes == [""]):
         return [ExternalFunction(suffix)], True
     return [], False
