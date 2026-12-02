@@ -121,7 +121,8 @@ logger = logging.getLogger(__name__)
 # V24: retain bounded explicit PHP function-group candidates.
 # V25: retain atomic comma-separated PHP function-import candidates.
 # V26: retain source-kind guarded PHP namespace-prefix candidates.
-_CACHE_VERSION = 26
+# V27: retain atomic PHP namespace-prefix group and comma candidates.
+_CACHE_VERSION = 27
 
 # Test-override seam: when set (tests monkeypatch a tmp dir here) it
 # wins over the env-derived default. Production leaves it None so
@@ -146,7 +147,7 @@ def _cache_dir() -> Path:
 # entry of the same name. Also doubles as a cheap "is this a raptor
 # cache file" check before handing bytes to the JSON decoder. The
 # numeric suffix tracks ``_CACHE_VERSION``.
-_HEADER_MAGIC = b"RAPTOR-REACHABILITY-CACHE-V26\n"
+_HEADER_MAGIC = b"RAPTOR-REACHABILITY-CACHE-V27\n"
 
 # Suffix of current-format entries. Legacy ``.pickle`` entries are
 # never loaded, but eviction / clearing still sweeps them so retired

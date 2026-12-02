@@ -231,28 +231,54 @@ def analyse_symbols(content: str, language: str, tree: Any) -> dict[str, Any]:
             imports.pop("php_namespace_aliases", None)
             imports["php_namespace_aliases_refused"] = True
 
-        clause = named[0] if len(named) == 1 else None
         if (not valid_identity[0] or current["kind"] not in ("file", "namespace")
-                or node.has_error or clause is None or clause.type != "namespace_use_clause"):
+                or node.has_error):
             refuse()
             return
-        alias_node = clause.child_by_field_name("alias")
-        targets = [child for child in clause.named_children if child != alias_node]
-        if len(targets) != 1 or targets[0].type not in ("name", "qualified_name"):
+        prefix: list[str] = []
+        grouped = (len(named) == 2 and named[0].type == "namespace_name"
+                   and named[1].type == "namespace_use_group")
+        if grouped:
+            prefix = _parts(_node_text(named[0]))
+            clauses = named[1].named_children
+            if not prefix or len(prefix) > 30 or any(not part.isidentifier() for part in prefix):
+                refuse()
+                return
+        elif 1 <= len(named) <= 128 and all(child.type == "namespace_use_clause" for child in named):
+            clauses = named
+        else:
             refuse()
             return
-        parts = _parts(_node_text(targets[0]))
-        alias = _node_text(alias_node) if alias_node is not None else (parts[-1] if parts else "")
-        target = ".".join(parts)
         aliases = imports.get("php_namespace_aliases", {})
-        if (not parts or len(parts) > 31 or any(not part.isidentifier() for part in parts)
-                or not alias.isidentifier() or len(alias) > 256 or len(target) > 1024
-                or len(aliases) >= 128 or alias.casefold() in aliases):
+        if not clauses or len(clauses) > 128 - len(aliases):
             refuse()
             return
-        imports.setdefault("php_namespace_aliases", {})[alias.casefold()] = {
-            "target": target, "end_byte": node.end_byte,
-        }
+        pending: dict[str, dict[str, Any]] = {}
+        for clause in clauses:
+            if (clause.type != "namespace_use_clause"
+                    or any(child.type in ("function", "const") for child in clause.children)):
+                refuse()
+                return
+            alias_node = clause.child_by_field_name("alias")
+            targets = [child for child in clause.named_children if child != alias_node]
+            if len(targets) != 1 or targets[0].type not in ("name", "qualified_name"):
+                refuse()
+                return
+            raw_target = _node_text(targets[0])
+            if grouped and raw_target.startswith("\\"):
+                refuse()
+                return
+            parts = prefix + _parts(raw_target)
+            alias = _node_text(alias_node) if alias_node is not None else (parts[-1] if parts else "")
+            target = ".".join(parts)
+            key = alias.casefold()
+            if (not parts or len(parts) > 31 or any(not part.isidentifier() for part in parts)
+                    or not alias.isidentifier() or len(alias) > 256 or len(target) > 1024
+                    or key in aliases or key in pending):
+                refuse()
+                return
+            pending[key] = {"target": target, "end_byte": node.end_byte}
+        imports.setdefault("php_namespace_aliases", {}).update(pending)
 
     def walk(node: Any, current: dict, caller: str | None) -> None:
         typ = node.type

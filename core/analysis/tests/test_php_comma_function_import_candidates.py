@@ -60,7 +60,7 @@ def test_comma_facts_rebuild_stale_inventory(tmp_path):
     from core.inventory import save_checklist
     first = inventory(tmp_path)
     old = deepcopy(first)
-    old["parse_fingerprint"] = old["parse_fingerprint"].replace("symbols=6|", "symbols=4|")
+    old["parse_fingerprint"] = old["parse_fingerprint"].replace("symbols=7|", "symbols=4|")
     for scope in old["files"][0]["call_graph"]["scopes"]:
         scope["imports"].pop("php_function_aliases", None)
     save_checklist(str(tmp_path / "inventory"), old)

@@ -95,7 +95,7 @@ def test_old_inventory_rebuilds_lexical_alias_facts(tmp_path):
     from core.inventory import save_checklist
     first = inventory(tmp_path)
     old = deepcopy(first)
-    old["parse_fingerprint"] = old["parse_fingerprint"].replace("symbols=6|", "symbols=2|")
+    old["parse_fingerprint"] = old["parse_fingerprint"].replace("symbols=7|", "symbols=2|")
     for scope in old["files"][0]["call_graph"]["scopes"]:
         scope["imports"].pop("php_function_aliases", None)
     save_checklist(str(tmp_path / "inventory"), old)
