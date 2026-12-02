@@ -40,9 +40,12 @@ def test_glance_packet_does_not_inherit_delivery():
     format_context_for_prompt(ctx)
     assert ctx["language_reference_delivery"][0]["delivered"]
     ctx["triage_bucket"] = "glance"
-    prompt = format_context_for_prompt(ctx)
+    # Glance may now carry an entire fitting reference. Force a genuinely
+    # smaller fresh packet so this control tests omission, not a bucket label.
+    prompt = format_context_for_prompt(ctx, budget_limit=100)
     assert "c.integer-conversion" not in prompt
-    assert ctx["language_reference_delivery"][0]["reason"] == "glance_packet"
+    assert ctx["language_reference_delivery"][0]["delivered"] is False
+    assert ctx["language_reference_delivery"][0]["reason"] == "glance_reference_too_large"
     ctx.pop("language_reference_answers")
     format_context_for_prompt(ctx)
     assert "language_reference_delivery" not in ctx

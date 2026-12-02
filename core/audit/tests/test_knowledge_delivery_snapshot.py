@@ -26,13 +26,18 @@ def test_renderer_snapshot_is_local_and_discloses_omissions(factory, field, mode
     ctx, observed = factory(), []
     if mode == "glance":
         ctx["triage_bucket"] = "glance"
-    format_context_for_prompt(ctx, budget_limit=100 if mode == "small" else 100000,
+    prompt = format_context_for_prompt(ctx, budget_limit=100 if mode == "small" else 100000,
                               knowledge_delivery_sink=observed.append)
     snapshot, = observed
     assert set(snapshot) == {"language_reference_delivery", "source_study_delivery"}
-    assert snapshot[field][0]["delivered"] is (mode == "full")
-    if mode == "glance":
+    expected_delivery = mode == "full" or (mode == "glance" and field == "language_reference_delivery")
+    assert snapshot[field][0]["delivered"] is expected_delivery
+    if mode == "glance" and field == "source_study_delivery":
         assert snapshot[field][0]["reason"] == "glance_packet"
+    if mode == "glance" and field == "language_reference_delivery":
+        entry = ctx["language_reference_answers"][0].entries[0]
+        assert entry.render_core() in prompt
+        assert snapshot[field][0]["reason"] == "delivered"
     ctx[field][0]["delivered"] = not snapshot[field][0]["delivered"]
     assert ctx[field] != snapshot[field]
     if mode == "full":

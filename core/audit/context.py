@@ -1292,7 +1292,7 @@ def format_context_for_prompt(
     study_explanations = context_explanations(ctx.get("study_explanations"))
     study_scope = (ctx.get("file", ""), ctx.get("function", ""), ctx.get("line_start", 0))
 
-    def deliver_knowledge_context(kept, *, omission_reason=None):
+    def deliver_knowledge_context(kept, *, omission_reason=None, study_omission_reason=None):
         from copy import deepcopy
         from .binary_initial_type_delivery import initial_type_delivery_rows
 
@@ -1301,7 +1301,7 @@ def format_context_for_prompt(
         ) if reference_answers else []
         study_rows = study_delivery(
             study_requests, study_explanations, kept, scope=study_scope,
-            omission_reason=omission_reason or "explanation_too_large",
+            omission_reason=study_omission_reason or omission_reason or "explanation_too_large",
         ) if study_requests else []
         # Capture before publishing borrowed rows into a shared panel context.
         # A renderer or callback may overwrite those compatibility fields.
@@ -1398,7 +1398,8 @@ def format_context_for_prompt(
         if overshoot:
             ctx["prompt_budget_event"] = {"tokens_elided":0,
                 "overshoot_tokens":overshoot, "elisions":[]}
-        deliver_knowledge_context(kept, omission_reason="glance_reference_too_large")
+        deliver_knowledge_context(kept, omission_reason="glance_reference_too_large",
+                                  study_omission_reason="glance_packet")
         if primary_delivery_sink is not None:
             deliver_primary(rendered_glance,glance_material,not overshoot)
         return rendered_glance
