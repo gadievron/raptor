@@ -1,0 +1,5 @@
+{
+  "major": 148,
+  "refreshed": "2026-12-02",
+  "comment": "Pinned Chrome major for the wire-profile 'auto' UA when Playwright is absent. ONE integer, not a UA string (core/run/wire_profile.py renders the frozen UA-reduction template). Refresh with the corpus-chore pattern; a staleness warning fires past 180 days."
+}
