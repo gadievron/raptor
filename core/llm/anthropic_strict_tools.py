@@ -317,7 +317,7 @@ def wire_response_model(original_model: Any, projection: StrictProjection) -> An
     return NativeWireModel
 
 
-def direct_haiku_surface(provider: Any, anthropic_module: Any) -> bool:
+def _direct_haiku_surface(provider: Any, anthropic_module: Any) -> bool:
     """Actual provider-owned route selection, never a caller capability marker."""
     return (provider.config.provider == 'anthropic'
             and provider.config.model_name == 'claude-haiku-4-5-20251001'
@@ -328,7 +328,7 @@ def direct_haiku_surface(provider: Any, anthropic_module: Any) -> bool:
 
 def native_haiku_surface(provider: Any, anthropic_module: Any) -> bool:
     """Select the existing direct route or exact SDK Anthropic dispatcher route."""
-    if direct_haiku_surface(provider, anthropic_module):
+    if _direct_haiku_surface(provider, anthropic_module):
         return True
     client = provider.client
     return (provider.config.provider == 'anthropic'
