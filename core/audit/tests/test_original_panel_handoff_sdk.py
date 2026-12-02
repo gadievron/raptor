@@ -864,3 +864,69 @@ def test_actual_held_native_panel_modes_cannot_buy_legacy_fallback_or_submit(
         assert bundle.client.config.max_cost_per_scan == .12
         assert bundle.client.config.max_tokens_per_scan == 30000
         assert bundle.client.config.primary_model.max_tokens == 16
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('mutation', [None, 'widen', 'reorder', 'replace', 'foreign-name', 'foreign-factory'])
+def test_original_cross_model_selection_pins_default_width_and_names(
+        sdk_clients, tmp_path, mutation):
+    import json
+    from core.audit.knowledge_calls import KnowledgeCallRefused
+    from core.coverage import journal
+
+    foreign_calls = []
+    with original_native_case(sdk_clients, tmp_path, token_cap=65000,
+            model_name='gpt-4o-mini', include_unrelated=True,
+            before_runtime_configure=configure_panel_width,
+            additional_model_names=('gpt-4.1-mini',)) as (runtime, config, _, bundle):
+        assert config.review_passes == 1
+        def select(config, shared, gap):
+            configure_panel(bundle, config, shared, gap)
+            if mutation == 'widen':
+                config.models += ['third', 'fourth']
+            elif mutation == 'reorder':
+                config.models.reverse()
+            elif mutation == 'replace':
+                config.models[1] = 'replacement'
+            elif mutation == 'foreign-name':
+                class ForeignName(str):
+                    def __eq__(self, other):
+                        foreign_calls.append(True)
+                        raise AssertionError('foreign name equality must never run')
+                    def __hash__(self):
+                        foreign_calls.append(True)
+                        raise AssertionError('foreign name hash must never run')
+                config.models[1] = ForeignName('gpt-4.1-mini')
+            elif mutation == 'foreign-factory':
+                def foreign(*args, **kwargs):
+                    foreign_calls.append(True)
+                    raise AssertionError('foreign factory must never run')
+                config.review_fns_by_model[config.models[1]] = foreign
+            if mutation in ('widen', 'reorder', 'replace', 'foreign-name'):
+                assert not panel.original_cross_model_selected(runtime, config, len(config.models))
+            else:
+                assert panel.original_cross_model_selected(runtime, config, 2)
+        with publication._original_ordinary_g_candidate(config, runtime):
+            if mutation is None:
+                outcome, result, _, receipts = invoke_actual_processor(
+                    runtime, config, bundle, configure=select)
+                assert outcome.status == 'clean' and result.outcomes == [outcome]
+                assert len(bundle.state['requests']) == len(receipts) == 2
+                assert {json.loads(request.content)['model'] for request in bundle.state['requests']} == {
+                    'gpt-4o-mini', 'gpt-4.1-mini'}
+                assert publication.require_original_completion_or_publication(outcome) is not None
+                actual_row(config)
+            else:
+                reason = ('original_panel_selected_original_factory'
+                          if mutation == 'foreign-factory'
+                          else 'ordinary_G_required_processing_ticket_unavailable')
+                with pytest.raises(KnowledgeCallRefused, match=reason):
+                    invoke_actual_processor(runtime, config, bundle, configure=select)
+                assert bundle.state['requests'] == []
+                assert journal.load_entries(config.out_dir, fresh=True) == []
+                assert not runtime._assessment_owners.published
+        assert foreign_calls == []
+        store = bundle.client._attempt_reservation_store
+        assert store.pending() == []
+        assert len(store.reported()) == (2 if mutation is None else 0)
+        assert config.review_passes == 1

@@ -4382,7 +4382,8 @@ def _review_one_function_impl(
             review_fn,
             ctx,
             config,
-            max(config.review_passes, 1),
+            len(config.models) if config.multi_model and len(config.models) > 1
+            else max(config.review_passes, 1),
             knowledge_runtime=knowledge_runtime,
         )
     else:
@@ -16407,7 +16408,9 @@ def _multi_pass_review(
                 or type(config.profile) is not str or config.profile != 'deployed'
                 or type(models) not in (list,tuple) or not 2 <= len(models) <= 16
                 or any(type(name) is not str or not name for name in models)
-                or len(set(models)) != len(models) or passes != len(models)):
+                or len(set(models)) != len(models) or passes != len(models)
+                or not _PANEL_LOOKUP_BINDING[2]('original_cross_model_selected')(
+                    knowledge_runtime, config, passes)):
             return ReviewOutcome(file=file_path,function=function_name,status='error',
                 body='original native panel mode unavailable')
     model = config.models[0] if config.models else "default"
@@ -38566,8 +38569,11 @@ def _define_original_study_controller():
                 def dispatch():
                     if knowledge_runtime is not None and (config.review_passes > 1 or
                             (config.multi_model and len(config.models) > 1)):
-                        return _multi_pass_review(review_fn, ctx, config, max(config.review_passes, 1),
-                                                  knowledge_runtime=knowledge_runtime)
+                        return _multi_pass_review(
+                            review_fn, ctx, config,
+                            len(config.models) if config.multi_model and len(config.models) > 1
+                            else max(config.review_passes, 1),
+                            knowledge_runtime=knowledge_runtime)
                     return review_fn(ctx, config)
 
                 if caller_panel_prepared[idx] is not None:

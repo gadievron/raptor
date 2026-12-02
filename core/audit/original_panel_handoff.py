@@ -579,6 +579,14 @@ def _session(key, *, published=False):
             if (type(current) is not tuple or len(current) != 4
                     or any(a is not b for a,b in zip(current,expected))):
                 raise ValueError('original_panel_private_selected_model_changed')
+        if pin[10][0] == 'cross-model':
+            from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+            if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                raise ValueError('original_panel_lookup_binding_changed')
+            if (not _PANEL_LOOKUP_BINDING[2]('original_cross_model_selected')(
+                    state['runtime'], state['config'], len(state['handles']))
+                    or _idlookup(_SC_BOOTSTRAPS,id(state['runtime'])) is not pin[10][2]):
+                raise ValueError('original_panel_cross_model_selection_changed')
         if pin[10][0] == 'same-model':
             from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
             if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
@@ -737,6 +745,12 @@ def begin_original_panel(runtime, config, ctx, handles, *, family):
             raise ValueError('original_panel_lookup_binding_changed')
         _require(handles == tuple('slot:'+str(index) for index in range(len(handles)))
             and _PANEL_LOOKUP_BINDING[2]('original_self_consistency_selected')(runtime,config,len(handles)),'self_consistency_selection')
+    else:
+        from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+        if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+            raise ValueError('original_panel_lookup_binding_changed')
+        _require(_PANEL_LOOKUP_BINDING[2]('original_cross_model_selected')(
+            runtime, config, len(handles)), 'cross_model_selection')
     # Both variants remain initial deployed source only; other roles are held.
     _require(runtime is not None and runtime._accounting_config is config
              and (family == 'same-model' or (config.multi_model is True and tuple(config.models) == handles))
@@ -852,7 +866,7 @@ def begin_original_panel(runtime, config, ctx, handles, *, family):
         _SESSION_PINS[id(key)] = (key,state,tuple(state[name] for name in _SESSION_NAMES),
             state['members'],(),None,False,False,False,tuple(dict.items(selected)),
             (family,_idlookup(_FACTORY_SELECTIONS,id(config.review_fns_by_model[config.models[0]])),
-                _idlookup(_SC_BOOTSTRAPS,id(runtime)),replacement) if family == 'same-model' else (family,None,None,None))
+                _idlookup(_SC_BOOTSTRAPS,id(runtime)),replacement) if family == 'same-model' else (family,None,_idlookup(_SC_BOOTSTRAPS,id(runtime)),None))
     binding=g._CALLER_PANEL_LOOKUP_BINDING
     if not g._original_scalar_function_binding_current(binding,None):
         raise ValueError('original_caller_panel_lookup_changed')
@@ -1664,11 +1678,20 @@ def record_original_panel_configuration(runtime, config, context):
     from core.coverage.ordinary_commit import _read_g_fields
     fields = _read_g_fields(config,_SC_CONFIG_LAYOUT)
     models = fields['models']
-    if (type(fields['review_passes']) is not int or not 2 <= fields['review_passes'] <= 16
-            or fields['multi_model'] is not False or fields['adversarial'] is not False
+    if type(models) not in (list, tuple):
+        return False
+    # Snapshot exact builtins before comparison; never retain the live model
+    # list as issued policy or invoke foreign name equality/hash callbacks.
+    models = tuple(models)
+    cross_model = fields['multi_model'] is True
+    if (type(fields['review_passes']) is not int
+            or not (1 if cross_model else 2) <= fields['review_passes'] <= 16
+            or type(fields['multi_model']) is not bool
+            or fields['adversarial'] is not False
             or type(fields['profile']) is not str or fields['profile'] != 'deployed'
-            or type(models) not in (list,tuple) or len(models) != 1
-            or type(models[0]) is not str or not models[0]):
+            or not (2 <= len(models) <= 16 if cross_model else len(models) == 1)
+            or any(type(model) is not str or not model for model in models)
+            or len(set(models)) != len(models)):
         return False
     data = _plain_fields(context,('target_fingerprint','configuration_fingerprint',
         'source_fingerprint','dependency_fingerprints'))
@@ -1689,8 +1712,53 @@ def record_original_panel_configuration(runtime, config, context):
     with _LOCK:
         _require(_idlookup(_SC_BOOTSTRAPS,key) is None,'configuration_replay')
         _SC_BOOTSTRAPS[key] = (ref(runtime,gone),ref(config),ref(fields['llm_budget_client']),
-            ref(fields['llm_budget_client']._attempt_reservation_store),(fields['review_passes'],models[0],False,False,'deployed'),fingerprint)
+            ref(fields['llm_budget_client']._attempt_reservation_store),(fields['review_passes'],models if cross_model else models[0],cross_model,False,'deployed'),fingerprint)
     return True
+
+
+def original_cross_model_selected(runtime, config, passes):
+    """The current cross-model width/names must match original configuration.
+
+    This is selection custody, not a model/factory/evidence grant. Original
+    per-model factory and model-override checks still precede every dispatch.
+    """
+    if type(passes) is not int or not 2 <= passes <= 16:
+        return False
+    try:
+        with _LOCK:
+            row = _idlookup(_SC_BOOTSTRAPS, id(runtime))
+            if (type(row) is not tuple or len(row) != 6
+                    or any(type(pointer) is not ref for pointer in row[:4])
+                    or row[0]() is not runtime or row[1]() is not config
+                    or type(row[4]) is not tuple or len(row[4]) != 5
+                    or type(row[4][0]) is not int or not 1 <= row[4][0] <= 16
+                    or type(row[4][1]) is not tuple or len(row[4][1]) != passes
+                    or any(type(model) is not str or not model for model in row[4][1])
+                    or row[4][2] is not True or row[4][3] is not False
+                    or type(row[4][4]) is not str or row[4][4] != 'deployed'
+                    or type(row[5]) is not str or len(row[5]) != 64):
+                return False
+            from core.coverage.ordinary_commit import _read_g_fields
+            fields = _read_g_fields(config, _SC_CONFIG_LAYOUT)
+            run = _fields(runtime)
+            models = fields['models']
+            if type(models) not in (list, tuple):
+                return False
+            models = tuple(models)
+            if (len(models) != passes
+                    or any(type(model) is not str or not model for model in models)
+                    or models != row[4][1]
+                    or type(fields['review_passes']) is not int
+                    or fields['review_passes'] != row[4][0]
+                    or fields['multi_model'] is not True or fields['adversarial'] is not False
+                    or type(fields['profile']) is not str or fields['profile'] != 'deployed'
+                    or run['_closed'] is not False or run['_accounting_config'] is not config
+                    or fields['llm_budget_client'] is not row[2]()
+                    or _fields(row[2]())['_attempt_reservation_store'] is not row[3]()):
+                return False
+            return True
+    except (ValueError, KeyError, TypeError):
+        return False
 
 
 def original_self_consistency_selected(runtime, config, passes):
