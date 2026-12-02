@@ -60,7 +60,9 @@ def test_topic_keyword_cannot_override_declared_language(language, edition, expe
     assert answer.status == expected
     if expected == "unsupported":
         assert answer.entries == ()
-        assert answer.reason == "language is outside this reference pack"
+        # C++ is now a supported pack language, but has no reviewed entry
+        # matching this C conversion topic. Never borrow the C entry.
+        assert answer.reason == "no reviewed entry matches this request"
     else:
         entry, = answer.entries
         assert entry.entry_id == "c.integer-conversion"
