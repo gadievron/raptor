@@ -155,6 +155,7 @@ class TestSourceControlSnapshot(unittest.TestCase):
             # Untagged repo → describe --always falls back to a short sha,
             # which is a non-empty honest version string (not None).
             self.assertTrue(snap["version"])
+            self.assertFalse(snap["version"].endswith("-local"))
 
     @unittest.skipUnless(_GIT, "git not available")
     def test_dirty_tracked_change_sets_diff_hash(self):
@@ -165,6 +166,7 @@ class TestSourceControlSnapshot(unittest.TestCase):
             snap = source_control_snapshot(repo)
             self.assertTrue(snap["dirty"])
             self.assertRegex(snap["diff_sha256"], r"^[0-9a-f]{64}$")
+            self.assertTrue(snap["version"].endswith("-local"))
 
     @unittest.skipUnless(_GIT, "git not available")
     def test_untracked_only_is_dirty_without_diff_hash(self):
@@ -178,6 +180,7 @@ class TestSourceControlSnapshot(unittest.TestCase):
             snap = source_control_snapshot(repo)
             self.assertTrue(snap["dirty"])
             self.assertIsNone(snap["diff_sha256"])
+            self.assertFalse(snap["version"].endswith("-local"))
 
     @unittest.skipUnless(_GIT, "git not available")
     def test_untracked_only_dirt_is_verifiable(self):

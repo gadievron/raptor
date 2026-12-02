@@ -196,6 +196,7 @@ def source_control_snapshot(repo_dir: Path | None = None) -> dict[str, Any]:
 
     diff_sha256 = None
     dirt_fields: dict[str, Any] = {}
+    tracked_dirt = False
     if dirty:
         # Dirt accounting (see the docstring's contract): composition +
         # reproducible fingerprint, so dirty=True is a verifiable claim.
@@ -231,9 +232,17 @@ def source_control_snapshot(repo_dir: Path | None = None) -> dict[str, Any]:
     # Human-readable framework version, derived from the same checkout the
     # sha came from. ``--always`` falls back to a short sha for an untagged
     # commit; ``lstrip('v')`` normalises the tag prefix to match VERSION.
-    version = _git(repo_dir, "describe", "--tags", "--dirty=-local", "--always")
+    # describe --dirty may refresh/replace the index even with optional
+    # locks disabled. Reuse this snapshot's already observed tracked dirt;
+    # untracked-only files never supplied describe's historical -local suffix.
+    # If status failed, the version's dirty suffix is unknowable: no guessed
+    # clean version or baked release fallback is a provenance observation.
+    version = (_git(repo_dir, "describe", "--tags", "--always")
+               if porcelain is not None else None)
     if version:
         version = version.lstrip("v")
+        if tracked_dirt:
+            version += "-local"
 
     return {"base_sha": sha, "dirty": dirty, "diff_sha256": diff_sha256,
             "version": version, **dirt_fields}
