@@ -79,7 +79,7 @@ def test_owned_failed_review_is_retained_without_unbound_recovery(
 
 
 @pytest.mark.slow
-def test_actual_pipeline_does_not_retry_outside_closed_owner(tmp_path, monkeypatch):
+def test_actual_pipeline_refuses_unowned_recovery_client_before_review(tmp_path, monkeypatch):
     from core.audit.tests.test_live_sink_pipeline import execute, setup_pipeline
 
     config = setup_pipeline(tmp_path, monkeypatch)
@@ -93,11 +93,8 @@ def test_actual_pipeline_does_not_retry_outside_closed_owner(tmp_path, monkeypat
         calls.append((ctx["file"], ctx["function"]))
         raise ConnectionError("scripted initial failure")
 
-    result = execute(config, Client(), monkeypatch, failed_review)
-    assert calls == [("unit.py", "caller")]
-    assert result.errors == 1 and result.error_retries == 0
-    assert result.outcomes[0].error_class == "api_error"
-    # This substituted failing reviewer has no original paid failure ACK.
-    # The production owner must retain the error without manufacturing a
-    # recovery record or starting an unowned retry.
-    assert "review_recovery" not in (result.outcomes[0].review_result or {})
+    # A hand-written client cannot enter an owned run. Rejection must happen
+    # before the substituted reviewer or any unowned recovery can dispatch.
+    with pytest.raises(ValueError, match="^resume_original_sdk_type_unavailable$"):
+        execute(config, Client(), monkeypatch, failed_review)
+    assert calls == []
