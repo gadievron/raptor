@@ -8,7 +8,7 @@ from types import FunctionType,MappingProxyType
 from weakref import WeakKeyDictionary,ref,ReferenceType
 
 _LOCK=RLock()
-_COORDINATORS=WeakKeyDictionary()
+_COORDINATORS=WeakKeyDictionary()  # type: WeakKeyDictionary[object, tuple[ReferenceType[object], ReferenceType[Thread], ReferenceType[FunctionType]]]
 
 
 def record_source_coordinator(runtime,config,thread):
