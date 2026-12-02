@@ -606,22 +606,31 @@ def test_authorization_url_with_state_passes():
 # -- prototype pollution behavioral oracle ----------------------------------------
 
 
-def _prototype_pollution(pollutable: bool, echo: bool):
+def _prototype_pollution(pollutable: bool, echo: bool,
+                         vector: str = "__proto__"):
     from packages.web.checks.prototype_pollution import (
         ServerSidePrototypePollutionCheck,
     )
 
-    # The sentinel property name is minted per run, so the fake server
-    # learns it from the probe itself (as a real target would).
+    # The sentinel property names are minted per run, so the fake
+    # server learns them from the probe itself (as a real target
+    # would). ``vector`` selects which merge path the simulated
+    # server is vulnerable through: "__proto__" or "constructor".
     state = {"polluted": None}
 
     def _carried_sentinels(params, json_data) -> list:
         names = []
         if isinstance(json_data, dict):
-            names.extend((json_data.get("__proto__") or {}).keys())
+            if vector == "__proto__":
+                names.extend((json_data.get("__proto__") or {}).keys())
+            else:
+                ctor = json_data.get("constructor") or {}
+                names.extend((ctor.get("prototype") or {}).keys())
+        prefix = ("__proto__[" if vector == "__proto__"
+                  else "constructor[prototype][")
         for name in params or {}:
-            if name.startswith("__proto__[") and name.endswith("]"):
-                names.append(name[len("__proto__["):-1])
+            if name.startswith(prefix) and name.endswith("]"):
+                names.append(name[len(prefix):-1])
         return names
 
     def handler(method, path, params=None, json_data=None, **_kw):
@@ -648,6 +657,21 @@ def test_payload_echo_is_not_prototype_pollution():
 def test_pollution_visible_on_clean_request_is_a_finding():
     findings = _prototype_pollution(pollutable=True, echo=True)
     assert len(findings) == 1
+
+
+def test_constructor_prototype_only_pollution_is_detected():
+    # A server mergeable ONLY through constructor.prototype must still
+    # be caught: the ctor sentinel is oracle-matched in its own right.
+    findings = _prototype_pollution(
+        pollutable=True, echo=True, vector="constructor",
+    )
+    assert len(findings) == 1
+
+
+def test_constructor_vector_echo_alone_is_not_a_finding():
+    assert _prototype_pollution(
+        pollutable=False, echo=True, vector="constructor",
+    ) == []
 
 
 # -- cookie flag checks on multiple Set-Cookie headers -----------------------------

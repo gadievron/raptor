@@ -31,8 +31,9 @@ if TYPE_CHECKING:
     pass
 
 
-def _clean_request_shows(client, needle: str) -> bool:
-    """Whether *needle* appears on a CLEAN request that never sent it.
+def _clean_request_shows(client, *needles: str) -> str | None:
+    """The first of *needles* visible on a CLEAN request that never
+    sent any of them (None when none shows).
 
     Prototype pollution persists process-wide, so a genuinely polluted
     property surfaces on unrelated requests. Echo does not: a page that
@@ -43,9 +44,12 @@ def _clean_request_shows(client, needle: str) -> bool:
     try:
         resp = client.get("/")
         body = resp.text if isinstance(resp.text, str) else ""
-        return needle in body
     except Exception:
-        return False
+        return None
+    for needle in needles:
+        if needle in body:
+            return needle
+    return None
 
 
 @registry.register(CheckCategory.INJECTION, "V5.3.1", "Server-side prototype pollution")
@@ -73,7 +77,7 @@ class ServerSidePrototypePollutionCheck(Check):
         # make a pre-existing collision cryptographically implausible;
         # the guard stays because it also catches echo-on-everything
         # endpoints that would defeat the clean-request oracle.
-        if _clean_request_shows(client, sentinel):
+        if _clean_request_shows(client, sentinel, sentinel_ctor):
             return []
 
         # Try __proto__ injection in JSON POST body
@@ -101,15 +105,21 @@ class ServerSidePrototypePollutionCheck(Check):
                 continue
             body = resp.text if isinstance(resp.text, str) else ""
 
-            # Sentinel in the probe response could be a mere echo of
-            # the rejected payload (validation errors); pollution is
-            # confirmed only when a clean request also shows it.
-            if sentinel in body and _clean_request_shows(client, sentinel):
+            # A sentinel in the probe response could be a mere echo
+            # of the rejected payload (validation errors); pollution
+            # is confirmed only when a clean request also shows it.
+            # BOTH vectors are oracle-matched — the constructor
+            # .prototype sentinel is its own evidence, not a rider on
+            # the __proto__ one.
+            polluted = None
+            if sentinel in body or sentinel_ctor in body:
+                polluted = _clean_request_shows(client, sentinel, sentinel_ctor)
+            if polluted:
                 return [self._result(
                     passed=False, url=target_url.rstrip("/") + path,
                     evidence=(
-                        f"POST {path} with __proto__ payload "
-                        f"reflected sentinel '{sentinel}' in response"
+                        f"POST {path} with prototype-pollution payload "
+                        f"reflected sentinel '{polluted}' in response"
                     ),
                     detail=(
                         "The server-side application appears to merge user-supplied JSON "
@@ -145,14 +155,15 @@ class ServerSidePrototypePollutionCheck(Check):
         # Reflection of the probe VALUE ('polluted') or sentinel key
         # in the probed response is plain parameter echo (search
         # pages, validation errors). Only a clean follow-up request
-        # showing the sentinel demonstrates the prototype was
+        # showing either sentinel demonstrates the prototype was
         # actually polluted.
-        if _clean_request_shows(client, sentinel):
+        polluted = _clean_request_shows(client, sentinel, sentinel_ctor)
+        if polluted:
             return [self._result(
                 passed=False, url=target_url,
                 evidence=(
-                    "Query string __proto__ injection: sentinel "
-                    f"'{sentinel}' visible on a subsequent clean request"
+                    "Query string prototype-pollution injection: sentinel "
+                    f"'{polluted}' visible on a subsequent clean request"
                 ),
                 detail=(
                     "Prototype pollution via query string: the application merges query "
