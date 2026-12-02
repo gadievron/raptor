@@ -183,7 +183,8 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
             publish_code=common.publish_original_callee.__code__
             billing_getter_code=publication._original_callee_bound.__code__
             billing_reader_code=common.read_original_binary_callee_billing.__code__
-            dependency_codes={common._caller.__code__,common._read.__code__,common._fresh_accounting.__code__}
+            dependency_codes=(common._caller.__code__,common._read.__code__,common._fresh_accounting.__code__)
+            dependency_code_ids=frozenset(map(id,dependency_codes))
             from core.audit import binary_endpoint_registry as round_registry
             from core.audit.knowledge_resume_journal import OriginalJournal
             round_getter_code=round_registry.get_original_endpoint.__code__
@@ -287,7 +288,7 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
                         if type(value) is tuple and len(value)==2:
                             seen['incurred_fee']=value
                             seen['incurred_result']=frame.f_locals['result']
-                if event=='call' and seen.get('billing_reader_active') and frame.f_code in dependency_codes:
+                if event=='call' and seen.get('billing_reader_active') and id(frame.f_code) in dependency_code_ids:
                     seen.setdefault('unexpected_billing_helpers',[]).append(frame.f_code.co_name)
                 if (mode.startswith('round-clock-') and event=='c_return' and value is monotonic
                         and frame.f_code is binary_callee._authority.__code__
