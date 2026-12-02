@@ -149,7 +149,7 @@ def observe_c_function(tree, source: bytes, function_name: str, *, line_start: i
     node, ident = matched[0]
     body = node.child_by_field_name("body")
     declarator = node.child_by_field_name("declarator")
-    if (body is None or body.type != "compound_statement" or body.has_error or body.is_missing
+    if (declarator is None or body is None or body.type != "compound_statement" or body.has_error or body.is_missing
             or node.end_byte != body.end_byte or body.start_byte - node.start_byte > limits.header_bytes
             or not node.start_byte <= declarator.start_byte <= ident.start_byte < ident.end_byte <= declarator.end_byte <= body.start_byte < body.end_byte
             or source[body.start_byte:body.start_byte + 1] != b"{"
@@ -161,7 +161,7 @@ def observe_c_function(tree, source: bytes, function_name: str, *, line_start: i
             return refuse("nested-c-function-unmodelled")
         parent = parent.parent
     errors = []
-    opaque = set()
+    opaque: set[str] = set()
     pending = [node]
     while pending:
         item = pending.pop()
