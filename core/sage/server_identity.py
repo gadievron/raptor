@@ -67,7 +67,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from core.config import env_flag
-from core.container.proc import run_cli
+from core.container.proc import docker_child_env, run_cli
 from core.logging import get_logger
 from core.security.log_sanitisation import sanitise_for_terminal
 
@@ -284,10 +284,15 @@ def _docker_binding(host: str, port: int, service: str) -> tuple[bool, str]:
     candidates = _connect_candidates(host, port)
     if not candidates:
         return False, "cannot resolve a dial address for the server host"
+    # The Go CLI otherwise sizes its runtime to the host CPU count.
+    # Keep this small identity probe within inherited address-space limits.
+    probe_env = docker_child_env()
+    probe_env["GOMAXPROCS"] = "1"
     outcome = run_cli(
         ["docker", "ps", "--filter", f"publish={port}",
          "--format", "{{.Image}}\t{{.Ports}}"],
         timeout=_DOCKER_PS_TIMEOUT,
+        env=probe_env,
     )
     if outcome.timed_out:
         return False, "docker ps timed out"

@@ -187,6 +187,38 @@ class TestLoopbackClassification:
 
 
 class TestGateVerdicts:
+    @pytest.mark.parametrize("image,ports,returncode,truncated,expected", [
+        ("pinned", V4_BIND, 0, False, True),
+        ("unrelated/image:latest", V4_BIND, 0, False, False),
+        ("pinned", "[::1]:8090->8080/tcp", 0, False, False),
+        ("pinned", V4_BIND, 2, False, False),
+        ("pinned", V4_BIND, 0, True, False),
+    ])
+    def test_bounded_probe_preserves_identity_refusals(
+            self, monkeypatch, image, ports, returncode, truncated, expected):
+        monkeypatch.setenv("GOMAXPROCS", "64")
+        monkeypatch.setenv("LD_PRELOAD", "/untrusted/library.so")
+        monkeypatch.setenv("DOCKER_HOST", "unix:///test/docker.sock")
+        calls = []
+        if image == "pinned":
+            image = si.compose_pinned_image("sage")
+
+        def probe(cmd, *, timeout, env):
+            calls.append((cmd, timeout, env))
+            return _outcome(_ps_line(image, ports), returncode=returncode,
+                            truncated=truncated)
+
+        monkeypatch.setattr(si, "run_cli", probe)
+        assert si.server_identity_ok(SAGE_URL, "sage") is expected
+        assert len(calls) == 1
+        cmd, timeout, env = calls[0]
+        assert cmd[:2] == ["docker", "ps"]
+        assert "publish=8090" in cmd
+        assert timeout == si._DOCKER_PS_TIMEOUT
+        assert env["GOMAXPROCS"] == "1"
+        assert env["DOCKER_HOST"] == "unix:///test/docker.sock"
+        assert "LD_PRELOAD" not in env
+
     def test_pinned_image_publishing_the_port_serves(self, docker):
         docker.outcome = _outcome(_ps_line(si.compose_pinned_image("sage")))
         assert si.server_identity_ok(SAGE_URL, "sage") is True
