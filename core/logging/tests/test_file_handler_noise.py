@@ -176,6 +176,7 @@ class TestRaptorLoggerWiring:
         with isolated_cli_logging(logger_names=("raptor",)), pytest.MonkeyPatch.context() as owned:
             owned.setenv("RAPTOR_LOG_FILE_LEVEL", "INFO")
             owned.setattr(core_logging.RaptorConfig, "LOG_DIR", log_dir)
+            owned.setattr(core_logging.RaptorLogger, "_instance", None)
             owned.setattr(core_logging.RaptorLogger, "_initialized", False)
             owned.setattr(logger, "handlers", [])
             try:
