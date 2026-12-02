@@ -22,6 +22,14 @@ def test_multiline_quotes_preserve_following_code_and_positions():
     assert [(f.name, f.line_start, f.line_end) for f in functions] == [("real", 4, 6)]
 
 
+def test_posix_and_bash_forms_preserve_original_lines():
+    source = "posix()\n{\n :\n}\nfunction bash_one { :; }\nfunction bash_two() { :; }\n"
+    functions = ShellExtractor().extract("script.sh", source)
+    assert [(f.name, f.line_start, f.line_end, f.signature) for f in functions] == [
+        ("posix", 1, 4, "posix()"),
+        ("bash_one", 5, 5, "bash_one()"),
+        ("bash_two", 6, 6, "bash_two()"),
+    ]
 
 
 def test_multiple_quoted_heredocs_are_queued_in_source_order():
@@ -29,6 +37,19 @@ def test_multiple_quoted_heredocs_are_queued_in_source_order():
     assert [f.name for f in ShellExtractor().extract("script.sh", source)] == ["real"]
 
 
+@pytest.mark.parametrize("source,reason", [
+    ("cat <<TEXT\n$(real() { :; }; real)\nTEXT\n", "shell-interpolating-heredoc-unmodelled"),
+    ('payload="$(real() { :; }; real)"\n', "shell-command-substitution-unmodelled"),
+    ("cat <<<'payload'\n", "shell-here-string-unmodelled"),
+    (r"payload=$'quoted\'text'" + "\n", "shell-ansi-c-quote-unmodelled"),
+])
+def test_unsupported_forms_are_visible_and_explicitly_incomplete(source, reason):
+    view = literal_shell_view(source)
+    assert view.text == source
+    assert view.reasons == (reason,)
+    cache = {}
+    extract_items("script.sh", "shell", source, _tree_cache=cache)
+    assert cache["source_limitations"] == ["shell-regex-only", reason]
 
 
 def test_raw_fallback_still_ignores_ordinary_quoted_and_comment_braces():
@@ -48,6 +69,9 @@ def test_large_unterminated_literal_has_one_bounded_view_and_no_phantoms():
     assert len(shell_brace_ends("f() {\n" * 20000, starts)) == len(starts)
 
 
+def test_unicode_line_separators_are_payload_not_shell_line_boundaries():
+    source = "value='a\u2028phantom() { }'\nreal() { :; }\n"
+    assert [(f.name, f.line_start) for f in ShellExtractor().extract("script.sh", source)] == [("real", 2)]
 
 
 

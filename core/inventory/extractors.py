@@ -1970,27 +1970,18 @@ class ShellExtractor:
     _BASH_RE = re.compile(r'^\s*function\s+([A-Za-z_][\w.-]*)\s*(?:\(\s*\))?\s*\{?')
 
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
-        functions: list[FunctionInfo] = []
-        seen: set = set()
-        lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
+        from .shell_lexical import literal_shell_view, shell_brace_ends
+
+        view = literal_shell_view(content)
+        lines = view.text.split('\n')
+        headers: list[tuple[int, str]] = []
         for i, line in enumerate(lines):
-            stripped = line.strip()
-            if stripped.startswith('#'):
-                continue
             m = self._BASH_RE.match(line) or self._POSIX_RE.match(line)
-            if not m:
-                continue
-            name = m.group(1)
-            if name in seen:
-                continue
-            functions.append(FunctionInfo(
-                name=name,
-                line_start=i + 1,
-                line_end=_hash_brace_end(lines, i),
-                signature=f"{name}()",
-            ))
-            seen.add(name)
-        return functions
+            if m:
+                headers.append((i, m.group(1)))
+        ends = shell_brace_ends(view.text, [i for i, _ in headers])
+        return [FunctionInfo(name=name, line_start=i + 1, line_end=ends[i],
+                             signature=f"{name}()") for i, name in headers]
 
 
 class ObjCExtractor:
