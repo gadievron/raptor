@@ -1665,6 +1665,38 @@ class TestReviewKeyScannerWrites:
             == [(rel, qualname, shape, _digest(new))]
         assert stale == [(rel, qualname, shape, _digest(old))]
 
+    def test_precondition_copy_expression_change_fails_its_pin(self, tmp_path):
+        """The legacy precondition copy remains content-bound, not allowlisted."""
+        import ast
+        from core.audit.tests._review_keys import pin_violations, scan_full
+
+        rel = "core/audit/orchestrator.py"
+        owner_name = "_promote_suspicious_preconditions"
+        old = "deepcopy(outcome.review_result or {})"
+        new = "deepcopy(outcome.review_result)"
+        src = (_REPO / rel).read_text()
+        pins = {key: why for key, why in PINNED_REVIEW_RESULT_WRITES.items()
+                if key[0] == rel}
+        owners = [node for node in ast.walk(ast.parse(src))
+                  if isinstance(node, ast.FunctionDef) and node.name == owner_name]
+        assert len(owners) == 1
+        owner = owners[0]
+        lines = src.splitlines(keepends=True)
+        block = "".join(lines[owner.lineno - 1:owner.end_lineno])
+        needle = "review_result=" + old
+        assert block.count(needle) == 1
+        dst = tmp_path / rel
+        dst.parent.mkdir(parents=True)
+        dst.write_text(src)
+        assert pin_violations(scan_full(tmp_path)[2], pins) == ([], [])
+        edited = block.replace(needle, "review_result=" + new, 1)
+        dst.write_text("".join(lines[:owner.lineno - 1]) + edited
+                       + "".join(lines[owner.end_lineno:]))
+        unpinned, stale = pin_violations(scan_full(tmp_path)[2], pins)
+        assert [(site.file, site.qualname, site.shape, site.digest)
+                for site in unpinned] == [(rel, owner_name, "value-expression", _digest(new))]
+        assert stale == [(rel, owner_name, "value-expression", _digest(old))]
+
     def test_repo_unresolved_writes_are_pinned(self):
         """Every unresolved review_result write in the tree is pinned, and no
         pin is stale."""
@@ -1710,6 +1742,29 @@ class TestReviewKeyScannerWrites:
 #: (a parameter, a callee's return value) is checked where it is built,
 #: not here.
 PINNED_REVIEW_RESULT_WRITES: dict = {
+    ("core/audit/orchestrator.py", "_promote_suspicious_preconditions",
+     "value-expression", "f8d435454ebf36ec"):
+        "Legacy promotion deep-copies the existing classified review_result; "
+        "the native-ticket branch defers above instead of authorizing a "
+        "native replacement. No new model-controlled review key is introduced",
+    ("core/audit/original_differential_ownership.py", "_original_differential_scope",
+     "value-expression", "880537d1414dbeba"):
+        "sys.exception() captures active scope exception for _cleanup_with_primary; "
+        "this scope also reads sys._getframe, so the conservative exception-only "
+        "module shortcut does not apply. It produces no review mapping keys",
+    ("core/audit/multi_review.py", "build_task_factory.<locals>.task",
+     "value-expression", "88881a4b83ea91d0"):
+        "exception() is retained sys.exception in original_panel_handoff cleanup "
+        "tuple slot5; primary is the in-flight exception, not a review dictionary",
+    ("core/llm/multi_model/dispatch.py", "_dispatch_parallel",
+     "value-expression", "88881a4b83ea91d0"):
+        "exception() is retained sys.exception in original_panel_handoff dispatch "
+        "cleanup tuple slot3; primary is cleanup error precedence, no review keys",
+    ("core/audit/original_differential_ownership.py", "stage_original_differential_promotion",
+     "value-expression", "2ba2d1d0834ac2fe"):
+        "g._g_read(outcome, review_result) reads the existing admitted review; "
+        "expected_review copies it and adds only classified review_claims. "
+        "No model-controlled key or unknown replacement producer is accepted",
     # Parse boundaries: the model's own review JSON. Its keys are
     # model-authored by definition; pipeline-owned keys are dropped on
     # the next line (drop_pipeline_owned) and every string is defanged.
@@ -1747,6 +1802,10 @@ PINNED_REVIEW_RESULT_WRITES: dict = {
     ("core/audit/orchestrator.py", "_multi_pass_review",
      "value-expression", "8420136baaebfa6f"):
         "mr_result.items[0]: the merged panel item built by the merge above",
+    ("core/audit/orchestrator.py", "_multi_pass_review",
+     "dict-from-expression", "f752dcc8e158875a"):
+        "dict(mr_result.items[0]): isolated copy of the same merged panel item; "
+        "the dict constructor adds no keys and merged keys are classified above",
     ("core/audit/corpus/receipt_replay.py", "replay",
      "value-expression", "b0e2a0fcaac3fb65"):
         "captured.get('review_result', {}): untrusted replay input passed to "
@@ -1780,11 +1839,6 @@ PINNED_REVIEW_RESULT_WRITES: dict = {
      "value-expression", "590cd925cae38590"):
         "deepcopy(_l2_selected.review_result): owned selected or held review "
         "copy; classified keys retained and the held claim keeps its own stamp",
-    ("core/audit/orchestrator.py", "_retry_error_outcomes",
-     "value-expression", "13284f31acbdad0b"):
-        "dict(outcome.review_result or {}): owned existing failed assessment copy; "
-        "only pipeline-owned review_recovery deferred-processing metadata added, "
-        "without accepting a new verdict, delivery receipt or checker authority",
     # Name convention: ``primary`` / ``rr`` bound to a value the scanner
     # cannot resolve, where no review_result key is written (a read-only
     # review dict, or an unrelated value).
@@ -1803,9 +1857,20 @@ PINNED_REVIEW_RESULT_WRITES: dict = {
     ("core/audit/task_graph.py", "TaskGraph._push_ready",
      "value-expression", "9a2e48ccb3d7bbe6"):
         "a float heap priority (cost schedule), not a review dict",
-    ("core/audit/task_graph.py", "TaskGraph._push_ready",
-     "value-expression", "6d3e95f3eb47b35c"):
-        "a float heap priority (0.0), not a review dict",
+    # Exact name-convention false positives: protected exception custody
+    # and the primary-source module alias, never model review dictionaries.
+    ('core/audit/knowledge_resume_event_storage.py', '_failure_priority',
+     'value-expression', '9ca2911c658c2cd6'):
+        'cleanup is the caught BaseException selected by the resume I/O failure-priority helper, not a review dictionary; both branch assignments choose exception objects only',
+    ('core/audit/knowledge_resume_journal.py', '_VerifiedArchiveStream.close',
+     'value-expression', '1daeefcec71c3a8f'):
+        'storage._failure_priority(primary, error) selects caught decoder/raw close exceptions; the result is re-raised, with no review_result mutation',
+    ('core/audit/knowledge_resume_journal.py', '_open_verified_archive',
+     'value-expression', '1daeefcec71c3a8f'):
+        'storage._failure_priority(primary, error) chooses the verification or stream-close exception; only exception identity/priority is propagated',
+    ('core/audit/knowledge_runtime.py', 'AuditKnowledgeRuntime.wrap_review.<locals>.review',
+     'value-expression', 'ef2854b183a48162'):
+        'getattr(self, "_primary_source_module", None) is the selected primary-source module/controller alias used for genuine source-issuer APIs, not a model review dictionary',
 }
 
 
@@ -1964,3 +2029,193 @@ def test_new_processing_and_delivery_fields_are_pipeline_owned_only():
     forged = {**novel, **{key: {"complete": True, "delivered": True} for key in owned}}
     assert drop_pipeline_owned(forged) == novel
     assert forged["external_context_delivery"]["delivered"] is True
+
+
+class TestReviewKeyPrecisionBoundaries:
+    @staticmethod
+    def _source(tmp_path, source):
+        path = tmp_path / "core/audit/fx.py"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source)
+        return path
+
+    def test_attribute_assignment_tracks_copy_keys_and_unknown_producer(self, tmp_path):
+        from core.audit.tests._review_keys import scan_full
+
+        self._source(tmp_path, "def f(o):\n    outgoing = dict(o.review_result or {})\n"
+                     "    outgoing['zz_added'] = True\n    o.review_result = outgoing\n")
+        _, writes, unresolved = scan_full(tmp_path)
+        assert {key for key, _, _ in writes} == {"zz_added"}
+        assert unresolved == set()
+        self._source(tmp_path, "def f(o):\n    outgoing = unknown()\n"
+                     "    o.review_result = outgoing\n")
+        assert scan_full(tmp_path)[2]
+
+    def test_reached_dict_unpack_tracks_unknown_original_producer(self, tmp_path):
+        from core.audit.tests._review_keys import scan_full
+
+        self._source(tmp_path, "def f(o):\n    original = unknown()\n"
+                     "    copied = {**original, 'review_claims': {}}\n"
+                     "    o.review_result = copied\n")
+        _, writes, unresolved = scan_full(tmp_path)
+        assert {key for key, _, _ in writes} == {"review_claims"}
+        assert len(unresolved) == 1
+        assert next(iter(unresolved)).digest == _digest("unknown()")
+
+    def test_exception_and_scalar_values_do_not_hide_later_dict_writes(self, tmp_path):
+        from core.audit.tests._review_keys import scan_full
+
+        self._source(tmp_path, "def f():\n    primary = None\n    try:\n        work()\n"
+                     "    except BaseException as error:\n        primary = error\n"
+                     "    primary['zz_forged_flag'] = True\n")
+        _, writes, unresolved = scan_full(tmp_path)
+        assert {key for key, _, _ in writes} == {"zz_forged_flag"}
+        assert unresolved == set()
+        self._source(tmp_path, "def f():\n    try:\n        work()\n"
+                     "    except BaseException as error:\n        error = unknown()\n"
+                     "        primary = error\n")
+        assert scan_full(tmp_path)[2]
+
+    def test_only_locally_imported_unrebound_sys_exception_is_known(self, tmp_path):
+        from core.audit.tests._review_keys import scan_full
+
+        self._source(tmp_path, "def f():\n    import sys\n    primary = sys.exception()\n")
+        assert scan_full(tmp_path)[2] == set()
+        self._source(tmp_path, "def f(sys):\n    primary = sys.exception()\n")
+        assert scan_full(tmp_path)[2]
+        self._source(tmp_path, "def f():\n    import sys\n    try:\n        work()\n"
+                     "    except BaseException as sys:\n        primary = sys.exception()\n")
+        assert scan_full(tmp_path)[2]
+        self._source(tmp_path, "def f():\n    import sys\n    sys = unknown()\n"
+                     "    primary = sys.exception()\n")
+        assert scan_full(tmp_path)[2]
+
+    def test_non_review_role_is_content_bound_and_explicit_lineage_overrides(self, tmp_path, monkeypatch):
+        import ast
+        from core.audit.tests import _review_keys as keys
+
+        source = "def f(runtime):\n    rr = read_layout(runtime)\n    return rr['_closed']\n"
+        self._source(tmp_path, source)
+        digest = keys.expr_digest(ast.parse(source).body[0])
+        monkeypatch.setattr(keys, "NON_REVIEW_LOCAL_ROLES", {
+            ("core/audit/fx.py", "f", digest, "rr"): "owned non-review layout fixture",
+        })
+        assert keys.scan_full(tmp_path) == (set(), set(), set())
+        self._source(tmp_path, source.replace("return rr['_closed']", "rr['zz_forged'] = True"))
+        _, writes, unresolved = keys.scan_full(tmp_path)
+        assert "zz_forged" in {key for key, _, _ in writes}
+        assert unresolved
+        explicit = ("def f(runtime, outcome):\n    rr = read_layout(runtime)\n"
+                    "    outcome.review_result = rr\n    rr['zz_forged'] = True\n")
+        self._source(tmp_path, explicit)
+        monkeypatch.setattr(keys, "NON_REVIEW_LOCAL_ROLES", {
+            ("core/audit/fx.py", "f", keys.expr_digest(ast.parse(explicit).body[0]), "rr"):
+                "explicit review lineage must override even a matching role",
+        })
+        _, writes, unresolved = keys.scan_full(tmp_path)
+        assert "zz_forged" in {key for key, _, _ in writes}
+        assert unresolved
+
+    def test_exact_native_copy_and_exception_pins_reject_unknown_mutations(self, tmp_path):
+        from core.audit.tests._review_keys import pin_violations, scan_full
+
+        self._source(tmp_path, "def f():\n    primary = exception()\n")
+        unresolved = scan_full(tmp_path)[2]
+        pins = {(s.file, s.qualname, s.shape, s.digest): "owned exact producer contract"
+                for s in unresolved}
+        assert pin_violations(unresolved, pins) == ([], [])
+        self._source(tmp_path, "def f():\n    primary = foreign_exception()\n")
+        unpinned, stale = pin_violations(scan_full(tmp_path)[2], pins)
+        assert unpinned and stale
+
+
+def test_registered_non_review_roles_match_exact_live_owner_content():
+    import ast
+    from core.audit.tests import _review_keys as keys
+
+    for (relative, qualname, digest, name), reason in keys.NON_REVIEW_LOCAL_ROLES.items():
+        assert reason.strip() and name in keys.ALIAS_NAMES
+        tree = ast.parse((_REPO / relative).read_text())
+        functions = []
+        names = keys._qualnames(tree, functions=functions)
+        owners = [function for function in functions if names[id(function)] == qualname]
+        assert len(owners) == 1
+        assert keys.expr_digest(owners[0]) == digest
+
+
+@pytest.mark.parametrize("mutation", [
+    "sys.exception = unknown", "del sys.exception",
+    "setattr(sys, 'exception', unknown)", "delattr(sys, 'exception')",
+    "sys.__dict__['exception'] = unknown", "mutate(sys)", "alias = sys",
+])
+def test_sys_exception_proof_rejects_module_mutation_or_alias(tmp_path, mutation):
+    from core.audit.tests._review_keys import scan_full
+
+    path = tmp_path / "core/audit/fx.py"
+    path.parent.mkdir(parents=True)
+    path.write_text("def f():\n    import sys\n    " + mutation
+                    + "\n    primary = sys.exception()\n")
+    assert scan_full(tmp_path)[2]
+
+
+@pytest.mark.parametrize("source", [
+    "def f():\n    import sys\n    def mutate():\n"
+    "        sys.exception = unknown\n    mutate()\n    primary = sys.exception()\n",
+    "def f():\n    try:\n        work()\n    except BaseException as error:\n"
+    "        def mutate():\n            nonlocal error\n            error = unknown()\n"
+    "        mutate()\n        primary = error\n",
+    "def f():\n    import sys\n    def mutate():\n"
+    "        import sys as changed\n        changed.exception = unknown\n"
+    "    mutate()\n    primary = sys.exception()\n",
+    "def f():\n    try:\n        work()\n    except BaseException as error:\n"
+    "        def mutate():\n            nonlocal error\n            import unknown as error\n"
+    "        mutate()\n        primary = error\n",
+])
+def test_exception_precision_rejects_nested_mutation(tmp_path, source):
+    from core.audit.tests._review_keys import scan_full
+
+    path = tmp_path / "core/audit/fx.py"
+    path.parent.mkdir(parents=True)
+    path.write_text(source)
+    assert scan_full(tmp_path)[2]
+
+
+class TestReviewKeyUnknownBoundaryAndNestedExceptions:
+    @pytest.mark.parametrize("source, expression, shape", [
+        ("def f(o, m):\n    o.review_result = m\n", "m", "value-expression"),
+        ("def f(m):\n    rr = {**m}\n", "{**m}", "dict-unpack"),
+        ("class K:\n    def m(self, v):\n        self.out.review_result = v\n",
+         "v", "value-expression"),
+    ])
+    def test_unbound_parameters_remain_exact_unresolved_boundary(self, tmp_path, source, expression, shape):
+        from core.audit.tests._review_keys import scan_full
+
+        path = tmp_path / "core/audit/fx.py"
+        path.parent.mkdir(parents=True)
+        path.write_text(source)
+        unresolved = scan_full(tmp_path)[2]
+        assert len(unresolved) == 1
+        site = next(iter(unresolved))
+        assert site.shape == shape and site.digest == _digest(expression)
+
+    def test_nested_caught_exception_uses_its_actual_lexical_owner(self, tmp_path):
+        from core.audit.tests._review_keys import scan_full
+
+        path = tmp_path / "core/audit/fx.py"
+        path.parent.mkdir(parents=True)
+        source = ("def outer():\n    def inner():\n        primary = None\n"
+                  "        try:\n            work()\n        except BaseException as error:\n"
+                  "            primary = error\n    return inner\n")
+        path.write_text(source)
+        assert scan_full(tmp_path) == (set(), set(), set())
+        path.write_text(source.replace("primary = error", "error = unknown()\n            primary = error"))
+        assert scan_full(tmp_path)[2]
+
+    def test_outer_unknown_parameter_not_licensed_by_same_named_inner_local(self, tmp_path):
+        from core.audit.tests._review_keys import scan_full
+
+        path = tmp_path / "core/audit/fx.py"
+        path.parent.mkdir(parents=True)
+        path.write_text("def f(o, m):\n    def inner():\n        m = {}\n"
+                        "    o.review_result = m\n")
+        assert any(site.digest == _digest("m") for site in scan_full(tmp_path)[2])

@@ -177,3 +177,16 @@ def test_decoded_oversized_origin_is_not_reused_to_exceed_intake_bound():
     assert "review-origin-unavailable" in result["omissions"]
     assert read_history(result) == result
     assert len(json.dumps(result).encode()) < MAX_HISTORY_BYTES
+
+
+def test_begin_review_is_strict_json_data_without_recording_an_assessment_basis():
+    from core.audit.original_glance_members import _native_result_witness
+    live_origin = origin()
+    value = begin_review(live_origin, "actual-no-basis-attempt")
+    version = value["review"]["origin"]["source_identity"]["version"]
+    assert type(version) is list and version == [1, 2, 3]
+    assert live_origin.source_identity.version == (1, 2, 3)
+    assert "assessment_basis" not in value and "assessment_basis" not in value["review"]
+    assert read_history(value) == value
+    assert len(_native_result_witness(value)) == 64
+    assert value["role"] == "review-history-only" and value["complete"] is False

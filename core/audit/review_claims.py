@@ -59,8 +59,31 @@ def read_history(value: object) -> dict[str, Any] | None:
 
 def begin_review(origin: KnowledgeOrigin, attempt_id: str) -> dict[str, Any]:
     """Retain the pre-call source observation even when IHV never runs."""
+    review_origin = asdict(origin)
+    source = review_origin.get("source_identity")
+    if type(source) is dict and type(source.get("version")) is tuple:
+        version = source["version"]
+        if any(type(part) is not int for part in version):
+            raise ValueError("review_origin_source_version_not_plain_integers")
+        # Transport DATA is JSON-native even when no assessment basis is
+        # recorded (notably a machine escalation of a model-clean result).
+        # The live origin/source tuple remains separate and unchanged.
+        source["version"] = list(version)
+    binary = review_origin.get('binary_identity')
+    if type(binary) is dict and type(binary.get('module_version')) is tuple:
+        version=binary['module_version']
+        if any(type(part) is not int for part in version):
+            raise ValueError('review_origin_binary_version_not_plain_integers')
+        # JSON transport only. The original live binary identity remains the
+        # separately retained native receipt, never reconstructed from history.
+        binary['module_version']=list(version)
+    binary = review_origin.get("binary_identity")
+    if type(binary) is dict and type(binary.get("module_version")) is tuple:
+        if any(type(part) is not int for part in binary['module_version']):
+            raise ValueError("review_origin_binary_version_not_plain_integers")
+        binary['module_version'] = list(binary['module_version'])
     history: dict[str, Any] = {"version": 1, "role": _ROLE, "review": {
-        "attempt_id": attempt_id, "origin": asdict(origin)},
+        "attempt_id": attempt_id, "origin": review_origin},
         "intakes": [], "complete": False, "omissions": ["not-intaken"]}
     if _size(history) > MAX_HISTORY_BYTES // 4:
         history["review"] = None

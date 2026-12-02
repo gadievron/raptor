@@ -111,6 +111,101 @@ def assessment_basis_blocks(report: dict) -> list[Block]:
         "established by that review in its stated scope; it never means proved safe.")),
         Block("paragraph", text=f"Recorded for {data['recorded']} function records; unavailable for {data['unavailable']}."),
         Block("table", columns=["Function", "Recorded verdict", "Basis"], rows=rows)]
+    if any(record.get("status") == "suspicious" and record.get("basis") == "model_judgment"
+           for record in data["records"]):
+        children.append(Block("paragraph", text=(
+            "Reasoned review only: recorded suspicious model judgments are unresolved concerns. "
+            "This historical description supplies no mechanical proof or live publication authority.")))
     if data["records_omitted"]:
         children.append(Block("paragraph", text=f"{data['records_omitted']} further records omitted from this summary; consult the review journal for retained history."))
     return [Block("section", title="Recorded reviewer basis", children=children)]
+
+
+_RECORDED_ADVISORY_ROLE = 'recorded_historical_advisory'
+_RECORDED_ADVISORY_KEYS = frozenset(('policy_version', 'status', 'basis', 'assurance',
+    'mechanical_proof', 'authoritative', 'current', 'scope', 'commit_id',
+    'source_identity', 'limitation'))
+
+
+def _recorded_advisory_row(finding):
+    """Parse descriptive exported DATA, without authenticating live custody."""
+    if type(finding) is not dict or finding.get('status') != 'suspicious':
+        return None
+    value = finding.get('assessment_publication')
+    if (type(value) is not dict or frozenset(value) != _RECORDED_ADVISORY_KEYS
+            or value.get('policy_version') != 'reasoned-concern-publication-v1'
+            or value.get('status') != 'suspicious' or value.get('basis') != 'model_judgment'
+            or value.get('assurance') != 'reasoned_review_only'
+            or value.get('scope') != _RECORDED_ADVISORY_ROLE
+            or value.get('current') is not False or value.get('authoritative') is not False
+            or value.get('mechanical_proof') is not False
+            or type(value.get('limitation')) is not str or len(value['limitation']) > 1024):
+        return None
+    source = value.get('source_identity')
+    if (type(source) is not dict or frozenset(source) != frozenset(('sha256', 'version'))
+            or type(source.get('sha256')) is not str or len(source['sha256']) != 64
+            or any(char not in '0123456789abcdef' for char in source['sha256'])
+            or type(source.get('version')) is not list or not 1 <= len(source['version']) <= 16
+            or any(type(part) is not int or not -2**127 < part < 2**127 for part in source['version'])
+            or type(value.get('commit_id')) is not str or len(value['commit_id']) != 32
+            or any(char not in '0123456789abcdef' for char in value['commit_id'])
+            or type(finding.get('file')) is not str or not 0 < len(finding['file']) <= 4096
+            or type(finding.get('function')) is not str or not 0 < len(finding['function']) <= 4096
+            or type(finding.get('line')) is not int or not 0 < finding['line'] < 2**63):
+        return None
+    return {'file': finding['file'], 'function': finding['function'], 'line': finding['line'],
+        'status': 'suspicious', 'assessment_publication': {
+            **value, 'source_identity': {'sha256': source['sha256'], 'version': list(source['version'])}}}
+
+
+def recorded_reasoned_advisory_summary(graded):
+    """Bounded historical report projection; JSON supplies no issuer authority."""
+    if type(graded) is not dict or type(graded.get('findings')) is not list:
+        return None
+    findings = graded['findings']
+    records, eligible = [], 0
+    for finding in findings[:65536]:
+        row = _recorded_advisory_row(finding)
+        if row is not None:
+            eligible += 1
+            if len(records) < MAX_DISPLAYED:
+                records.append(row)
+    if not records:
+        return None
+    return {'role': _RECORDED_ADVISORY_ROLE, 'current': False,
+        'authoritative': False, 'mechanical_proof': False, 'records': records,
+        'records_omitted': eligible - len(records),
+        'input_rows_not_examined': max(0, len(findings) - 65536)}
+
+
+def recorded_reasoned_advisory_blocks(report):
+    value = report.get('recorded_reasoned_advisories')
+    if (type(value) is not dict or value.get('role') != _RECORDED_ADVISORY_ROLE
+            or value.get('current') is not False or value.get('authoritative') is not False
+            or value.get('mechanical_proof') is not False
+            or type(value.get('records')) is not list or len(value['records']) > MAX_DISPLAYED
+            or any(type(value.get(key)) is not int or value[key] < 0
+                for key in ('records_omitted', 'input_rows_not_examined'))):
+        return []
+    rows = []
+    for finding in value['records']:
+        row = _recorded_advisory_row(finding)
+        if row is None:
+            return []
+        advisory = row['assessment_publication']
+        rows.append([f"{row['file']}:{row['line']} {row['function']}",
+            advisory['source_identity']['sha256'], advisory['commit_id']])
+    if not rows:
+        return []
+    children = [Block('paragraph', text=(
+        'Reasoned review only: the graded export records these unresolved suspicious model judgments. '
+        'This is historical advisory DATA with no mechanical proof or live publication authority; '
+        'it does not establish current source freshness or whole-function safety. '
+        'Recorded source and commit values below are descriptive, not a new verification.')),
+        Block('table', columns=['Function', 'Recorded source SHA-256', 'Recorded commit'], rows=rows)]
+    if value['records_omitted'] or value['input_rows_not_examined']:
+        children.append(Block('paragraph', text=(
+            f"{value['records_omitted']} further advisory records omitted; "
+            f"{value['input_rows_not_examined']} further graded rows not examined. "
+            'Consult findings-graded.json for the retained export DATA.')))
+    return [Block('section', title='Recorded reasoned concerns', children=children)]

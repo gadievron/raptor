@@ -203,6 +203,58 @@ def _qualnames(tree, *, functions=None) -> dict:
     return out
 
 
+# A reviewed non-review role, bound to the entire owning function's AST.
+# Any code edit invalidates this role; explicit review_result lineage below
+# always overrides it. This is not a file/function exclusion.
+NON_REVIEW_LOCAL_ROLES = {
+    ("core/audit/knowledge_runtime.py", "_original_caller_close_definition",
+     "ecc12e1083f48766", "primary"):
+        "Factory pass sees only close's primary: None or the directly caught "
+        "BaseException, used only for cleanup/traceback/raise precedence. "
+        "Whole factory AST is pinned; no review_result lineage exists.",
+    ("core/audit/knowledge_runtime.py", "_original_caller_close_definition.<locals>.close",
+     "9254de4019aed6c6", "primary"):
+        "The same exception-only local in the independent nested-function pass. "
+        "Later for-error cleanup reuse is not review data; whole close AST is pinned. "
+        "Any edit invalidates the role and explicit review lineage overrides it.",
+    ("core/audit/original_flow_publication.py", "_pure", "9c306a399a5d6471", "rr"):
+        "rr is the exact native runtime C-layout field dictionary returned by "
+        "_layout_read(runtime, rl), beside config/registry layouts; it never "
+        "contains a model review_result. The entire _pure function is pinned.",
+}
+
+
+def _lexical_nodes(node):
+    """Nodes in one lexical function, excluding nested function/class bodies."""
+    yield node
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            yield child
+            continue
+        yield from _lexical_nodes(child)
+
+
+def _caught_names_for_function(fn):
+    """Exception targets proven in this lexical owner, including nested rebinding."""
+    local = list(_lexical_nodes(fn))
+    all_nodes = list(ast.walk(fn))
+    stores = {n.id for n in all_nodes
+              if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    params = {a.arg for a in (*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs)}
+    if fn.args.vararg:
+        params.add(fn.args.vararg.arg)
+    if fn.args.kwarg:
+        params.add(fn.args.kwarg.arg)
+    imports = {a.asname or a.name.split(".")[0] for n in local
+               if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
+    definitions = {n.name for n in local if n is not fn
+                   and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    declarations = {name for n in all_nodes if isinstance(n, (ast.Global, ast.Nonlocal))
+                    for name in n.names}
+    handlers = {n.name for n in local if isinstance(n, ast.ExceptHandler) and n.name}
+    return handlers - stores - params - imports - definitions - declarations
+
+
 def _scan_function(fn, rel, reads, writes, model_dict_names=(),
                    unresolved=None, qualnames=None):
     if unresolved is None:
@@ -211,17 +263,61 @@ def _scan_function(fn, rel, reads, writes, model_dict_names=(),
         qualnames = _qualnames(fn)
         qualnames.setdefault(id(fn), fn.name)
     nodes = list(ast.walk(fn))
+    parent_index = None
+    local_store_cache = {}
+    caught_cache = {}
+
+    def parents():
+        nonlocal parent_index
+        if parent_index is None:
+            parent_index = {id(child): node for node in nodes for child in ast.iter_child_nodes(node)}
+        return parent_index
+
+    def lexical_owner(node):
+        while node is not None:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                return node
+            node = parents().get(id(node))
+        return fn
+
+    def locally_defined(node):
+        owner = lexical_owner(node)
+        if id(owner) not in local_store_cache:
+            local_store_cache[id(owner)] = {n.id for n in _lexical_nodes(owner)
+                                            if isinstance(n, ast.Name)
+                                            and isinstance(n.ctx, ast.Store)}
+        return local_store_cache[id(owner)]
+
+    def caught_value(node):
+        owner = lexical_owner(node)
+        if id(owner) not in caught_cache:
+            caught_cache[id(owner)] = _caught_names_for_function(owner)
+        if node.id not in caught_cache[id(owner)]:
+            return False
+        parent = parents().get(id(node))
+        while parent is not None and parent is not owner:
+            if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                return False
+            if isinstance(parent, ast.ExceptHandler) and parent.name == node.id:
+                return True
+            parent = parents().get(id(parent))
+        return False
+
+    owner = qualnames.get(id(fn), fn.name)
+    non_review_names = {name for file, qualname, digest, name in NON_REVIEW_LOCAL_ROLES
+                        if (file, qualname) == (rel, owner) and digest == expr_digest(fn)}
+    convention = ALIAS_NAMES - non_review_names
     aliases = set(model_dict_names)
     if rel.startswith(NAME_ALIAS_SCOPE):
         params = [*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs]
-        aliases.update(a.arg for a in params if a.arg in ALIAS_NAMES)
+        aliases.update(a.arg for a in params if a.arg in convention)
         aliases.update(
             n.id for n in nodes
             if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
-            and n.id in ALIAS_NAMES)
+            and n.id in convention)
         aliases.update(
             name for name in map(_capture_name, nodes)
-            if name in ALIAS_NAMES)
+            if name in convention)
     explicit_review = False
     for n in nodes:
         if isinstance(n, ast.Call):
@@ -233,6 +329,16 @@ def _scan_function(fn, rel, reads, writes, model_dict_names=(),
                     _is_rr_expr(n) or _setattr_value(n) is not None)
         elif isinstance(n, ast.Attribute) and n.attr == "review_result":
             explicit_review = True
+        if isinstance(n, (ast.Assign, ast.AnnAssign)):
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target]
+            if n.value is not None and any(
+                isinstance(t, ast.Attribute) and t.attr == "review_result" for t in targets
+            ):
+                # Attribute assignment has the same explicit lineage as a keyword.
+                # An unbound parameter is still an unresolved boundary value.
+                # Only local definitions can move the check to their producer.
+                aliases.update(name for name in _value_names(n.value)
+                               if name in locally_defined(n.value))
 
     # Every modeled access starts from a conventional/model alias, an
     # attribute, a keyword value, or a recognized getattr/setattr call.
@@ -240,6 +346,51 @@ def _scan_function(fn, rel, reads, writes, model_dict_names=(),
     # identifiers retain exactly the same reach as the full analysis.
     if not aliases and not explicit_review:
         return
+
+    local_nodes = list(_lexical_nodes(fn))
+    params = {a.arg for a in (*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs)}
+    if fn.args.vararg:
+        params.add(fn.args.vararg.arg)
+    if fn.args.kwarg:
+        params.add(fn.args.kwarg.arg)
+    definitions = {n.name for n in local_nodes if n is not fn
+                   and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+    handlers = {n.name for n in local_nodes
+                if isinstance(n, ast.ExceptHandler) and n.name}
+    all_stored_names = {n.id for n in nodes
+                        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    all_declarations = {name for n in nodes if isinstance(n, (ast.Global, ast.Nonlocal))
+                        for name in n.names}
+    foreign_sys_import = any(
+        (isinstance(n, ast.Import) and any(
+            a.name == "sys" and a.asname not in (None, "sys") for a in n.names
+        )) or (isinstance(n, ast.ImportFrom) and n.module == "sys") or (
+        isinstance(n, (ast.Import, ast.ImportFrom)) and any(
+            (a.asname or a.name.split(".")[0]) == "sys"
+            and not (isinstance(n, ast.Import) and a.name == "sys")
+            for a in n.names
+        )) for n in nodes
+    )
+    local_parents = parents()
+    sys_calls_only = True
+    for node in nodes:
+        if not isinstance(node, ast.Name) or node.id != "sys":
+            continue
+        attribute = local_parents.get(id(node))
+        call = local_parents.get(id(attribute))
+        if not (isinstance(node.ctx, ast.Load) and isinstance(attribute, ast.Attribute)
+                and isinstance(attribute.ctx, ast.Load) and attribute.attr == "exception"
+                and isinstance(call, ast.Call) and call.func is attribute
+                and not call.args and not call.keywords):
+            # Reject any sys alias, attribute write/delete, setattr/delattr,
+            # __dict__ mutation or passing the module to an unknown consumer.
+            sys_calls_only = False
+    local_sys_exception = (
+        any(isinstance(n, ast.Import) and any(
+            a.name == "sys" and a.asname in (None, "sys") for a in n.names
+        ) for n in local_nodes) and not foreign_sys_import and sys_calls_only
+        and "sys" not in (all_stored_names | params | definitions | all_declarations | handlers)
+    )
 
     def atomic_alias(node):
         return _is_rr_expr(node) or (
@@ -278,6 +429,15 @@ def _scan_function(fn, rel, reads, writes, model_dict_names=(),
     # Alias propagation (function scope, flow-insensitive).
     def bind(t, value, chained):
         if isinstance(t, ast.Name):
+            if t.id in aliases and isinstance(value, ast.Dict):
+                # Every **source contributing to a reached review dict is itself
+                # review data. Unknown producers remain unresolved at their definition.
+                additions = {name for key, item in zip(value.keys, value.values)
+                             if key is None for name in _value_names(item)
+                             if name in locally_defined(value)} - aliases
+                if additions:
+                    aliases.update(additions)
+                    return True
             if t.id not in aliases and (aliasish(value) or chained):
                 aliases.add(t.id)
                 return True
@@ -326,7 +486,18 @@ def _scan_function(fn, rel, reads, writes, model_dict_names=(),
             return
         if atomic_alias(node):
             return
-        if isinstance(node, ast.Constant) and node.value is None:
+        if isinstance(node, ast.Constant):
+            # A scalar literal cannot introduce mapping keys. Alias writes after
+            # this assignment remain scanned; unknown expressions are not exempt.
+            return
+        if isinstance(node, ast.Name) and caught_value(node):
+            # A lexical except target with no other store is an exception value,
+            # not a producer of model-review keys. Rebinding invalidates this proof.
+            return
+        if (local_sys_exception and isinstance(node, ast.Call) and not node.args
+                and not node.keywords and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name) and node.func.value.id == "sys"
+                and node.func.attr == "exception"):
             return
         if isinstance(node, ast.Dict):
             for k, v in zip(node.keys, node.values):

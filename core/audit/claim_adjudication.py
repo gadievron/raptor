@@ -4,7 +4,7 @@ Contracts and admission contexts are pipeline inputs, never model-authored
 fields. The publication adapter deliberately gives legacy labels no authority.
 """
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from .refutation_source import SourceIdentity
@@ -19,7 +19,7 @@ class ClaimContract:
     adapter: str
     version: str
     obligations: frozenset[str]
-    negative_obligations: frozenset[str] = frozenset()
+    negative_obligations: frozenset[str] = field(default_factory=frozenset)
 
 
 @dataclass(frozen=True)

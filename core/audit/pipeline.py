@@ -282,6 +282,8 @@ class AuditPipelineOpts:
                 and (type(self.study_job_call_limit) is not int or self.study_job_call_limit < 1)):
             raise ValueError("study_job_call_limit must be a positive integer or None")
 
+    source_claim_material_policy: str = "source-claim-material-v1"
+
 
 
 def _resolve_dynamic(opts: AuditPipelineOpts) -> bool:
@@ -489,6 +491,13 @@ def _build_orchestrator_config(
     else:
         logger.info("Target integer ABI: %s (explicit target assertion)", abi.name)
     return OrchestratorConfig(
+        # Built-in native CLI model route always requires genuine typed
+        # lifecycle/accounting binding before the orchestrator's cold probe.
+        _knowledge_checkpoint_requirement="required",
+        # Native source reviews use the implemented ordinary request policy.
+        # Full completion/publication dependencies remain unsupported.
+        _knowledge_checkpoint_policy="bc63-core-v1",
+        source_claim_material_policy=opts.source_claim_material_policy,
         target_path=opts.target_path,
         out_dir=opts.out_dir,
         budget=opts.budget,

@@ -1733,3 +1733,21 @@ def format_evidence_chain(chain: list[GradedEvidence]) -> str:
         if e.detail:
             lines.append(f"  {e.detail}")
     return "\n".join(lines)
+
+
+# Original module-definition closure: native source attribution must not accept
+# replaced normalizer attributes or replaced function code as model lineage.
+def _bind_original_model_normalizers():
+    originals = (drop_pipeline_owned, defang_model_fields, defang_model_body)
+    codes = tuple(value.__code__ for value in originals)
+    def original():
+        current = (drop_pipeline_owned, defang_model_fields, defang_model_body)
+        if (any(value is not pinned for value, pinned in zip(current, originals))
+                or any(value.__code__ is not code for value, code in zip(originals, codes))):
+            raise ValueError('original_model_normalizer_replaced')
+        return originals
+    return original
+
+
+_original_model_normalizers = _bind_original_model_normalizers()
+del _bind_original_model_normalizers

@@ -366,6 +366,9 @@ _SCAN_SCRIPTS = ("libexec/raptor-audit",)
 
 #: (file, enclosing function) → why the row read carries authority.
 _AUTHORITY_READERS = {
+    ("core/audit/retained_review_selection.py", "select_retained_review_entries"):
+        "selects or suppresses which owned admitted occurrence rows reach report"
+        " refresh; historical selection grants no live source/native/SDK authority",
     ("core/audit/attempt_reservations.py", "_load"):
         "restores admission holds and authenticated usage before budget gates;"
         " incomplete or unverified recovery refuses further model dispatch",
@@ -385,6 +388,18 @@ _AUTHORITY_READERS = {
 
 #: (file, enclosing function) → why an unverified read is acceptable.
 _TELEMETRY_READERS = {
+    ("core/audit/assessment_record.py", "_load_assessment_records"):
+        "signed same-run assessment/intake correspondence for historical report DATA;"
+        " authoritative=False and no currentness revalidation or admission grant",
+    ("core/audit/assessment_record.py", "load_returned_panel_assessments"):
+        "verified historical panel return/selection display; JSON never grants live"
+        " completion, source authority, or retry capability",
+    ("core/audit/original_binary_archive.py", "load_original_binary_archives"):
+        "verified exact signed journal/archive correspondence for historical report DATA;"
+        " authoritative=False and native_sdk_attested=False, not a live receipt",
+    ("core/audit/original_panel_publication.py", "load_publication_history"):
+        "bounded verified historical publication availability/decision projection;"
+        " no live, grading, or retry capability is reconstructed from JSON",
     ("core/audit/check_trace.py", "write_check_results"):
         "report-only checker and claim observations; verifies run-bound rows to exclude"
         " forged or replayed provenance, grants no verdict authority",
@@ -474,7 +489,14 @@ class TestConsumerCensus:
         stale = known - set(sites)
         assert not stale, f"census table lists dead reader(s): {stale}"
 
-    @pytest.mark.parametrize("site", sorted(_AUTHORITY_READERS))
+    # Historical projections remain telemetry, but their existing strict verified
+    # routing is also part of this finite regression contract.
+    @pytest.mark.parametrize("site", sorted(set(_AUTHORITY_READERS) | {
+        ("core/audit/assessment_record.py", "_load_assessment_records"),
+        ("core/audit/assessment_record.py", "load_returned_panel_assessments"),
+        ("core/audit/original_binary_archive.py", "load_original_binary_archives"),
+        ("core/audit/original_panel_publication.py", "load_publication_history"),
+    }))
     def test_authority_reader_verifies(self, site):
         rel, func = site
         text = (_REPO_ROOT / rel).read_text()
@@ -491,6 +513,6 @@ class TestConsumerCensus:
             or "verify_audit_log_row" in seg
         ), (
             f"{rel}:{func} consumes audit-log rows with authority "
-            f"({_AUTHORITY_READERS[site]}) but neither routes through "
+            f"({_AUTHORITY_READERS.get(site, _TELEMETRY_READERS.get(site, ''))}) but neither routes through "
             "load_verified_audit_log nor calls verify_audit_log_row"
         )

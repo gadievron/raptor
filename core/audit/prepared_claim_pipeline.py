@@ -7,6 +7,10 @@ hash, ABI selection, cache key or checker response.
 
 from __future__ import annotations
 
+from types import (FunctionType as _sc_FunctionType, GetSetDescriptorType as _sc_GetSetDescriptorType,
+                   MemberDescriptorType as _sc_MemberDescriptorType)
+import sys as _sc_sys
+
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -53,13 +57,16 @@ class PreparedClaimPipeline:
         self._staged: dict[tuple, _Staged] = {}
         self._observed: list[tuple] = []
         self._conditional_run = None
+        self._source_claim_publications = []  # type: list[tuple]
+        self._source_claim_transitions = []  # type: list[tuple]
 
     def _record_conditional_phase(self, outcome, phase, *, origin=None, enabled=None):
         """Sanitised phase metadata, outside owner locks; never checker input."""
         from .conditional_claim_pipeline import DELIVERY_FIELD, request_field_diagnostic
+        from .member_copy_observation import eligible_member_copy_occurrence
         from .knowledge_requests import KnowledgeOrigin
-        if (self.out_dir is None or (outcome.file, outcome.function)
-                != ("protocol/parser.c", "parse_header")):
+        line = origin.line_start if type(origin) is KnowledgeOrigin and outcome.line == 0 else outcome.line
+        if self.out_dir is None or not eligible_member_copy_occurrence(outcome.file, outcome.function, line):
             return
         review = outcome.review_result
         delivery = review.get(DELIVERY_FIELD) if type(review) is dict else None
@@ -77,7 +84,7 @@ class PreparedClaimPipeline:
         try:
             append_audit_log(self.out_dir, {"action": "conditional_phase_diagnostic",
                 "role": "availability-only-not-authority", "phase": phase,
-                "file": "protocol/parser.c", "function": "parse_header",
+                "file": outcome.file, "function": outcome.function,
                 "line": outcome.line if type(outcome.line) is int else None,
                 "schema_offered": type(delivery) is dict and delivery.get("schema_offered") is True,
                 "enabled": enabled if type(enabled) is bool else None,
@@ -114,6 +121,18 @@ class PreparedClaimPipeline:
                     self._conditional_run = ConditionalClaimRun(self.target_path, self.out_dir)
         self._conditional_run.intake_live(outcome, enabled=enabled)
         self._record_conditional_phase(outcome, "intake", enabled=enabled)
+
+    def conditional_review_contexts(self):
+        run = self._conditional_run
+        return run.review_contexts() if run is not None else ()
+
+    def conditional_review_context_for_outcome(self, outcome):
+        return (self._conditional_run.review_context_for_outcome(outcome)
+                if self._conditional_run is not None else None)
+
+    def discard_conditional_review_context(self, context):
+        if self._conditional_run is not None:
+            self._conditional_run.discard_review_context(context)
 
     def conditional_shadow_inputs(self, claim_index):
         """Only privately executed conditional run state, never supplied facts."""
@@ -243,6 +262,293 @@ class PreparedClaimPipeline:
             prepared = PreparationUnavailable("result-retention-unavailable")
         with self._lock:
             self._observed.append((record, snapshot, prepared, event, integer_abi))
+
+    def record_original_source_publication(self, source_input, _sc_binding):
+        """Join per-outcome source reduction, then retain under original ACK custody."""
+        if (_sc_binding is None or type(_sc_binding) is not tuple or len(_sc_binding) != 21
+            or type(_sc_binding[13]) is not dict
+            or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_binding[13]))
+            or dict.get(_sc_binding[13], '_SOURCE_CLAIM_CUSTODY') is not _sc_binding
+            or any(type(_sc_ns) is not dict
+                or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_ns))
+                or dict.get(_sc_ns, _sc_name) is not _sc_original
+                for _sc_ns, _sc_name, _sc_original in _sc_binding[18][1])
+            or any(type(_sc_fn) is not _sc_FunctionType or _sc_fn.__code__ is not _sc_code
+                or _sc_fn.__globals__ is not _sc_globals or _sc_fn.__defaults__ is not _sc_defaults
+                or _sc_fn.__kwdefaults__ is not _sc_keywords or _sc_fn.__closure__ is not _sc_closure
+                or len(_sc_closure or ()) != len(_sc_contents)
+                or any(_sc_cell.cell_contents is not _sc_item for _sc_cell, _sc_item in zip(_sc_closure or (), _sc_contents))
+                or type(_sc_globals) is not dict or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_globals))
+                or not (dict.get(_sc_globals, _sc_code.co_name) is _sc_fn
+                    or any(_sc_cls.__dict__.get(_sc_code.co_name) is _sc_fn for _sc_cls, *_ in _sc_binding[10]))
+                for _sc_fn, _sc_code, _sc_globals, _sc_defaults, _sc_keywords, _sc_closure, _sc_contents
+                in (*_sc_binding[2], *_sc_binding[11]))):
+            raise ValueError('source_claim_pipeline_definition_changed')
+        _sc_frame = _sc_sys._getframe(1)
+        if (_sc_frame.f_code is not _sc_binding[0] or _sc_frame.f_globals is not _sc_binding[1]
+                or _sc_frame.f_locals.get('_source_claim_binding') is not _sc_binding):
+            raise ValueError('source_claim_pipeline_not_original_producer')
+        if type(source_input) is not _sc_binding[7] or any(
+                _sc_binding[7].__dict__.get(name) is not slot for name, slot in _sc_binding[8]):
+            raise ValueError('source_claim_input_layout_changed')
+        actual = {name: _sc_MemberDescriptorType.__get__(slot, source_input, _sc_binding[7])
+                  for name, slot in _sc_binding[8]}
+
+        def native_dictionary(child):
+            row = next((row for row in _sc_binding[10] if type(child) is row[0]), None)
+            if row is None or row[2] is None:
+                raise ValueError('source_claim_consumed_layout_unavailable')
+            values = _sc_GetSetDescriptorType.__get__(row[2], child, row[0])
+            if type(values) is not dict or any(type(key) is not str for key in dict.copy(values)):
+                raise ValueError('source_claim_consumed_dictionary_changed')
+            return values
+
+        origin = native_dictionary(actual['origin'])
+        owner = native_dictionary(actual['owner'])
+        outgoing = native_dictionary(actual['outcome'])
+        review = dict.get(outgoing, 'review_result')
+        if type(review) is not dict or any(type(key) is not str for key in dict.copy(review)):
+            raise ValueError('source_claim_original_history_unavailable')
+        history = dict.get(review, 'review_claims')
+        metadata = ((dict.get(origin, 'file'), dict.get(origin, 'function'), dict.get(origin, 'line_start')),
+                    dict.get(origin, 'source_identity'), dict.get(origin, 'pass_id'), dict.get(owner, 'pass_id'))
+        if (_sc_binding is None or type(_sc_binding) is not tuple or len(_sc_binding) != 21
+            or type(_sc_binding[13]) is not dict
+            or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_binding[13]))
+            or dict.get(_sc_binding[13], '_SOURCE_CLAIM_CUSTODY') is not _sc_binding
+            or any(type(_sc_ns) is not dict
+                or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_ns))
+                or dict.get(_sc_ns, _sc_name) is not _sc_original
+                for _sc_ns, _sc_name, _sc_original in _sc_binding[18][1])
+            or any(type(_sc_fn) is not _sc_FunctionType or _sc_fn.__code__ is not _sc_code
+                or _sc_fn.__globals__ is not _sc_globals or _sc_fn.__defaults__ is not _sc_defaults
+                or _sc_fn.__kwdefaults__ is not _sc_keywords or _sc_fn.__closure__ is not _sc_closure
+                or len(_sc_closure or ()) != len(_sc_contents)
+                or any(_sc_cell.cell_contents is not _sc_item for _sc_cell, _sc_item in zip(_sc_closure or (), _sc_contents))
+                or type(_sc_globals) is not dict or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_globals))
+                or not (dict.get(_sc_globals, _sc_code.co_name) is _sc_fn
+                    or any(_sc_cls.__dict__.get(_sc_code.co_name) is _sc_fn for _sc_cls, *_ in _sc_binding[10]))
+                for _sc_fn, _sc_code, _sc_globals, _sc_defaults, _sc_keywords, _sc_closure, _sc_contents
+                in (*_sc_binding[2], *_sc_binding[11]))):
+            raise ValueError('source_claim_pipeline_definition_changed')
+        snapshot = _sc_binding[11][7][0](self)
+        if (_sc_binding is None or type(_sc_binding) is not tuple or len(_sc_binding) != 21
+            or type(_sc_binding[13]) is not dict
+            or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_binding[13]))
+            or dict.get(_sc_binding[13], '_SOURCE_CLAIM_CUSTODY') is not _sc_binding
+            or any(type(_sc_ns) is not dict
+                or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_ns))
+                or dict.get(_sc_ns, _sc_name) is not _sc_original
+                for _sc_ns, _sc_name, _sc_original in _sc_binding[18][1])
+            or any(type(_sc_fn) is not _sc_FunctionType or _sc_fn.__code__ is not _sc_code
+                or _sc_fn.__globals__ is not _sc_globals or _sc_fn.__defaults__ is not _sc_defaults
+                or _sc_fn.__kwdefaults__ is not _sc_keywords or _sc_fn.__closure__ is not _sc_closure
+                or len(_sc_closure or ()) != len(_sc_contents)
+                or any(_sc_cell.cell_contents is not _sc_item for _sc_cell, _sc_item in zip(_sc_closure or (), _sc_contents))
+                or type(_sc_globals) is not dict or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_globals))
+                or not (dict.get(_sc_globals, _sc_code.co_name) is _sc_fn
+                    or any(_sc_cls.__dict__.get(_sc_code.co_name) is _sc_fn for _sc_cls, *_ in _sc_binding[10]))
+                for _sc_fn, _sc_code, _sc_globals, _sc_defaults, _sc_keywords, _sc_closure, _sc_contents
+                in (*_sc_binding[2], *_sc_binding[11]))):
+            raise ValueError('source_claim_pipeline_definition_changed')
+        before = _sc_binding[18][3]((metadata, snapshot, history), _sc_binding[18][0])
+        if (_sc_binding is None or type(_sc_binding) is not tuple or len(_sc_binding) != 21
+            or type(_sc_binding[13]) is not dict
+            or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_binding[13]))
+            or dict.get(_sc_binding[13], '_SOURCE_CLAIM_CUSTODY') is not _sc_binding
+            or any(type(_sc_ns) is not dict
+                or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_ns))
+                or dict.get(_sc_ns, _sc_name) is not _sc_original
+                for _sc_ns, _sc_name, _sc_original in _sc_binding[18][1])
+            or any(type(_sc_fn) is not _sc_FunctionType or _sc_fn.__code__ is not _sc_code
+                or _sc_fn.__globals__ is not _sc_globals or _sc_fn.__defaults__ is not _sc_defaults
+                or _sc_fn.__kwdefaults__ is not _sc_keywords or _sc_fn.__closure__ is not _sc_closure
+                or len(_sc_closure or ()) != len(_sc_contents)
+                or any(_sc_cell.cell_contents is not _sc_item for _sc_cell, _sc_item in zip(_sc_closure or (), _sc_contents))
+                or type(_sc_globals) is not dict or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_globals))
+                or not (dict.get(_sc_globals, _sc_code.co_name) is _sc_fn
+                    or any(_sc_cls.__dict__.get(_sc_code.co_name) is _sc_fn for _sc_cls, *_ in _sc_binding[10]))
+                for _sc_fn, _sc_code, _sc_globals, _sc_defaults, _sc_keywords, _sc_closure, _sc_contents
+                in (*_sc_binding[2], *_sc_binding[11]))):
+            raise ValueError('source_claim_pipeline_definition_changed')
+        transition = _sc_binding[18][2](snapshot, history, occurrence=metadata[0], source=metadata[1],
+            origin_pass_id=metadata[2], owner_pass_id=metadata[3])
+        if (_sc_binding is None or type(_sc_binding) is not tuple or len(_sc_binding) != 21
+            or type(_sc_binding[13]) is not dict
+            or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_binding[13]))
+            or dict.get(_sc_binding[13], '_SOURCE_CLAIM_CUSTODY') is not _sc_binding
+            or any(type(_sc_ns) is not dict
+                or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_ns))
+                or dict.get(_sc_ns, _sc_name) is not _sc_original
+                for _sc_ns, _sc_name, _sc_original in _sc_binding[18][1])
+            or any(type(_sc_fn) is not _sc_FunctionType or _sc_fn.__code__ is not _sc_code
+                or _sc_fn.__globals__ is not _sc_globals or _sc_fn.__defaults__ is not _sc_defaults
+                or _sc_fn.__kwdefaults__ is not _sc_keywords or _sc_fn.__closure__ is not _sc_closure
+                or len(_sc_closure or ()) != len(_sc_contents)
+                or any(_sc_cell.cell_contents is not _sc_item for _sc_cell, _sc_item in zip(_sc_closure or (), _sc_contents))
+                or type(_sc_globals) is not dict or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_globals))
+                or not (dict.get(_sc_globals, _sc_code.co_name) is _sc_fn
+                    or any(_sc_cls.__dict__.get(_sc_code.co_name) is _sc_fn for _sc_cls, *_ in _sc_binding[10]))
+                for _sc_fn, _sc_code, _sc_globals, _sc_defaults, _sc_keywords, _sc_closure, _sc_contents
+                in (*_sc_binding[2], *_sc_binding[11]))):
+            raise ValueError('source_claim_pipeline_definition_changed')
+        after = _sc_binding[18][3]((metadata, snapshot, history), _sc_binding[18][0])
+        if before != after:
+            raise ValueError('source_claim_inputs_changed_at_consumer_return')
+        if (_sc_binding is None or type(_sc_binding) is not tuple or len(_sc_binding) != 21
+            or type(_sc_binding[13]) is not dict
+            or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_binding[13]))
+            or dict.get(_sc_binding[13], '_SOURCE_CLAIM_CUSTODY') is not _sc_binding
+            or any(type(_sc_ns) is not dict
+                or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_ns))
+                or dict.get(_sc_ns, _sc_name) is not _sc_original
+                for _sc_ns, _sc_name, _sc_original in _sc_binding[18][1])
+            or any(type(_sc_fn) is not _sc_FunctionType or _sc_fn.__code__ is not _sc_code
+                or _sc_fn.__globals__ is not _sc_globals or _sc_fn.__defaults__ is not _sc_defaults
+                or _sc_fn.__kwdefaults__ is not _sc_keywords or _sc_fn.__closure__ is not _sc_closure
+                or len(_sc_closure or ()) != len(_sc_contents)
+                or any(_sc_cell.cell_contents is not _sc_item for _sc_cell, _sc_item in zip(_sc_closure or (), _sc_contents))
+                or type(_sc_globals) is not dict or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_globals))
+                or not (dict.get(_sc_globals, _sc_code.co_name) is _sc_fn
+                    or any(_sc_cls.__dict__.get(_sc_code.co_name) is _sc_fn for _sc_cls, *_ in _sc_binding[10]))
+                for _sc_fn, _sc_code, _sc_globals, _sc_defaults, _sc_keywords, _sc_closure, _sc_contents
+                in (*_sc_binding[2], *_sc_binding[11]))):
+            raise ValueError('source_claim_pipeline_definition_changed')
+        repeated = _sc_binding[18][2](snapshot, history, occurrence=metadata[0], source=metadata[1],
+            origin_pass_id=metadata[2], owner_pass_id=metadata[3])
+        if (_sc_binding is None or type(_sc_binding) is not tuple or len(_sc_binding) != 21
+            or type(_sc_binding[13]) is not dict
+            or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_binding[13]))
+            or dict.get(_sc_binding[13], '_SOURCE_CLAIM_CUSTODY') is not _sc_binding
+            or any(type(_sc_ns) is not dict
+                or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_ns))
+                or dict.get(_sc_ns, _sc_name) is not _sc_original
+                for _sc_ns, _sc_name, _sc_original in _sc_binding[18][1])
+            or any(type(_sc_fn) is not _sc_FunctionType or _sc_fn.__code__ is not _sc_code
+                or _sc_fn.__globals__ is not _sc_globals or _sc_fn.__defaults__ is not _sc_defaults
+                or _sc_fn.__kwdefaults__ is not _sc_keywords or _sc_fn.__closure__ is not _sc_closure
+                or len(_sc_closure or ()) != len(_sc_contents)
+                or any(_sc_cell.cell_contents is not _sc_item for _sc_cell, _sc_item in zip(_sc_closure or (), _sc_contents))
+                or type(_sc_globals) is not dict or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_globals))
+                or not (dict.get(_sc_globals, _sc_code.co_name) is _sc_fn
+                    or any(_sc_cls.__dict__.get(_sc_code.co_name) is _sc_fn for _sc_cls, *_ in _sc_binding[10]))
+                for _sc_fn, _sc_code, _sc_globals, _sc_defaults, _sc_keywords, _sc_closure, _sc_contents
+                in (*_sc_binding[2], *_sc_binding[11]))):
+            raise ValueError('source_claim_pipeline_definition_changed')
+        first_state = _sc_binding[18][3](transition, _sc_binding[18][0])
+        if (_sc_binding is None or type(_sc_binding) is not tuple or len(_sc_binding) != 21
+            or type(_sc_binding[13]) is not dict
+            or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_binding[13]))
+            or dict.get(_sc_binding[13], '_SOURCE_CLAIM_CUSTODY') is not _sc_binding
+            or any(type(_sc_ns) is not dict
+                or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_ns))
+                or dict.get(_sc_ns, _sc_name) is not _sc_original
+                for _sc_ns, _sc_name, _sc_original in _sc_binding[18][1])
+            or any(type(_sc_fn) is not _sc_FunctionType or _sc_fn.__code__ is not _sc_code
+                or _sc_fn.__globals__ is not _sc_globals or _sc_fn.__defaults__ is not _sc_defaults
+                or _sc_fn.__kwdefaults__ is not _sc_keywords or _sc_fn.__closure__ is not _sc_closure
+                or len(_sc_closure or ()) != len(_sc_contents)
+                or any(_sc_cell.cell_contents is not _sc_item for _sc_cell, _sc_item in zip(_sc_closure or (), _sc_contents))
+                or type(_sc_globals) is not dict or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_globals))
+                or not (dict.get(_sc_globals, _sc_code.co_name) is _sc_fn
+                    or any(_sc_cls.__dict__.get(_sc_code.co_name) is _sc_fn for _sc_cls, *_ in _sc_binding[10]))
+                for _sc_fn, _sc_code, _sc_globals, _sc_defaults, _sc_keywords, _sc_closure, _sc_contents
+                in (*_sc_binding[2], *_sc_binding[11]))):
+            raise ValueError('source_claim_pipeline_definition_changed')
+        repeated_state = _sc_binding[18][3](repeated, _sc_binding[18][0])
+        if first_state != repeated_state:
+            raise ValueError('source_claim_transition_changed_during_reduction')
+        if (_sc_binding is None or type(_sc_binding) is not tuple or len(_sc_binding) != 21
+            or type(_sc_binding[13]) is not dict
+            or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_binding[13]))
+            or dict.get(_sc_binding[13], '_SOURCE_CLAIM_CUSTODY') is not _sc_binding
+            or any(type(_sc_ns) is not dict
+                or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_ns))
+                or dict.get(_sc_ns, _sc_name) is not _sc_original
+                for _sc_ns, _sc_name, _sc_original in _sc_binding[18][1])
+            or any(type(_sc_fn) is not _sc_FunctionType or _sc_fn.__code__ is not _sc_code
+                or _sc_fn.__globals__ is not _sc_globals or _sc_fn.__defaults__ is not _sc_defaults
+                or _sc_fn.__kwdefaults__ is not _sc_keywords or _sc_fn.__closure__ is not _sc_closure
+                or len(_sc_closure or ()) != len(_sc_contents)
+                or any(_sc_cell.cell_contents is not _sc_item for _sc_cell, _sc_item in zip(_sc_closure or (), _sc_contents))
+                or type(_sc_globals) is not dict or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_globals))
+                or not (dict.get(_sc_globals, _sc_code.co_name) is _sc_fn
+                    or any(_sc_cls.__dict__.get(_sc_code.co_name) is _sc_fn for _sc_cls, *_ in _sc_binding[10]))
+                for _sc_fn, _sc_code, _sc_globals, _sc_defaults, _sc_keywords, _sc_closure, _sc_contents
+                in (*_sc_binding[2], *_sc_binding[11]))):
+            raise ValueError('source_claim_pipeline_definition_changed')
+        refreshed = _sc_binding[11][7][0](self)
+        if (_sc_binding is None or type(_sc_binding) is not tuple or len(_sc_binding) != 21
+            or type(_sc_binding[13]) is not dict
+            or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_binding[13]))
+            or dict.get(_sc_binding[13], '_SOURCE_CLAIM_CUSTODY') is not _sc_binding
+            or any(type(_sc_ns) is not dict
+                or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_ns))
+                or dict.get(_sc_ns, _sc_name) is not _sc_original
+                for _sc_ns, _sc_name, _sc_original in _sc_binding[18][1])
+            or any(type(_sc_fn) is not _sc_FunctionType or _sc_fn.__code__ is not _sc_code
+                or _sc_fn.__globals__ is not _sc_globals or _sc_fn.__defaults__ is not _sc_defaults
+                or _sc_fn.__kwdefaults__ is not _sc_keywords or _sc_fn.__closure__ is not _sc_closure
+                or len(_sc_closure or ()) != len(_sc_contents)
+                or any(_sc_cell.cell_contents is not _sc_item for _sc_cell, _sc_item in zip(_sc_closure or (), _sc_contents))
+                or type(_sc_globals) is not dict or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_globals))
+                or not (dict.get(_sc_globals, _sc_code.co_name) is _sc_fn
+                    or any(_sc_cls.__dict__.get(_sc_code.co_name) is _sc_fn for _sc_cls, *_ in _sc_binding[10]))
+                for _sc_fn, _sc_code, _sc_globals, _sc_defaults, _sc_keywords, _sc_closure, _sc_contents
+                in (*_sc_binding[2], *_sc_binding[11]))):
+            raise ValueError('source_claim_pipeline_definition_changed')
+        refreshed_pin = _sc_binding[18][3]((metadata, refreshed, history), _sc_binding[18][0])
+        if refreshed_pin != before:
+            raise ValueError('source_claim_source_or_result_changed_after_consumer')
+        if (_sc_binding is None or type(_sc_binding) is not tuple or len(_sc_binding) != 21
+            or type(_sc_binding[13]) is not dict
+            or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_binding[13]))
+            or dict.get(_sc_binding[13], '_SOURCE_CLAIM_CUSTODY') is not _sc_binding
+            or any(type(_sc_ns) is not dict
+                or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_ns))
+                or dict.get(_sc_ns, _sc_name) is not _sc_original
+                for _sc_ns, _sc_name, _sc_original in _sc_binding[18][1])
+            or any(type(_sc_fn) is not _sc_FunctionType or _sc_fn.__code__ is not _sc_code
+                or _sc_fn.__globals__ is not _sc_globals or _sc_fn.__defaults__ is not _sc_defaults
+                or _sc_fn.__kwdefaults__ is not _sc_keywords or _sc_fn.__closure__ is not _sc_closure
+                or len(_sc_closure or ()) != len(_sc_contents)
+                or any(_sc_cell.cell_contents is not _sc_item for _sc_cell, _sc_item in zip(_sc_closure or (), _sc_contents))
+                or type(_sc_globals) is not dict or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_globals))
+                or not (dict.get(_sc_globals, _sc_code.co_name) is _sc_fn
+                    or any(_sc_cls.__dict__.get(_sc_code.co_name) is _sc_fn for _sc_cls, *_ in _sc_binding[10]))
+                for _sc_fn, _sc_code, _sc_globals, _sc_defaults, _sc_keywords, _sc_closure, _sc_contents
+                in (*_sc_binding[2], *_sc_binding[11]))):
+            raise ValueError('source_claim_pipeline_definition_changed')
+        # Compose from the original immutable input/state pins. A later refresh
+        # delegate cannot become a new baseline for changed transition data.
+        checkpoint = (((), 'tuple', 4), *before[1:],
+                      *((((3, *path), tag, data)) for path, tag, data in first_state))
+        if (_sc_binding is None or type(_sc_binding) is not tuple or len(_sc_binding) != 21
+            or type(_sc_binding[13]) is not dict
+            or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_binding[13]))
+            or dict.get(_sc_binding[13], '_SOURCE_CLAIM_CUSTODY') is not _sc_binding
+            or any(type(_sc_ns) is not dict
+                or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_ns))
+                or dict.get(_sc_ns, _sc_name) is not _sc_original
+                for _sc_ns, _sc_name, _sc_original in _sc_binding[18][1])
+            or any(type(_sc_fn) is not _sc_FunctionType or _sc_fn.__code__ is not _sc_code
+                or _sc_fn.__globals__ is not _sc_globals or _sc_fn.__defaults__ is not _sc_defaults
+                or _sc_fn.__kwdefaults__ is not _sc_keywords or _sc_fn.__closure__ is not _sc_closure
+                or len(_sc_closure or ()) != len(_sc_contents)
+                or any(_sc_cell.cell_contents is not _sc_item for _sc_cell, _sc_item in zip(_sc_closure or (), _sc_contents))
+                or type(_sc_globals) is not dict or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_globals))
+                or not (dict.get(_sc_globals, _sc_code.co_name) is _sc_fn
+                    or any(_sc_cls.__dict__.get(_sc_code.co_name) is _sc_fn for _sc_cls, *_ in _sc_binding[10]))
+                for _sc_fn, _sc_code, _sc_globals, _sc_defaults, _sc_keywords, _sc_closure, _sc_contents
+                in (*_sc_binding[2], *_sc_binding[11]))):
+            raise ValueError('source_claim_pipeline_definition_changed')
+        _sc_binding[11][2][0](source_input, self, snapshot, transition, checkpoint, _sc_binding)
+        return snapshot
+
+    def source_claim_snapshot(self):
+        """Expose current typed source reduction, without publication authority."""
+        from .source_claim_reduction import capture_source_claims
+        return capture_source_claims(self)
 
     def shadow_inputs(self):
         """Revalidate current inputs and durable bytes at the publication boundary."""
