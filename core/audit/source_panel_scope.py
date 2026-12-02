@@ -100,5 +100,8 @@ def combine_source_panel_scope(
     inputs = dict.fromkeys(source for scope in scopes.values() for source in scope.inputs)
     if len(inputs) > MAX_LIVE_INPUTS:
         return None
-    combined = ReviewInputScope(primary_scope.origin, digest, tuple(inputs))
+    # Multiple reviewer decisions do not become one decision by choosing a
+    # primary contributor. A one-member reconstruction keeps its owned capture.
+    decision = primary_scope.assessment if len(scopes) == 1 else None
+    combined = ReviewInputScope(primary_scope.origin, digest, tuple(inputs), decision)
     return combined if combined.current(target_root) else None

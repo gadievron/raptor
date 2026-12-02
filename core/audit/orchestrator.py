@@ -35037,7 +35037,7 @@ def _review_flow_traces(
         if start_time and _check_budget(config, start_time, result):
             break
 
-        trace = load_json(trace_file, max_bytes=_MAX_ARTIFACT_BYTES)
+        trace = load_json(trace_file, max_bytes=_MAX_ARTIFACT_BYTES)  # type: Any
         if not isinstance(trace, dict):
             continue
 
