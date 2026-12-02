@@ -163,7 +163,7 @@ def _alternate(raw: bytes, request_id: str, loss: str) -> dict[str, Any]:
     return reply
 
 
-def analyse_source(raw: bytes, request_id: str) -> dict[str, Any]:
+def _analyse_source(raw: bytes, request_id: str) -> dict[str, Any]:
     """Pure classification seam; the executable owner separately enforces limits."""
     if len(raw) > MAX_SOURCE_BYTES:
         return _empty(request_id, raw, "source-byte-budget")
@@ -239,7 +239,7 @@ def main() -> int:
             raise ValueError("request-schema")
         request_id = request["request_id"]
         raw = request["source"].encode("utf-8")
-        reply = analyse_source(raw, request_id)
+        reply = _analyse_source(raw, request_id)
         reply["limits_enforced"] = enforced
     except (OSError, ValueError, UnicodeError, MemoryError, RecursionError):
         reply = _empty(request_id, raw, "worker-limit-or-request-refused")

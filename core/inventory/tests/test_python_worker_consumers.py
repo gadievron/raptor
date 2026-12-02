@@ -10,7 +10,7 @@ SOURCE = "def gate():\n    try:\n        check()\n    except Exception:\n       
 
 def recovered():
     raw = SOURCE.encode()
-    reply = child.analyse_source(raw, "owned-request")
+    reply = child._analyse_source(raw, "owned-request")
     reply["limits_enforced"] = {"cpu_seconds": child.MAX_CPU_SECONDS, "address_space_bytes": child.MAX_ADDRESS_SPACE_BYTES}
     return worker._validate_reply(json.dumps(reply).encode(), raw, "owned-request")
 

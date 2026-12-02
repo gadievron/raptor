@@ -25,7 +25,7 @@ REQUEST_ID = "a" * 32
 def reply_for(raw=SOURCE, request_id=REQUEST_ID):
     # This explicit wire fixture does not attest resource enforcement or native
     # confinement. It exercises only the parent's result-validation boundary.
-    reply = child.analyse_source(raw, request_id)
+    reply = child._analyse_source(raw, request_id)
     reply["limits_enforced"] = {
         "cpu_seconds": child.MAX_CPU_SECONDS,
         "address_space_bytes": child.MAX_ADDRESS_SPACE_BYTES,
@@ -41,7 +41,7 @@ def test_primary_observations_match_existing_owned_classifiers():
     from core.inventory.extractors import PythonExtractor
     from core.audit.fail_open_lang import python_handlers
     text = SOURCE.decode()
-    reply = child.analyse_source(SOURCE, REQUEST_ID)
+    reply = child._analyse_source(SOURCE, REQUEST_ID)
     expected = [item.to_dict() for item in PythonExtractor().extract("<captured>", text)
                 if item.kind in ("function", "class")]
     assert reply["definitions"] == expected
@@ -55,7 +55,7 @@ def test_primary_observations_match_existing_owned_classifiers():
 
 def test_captured_imports_and_raise_are_never_executed():
     raw = b"import parser_worker_target_that_does_not_exist\nraise RuntimeError('not executed')\n"
-    reply = child.analyse_source(raw, REQUEST_ID)
+    reply = child._analyse_source(raw, REQUEST_ID)
     assert reply["syntax_complete"]
     assert "parser_worker_target_that_does_not_exist" not in sys.modules
     assert reply["raises"][0]["exception"] == "RuntimeError"
@@ -78,7 +78,7 @@ def test_resource_failure_uses_real_alternate_grammar_without_semantic_authority
         raise RecursionError("owned parser-resource control")
 
     monkeypatch.setattr(child.ast, "parse", exhausted)
-    reply = child.analyse_source(SOURCE, REQUEST_ID)
+    reply = child._analyse_source(SOURCE, REQUEST_ID)
     assert reply["backend"] == "tree-sitter-python"
     assert reply["definitions"][0]["name"] == "work"
     assert not reply["syntax_complete"] and not reply["semantic_authority"]
@@ -89,9 +89,9 @@ def test_resource_failure_uses_real_alternate_grammar_without_semantic_authority
 
 
 def test_input_and_node_budgets_are_explicit(monkeypatch):
-    assert child.analyse_source(b"x" * (child.MAX_SOURCE_BYTES + 1), REQUEST_ID)["losses"] == ["source-byte-budget"]
+    assert child._analyse_source(b"x" * (child.MAX_SOURCE_BYTES + 1), REQUEST_ID)["losses"] == ["source-byte-budget"]
     monkeypatch.setattr(child, "MAX_NODES", 2)
-    reply = child.analyse_source(SOURCE, REQUEST_ID)
+    reply = child._analyse_source(SOURCE, REQUEST_ID)
     assert reply["losses"] == ["node-budget"]
     assert not reply["semantic_authority"] and reply["definitions"] == []
 
@@ -244,7 +244,7 @@ def test_primary_classifier_reuses_the_owned_ast_without_extract_dispatch(monkey
         pytest.fail("classification must not call resource-fallback dispatch recursively")
 
     monkeypatch.setattr(PythonExtractor, "extract", forbidden)
-    reply = child.analyse_source(SOURCE, REQUEST_ID)
+    reply = child._analyse_source(SOURCE, REQUEST_ID)
     assert reply["syntax_complete"] and reply["definitions"][0]["name"] == "work"
 
 
