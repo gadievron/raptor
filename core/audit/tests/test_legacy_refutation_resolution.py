@@ -15,7 +15,13 @@ def case(tmp_path, monkeypatch):
     (tmp_path / "record.c").write_text("int Read(int n) { return n; }\n")
     out = tmp_path / "out"
     out.mkdir()
-    config = orch.OrchestratorConfig(target_path=tmp_path, out_dir=out)
+    from core.inventory.builder import build_inventory
+    inventory = build_inventory(str(tmp_path), str(out), parallel=False, scope=["record.c"])
+    entry, = [entry for entry in inventory["files"] if entry["path"] == "record.c"]
+    occurrence, = [item for item in entry["items"] if item["kind"] == "function" and item["name"] == "Read"]
+    assert occurrence["line_start"] == occurrence["line_end"] == 1
+    assert entry["sha256"] == capture_source_identity(tmp_path, "record.c").sha256
+    config = orch.OrchestratorConfig(target_path=tmp_path, out_dir=out, inventory=inventory)
     outcome = orch.ReviewOutcome(
         file="record.c", function="Read", line=1, status="suspicious",
         body="[gate violation: G2: no evidence]\n\nUnresolved concern.",
