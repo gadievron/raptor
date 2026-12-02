@@ -1345,6 +1345,14 @@ def format_context_for_prompt(
         glance_material=tuple(glance_ctx.get(name) for name in
             ("file","function","line_start","source","language"))
         glance = _format_glance_prompt(glance_ctx if primary_delivery_sink is not None else ctx)
+        # Occurrence-selected source metadata only; never runtime type or
+        # member-definition closure. Do not stringify foreign metadata values.
+        owner_meta = glance_ctx.get("metadata")
+        owner = dict.get(owner_meta, "class_name") if type(owner_meta) is dict else None
+        if type(owner) is str and owner.strip() and len(owner) <= 256:
+            glance = ("**Declared lexical owner:** `" +
+                _defend_identifier(owner, max_length=256) +
+                "` (source metadata only; runtime type, inheritance and member defaults unresolved).\n" + glance)
         from .synthesis_review_context import render_synthesis_review_context
         synthesis_context = render_synthesis_review_context(ctx.get("synthesis_review_context"))
         if synthesis_context:
@@ -1442,6 +1450,12 @@ def format_context_for_prompt(
         max_length=768,
     )
     header_parts = [f"## {safe_heading}"]
+    owner_meta = source_ctx.get("metadata")
+    owner = dict.get(owner_meta, "class_name") if type(owner_meta) is dict else None
+    if type(owner) is str and owner.strip() and len(owner) <= 256:
+        header_parts.append("**Declared lexical owner:** `" +
+            _defend_identifier(owner, max_length=256) +
+            "` (source metadata only; runtime type, inheritance and member defaults unresolved).")
     if ctx.get("metadata"):
         meta = ctx["metadata"]
         if meta.get("signature"):
