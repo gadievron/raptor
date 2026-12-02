@@ -188,30 +188,67 @@ class PythonExtractor:
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", SyntaxWarning)
-                tree = ast.parse(content)
+                tree = ast.parse(content.removeprefix("\ufeff"))
             self._walk(tree, functions, class_name=None)
             functions.extend(self._top_level_items(tree))
+            functions.extend(self._global_items(tree))
         except SyntaxError as e:
             logger.warning("Failed to parse %s: %s", filepath, e)
             functions = list(self._regex_fallback(content))
 
         return functions
 
-    def _top_level_items(self, tree: ast.AST) -> list["CodeItem"]:
+    def _top_level_items(self, tree: ast.Module) -> list["CodeItem"]:
         """Module-scope executable statements that run at import — a bare
         expression statement containing a call (e.g. ``os.system(...)``,
         ``eval(...)``). Captured as ``top_level`` so it's a named, reviewable,
         reachability-eligible unit instead of anonymous interstitial.
         Assignments are globals; defs/classes/imports are their own kinds."""
-        out: list[CodeItem] = [CodeItem(
-                    name=f"top_level:{node.lineno}",
-                    kind=KIND_TOP_LEVEL,
-                    line_start=node.lineno,
-                    line_end=getattr(node, "end_lineno", None) or node.lineno,
-                ) for node in getattr(tree, "body", []) if isinstance(node, ast.Expr) and any(
-                isinstance(n, ast.Call) for n in ast.walk(node)
-            )]
+        def has_call(node):
+            stack = [node]
+            while stack:
+                current = stack.pop()
+                if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                    continue
+                if isinstance(current, ast.Call):
+                    return True
+                stack.extend(ast.iter_child_nodes(current))
+            return False
+
+        statements = (ast.Expr, ast.If, ast.For, ast.AsyncFor, ast.While,
+                      ast.With, ast.AsyncWith, ast.Try, ast.Match, ast.ClassDef)
+        out = [CodeItem(name=f"top_level:{node.lineno}", kind=KIND_TOP_LEVEL,
+                        line_start=node.lineno, line_end=node.end_lineno)
+               for node in tree.body if isinstance(node, statements) and has_call(node)]
         return out
+
+    @staticmethod
+    def _global_items(tree):
+        """Module/class bindings, including control blocks but never function locals."""
+        result = []
+        pending = [(node, "") for node in reversed(tree.body)]
+        while pending:
+            node, scope = pending.pop()
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                continue
+            if isinstance(node, ast.ClassDef):
+                owner = f"{scope}::{node.name}" if scope else node.name
+                pending.extend((child, owner) for child in reversed(node.body))
+                continue
+            targets = node.targets if isinstance(node, ast.Assign) else (
+                [node.target] if isinstance(node, ast.AnnAssign) else [])
+            stack = list(reversed(targets))
+            while stack:
+                target = stack.pop()
+                if isinstance(target, ast.Name):
+                    result.append(CodeItem(name=target.id, kind=KIND_GLOBAL, scope=scope,
+                                           line_start=node.lineno, line_end=node.end_lineno))
+                elif isinstance(target, (ast.Tuple, ast.List)):
+                    stack.extend(reversed(target.elts))
+                elif isinstance(target, ast.Starred):
+                    stack.append(target.value)
+            pending.extend((child, scope) for child in reversed(list(ast.iter_child_nodes(node))))
+        return result
 
     @staticmethod
     def _class_base_names(node: "ast.ClassDef") -> list[str]:

@@ -24,6 +24,14 @@ def test_clean_empty_parse_never_invents_a_regex_function(language, source):
     assert cache['extraction']['backend'] == 'tree-sitter'
 
 
+def test_python_ast_fallback_keeps_named_globals_and_functions(monkeypatch):
+    monkeypatch.setattr(extractors, '_TS_AVAILABLE', False)
+    source = 'LIMIT = OTHER = 4\nREADY: bool = False\ndef real():\n LOCAL = 1\n return LIMIT\n'
+    cache = {}
+    items = extractors.extract_items('example.py', 'python', source, _tree_cache=cache)
+    assert {(item.name, item.kind) for item in items} == {
+        ('LIMIT', 'global'), ('OTHER', 'global'), ('READY', 'global'), ('real', 'function')}
+    assert cache['extraction']['backend'] == 'ast'
 
 
 
@@ -79,6 +87,16 @@ def test_non_function_execution_has_a_named_review_unit(language, source):
 
 
 
+@pytest.mark.parametrize('use_grammar', [True, False])
+def test_python_module_bindings_include_lowercase_and_conditional_names(monkeypatch, use_grammar):
+    if use_grammar and extractors._ts_parser_for('python') is None:
+        pytest.skip('Python grammar not installed')
+    if not use_grammar:
+        monkeypatch.setattr(extractors, '_TS_AVAILABLE', False)
+    source = ('state = read()\nif condition:\n    first, second = values\n'
+              'def f():\n    local = read()\n')
+    items = extractors.extract_items('module.py', 'python', source)
+    assert {i.name for i in items if i.kind == 'global'} == {'state', 'first', 'second'}
 
 
 def test_bare_coverage_api_cannot_mark_same_named_methods_together():
@@ -119,6 +137,16 @@ def test_bare_coverage_name_is_ambiguous_between_module_and_method():
     assert all(not item['checked_by'] for item in inventory['files'][0]['items'])
 
 
+@pytest.mark.parametrize('use_grammar', [True, False])
+def test_python_class_initializers_stay_visible_without_promoting_method_locals(monkeypatch, use_grammar):
+    if use_grammar and extractors._ts_parser_for('python') is None:
+        pytest.skip('Python grammar not installed')
+    if not use_grammar:
+        monkeypatch.setattr(extractors, '_TS_AVAILABLE', False)
+    source = 'class Api:\n state = eval(input)\n def run(self):\n  local = source()\n'
+    items = extractors.extract_items('api.py', 'python', source)
+    fields = [i for i in items if i.kind == 'global']
+    assert {i.name for i in fields} == {'state'} and fields[0].scope == 'Api'
 
 
 def test_ruby_module_execution_is_not_hidden_by_method_bodies():
@@ -144,3 +172,13 @@ def test_bare_graph_walk_includes_recognised_shebangs(tmp_path):
     assert any(call.chain == ['helper'] for call in graph.calls)
 
 
+def test_python_ast_inventory_does_not_claim_all_globals_are_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(extractors, '_TS_AVAILABLE', False)
+    source = tmp_path / 'source'
+    source.mkdir()
+    (source / 'api.py').write_text('limit = 1\n')
+    inventory = build_inventory(str(source), str(tmp_path / 'out'))
+    assert any(item['name'] == 'limit' and item['kind'] == 'global'
+               for file in inventory['files'] for item in file['items'])
+    assert any('tree-sitter unavailable' in note for note in inventory['limitations'])
+    assert not any('globals not extracted' in note for note in inventory['limitations'])
