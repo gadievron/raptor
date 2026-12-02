@@ -1929,7 +1929,10 @@ class PerlExtractor:
     checklist to carry Perl code as reviewable units.
     """
 
-    _SUB_RE = re.compile(r'^\s*sub\s+([A-Za-z_]\w*)\b')
+    _SUB_RE = re.compile(
+        r'^\s*sub\s+([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)'
+        r"(?![\w']|::)"
+    )
 
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         from .perl_literal import leading_perl_view
