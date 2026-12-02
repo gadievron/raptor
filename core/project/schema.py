@@ -108,6 +108,26 @@ def _validate_project(data: dict[str, Any]) -> tuple[bool, list[str]]:
                             "settings['target-provenance'] must be "
                             "one of "
                             + ", ".join(VALID_TARGET_PROVENANCE))
+                elif key == "user-agent":
+                    from core.run.wire_profile import (
+                        WireProfileError,
+                        validate_manual_ua,
+                    )
+                    if value not in ("default", "auto"):
+                        try:
+                            validate_manual_ua(str(value))
+                        except WireProfileError as exc:
+                            errors.append(
+                                f"settings['user-agent']: {exc}")
+                elif key == "ua-tag":
+                    from core.run.wire_profile import (
+                        WireProfileError,
+                        validate_tag,
+                    )
+                    try:
+                        validate_tag(str(value))
+                    except WireProfileError as exc:
+                        errors.append(f"settings['ua-tag']: {exc}")
                 elif key == "build-command":
                     if not isinstance(value, dict):
                         errors.append(
@@ -127,7 +147,7 @@ def _validate_project(data: dict[str, Any]) -> tuple[bool, list[str]]:
                         f"settings key '{key}' invalid; valid: "
                         "build-command, journal-checkpoint, "
                         "sandbox-floor, target-kind, "
-                        "target-provenance")
+                        "target-provenance, ua-tag, user-agent")
 
     return len(errors) == 0, errors
 

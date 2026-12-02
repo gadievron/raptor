@@ -48,6 +48,8 @@ _VALID_KEYS = frozenset({
     "sca_stress_cache_max_mb",
     "throttle_cooldown_s",
     "default_max_cost_usd",
+    "user_agent",
+    "ua_tag",
 })
 
 _DEPRECATED_KEYS = frozenset({
@@ -62,6 +64,8 @@ _PASSTHROUGH_KEYS = frozenset({
     "llm_account_posture",
     "throttle_cooldown_s",
     "default_max_cost_usd",
+    "user_agent",
+    "ua_tag",
 })
 
 _BOOLEAN_KEYS = frozenset({"codeql_enabled", "joern_enabled"})
@@ -87,6 +91,8 @@ _KEY_COMMENTS = {
     "max_llm_workers": "parallel LLM API calls (consumed by core/llm/concurrency.py)",
     "llm_account_posture": "shared = LLM account has other consumers, fair-share ceilings; solo = account belongs to this host's runs",
     "throttle_cooldown_s": "seconds to wait between LLM batches when rate-limited",
+    "user_agent": "wire-profile UA for projectless runs: default | auto | a manual UA string (consumed by core/run/wire_profile.py; per-run flag and project setting win)",
+    "ua_tag": "engagement tag appended to the UA for projectless runs (consumed by core/run/wire_profile.py; per-run flag and project setting win)",
 }
 
 _DEFAULTS = {
@@ -773,6 +779,29 @@ def _create_default_file(path: Path) -> None:
         pass
 
 
+def read_passthrough_str(key: str) -> str | None:
+    """Raw string value of a passthrough key from tuning.json.
+
+    Passthrough keys are consumed by their owning modules, not the
+    resolved :class:`Tuning` dataclass; this is the shared raw reader
+    for the string-valued ones (``user_agent``/``ua_tag``). Returns
+    ``None`` when the key is absent, non-string, or blank — the
+    caller's own default stands. Unknown keys raise: a consumer
+    asking for an unregistered key is a wiring bug, not operator
+    input.
+    """
+    if key not in _PASSTHROUGH_KEYS:
+        msg = f"{key!r} is not a tuning.json passthrough key"
+        raise ValueError(msg)
+    raw = load_json_with_comments(_TUNING_PATH)
+    if not isinstance(raw, dict):
+        return None
+    value = raw.get(key)
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return value.strip()
+
+
 _cached: Tuning | None = None
 _cached_stat: tuple | None = None  # (st_mtime_ns, st_size)
 # Lock around the cache check + update. Pre-fix `get_tuning` was
@@ -824,4 +853,5 @@ __all__ = [
     "derived_max_joern_presweep_timeout_s",
     "get_tuning",
     "load_tuning",
+    "read_passthrough_str",
 ]

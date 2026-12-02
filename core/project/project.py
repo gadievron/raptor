@@ -208,6 +208,13 @@ SETTINGS_REGISTRY = {
                           + " (project import stamps 'imported'; "
                             "setting 'operator' confirms the target "
                             "for default-target resolution)"),
+    "user-agent": ("wire-profile User-Agent policy: 'default' | "
+                   "'auto' | a manual UA string (per-run --user-agent "
+                   "overrides; consumed at run start by "
+                   "core/run/wire_profile.py)"),
+    "ua-tag": ("engagement tag appended to the User-Agent, e.g. "
+               "'PT 12345' (1-64 chars of [A-Za-z0-9 ._/-]; per-run "
+               "--ua-tag overrides)"),
 }
 
 # Keys persisted in the ``settings`` dict (the others map to existing
@@ -215,6 +222,7 @@ SETTINGS_REGISTRY = {
 _DICT_SETTINGS_KEYS = (
     "target-kind", "build-command", "sandbox-floor",
     "journal-checkpoint", "target-provenance",
+    "user-agent", "ua-tag",
 )
 
 # Language slot names for ``build-command.<lang>``.
@@ -555,6 +563,28 @@ class Project:
             # never author this key — project import does not restore
             # settings; the import machinery stamps it fresh.
             settings["target-provenance"] = provenance
+        from core.run.wire_profile import (
+            WireProfileError, validate_manual_ua, validate_tag,
+        )
+        ua = raw.get("user-agent")
+        if isinstance(ua, str) and ua.strip():
+            # Hand-edited values re-validate on READ too, but the
+            # resolution-time gate in resolve_wire_profile() stays the
+            # authoritative one (this parse is lenient-drop; that one
+            # refuses loudly).
+            if ua.strip() in ("default", "auto"):
+                settings["user-agent"] = ua.strip()
+            else:
+                try:
+                    settings["user-agent"] = validate_manual_ua(ua)
+                except WireProfileError:
+                    pass
+        tag = raw.get("ua-tag")
+        if isinstance(tag, str) and tag.strip():
+            try:
+                settings["ua-tag"] = validate_tag(tag)
+            except WireProfileError:
+                pass
         return settings
 
     def is_expired_machine_project(self, now: datetime | None = None) -> bool:
@@ -669,6 +699,23 @@ class Project:
                     + ", ".join(VALID_TARGET_PROVENANCE)
                     + f" (got {value!r})")
             self.settings["target-provenance"] = value
+        elif base == "user-agent":
+            from core.run.wire_profile import (
+                WireProfileError, validate_manual_ua,
+            )
+            if value in ("default", "auto"):
+                self.settings["user-agent"] = value
+            else:
+                try:
+                    self.settings["user-agent"] = validate_manual_ua(value)
+                except WireProfileError as exc:
+                    raise ValueError(str(exc)) from exc
+        elif base == "ua-tag":
+            from core.run.wire_profile import WireProfileError, validate_tag
+            try:
+                self.settings["ua-tag"] = validate_tag(value)
+            except WireProfileError as exc:
+                raise ValueError(str(exc)) from exc
         else:  # pragma: no cover — split_setting_key guards this
             msg = f"Unknown setting {key!r}"
             raise ValueError(msg)
@@ -700,6 +747,8 @@ class Project:
         if base == "target-provenance":
             return self.settings.pop(
                 "target-provenance", None) is not None
+        if base in ("user-agent", "ua-tag"):
+            return self.settings.pop(base, None) is not None
         if base == "build-command":
             commands = self.settings.get("build-command")
             if not isinstance(commands, dict):
@@ -730,6 +779,8 @@ class Project:
             return self.settings.get("journal-checkpoint")
         if base == "target-provenance":
             return self.settings.get("target-provenance")
+        if base in ("user-agent", "ua-tag"):
+            return self.settings.get(base)
         if base == "build-command":
             commands = self.settings.get("build-command")
             if not isinstance(commands, dict):

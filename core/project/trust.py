@@ -673,6 +673,38 @@ def active_project_journal_checkpoint(
         return None
 
 
+def active_project_setting(
+    key: str,
+    run_dir: str | Path | None = None,
+) -> str | None:
+    """The governing project's plain-configuration setting *key*
+    (``user-agent`` / ``ua-tag``), or ``None``. Best-effort, same
+    failure posture as :func:`active_project_journal_checkpoint`:
+    a missing project or schema mismatch resolves to no setting (the
+    caller's own default stands), never a crash. Plain configuration
+    only — trust markers and consent-bearing settings keep their
+    dedicated resolvers above."""
+    try:
+        from core.project.project import ProjectManager
+        mgr = ProjectManager()
+        active = _context_project_name(run_dir)
+        if not active:
+            return None
+        proj = mgr.load(active)
+        if not proj:
+            return None
+        label = proj.get_setting(key)
+        return label if isinstance(label, str) and label else None
+    except Exception as exc:  # noqa: BLE001 — settings read must never break a run
+        from core.run.pin import ProjectArgvError
+        if isinstance(exc, ProjectArgvError):
+            raise
+        logger.warning(
+            "%s: project setting resolution failed (%s) — "
+            "proceeding with the default", key, exc)
+        return None
+
+
 def apply_project_sandbox_floor(
     args=None, *, banner: bool = True,
     target_path: str | Path | None = None,

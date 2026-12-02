@@ -472,7 +472,7 @@ def main() -> None:
         help=("List or set project settings (registry-validated: "
               "description, notes, threat-model, target-kind, "
               "build-command[.<lang>], sandbox-floor, "
-              "journal-checkpoint)"),
+              "journal-checkpoint, user-agent, ua-tag)"),
         usage="raptor project set [<key> <value>] [<name>]",
         **_F,
     )
@@ -2828,7 +2828,8 @@ def _print_status(project) -> None:
     # dict (description/notes/threat-model already have lines above).
     setting_parts = [
         f"{k}={v}" for k, v in project.settings_view().items()
-        if v and (k in ("target-kind", "sandbox-floor")
+        if v and (k in ("target-kind", "sandbox-floor",
+                        "user-agent", "ua-tag")
                   or k.startswith("build-command"))
     ]
     print("Settings: " + (", ".join(setting_parts)
