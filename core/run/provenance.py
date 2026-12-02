@@ -111,6 +111,11 @@ def _git(repo_dir: Path, *args: str, untrusted: bool = False) -> str | None:
     # keep answering on degraded installs where core.config (and
     # therefore the git env helper) cannot import, and the framework
     # repo does not adversarially control its own output size.
+    # Provenance only observes this checkout. Git status may otherwise replace
+    # its index during an optional refresh, even when tracked bytes are unchanged.
+    # Force the read-only policy after sanitization; never trust an ambient value
+    # or broaden the subprocess environment allowlist.
+    env = dict(env, GIT_OPTIONAL_LOCKS="0")
     cmd = ["git", "-C", str(repo_dir), *args]
     try:
         result = subprocess.run(
