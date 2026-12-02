@@ -574,3 +574,36 @@ def test_managed_native_strict_excludes_other_sdk_routes(
         b.client.generate_structured('CUSTOM_ROUTE', SCHEMA)
         request, = b.state['requests']
         assert 'strict' not in json.loads(request.content)['tools'][0]
+
+
+@pytest.mark.parametrize('base,withdrawals,expected_hash', [
+    (REVIEW_SCHEMA, False, '95ecf7248039cc4b9a4427e488bd0c0f476ef72b254787cab590e879963d9596'),
+    (REVIEW_SCHEMA_BLIND, False, 'f734da6c34654a4111701dc7eb8f1a6ddec3bb939ad5f9fedfd042d989dfce53'),
+    (REVIEW_SCHEMA, True, '4314661413ce42a852bee22f528076e79cb3b5d1ccc41dc0ad74229039a777bd'),
+    (REVIEW_SCHEMA_BLIND, True, 'bce66fad121c782f5ccd669788077b2af20fd4106a1510547daed72c9490bcbe'),
+])
+def test_current_declared_review_variants_match_reviewed_transport_manifest(
+        base, withdrawals, expected_hash):
+    from core.llm.anthropic_strict_tools import _AUDITED_REVIEW_SCHEMAS
+    schema = _withdrawal_schema(base) if withdrawals else deepcopy(base)
+    before = deepcopy(schema)
+    projection = project_strict_schema(schema)
+    assert projection.original_sha256 == expected_hash
+    assert expected_hash in _AUDITED_REVIEW_SCHEMAS
+    assert len(_AUDITED_REVIEW_SCHEMAS) == 4
+    assert projection.json_optionals and schema == before
+    assert len(projection.projected_bounds) == (7 if withdrawals else 3)
+    assert json.loads(projection.original_json) == schema
+
+
+@pytest.mark.parametrize('mutation', ['description', 'caller-bound'])
+def test_foreign_review_mutation_cannot_inherit_reviewed_transport_proof(mutation):
+    schema = deepcopy(REVIEW_SCHEMA)
+    if mutation == 'description':
+        schema['properties']['status']['description'] += ' Foreign unreviewed contract.'
+    else:
+        schema['properties']['caller_context_requests']['maxItems'] = 5
+    before = deepcopy(schema)
+    with pytest.raises(NativeStrictSchemaUnavailable, match='original owner proof'):
+        project_strict_schema(schema)
+    assert schema == before

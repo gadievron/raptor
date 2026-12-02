@@ -45,13 +45,15 @@ _BOUNDS = {
 }
 # Canonical original review contracts independently extracted from the
 # selected llm_review.py; same-looking arbitrary schemas gain no owner proof.
+# Reviewed description-only schema updates retain the exact structure and bounds;
+# regression controls pin all four current variants and reject foreign mutations.
 _AUDITED_REVIEW_SCHEMAS = frozenset({
-    'af8589c7b8d68de63a4225924f90b42c2a41511e62e768995f798e8c74c5719f',
-    'a8b23f726ec34102b501b5d8a6f81c582dd51508dd95d9d932ca6475220fbd33',
+    '95ecf7248039cc4b9a4427e488bd0c0f476ef72b254787cab590e879963d9596',
+    'f734da6c34654a4111701dc7eb8f1a6ddec3bb939ad5f9fedfd042d989dfce53',
     # Exact originals plus the production claim-withdrawal vocabulary. Its
     # separate registrar retains proposal/text/anchor limits and source IDs.
-    '23e9e19965ba2d4ab8ee1cedf871fbc14a2611c3a43a46278ba8139d6a9de170',
-    'a984c8cbc6f319a7f7af35f3292489374ebfc87782bb742d6fcd28645fb6654d',
+    '4314661413ce42a852bee22f528076e79cb3b5d1ccc41dc0ad74229039a777bd',
+    'bce66fad121c782f5ccd669788077b2af20fd4106a1510547daed72c9490bcbe',
 })
 _RAW = 'x-raptor-preserve-raw-audit-coordinate'
 _JSON_SLOT = '__raptor_optional_json'
