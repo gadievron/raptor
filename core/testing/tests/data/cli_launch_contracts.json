@@ -559,7 +559,7 @@
     "core/sandbox/tests/test_daemon_response_encoding.py": "3f556986f3e84a7039038a00b997147ef56b0af9b0e81afcdec7798440ac18ab",
     "core/sandbox/tests/test_daemon_rpc_hardening.py": "c9198cf79b359db92d4fd56e128e4f5c063774846f81ab6507f80877ac7d4115",
     "core/sandbox/tests/test_daemon_target_io.py": "7e7bee031bfe85d63359ac853d88f0fc27fd54c3734803308fac95d5adbd74b8",
-    "core/sandbox/tests/test_darwin_emulation_gate.py": "527d2107e815d5174dfb5a5bf253c82b43723bb1fd7d346523347b9442c2cfed",
+    "core/sandbox/tests/test_darwin_emulation_gate.py": "ae0fdfd2d33b07ad3ad1e368554d7d13eea86825221550a6f0220f8388bd2ce3",
     "core/sandbox/tests/test_death_pipe_atfork_failure.py": "26f924c0ce8bb49fb7194665cb9191674673ee072efb0cb6f85a9571d2407503",
     "core/sandbox/tests/test_death_pipe_sibling_fds.py": "43abed7566a7299cc37eb08be3f370cc9d4f45b35d82eb9be6c8e029df884a6d",
     "core/sandbox/tests/test_default_exec_path.py": "f5ebe2379c8941fed1fcec78b4a88f754a2d31e410771cda53b572de16a214c6",
@@ -25714,7 +25714,7 @@
     {
       "path": "core/sandbox/tests/test_darwin_emulation_gate.py",
       "scope": "_nested_pytest",
-      "signature": "256701b125d1682c4d41d8d652087348fd8b13436b7a3705a4683f812231ea06",
+      "signature": "1a02ca7ff46f570ea348344d031b998fdddd0a749c014025f677f2aa855997bd",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/sandbox/tests/test_darwin_emulation_gate.py:_nested_pytest: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."

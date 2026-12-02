@@ -55,7 +55,7 @@ def _nested_pytest(args, *, emulate=None, timeout=120):
     if emulate is not None:
         env[_EMU_VAR] = emulate
     return subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", *args],
+        [sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "-q", *args],
         cwd=str(_REPO_ROOT), env=env,
         capture_output=True, text=True, timeout=timeout,
     )
