@@ -49,7 +49,6 @@ DEFAULT_PARAM_SEEDS: tuple[str, ...] = (
 )
 
 _CHUNK_SIZE = 40
-_BENIGN_VALUE = "raptorparam1"
 
 
 @dataclass
@@ -104,6 +103,12 @@ def mine_parameters(
         chunk_size: Candidates carried per probe request.
     """
     result = ParamMiningResult(url=url)
+    # Minted once per pass: the differential needs IDENTICAL baseline
+    # requests and one constant benign value across every chunk.
+    from packages.web.checks.base import wire_profile_of
+    profile = wire_profile_of(client)
+    nonsense_param = profile.mint("param_name")
+    benign_value = profile.mint("bare")
     names = [
         name for name in (candidates or DEFAULT_PARAM_SEEDS)
         if name not in (known or set())
@@ -123,8 +128,8 @@ def mine_parameters(
             return None
 
     # Stability gate: two baselines with only a nonsense parameter.
-    base_a = probe({"raptornosuchparam": _BENIGN_VALUE})
-    base_b = probe({"raptornosuchparam": _BENIGN_VALUE})
+    base_a = probe({nonsense_param: benign_value})
+    base_b = probe({nonsense_param: benign_value})
     if base_a is None or base_b is None or base_a != base_b:
         result.stable = False
         logger.info(
@@ -135,7 +140,7 @@ def mine_parameters(
     baseline = base_a
 
     def bisect(chunk: list[str]) -> None:
-        shape = probe({name: _BENIGN_VALUE for name in chunk})
+        shape = probe({name: benign_value for name in chunk})
         if shape is None or shape == baseline:
             return
         if len(chunk) == 1:

@@ -108,7 +108,11 @@ def test_command_like_payloads_try_direct_id_with_inert_baseline():
     payloads = fuzzer._get_basic_payloads("command_injection", param_name="cmd")
 
     assert payloads[0] == "id"
-    assert fuzzer._baseline_value("cmd") == "raptor-baseline"
+    # The inert baseline is minted from the client's wire profile:
+    # alnum-only, so it can never read as a command.
+    baseline = fuzzer._baseline_value("cmd")
+    assert baseline.startswith(client.wire_profile.run_token)
+    assert baseline.isalnum()
 
 
 def test_xss_requires_unescaped_reflection():

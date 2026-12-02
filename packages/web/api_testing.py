@@ -26,14 +26,21 @@ from core.logging import get_logger
 logger = get_logger()
 
 # Baseline value per OpenAPI schema type for body construction.
+# Strings are NOT here: the string baseline is minted per pass from
+# the run's wire profile (callers pass it; the fallback mints from a
+# default profile for profileless callers/doubles).
 _TYPE_BASELINES: dict[str, Any] = {
-    "string": "raptor-baseline",
     "integer": 1,
     "number": 1,
     "boolean": True,
     "array": [],
     "object": {},
 }
+
+
+def _minted_string_baseline() -> str:
+    from core.run.wire_profile import default_wire_profile
+    return default_wire_profile().mint("bare")
 
 _FUZZABLE_METHODS = {"get", "post"}
 
@@ -49,13 +56,17 @@ class ApiOperation:
     string_body_fields: list[tuple[str, ...]] = field(default_factory=list)
 
 
-def operations_from_openapi(spec: dict, base_url: str) -> list[ApiOperation]:
+def operations_from_openapi(
+    spec: dict, base_url: str, *, string_baseline: str | None = None,
+) -> list[ApiOperation]:
     """Typed operations from an OpenAPI 3.x (or Swagger 2) document.
 
     Path parameters are substituted with benign typed values — fuzzing
     path segments produces routing noise, not injection signal. Query
     parameters and string-typed JSON body fields are the fuzz surface.
     """
+    if string_baseline is None:
+        string_baseline = _minted_string_baseline()
     operations: list[ApiOperation] = []
     paths = spec.get("paths")
     if not isinstance(paths, dict):
@@ -86,9 +97,10 @@ def operations_from_openapi(spec: dict, base_url: str) -> list[ApiOperation]:
                         (param.get("schema") or {}).get("type")
                         or param.get("type") or "string"
                     )
-                    benign = _TYPE_BASELINES.get(schema_type, "raptor-baseline")
+                    benign = _TYPE_BASELINES.get(schema_type, string_baseline)
                     path = path.replace("{" + name + "}", str(benign))
-            body_template, string_fields = _body_from_operation(op)
+            body_template, string_fields = _body_from_operation(
+                op, string_baseline)
             if not query_params and not string_fields:
                 continue
             operations.append(ApiOperation(
@@ -116,7 +128,7 @@ def _server_prefix(spec: dict) -> str:
 
 
 def _body_from_operation(
-    op: dict,
+    op: dict, string_baseline: str,
 ) -> tuple[dict[str, Any] | None, list[tuple[str, ...]]]:
     """Minimal typed JSON body + the paths of its string fields."""
     content = (
@@ -130,7 +142,8 @@ def _body_from_operation(
         return None, []
     template: dict[str, Any] = {}
     string_fields: list[tuple[str, ...]] = []
-    _fill_body(schema, (), template, string_fields, depth=0)
+    _fill_body(schema, (), template, string_fields, depth=0,
+               string_baseline=string_baseline)
     return (template or None), string_fields
 
 
@@ -140,6 +153,8 @@ def _fill_body(
     out: dict,
     string_fields: list[tuple[str, ...]],
     depth: int,
+    *,
+    string_baseline: str,
 ) -> None:
     if depth > 3 or schema.get("type") not in (None, "object"):
         return
@@ -159,9 +174,10 @@ def _fill_body(
             continue
         prop_type = prop.get("type", "string")
         if prop_type == "object":
-            _fill_body(prop, (*prefix, str(name)), out, string_fields, depth + 1)
+            _fill_body(prop, (*prefix, str(name)), out, string_fields,
+                       depth + 1, string_baseline=string_baseline)
             continue
-        node[str(name)] = _TYPE_BASELINES.get(str(prop_type), "raptor-baseline")
+        node[str(name)] = _TYPE_BASELINES.get(str(prop_type), string_baseline)
         if prop_type == "string":
             string_fields.append((*prefix, str(name)))
 

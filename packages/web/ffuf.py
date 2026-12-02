@@ -15,7 +15,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin, urlparse
 
 from core.json import save_json
@@ -27,6 +27,9 @@ from core.security.redaction import is_secret_field_name, redact_secrets
 
 from packages.web.harvest import harvest_regular_file
 from packages.web.origin import origin_of
+
+if TYPE_CHECKING:
+    from core.run.wire_profile import WireProfile
 
 logger = get_logger()
 
@@ -179,7 +182,8 @@ class FfufRunner:
     """Run ffuf against a single in-scope target origin."""
 
     def __init__(self, base_url: str, out_dir: Path, reveal_secrets: bool = False,
-                 user_agent: str | None = None) -> None:
+                 user_agent: str | None = None,
+                 wire_profile: "WireProfile | None" = None) -> None:
         self.base_url = base_url.rstrip("/")
         self.out_dir = out_dir
         self.reveal_secrets = reveal_secrets
@@ -188,6 +192,13 @@ class FfufRunner:
         # its own product string, splitting the scan's attribution on
         # exactly the discovery phase.
         self.user_agent = user_agent
+        # Keyword-neutralization placeholder for the scope checks:
+        # never sent on the wire, but minted like every probe value so
+        # no literal scanner marker exists to sign.
+        if wire_profile is None:
+            from core.run.wire_profile import default_wire_profile
+            wire_profile = default_wire_profile()
+        self._scope_placeholder = wire_profile.mint("dns_label")
 
     def _with_wire_ua(self, config: FfufConfig) -> FfufConfig:
         """Merge the wire-profile UA into the config headers.
@@ -393,7 +404,7 @@ class FfufRunner:
         # survive the probe and lowercase straight into the target host.
         probe_url = url_template
         for keyword in keywords:
-            probe_url = probe_url.replace(keyword, "raptor-scope-probe")
+            probe_url = probe_url.replace(keyword, self._scope_placeholder)
         if self._origin(probe_url) != self._origin(self.base_url):
             msg = (
                 "ffuf path template is outside configured target scope: "
@@ -508,7 +519,7 @@ class FfufRunner:
         # template and vhost probes).
         probe = raw_host
         for keyword in self._fuzz_keywords(config):
-            probe = probe.replace(keyword, "raptor-scope-probe")
+            probe = probe.replace(keyword, self._scope_placeholder)
         probe_host, probe_port = self._split_host_port(probe)
         scheme = (urlparse(self.base_url).scheme or "https").lower()
         default_port = 443 if scheme == "https" else 80
@@ -572,7 +583,7 @@ class FfufRunner:
         # URL's own explicit port is allowed after the host.
         probe = template
         for keyword in keywords:
-            probe = probe.replace(keyword, "raptor-scope-probe")
+            probe = probe.replace(keyword, self._scope_placeholder)
         probe = probe.lower()
         if port_suffix and probe.endswith(port_suffix):
             probe = probe[: -len(port_suffix)]

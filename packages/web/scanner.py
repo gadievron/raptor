@@ -599,6 +599,7 @@ class WebScanner:
                 self.out_dir,
                 reveal_secrets=self.reveal_secrets,
                 user_agent=self.wire_profile.user_agent,
+                wire_profile=self.wire_profile,
             ).run(ffuf_config)
             self._external_tool_results.append(result)
             # Wordlist-effectiveness prior for SAGE: name only, never
@@ -1344,6 +1345,7 @@ class WebScanner:
 
             operations = operations_from_openapi(
                 dict(discovery.openapi_spec), self.base_url,
+                string_baseline=self.wire_profile.mint("bare"),
             )[: self.max_fuzz_urls]
             logger.info(
                 "Phase 6 API: %d OpenAPI operation(s) under test", len(operations),
@@ -1519,6 +1521,7 @@ class WebScanner:
                     self.out_dir,
                     reveal_secrets=self.reveal_secrets,
                     user_agent=self.wire_profile.user_agent,
+                    wire_profile=self.wire_profile,
                 ).run(config)
             except (ValueError, OSError) as e:
                 logger.warning(
@@ -1818,6 +1821,7 @@ class WebScanner:
             screenshots_dir=screenshots,
             allow_unsandboxed_chromium=self.allow_unsandboxed_chromium,
             user_agent=self.wire_profile.user_agent,
+            wire_profile=self.wire_profile,
         )
 
     def _phase_browser_crawl(self, crawl_data: dict) -> None:
@@ -1997,13 +2001,15 @@ class WebScanner:
         """
         if self.oob_listener is None:
             return None
-        import secrets as _secrets
-
         listener_host = (self._resolve_oob_host() or "").lower()
         if not listener_host:
             return None
-        buster = _secrets.token_hex(6)
-        probe_url = f"{self.base_url}/?raptorcb={buster}"
+        # Minted cache-buster (name AND value): the prime and the
+        # render below must hit the identical, never-seen-before URL.
+        probe_url = (
+            f"{self.base_url}/?{self.wire_profile.mint('param_name')}"
+            f"={self.wire_profile.mint('bare')}"
+        )
         try:
             self.client.get(
                 probe_url,

@@ -689,11 +689,14 @@ class WebFuzzer:
             return "1"
         if any(token in lower for token in ("host", "ip", "addr", "server")):
             return "127.0.0.1"
+        from packages.web.checks.base import wire_profile_of
         if any(token in lower for token in ("email", "mail")):
-            return "raptor@example.invalid"
+            # Minted local part on the reserved .invalid domain: a
+            # format-valid address that can never deliver anywhere.
+            return f"{wire_profile_of(self.client).mint('username')}@example.invalid"
         if any(token in lower for token in ("url", "uri", "next", "redirect")):
             return "/"
-        return "raptor-baseline"
+        return wire_profile_of(self.client).mint("bare")
 
     def _passes_three_gate_oracle(self, baseline, attack, confirmation: dict[str, str]) -> bool:
         """Require baseline, attack and diff evidence before confirming.

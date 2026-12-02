@@ -35,7 +35,6 @@ Verdicts (:class:`VerificationResult.status`):
 
 from __future__ import annotations
 
-import secrets
 from dataclasses import dataclass, field
 from typing import Any, TYPE_CHECKING
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
@@ -62,9 +61,14 @@ _EXCERPT_LEN = 400
 _MARKER_CLASSES = frozenset({"sqli", "command_injection", "path_traversal", "ssti"})
 
 
-def mint_canary() -> str:
-    """A fresh benign token that cannot collide with page content."""
-    return f"raptorcanary{secrets.token_hex(8)}"
+def mint_canary(client: object | None = None) -> str:
+    """A fresh benign token that cannot collide with page content.
+
+    Minted from the run's wire profile (carried by *client*); falls
+    back to a default profile for profileless doubles.
+    """
+    from packages.web.checks.base import wire_profile_of
+    return wire_profile_of(client).mint("bare")
 
 
 def _strip_query_params(url: str, names: dict[str, str]) -> str:
@@ -197,7 +201,7 @@ class VerificationOracle:
                            base_data: dict[str, str] | None = None,
                            ) -> VerificationResult:
         start = self.requests_used
-        canary = mint_canary()
+        canary = mint_canary(self.client)
         obs: dict[str, Any] = {"canary": canary}
 
         canary_resp = self._probe(url, param, canary, method, base_data)
@@ -268,7 +272,7 @@ class VerificationOracle:
         obs["replay_status_code"] = replay_resp.status_code
         obs["replay_excerpt"] = self._excerpt(replay_resp.text)
 
-        control = mint_canary()
+        control = mint_canary(self.client)
         obs["control_value"] = control
         control_markers: list[bool] = []
         for leg in ("control", "control_replay"):

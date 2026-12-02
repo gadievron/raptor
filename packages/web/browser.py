@@ -32,7 +32,6 @@ follow ungated); it degrades crawl coverage, never scope.
 from __future__ import annotations
 
 import os
-import secrets
 from dataclasses import dataclass, field
 from typing import Any
 from contextlib import AbstractContextManager
@@ -112,6 +111,7 @@ class BrowserEngine:
         extra_headers: dict[str, str] | None = None,
         allow_unsandboxed_chromium: bool = False,
         user_agent: str | None = None,
+        wire_profile: Any = None,
     ) -> None:
         self._launch_kwargs = _launch_options(allow_unsandboxed_chromium=allow_unsandboxed_chromium)
         self._driver_scope: AbstractContextManager[Any] | None = None
@@ -126,6 +126,11 @@ class BrowserEngine:
         # browser traffic carries the same attribution as library
         # traffic.
         self._user_agent = user_agent
+        # The run's wire profile mints the XSS canary token and the
+        # side-channel global name (typed Any: optional-import style
+        # kept — the scanner always passes one; profileless callers
+        # get a default at first use).
+        self._wire_profile = wire_profile
         # playwright objects typed Any: the dependency is optional and
         # import-guarded, so its types can't appear in annotations.
         self._pw: Any = None
@@ -456,9 +461,17 @@ class BrowserEngine:
         if self._context is None:
             msg = "BrowserEngine used outside its context manager"
             raise RuntimeError(msg)
-        token = f"raptorxss{secrets.token_hex(6)}"
+        if self._wire_profile is None:
+            from core.run.wire_profile import default_wire_profile
+            self._wire_profile = default_wire_profile()
+        # Both minted per call: the token is the oracle-matched
+        # evidence; the side-channel global only needs to agree
+        # between this payload, the init script, and the evaluate
+        # below (each call gets its own page).
+        token = self._wire_profile.mint("bare")
+        hits_global = self._wire_profile.mint("js_ident")
         payload = (
-            f"<img src=x onerror=\"window.__raptor_hits.push('{token}')\">"
+            f"<img src=x onerror=\"window.{hits_global}.push('{token}')\">"
         )
         scheme, netloc, path, query, _ = urlsplit(url)
         if parameter:
@@ -480,11 +493,11 @@ class BrowserEngine:
         page = self._context.new_page()
         try:
             page.add_init_script(
-                "window.__raptor_hits = window.__raptor_hits || [];"
+                f"window.{hits_global} = window.{hits_global} || [];"
             )
             page.goto(target, wait_until="domcontentloaded")
             page.wait_for_timeout(_SETTLE_MS)
-            hits = page.evaluate("() => window.__raptor_hits || []")
+            hits = page.evaluate(f"() => window.{hits_global} || []")
             if token not in hits:
                 return None
             screenshot_path: str | None = None

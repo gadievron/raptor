@@ -3,10 +3,14 @@ canary attribution, transport degradation, request accounting."""
 
 from __future__ import annotations
 
+import re
+from types import SimpleNamespace
+
 import pytest
 
 pytest.importorskip("requests")
 
+from core.run.wire_profile import default_wire_profile  # noqa: E402
 from packages.web.markers import marker_present  # noqa: E402
 from packages.web.oracle import (  # noqa: E402
     INCONCLUSIVE,
@@ -81,8 +85,12 @@ class TestMintCanary:
     def test_unique_and_benign_shape(self):
         a, b = mint_canary(), mint_canary()
         assert a != b
-        assert a.startswith("raptorcanary")
-        assert a.isalnum()
+        assert re.fullmatch(r"[a-z][a-z0-9]+", a)
+
+    def test_canary_carries_the_clients_run_token(self):
+        profile = default_wire_profile()
+        client = SimpleNamespace(wire_profile=profile)
+        assert mint_canary(client).startswith(profile.run_token)
 
 
 class TestMarkerDifferential:
@@ -139,12 +147,13 @@ class TestReflection:
             default=CLEAN,
             script={self.PAYLOAD: f"you searched {self.PAYLOAD}"},
         )
-        # canary value is dynamic — echo any canary back
-        client.script = dict(client.script)
+        # canary values are dynamic (minted from the client's profile)
+        # — echo back anything carrying the run token
+        client.wire_profile = default_wire_profile()
         orig = client._respond
 
         def echo(value):
-            if value.startswith("raptorcanary"):
+            if value.startswith(client.wire_profile.run_token):
                 return _Resp(f"you searched {value}")
             return orig(value)
 
@@ -216,6 +225,7 @@ class TestSiblingFormFields:
 
     def test_replay_carries_siblings_and_confirms(self):
         client = _FormServerClient()
+        client.wire_profile = default_wire_profile()
         result = VerificationOracle(client).verify(
             "http://t/search", "q", self.PAYLOAD, "sqli",
             method="POST", base_data=self.BASE)
@@ -229,7 +239,8 @@ class TestSiblingFormFields:
         # control legs substitute the control value into that field.
         assert client.requests[0]["q"] == self.PAYLOAD
         assert client.requests[1]["q"] == client.requests[2]["q"]
-        assert client.requests[1]["q"].startswith("raptorcanary")
+        assert client.requests[1]["q"].startswith(
+            client.wire_profile.run_token)
 
     def test_siblings_ride_get_replays_too(self):
         client = _FormServerClient()

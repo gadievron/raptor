@@ -54,7 +54,9 @@ _SPEC = {
 
 
 def test_openapi_operations_typed_and_path_substituted():
-    ops = operations_from_openapi(_SPEC, "https://example.test")
+    ops = operations_from_openapi(
+        _SPEC, "https://example.test", string_baseline="benignvalue",
+    )
 
     by_url = {op.url: op for op in ops}
     get_op = by_url["https://example.test/api/v1/users/1/orders"]
@@ -64,9 +66,9 @@ def test_openapi_operations_typed_and_path_substituted():
     post_op = by_url["https://example.test/api/v1/orders"]
     assert post_op.method == "POST"
     assert post_op.body_template == {
-        "note": "raptor-baseline",
+        "note": "benignvalue",
         "quantity": 1,
-        "shipping": {"address": "raptor-baseline"},
+        "shipping": {"address": "benignvalue"},
     }
     assert ("note",) in post_op.string_body_fields
     assert ("shipping", "address") in post_op.string_body_fields
@@ -138,9 +140,13 @@ def test_json_field_fuzzing_three_gate(tmp_path):
     client = WebClient("https://example.test")
     bodies = []
 
+    # Baseline legs carry a value minted from the client's profile
+    # (run-token prefixed); payload legs carry the attack strings.
+    token = client.wire_profile.run_token
+
     def post(url, data=None, json_data=None, **kw):
         bodies.append(json_data)
-        if json_data and "raptor-baseline" not in str(json_data.get("note", "")):
+        if json_data and not str(json_data.get("note", "")).startswith(token):
             return SimpleNamespace(
                 status_code=500,
                 text="unclosed quotation mark after the character string",
@@ -163,7 +169,8 @@ def test_json_field_fuzzing_three_gate(tmp_path):
     assert findings[0]["parameter"] == "note"
     # Baseline body used the typed benign value, not the payload.
     assert any(
-        body and body.get("note") == "raptor-baseline" for body in bodies
+        body and str(body.get("note", "")).startswith(token)
+        for body in bodies
     )
 
 
@@ -185,8 +192,8 @@ def test_unresolved_ref_properties_are_not_fuzzed_as_scalars():
             },
         },
     }
-    template, string_fields = _body_from_operation(operation)
+    template, string_fields = _body_from_operation(operation, "benignvalue")
     # An unresolved $ref has no known shape: fuzzing it as a scalar
     # string is pure request noise.
-    assert template == {"name": "raptor-baseline"}
+    assert template == {"name": "benignvalue"}
     assert string_fields == [("name",)]
