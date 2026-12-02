@@ -79,7 +79,7 @@ class ExpandedGraphObservations:
 
 
 
-def observe_captured_expansion(
+def _observe_captured_expansion(
     view: ExpandedView, *, language: str, context: ExpansionContext,
     source_inventory: dict, bundle, reported_spans: tuple[ReportedCompilerSpan, ...] = (),
 ) -> ExpandedGraphObservations:
