@@ -51,7 +51,7 @@ def test_old_inventory_rebuilds_return_escape_loss(tmp_path):
     source = "package demo\nfunc leaf(){}\nfunc Export() func(){return leaf}\nfunc main(){}\n"
     first = inventory(tmp_path, source)
     old = deepcopy(first)
-    old["parse_fingerprint"] = old["parse_fingerprint"].replace("|go-quality=3|", "|go-quality=2|")
+    old["parse_fingerprint"] = old["parse_fingerprint"].replace("|go-quality=4|", "|go-quality=2|")
     old["files"][0]["call_graph"]["quality_losses"].pop("returned_function_value")
     save_checklist(str(tmp_path / "inventory"), old)
     second = build_inventory(str(tmp_path / "source"), str(tmp_path / "inventory"), parallel=False)

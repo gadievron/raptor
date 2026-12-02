@@ -3022,6 +3022,19 @@ class _GoCallGraph:
                             and not any(name in scope for scope in self._value_bindings)):
                         self._loss("returned_function_value")
 
+        if (node.type in ("var_spec", "short_var_declaration", "assignment_statement")
+                and self._source_matches):
+            value = node.child_by_field_name("value" if node.type == "var_spec" else "right")
+            if value is not None:
+                expressions = (value.named_children if value.type == "expression_list" else [value])
+                for expression in expressions:
+                    if expression.type != self._IDENT_NODE:
+                        continue
+                    name = self._token(expression)
+                    if (name in self._unique_function_values
+                            and not any(name in scope for scope in self._value_bindings)):
+                        self._loss("stored_function_value")
+
         if node.type == self._CALL_NODE:
             self._visit_call(node)
             # Continue recursion to capture nested calls in args.
