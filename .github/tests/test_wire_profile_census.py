@@ -135,6 +135,102 @@ def _literal_ua_sites(path: Path) -> list[int]:
     return sorted(set(lines))
 
 
+# Marker census (packages/web only — the roots where probe values are
+# built): a "marker" is a whitespace-free string literal carrying the
+# product stem, the shape every retired scanner signature shared
+# ("raptor-baseline", "raptorcanary", "__raptor_hits", ...). Probe
+# VALUES must flow through WireProfile.mint(); the tokens that remain
+# are non-wire (tool ids in reports, env-var names, artifact
+# scaffolding) and each earns a justified entry. Prose mentions carry
+# whitespace and are structurally out of scope.
+_MARKER_STEM = re.compile(r"(?i)raptor")
+
+# path (repo-relative, posix) → {literal → justification}.
+_ALLOWED_MARKERS: dict[str, dict[str, str]] = {
+    "packages/web/_browser_sandbox.py": {
+        "raptor-web-browser-":
+            "local tempdir prefix for the browser profile — filesystem "
+            "name, never sent",
+    },
+    "packages/web/access_control.py": {
+        "raptor-http":
+            "tool-approval id in the execution-policy ledger (report "
+            "plumbing, not wire bytes)",
+    },
+    "packages/web/api_testing.py": {
+        "__RAPTOR_SWEEP_POSITION__":
+            "internal raw-request placeholder, substituted with the "
+            "real payload BEFORE the bytes reach the wire",
+    },
+    "packages/web/attempts.py": {
+        "raptor-web":
+            "producing_model stamp on attempt records (report plumbing)",
+    },
+    "packages/web/browser.py": {
+        "RAPTOR_WEB_BROWSER_EXECUTABLE":
+            "environment variable name (operator-side configuration)",
+    },
+    "packages/web/client.py": {
+        "RAPTOR_NAT64_PREFIXES":
+            "environment variable name (operator-side configuration)",
+        "raptor-http":
+            "tool-approval id in the execution-policy ledger",
+    },
+    "packages/web/poc.py": {
+        ",raptor-replay":
+            "tag inside a GENERATED nuclei-template artifact — PoC "
+            "scaffolding the operator reviews and runs, never scan "
+            "traffic",
+    },
+    "packages/web/scanner.py": {
+        "RAPTOR_DIR":
+            "environment variable name (launcher contract)",
+        "RAPTOR_ORIGIN_VERIFY_FILE":
+            "environment variable name (operator-side configuration)",
+        "RAPTOR_WEB_REQUIRED_HOSTS":
+            "environment variable name (operator-side configuration)",
+        "raptor-http":
+            "tool-approval id in the execution-policy ledger",
+        "raptor-crawler":
+            "tool-approval id in the execution-policy ledger",
+        "raptor-web-oracle":
+            "tool-approval id in the execution-policy ledger",
+        "raptor-web-checks":
+            "tool-approval id in the execution-policy ledger",
+    },
+    "packages/web/tool_adapters.py": {
+        "raptor-http": "tool adapter id (report/approval plumbing)",
+        "raptor-crawler": "tool adapter id (report/approval plumbing)",
+        "raptor-web-oracle": "tool adapter id (report/approval plumbing)",
+    },
+    "packages/web/verified_outcomes.py": {
+        "raptor-web":
+            "produced_by stamp on VerifiedOutcome records (report "
+            "plumbing)",
+    },
+}
+
+
+def _marker_literals(path: Path) -> dict[str, list[int]]:
+    """Whitespace-free product-stem string literals in one file."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, UnicodeDecodeError):
+        return {}
+    found: dict[str, list[int]] = {}
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Constant)
+                and isinstance(node.value, (str, bytes))):
+            continue
+        text = (node.value.decode("latin-1")
+                if isinstance(node.value, bytes) else node.value)
+        # f-string constant parts stay IN scope here (unlike the UA
+        # census): historical markers were built exactly that way.
+        if text and _MARKER_STEM.search(text) and not re.search(r"\s", text):
+            found.setdefault(text, []).append(node.lineno)
+    return found
+
+
 class TestUserAgentLiteralCensus(unittest.TestCase):
     def test_member_set_equals_the_allowlist(self):
         repo = repo_root()
@@ -179,6 +275,74 @@ class TestUserAgentLiteralCensus(unittest.TestCase):
             sample = Path(tmp) / "sample.py"
             sample.write_text(source)
             self.assertEqual(_literal_ua_sites(sample), [1, 2, 3, 4])
+
+
+class TestMarkerLiteralCensus(unittest.TestCase):
+    def _found(self) -> dict[str, dict[str, list[int]]]:
+        repo = repo_root()
+        found: dict[str, dict[str, list[int]]] = {}
+        for path in runtime_file_universe(repo):
+            rel = path.relative_to(repo).as_posix()
+            if not rel.startswith("packages/web/"):
+                continue
+            literals = _marker_literals(path)
+            if literals:
+                found[rel] = literals
+        return found
+
+    def test_member_set_equals_the_allowlist(self):
+        found = self._found()
+        new_sites = {
+            path: {lit: lines for lit, lines in literals.items()
+                   if lit not in _ALLOWED_MARKERS.get(path, {})}
+            for path, literals in found.items()
+        }
+        new_sites = {p: d for p, d in new_sites.items() if d}
+        self.assertFalse(
+            new_sites,
+            "Marker-shaped literal(s) in web runtime source. Probe "
+            "values must be minted from the run's WireProfile "
+            "(core/run/wire_profile.py mint()) — a fixed token is a "
+            "scanner signature. Non-wire tokens (tool ids, env names, "
+            f"artifact scaffolding) earn a justified entry: {new_sites}")
+
+        stale = {
+            path: sorted(set(allowed) - set(found.get(path, {})))
+            for path, allowed in _ALLOWED_MARKERS.items()
+        }
+        stale = {p: lits for p, lits in stale.items() if lits}
+        self.assertFalse(
+            stale,
+            "Marker-allowlist entries with no remaining literal — "
+            f"remove them so the list never rots: {stale}")
+
+    def test_every_exemption_carries_a_justification(self):
+        for path, literals in _ALLOWED_MARKERS.items():
+            for literal, why in literals.items():
+                self.assertTrue(why and len(why.split()) >= 3,
+                                f"{path}: {literal}")
+
+    def test_detector_sees_the_retired_marker_shapes(self):
+        # Self-test on a synthetic tree: every retired marker shape is
+        # a member; prose mentions and minted flows are not.
+        import tempfile
+        source = (
+            '_SENTINEL = "__raptor_pp_probe_value_8472"\n'
+            'BASELINE = "raptor-baseline"\n'
+            'canary = f"raptorcanary{nonce}"\n'
+            'host = "raptor-attacker.example.com"\n'
+            'raw = b"raptorcb"\n'
+            'prose = "No-match is not a refutation of RAPTOR oracle."\n'
+            'minted = profile.mint("bare")\n'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = Path(tmp) / "sample.py"
+            sample.write_text(source)
+            members = _marker_literals(sample)
+        self.assertEqual(
+            sorted(members),
+            ["__raptor_pp_probe_value_8472", "raptor-attacker.example.com",
+             "raptor-baseline", "raptorcanary", "raptorcb"])
 
 
 if __name__ == "__main__":
