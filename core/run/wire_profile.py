@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from core.json import load_json
 from core.logging import get_logger
 
 logger = get_logger()
@@ -222,7 +223,7 @@ def _read_pinned_major() -> int:
     for a while) — a years-old major is itself a fingerprint.
     """
     try:
-        data = json.loads(_PIN_PATH.read_text(encoding="utf-8"))
+        data = load_json(_PIN_PATH, strict=True, max_bytes=64 * 1024)
         major = int(data["major"])
         refreshed = str(data.get("refreshed", ""))
     except (OSError, ValueError, KeyError, TypeError):

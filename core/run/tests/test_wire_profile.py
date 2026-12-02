@@ -235,7 +235,12 @@ class TestAutoDerivation(unittest.TestCase):
             with patch.object(wp, "_PIN_PATH", pin):
                 self.assertEqual(wp._read_pinned_major(),
                                  wp._FALLBACK_MAJOR)
-            pin.write_text("not json")
+            for bad in ("not json", "null", "[]", '{"major":151}' + " " * (64 * 1024)):
+                pin.write_text(bad)
+                with patch.object(wp, "_PIN_PATH", pin):
+                    self.assertEqual(wp._read_pinned_major(),
+                                     wp._FALLBACK_MAJOR)
+            pin.unlink()
             with patch.object(wp, "_PIN_PATH", pin):
                 self.assertEqual(wp._read_pinned_major(),
                                  wp._FALLBACK_MAJOR)
