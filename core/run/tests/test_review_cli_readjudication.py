@@ -12,12 +12,15 @@ intra-run split.
 import importlib.util
 import io
 import json
+import os
 import sys
 from contextlib import redirect_stdout
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from unittest.mock import patch
 from types import SimpleNamespace
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -29,8 +32,14 @@ def _load_review_module():
     loader = SourceFileLoader("raptor_review_cli_readj", cli_path)
     spec = importlib.util.spec_from_loader("raptor_review_cli_readj", loader)
     mod = importlib.util.module_from_spec(spec)
-    with patch.object(sys, "path", sys.path.copy()):
-        loader.exec_module(mod)
+    with pytest.MonkeyPatch.context() as loading:
+        # Match the trusted launcher environment only during this import;
+        # the CLI's actual interpreter-startup refusal stays unchanged.
+        loading.setenv("_RAPTOR_TRUSTED", "1")
+        for name in ("PYTHONPATH", "PYTHONSTARTUP", "PYTHONHOME", "PYTHONUSERBASE"):
+            loading.delenv(name, raising=False)
+        with patch.object(sys, "path", sys.path.copy()):
+            loader.exec_module(mod)
     return mod
 
 
@@ -146,3 +155,12 @@ class TestShapeRendering:
         assert "new buffer_overflow claim from run-old" in out
         assert "overturn-shaped" not in out
         assert "intra-run split" not in out
+
+
+@pytest.mark.parametrize("name", [
+    "PYTHONPATH", "PYTHONSTARTUP", "PYTHONHOME", "PYTHONUSERBASE",
+])
+def test_owned_cli_import_restores_startup_environment(monkeypatch, name):
+    monkeypatch.setenv(name, "owned-import-restoration-sentinel")
+    _load_review_module()
+    assert os.environ[name] == "owned-import-restoration-sentinel"
