@@ -222,9 +222,10 @@ class _AnalyzerSignalKilled(Exception):
     compiler channel for that TU for the cache's whole lifetime.
     """
 
-    def __init__(self, signal: int) -> None:
+    def __init__(self, signal: int, raw_output: str = "") -> None:
         super().__init__(f"analyzer killed by signal {signal}")
         self.signal = signal
+        self.raw_output = raw_output[:_MAX_RAW_OUTPUT]
 
 
 def _tu_cache_key(cmd: list[str], full_path: Path) -> tuple | None:
@@ -2080,7 +2081,7 @@ def run_compiler_analyzer_sweep(
         if record["returncode"] < 0:
             # Transient signal kills must not enter the TU memo. The shared
             # pipeline has already parsed and closed its scratch resources.
-            raise _AnalyzerSignalKilled(-record["returncode"])
+            raise _AnalyzerSignalKilled(-record["returncode"], record["raw"])
         return record
 
     try:
@@ -2102,11 +2103,14 @@ def run_compiler_analyzer_sweep(
             rule_id=f"compiler:{norm_cwe.lower()}",
         )
     except _AnalyzerSignalKilled as exc:
-        return _error(
+        result = _error(
             file_path, function_name,
             f"analyzer killed by signal {exc.signal}",
             rule_id=f"compiler:{norm_cwe.lower()}",
         )
+        result.raw_output = exc.raw_output
+        result.details = {"termination_signal": exc.signal}
+        return result
     except CompilerDiagnosticError as exc:
         return _error(
             file_path, function_name,

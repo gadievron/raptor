@@ -15,6 +15,7 @@ import subprocess
 from typing import Any
 
 from core.run.scratch import scratch_dir
+from core.config import RaptorConfig
 
 from .pipeline import Detector, DetectorResult, Stage, StageResult, run_detector
 
@@ -91,6 +92,13 @@ def _invoke(state: CompilerAnalysis) -> StageResult:
             text=True,
             timeout=request.timeout,
             caller_label=request.caller_label,
+            # The launcher-owned TMPDIR can be read-only in this child.
+            # Steer only this invocation into its already-owned writable
+            # output; preserve the original safe env and target isolation.
+            env={**RaptorConfig.get_safe_env(),
+                 "TMPDIR": str(state._workdir),
+                 "TEMP": str(state._workdir), "TMP": str(state._workdir)},
+            env_caller_filtered=True,
             max_capture_bytes=_MAX_CAPTURE_BYTES,
         )
     except (subprocess.SubprocessError, OSError, ValueError, TypeError) as exc:

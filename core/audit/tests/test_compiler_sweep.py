@@ -545,7 +545,7 @@ class TestIntegration:
         """Compiler chain ordering does not require installed CodeQL packs."""
         from core.audit import orchestrator
 
-        monkeypatch.setattr(orchestrator, "_resolved_codeql_query", lambda query: None)
+        monkeypatch.setattr(orchestrator, "_resolved_codeql_query", lambda query, **target: None)
 
     def test_compiler_namespace_is_tool_evidence(self):
         assert is_tool_evidence("compiler:-Wanalyzer-use-after-free")
@@ -3406,7 +3406,11 @@ def _deadline_pp(root: Path) -> tuple[Path, Path, str]:
     target = root / "t"
     tu = _write(target, "t.c", "int t;\n")
     hdr = _write(target, "h.h", '#line 5 "sub/x.c"\nint h;\n')
-    names = [_deep_abs(target, 15 + i) for i in range(4)]
+    # Deadline controls need distinct in-target names, not an absolute
+    # checkout-depth assumption. Keep the original minimum depth while
+    # allowing long owned pytest roots; production limits stay unchanged.
+    base_parts = max(15, len(target.parts) + 1)
+    names = [_deep_abs(target, base_parts + i) for i in range(4)]
     pp = (_renames_pp(tu, names) + f'# 1 "{hdr}" 1\nint h;\n# 9 "{tu}" 2\n'
           '# 1 "/usr/include/s.h" 1 3 4\n[[clang::suppress]] int s;\n'
           f'# 10 "{tu}" 2\nint z;\n')

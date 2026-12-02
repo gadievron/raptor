@@ -233,3 +233,70 @@ def test_finished_compiler_state_releases_callbacks_but_keeps_results(tmp_path, 
         assert state.result == ({'derived': True} if phase == 'complete' else None)
     gc.collect(0)
     assert references[0]() is None
+
+
+def test_compiler_temporaries_use_owned_scratch_not_parent_env(tmp_path, monkeypatch):
+    import os
+    parent = tmp_path / 'parent-temp'
+    parent.mkdir()
+    monkeypatch.setenv('TMPDIR', str(parent))
+    monkeypatch.setenv('LD_PRELOAD', '/untrusted/ambient.so')
+    observed = []
+    def invoke(cmd, **kwargs):
+        child = kwargs['env']
+        assert child['TMPDIR'] == child['TEMP'] == child['TMP'] == kwargs['output']
+        assert child.get('LD_PRELOAD', '') == ''
+        assert kwargs['env_caller_filtered'] is True
+        Path(child['TMPDIR'], 'compiler-temp').write_text('owned')
+        observed.append(child['TMPDIR'])
+        return SimpleNamespace(returncode=0, stderr='', stdout='')
+    result = run_compiler_analysis(request(tmp_path), invoke)
+    assert result.status == 'complete'
+    assert os.environ['TMPDIR'] == str(parent)
+    assert list(parent.iterdir()) == []
+    assert observed and not Path(observed[0]).exists()
+
+
+def test_actual_gcc_can_create_temporaries_with_private_parent_tmp(tmp_path):
+    import os
+    import shutil
+    import sys
+    import json
+    import core.detectors.compiler as selected
+    gcc = shutil.which('gcc')
+    if gcc is None:
+        pytest.skip('GCC unavailable')
+    target = tmp_path / 'target'
+    target.mkdir()
+    source = target / 'owned.c'
+    source.write_text('int increment(int value) { return value + 1; }\n')
+    parent = tmp_path / 'parent-temp'
+    parent.mkdir(mode=0o700)
+    # The production safe-env producer captures startup TMPDIR. A fresh
+    # original interpreter reproduces that real boundary; monkeypatching a
+    # running test worker's environment cannot change its captured choice.
+    code = f"""from pathlib import Path
+import json
+from core.security.env_sanitisation import initialize_standalone_tmpdir
+from core.detectors.compiler import CompilerRequest, run_compiler_analysis
+from core.sandbox.context import run
+initialize_standalone_tmpdir()
+spec=CompilerRequest(command=({gcc!r},'-c',{str(source)!r},'-o',{os.devnull!r}),
+ target=Path({str(target)!r}),timeout=30,caller_label='compiler-private-temp-regression',
+ scratch_prefix='compiler_temp_',scratch_root={str(tmp_path)!r},raw_limit=10000,
+ parse=lambda workdir,stderr:[])
+def observed(cmd,**kwargs):
+ assert kwargs['env']['TMPDIR']==kwargs['output']
+ return run(cmd,**kwargs)
+r=run_compiler_analysis(spec,observed)
+print(json.dumps(r.value.record))
+assert r.value.record['returncode']==0,r.value.record
+"""
+    child_env = dict(os.environ, TMPDIR=str(parent),
+                     PYTHONPATH=str(Path(selected.__file__).resolve().parents[2]))
+    completed = subprocess.run([sys.executable, '-B', '-c', code], env=child_env,
+        cwd=tmp_path, text=True, capture_output=True, timeout=60)
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert json.loads(completed.stdout.splitlines()[-1])['returncode'] == 0
+    assert list(parent.iterdir()) == []
+    assert source.read_text() == 'int increment(int value) { return value + 1; }\n'
