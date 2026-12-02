@@ -265,8 +265,10 @@ class TestHeaders(unittest.TestCase):
 
     def test_auto_document_is_chrome_shaped(self):
         headers = dict(self._auto().headers("document"))
-        self.assertEqual(headers["sec-ch-ua"],
-                         '"Chromium";v="148", "Not;A=Brand";v="99"')
+        self.assertEqual(
+            headers["sec-ch-ua"],
+            '"Chromium";v="148", "Google Chrome";v="148", '
+            '"Not/A)Brand";v="99"')
         self.assertEqual(headers["sec-ch-ua-mobile"], "?0")
         self.assertEqual(headers["sec-ch-ua-platform"], '"Linux"')
         self.assertIn("text/html", headers["Accept"])
@@ -296,6 +298,52 @@ class TestHeaders(unittest.TestCase):
     def test_sec_ch_ua_major_tracks_the_ua(self):
         headers = dict(self._auto(major=203).headers("api"))
         self.assertIn('v="203"', headers["sec-ch-ua"])
+
+    def test_unparseable_ua_falls_back_to_the_pinned_major(self):
+        # A replayed (hand-edited) auto profile may carry a UA without
+        # a Chrome/ token — headers() must still produce consistent
+        # Client Hints rather than raise.
+        p = WireProfile(ua_mode="auto", user_agent="odd/1.0",
+                        tag="", run_token="abcdef0123")
+        with patch.object(wp, "_read_pinned_major", return_value=141):
+            headers = dict(p.headers("api"))
+        self.assertEqual(headers["sec-ch-ua"], wp._sec_ch_ua(141))
+        self.assertIn('v="141"', headers["sec-ch-ua"])
+
+
+class TestSecChUaGrease(unittest.TestCase):
+    """The GREASE algorithm pinned against captured real-browser bytes.
+
+    Chromium derives the grease brand/version AND the three-entry order
+    deterministically from the major; both fixtures below are real
+    captures, so a regression here means the emitted Client Hint
+    contradicts what the claimed Chrome major actually sends.
+    """
+
+    def test_major_148_matches_the_captured_local_ground_truth(self):
+        # Captured from the local Playwright Chromium 148 (branded
+        # entry substituted: that build brands itself HeadlessChrome).
+        self.assertEqual(
+            wp._sec_ch_ua(148, branded="HeadlessChrome"),
+            '"Chromium";v="148", "HeadlessChrome";v="148", '
+            '"Not/A)Brand";v="99"')
+
+    def test_major_140_matches_the_public_chrome_capture(self):
+        self.assertEqual(
+            wp._sec_ch_ua(140),
+            '"Chromium";v="140", "Not=A?Brand";v="24", '
+            '"Google Chrome";v="140"')
+
+    def test_every_major_yields_three_well_formed_entries(self):
+        shape = re.compile(r'\A"[A-Za-z0-9 ()\\/:;=?._-]+";v="\d+"\Z')
+        for major in range(100, 160):
+            value = wp._sec_ch_ua(major)
+            entries = value.split(", ")
+            self.assertEqual(len(entries), 3, value)
+            for entry in entries:
+                self.assertRegex(entry, shape)
+            self.assertIn(f'"Chromium";v="{major}"', entries)
+            self.assertIn(f'"Google Chrome";v="{major}"', entries)
 
 
 class TestMint(unittest.TestCase):

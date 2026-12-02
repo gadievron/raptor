@@ -76,6 +76,45 @@ _PIN_PATH = Path(__file__).resolve().parent / "data" / "chrome_major.json"
 _PIN_STALE_DAYS = 180
 _FALLBACK_MAJOR = 148  # last resort if the data file itself is unreadable
 
+# Chromium's sec-ch-ua GREASE is DETERMINISTIC in the major version
+# (components/embedder_support/user_agent_utils.cc,
+# GenerateBrandVersionList): seeded by the major, it picks the two
+# "greasey" punctuation characters, the greased version, and the brand
+# ORDER. A static grease entry (the old '"Not;A=Brand";v="99"') is
+# wrong for every major except the one it was copied from — an
+# internally inconsistent Client Hint is itself a fingerprint. Both
+# vectors below are pinned by regression tests against captured real
+# browser bytes (major 148 local Chromium ground truth, major 140
+# public Chrome capture).
+_GREASE_CHARS = (" ", "(", ":", "-", ".", "/", ")", ";", "=", "?", "_")
+_GREASE_VERSIONS = ("8", "99", "24")
+_GREASE_ORDERS = (
+    (0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0),
+)
+
+
+def _sec_ch_ua(major: int, branded: str = "Google Chrome") -> str:
+    """The sec-ch-ua value a real Chrome of this major would send.
+
+    ``branded`` is the branded entry's name ("Google Chrome" for the
+    Chrome-shaped auto UA; tests substitute the local build's brand to
+    validate against captured ground truth). Placement: the GREASE
+    order list is indexed by ``major % 6``; its slots position the
+    grease entry, "Chromium", and the branded entry respectively.
+    """
+    grease_brand = (
+        f"Not{_GREASE_CHARS[major % 11]}A{_GREASE_CHARS[(major + 1) % 11]}Brand"
+    )
+    entries: list[str] = ["", "", ""]
+    order = _GREASE_ORDERS[major % 6]
+    entries[order[0]] = (
+        f'"{grease_brand}";v="{_GREASE_VERSIONS[major % 3]}"'
+    )
+    entries[order[1]] = f'"Chromium";v="{major}"'
+    entries[order[2]] = f'"{branded}";v="{major}"'
+    return ", ".join(entries)
+
+
 # Engagement tag: spliced inside an existing UA comment in default
 # mode, so the comment delimiters and the header-structure characters
 # are excluded by the charset (no '(' ')' ';', no non-ASCII, no
@@ -275,19 +314,30 @@ class WireProfile:
 
         ``context`` is ``document`` (navigation-shaped) or ``api``
         (fetch-shaped) — it only matters in ``auto`` mode, where the
-        set is Chrome-shaped. ``Accept-Encoding`` is NEVER set: each
-        stack keeps its own honest value, which is capability-correct
-        by construction.
+        set is Chrome-shaped. ``document`` stamps the top-level
+        navigation Sec-Fetch quad on every request — a deliberate
+        simplification (a real browsing session mixes navigation and
+        subresource fetches; a scanner's page fetches genuinely ARE
+        fresh address-bar-shaped navigations, which is also the shape
+        with the fewest cross-header consistency obligations).
+        ``Accept-Encoding`` is NEVER set: each stack keeps its own
+        honest value, which is capability-correct by construction.
         """
         if context not in ("document", "api"):
             msg = f"unknown header context {context!r}"
             raise ValueError(msg)
         if self.ua_mode != "auto":
             return [("User-Agent", self.user_agent)]
-        major = self.user_agent.split("Chrome/", 1)[-1].split(".", 1)[0]
-        ch_ua = (
-            f'"Chromium";v="{major}", "Not;A=Brand";v="99"'
-        )
+        try:
+            major = int(
+                self.user_agent.split("Chrome/", 1)[-1].split(".", 1)[0]
+            )
+        except ValueError:
+            # A replayed profile (load_wire_profile) can carry a
+            # hand-edited UA; the Client Hints still need SOME
+            # consistent major.
+            major = _read_pinned_major()
+        ch_ua = _sec_ch_ua(major)
         common = [
             ("User-Agent", self.user_agent),
             ("sec-ch-ua", ch_ua),
