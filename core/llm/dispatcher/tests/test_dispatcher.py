@@ -988,7 +988,7 @@ class TestSubprocessE2E:
             import subprocess
             proc = spawn_worker(
                 d,
-                cmd=[sys.executable, str(worker_src)],
+                cmd=[sys.executable, "-B", str(worker_src)],
                 label="subproc-e2e",
                 # Crucially: NO LLM_API_KEY_VARS in env. PYTHONPATH so
                 # the worker can import core.llm.dispatcher.client.
@@ -1222,7 +1222,7 @@ class TestSpawnHelperTokenIsolation:
             import subprocess
             proc = spawn_worker(
                 d,
-                cmd=[sys.executable, str(worker_src)],
+                cmd=[sys.executable, "-B", str(worker_src)],
                 label="spawn-test",
                 env={"PATH": os.environ.get("PATH", ""), "PYTHONPATH": os.environ.get("PYTHONPATH", "")},
                 stdout=subprocess.PIPE,
