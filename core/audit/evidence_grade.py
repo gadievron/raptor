@@ -1498,9 +1498,26 @@ def grade_evidence_record(record: Any) -> list[GradedEvidence]:
             ))
 
     if getattr(record, "taint_summary", None) is not None:
+        from core.analysis.taint_summaries import TaintSummary
+        from core.analysis.summaries import FunctionSummary
+        from core.evidence import EvidenceTier
+        summary = record.taint_summary
+        # Multi-language summaries are explicitly heuristic and may contain
+        # only callee names. Presence is not CFG lineage or a taint path.
+        cfg_observations = (
+            type(summary) is TaintSummary and bool(summary.call_arg_taint)
+            and not summary.summary_unknown and not summary.summary_unconverged
+        )
+        if cfg_observations:
+            description = "CFG-derived parameter-flow observations"
+        elif type(summary) is FunctionSummary and summary.evidence_tier is EvidenceTier.HEURISTIC:
+            description = "Heuristic taint-summary observation; flow unverified"
+        else:
+            description = "Taint-summary observation; flow provenance unverified"
         items.append(grade_evidence(
             EvidenceSource.TAINT_APPROX,
-            "CFG path-sensitive taint flow",
+            description,
+            confidence_override=None if cfg_observations else Confidence.LOW,
         ))
 
     flows = getattr(record, "joern_flows", [])
