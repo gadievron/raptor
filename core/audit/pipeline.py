@@ -617,7 +617,11 @@ def validate_native_binary_selection(target_path, backend_path, *, review_passes
     target = Path(target_path).resolve(strict=True)
     if not backend.is_file() or not target.is_file() or target.suffix.lower() == '.gpr':
         raise ValueError("native binary selection requires raw binary and installed backend files")
-    with target.open('rb') as stream:
+    from core.source import open_regular
+    stream = open_regular(target, 'rb')
+    if stream is None:
+        raise ValueError("native binary selection requires raw binary and installed backend files")
+    with stream:
         magic = stream.read(4)
     if not (magic == b'\x7fELF' or magic[:2] == b'MZ' or magic in (
             b'\xfe\xed\xfa\xce', b'\xce\xfa\xed\xfe', b'\xfe\xed\xfa\xcf',
