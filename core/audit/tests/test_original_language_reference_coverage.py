@@ -336,6 +336,8 @@ def test_original_reference_request_does_not_repair_wrong_or_stale_source(tmp_pa
     queue = StudyQueue()
     runtime = AuditKnowledgeRuntime(tmp_path, queue, deadline=float("inf"))
     calls = []
+    initial_delivery = []
+    initial_answers = []
     question = {"topic": "JSX runtime escaping", "entry_id": "tsx.jsx-runtime-contract"}
     if failure == "foreign_anchor":
         question["source_anchor"] = {"file": "foreign.py", "line": 1}
@@ -350,6 +352,12 @@ def test_original_reference_request_does_not_repair_wrong_or_stale_source(tmp_pa
         def generate_structured(self, prompt, schema, **kwargs):
             assert kwargs.pop("accounting_attempt_admission")() is True
             calls.append(prompt)
+            from copy import deepcopy
+            # Capture only genuine initial delivery before the response can
+            # introduce a foreign request or change the owned source.
+            assert capture_source_identity(tmp_path, filename) == original_identity
+            initial_delivery.append(deepcopy(ctx.get("language_reference_delivery", ())))
+            initial_answers.append(ctx.get("language_reference_answers", ()))
             if failure == "stale_response":
                 path.write_text(source + "// changed during review\n")
             return StructuredResponse(result={
@@ -385,7 +393,28 @@ def test_original_reference_request_does_not_repair_wrong_or_stale_source(tmp_pa
                 assert not runtime.can_publish(reservation)
                 assert not runtime.enrich_context(ctx, reservation)
         assert not queue.dequeue_batch(timeout=0)
-        assert not any(row.get("delivered") for row in ctx.get("language_reference_delivery", ()))
+        # Initial DOM reading existed before the bad/stale request. Retain its
+        # historical receipt without granting the requested JSX contract or
+        # refreshing source/publication authority after a mutation.
+        delivered, = initial_delivery
+        owned, = initial_answers
+        assert ctx.get("language_reference_delivery", ()) == delivered
+        assert any(row.get("delivered") for row in delivered)
+        manifest = reference_inputs.reference_inputs_from_delivery(delivered, owned)
+        assert reference_inputs.reference_inputs_current(manifest)
+        dom = lookup("expected-initial", "", ReferenceContext("tsx"),
+                     entry_id="tsx.dom-document-execution-context")
+        assert reference_inputs.reference_answer_already_delivered(dom, manifest)
+        for entry in dom.entries:
+            assert entry.render_core() in calls[0]
+            assert all(condition in calls[0] for condition in entry.conditions)
+            assert all(citation in calls[0] for citation in entry.citations)
+            assert all(example in calls[0] for example in entry.examples)
+        assert not any(entry.get("id") == question["entry_id"]
+                       for row in delivered if row.get("delivered")
+                       for entry in row.get("entries", ()))
+        if failure != "foreign_anchor":
+            assert not any(row.get("request_id") == request.request_id for row in delivered)
     finally:
         runtime.close()
 
