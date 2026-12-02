@@ -4778,6 +4778,12 @@ def _review_one_function_impl(
                 if (ref_round == 0 and conditional_deferral is not None
                         and conditional_deferral.prepare(ctx, outcome)):
                     break  # the existing ready coordinator owns the next round
+                if ref_round == 0:
+                    from .source_question_refinement import should_defer_optional_refinement
+                    if should_defer_optional_refinement(knowledge_runtime,config,ctx,outcome):
+                        # Commit the ordinary initial outcome normally. Only the
+                        # existing post-ACK coordinator may issue study/repass.
+                        break
                 ref_round += 1
                 with result._lock:
                     result.refinement_rounds += 1
@@ -10675,6 +10681,8 @@ def _run_audit_body(
             name="study-consumer",
         )
         study_consumer_thread.start()
+        from .source_question_refinement import record_source_coordinator
+        record_source_coordinator(knowledge_runtime,config,study_consumer_thread)
         logger.info("study-consumer: started")
 
     # --- Journal-checkpoint quiescer ---
