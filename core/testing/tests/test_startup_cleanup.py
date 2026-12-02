@@ -32,22 +32,44 @@ _CASES += [("wrapper", "identity"), ("holder", "timeout")]
 _CASES += [("checkpoint", fault) for fault in ("clock", "interrupt", "wait", "none")]
 
 
-def _alive(pid):
+def _proc_fields(pid):
+    stat = Path(f"/proc/{pid}/stat")
+    if stat.exists():
+        return stat.read_text().rsplit(")", 1)[1].split()
+    return None
+
+
+def _alive(pid, starttime=None):
     try:
-        stat = Path(f"/proc/{pid}/stat")
-        if stat.exists():
-            return stat.read_text().rsplit(")", 1)[1].split()[0] != "Z"
+        fields = _proc_fields(pid)
+        if fields is not None:
+            return fields[0] != "Z" and (
+                starttime is None or fields[19] == starttime
+            )
+        if starttime is not None:
+            return False
         os.kill(pid, 0)
         return True
     except (ProcessLookupError, FileNotFoundError):
         return False
 
 
-def _in_group(pid, group):
+def _in_group(pid, group, starttime=None):
     try:
-        return _alive(pid) and os.getpgid(pid) == group
+        return _alive(pid, starttime) and os.getpgid(pid) == group
     except ProcessLookupError:
         return False
+
+
+def test_descendant_liveness_tracks_the_recorded_incarnation(monkeypatch):
+    fields = ["S"] + ["0"] * 18 + ["old-start"]
+    monkeypatch.setattr(sys.modules[__name__], "_proc_fields", lambda pid: fields)
+    assert _alive(123, "old-start"), "live original descendant must remain visible"
+    fields[19] = "new-start"
+    assert not _alive(123, "old-start"), "a recycled PID is not an owned survivor"
+    assert _alive(123, "new-start"), "the replacement process is itself alive"
+    fields[0] = "Z"
+    assert not _alive(123, "new-start"), "a killed zombie is no longer running"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX owned child fixtures")
@@ -114,7 +136,10 @@ def test_readiness_setup_owns_child_until_return(helper, fault, tmp_path, monkey
             time.sleep(0.01)
         pid = int(ready.read_text())
         if pid:
-            descendants.append(pid)
+            fields = _proc_fields(pid)
+            # Anchor before readiness injection can kill the child. Match the
+            # native wrapper proof: a reused PID is a different incarnation.
+            descendants.append((pid, fields[19] if fields is not None else None))
         if helper != "checkpoint":
             process.stdout = StartupStream(process.stdout)
         return process
@@ -217,10 +242,10 @@ def test_readiness_setup_owns_child_until_return(helper, fault, tmp_path, monkey
             ), "startup left captured pipes open"
             deadline = time.monotonic() + 2
             while (
-                any(_alive(pid) for pid in descendants) and time.monotonic() < deadline
+                any(_alive(pid, anchor) for pid, anchor in descendants) and time.monotonic() < deadline
             ):
                 time.sleep(0.01)
-            assert not any(_alive(pid) for pid in descendants), (
+            assert not any(_alive(pid, anchor) for pid, anchor in descendants), (
                 "failed startup left a descendant alive"
             )
     finally:
@@ -229,7 +254,7 @@ def test_readiness_setup_owns_child_until_return(helper, fault, tmp_path, monkey
         finally:
             for process in started:
                 if process.poll() is None or any(
-                    _in_group(pid, process.pid) for pid in descendants
+                    _in_group(pid, process.pid, anchor) for pid, anchor in descendants
                 ):
                     with contextlib.suppress(ProcessLookupError):
                         os.killpg(process.pid, signal.SIGKILL)
