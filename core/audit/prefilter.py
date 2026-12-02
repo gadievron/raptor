@@ -4766,7 +4766,7 @@ def _check_rust_patterns(
 # read; no sink nested in the call; and a `.`-concatenated SQL argument
 # whose every operand is a variable-free literal, an ASCII PHP number, a
 # named constant (CONST, \\Ns\\CONST, self::X, Cls::X), an
-# intval/floatval/boolval call (unless the source declares or imports
+# intval/floatval/boolval/strlen call (unless the source declares or imports
 # one of those names), an (int)/(float)/(bool) cast (see
 # _php_sql_cast_operand for exactly what it inspects and the accepted
 # residuals), or $x->quote(...) on the sink's own
@@ -4839,7 +4839,7 @@ _PHP_SQL_INTERP_RE = re.compile(r'(?:^|[^\\])(?:\\\\)*\$(?:[A-Za-z_]|\{)|\{\$')
 # Names are matched case-insensitively on ASCII only: no Unicode case
 # folding (`ıntval`, `myſql_query` are other functions to PHP).
 _PHP_SQL_SANITISER_HEAD_RE = re.compile(
-    r'(?:(?P<recv>\$\w+(?:->\w+)*)->quote|(?:intval|floatval|boolval)\b)'
+    r'(?:(?P<recv>\$\w+(?:->\w+)*)->quote|(?:intval|floatval|boolval|strlen)\b)'
     r'\s*\(',
     re.IGNORECASE | re.ASCII,
 )
@@ -4870,14 +4870,14 @@ _PHP_SQL_PLAIN_VAR_RE = re.compile(r'\$\w+(?:->\w+)*', re.ASCII)
 # intval(...) may then be a user function (namespace X; use function).
 # Read on the raw text and on the comment-blanked code view.
 _PHP_SQL_SHADOW_FUNC_RE = re.compile(
-    r'\bfunction[\s&]*(?:intval|floatval|boolval)\s*\(',
+    r'\bfunction[\s&]*(?:intval|floatval|boolval|strlen)\s*\(',
     re.IGNORECASE | re.ASCII,
 )
 _PHP_SQL_USE_FUNCTION_RE = re.compile(
     r'\buse\s+function\b', re.IGNORECASE | re.ASCII,
 )
 _PHP_SQL_HELPER_NAME_RE = re.compile(
-    r'\b(?:intval|floatval|boolval)\b', re.IGNORECASE | re.ASCII,
+    r'\b(?:intval|floatval|boolval|strlen)\b', re.IGNORECASE | re.ASCII,
 )
 _PHP_SQL_HEREDOC_RE = re.compile(
     r'<<<[ \t]*(["\']?)([A-Za-z_\x80-\U0010ffff][\w\x80-\U0010ffff]*)\1'
@@ -5177,8 +5177,12 @@ def _php_sql_cast_operand(code: str, a: int, b: int) -> bool:
 
 
 def _php_sql_helper_shadowed(text: str) -> bool:
-    """``text`` declares or imports intval/floatval/boolval."""
+    """``text`` declares or imports a numeric helper, or has namespace context."""
     if _PHP_SQL_SHADOW_FUNC_RE.search(text):
+        return True
+    # A namespace may supply a same-name function from another file. Refuse
+    # builtin proof in that context rather than treating fallback as binding.
+    if re.search(r'\bnamespace\b', text, re.IGNORECASE | re.ASCII):
         return True
     pos = 0
     while True:
