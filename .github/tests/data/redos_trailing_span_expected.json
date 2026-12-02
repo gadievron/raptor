@@ -629,7 +629,7 @@
   },
   "core/audit/prefilter.py\u001f_PHP_SQL_SANITISER_HEAD_RE": {
    "digests": [
-    "6eb14c3bb7f1"
+    "5fd648643047"
    ],
    "exp": 1.0,
    "rules": [
