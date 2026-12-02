@@ -31,6 +31,8 @@ so the fix never starves a genuine refutation.
 
 from __future__ import annotations
 
+from core.audit.tests._chain_source_inventory import _bind_chain_inventory
+
 import ast
 import inspect
 import json
@@ -407,6 +409,8 @@ def _sweep_channel(tmp_path, monkeypatch, tool, outcome, *, matches=None,
     (tmp_path / "x.ql").write_text("select 1\n")
     (tmp_path / "r.cocci").write_text("@r@\n@@\nmemcpy(...);\n")
     config = OrchestratorConfig(target_path=tgt, out_dir=out)
+    if tool == "semgrep":
+        _bind_chain_inventory(config, fname)
     if tool == "codeql":
         db = tmp_path / "db"
         db.mkdir()
@@ -1113,7 +1117,7 @@ class TestChainReportsOnlyNonErroredNonSkipped:
         errored, skipped, inconclusive = set(), set(), set()
         orch._run_tool_chain(
             [{"type": "semgrep", "config": {"rule": str(rule)}}] * 2,
-            config=OrchestratorConfig(target_path=tgt, out_dir=out),
+            config=_bind_chain_inventory(OrchestratorConfig(target_path=tgt, out_dir=out), "app.php"),
             file_path="app.php", function_name="getUser", source=_PHP,
             hypothesis="h", line_start=2, errored_types=errored,
             skipped_types=skipped, inconclusive_types=inconclusive,
@@ -1295,7 +1299,7 @@ class TestChainBookedThenErrored:
         errored, inconclusive = set(), set()
         orch._run_tool_chain(
             [{"type": "semgrep", "config": {"rule": str(rule)}}],
-            config=OrchestratorConfig(target_path=tgt, out_dir=out),
+            config=_bind_chain_inventory(OrchestratorConfig(target_path=tgt, out_dir=out), "app.php"),
             file_path="app.php", function_name="getUser", source=_PHP,
             hypothesis="h", line_start=2,
             tier_counters=OrchestratorResult().tier_counters,

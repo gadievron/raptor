@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from core.audit.tests._chain_source_inventory import _bind_chain_inventory
+
 from pathlib import Path
 from typing import ClassVar
 
@@ -2359,7 +2361,9 @@ class TestSemgrepPatternChainEntry:
         monkeypatch.setattr(
             "core.audit.orchestrator.run_semgrep_sweep", fake_sweep,
         )
+        (tmp_path / "a.c").write_text("int f(void) { return 0; }\n")
         config = OrchestratorConfig(target_path=tmp_path, out_dir=None)
+        _bind_chain_inventory(config, "a.c")
         pattern = mechanical_check_to_semgrep("missing null check on ptr")
         confirmed = _run_tool_chain(
             [{"type": "semgrep", "config": {"pattern": pattern}}],
@@ -2367,7 +2371,7 @@ class TestSemgrepPatternChainEntry:
             file_path="a.c",
             function_name="f",
             source="int f(void) { return 0; }",
-            hypothesis="missing null check",
+            hypothesis="missing null check", line_start=1,
         )
         assert confirmed == []
         assert seen.get("existed_at_dispatch") is True, (

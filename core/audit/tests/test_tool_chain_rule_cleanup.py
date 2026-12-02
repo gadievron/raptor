@@ -1,4 +1,6 @@
 """Parent tool-chain cleanup preserves an interrupted memo adapter."""
+
+from core.audit.tests._chain_source_inventory import _bind_chain_inventory
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,7 +13,7 @@ from core.testing.module_views import module_function_view
 
 def _run_owned_rule(tmp_path, primary, cleanup, *, generated=True):
     source = tmp_path / 'owned.c'
-    source.write_text('owned input\n')
+    source.write_text('int owned(void) { return 0; }\n')
     rule = tmp_path / ('audit_sweep_owned.yaml' if generated else 'curated-owned.yaml')
     rule.write_text('rules: []\n')
     info = rule.stat()
@@ -41,9 +43,9 @@ def _run_owned_rule(tmp_path, primary, cleanup, *, generated=True):
         'os': owned_os,
         '_memoized_sweep_step': memo,
         '_substrate_registered_scope': lambda tool: None,
-        '_checklist_line_end': lambda *args: 1,
     })
     config = SimpleNamespace(target_path=tmp_path, out_dir=None)
+    _bind_chain_inventory(config, "owned.c")
     caught = None
     result = None
     try:
@@ -51,13 +53,13 @@ def _run_owned_rule(tmp_path, primary, cleanup, *, generated=True):
             result = private._run_tool_chain(
                 [{'type': 'semgrep', 'config': {'rule': str(rule), 'keyword': 'owned'}}],
                 config=config, file_path='owned.c', function_name='owned',
-                source=None, hypothesis='owned cleanup control',
+                source=None, hypothesis='owned cleanup control', line_start=1,
             )
         except BaseException as exc:
             caught = exc
         assert calls == (['memo', 'unlink'] if generated else ['memo'])
         assert rule.exists() is (not generated)
-        assert source.read_text() == 'owned input\n'
+        assert source.read_text() == 'int owned(void) { return 0; }\n'
         return caught, result
     finally:
         rule.unlink(missing_ok=True)

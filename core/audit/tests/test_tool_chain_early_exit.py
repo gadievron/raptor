@@ -9,6 +9,8 @@ detection-role (aggregation still needs the later channels).
 
 from __future__ import annotations
 
+from core.audit.tests._chain_source_inventory import _bind_chain_inventory
+
 import json
 from pathlib import Path
 from typing import Any
@@ -38,7 +40,7 @@ def _sg_result(outcome: str = "confirmed") -> SweepResult:
     return SweepResult(
         tool="semgrep", file_path="src/a.c", function_name="f",
         outcome=outcome, rule_id="rules/r.yaml",
-        matches=[{"line": 4}] if outcome == "confirmed" else [],
+        matches=[{"line": 1}] if outcome == "confirmed" else [],
     )
 
 
@@ -61,6 +63,7 @@ def _chain(rule: Path, cocci: Path) -> list[dict[str, Any]]:
 
 
 def _run(cfg, chain, *, check=None, skipped=None):
+    _bind_chain_inventory(cfg, "src/a.c")
     return _run_tool_chain(
         chain,
         config=cfg,

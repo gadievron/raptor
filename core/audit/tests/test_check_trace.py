@@ -1,5 +1,7 @@
 """Recorded checker outputs survive normal JSON export without verdict authority."""
 
+from core.audit.tests._chain_source_inventory import _bind_chain_inventory
+
 import json
 from pathlib import Path
 
@@ -131,7 +133,7 @@ def test_real_chain_records_classification_without_running_a_tool(tmp_path, monk
     out.mkdir()
     result = _run_tool_chain(
         [{"type": "semgrep", "config": {"rule": str(rule)}}],
-        config=OrchestratorConfig(target_path=tmp_path, out_dir=out),
+        config=_bind_chain_inventory(OrchestratorConfig(target_path=tmp_path, out_dir=out), "a.c"),
         file_path="a.c", function_name="f", source="int f(void) { return 0; }\n",
         line_start=1, hypothesis="Fixture assertion",
     )
@@ -156,7 +158,7 @@ def test_reporting_failure_does_not_change_tool_chain_result(tmp_path, monkeypat
     monkeypatch.setattr(check_trace, "record_check_observation", fail)
     result = _run_tool_chain(
         [{"type": "semgrep", "config": {"rule": str(rule)}}],
-        config=OrchestratorConfig(target_path=tmp_path, out_dir=tmp_path / "out"),
+        config=_bind_chain_inventory(OrchestratorConfig(target_path=tmp_path, out_dir=tmp_path / "out"), "a.c"),
         file_path="a.c", function_name="f", source="int f(void) { return 0; }\n",
         line_start=1, hypothesis="Fixture assertion",
     )
@@ -181,7 +183,7 @@ def test_changed_source_keeps_raw_result_separate_from_effective_outcome(tmp_pat
     monkeypatch.setattr(orch, "_memoized_sweep_step", changed)
     result = _run_tool_chain(
         [{"type": "semgrep", "config": {"rule": str(rule)}}],
-        config=OrchestratorConfig(target_path=tmp_path, out_dir=out),
+        config=_bind_chain_inventory(OrchestratorConfig(target_path=tmp_path, out_dir=out), "a.c"),
         file_path="a.c", function_name="f", source=source, line_start=1, hypothesis="Fixture assertion",
     )
     write_graded_findings(export_findings([]), out)

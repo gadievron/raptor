@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from core.audit.tests._chain_source_inventory import _bind_chain_inventory
+
 import json
 from pathlib import Path
 
@@ -3972,10 +3974,12 @@ class TestToolChain:
         config = OrchestratorConfig(
             target_path=tmp_path, out_dir=tmp_path,
         )
+        (tmp_path / "test.c").write_text("int foo(void) { return 0; }\n")
+        _bind_chain_inventory(config, "test.c")
         confirmed = _run_tool_chain(
             chain, config=config, file_path="test.c",
-            function_name="foo", source="int x;",
-            hypothesis="out of bounds",
+            function_name="foo", source="int foo(void) { return 0; }",
+            hypothesis="out of bounds", line_start=1,
         )
         assert "semgrep" in call_log
         assert "smt" in call_log
