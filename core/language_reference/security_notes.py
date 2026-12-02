@@ -12,7 +12,7 @@ PACK_VERSIONS = (
     ('csharp', 'csharp-security-1'),
     ('go', 'go-security-1'),
     ('java', 'java-security-1'),
-    ('javascript', 'javascript-security-1'),
+    ('javascript', 'javascript-security-2'),
     ('kotlin', 'kotlin-security-1'),
     ('lua', 'lua-security-1'),
     ('objc', 'objc-security-1'),
@@ -23,8 +23,8 @@ PACK_VERSIONS = (
     ('scala', 'scala-security-1'),
     ('shell', 'shell-security-1'),
     ('swift', 'swift-security-1'),
-    ('tsx', 'tsx-security-1'),
-    ('typescript', 'typescript-security-1'),
+    ('tsx', 'tsx-security-2'),
+    ('typescript', 'typescript-security-2'),
     ('yaml', 'yaml-security-1'),
 )
 
@@ -322,5 +322,70 @@ ENTRIES = (
         required_target_facts=('YAML version', 'schema/parser', 'consumer engine', 'expression and shell evaluation stages'),
         citations=('RAPTOR original security note yaml.schema-sensitive-scalars, revision 1',),
         examples=('Illustration: on: release', 'Contrast: "on": release'),
+    ),
+)
+
+
+# One shared neutral API contract for JS and TS. These are standard-platform
+# conditions, never a claim that a target's object is the standard DOM.
+_DOM_DOCUMENT_RULE = (
+    "Under the standard DOM/HTML algorithms, createHTMLDocument constructs "
+    "a new document tree without creating or attaching a browsing context. "
+    "Scripting is disabled for nodes whose node document has no browsing "
+    "context. Parsing HTML text into such a document is not by itself "
+    "evidence of script execution in an active document. Conversely, an "
+    "HTML sink in an active document has a different execution context. "
+    "Trace the actual receiver and subsequent use rather than treating "
+    "all innerHTML assignments as equivalent."
+)
+_DOM_DOCUMENT_CONDITIONS = (
+    "These rules require the standard DOM API identity; a custom, shadowed, "
+    "rebound or replaced object/method has an unresolved contract.",
+    "Creation alone establishes neither later activation nor permanent "
+    "isolation. Inspect returns, aliases, stored references, callbacks, "
+    "adoption/import and transfer into an active document. Unknown consumers "
+    "and escape effects remain unresolved, not assumed safe or exploitable.",
+    "Do not invent a future attachment absent from the source; do not infer "
+    "that attachment is impossible when the value escapes the shown scope.",
+    "HTML parsing, event handlers, resource loading and script execution are "
+    "distinct effects. This note does not prove a sanitizer, absence of all "
+    "effects, a vulnerability, or a target verdict.",
+)
+_DOM_DOCUMENT_FACTS = (
+    "actual runtime/platform and DOM API identity",
+    "receiver allocation and node document/browsing-context association",
+    "subsequent activation, transfer, adoption, aliases and escape consumers",
+)
+_DOM_DOCUMENT_CITATIONS = (
+    "https://dom.spec.whatwg.org/#dom-domimplementation-createhtmldocument",
+    "https://html.spec.whatwg.org/multipage/webappapis.html#enabling-and-disabling-scripting",
+)
+ENTRIES += (
+    ReferenceEntry(
+        entry_id="javascript.dom-document-execution-context", version=1,
+        language="javascript", editions=("es2015", "es2020", "es2022"),
+        title="DOM document creation, HTML parsing and execution context",
+        topics=("DOM", "createHTMLDocument", "innerHTML", "document", "scripting", "execution context"),
+        summary="HTML parsing must be interpreted in the actual document execution context.",
+        rule=_DOM_DOCUMENT_RULE, conditions=_DOM_DOCUMENT_CONDITIONS,
+        required_target_facts=_DOM_DOCUMENT_FACTS, citations=_DOM_DOCUMENT_CITATIONS,
+    ),
+    ReferenceEntry(
+        entry_id="typescript.dom-document-execution-context", version=1,
+        language="typescript", editions=("typescript4.9", "typescript5"),
+        title="DOM document creation, HTML parsing and execution context",
+        topics=("DOM", "createHTMLDocument", "innerHTML", "document", "scripting", "execution context"),
+        summary="HTML parsing must be interpreted in the actual document execution context.",
+        rule=_DOM_DOCUMENT_RULE, conditions=_DOM_DOCUMENT_CONDITIONS,
+        required_target_facts=_DOM_DOCUMENT_FACTS, citations=_DOM_DOCUMENT_CITATIONS,
+    ),
+    ReferenceEntry(
+        entry_id="tsx.dom-document-execution-context", version=1,
+        language="tsx", editions=("typescript4.9", "typescript5"),
+        title="DOM document creation, HTML parsing and execution context",
+        topics=("DOM", "createHTMLDocument", "innerHTML", "document", "scripting", "execution context"),
+        summary="HTML parsing must be interpreted in the actual document execution context.",
+        rule=_DOM_DOCUMENT_RULE, conditions=_DOM_DOCUMENT_CONDITIONS,
+        required_target_facts=_DOM_DOCUMENT_FACTS, citations=_DOM_DOCUMENT_CITATIONS,
     ),
 )

@@ -1,4 +1,4 @@
-"""Small conditional C reading bundle for pipeline-owned initial reviews.
+"""Small conditional reading bundles for pipeline-owned initial reviews.
 
 This helper neither chooses target language mode nor establishes applicability.
 The caller owns source binding, prompt fitting, delivery records and rollout
@@ -7,7 +7,7 @@ policy. Returning a bundle does not schedule a model call or grant evidence.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from core.language_reference import ReferenceAnswer, ReferenceContext, ReferenceEntry, lookup
 
@@ -154,18 +154,40 @@ def foundation_answers(
     language: object, *, request_id: str, binary: bool = False,
     source: object = None, file: object = None,
 ) -> tuple[ReferenceAnswer, ...]:
-    """Supply full current C11 cores conditionally, with one opaque identity.
+    """Supply complete conditional reading with one opaque identity.
 
-    Exact C language selection is required. The target's edition, widths,
-    signedness and other implementation facts remain unknown. Unsupported or
-    incomplete pack data produces one explicit empty result, never half a rule.
+    C keeps its existing construct-selected C11 cores and unknown target
+    implementation facts. JS/TS receive the same neutral standard-DOM note;
+    their runtime and API identity remain unknown. No rule grants target proof.
     """
     if (not isinstance(request_id, str) or not request_id or len(request_id) > 128
             or any(ord(char) < 32 or ord(char) == 127 for char in request_id)):
         raise ValueError("invalid foundation request identity")
-    if type(language) is not str or language != "c" or binary is not False:
+    if binary is not False or type(language) is not str:
+        return ()
+    if language in ("javascript", "typescript", "tsx"):
+        return _dom_answers(request_id, language)
+    if language != "c":
         return ()
     return _selection_answers(request_id, _initial_selection(source, file))
+
+
+def _dom_answers(request_id: str, language: str) -> tuple[ReferenceAnswer, ...]:
+    """Same conditional standard-platform reading for every JS/TS review.
+
+    No target syntax, function name, fixture identity or verdict selects it.
+    Resolver cores and missing facts travel atomically through the existing
+    source-bound knowledge runtime, formatter, delivery and resume readers.
+    """
+    entry_id = language + ".dom-document-execution-context"
+    answer = lookup(request_id, "", ReferenceContext(language, edition=None), entry_id=entry_id)
+    if (not isinstance(answer, ReferenceAnswer) or answer.status != "needs_target_facts"
+            or type(answer.entries) is not tuple or len(answer.entries) != 1
+            or answer.entries[0].entry_id != entry_id or answer.entries[0].language != language):
+        return (ReferenceAnswer(request_id, "unsupported", reason=_UNAVAILABLE, selection_origin="initial"),)
+    missing = tuple(dict.fromkeys((*answer.missing_facts, *answer.entries[0].required_target_facts)))
+    return (replace(answer, selection_origin="initial", missing_facts=missing,
+                    reason="Conditional standard DOM context; runtime/API identity and actual document effects remain unestablished."),)
 
 
 def _selection_answers(request_id: str, selection: _Selection) -> tuple[ReferenceAnswer, ...]:
@@ -223,11 +245,12 @@ def _selection_answers(request_id: str, selection: _Selection) -> tuple[Referenc
 
 
 def foundation_required_for_file(file: object) -> bool:
-    """Initial rollout covers ordinary .c units, not ambiguous headers/binaries.
+    """Select ordinary C and JS/TS reading, not ambiguous headers/binaries.
 
-    This selects conditional reading; a suffix never establishes C11 mode.
+    A suffix never establishes C11 mode, a browser or standard DOM API identity.
     """
-    return isinstance(file, str) and not file.startswith("binary:") and file.endswith(".c")
+    return (isinstance(file, str) and not file.startswith("binary:")
+            and file.endswith((".c", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")))
 
 
 def review_has_current_foundation(
@@ -243,9 +266,13 @@ def review_has_current_foundation(
 
     if not isinstance(history, dict) or "reference_inputs" not in history:
         return False
-    selection = _initial_selection(source, file)
-    if (source is not None or file is not None) and not selection.complete:
-        return False
-    required = _selection_answers("current-foundation-policy", selection)
+    if isinstance(file, str) and file.endswith((".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")):
+        language = "tsx" if file.endswith(".tsx") else "typescript" if file.endswith(".ts") else "javascript"
+        required = _dom_answers("current-foundation-policy", language)
+    else:
+        selection = _initial_selection(source, file)
+        if (source is not None or file is not None) and not selection.complete:
+            return False
+        required = _selection_answers("current-foundation-policy", selection)
     return bool(required) and all(reference_answer_already_delivered(answer, history["reference_inputs"])
                                   for answer in required)
