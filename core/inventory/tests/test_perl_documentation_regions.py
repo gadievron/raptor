@@ -3,7 +3,7 @@ import pytest
 
 from core.inventory import build_inventory
 from core.inventory.extractors import PerlExtractor, extract_items
-from core.inventory.perl_literal import leading_perl_view
+from core.inventory.perl_literal import _leading_perl_view
 
 
 @pytest.mark.parametrize("command", ["=pod", "=head1 NAME", "=begin text", "=encoding utf8"])
@@ -26,19 +26,19 @@ def test_leading_data_marker_cannot_mint_payload_functions(marker):
 
 def test_later_quote_like_documentation_marker_is_never_hidden():
     source = "my $text = '\n=pod\n';\nsub real {}\n"
-    assert leading_perl_view(source).text == source
+    assert _leading_perl_view(source).text == source
     assert [f.name for f in PerlExtractor().extract("module.pm", source)] == ["real"]
 
 
 def test_later_data_marker_inside_literal_is_not_interpreted():
     source = "my $text = q{\n__END__\n};\nsub real {}\n"
-    assert leading_perl_view(source).text == source
+    assert _leading_perl_view(source).text == source
     assert [f.name for f in PerlExtractor().extract("module.pm", source)] == ["real"]
 
 
 def test_ambiguous_cut_spelling_refuses_masking():
     source = "=pod\nsub uncertain {}\n=cut#suffix\nsub real {}\n"
-    view = leading_perl_view(source)
+    view = _leading_perl_view(source)
     assert view.text == source and view.reasons == ("perl-pod-cut-spelling-unmodelled",)
     cache = {}
     extract_items("module.pm", "perl", source, _tree_cache=cache)
@@ -48,7 +48,7 @@ def test_ambiguous_cut_spelling_refuses_masking():
 def test_large_doc_to_eof_is_linear_and_explicitly_limited():
     source = "=pod\n" + "sub phantom {}\n" * 20000
     assert PerlExtractor().extract("module.pm", source) == []
-    view = leading_perl_view(source)
+    view = _leading_perl_view(source)
     assert view.reasons == ("perl-leading-pod-to-eof",)
     assert len(view.text) == len(source) and view.text.count("\n") == source.count("\n")
 
@@ -72,7 +72,7 @@ def test_inventory_persists_perl_limitation(tmp_path):
 def test_package_prologue_pod_cannot_mint_phantom_subroutine(package):
     source = package + "\n=pod\n\nsub phantom {}\n\n=cut\nsub real {}\n"
     assert [(f.name, f.line_start, f.line_end) for f in PerlExtractor().extract("module.pm", source)] == [("real", 7, 7)]
-    view = leading_perl_view(source)
+    view = _leading_perl_view(source)
     assert view.text.split("\n")[0] == package
     assert len(view.text) == len(source)
 
@@ -85,7 +85,7 @@ def test_package_prologue_data_cannot_mint_payload(marker):
 @pytest.mark.parametrize("statement", ["package Example {", "package Example 1.0;", "package Example; print 1;", "package Example; # comment", "my $text = q{", 'my $text = "'])
 def test_ambiguous_package_context_does_not_hide_later_text(statement):
     source = statement + "\npackage Nested;\n=pod\nsub uncertain {}\n=cut\n"
-    assert leading_perl_view(source).text == source
+    assert _leading_perl_view(source).text == source
 
 
 def test_multiple_package_prologues_keep_crlf_positions():

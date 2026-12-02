@@ -26,7 +26,7 @@ class PerlPrologueView:
     reasons: tuple[str, ...] = ()
 
 
-def leading_perl_view(content: str) -> PerlPrologueView:
+def _leading_perl_view(content: str) -> PerlPrologueView:
     """Blank leading POD and leading end/data markers without moving lines.
 
     A standalone unversioned package declaration preserves admission. Any other
@@ -99,7 +99,7 @@ def lexical_perl_view(
             for value in (limits.source_chars, limits.regions, limits.nesting))
             or len(content) > limits.source_chars):
         return PerlPrologueView(content, ("perl-lexical-source-budget",))
-    leading = leading_perl_view(content)
+    leading = _leading_perl_view(content)
     if leading.reasons:
         return leading
     text = leading.text
