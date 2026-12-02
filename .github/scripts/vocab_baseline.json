@@ -660,6 +660,11 @@
     "kind": "literal",
     "note": "Original definition-enrolled C-layout fields for runtime/config/owner/unit/Scope custody. Exact owned classes and field descriptors are checked before reads; these are infrastructure record fields, not inferred target API vocabulary. Original source, lease, SDK accounting and currentness guards remain independent."
   },
+  "core/audit/dark_review_ownership.py::successor": {
+    "count": 13,
+    "kind": "literal",
+    "note": "Fixed late-witness successor audit-record schema: schema_version/role/disposition, predecessor_commit/run_binding, pass_id/primary_attempt_id/attempt_id_role/generation/occurrence/material, authoritative and billing_owner. Constructed only after original owner/receipt/evidence and durable commit checks, signed as audit data and retained by late_observation.retain_late_successor; authoritative is explicitly False and attempt ID is owner association, not auxiliary invoice. Protocol/persistence field names, not target-name heuristics."
+  },
   "core/audit/dark_verify/_execute.py::_DANGEROUS_INTERP_FUNCS": {
     "count": 32,
     "kind": "literal"
@@ -2174,6 +2179,11 @@
     "count": 10,
     "kind": "literal"
   },
+  "core/inventory/_python_parse_child.py::_empty": {
+    "count": 13,
+    "kind": "literal",
+    "note": "Fixed owned Python parser wire-reply schema shared with python_parse_worker._validate_reply: version/request_id, raw and parsed SHA256, coordinate_transform/backend, syntax_complete/semantic_authority, definitions/handlers/raises/losses/limits_enforced. Refusal constructor explicitly uses incomplete/no-authority/empty observations; main fills actual limit readback. Transport field names, not function-name vocabulary."
+  },
   "core/inventory/binary_builder.py::build_binary_checklist": {
     "count": 14,
     "kind": "literal",
@@ -2182,6 +2192,16 @@
   "core/inventory/builder.py::inventory": {
     "count": 11,
     "kind": "literal"
+  },
+  "core/inventory/c_source_review.py::descriptor": {
+    "count": 13,
+    "kind": "literal",
+    "note": "Fixed bounded SOURCE-REVIEW-ONLY descriptor schema: version/role/observation/review_source/losses plus grammar_complete, annotation_semantics_known, preprocessor_semantics_known, definition_availability_known, compiler_verified, cfg_verified, types_verified and abi_verified. All eight authority/semantic flags are False; bounded original-byte observer carries physical identity and retained errors, never compiler admission. Producer schema paired with validate_c_source_review, not learned names."
+  },
+  "core/inventory/c_source_review.py::validate_c_source_review": {
+    "count": 13,
+    "kind": "literal",
+    "note": "Exact decoder field manifest for the SOURCE-REVIEW-ONLY descriptor producer. Rejects unknown/missing keys and oversized shape, then freshly recaptures original bytes/name/line pins and requires recursive type-exact JSON equality including all losses and eight false authority/semantic flags. Fixed data-boundary schema, not a heuristic name list."
   },
   "core/inventory/call_graph.py::_CONDITIONAL_NODES": {
     "count": 16,
@@ -2333,6 +2353,16 @@
   "core/inventory/module_load_abort.py::_RB_OPENER": {
     "count": 10,
     "kind": "alternation"
+  },
+  "core/inventory/python_parse_worker.py::_validate_reply": {
+    "count": 11,
+    "kind": "literal",
+    "note": "Exact exception-handler observation wire-record schema emitted by the owned Python classifier: idiom/line/caught/broad/outcome_kind/permissive_value/code/parser/enclosing_function/try_calls/try_span. Validator rejects unknown/missing fields, bounds text/lists, requires boolean broad and valid source line/span coordinates. Field labels only; exception/call spellings remain source-derived values, not heuristic seed names."
+  },
+  "core/inventory/python_parse_worker.py::expected": {
+    "count": 13,
+    "kind": "literal",
+    "note": "Exact top-level owned Python parser reply manifest paired with _python_parse_child._empty/main. Decoder verifies request nonce/raw+parsed hashes/coordinate transform, enforced positive CPU/address-space bounds, channel shapes, and forbids semantic_authority unless complete loss-free python-ast backend. Fixed transport schema keys; grammar fallback or refusal cannot manufacture completeness/authority."
   },
   "core/inventory/sink_discovery.py::_LANGUAGE_BUILTINS": {
     "count": 115,
