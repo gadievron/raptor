@@ -18,8 +18,8 @@ Pinned here:
 * **mint()** — run token + mandatory fresh per-use entropy; shapes
   carry no semantic words; username/password keep the retired
   constants' complexity class.
-* **Persistence** — wire-profile.json round-trip; malformed loads are
-  None (sub-stages replay, never re-mint).
+* **Persistence** — wire-profile.json carries the full profile plus a
+  mint timestamp (the run's audit record of its wire identity).
 """
 
 import json
@@ -38,7 +38,6 @@ from core.run.wire_profile import (
     WireProfile,
     WireProfileError,
     default_wire_profile,
-    load_wire_profile,
     resolve_wire_profile,
     validate_manual_ua,
     validate_tag,
@@ -422,27 +421,15 @@ class TestMint(unittest.TestCase):
 
 
 class TestPersistence(unittest.TestCase):
-    def test_round_trip(self):
+    def test_audit_record_carries_the_full_profile(self):
         with TemporaryDirectory() as d, _isolated():
             p = resolve_wire_profile("curl/8.0", "PT 1")
             path = write_wire_profile(p, Path(d))
             self.assertEqual(path.name, WIRE_PROFILE_FILENAME)
             data = json.loads(path.read_text())
             self.assertIn("minted_at", data)
-            self.assertEqual(load_wire_profile(Path(d)), p)
-
-    def test_absent_and_malformed_are_none(self):
-        with TemporaryDirectory() as d:
-            self.assertIsNone(load_wire_profile(Path(d)))
-            target = Path(d) / WIRE_PROFILE_FILENAME
-            target.write_text("not json")
-            self.assertIsNone(load_wire_profile(Path(d)))
-            target.write_text(json.dumps({"ua_mode": "bogus",
-                                          "user_agent": "x",
-                                          "run_token": "t"}))
-            self.assertIsNone(load_wire_profile(Path(d)))
-            target.write_text(json.dumps({"ua_mode": "default"}))
-            self.assertIsNone(load_wire_profile(Path(d)))
+            del data["minted_at"]
+            self.assertEqual(data, p.to_dict())
 
 
 class TestDefaults(unittest.TestCase):

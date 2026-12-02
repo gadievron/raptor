@@ -346,9 +346,9 @@ class WireProfile:
                 self.user_agent.split("Chrome/", 1)[-1].split(".", 1)[0]
             )
         except ValueError:
-            # A replayed profile (load_wire_profile) can carry a
-            # hand-edited UA; the Client Hints still need SOME
-            # consistent major.
+            # A profile constructed outside resolve_wire_profile can
+            # carry a UA without a Chrome/ token; the Client Hints
+            # still need SOME consistent major.
             major = _read_pinned_major()
         ch_ua = _sec_ch_ua(major)
         common = [
@@ -507,25 +507,3 @@ def write_wire_profile(profile: WireProfile, run_dir: Path) -> Path:
         json.dumps(payload, indent=2) + "\n", encoding="utf-8",
     )
     return path
-
-
-def load_wire_profile(run_dir: Path) -> WireProfile | None:
-    """Load a persisted profile (None when absent/malformed).
-
-    Sub-stages REPLAY the sealed profile through this — they never
-    re-mint; a mid-run settings change must not steer an in-flight run.
-    """
-    path = Path(run_dir) / WIRE_PROFILE_FILENAME
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        mode = str(data["ua_mode"])
-        if mode not in UA_MODES:
-            return None
-        return WireProfile(
-            ua_mode=mode,
-            user_agent=str(data["user_agent"]),
-            tag=str(data.get("tag", "")),
-            run_token=str(data["run_token"]),
-        )
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
