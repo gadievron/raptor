@@ -453,6 +453,9 @@ class TestWarningTail:
         for cwe in ("CWE-377", "CWE-150"):
             chain = _hypothesis_to_tool_chain("", "a.c", cwe=cwe)
             assert chain, f"{cwe} must dispatch at least one channel"
+        # A Python-only query must not be resolved for either C occurrence.
+        assert unresolved.call_args_list == []
+        assert _hypothesis_to_tool_chain("", "a.py", cwe="CWE-377")
         assert {request.args for request in unresolved.call_args_list} == {
             ("py/insecure-temporary-file",),
         }
