@@ -260,3 +260,28 @@ def test_corrupt_definition_metadata_or_authority_never_reaches_deserialisation(
     result = worker._validate_reply(wire_for(reply), SOURCE, REQUEST_ID)
     assert result.definitions == () and not result.semantic_authority
     assert result.losses == ("worker-observation-schema",)
+
+
+def test_alternate_native_parse_budget_refuses_without_partial_authority(tmp_path, monkeypatch):
+    pytest.importorskip("tree_sitter_python")
+    from core.run import gaps
+    import core.sandbox.summary as summary
+
+    # Own the real abandonment trail; no parser or cancellation result is
+    # replaced. Enough ordinary syntax forces a native deadline check.
+    monkeypatch.setattr(gaps, "_gap_count", 0)
+    monkeypatch.setattr(gaps, "_pending", [])
+    monkeypatch.setattr(summary, "_active_run_dir", tmp_path)
+    monkeypatch.setenv("RAPTOR_TS_PARSE_BUDGET_S", "0.000001")
+    raw = b"def work():\n" + b"    value = 1 + 2\n" * 10000
+    assert len(raw) < child.MAX_SOURCE_BYTES
+    reply = child._alternate(raw, REQUEST_ID, "parser-resource-limit")
+    assert reply["backend"] == "none"
+    assert reply["definitions"] == reply["handlers"] == reply["raises"] == []
+    assert not reply["syntax_complete"] and not reply["semantic_authority"]
+    assert reply["source_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert reply["losses"] == ["parser-resource-limit", "alternate-parser-budget"]
+    records = gaps.load_gaps(tmp_path)
+    assert len(records) == 1
+    assert records[0]["reason"] == "parser budget exceeded"
+    assert records[0]["tool"] == "tree-sitter"

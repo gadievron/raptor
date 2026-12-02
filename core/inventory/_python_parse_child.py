@@ -122,12 +122,20 @@ def _raise_observations(tree: ast.AST) -> list[dict[str, Any]]:
 
 def _alternate(raw: bytes, request_id: str, loss: str) -> dict[str, Any]:
     """Fresh declared grammar; observations remain review-only on this path."""
+    from core.inventory._ts_cache import ParseBudgetExceeded, bounded
+
     reply = _empty(request_id, raw, loss)
     try:
         import tree_sitter
         import tree_sitter_python
-        parser = tree_sitter.Parser(tree_sitter.Language(tree_sitter_python.language()))
+        parser = bounded(
+            tree_sitter.Parser(tree_sitter.Language(tree_sitter_python.language())),
+            label="python-worker-alternate",
+        )
         tree = parser.parse(raw)
+    except ParseBudgetExceeded:
+        reply["losses"].append("alternate-parser-budget")
+        return reply
     except (ImportError, OSError, ValueError, MemoryError, RecursionError):
         reply["losses"].append("alternate-parser-unavailable")
         return reply
