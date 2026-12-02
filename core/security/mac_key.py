@@ -71,13 +71,17 @@ from __future__ import annotations
 import os
 import secrets
 import stat
+import threading as _retained_threading
 import time
+import weakref as _retained_weakref
 from contextlib import contextmanager as _contextmanager
+from pathlib import Path as _RetainedPath
 from typing import TYPE_CHECKING, Final
 
 from core.security.file_policy import FilePermissionRefused, validate_file_permissions
 
 if TYPE_CHECKING:
+    from typing import NoReturn as NoReturn
     from collections.abc import Callable, Iterator
     from pathlib import Path
 
@@ -375,3 +379,221 @@ def load_or_create_key(
             written = os.write(fd, view)
             view = view[written:]
     return key
+
+
+# Explicit existing-only custody. These observations are NOT an issuer,
+# writer-exclusion primitive, immutable-file guarantee or migration authority.
+# A trusted caller must separately exclude hostile mutation for its lifetime.
+class ExistingKeyRefused(RuntimeError):
+    """Existing-only custody is absent, changed, unsupported or uncertain."""
+
+
+_RETAINED_SEAL = object()
+_RETAINED_KEYS: _retained_weakref.WeakSet = _retained_weakref.WeakSet()
+
+
+def _retained_fd_identity(info):
+    return info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)
+
+
+def _retained_file_stamp(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_uid,
+            info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+class _RetainedExistingKey:
+    """Original owned descriptors and private material; never public DATA.
+
+    Revalidation samples path/object/content before and after use. Mutation
+    restored between observations, hostile in-process descriptor reuse to the
+    same object, and privileged metadata forgery are not excluded by this API.
+    An unsupported platform or unknown descriptor identity is refused, never
+    repaired. Python-private material is not cryptographically non-exportable.
+    """
+
+    def __init__(self, seal, path, key_len):
+        if seal is not _RETAINED_SEAL:
+            raise ExistingKeyRefused("original existing-key construction required")
+        self._path = path
+        self._key_len = key_len
+        self._pid = os.getpid()
+        self._thread = _retained_threading.get_ident()
+        self._uid = os.geteuid()
+        self._state = "new"
+        self._failure = None
+        self._records = []
+        self._links = []
+        self._material = None
+        self._stamp = None
+        self._key_fd = None
+        self._parent_fd = None
+
+    def __repr__(self):
+        return "<original retained existing-key custody>"
+
+    def _fail(self, error):  # type: (BaseException) -> NoReturn
+        if self._failure is None:
+            self._failure = error
+        self._state = "faulted"
+        raise self._failure
+
+    def _owner(self):
+        if (type(self) is not _RetainedExistingKey or self not in _RETAINED_KEYS
+                or os.getpid() != self._pid
+                or _retained_threading.get_ident() != self._thread
+                or os.geteuid() != self._uid):
+            raise ExistingKeyRefused("original key process/thread custody unavailable")
+
+    def _open_owned(self, name, flags, *, directory_fd=None):
+        fd = os.open(name, flags, dir_fd=directory_fd)
+        # Retain the positively returned descriptor BEFORE fstat can fail.
+        record = {"fd": fd, "identity": None, "attempted": False, "unknown": False}
+        self._records.append(record)
+        record["identity"] = _retained_fd_identity(os.fstat(fd))
+        return fd
+
+    def _read_exact(self):
+        chunks = []
+        offset = 0
+        while offset <= self._key_len:
+            value = os.pread(self._key_fd, self._key_len + 1 - offset, offset)
+            if not value:
+                break
+            chunks.append(value)
+            offset += len(value)
+        material = b"".join(chunks)
+        if len(material) != self._key_len:
+            raise ExistingKeyRefused("existing key length refused")
+        return material
+
+    def _check_file(self):
+        info = os.fstat(self._key_fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != self._uid
+                or stat.S_IMODE(info.st_mode) & 0o077 or info.st_nlink != 1
+                or info.st_size != self._key_len):
+            raise ExistingKeyRefused("existing key metadata refused")
+        return _retained_file_stamp(info)
+
+    def _check_names(self):
+        root = self._records[0]
+        if _retained_fd_identity(os.stat("/", follow_symlinks=False)) != root["identity"]:
+            raise ExistingKeyRefused("existing key root namespace changed")
+        for parent, name, fd, identity in self._links:
+            actual = os.fstat(fd)
+            named = os.stat(name, dir_fd=parent, follow_symlinks=False)
+            if (_retained_fd_identity(actual) != identity
+                    or _retained_fd_identity(named) != identity):
+                raise ExistingKeyRefused("existing key path association changed")
+        parent = os.fstat(self._parent_fd)
+        if parent.st_uid != self._uid or stat.S_IMODE(parent.st_mode) & 0o077:
+            raise ExistingKeyRefused("existing key private parent changed")
+
+    def acquire(self) -> object:
+        """Acquire once; caller already owns this object for failure cleanup."""
+        try:
+            self._owner()
+            if self._state != "new":
+                raise ExistingKeyRefused("existing key acquisition cannot repeat")
+            self._state = "acquiring"
+            needed = ("O_NOFOLLOW", "O_DIRECTORY", "O_CLOEXEC", "O_NONBLOCK", "pread")
+            if os.name != "posix" or any(not hasattr(os, name) for name in needed):
+                raise ExistingKeyRefused("retained existing-key platform unsupported")
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+            parent = self._open_owned("/", flags)
+            parts = self._path.parts[1:]
+            for name in parts[:-1]:
+                fd = self._open_owned(name, flags, directory_fd=parent)
+                identity = _retained_fd_identity(os.fstat(fd))
+                self._links.append((parent, name, fd, identity))
+                parent = fd
+            info = os.fstat(parent)
+            if info.st_uid != self._uid or stat.S_IMODE(info.st_mode) & 0o077:
+                raise ExistingKeyRefused("existing key private parent refused")
+            self._parent_fd = parent
+            self._key_fd = self._open_owned(
+                parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,
+                directory_fd=parent)
+            identity = _retained_fd_identity(os.fstat(self._key_fd))
+            self._links.append((parent, parts[-1], self._key_fd, identity))
+            before = self._check_file()
+            material = self._read_exact()
+            self._check_names()
+            if self._check_file() != before:
+                raise ExistingKeyRefused("existing key changed during acquisition")
+            self._stamp = before
+            self._material = material
+            self._state = "active"
+            return None
+        except BaseException as error:
+            self._fail(error)
+
+    def require_current(self) -> object:
+        try:
+            self._owner()
+            if self._failure is not None:
+                raise self._failure
+            if self._state != "active":
+                raise ExistingKeyRefused("existing key custody is not active")
+            self._check_names()
+            if self._check_file() != self._stamp:
+                raise ExistingKeyRefused("existing key metadata changed")
+            material = self._read_exact()
+            if (not secrets.compare_digest(material, self._material)
+                    or self._check_file() != self._stamp):
+                raise ExistingKeyRefused("existing key content changed")
+            self._check_names()
+            return None
+        except BaseException as error:
+            self._fail(error)
+
+    def _verification_material(self):
+        if self.require_current() is not None:
+            self._fail(ExistingKeyRefused("invalid original key acknowledgement"))
+        return self._material
+
+    def close_owned(self):
+        """Attempt every known owned close once; expose actual cleanup faults.
+
+        A returned fd whose identity could not be captured stays UNKNOWN; do
+        not guess-close it. No destructor or later retry repairs uncertainty.
+        """
+        self._owner()
+        errors = []
+        for record in reversed(self._records):
+            if record["attempted"]:
+                continue
+            record["attempted"] = True
+            try:
+                if (record["identity"] is None
+                        or _retained_fd_identity(os.fstat(record["fd"])) != record["identity"]):
+                    raise ExistingKeyRefused("owned key descriptor identity unknown")
+                os.close(record["fd"])
+            except BaseException as error:
+                record["unknown"] = True
+                errors.append(error)
+        self._state = "closed"
+        self._material = None  # Does not promise Python buffer zeroization.
+        _RETAINED_KEYS.discard(self)
+        return errors
+
+
+def prepare_existing_key(path: Path, *, key_len: int):
+    """Prepare original mechanical custody, NOT an issuer or exclusion grant.
+
+    This preparation does no key IO. The owning journal context must retain
+    the object before acquire(), then reconcile all cleanup faults itself.
+    Only explicit absolute paths without lexical traversal are supported.
+    """
+    raw = os.fspath(path)
+    if (type(raw) is not str or not raw.startswith("/") or raw == "/"
+            or any(part in ("", ".", "..") for part in raw.split("/")[1:])
+            or type(key_len) is not int or not 1 <= key_len <= 4096):
+        raise ExistingKeyRefused("explicit existing key path/length required")
+    value = _RetainedExistingKey(_RETAINED_SEAL, _RetainedPath(raw), key_len)
+    _RETAINED_KEYS.add(value)
+    return value
+
+
+def is_original_existing_key(value) -> bool:
+    """Implementation provenance only; never original-owner authentication."""
+    return type(value) is _RetainedExistingKey and value in _RETAINED_KEYS
