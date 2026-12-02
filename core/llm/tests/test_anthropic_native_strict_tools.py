@@ -360,7 +360,7 @@ def test_native_original_source_unit_formatter_quote_and_user_digest(
         b.provider.config.api_base = None
         return b
     with original_native_case(direct_factory, tmp_path,
-                              token_cap=65536 if production_schema else 30000) as (runtime, config, ctx, b):
+                              token_cap=131072 if production_schema else 30000) as (runtime, config, ctx, b):
         owners, quotes = _observe_real_prepared_owners(monkeypatch)
         delivered = []
         record = primary.record_primary_delivery
