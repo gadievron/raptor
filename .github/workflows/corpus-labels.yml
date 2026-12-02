@@ -161,16 +161,18 @@ jobs:
           if grep -q "no-fixture" pin-lint.log; then
             echo "::warning::pin lint could not verify some labels (no-fixture — network unreachable?)"
           fi
-          # Anti-vacuity floor for the scheduled leg: the per-label
-          # no-fixture outcome is deliberately lenient (one flaky
-          # upstream must not red the sweep), but a sweep that verified
-          # ZERO labels — fixture-host outage, wholesale URL rot, or an
-          # emptied corpus — is a no-op pretending to be a drift check
-          # and would stay green indefinitely. The PR tier keeps its
-          # lenient behaviour; only this full sweep owns the floor.
+          # An empty label set is a successful no-op, as reported by lint.
+          # pipefail above still preserves any linter failure before this check.
+          if grep -Fxq -e "lint: no labels present; nothing to lint" \
+                       -e "lint: no labels published; nothing to lint" pin-lint.log; then
+            echo "::notice::No corpus labels to verify; pin sweep completed without work"
+            exit 0
+          fi
+          # A non-empty sweep must verify at least one label. Missing census
+          # output or wholesale fixture unavailability remains a failure.
           ok_count=$(sed -n 's/^Pin census: \([0-9][0-9]*\) ok,.*/\1/p' pin-lint.log)
           if [ -z "$ok_count" ] || [ "$ok_count" -eq 0 ]; then
-            echo "::error::weekly pin sweep verified zero labels (ok=${ok_count:-none}) — fixture host unreachable or corpus empty; the sweep checked nothing"
+            echo "::error::weekly pin sweep verified zero labels (ok=${ok_count:-none}) — fixture host unreachable or census missing; no labels verified"
             exit 1
           fi
 

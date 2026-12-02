@@ -187,7 +187,12 @@ def test_workflow_gates_runner_and_keeps_all_required_owners():
 
 
 @pytest.mark.parametrize('status', [0, 2])
-def test_real_weekly_shell_uses_fresh_cache_and_preserves_failure(tmp_path, status):
+@pytest.mark.parametrize('census', [
+    'Pin census: 3 ok, 0 drift',
+    'lint: no labels present; nothing to lint',
+    'lint: no labels published; nothing to lint',
+])
+def test_real_weekly_shell_uses_fresh_cache_and_preserves_failure(tmp_path, status, census):
     text = (SCRIPTS.parent / 'workflows/corpus-labels.yml').read_text()
     weekly = text.split('  pin-lint-sweep:\n', 1)[1].split('  # Aggregate gate', 1)[0]
     script = textwrap.dedent(weekly.split('        run: |\n', 1)[1])
@@ -212,7 +217,7 @@ def test_real_weekly_shell_uses_fresh_cache_and_preserves_failure(tmp_path, stat
                             env={**os.environ, 'PATH': str(binaries) + os.pathsep + os.defpath,
                                  'RUNNER_TEMP': str(runner_temp), 'OWNED_PIN_ARGS': str(arguments),
                                  'OWNED_PIN_STATUS': str(status),
-                                 'OWNED_PIN_CENSUS': 'Pin census: 3 ok, 0 drift'}, timeout=10)
+                                 'OWNED_PIN_CENSUS': census}, timeout=10)
     assert result.returncode == status, result.stderr
     argv = json.loads(arguments.read_text())
     cache = Path(argv[argv.index('--cache-dir') + 1])
@@ -221,14 +226,17 @@ def test_real_weekly_shell_uses_fresh_cache_and_preserves_failure(tmp_path, stat
     assert not cache.exists()
     assert '--fetch-missing' in argv and '--tree-search' in argv
     assert (tmp_path / 'pin-lint.log').read_text() == \
-        'owned pin result\nPin census: 3 ok, 0 drift\n'
+        'owned pin result\n' + census + '\n'
+    if status == 0 and census.startswith('lint: no labels'):
+        assert 'completed without work' in result.stdout
+    else:
+        assert 'completed without work' not in result.stdout
 
 
 @pytest.mark.parametrize('census', ['Pin census: 0 ok, 2 drift', 'no census line'])
 def test_real_weekly_shell_refuses_a_zero_verification_sweep(tmp_path, census):
-    # A lint exit 0 with zero verified labels (fixture-host outage, URL
-    # rot, emptied corpus) must red the scheduled sweep — a no-op must
-    # not pass as a drift check. Same for a vanished census line.
+    # Existing labels with zero verified pins still fail, as does a vanished
+    # census. Only the explicit empty-label outcome is a successful no-op.
     text = (SCRIPTS.parent / 'workflows/corpus-labels.yml').read_text()
     weekly = text.split('  pin-lint-sweep:\n', 1)[1].split('  # Aggregate gate', 1)[0]
     script = textwrap.dedent(weekly.split('        run: |\n', 1)[1])

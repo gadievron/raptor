@@ -50,7 +50,7 @@
     ".github/scripts/tests/test_ci_push_base.py": "7bb71bca602e7626ae2b0b8f2535a02d73ee508708adfaeb7aba85661c7ad891",
     ".github/scripts/tests/test_compile_checked_bytecode.py": "d82fa182984cc3f175a4360b7451fdd8ada02823edf9e424309e427622afdd93",
     ".github/scripts/tests/test_contact_gate.py": "b2ca9148aabf1b11987e01b9f614b76e760a8e9fb374bd77610cf1538c342fed",
-    ".github/scripts/tests/test_corpus_label_scope.py": "42b86f28199a22086571787bce5f730ec860e9bf8ab848a71ff95348e53e8023",
+    ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
     ".github/scripts/tests/test_hide_modules.py": "1c0c11d28941c03ec0f6c0e24cc28e8cbd4e434e5e07d3784e7c2e946811cc03",
     ".github/scripts/tests/test_macos_test_scope.py": "2076d1a9ab51b848c0acebeaa995ce07f888bdca94511f84b695bd992e76956d",
     ".github/scripts/tests/test_preflight_scope.py": "0bed18f8bb8817ff0be7c05d25f106d5d7b5c6216ca872ca78c4add3bfdb7ae1",
@@ -3298,7 +3298,7 @@
     {
       "path": ".github/scripts/tests/test_corpus_label_scope.py",
       "scope": "test_real_weekly_shell_uses_fresh_cache_and_preserves_failure",
-      "signature": "1c561e985285a2a42e3773b50dc41ab2ead54cbf2e02304c2947952598f8d28c",
+      "signature": "5542872c1cc6b826a535dc5cad2d8d7a4fafdbe943dfb5367f008b268d1271b6",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/scripts/tests/test_corpus_label_scope.py:test_real_weekly_shell_uses_fresh_cache_and_preserves_failure: runs the extracted weekly-workflow shell under a pinned bash with stubbed tools; asserts fresh-cache use and failure-status preservation."
