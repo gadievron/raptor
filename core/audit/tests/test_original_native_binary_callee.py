@@ -219,8 +219,24 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
                         and frame.f_locals.get('function') is __import__('core.audit.knowledge_runtime',fromlist=['AuditKnowledgeRuntime']).AuditKnowledgeRuntime.reserve_original_binary_context):
                     seen['runtime_escaped']=value[1]
                 return runtime_exit_observer
+            # Retain exact code objects while filtering by integer identity:
+            # hashing arbitrary CodeType can traverse foreign co_consts. Every
+            # frame-specific branch below is represented here. The active
+            # billing-reader window deliberately remains unfiltered because
+            # its original dependency observer inspects all called frames.
+            from core.audit.knowledge_runtime import AuditKnowledgeRuntime
+            profile_interest_codes=(render_code,controller_code,publish_code,
+                billing_getter_code,billing_reader_code,round_getter_code,
+                round_writer_code,round_body_code,round_install_code,
+                binary_callee._authority.__code__,binary_callee._round_fields.__code__,
+                AuditKnowledgeRuntime.reserve_original_binary_context.__code__,
+                *dependency_codes)
+            profile_interest_ids=frozenset(id(code) for code in profile_interest_codes)
             def observe(frame,event,value):
                 if previous is not None:previous(frame,event,value)
+                if (not seen.get('billing_reader_active')
+                        and id(frame.f_code) not in profile_interest_ids):
+                    return
                 if (mode=='healthy' and event=='return' and frame.f_code is render_code
                         and value and not seen.get('public_bundle_currentness_checked')):
                     # Observe the actual original issuer's bundle AFTER its
