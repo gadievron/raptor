@@ -64,7 +64,7 @@ def test_group_facts_rebuild_stale_inventory(tmp_path):
     from core.inventory import save_checklist
     first = inventory(tmp_path)
     old = deepcopy(first)
-    old["parse_fingerprint"] = old["parse_fingerprint"].replace("symbols=7|", "symbols=3|")
+    old["parse_fingerprint"] = old["parse_fingerprint"].replace("symbols=8|", "symbols=3|")
     for scope in old["files"][0]["call_graph"]["scopes"]:
         scope["imports"].pop("php_function_aliases", None)
     save_checklist(str(tmp_path / "inventory"), old)

@@ -41,7 +41,7 @@ def _target_names(target: ast.AST) -> set[str]:
 
 
 def collect_function_aliases(tree: ast.Module) -> FunctionAliasFacts:
-    """Find closed, one-hop module aliases to earlier same-file functions.
+    """Find closed one-hop aliases to earlier functions or explicit imports.
 
     Refusals retain assigned-name call opacity. The admitted map is a bounded
     positive candidate observation only: neither it nor its absence describes
@@ -73,7 +73,12 @@ def collect_function_aliases(tree: ast.Module) -> FunctionAliasFacts:
 
     definitions: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
     assignments: dict[str, list[ast.Assign | ast.AnnAssign]] = {}
+    imports: dict[str, list[tuple[ast.ImportFrom, ast.alias]]] = {}
     for node in tree.body:
+        if isinstance(node, ast.ImportFrom):
+            for imported in node.names:
+                if imported.name != "*":
+                    imports.setdefault(imported.asname or imported.name, []).append((node, imported))
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             definitions.setdefault(node.name, []).append(node)
         elif (isinstance(node, ast.Assign) and len(node.targets) == 1
@@ -85,6 +90,9 @@ def collect_function_aliases(tree: ast.Module) -> FunctionAliasFacts:
     if len(assignments) > FUNCTION_ALIAS_CAP:
         return FunctionAliasFacts({}, frozenset(opaque), True)
     candidates: dict[str, tuple[str, ast.Assign | ast.AnnAssign]] = {}
+    admitted_import_nodes: dict[str, ast.alias] = {}
+    wildcard = any(isinstance(node, ast.ImportFrom) and any(alias.name == "*" for alias in node.names)
+                   for node in nodes)
     for alias, declarations in assignments.items():
         if len(declarations) != 1:
             continue
@@ -93,9 +101,15 @@ def collect_function_aliases(tree: ast.Module) -> FunctionAliasFacts:
             continue
         target = declaration.value.id
         functions = definitions.get(target, [])
+        imported = imports.get(target, [])
+        local_function = len(functions) == 1 and functions[0].lineno < declaration.lineno
+        imported_function = (not functions and not wildcard and len(imported) == 1
+                             and imported[0][0].lineno < declaration.lineno)
         if (len(alias) <= FUNCTION_ALIAS_NAME_CAP and len(target) <= FUNCTION_ALIAS_NAME_CAP
-                and len(functions) == 1 and functions[0].lineno < declaration.lineno):
+                and alias != target and (local_function or imported_function)):
             candidates[alias] = (target, declaration)
+            if imported_function:
+                admitted_import_nodes[target] = imported[0][1]
     if not candidates:
         return FunctionAliasFacts({}, frozenset(opaque))
 
@@ -126,7 +140,9 @@ def collect_function_aliases(tree: ast.Module) -> FunctionAliasFacts:
         elif isinstance(node, ast.arg) and node.arg in watched:
             refused.add(node.arg)
         elif isinstance(node, ast.alias):
-            refused.add(node.asname or node.name.split(".")[0])
+            bound = node.asname or node.name.split(".")[0]
+            if admitted_import_nodes.get(bound) is not node:
+                refused.add(bound)
         elif isinstance(node, (ast.Global, ast.Nonlocal)):
             refused.update(node.names)
         elif isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):

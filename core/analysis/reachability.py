@@ -1154,7 +1154,7 @@ class _AdjacencyIndex:
         field(default_factory=dict)
     )
     if TYPE_CHECKING:
-        _namespace_environment: tuple[dict, tuple[dict, dict, set, dict]] = field(init=False)
+        _namespace_environment: tuple[dict, tuple[dict, dict, set, dict, dict]] = field(init=False)
 
     # ``method → owning class name`` (None when method is module-
     # level rather than inside a class body). Lets ``callers_of``
@@ -2173,7 +2173,7 @@ def _namespace_global_loss(cg: dict) -> bool:
                    for scope in cg.get("scopes", [])))
 
 
-def _namespace_environment(inventory: dict, idx: _AdjacencyIndex) -> tuple[dict, dict, set, dict]:
+def _namespace_environment(inventory: dict, idx: _AdjacencyIndex) -> tuple[dict, dict, set, dict, dict]:
     cached = getattr(idx, "_namespace_environment", None)
     if cached is not None and cached[0] is inventory:
         return cached[1]
@@ -2182,6 +2182,7 @@ def _namespace_environment(inventory: dict, idx: _AdjacencyIndex) -> tuple[dict,
     qualified: dict[tuple[str | None, str], list[tuple[InternalFunction, dict]]] = {}
     scope_names: set[tuple[str | None, str]] = set()
     scopes_by_path: dict[str | None, dict] = {}
+    alias_indexes = {}
     for fr in inventory.get("files", []):
         if not isinstance(fr, dict):
             continue
@@ -2190,6 +2191,9 @@ def _namespace_environment(inventory: dict, idx: _AdjacencyIndex) -> tuple[dict,
             continue
         language = "csharp" if fr.get("language") == "c_sharp" else fr.get("language")
         scopes_by_path[fr.get("path")] = {scope["id"]: scope for scope in cg.get("scopes", [])}
+        if language in ("cpp", "csharp"):
+            from core.inventory.qualified_aliases import build_alias_index
+            alias_indexes[fr.get("path")] = build_alias_index(cg.get("scopes", []), language)
         for scope in cg.get("scopes", []):
             if scope.get("kind") in ("namespace", "class"):
                 name = ".".join(scope.get("segments", []))
@@ -2200,12 +2204,12 @@ def _namespace_environment(inventory: dict, idx: _AdjacencyIndex) -> tuple[dict,
             if fn is not None and name:
                 key = (language, name.casefold() if language == "php" else name)
                 qualified.setdefault(key, []).append((fn, definition))
-    result = physical, qualified, scope_names, scopes_by_path
+    result = physical, qualified, scope_names, scopes_by_path, alias_indexes
     idx._namespace_environment = (inventory, result)
     return result
 
 
-def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict, set, dict]) -> tuple[list[FunctionId], bool]:
+def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict, set, dict, dict]) -> tuple[list[FunctionId], bool]:
     """Resolve supported literal lexical lookups; never choose a collision winner."""
     cg = fr.get("call_graph") or {}
     chain = call.get("chain") or []
@@ -2247,13 +2251,24 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
                                 php_alias_target = expanded
                 break  # imports belong to this lexical declaration part only
             lexical = scopes.get(lexical.get("parent_id"))
+    qualified_alias_target = None
+    if (len(environment) > 4 and not receiver and not call.get("absolute")
+            and call.get("lookup_mode") in ("qualified", "csharp-qualified")
+            and scope is not None and scope.get("identity_complete")):
+        alias_index = environment[4].get(fr.get("path"))
+        if alias_index is not None:
+            from core.inventory.qualified_aliases import resolve_qualified_alias
+            qualified_alias_target = resolve_qualified_alias(
+                alias_index, chain, scope_id=call.get("scope_id"),
+                call_start=call.get("start_byte"), scope_names=environment[2])
+    recover_qualified_alias = qualified_alias_target is not None
     recover_php_alias = php_alias_target is not None
     recover_php_absolute = bool(
         fr.get("language") == "php" and call.get("absolute")
         and not call.get("lookup_complete") and not receiver
         and scope is not None and scope.get("identity_complete")
     )
-    if not call.get("lookup_complete") and not recover_private and not recover_php_absolute and not recover_php_alias:
+    if not call.get("lookup_complete") and not recover_private and not recover_php_absolute and not recover_php_alias and not recover_qualified_alias:
         return [], False
     if fr.get("language") == "ruby" or call.get("receiver_type"):
         return [], False
@@ -2261,7 +2276,7 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
         return [], False
     qualified = environment[1]
     language = "csharp" if fr.get("language") == "c_sharp" else fr.get("language")
-    suffix = php_alias_target or ".".join(chain)
+    suffix = qualified_alias_target or php_alias_target or ".".join(chain)
     check_scope = scope
     while check_scope is not None:
         if chain[0] in check_scope.get("value_bindings", []):
@@ -2283,7 +2298,7 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
         elif len(chain) != 1:
             return [], False
         prefixes = [".".join(class_scope.get("segments", []))]
-    elif call.get("absolute") or recover_php_alias:
+    elif call.get("absolute") or recover_php_alias or recover_qualified_alias:
         prefixes = [""]
     else:
         while scope is not None:
@@ -2300,7 +2315,7 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
         candidates = [(fn, d) for fn, d in qualified.get(key, [])
                       if d.get("linkage") != "internal" or fn.file_path == fr.get("path")]
         if candidates:
-            if recover_php_absolute or recover_php_alias:
+            if recover_php_absolute or recover_php_alias or recover_qualified_alias:
                 # Absolute spelling bypasses lexical import aliases, but a
                 # physical declaration alone does not prove availability.
                 return [fn for fn, definition in candidates
@@ -2320,7 +2335,7 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
             # A namespace/type head ends lookup even when the requested member
             # is unavailable. Bare construction must not bind an outer function.
             return [], False
-    if recover_php_absolute or recover_php_alias:
+    if recover_php_absolute or recover_php_alias or recover_qualified_alias:
         return [], False
     if call.get("absolute") or (call.get("lookup_mode") == "qualified" and prefixes == [""]):
         return [ExternalFunction(suffix)], True

@@ -630,9 +630,10 @@ class _FileFacts:
     # table name → list of value chains.
     dispatch_tables: dict[str, list[list[str]]] = field(
         default_factory=dict)
-    # Syntactically closed, same-file alias -> bare function observations.
+    # Syntactically closed alias -> bare function observations.
     # These are candidate routes, never static call or absence authority.
     function_aliases: dict[str, CallGraphNode] = field(default_factory=dict)
+    imported_function_aliases: dict[str, str] = field(default_factory=dict)
     # local bound name → dotted target (absolute imports as written,
     # relative imports resolved against this file's package).
     import_table: dict[str, str] = field(default_factory=dict)
@@ -949,6 +950,17 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
                                   if not rec.nested_in_function and rec.class_name is None]
                     target_nodes[target] = candidates[0].node if len(candidates) == 1 else None
                 candidate = target_nodes[target]
+                imported_target = facts.import_table.get(target, "")
+                if (candidate is None and imported_target and len(imported_target) <= 1024
+                        and len(imported_target.split(".")) <= 32
+                        and all(part.isidentifier() for part in imported_target.split("."))
+                        and target not in facts.defs_by_bare
+                        and alias not in facts.defs_by_bare and alias not in facts.import_table
+                        and alias not in facts.classes):
+                    # Cross-file binding is deferred until every physical
+                    # declaration has been indexed. Keep the actual alias call.
+                    facts.imported_function_aliases[alias] = facts.import_table[target]
+                    continue
                 if (alias in facts.defs_by_bare or alias in facts.import_table
                         or alias in facts.classes or candidate is None):
                     asm.bump("function_alias_candidates_refused")
@@ -1420,13 +1432,27 @@ def _emit_file_edges(asm: _Assembler, facts: _FileFacts,
         )
         sink.emit(facts, line, caller, tuple(chain), res)
         # A plain alias call remains its original unresolved/static site above.
-        # Add only an independent, same-file candidate observation; these facts
+        # Add only an independent candidate observation; these facts
         # cannot manufacture imports, select one ambiguous def, or upgrade a
         # source-graph negative conclusion.
         if len(chain) == 1 and chain[0] in facts.function_aliases:
             sink.edge(caller, facts.function_aliases[chain[0]], TIER_HEURISTIC_DYNAMIC,
                       KIND_FUNCTION_ALIAS, line)
             asm.bump("function_alias_candidates")
+        elif len(chain) == 1 and chain[0] in facts.imported_function_aliases:
+            dotted = facts.imported_function_aliases[chain[0]]
+            nodes = asm.functions_q.get(dotted, ())
+            # A package reexport or ambiguous module alias can hide mutation
+            # and competing exports. Admit only the original declaration's
+            # qualified spelling (including the existing layout aliases).
+            if (len(nodes) == 1 and nodes[0].class_name is None
+                    and any(_qual(module, nodes[0].name) == dotted
+                            for module in _module_aliases(nodes[0].module))):
+                sink.edge(caller, nodes[0], TIER_HEURISTIC_DYNAMIC,
+                          KIND_FUNCTION_ALIAS, line)
+                asm.bump("imported_function_alias_candidates")
+            else:
+                asm.bump("function_alias_candidates_refused")
 
     # Decorator applications: ``@deco`` runs when the def statement
     # executes. The def may be nested, but attributing the edge to

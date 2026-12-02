@@ -66,7 +66,7 @@ def test_namespace_lists_rebuild_stale_inventory(tmp_path):
     from core.inventory import save_checklist
     first = inventory(tmp_path, "use A\\{One as X,Two as Y};")
     old = deepcopy(first)
-    old["parse_fingerprint"] = old["parse_fingerprint"].replace("symbols=7|", "symbols=6|")
+    old["parse_fingerprint"] = old["parse_fingerprint"].replace("symbols=8|", "symbols=6|")
     for scope in old["files"][0]["call_graph"]["scopes"]:
         scope["imports"].pop("php_namespace_aliases", None)
     save_checklist(str(tmp_path / "inventory"), old)

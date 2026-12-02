@@ -293,6 +293,10 @@ def analyse_symbols(content: str, language: str, tree: Any) -> dict[str, Any]:
         if language == "php" and typ == "namespace_use_declaration":
             capture_php_namespace_import(node, current)
             capture_php_function_import(node, current)
+        if language in ("cpp", "csharp"):
+            from .qualified_aliases import capture_qualified_alias
+            capture_qualified_alias(node, language, current,
+                                    identity_valid=bool(current.get("identity_complete")) and not node.has_error)
         if typ in _IMPORTS:
             # Capture the actual lexical extent of unsupported lookup effects.
             current["lookup_complete"] = False
@@ -397,6 +401,10 @@ def analyse_symbols(content: str, language: str, tree: Any) -> dict[str, Any]:
                     and function is not None and function.type == "qualified_name"
                     and not _node_text(function).startswith(("\\", "namespace\\"))):
                 lookup_mode = "php-qualified-function"
+            if (language == "csharp" and function is not None
+                    and function.type == "member_access_expression"
+                    and all(part.isidentifier() for part in _node_text(function).split("."))):
+                lookup_mode = "csharp-qualified"
             calls.append({"start_byte": node.start_byte, "end_byte": node.end_byte,
                           "line": node.start_point[0] + 1,
                           "caller_definition_id": caller, "scope_id": current["id"],
