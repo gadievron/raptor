@@ -339,7 +339,7 @@ class TestClientEmission:
         set_sink(sink)
         client = LLMClient(LLMConfig(
             primary_model=_model("anthropic", "primary-stub"),
-            fallback_models=[], enable_caching=True,
+            fallback_models=[], enable_caching=True, cache_dir=tmp_path / "cache",
             max_retries=1, enable_fallback=False,
         ))
         import uuid
