@@ -1461,6 +1461,17 @@ def _prompt_budget(ctx: dict[str, Any], system_prompt: str) -> int:
     """
     from core.llm.prompt_budget import context_budget_for_model, estimate_tokens
     triage_budget = ctx.get("triage_token_budget", 0)
+    # Reviewed bounded policy: default glance remains 500, but complete
+    # already-owned initial reading may use at most 1024 total tokens.
+    # A smaller explicit budget remains smaller; model caps still apply below.
+    if ctx.get("triage_bucket") == "glance" and triage_budget == 500:
+        from core.language_reference import ReferenceAnswer
+        initial_answers = ctx.get("language_reference_answers")
+        if (type(initial_answers) is tuple and any(
+                isinstance(answer, ReferenceAnswer)
+                and answer.selection_origin == "initial" and answer.entries
+                for answer in initial_answers)):
+            triage_budget = 1024
     model = ctx.get("model", "")
     sys_tokens = estimate_tokens(system_prompt) if system_prompt else 0
     try:

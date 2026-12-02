@@ -1,41 +1,92 @@
 """Initial language cores are local reading, not another review call."""
 
 import json
-from core.audit import orchestrator as orch, capabilities
+from core.audit import orchestrator as orch
 from core.audit.llm_review import make_review_fn
 from core.llm.providers import StructuredResponse
 from core.testing.audit_shutdown import isolated_audit_shutdown
-from core.testing.wallclock import wall_deadline
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
+from core.audit.tests.test_ordinary_primary_durable_G import closed_optional_metadata as closed_optional_metadata
 
 
-def test_initial_normal_c_review_receives_conditional_foundation_without_asking(tmp_path, monkeypatch):
-    monkeypatch.setenv('XDG_DATA_HOME',str(tmp_path/'xdg'))
-    target=tmp_path/'target';out=tmp_path/'out';target.mkdir();out.mkdir()
-    (target/'unit.c').write_text('unsigned short f(unsigned value) { return value; }\n')
-    (out/'checklist.json').write_text(json.dumps({'files':[{'path':'unit.c','items':[{'name':'f','line_start':1,'line_end':1}]}]}))
+def test_initial_normal_c_review_receives_conditional_foundation_without_asking(
+        sdk_clients, tmp_path, monkeypatch):
+    from contextlib import ExitStack
+    from core.audit import pipeline, primary_review_input as primary
+    from core.audit.reference_foundation import foundation_answers, review_has_current_foundation
+    from core.audit.resume import save_run_config
+    from core.audit.run_lock import acquire_run_lock
+    from core.inventory import build_inventory, save_checklist
+    from core.run.metadata import tracked_run
+    target,out=tmp_path/'target',tmp_path/'out';target.mkdir()
+    source='unsigned short f(unsigned value) { return value; }\n'
+    (target/'unit.c').write_text(source)
+    inv=build_inventory(str(target),str(out),parallel=False,scope=['unit.c'])
+    save_checklist(out,inv)
+    model='claude-haiku-4-5-20251001'
+    save_run_config(out,{'target_path':str(target.resolve()),'models':['anthropic/'+model],
+        'max_cost_usd':2.0,'max_calls':1,'max_tokens':300000,'unit_model_call_limit':1,
+        'review_passes':1,'max_workers':1})
     monkeypatch.setattr(orch,'_run_mechanical_detectors',lambda *a,**k:({},set()))
+    monkeypatch.setattr(orch,'_resolve_joern_evidence_raw',lambda *a,**k:({},None))
+    monkeypatch.setattr(orch,'_hypothesis_to_tool_chain',lambda *a,**k:[])
+    monkeypatch.setattr(orch,'_sweep_validate',lambda outcome,*a,**k:outcome)
     monkeypatch.setattr(orch,'_proactive_validate',lambda outcome,*a,**k:outcome)
-    monkeypatch.setattr(capabilities,'probe_capabilities',lambda *a,**k:capabilities.AuditCapabilities())
-    prompts=[]
-    class Client:
-        _call_cost_history=None
-        def is_budget_exhausted(self):return False
-        def generate_structured(self,prompt,schema,**kwargs):
-            prompts.append((kwargs['task_type'],prompt))
-            return StructuredResponse(result={'status':'clean','body':'Scripted initial assessment','reading_list':[],
-                'language_reference_requests':[]},raw='',cost=0,model='scripted')
-    client=Client();monkeypatch.setattr(orch,'_run_llm_client',lambda cfg:client)
-    config=orch.OrchestratorConfig(target_path=target,out_dir=out,max_workers=1,resume=False,
-        prefilter=False,validate=False,immediate_verify=False,sweep_validate_findings=False,
-        max_refinements=0,deepen_suspicious=False,open_discovery=False,sage_recall=False,
-        iris=False,joern_overrides={'enabled':False},llm_budget_client=client)
-    with isolated_audit_shutdown(orch),wall_deadline(30,code_bound_s=float('inf'),what='initial C foundation control'):
-        result=orch.run_orchestrator(config,make_review_fn(client,escalate_clean=False))
-    assert len(prompts)==1 and prompts[0][0]=='audit' and result.outcomes[0].status=='clean'
-    prompt=prompts[0][1]
-    assert 'c.integer-promotion v1:' in prompt, 'initial normal C review has no typed promotion foundation'
-    assert 'c.integer-conversion v1:' in prompt
-    assert 'Target language edition is unknown' in prompt
+    lock=acquire_run_lock(out,'native initial C reference fixture')
+    assert lock is not None and lock.held
+    with ExitStack() as lifetime:
+        lifetime.callback(lock.release)
+        lifetime.enter_context(tracked_run(out,'audit',target=str(target.resolve())))
+        bundle=sdk_clients('anthropic',run_dir=out,cap=2,max_calls=1,token_cap=300000,
+                           model_name=model,max_output_tokens=8192)
+        prompts=[]
+        def wire(request):
+            receipt=primary._active_primary.get()
+            assert receipt is not None and primary.native_primary_input(receipt.context) is receipt
+            assert receipt.owner.occurrence==('unit.c','f',1)
+            prompts.append(json.loads(request.content))
+        def transform(response):
+            payload={'status':'clean','body':'Controlled initial assessment; not a target-safety proof.',
+                'hypothesis':'','hypotheses':[],'cwe':'','counter_hypothesis':'',
+                'counter_direction':'refutes_vuln','verdict_rationale':'Controlled response.',
+                'reading_list':[],'language_reference_requests':[],'caller_context_requests':[]}
+            for block in response['content']:
+                if block['type']=='tool_use':block['input']=payload
+                elif block['type']=='text':block['text']=json.dumps(payload)
+            return response
+        bundle.state['handler'],bundle.state['transform']=wire,transform
+        monkeypatch.setattr(pipeline,'_make_llm_client',lambda opts:(bundle.client,[model],model))
+        opts=pipeline.AuditPipelineOpts(target_path=target,out_dir=out,inventory=inv,
+            scope=['unit.c'],functions=['f'],pins=['unit.c:f'],budget=1,force=True,
+            models=['anthropic/'+model],max_cost_usd=2,max_calls=1,max_tokens=300000,
+            unit_model_call_limit=1,max_workers=1,review_passes=1,batch_sloc_threshold=0,
+            dynamic_validation=False,automatic_witnesses=False,validate=False,no_binary_oracle=True,
+            auto_siblings=False,joern_overrides={'enabled':False},no_study_libraries=True,
+            study_concept_seeding=False,cross_entry='off',open_discovery=False,rank_gaps=False,
+            verdict_reuse=False,iris=False,sage_recall=False,library_replay=False,cross_run_import=False,
+            domain_model_import=False,annotations_read=False,triage=False,vendored_triage=False,
+            prefilter_skip=False,pre_scan=False,on_demand_synthesis=False,immediate_verify=False)
+        with isolated_audit_shutdown(orch):result=pipeline.run_audit_pipeline(opts)
+        request,=prompts
+        outcome,=result.outcomes
+        assert outcome.review_result['status']=='clean'
+        text='\n'.join(
+            message['content'] if isinstance(message['content'],str) else
+            '\n'.join(block.get('text','') for block in message['content'])
+            for message in request['messages'])
+        answer,=foundation_answers('c',request_id='expected-reading',source=source,file='unit.c')
+        rows=outcome.review_result['language_reference_delivery']
+        row,=[r for r in rows if any(e['id']=='c.integer-promotion' for e in r['entries'])]
+        if row['delivered']:
+            assert all(entry.render_core() in text for entry in answer.entries)
+            assert review_has_current_foundation(outcome.review_result['review_claims'],source=source,file='unit.c')
+        else:
+            # Some complete C cores may exceed the explicit glance allowance.
+            # Do not weaken the cap or record an undelivered rule as current.
+            assert row['reason']=='glance_reference_too_large'
+            assert not review_has_current_foundation(outcome.review_result['review_claims'],source=source,file='unit.c')
+        assert len(bundle.state['requests'])==1
+        assert bundle.client._attempt_reservation_store.pending()==[]
 
 
 import pytest

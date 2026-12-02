@@ -1236,8 +1236,8 @@ def format_context_for_prompt(
     total exceeds the budget.  Priority 0 sections (source, evidence,
     block analysis, fuzz, scope narrowing) are never shed.
 
-    When ``triage_bucket`` is ``"glance"``, returns a minimal prompt
-    with just source and a one-line triage question.
+    GLANCE keeps source and a one-line triage question, plus complete
+    owned reference bundles only when they fit the bounded total budget.
 
     ``patterns_in_system=True`` drops the RUN-STABLE pattern material
     (static strategy primers, strategy exemplars, and the fixed
@@ -1339,7 +1339,6 @@ def format_context_for_prompt(
                 "complete":complete is True})
 
     if ctx.get("triage_bucket") == "glance":
-        deliver_knowledge_context([], omission_reason="glance_packet")
         if caller_requests:
             deliver_caller_context([], omission_reason="glance_packet")
         glance_ctx=dict(ctx)
@@ -1359,10 +1358,33 @@ def format_context_for_prompt(
         if failed_recovery_advisory:
             glance = failed_recovery_advisory + '\n\n' + glance
         rendered_glance=abi_owner.render() + "\n\n" + glance if isinstance(abi_owner,BinaryIntegerContext) else glance
+        from core.llm.prompt_budget import PromptSection, estimate_tokens, fit_to_budget_report
+        # Preserve the fast source/question packet without source elision.
+        # Whole reference sections are optional atomic units; their conditions,
+        # prerequisites, applicability metadata and citations are never sliced.
+        glance_references = reference_sections(reference_answers)
+        glance_sections = [PromptSection("glance_source", rendered_glance, 0), *glance_references]
+        has_initial_reading = any(answer.selection_origin == "initial" and answer.entries
+                                  for answer in reference_answers)
+        glance_ceiling = 1024 if has_initial_reading else 500
+        glance_budget = min(budget_limit, glance_ceiling) if budget_limit > 0 else glance_ceiling
+        # Reserve one token per join to cover estimator rounding/newlines.
+        fit_budget = max(1, glance_budget - len(glance_sections))
+        report = fit_to_budget_report(glance_sections, fit_budget, elide_priority0=False)
+        report = admit_complete_reference_reading(
+            reference_answers, glance_sections, report,
+            rendered_sections=glance_references, budget_tokens=fit_budget,
+        )
+        kept = dedupe_reference_sections(reference_answers, report.kept,
+                                         rendered_sections=glance_references)
+        rendered_glance = "\n".join(section.text for section in kept)
+        overshoot = max(0, estimate_tokens(rendered_glance) - glance_budget)
+        if overshoot:
+            ctx["prompt_budget_event"] = {"tokens_elided":0,
+                "overshoot_tokens":overshoot, "elisions":[]}
+        deliver_knowledge_context(kept, omission_reason="glance_reference_too_large")
         if primary_delivery_sink is not None:
-            from core.llm.prompt_budget import estimate_tokens
-            deliver_primary(rendered_glance,glance_material,
-                budget_limit<=0 or estimate_tokens(rendered_glance)<=budget_limit)
+            deliver_primary(rendered_glance,glance_material,not overshoot)
         return rendered_glance
 
     from core.llm.prompt_budget import PromptSection, fit_to_budget_report
