@@ -2925,6 +2925,19 @@ class _GoCallGraph:
             pending.extend(node.named_children)
         return result
 
+    def _interface_method_value(self, expression) -> bool:
+        """An explicit method of an unchanged directly typed interface parameter.
+
+        This recognises a value observation, not an implementation or call target.
+        Unknown receivers and function-valued struct fields are not refined.
+        """
+        if (not self._source_matches or not self._parameter_methods
+                or expression.type != self._SELECTOR_NODE):
+            return False
+        chain = self._callee_chain(expression)
+        return bool(chain and len(chain) == 2
+                    and chain[1] in self._parameter_methods[-1].get(chain[0], set()))
+
     def walk(self, node) -> None:
         self._source_tree_current = (node.start_byte == 0 and node.end_byte == len(self._source)
                                      and node.text == self._source)
@@ -3015,6 +3028,8 @@ class _GoCallGraph:
                                if expression_list.type == "expression_list"
                                else [expression_list])
                 for expression in expressions:
+                    if self._interface_method_value(expression):
+                        self._loss("interface_method_value")
                     if expression.type != self._IDENT_NODE:
                         continue
                     name = self._token(expression)
@@ -3028,6 +3043,8 @@ class _GoCallGraph:
             if value is not None:
                 expressions = (value.named_children if value.type == "expression_list" else [value])
                 for expression in expressions:
+                    if self._interface_method_value(expression):
+                        self._loss("interface_method_value")
                     if expression.type != self._IDENT_NODE:
                         continue
                     name = self._token(expression)
@@ -3041,6 +3058,8 @@ class _GoCallGraph:
                       and parent.child_by_field_name("key") == node)
             if not is_key and len(node.named_children) == 1:
                 expression = node.named_children[0]
+                if self._interface_method_value(expression):
+                    self._loss("interface_method_value")
                 if expression.type == self._IDENT_NODE:
                     name = self._token(expression)
                     if (name in self._unique_function_values
