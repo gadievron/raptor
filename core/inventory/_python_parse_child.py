@@ -10,7 +10,10 @@ import hashlib
 import json
 from pathlib import Path
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from core.inventory.extractors import CodeItem
 
 VERSION = 1
 MAX_SOURCE_BYTES = 1024 * 1024
@@ -101,7 +104,7 @@ def _raise_observations(tree: ast.AST) -> list[dict[str, Any]]:
             value = node.exc
             if isinstance(value, ast.Call):
                 value = value.func
-            parts = []
+            parts: list[str] = []
             while isinstance(value, ast.Attribute) and len(parts) < 32:
                 parts.append(value.attr)
                 value = value.value
@@ -185,7 +188,7 @@ def _analyse_source(raw: bytes, request_id: str) -> dict[str, Any]:
         from core.audit.fail_open_lang import _python_handlers_from_tree
         # Reuse the already bounded AST. Calling extract() would allocate a
         # second AST and could recursively dispatch a resource-fallback worker.
-        items = []
+        items: list[CodeItem] = []
         PythonExtractor()._walk(tree, items, class_name=None)
         definitions = [item.to_dict() for item in items if item.kind in ("function", "class")]
         for definition in definitions:

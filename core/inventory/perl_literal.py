@@ -107,6 +107,7 @@ def lexical_perl_view(
     length = len(text)
     pos = 0
     regions = 0
+    end: int | None
 
     def blank(start: int, end: int) -> None:
         for index in range(start, end):

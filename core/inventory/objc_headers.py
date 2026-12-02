@@ -100,7 +100,7 @@ def _identifier(code: str, pos: int, end: int,
 def _parse(code: str, start: int, end: int, limits: ObjCHeaderLimits
            ) -> tuple[tuple[str, str, int] | None, str | None]:
     """Consume a header rather than searching a later suffix for a body."""
-    pos = _space(code, start + 1, end)
+    pos: int | None = _space(code, start + 1, end)
     pos, loss = _parentheses(code, pos, end, limits)
     if pos is None:
         return None, loss
@@ -189,7 +189,7 @@ def recognise_objc_headers(code: str, *, c_function_starts: Sequence[int] = (),
             or any(type(pos) is not int or not 0 <= pos <= len(code) for pos in c_function_starts)
             or any(left > right for left, right in zip(c_function_starts, c_function_starts[1:]))):
         return ObjCHeaderResult(losses=("objc-header-invalid-boundaries",))
-    events = []
+    events: list[tuple[re.Match[str], int]] = []
     line = 1
     previous = 0
     scan_end = len(code)
@@ -202,7 +202,7 @@ def recognise_objc_headers(code: str, *, c_function_starts: Sequence[int] = (),
         line += code.count("\n", previous, event.start())
         previous = event.start()
         events.append((event, line))
-    headers = []
+    headers: list[ObjCMethodHeader] = []
     losses: set[str] = {"objc-header-event-limit"} if event_limit else set()
     container = ""
     output_chars = 0

@@ -91,7 +91,7 @@ def observe_reported_spans(bundle: CompilerInputBundle, records: tuple[ReportedC
         if hashlib.sha256(item.data).hexdigest() != item.sha256:
             return CompilerSpanResult(losses=(("span-capture-hash-mismatch", 1),))
         inputs[item.logical_path] = item
-    losses = {}
+    losses: dict[str, int] = {}
     def lose(reason):
         losses[reason] = losses.get(reason, 0) + 1
     def bind(value):

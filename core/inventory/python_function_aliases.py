@@ -61,8 +61,8 @@ def collect_function_aliases(tree: ast.Module) -> FunctionAliasFacts:
             return FunctionAliasFacts({}, frozenset(opaque), True)
         nodes.append(node)
         if isinstance(node, ast.Assign):
-            for target in node.targets:
-                opaque.update(_target_names(target))
+            for assignment_target in node.targets:
+                opaque.update(_target_names(assignment_target))
         elif isinstance(node, (ast.AnnAssign, ast.NamedExpr, ast.AugAssign)):
             opaque.update(_target_names(node.target))
 
