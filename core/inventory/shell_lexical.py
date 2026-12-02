@@ -236,7 +236,7 @@ def shell_body_ends(
     return result, tuple(sorted(reasons))
 
 
-def shell_brace_ends(view: str, starts: list[int]) -> dict[int, int | None]:
+def _shell_brace_ends(view: str, starts: list[int]) -> dict[int, int | None]:
     """Compatibility entry point for physical brace or subshell body spans."""
     lines = view.split("\n")
     offsets = []

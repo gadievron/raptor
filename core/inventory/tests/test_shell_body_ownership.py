@@ -6,7 +6,7 @@ import pytest
 from core.audit.context import _read_source
 from core.inventory import build_inventory, save_checklist
 from core.inventory.extractors import ShellExtractor, extract_items
-from core.inventory.shell_lexical import literal_shell_view, shell_brace_ends
+from core.inventory.shell_lexical import literal_shell_view, _shell_brace_ends
 
 
 @pytest.mark.parametrize("header", ["sub()", "function sub", "function sub()"])
@@ -15,7 +15,7 @@ def test_subshell_body_cannot_borrow_later_function_braces(header):
     functions = ShellExtractor().extract("owned.sh", source)
     assert [(fn.name, fn.line_start, fn.line_end) for fn in functions] == [("sub", 1, 3), ("next", 4, 6)]
     assert all(not fn.definition_id and not fn.qualified_name for fn in functions)
-    assert shell_brace_ends(literal_shell_view(source).text, [0, 3]) == {0: 3, 3: 6}
+    assert _shell_brace_ends(literal_shell_view(source).text, [0, 3]) == {0: 3, 3: 6}
 
 
 def test_multiline_subshell_body_retains_nested_parentheses():

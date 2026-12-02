@@ -2,7 +2,7 @@
 import pytest
 
 from core.inventory.extractors import AsmExtractor, ObjCExtractor, ShellExtractor, extract_items
-from core.inventory.shell_lexical import literal_shell_view, shell_brace_ends
+from core.inventory.shell_lexical import literal_shell_view, _shell_brace_ends
 
 
 @pytest.mark.parametrize("opener", ["<<'TEXT'", '<<"TEXT"', r"<<\TEXT", "<<-'TEXT'"])
@@ -73,7 +73,7 @@ def test_large_unterminated_literal_has_one_bounded_view_and_no_phantoms():
     assert [(f.name, f.line_end) for f in ShellExtractor().extract("script.sh", source)] == [("real", None)]
     # Each header's brace lookup reads one shared event index, not a suffix scan.
     starts = list(range(20000))
-    assert len(shell_brace_ends("f() {\n" * 20000, starts)) == len(starts)
+    assert len(_shell_brace_ends("f() {\n" * 20000, starts)) == len(starts)
 
 
 def test_unicode_line_separators_are_payload_not_shell_line_boundaries():
