@@ -100,8 +100,9 @@ def _identifier(code: str, pos: int, end: int,
 def _parse(code: str, start: int, end: int, limits: ObjCHeaderLimits
            ) -> tuple[tuple[str, str, int] | None, str | None]:
     """Consume a header rather than searching a later suffix for a body."""
-    pos: int | None = _space(code, start + 1, end)
-    pos, loss = _parentheses(code, pos, end, limits)
+    initial_pos = _space(code, start + 1, end)
+    pos: int | None
+    pos, loss = _parentheses(code, initial_pos, end, limits)
     if pos is None:
         return None, loss
     pos = _space(code, pos, end)
