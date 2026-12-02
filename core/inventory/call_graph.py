@@ -2776,6 +2776,7 @@ class _GoCallGraph:
         self._enclosing: list[str | None] = []
         self._value_bindings: list[set[str]] = []
         self._package_values: set[str] = set()
+        self._unique_function_values: set[str] = set()
         self._interface_methods: dict[str | None, set[str]] = {}
         self._parameter_methods: list[dict[str | None, set[str]]] = []
 
@@ -2933,6 +2934,20 @@ class _GoCallGraph:
             self.graph.indirection.add(INDIRECTION_INCOMPLETE_PARSE)
             self._loss("source_or_grammar_mismatch")
         self._collect_package_values(node)
+        # Only explicit, uniquely named same-file function declarations are
+        # candidates. Returned values are observations, never synthetic calls.
+        from core.inventory._go_names import go_declaration_name
+        counts: dict[str, int] = {}
+        if self._source_matches:
+            for declaration in node.named_children:
+                if declaration.type == self._FUNC_DECL_NODE:
+                    name = go_declaration_name(declaration, self._source)
+                    if name is not None:
+                        counts[name] = counts.get(name, 0) + 1
+        self._unique_function_values = {
+            name for name, count in counts.items()
+            if count == 1 and name not in self._package_values
+        }
         self._collect_interfaces(node)
         _drive_visit(self, node)
 
@@ -2993,6 +3008,19 @@ class _GoCallGraph:
                     # package clause — keep walking.
                     pass
             return
+
+        if node.type == "return_statement" and self._source_matches:
+            for expression_list in node.named_children:
+                expressions = (expression_list.named_children
+                               if expression_list.type == "expression_list"
+                               else [expression_list])
+                for expression in expressions:
+                    if expression.type != self._IDENT_NODE:
+                        continue
+                    name = self._token(expression)
+                    if (name in self._unique_function_values
+                            and not any(name in scope for scope in self._value_bindings)):
+                        self._loss("returned_function_value")
 
         if node.type == self._CALL_NODE:
             self._visit_call(node)
