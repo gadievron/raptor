@@ -14,14 +14,35 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
+
+
+_SOURCE_EXCERPT = ("void handler(const char *input) {\n"
+                   "    char dst[8];\n"
+                   "    strcpy(dst, input);\n"
+                   "}\n")
+_SOURCE = "#include <string.h>\n" + "\n" * 8 + _SOURCE_EXCERPT
 
 
 def _mk_config(tmp_path):
+    import hashlib
     from core.audit.orchestrator import OrchestratorConfig
+    from core.inventory import build_inventory
 
+    target = tmp_path / "src" / "a.c"
+    target.parent.mkdir(exist_ok=True)
+    target.write_text(_SOURCE)
     (tmp_path / "out").mkdir(exist_ok=True)
+    inventory = build_inventory(str(tmp_path), str(tmp_path / "out"),
+                                parallel=False, scope=["src/a.c"])
+    entry, = [row for row in inventory["files"] if row["path"] == "src/a.c"]
+    item, = [row for row in entry["items"] if row["kind"] == "function"
+             and row["name"] == "handler"]
+    assert (item["line_start"], item["line_end"]) == (10, 13)
+    assert entry["sha256"] == hashlib.sha256(target.read_bytes()).hexdigest()
     return OrchestratorConfig(
-        target_path=tmp_path, out_dir=tmp_path / "out",
+        target_path=tmp_path, out_dir=tmp_path / "out", inventory=inventory,
     )
 
 
@@ -58,7 +79,7 @@ class TestToolChainCacheShortCircuit:
     """_run_tool_chain: cache may only short-circuit on correlation."""
 
     def _run_chain(self, tmp_path, monkeypatch, *, hypothesis, cache,
-                   cwe=""):
+                   cwe="", scope_variant=None):
         import core.audit.orchestrator as orch
 
         calls = []
@@ -69,18 +90,47 @@ class TestToolChainCacheShortCircuit:
 
         monkeypatch.setattr(orch, "run_semgrep_sweep", fake_sweep)
         chain = [{"type": "semgrep", "config": {"rule": "unused.yaml"}}]
+        config = _mk_config(tmp_path)
+        if scope_variant == "missing":
+            config.inventory = None
+        elif scope_variant == "stale":
+            config.inventory["files"][0]["sha256"] = "0" * 64
+        elif scope_variant == "ambiguous":
+            item = next(row for row in config.inventory["files"][0]["items"]
+                        if row["kind"] == "function" and row["name"] == "handler")
+            config.inventory["files"][0]["items"].append(dict(item))
         confirmed = orch._run_tool_chain(
             chain,
-            config=_mk_config(tmp_path),
+            config=config,
             file_path="src/a.c",
             function_name="handler",
-            source="void handler(void) {}",
+            source=_SOURCE_EXCERPT,
             hypothesis=hypothesis,
             line_start=10,
             sarif_cache=cache,
             cwe=cwe,
         )
+        if calls:
+            assert all((call["line_start"], call["line_end"]) == (10, 13)
+                       for call in calls)
         return confirmed, calls
+
+    @pytest.mark.parametrize("scope_variant", ["missing", "stale", "ambiguous"])
+    def test_unowned_occurrence_never_consults_or_confirms_cache(
+        self, tmp_path, monkeypatch, scope_variant,
+    ):
+        class UnavailableScopeCache:
+            def lookup(self, *args, **kwargs):
+                raise AssertionError("unowned occurrence must not query cached results")
+
+        confirmed, calls = self._run_chain(
+            tmp_path, monkeypatch,
+            hypothesis="buffer overflow via unchecked strcpy",
+            cache=UnavailableScopeCache(), scope_variant=scope_variant,
+        )
+        assert confirmed == [] and calls == []
+        assert any(row.tool == "semgrep" and row.verdict == "inconclusive"
+                   for row in confirmed.outcomes)
 
     def test_uncorrelated_cache_content_runs_per_hypothesis_rule(
         self, tmp_path, monkeypatch,
@@ -135,7 +185,7 @@ class TestToolChainCacheShortCircuit:
             config=_mk_config(tmp_path),
             file_path="src/a.c",
             function_name="handler",
-            source="void handler(void) {}",
+            source=_SOURCE_EXCERPT,
             hypothesis="buffer overflow via unchecked strcpy",
             line_start=10,
             sarif_cache=_cache("c-unbounded-strcpy-buffer-overflow"),
@@ -162,7 +212,7 @@ class TestToolChainCacheShortCircuit:
             config=_mk_config(tmp_path),
             file_path="src/a.c",
             function_name="handler",
-            source="",
+            source=_SOURCE_EXCERPT,
             hypothesis="buffer overflow via unchecked strcpy",
             line_start=10,
             sarif_cache=_cache("c-unbounded-strcpy-buffer-overflow"),
