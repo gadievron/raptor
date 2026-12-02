@@ -294,6 +294,10 @@ def _jvm_scoped_env(work_path: Path) -> dict:
     so force it back to the stamped owner or Ghidra refuses the
     project (NotOwnerException).
 
+    CPU and heap defaults are derived separately by _bounded_jvm_env from
+    the actual CPU allocation and finite memory budget, while validated
+    trusted overrides retain their values. These settings bound JVM defaults,
+    not OS resource limits or the number of threads a workload can create.
     *work_path* must be inside the sandbox's writable scope.
     """
     jvm_tmp = work_path / "jvm-tmp"
