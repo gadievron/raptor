@@ -711,6 +711,7 @@ class TestCliWiring:
             "scope": None, "scope_floor": True, "pin": None,
             "strategy": None, "budget": None, "model": None,
             "max_cost": None, "max_time": None, "review_passes": 1,
+            "unit_model_call_limit": 6,
             "batch_sloc_threshold": None, "include_kinds": None,
             "adversarial": False, "rank_gaps": False, "edges": False,
             "max_propagation_depth": None, "subsystem_depth": 0,
