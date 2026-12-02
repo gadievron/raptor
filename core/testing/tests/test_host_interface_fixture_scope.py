@@ -1360,3 +1360,40 @@ def test_real_selftest_fixture_restores_registry_and_trust_marker(slot, exit_mod
         else:
             assert isinstance(caught, RuntimeError if exit_mode == "error" else KeyboardInterrupt), repr(caught)
             assert str(caught) == "selftest exit"
+
+
+@pytest.mark.parametrize("borrowed", [False, True], ids=["ordinary", "borrowed"])
+@pytest.mark.parametrize("exit_mode", ["normal", "error", "interrupt"])
+def test_study_prep_helper_override_owns_only_original_helper(borrowed, exit_mode, tmp_path):
+    """The fixture now replaces its prep seam, never a shared host run binding."""
+    from core.audit import orchestrator
+    from core.audit.tests import test_study_consumer_multilang as native
+
+    original = orchestrator._run_study_prep
+    shared_run = subprocess.run
+    inherited = object()
+    with pytest.MonkeyPatch.context() as outer:
+        if borrowed:
+            outer.setattr(orchestrator, "_run_study_prep", inherited)
+        before = orchestrator._run_study_prep
+        caught = None
+        try:
+            with pytest.MonkeyPatch.context() as scope:
+                recorded = native._stub_prep(scope, tmp_path)
+                assert recorded == []
+                assert orchestrator._run_study_prep is not before
+                assert orchestrator._run_study_prep.__name__ == "fake_run"
+                assert subprocess.run is shared_run
+                if exit_mode != "normal":
+                    raise RuntimeError("owned prep exit") if exit_mode == "error" else KeyboardInterrupt("owned prep exit")
+        except BaseException as error:
+            caught = error
+        assert orchestrator._run_study_prep is before
+        assert subprocess.run is shared_run
+        if exit_mode == "normal":
+            assert caught is None
+        else:
+            assert type(caught) is (RuntimeError if exit_mode == "error" else KeyboardInterrupt)
+            assert str(caught) == "owned prep exit"
+    assert orchestrator._run_study_prep is original
+    assert subprocess.run is shared_run
