@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from core.json.utils import JsonBudgetExceededError, _parse_finite_float, _reject_non_finite
-from core.source.streams import owned_fd, preserving_stream_error
+from core.source.streams import owned_fd, preserving_stream_error, read_bounded_bytes
 
 __all__ = [
     "JsonBudgetExceededError",  # canonical home: core.json.utils
@@ -88,7 +88,7 @@ def _gate_regular_json(st: os.stat_result, label: str | Path, max_bytes: int) ->
 
 
 def _read_json_bytes(stream: BinaryIO, max_bytes: int) -> bytes:
-    return stream.read(max_bytes + 1)
+    return read_bounded_bytes(stream, max_bytes + 1)
 
 
 def _parse_file_json(raw: bytes, label: str | Path, max_bytes: int) -> Any:

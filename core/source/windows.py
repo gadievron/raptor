@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TypeVar
+from typing import TypeVar, cast as _type_cast
 
 from core.source.contained import DEFAULT_MAX_SOURCE_CHARS, _open_contained, open_regular
 from core.source.lines import split_lines
@@ -193,3 +193,69 @@ def read_text_line_window_capped(
         # can be before this window, in which case none of it is visible.
         selected = selected.rsplit("\n", 1)[0] + "\n" if "\n" in selected else ""
     return split_lines(selected), truncated
+
+
+def _read_line_windows_capped(
+    path: Path, ranges: tuple[tuple[int, int], ...], *, max_bytes: int,
+    target_root: str | Path | None,
+) -> tuple[list[list[str]], bool] | None:
+    """One contained stream, EOF/whole-file cap, bounded selected bytes."""
+    stream = (open_regular(path, "rb") if target_root is None
+              else _open_contained(target_root, path, "rb"))
+    if stream is None:
+        return None
+    selected = [bytearray() for _ in ranges]
+    consumed = 0
+    line = 0
+    try:
+        with preserving_stream_error(stream):
+            while chunk := stream.read(min(_CHUNK_BYTES, max_bytes + 1 - consumed)):
+                consumed += len(chunk)
+                if consumed > max_bytes:
+                    return [[] for _ in ranges], True
+                breaks = chunk.count(b"\n")
+                for slot, (start, end) in zip(selected, ranges):
+                    if line >= end or end <= start:
+                        continue
+                    lower = 0
+                    if line < start:
+                        lower = (_after_newlines(chunk, start - line)
+                                 if line + breaks >= start else len(chunk))
+                    upper = (_after_newlines(chunk, end - max(line, start), lower)
+                             if line + breaks >= end else len(chunk))
+                    if lower < upper:
+                        slot.extend(chunk[lower:upper])
+                line += breaks
+    except OSError:
+        return None
+    return [split_lines(value.decode("utf-8", errors="replace")) for value in selected], False
+
+
+def read_line_windows_capped(
+    path: Path, ranges: tuple[tuple[int, int], ...], *, max_bytes: int,
+    target_root: str | Path | None = None,
+) -> tuple[list[list[str]], bool] | None:
+    """Read up to16 ordered, disjoint line windows through one source open.
+
+    Unselected source is never retained, but the stream is drained to EOF
+    or cap+1 so a short first window cannot conceal an oversized file or
+    a late read failure. Each returned window has original line content;
+    callers must disclose gaps instead of treating concatenation as source.
+    """
+    if type(max_bytes) is not int or max_bytes < 0:
+        raise ValueError("byte cap must be a nonnegative integer")
+    if type(ranges) not in (tuple, list) or len(ranges) > 16:
+        raise ValueError("source windows must be a bounded sequence")
+    previous = 0
+    for item in ranges:
+        if (type(item) not in (tuple, list) or len(item) != 2
+                or any(type(n) is not int for n in item)):
+            raise ValueError("source windows require integer pairs")
+        start, end = item
+        if start < previous or end < start:
+            raise ValueError("source windows must be ordered, disjoint and nonnegative")
+        previous = end
+    return _read_line_windows_capped(
+        path, _type_cast("tuple[tuple[int, int], ...]", tuple(tuple(item) for item in ranges)), max_bytes=max_bytes,
+        target_root=target_root,
+    )

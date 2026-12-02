@@ -934,7 +934,16 @@ def load_sarif(sarif_path: Path, *, metadata: dict | None = None) -> dict[str, A
             stream = os.fdopen(fd, "rb", closefd=False)
             adopted = True
             with preserving_stream_error(stream) as f:
-                raw = f.read(max_size + 1)
+                # BufferedReader.read(n) may reserve n bytes even at EOF.
+                # A tiny report must not reserve the whole 100 MiB cap.
+                buffer = bytearray()
+                while len(buffer) <= max_size:
+                    chunk = f.read(min(64 * 1024, max_size + 1 - len(buffer)))
+                    if not chunk:
+                        break
+                    buffer.extend(chunk)
+                raw = bytes(buffer)
+                del buffer
         if len(raw) > max_size:
             # Race: file grew between fstat and read.
             logger.error(

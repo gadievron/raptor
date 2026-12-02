@@ -40,7 +40,7 @@ def test_success_keeps_the_borrowed_descriptor_open(tmp_path):
         borrowed = _Borrowed(raw)
         assert _api().load_json_stream_bounded(borrowed, max_bytes=16) == {"ok": True}
         assert not raw.closed and borrowed.close_calls == 0
-        assert borrowed.read_sizes == [17]
+        assert borrowed.read_sizes == [17, 6]  # Short payload followed by bounded EOF probe.
         raw.seek(0)
         assert raw.read() == b'{"ok":true}'
 

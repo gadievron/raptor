@@ -153,3 +153,26 @@ def retire_unreturned_stream(stream: IO, close_fd: Callable[[int], None] | None 
     else:
         with owned_fd(raw.fileno(), close_fd=close_fd):
             stream.close()
+
+
+def read_bounded_bytes(stream: IO[bytes], limit: int) -> bytes:
+    """Read at most limit bytes without a cap-sized speculative allocation.
+
+    Caller retains stream ownership and the size/growth refusal policy. A
+    cap+1 limit still observes the original oversize sentinel. Short reads are
+    not EOF; only an empty read finishes early. Exceptions propagate unchanged.
+    """
+    if limit < 0:
+        raise ValueError("read cap must be non-negative")
+    with io.BytesIO() as output:
+        remaining = limit
+        while remaining:
+            requested = min(remaining, 64 * 1024)
+            chunk = stream.read(requested)
+            if type(chunk) is not bytes or len(chunk) > requested:
+                raise ValueError("bounded binary stream returned invalid bytes")
+            if not chunk:
+                break
+            output.write(chunk)
+            remaining -= len(chunk)
+        return output.getvalue()

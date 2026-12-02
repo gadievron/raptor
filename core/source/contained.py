@@ -224,12 +224,12 @@ def read_bytes_capped(
 def _bytes_capped_from(f: IO, max_bytes: int) -> tuple[bytes, bool] | None:
     try:
         with preserving_stream_error(f):
-            data = b"".join(_read_probe_parts(f, max_bytes))
+            from .streams import read_bounded_bytes
+            data = read_bounded_bytes(f, max_bytes)
+            truncated = bool(f.read(1)) if len(data) == max_bytes else False
     except OSError:
         return None
-    if len(data) > max_bytes:
-        return data[:max_bytes], True
-    return data, False
+    return data, truncated
 
 
 def read_contained(

@@ -30,7 +30,7 @@ import os
 import stat
 from typing import TYPE_CHECKING, Literal, overload
 
-from core.source.streams import owned_fd, preserving_stream_error
+from core.source.streams import owned_fd, preserving_stream_error, read_bounded_bytes
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -130,7 +130,7 @@ def _read_capped_or_raise(
                 st_size=st.st_size,
             )
         with preserving_stream_error(os.fdopen(fd, "rb", closefd=False)) as f:
-            data = f.read(max_bytes + 1)
+            data = read_bounded_bytes(f, max_bytes + 1)
     if len(data) > max_bytes:
         raise CappedReadRefused(
             f"file grew past {max_bytes} byte cap: {path}",
