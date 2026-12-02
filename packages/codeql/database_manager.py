@@ -558,7 +558,6 @@ class DatabaseManager:
             codeql_cli: Path to CodeQL CLI (auto-detected if None)
         """
         self.db_root = db_root or RaptorConfig.get_codeql_db_dir()
-        self.db_root.mkdir(parents=True, exist_ok=True)
 
         # Detect CodeQL CLI
         _cli = codeql_cli or self._detect_codeql_cli()
@@ -574,6 +573,9 @@ class DatabaseManager:
         if not self.codeql_cli:
             msg = "CodeQL CLI not found. Set CODEQL_CLI environment variable or install CodeQL."
             raise RuntimeError(msg)
+
+        # Refused/unavailable tools must not create an otherwise unused cache.
+        self.db_root.mkdir(parents=True, exist_ok=True)
 
         logger.info("Database manager initialized: %s", self.db_root)
         logger.info("CodeQL CLI: %s", self.codeql_cli)

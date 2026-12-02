@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -137,6 +138,28 @@ class DiscoveryResult:
     sources_scanned: int
 
 
+def _select_alias_scan_roots(
+    target: Path, *, directory_probe: Callable[[Path], bool] | None = None,
+) -> tuple[Path, ...]:
+    """Share root priority while retaining native discovery refusal behaviour."""
+    target = Path(target)
+
+    def native_directory_probe(path: Path) -> bool:
+        return path.is_dir()
+
+    probe = native_directory_probe if directory_probe is None else directory_probe
+    if not probe(target):
+        return ()
+    scan_roots = [target]
+    for hops in (1, 2):
+        if len(target.parts) <= hops:
+            break
+        sibling_include = target.parents[hops - 1] / "include"
+        if probe(sibling_include) and sibling_include not in scan_roots:
+            scan_roots.append(sibling_include)
+            break
+    return tuple(scan_roots)
+
 def discover_aliases(target: Path) -> DiscoveryResult:
     """Walk header files under ``target``, discover project-specific
     attribute alias macros, count their usage in source files, and
@@ -155,26 +178,13 @@ def discover_aliases(target: Path) -> DiscoveryResult:
     subsystem (e.g. ``openssl/crypto``) gets zero aliases.
     """
     target = Path(target)
-    if not target.is_dir():
+    scan_roots = _select_alias_scan_roots(target)
+    if not scan_roots:
         return DiscoveryResult(
             aliases_by_family=dict.fromkeys(_KIND_MARKERS, ()),
             headers_scanned=0,
             sources_scanned=0,
         )
-
-    scan_roots: list[Path] = [target]
-    # Walk up at most 2 parents looking for a sibling include/ tree.
-    # 1 hop covers `proj/crypto` → `proj/include`; 2 hops covers
-    # `proj/sub/comp` → `proj/include`. Stop sooner if we hit /.
-    for hops in (1, 2):
-        if len(target.parts) <= hops:
-            break
-        parent = target.parents[hops - 1]
-        sibling_include = parent / "include"
-        if sibling_include.is_dir() and sibling_include not in scan_roots:
-            scan_roots.append(sibling_include)
-            break  # one include/ sibling is enough; deeper hops
-                   # tend to false-positive on system /usr/include.
 
     # Phase 1: scan headers across all roots, build macro_name →
     # expansion map. Keep the first encountered definition as a text-scan
@@ -313,7 +323,7 @@ def _resolve_expansion(
     return _TOKEN_NAME_RE.sub(_replace_token, expansion)
 
 
-def _iter_source_files(scan_roots: list[Path]):
+def _iter_source_files(scan_roots: Sequence[Path]):
     """Yield source files under every root in ``scan_roots`` whose
     extensions are in ``_SOURCE_EXTS``, bounded by
     ``_MAX_FILES_SOURCE_SCAN`` across all roots. Files are
@@ -352,13 +362,13 @@ def _iter_source_files(scan_roots: list[Path]):
             yield resolved
 
 
-def _count_usage(scan_roots: list[Path], names: set[str]) -> dict[str, int]:
+def _count_usage(scan_roots: Sequence[Path], names: set[str]) -> dict[str, int]:
     """Return lexical usage counts; see :func:`_count_usage_with_scan_count`."""
     return _count_usage_with_scan_count(scan_roots, names)[0]
 
 
 def _count_usage_with_scan_count(
-    scan_roots: list[Path], names: set[str],
+    scan_roots: Sequence[Path], names: set[str],
 ) -> tuple[dict[str, int], int]:
     """Count word-boundary macro mentions in admitted code views.
 

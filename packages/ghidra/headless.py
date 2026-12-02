@@ -5,6 +5,7 @@ from __future__ import annotations
 import getpass
 import os
 import logging
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -47,11 +48,177 @@ def _find_headless() -> str:
     return binary
 
 
+def _selected_headless(backend_path: Path | str | None) -> str:
+    """Use an explicit absolute backend when supplied; preserve legacy PATH API."""
+    if backend_path is None:
+        return _find_headless()
+    selected = Path(backend_path)
+    if not selected.is_absolute():
+        raise GhidraError("selected analyzeHeadless backend must be absolute")
+    resolved = selected.resolve(strict=True)
+    if not resolved.is_file() or not os.access(resolved, os.X_OK):
+        raise GhidraError("selected analyzeHeadless backend is not executable")
+    return str(resolved)
+
+
+def _inherited_jvm_cgroup_limits() -> tuple[int | None, int | None]:
+    """Read finite cgroup-v2 ancestry constraints; missing data stays unknown."""
+    root = Path("/sys/fs/cgroup")
+    try:
+        groups = Path("/proc/self/cgroup").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None, None
+    relative = next((line[3:] for line in groups if line.startswith("0::")), None)
+    if relative is None or not relative.startswith("/") or ".." in Path(relative).parts:
+        logger.debug('Ghidra JVM cgroup budget unknown: missing or malformed process membership')
+        return None, None
+    node = root / relative.lstrip("/")
+    memory = []
+    cpus = []
+    while True:
+        for filename in ("memory.max", "cpu.max"):
+            try:
+                value = (node / filename).read_text(encoding="ascii").strip().split()
+                if filename == "memory.max" and len(value) == 1 and value[0] != "max":
+                    limit = int(value[0])
+                    if limit >= 0:
+                        memory.append(limit)
+                elif filename == "cpu.max" and len(value) == 2 and value[0] != "max":
+                    quota, period = map(int, value)
+                    if quota > 0 and period > 0:
+                        cpus.append(max(1, quota // period))
+            except OSError:
+                logger.debug('Ghidra JVM cgroup %s budget unavailable', filename)
+            except ValueError:
+                logger.debug('Ghidra JVM cgroup %s budget malformed', filename)
+            # Missing/malformed data is unknown, not evidence of unlimited
+            # resources. The inherited rlimit and declared limits still apply.
+        if node == root:
+            break
+        node = node.parent
+    return min(memory) if memory else None, min(cpus) if cpus else None
+
+
+def _jvm_resource_budget() -> tuple[int | None, int]:
+    """Combine inherited AS with the same prospective limits sandbox.run uses."""
+    from core.sandbox.preexec import _DEFAULT_LIMITS, _load_user_limits
+    from core.sandbox.job_budget import load_budget
+    from core.tuning import _detect_available_cpus
+
+    memory = []
+    try:
+        import resource
+    except ImportError:
+        pass  # Platforms without rlimits retain the remaining known constraints.
+    else:
+        soft, _hard = resource.getrlimit(resource.RLIMIT_AS)
+        if soft != resource.RLIM_INFINITY:
+            memory.append(soft)
+    limits = {**_DEFAULT_LIMITS, **_load_user_limits()}
+    if limits['memory_mb'] > 0:
+        memory.append(limits['memory_mb'] * 1024**2)
+    cpus = _detect_available_cpus()
+    declared = load_budget(None)
+    if declared is not None:
+        controls = dict(declared.controls)
+        if 'memory.max' in controls:
+            memory.append(int(controls['memory.max']))
+        if 'cpu.max' in controls:
+            quota, period = map(int, controls['cpu.max'].split())
+            cpus = min(cpus, max(1, quota // period))
+    inherited_memory, inherited_cpus = _inherited_jvm_cgroup_limits()
+    if inherited_memory is not None:
+        memory.append(inherited_memory)
+    if inherited_cpus is not None:
+        cpus = min(cpus, inherited_cpus)
+    return min(memory) if memory else None, cpus
+
+
+def _bounded_jvm_env(env: dict, memory_bytes: int | None, available_cpus: int) -> dict:
+    """Choose conservative JVM defaults without changing any OS resource limit.
+
+    Under finite memory, use at most a quarter for the default heap and leave
+    the rest for metaspace/code cache, mapped libraries, native analysis and
+    thread stacks. The worker heuristic gets one CPU per 512 MiB of heap,
+    subject also to one CPU per 2 GiB of total budget and actual CPU availability.
+    These are conservative defaults, not a hard thread/RSS cap or a cure for
+    NPROC/PID exhaustion. Valid trusted overrides retain their values.
+    """
+    import shlex
+
+    mib = 1024**2
+    result = dict(env)
+    if type(available_cpus) is not int or available_cpus < 1:
+        raise GhidraError('invalid Ghidra JVM CPU availability')
+    raw_options = result.get('JAVA_TOOL_OPTIONS', '')
+    if type(raw_options) is not str:
+        raise GhidraError('invalid trusted Ghidra JVM options')
+    try:
+        options = shlex.split(raw_options)
+    except ValueError as exc:
+        raise GhidraError('malformed trusted Ghidra JVM options') from exc
+    def size(value):
+        match = re.fullmatch(r'([1-9][0-9]*)([kKmMgG]?)', value) if type(value) is str else None
+        if match is None:
+            raise GhidraError('invalid trusted Ghidra JVM heap setting')
+        amount = int(match[1]) * {'': 1, 'k': 1024, 'm': mib, 'g': 1024**3}[match[2].lower()]
+        if amount % 1024:
+            raise GhidraError('trusted Ghidra JVM heap must be a multiple of 1024 bytes')
+        return amount
+    heap_flags = [v[4:] if v.startswith('-Xmx') else v.split('=', 1)[1]
+                  for v in options if v.startswith(('-Xmx', '-XX:MaxHeapSize='))]
+    if len(heap_flags) > 1:
+        raise GhidraError('duplicate trusted Ghidra JVM maximum heap settings')
+    configured = result.get('GHIDRA_HEADLESS_MAXMEM')
+    if configured is not None and (type(configured) is not str or re.fullmatch(r'[1-9][0-9]*[kKmMgG]', configured) is None):
+        raise GhidraError('invalid trusted Ghidra headless maximum memory')
+    heap = size(configured) if configured is not None else None
+    if heap_flags:
+        option_heap = size(heap_flags[0])
+        if heap is not None and heap != option_heap:
+            raise GhidraError('conflicting trusted Ghidra JVM maximum heap settings')
+        heap = option_heap
+    if memory_bytes is not None and memory_bytes <= 0:
+        raise GhidraError('no finite memory budget available for Ghidra JVM')
+    if heap is None:
+        heap = 4096 * mib if memory_bytes is None else min(4096 * mib, memory_bytes // (4 * mib) * mib)
+        if heap < 256 * mib:
+            raise GhidraError('finite memory budget too small for default Ghidra JVM heap')
+    if heap <= 2 * mib:
+        raise GhidraError('trusted Ghidra JVM heap must exceed 2 MiB')
+    if memory_bytes is not None and heap > memory_bytes // 2:
+        raise GhidraError('trusted Ghidra JVM heap exceeds half the finite memory budget')
+    for value in options:
+        initial = value[4:] if value.startswith('-Xms') else value.split('=', 1)[1] if value.startswith('-XX:InitialHeapSize=') else None
+        if initial is not None and size(initial) > heap:
+            raise GhidraError('trusted Ghidra JVM initial heap exceeds maximum heap')
+    cpu_ceiling = available_cpus
+    if memory_bytes is not None:
+        cpu_ceiling = min(cpu_ceiling, max(1, heap // (512 * mib)), max(1, memory_bytes // (2048 * mib)))
+    cpu_flags = [v.split('=', 1)[1] for v in options if v.startswith('-XX:ActiveProcessorCount=')]
+    if len(cpu_flags) > 1:
+        raise GhidraError('duplicate trusted Ghidra JVM processor settings')
+    if cpu_flags:
+        value = cpu_flags[0]
+        if not value.isascii() or not value.isdecimal() or not 1 <= int(value) <= available_cpus:
+            raise GhidraError('trusted Ghidra JVM processor setting exceeds available CPU allocation')
+    else:
+        result['JAVA_TOOL_OPTIONS'] = (result.get('JAVA_TOOL_OPTIONS', '') + f' -XX:ActiveProcessorCount={cpu_ceiling}').strip()
+    # An explicit trusted CPU choice may exceed the conservative auto heuristic,
+    # but never the actual affinity/quota allocation. Do not silently clamp it.
+    # Existing sanitisation remains authoritative; never read ambient JAVA/GHIDRA
+    # variables here. Preserve a valid trusted scalar, or encode the chosen size.
+    result['GHIDRA_HEADLESS_MAXMEM'] = configured if configured is not None else f'{heap // 1024}K'
+    logger.debug('Ghidra JVM resource defaults: heap=%s memory_budget=%s cpu_ceiling=%s',
+                 result['GHIDRA_HEADLESS_MAXMEM'], memory_bytes, cpu_ceiling)
+    return result
+
+
 def _safe_env() -> dict:
     """Build a sanitised environment for the analyzeHeadless subprocess.
 
-    Sets ``GHIDRA_HEADLESS_MAXMEM`` to 4G if not already set — the
-    default 2G is tight for large binaries with decompilation.
+    Defaults to at most 4 GiB heap, reduced under finite inherited or
+    declared memory budgets; CPU heuristics respect memory/CPU availability.
     The base comes from the shared fail-closed helper: when
     ``RaptorConfig`` is unavailable the JVM gets a minimal
     allowlisted environment, never the full caller environment
@@ -60,8 +227,8 @@ def _safe_env() -> dict:
     ``env_caller_filtered=True`` assertion at the sandbox call).
     """
     env = safe_subprocess_env()
-    env.setdefault("GHIDRA_HEADLESS_MAXMEM", "4G")
-    return env
+    memory_bytes, cpus = _jvm_resource_budget()
+    return _bounded_jvm_env(env, memory_bytes, cpus)
 
 
 def _install_read_paths(headless: str) -> list[str]:
@@ -248,11 +415,80 @@ def _remove_created_project(project_dir: Path) -> None:
             logger.warning("Failed Ghidra create cleanup incomplete: %r", path, exc_info=True)
 
 
+def _jvm_exception_context(stdout: str, stderr: str) -> str:
+    """Keep bounded exception lines before long Java stacks bury their root cause."""
+    lines = []
+    remaining = 1024
+    markers = ("Exception", "Error", "Caused by:", "pthread_create",
+               "unable to create", "Failed to start", "ERROR:", "FATAL:")
+    for label, stream in (("stdout", stdout), ("stderr", stderr)):
+        if type(stream) is not str:
+            continue
+        # Scan at most 128 KiB per stream, including both ends. Substring
+        # checks avoid regex backtracking on hostile, very long tool output.
+        windows = (stream,) if len(stream) <= 131072 else (stream[:65536], stream[-65536:])
+        for window in windows:
+            for candidate in window.splitlines():
+                candidate = candidate[:512]
+                if not any(marker in candidate for marker in markers):
+                    continue
+                line = f"{label}: {candidate[:256]}"
+                if line in lines:
+                    continue
+                line = line[:max(0, remaining - 1)]
+                if not line:
+                    break
+                lines.append(line)
+                remaining -= len(line) + 1
+                if remaining <= 1:
+                    break
+            if remaining <= 1:
+                break
+        if remaining <= 1:
+            break
+    if not lines:
+        return ""
+    # Bound the rendered summary too: control characters can expand on escape.
+    summary = escape_nonprintable("\n".join(lines))[:4096]
+    return "\n--- JVM exception summary (bounded) ---\n" + summary
+
+
+def _jvm_crash_context(project_dir: Path, stdout: str, stderr: str) -> str:
+    """Retain bounded named crash diagnostics before caller scratch cleanup."""
+    from core.source import open_regular_beneath
+
+    # Never follow a path supplied by process output. Only a JVM report's
+    # numeric basename in the already-owned project directory is eligible.
+    output = "\n".join(value[-8192:] for value in (stdout, stderr) if type(value) is str)
+    tried = set()  # type: set[str]
+    for match in re.finditer(r"\bhs_err_pid[0-9]{1,20}\.log\b", output):
+        name = match.group(0)
+        if name in tried:
+            continue
+        if len(tried) >= 4:
+            break
+        tried.add(name)
+        try:
+            stream = open_regular_beneath(project_dir, name, "rb")
+            if stream is None:
+                continue
+            with stream:
+                raw = stream.read(16385)
+        except (OSError, ValueError):
+            continue
+        truncated = len(raw) > 16384
+        text = escape_nonprintable(raw[:16384].decode("utf-8", errors="replace"))
+        suffix = " (truncated to 16384 bytes)" if truncated else ""
+        return f"\n--- JVM crash report {name}{suffix} ---\n{text}"
+    return ""
+
+
 def create_project_from_binary(
     binary_path: Path,
     project_dir: Path,
     *,
     timeout: int = 3600,
+    backend_path: Path | str | None = None,
 ) -> Path:
     """Create a Ghidra project by importing a raw binary.
 
@@ -279,7 +515,7 @@ def create_project_from_binary(
     """
     _refuse_hidden_path_elements(project_dir, "project")
     project_dir = _refuse_symlinked_path(project_dir, "project")
-    headless = _find_headless()
+    headless = _selected_headless(backend_path)
     binary_path = Path(binary_path).resolve()
     gpr_path = project_dir / "raptor.gpr"
 
@@ -357,11 +593,22 @@ def create_project_from_binary(
                 raise GhidraError(f"failed to run analyzeHeadless: {e}")
 
         if result.returncode != 0:
-            stderr_tail = result.stderr[-500:] if result.stderr else "(no stderr)"
-            raise GhidraError(
+            # Ghidra writes primary analysis failures to stdout as well as
+            # stderr. Keep bounded tails from both captured streams, escaping
+            # binary-controlled terminal characters before reporting them.
+            stderr_tail = escape_nonprintable((result.stderr or "")[-500:])
+            stdout_tail = escape_nonprintable((result.stdout or "")[-2000:])
+            message = (
                 f"analyzeHeadless -import exited {result.returncode}:\n"
-                f"{stderr_tail}"
+                f"--- stderr ---\n{stderr_tail or '(no stderr)'}\n"
+                f"--- stdout ---\n{stdout_tail or '(no stdout)'}"
+                + _jvm_exception_context(result.stdout, result.stderr)
+                + _jvm_crash_context(project_dir, result.stdout, result.stderr)
             )
+            if len(message) > 24576:
+                marker = "\n[analyzeHeadless diagnostics truncated at 24576 characters]"
+                message = message[:24576 - len(marker)] + marker
+            raise GhidraError(message)
 
         if not gpr_path.is_file() or gpr_path.is_symlink():
             raise GhidraError(
@@ -385,6 +632,7 @@ def export_project(
     program_name: Optional[str] = None,
     decompile: bool = False,
     timeout: int = 300,
+    backend_path: Path | str | None = None,
 ) -> Path:
     """Export a Ghidra project to RAPTOR's JSON format.
 
@@ -407,7 +655,7 @@ def export_project(
         GhidraError: If Ghidra is not installed or the export fails.
     """
     _refuse_hidden_path_elements(output_path.parent, "working copy")
-    headless = _find_headless()
+    headless = _selected_headless(backend_path)
     project_name_str, process_args = _project_process_args(
         get_project_name(gpr_path), program_name,
     )
@@ -458,7 +706,12 @@ def export_project(
             result = _sandbox_run(
                 cmd,
                 block_network=True,
-                target=str(work_path),
+                # The copied project and JVM HOME are writable staging, not
+                # a read-only input target. A nested target would be mounted
+                # read-only over the writable output ancestor. Co-locate both
+                # grants at the existing output scope; the original project is
+                # still accessed only through its private working copy.
+                target=str(output_path.parent),
                 output=str(output_path.parent),
                 # The JVM parses attacker-controlled project data —
                 # deny reads outside system dirs + the working copy +

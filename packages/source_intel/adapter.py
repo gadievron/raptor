@@ -162,14 +162,17 @@ class SourceIntelValidator:
         # analyze() can run for minutes, and re-deriving at put time
         # would key the result under a drifted tree's hash.
         cache_key = self._cache.key_for(target)
-        result = self._cache.get_by_key(cache_key)
+        result = None
+        if cache_key is not None:
+            result = self._cache.get_by_key(cache_key)
         if result is None:
             try:
                 result = analyze(target)
             except Exception:
                 logger.exception("source_intel analyze failed for %s", target)
                 return ValidatorVerdict.UNCERTAIN
-            self._cache.put_by_key(cache_key, result)
+            if cache_key is not None:
+                self._cache.put_by_key(cache_key, result)
 
         return self._verdict_from_result(finding, result)
 

@@ -332,6 +332,35 @@ def scope_isolation_available(semgrep_bin: str | None = None) -> bool:
     return vt is not None and vt >= _SCOPE_ISOLATION_MIN_VERSION
 
 
+def _project_root_available(semgrep_bin: str | None = None) -> bool:
+    """Reuse an exact already-probed CLI identity; do not probe in builders.
+
+    1.172.0 is the verified minimum here, not a claim about when the option
+    was introduced. Unknown/replaced launchers retain their previous route.
+    """
+    with _SCOPE_PROBE_LOCK:
+        key = (_scope_probe_key() if semgrep_bin is None
+               else _scope_probe_key(semgrep_bin))
+        cached = _SCOPE_PROBE_CACHE
+        return (key is not None and cached is not None and cached[0] == key
+                and cached[1] >= (1, 172, 0))
+
+
+def _scan_project_root(target: Path, extra_targets, target_root: Path | None) -> Path | None:
+    """Bind declared project scans; do not guess a file's project boundary.
+
+    File parents/common ancestors need not be the caller's project: changing
+    them can change rule ``paths`` filters. Such calls retain existing behavior
+    unless their producer supplies the already validated ``target_root``.
+    """
+    if target_root is not None:
+        return target_root
+    if not extra_targets and target.is_dir():
+        root = target.absolute()
+        return root if root.parent != root else None
+    return None
+
+
 def build_cmd(
     target: Path,
     config: str,
@@ -343,6 +372,7 @@ def build_cmd(
     extra_targets: "Sequence[Path]" = (),
     scope_isolation: bool = True,
     runtime: SnapRuntime | None = None,
+    project_root: Path | None = None,
 ) -> list[str]:
     """Build the semgrep command argv.
 
@@ -361,6 +391,10 @@ def build_cmd(
         extra_targets: Additional scan targets appended after ``target``.
             Findings carry per-file artifact URIs, so callers can split
             results back per target.
+        project_root: Caller-selected project boundary for a CLI verified to
+            support --project-root. This changes metadata discovery, never
+            sandbox grants or the explicit target list. Existing extra_args
+            overrides retain caller precedence.
         scope_isolation: Include ``--x-ignore-semgrepignore-files``.
             Set to ``False`` on semgrep versions below
             :data:`_SCOPE_ISOLATION_MIN_VERSION` — the flag is unknown
@@ -435,10 +469,22 @@ def build_cmd(
     if scope_isolation:
         cmd.insert(cmd.index("--no-git-ignore") + 1,
                    "--x-ignore-semgrepignore-files")
+    if project_root is not None and not any(
+        arg == "--project-root" or arg.startswith("--project-root=")
+        for arg in (extra_args or [])
+    ):
+        # Otherwise a non-Git fixture can inherit a huge ancestor checkout
+        # during Semgrep project discovery even with --no-git-ignore.
+        cmd.extend(["--project-root", str(project_root.absolute())])
     for pattern in SCOPE_EXCLUDE_BASELINE:
         cmd.extend(["--exclude", pattern])
     if json_output_path is not None and runtime is None:
         cmd.extend(["--json-output", str(json_output_path)])
+    # A standalone scan must not silently claim every detected CPU.
+    # Explicit caller jobs retain their existing precedence.
+    if not any(arg in {"-j", "--jobs"} or arg.startswith("--jobs=")
+               or re.fullmatch(r"-j[0-9]+", arg) for arg in (extra_args or [])):
+        cmd.extend(["--jobs", str(RaptorConfig.SEMGREP_JOBS)])
     if extra_args:
         if runtime is not None and any(
                 arg in {"--json", "--sarif", "--json-output", "--output", "-o"}
@@ -618,6 +664,12 @@ def _default_sandbox_runner(target: Path, config: str, *, extra_targets=(), outp
             if sandbox_target is None:
                 tool_paths.append(str(target.absolute()))
             tool_paths.extend(str(Path(path).absolute()) for path in extra_targets)
+        from core.sandbox.preexec import standing_stack_mb
+        requested_limits = dict(options.get("limits") or {})
+        requested_limits.setdefault("stack_mb", standing_stack_mb(default=64))
+        options["limits"] = requested_limits
+        logger.debug("Semgrep requested native stack cap: %s MiB (0 inherits; inherited hard ceiling wins)",
+                     requested_limits["stack_mb"])
         owned_output = _invocation_scratch_dir() if output_dir is None else None
         try:
             return sandbox_run(
@@ -791,6 +843,8 @@ def run_rule(
             extra_args=extra_args,
             extra_targets=extra_targets,
             scope_isolation=scope_ok,
+            project_root=(_scan_project_root(target, extra_targets, target_root)
+                          if _project_root_available(probe_binary) else None),
             **({"runtime": runtime} if runtime is not None else {}),
         )
 
@@ -837,6 +891,9 @@ def run_rule(
                         returncode=-1,
                     )
 
+        # Python launchers must not populate shared tool/interpreter caches.
+        env = dict(env, PYTHONDONTWRITEBYTECODE="1")
+
         start = time.monotonic()
         try:
             if runtime is not None:
@@ -851,12 +908,23 @@ def run_rule(
                 timeout=timeout,
                 env=env,
             )
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as exc:
+            # A timeout is incomplete coverage, never partial success. Keep
+            # bounded diagnostics so an engine/resource failure is diagnosable;
+            # never parse a partial stdout/SARIF or accept its findings.
+            partial_stderr = exc.stderr  # type: str | bytes | None
+            if isinstance(partial_stderr, bytes):
+                partial_stderr = partial_stderr[-16384:].decode("utf-8", errors="replace")
+            elif isinstance(partial_stderr, str):
+                partial_stderr = partial_stderr[-16384:]
+            else:
+                partial_stderr = ""
             return SemgrepResult(
                 name=name, config=config, target=str(target),
                 errors=[f"Timeout after {timeout}s"],
                 returncode=-1,
                 elapsed_ms=int((time.monotonic() - start) * 1000),
+                stderr=partial_stderr,
                 timed_out=True,
             )
         except (OSError, SnapRuntimeError) as e:

@@ -245,3 +245,259 @@ class TestCmdLogScrubbing:
         src = inspect.getsource(headless)
         assert 'logger.info("running: %s", " ".join(cmd))' not in src
         assert src.count('sanitise_for_terminal(" ".join(cmd)') == 2
+
+
+class TestCreateFailureDiagnostics:
+    """Actual create API with hermetic sandbox transport; never launches Java."""
+
+    @pytest.mark.parametrize("stdout,stderr", [
+        ("ERROR: loader primary cause", "WARNING: JVM Unsafe"),
+        ("ERROR: stdout only", ""),
+        ("", "ERROR: stderr only"),
+        (None, None),
+        ("discard-stdout" + "x" * 2100 + "\x1b[31mPRIMARY\n",
+         "discard-stderr" + "y" * 600 + "\x1b[32mWARNING\r"),
+    ])
+    def test_nonzero_retains_bounded_escaped_streams_and_cleans_owned_project(
+            self, tmp_path, monkeypatch, stdout, stderr):
+        import packages.ghidra.headless as headless
+        from core.security.log_sanitisation import escape_nonprintable
+
+        binary = tmp_path / "owned.bin"
+        binary.write_bytes(b"\x7fELF")
+        project = tmp_path / "project"
+        calls = []
+
+        def transport(cmd, **kwargs):
+            calls.append((cmd, kwargs))
+            (project / "raptor.gpr").write_text("partial")
+            (project / "raptor.rep").mkdir()
+            return SimpleNamespace(returncode=23, stdout=stdout, stderr=stderr)
+
+        monkeypatch.setattr(headless, "_find_headless", lambda: "/opt/ghidra/support/analyzeHeadless")
+        monkeypatch.setattr("core.sandbox.run", transport)
+        with pytest.raises(headless.GhidraError) as caught:
+            headless.create_project_from_binary(binary, project, timeout=123)
+        message = str(caught.value)
+        assert type(caught.value) is headless.GhidraError
+        assert message.startswith("analyzeHeadless -import exited 23:")
+        assert "--- stderr ---\n" + (escape_nonprintable((stderr or "")[-500:]) or "(no stderr)") in message
+        assert "--- stdout ---\n" + (escape_nonprintable((stdout or "")[-2000:]) or "(no stdout)") in message
+        assert "discard-stdout" not in message and "discard-stderr" not in message
+        assert "\x1b" not in message and "\r" not in message
+        assert len(message) <= 26000
+        assert not (project / "raptor.gpr").exists()
+        assert not (project / "raptor.rep").exists()
+        assert len(calls) == 1
+        cmd, kwargs = calls[0]
+        assert cmd == ["/opt/ghidra/support/analyzeHeadless", str(project.resolve()),
+                       "raptor", "-import", str(binary.resolve())]
+        assert kwargs["timeout"] == 123
+        assert kwargs["block_network"] is True and kwargs["restrict_reads"] is True
+        assert kwargs["capture_output"] is True and kwargs["text"] is True
+        assert kwargs["env_caller_filtered"] is True
+        assert kwargs["target"] == str(binary.parent.resolve())
+        assert kwargs["output"] == str(project.resolve())
+
+    @pytest.mark.parametrize("failure_kind", ["timeout", "os-error", "protected"])
+    def test_transport_exception_precedence_and_cleanup_unchanged(
+            self, tmp_path, monkeypatch, failure_kind):
+        import subprocess
+        import packages.ghidra.headless as headless
+
+        binary = tmp_path / "owned.bin"
+        binary.write_bytes(b"\x7fELF")
+        project = tmp_path / "project"
+        failure = (subprocess.TimeoutExpired("owned-headless", 123) if failure_kind == "timeout"
+                   else OSError("original launch refused") if failure_kind == "os-error"
+                   else KeyboardInterrupt("original protected stop"))
+        calls = []
+
+        def transport(cmd, **kwargs):
+            calls.append(cmd)
+            (project / "raptor.gpr").write_text("partial")
+            (project / "raptor.rep").mkdir()
+            raise failure
+
+        monkeypatch.setattr(headless, "_find_headless", lambda: "/opt/ghidra/support/analyzeHeadless")
+        monkeypatch.setattr("core.sandbox.run", transport)
+        if failure_kind == "protected":
+            with pytest.raises(KeyboardInterrupt) as caught:
+                headless.create_project_from_binary(binary, project, timeout=123)
+            assert caught.value is failure
+        else:
+            with pytest.raises(headless.GhidraError) as caught:
+                headless.create_project_from_binary(binary, project, timeout=123)
+            assert caught.value.__context__ is failure
+            assert ("timed out after 123s" if failure_kind == "timeout" else
+                    "failed to run analyzeHeadless: original launch refused") in str(caught.value)
+        assert len(calls) == 1
+        assert not (project / "raptor.gpr").exists()
+        assert not (project / "raptor.rep").exists()
+
+
+class TestJvmRootExceptionDiagnostics:
+    """Pure stream formatting and hermetic failure transport; no JVM is launched."""
+
+    def test_root_and_nested_cause_survive_a_long_taskrunner_stack(self):
+        import packages.ghidra.headless as headless
+        from core.security.log_sanitisation import escape_nonprintable
+
+        root = "java.lang.Error: owned root\x1b[31m"
+        cause = "Caused by: java.lang.IllegalStateException: owned cause\r"
+        stdout = root + "\n" + cause + "\n" + "\tat ghidra.util.task.TaskRunner.run(TaskRunner.java:53)\n" * 200
+        assert root not in stdout[-2000:] and cause not in stdout[-2000:]
+        summary = headless._jvm_exception_context(stdout, "")
+        assert escape_nonprintable(root) in summary
+        assert escape_nonprintable(cause.rstrip("\r")) in summary
+        assert "\x1b" not in summary and "\r" not in summary
+        assert len(summary) <= 4140
+
+    def test_hostile_long_lines_and_repeated_causes_stay_bounded(self):
+        import packages.ghidra.headless as headless
+
+        hostile = "java.lang.Error: " + "\x1b" * 200000
+        summary = headless._jvm_exception_context(hostile, "Caused by: owned\n" * 10000)
+        assert "java.lang.Error:" in summary and "\x1b" not in summary
+        assert len(summary) <= 4140
+        assert summary.count("Caused by: owned") <= 1
+        assert headless._jvm_exception_context(None, None) == ""
+        assert headless._jvm_exception_context("ordinary output", "ordinary warning") == ""
+
+    def test_real_create_error_retains_root_and_keeps_cleanup(self, tmp_path, monkeypatch):
+        import packages.ghidra.headless as headless
+        from core.security.log_sanitisation import escape_nonprintable
+
+        binary = tmp_path / "owned.bin"
+        binary.write_bytes(b"\x7fELF")
+        project = tmp_path / "project"
+        root = "java.lang.Error: owned root\x1b[31m"
+        stdout = root + "\n" + "\tat ghidra.util.task.TaskRunner.run(TaskRunner.java:53)\n" * 200
+        calls = []
+
+        def transport(cmd, **kwargs):
+            calls.append((cmd, kwargs))
+            (project / "raptor.gpr").write_text("partial")
+            return SimpleNamespace(returncode=23, stdout=stdout, stderr="")
+
+        monkeypatch.setattr(headless, "_find_headless", lambda: "/opt/ghidra/support/analyzeHeadless")
+        monkeypatch.setattr("core.sandbox.run", transport)
+        # Exercise the total cap without trusting or opening a tool-supplied path.
+        monkeypatch.setattr(headless, "_jvm_crash_context", lambda *args: "x" * 30000)
+        with pytest.raises(headless.GhidraError) as caught:
+            headless.create_project_from_binary(binary, project)
+        message = str(caught.value)
+        assert message.startswith("analyzeHeadless -import exited 23:")
+        assert escape_nonprintable(root) in message
+        assert escape_nonprintable(stdout[-2000:]) in message
+        assert "\x1b" not in message
+        assert len(message) <= 24576
+        assert message.endswith("[analyzeHeadless diagnostics truncated at 24576 characters]")
+        assert not (project / "raptor.gpr").exists()
+        assert len(calls) == 1
+        assert calls[0][1]["block_network"] is True
+        assert calls[0][1]["restrict_reads"] is True
+        assert calls[0][1]["env_caller_filtered"] is True
+
+
+class TestBoundedJvmResourceDefaults:
+    """Pure environment derivation: no JVM, compiler, sandbox child or target runs."""
+
+    @pytest.mark.parametrize("gib,cpus,heap_k,cpu", [(8, 12, 2097152, 4), (4, 12, 1048576, 2), (16, 12, 4194304, 8), (8, 1, 2097152, 1)])
+    def test_finite_budget_derives_heap_and_cpu(self, gib, cpus, heap_k, cpu):
+        import packages.ghidra.headless as headless
+        original = {'PATH': '/owned/bin'}
+        result = headless._bounded_jvm_env(original, gib * 1024**3, cpus)
+        assert result['GHIDRA_HEADLESS_MAXMEM'] == f'{heap_k}K'
+        assert result['JAVA_TOOL_OPTIONS'] == f'-XX:ActiveProcessorCount={cpu}'
+        assert original == {'PATH': '/owned/bin'}
+
+    def test_valid_trusted_overrides_are_preserved(self):
+        import packages.ghidra.headless as headless
+        env = {'GHIDRA_HEADLESS_MAXMEM': '1G', 'JAVA_TOOL_OPTIONS': '-Xmx1G -XX:ActiveProcessorCount=2'}
+        assert headless._bounded_jvm_env(env, 8 * 1024**3, 12) == env
+        explicit = {'GHIDRA_HEADLESS_MAXMEM': '1G', 'JAVA_TOOL_OPTIONS': '-XX:ActiveProcessorCount=8'}
+        assert headless._bounded_jvm_env(explicit, 8 * 1024**3, 12) == explicit
+        result = headless._bounded_jvm_env({'JAVA_TOOL_OPTIONS': '-Xmx768m'}, 8 * 1024**3, 12)
+        assert result['GHIDRA_HEADLESS_MAXMEM'] == '786432K'
+        assert result['JAVA_TOOL_OPTIONS'].startswith('-Xmx768m ')
+
+    @pytest.mark.parametrize("env", [
+        {'GHIDRA_HEADLESS_MAXMEM': '99G'}, {'GHIDRA_HEADLESS_MAXMEM': '1G -javaagent:bad'},
+        {'JAVA_TOOL_OPTIONS': '-Xmx1G -Xmx1G'}, {'GHIDRA_HEADLESS_MAXMEM': '1G', 'JAVA_TOOL_OPTIONS': '-Xmx2G'},
+        {'JAVA_TOOL_OPTIONS': '-XX:ActiveProcessorCount=0'}, {'JAVA_TOOL_OPTIONS': '-XX:ActiveProcessorCount=-1'},
+        {'JAVA_TOOL_OPTIONS': '-XX:ActiveProcessorCount=99'}, {'JAVA_TOOL_OPTIONS': '-XX:ActiveProcessorCount=2 -XX:ActiveProcessorCount=2'},
+        {'JAVA_TOOL_OPTIONS': '-Xms3G'}, {'JAVA_TOOL_OPTIONS': "'-Xmx1G"},
+        {'GHIDRA_HEADLESS_MAXMEM': '3000000'},
+    ])
+    def test_invalid_or_overbudget_trusted_settings_refused(self, env):
+        import packages.ghidra.headless as headless
+        with pytest.raises(headless.GhidraError):
+            headless._bounded_jvm_env(env, 8 * 1024**3, 12)
+
+    @pytest.mark.parametrize("budget", [0, 512 * 1024**2])
+    def test_small_budget_is_not_silently_raised(self, budget):
+        import packages.ghidra.headless as headless
+        with pytest.raises(headless.GhidraError):
+            headless._bounded_jvm_env({}, budget, 12)
+
+    def test_ambient_injection_still_filtered_before_derivation(self, monkeypatch):
+        import packages.ghidra.headless as headless
+        monkeypatch.setenv('JAVA_TOOL_OPTIONS', '-javaagent:/untrusted.jar')
+        monkeypatch.setenv('GHIDRA_HEADLESS_MAXMEM', '99G')
+        monkeypatch.setattr(headless, '_jvm_resource_budget', lambda: (8 * 1024**3, 12))
+        env = headless._safe_env()
+        assert 'untrusted.jar' not in env['JAVA_TOOL_OPTIONS']
+        assert env['GHIDRA_HEADLESS_MAXMEM'] == '2097152K'
+        assert env['JAVA_TOOL_OPTIONS'] == '-XX:ActiveProcessorCount=4'
+
+    def test_unlimited_memory_keeps_previous_heap_ceiling(self):
+        import packages.ghidra.headless as headless
+        result = headless._bounded_jvm_env({}, None, 12)
+        assert result['GHIDRA_HEADLESS_MAXMEM'] == '4194304K'
+        assert result['JAVA_TOOL_OPTIONS'] == '-XX:ActiveProcessorCount=12'
+
+
+    def test_small_valid_initial_heap_is_preserved(self):
+        import packages.ghidra.headless as headless
+        result = headless._bounded_jvm_env({'JAVA_TOOL_OPTIONS': '-Xms2M'}, 8 * 1024**3, 12)
+        assert result['JAVA_TOOL_OPTIONS'].startswith('-Xms2M ')
+
+    def test_cgroup_ancestry_takes_finite_minimum_and_quota_floor(self, monkeypatch):
+        import packages.ghidra.headless as headless
+        values = {
+            '/proc/self/cgroup': '0::/parent/child',
+            '/sys/fs/cgroup/parent/child/memory.max': 'max',
+            '/sys/fs/cgroup/parent/memory.max': str(2 * 1024**3),
+            '/sys/fs/cgroup/memory.max': str(8 * 1024**3),
+            '/sys/fs/cgroup/parent/child/cpu.max': '150000 100000',
+            '/sys/fs/cgroup/parent/cpu.max': '400000 100000',
+            '/sys/fs/cgroup/cpu.max': 'max 100000',
+        }
+        def read(path, **kwargs):
+            if str(path) not in values:
+                raise FileNotFoundError
+            return values[str(path)]
+        monkeypatch.setattr(Path, 'read_text', read)
+        assert headless._inherited_jvm_cgroup_limits() == (2 * 1024**3, 1)
+        values['/sys/fs/cgroup/parent/memory.max'] = 'malformed'
+        values['/sys/fs/cgroup/parent/child/cpu.max'] = 'malformed'
+        assert headless._inherited_jvm_cgroup_limits() == (8 * 1024**3, 4)
+        values.clear()
+        assert headless._inherited_jvm_cgroup_limits() == (None, None)
+
+    def test_inherited_and_declared_limits_are_both_consumed(self, monkeypatch):
+        import resource
+        import packages.ghidra.headless as headless
+        import core.sandbox.preexec as preexec
+        import core.sandbox.job_budget as job_budget
+        import core.tuning as tuning
+        monkeypatch.setattr(resource, 'getrlimit', lambda which: (8 * 1024**3, 8 * 1024**3))
+        monkeypatch.setattr(preexec, '_load_user_limits', lambda: {'memory_mb': 4096})
+        monkeypatch.setattr(job_budget, 'load_budget', lambda raw: SimpleNamespace(controls=(('memory.max', str(2 * 1024**3)), ('cpu.max', '150000 100000'))))
+        monkeypatch.setattr(tuning, '_detect_available_cpus', lambda: 12)
+        monkeypatch.setattr(headless, '_inherited_jvm_cgroup_limits', lambda: (None, None))
+        assert headless._jvm_resource_budget() == (2 * 1024**3, 1)
+        monkeypatch.setattr(job_budget, 'load_budget', lambda raw: None)
+        monkeypatch.setattr(headless, '_inherited_jvm_cgroup_limits', lambda: (1024**3, 2))
+        assert headless._jvm_resource_budget() == (1024**3, 2)

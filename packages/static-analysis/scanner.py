@@ -844,6 +844,7 @@ def _semgrep_jobs_per_worker(
     n_configs: int,
     max_workers: int,
     cpu_count: int,
+    jobs_cap: int | None = None,
 ) -> int:
     """Per-process ``--jobs`` so concurrent packs share the host.
 
@@ -853,7 +854,8 @@ def _semgrep_jobs_per_worker(
     the number of packs actually running at once, floor 1.
     """
     active = max(1, min(max_workers, n_configs))
-    return max(1, cpu_count // active)
+    derived = max(1, cpu_count // active)
+    return min(derived, max(1, jobs_cap)) if jobs_cap is not None else derived
 
 
 def _semgrep_dropped_files(json_paths: list) -> dict:
@@ -1359,7 +1361,7 @@ def semgrep_scan_parallel(
 
     _jobs = _semgrep_jobs_per_worker(
         len(configs), RaptorConfig.MAX_SEMGREP_WORKERS,
-        os.cpu_count() or 4,
+        os.cpu_count() or 4, jobs_cap=RaptorConfig.SEMGREP_JOBS,
     )
     from core.tuning import _detect_total_ram_mb
     _max_mem = _semgrep_max_memory_mb(

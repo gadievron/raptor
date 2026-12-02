@@ -189,7 +189,7 @@ def test_run_rule_uses_one_json_invocation_with_fresh_metadata(installation, mon
         calls.append((command, kwargs))
         return subprocess.CompletedProcess(command, 1, payload, '')
 
-    setattr(execute, "with_semgrep_runtime", lambda selected_runtime: execute)
+    setattr(execute, "with_semgrep_runtime", lambda _selected_runtime_view: execute)
     output = tmp_path / 'metadata.json'
     output.write_text('{"stale": true}')
     inherited = {'PYTHONPATH': '/host/injection', 'PATH': '/host/bin'}
@@ -279,7 +279,7 @@ def test_mismatched_output_version_retains_raw_but_no_coverage(installation, mon
     def execute(command, **kwargs):
         return subprocess.CompletedProcess(command, 0, raw, '')
 
-    setattr(execute, "with_semgrep_runtime", lambda selected_runtime: execute)
+    setattr(execute, "with_semgrep_runtime", lambda _selected_runtime_view: execute)
     output = tmp_path / 'metadata.json'
     output.write_text('{"stale": true}')
     result = runner.run_rule(tmp_path, '/owned/rule.yaml', subprocess_runner=execute,

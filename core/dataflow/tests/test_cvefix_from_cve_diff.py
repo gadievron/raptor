@@ -112,3 +112,15 @@ def test_language_majority_vote():
         ["a.cc", "b.cpp", "include/x.h"]) == "C++"
     assert infer_language_from_paths(["only.h"]) == "C"
     assert infer_language_from_paths(["Makefile"]) == ""
+
+
+def test_alias_filename_votes_use_existing_dataset_language_vocabulary():
+    for path, expected in (("ui.pyw", "Python"), ("ui.PYW", "Python"),
+                           ("mod.mts", "TypeScript"), ("mod.cts", "TypeScript"),
+                           ("mod.MTS", "TypeScript"), ("legacy.C", "C++"),
+                           ("legacy.c", "C")):
+        assert infer_language_from_paths([path]) == expected
+    assert infer_language_from_paths(["one.pyw", "two.PYW", "one.mts"]) == "Python"
+    assert infer_language_from_paths(["one.pyw", "one.mts", "two.cts"]) == "TypeScript"
+    assert infer_language_from_paths(["one.pyw", "one.cts"]) == "Python"
+    assert infer_language_from_paths(["notes.unknown"]) == ""

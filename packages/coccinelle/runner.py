@@ -39,7 +39,7 @@ from core.analysis.rule_versions import VersionProbeCache, rule_version_refusal,
 from core.config import RaptorConfig
 from core.run.scratch import scratch_dir
 from core.run.toolprobe import probe
-from core.security.log_sanitisation import sanitise_for_terminal
+from core.security.log_sanitisation import escape_nonprintable, sanitise_for_terminal
 from core.source import ReadBudgetExceededError, read_text_gated
 from core.source.lines import iter_splitlines
 
@@ -1100,6 +1100,23 @@ def run_rules(
     return results
 
 
+# Common explicit same-line rule headers. This is a conservative preflight,
+# not a SmPL parser: unrecognised syntax retains native validation/fallback.
+_NAMED_RULE_HEADER_RE = re.compile(
+    r"^[ \t]*@[ \t]*(?:script[ \t]*:[ \t]*[A-Za-z_]\w*[ \t]+)?"
+    r"([A-Za-z_]\w*)\b[^@\r\n]*@", re.MULTILINE | re.ASCII,
+)
+_HEADER_KEYWORDS = frozenset({
+    "script", "initialize", "finalize", "depends", "exists", "forall", "disable", "virtual",
+})
+
+
+def _named_rule_headers(view: str) -> set[str]:
+    """Names in an already masked lexical view; no source rewriting."""
+    return {m[1] for m in _NAMED_RULE_HEADER_RE.finditer(view)
+            if m[1] not in _HEADER_KEYWORDS}
+
+
 def run_rules_batched(
     target: Path,
     rules: list[Path],
@@ -1197,6 +1214,8 @@ def run_rules_batched(
     alias_of: dict[str, str] = {}
     colliding_ids: set[str] = set()
     isolated_stems: set[str] = set()
+    header_owner: dict[str, str] = {}
+    colliding_headers: set[str] = set()
     for r in rules:
         # Use the same descriptor-bound cap and regular-file check as the
         # single-rule lane; a refused rule must not discard its siblings.
@@ -1243,6 +1262,15 @@ def run_rules_batched(
         needs_reporter = RESULT_PREFIX not in text and "script:python" not in view
         if ambiguous or _LIFECYCLE_BLOCK_RE.search(view) or needs_reporter:
             isolated_stems.add(r.stem)
+        else:
+            # SmPL rule names share a namespace across concatenated files.
+            # Distinct result IDs do not make duplicate declarations valid.
+            # Keep both owners separate, preserving each original rule text.
+            for name in _named_rule_headers(view):
+                prior = header_owner.setdefault(name, r.stem)
+                if prior != r.stem:
+                    isolated_stems.update((prior, r.stem))
+                    colliding_headers.add(name)
         parts.append(f"// --- begin {r.stem} ---\n{text}\n")
         rule_stems.append(r.stem)
         batched_rules.append(r)
@@ -1291,6 +1319,10 @@ def run_rules_batched(
         out = _individual_results(batched_rules)
         out.update(refused)
         return out
+
+    if colliding_headers:
+        logger.info("Coccinelle: separating rules with %d repeated named headers",
+                    len(colliding_headers))
 
     if isolated_stems:
         out = {}
@@ -1454,8 +1486,10 @@ def run_rules_batched(
         if proc.returncode != 0 or errors:
             logger.warning(
                 "Coccinelle batch failed (exit %s) — retrying %d "
-                "accepted rules individually to preserve per-rule results",
+                "accepted rules individually to preserve per-rule results; "
+                "first diagnostic: %s",
                 proc.returncode, len(batched_rules),
+                escape_nonprintable(errors[0][:200]),
             )
             out = _individual_results(batched_rules)
             out.update(refused)

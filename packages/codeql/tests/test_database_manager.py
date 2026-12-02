@@ -1716,3 +1716,43 @@ class TestForceEvictionFailure:
         assert (final / "fresh-marker").exists(), (
             "final DB must be OUR fresh build, not the stale survivor"
         )
+
+
+@pytest.mark.parametrize("explicit_root", [False, True], ids=["configured-root", "explicit-root"])
+def test_missing_cli_does_not_seed_database_output(tmp_path, monkeypatch, explicit_root):
+    """Actual constructor refuses before mkdir, for configured and explicit roots."""
+    from core.config import RaptorConfig
+
+    # Keep the install-protection mode unchanged. Both supported configuration
+    # resolutions stay owned whichever mode the test host actually uses.
+    monkeypatch.setattr(RaptorConfig, "CODEQL_DB_DIR", tmp_path / "configured-dbs")
+    monkeypatch.setenv("RAPTOR_OUT_DIR", str(tmp_path / "output"))
+    configured = RaptorConfig.get_codeql_db_dir()
+    assert configured.is_relative_to(tmp_path)
+    root = tmp_path / "explicit-dbs" if explicit_root else configured
+    assert not root.exists()
+    monkeypatch.setattr(DatabaseManager, "_detect_codeql_cli", lambda self: None)
+    with pytest.raises(RuntimeError, match="CodeQL CLI not found"):
+        DatabaseManager(**({"db_root": root} if explicit_root else {}))
+    assert not root.exists()
+
+
+def test_explicit_owned_cli_still_creates_database_root_without_running_cli(tmp_path, monkeypatch):
+    """Successful setup retains mkdir; the provided owned file is never launched."""
+    import shlex
+
+    marker = tmp_path / "unexpected-cli-execution"
+    cli = tmp_path / "owned-codeql"
+    cli.write_text("#!/bin/sh\n: > " + shlex.quote(str(marker)) + "\nexit 93\n")
+    cli.chmod(0o700)
+    root = tmp_path / "databases"
+    assert not root.exists()
+
+    def unexpected_detection(self):
+        raise AssertionError("explicit CLI must not probe an ambient tool")
+
+    monkeypatch.setattr(DatabaseManager, "_detect_codeql_cli", unexpected_detection)
+    manager = DatabaseManager(db_root=root, codeql_cli=str(cli))
+    assert manager.db_root == root and root.is_dir()
+    assert manager.codeql_cli == str(cli.resolve())
+    assert not marker.exists()

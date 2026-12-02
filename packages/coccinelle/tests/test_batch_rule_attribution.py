@@ -16,7 +16,7 @@ def test_batch_rule_attribution_preserves_evidence_or_retries(tmp_path, monkeypa
     rules = []
     for stem in ('owned_a', 'owned_b'):
         rule = tmp_path / (stem + '.cocci')
-        rule.write_text('@r@\nposition p;\n@@\nidentifier@p\n\n@script:python@\np << r.p;\n@@\n'
+        rule.write_text('@' + stem + '@\nposition p;\n@@\nidentifier@p\n\n@script:python@\np << ' + stem + '.p;\n@@\n'
                         'import json\nprint("COCCIRESULT:" + json.dumps({"rule": "' + stem + '", "file": "owned.c", "line": 1}))\n')
         rules.append(rule)
     nonce = 'owned_inert_nonce'

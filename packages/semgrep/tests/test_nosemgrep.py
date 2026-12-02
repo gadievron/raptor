@@ -497,6 +497,7 @@ class TestNosemgrepFindingSurvivesAnnotation:
     ("alpha", "pack.beta", False),
     ("alpha", "", False),
     ("alpha, beta", "pack.beta", True),
+    ("alpha , beta", "pack.beta", True),
     ("alpha,", "pack.alpha", True),
     ("alpha,", "pack.beta", False),
     ("alpha, beta,", "pack.beta", True),
@@ -531,6 +532,7 @@ def test_native_rule_scoped_suppression_annotation(tmp_path):
         "subject(value) # nosemgrep: group\n"
         "subject(value) # nosemgrep: group.alpha,group.beta\n"
         "subject(value) # nosemgrep: group.alpha, group.beta\n"
+        "subject(value) # nosemgrep: group.alpha , group.beta\n"
         "subject(value) # nosemgrep\n"
         "# nosemgrep: group.alpha\n"
         "subject(value) # nosemgrep: group.beta\n"
@@ -567,7 +569,7 @@ def test_native_rule_scoped_suppression_annotation(tmp_path):
                     for result in rows}
     active = {(result["check_id"], result["start"]["line"])
               for result in native_data["results"]}
-    assert len(rows) == len(all_findings) == 54
+    assert len(rows) == len(all_findings) == 57
     expected_suppressed = all_findings - active
     assert expected_suppressed and active
     assert annotate_sarif(sarif, str(tmp_path)) == len(expected_suppressed)
@@ -580,7 +582,7 @@ def test_native_rule_scoped_suppression_annotation(tmp_path):
     report = tmp_path / "annotated.sarif"
     report.write_text(json.dumps(sarif))
     metrics = generate_scan_metrics([str(report)])
-    assert metrics["total_findings"] == 54
+    assert metrics["total_findings"] == 57
     assert metrics["nosemgrep_suppressed_count"] == len(expected_suppressed)
     assert metrics["total_findings"] - metrics["nosemgrep_suppressed_count"] == len(active)
 

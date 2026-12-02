@@ -1,0 +1,130 @@
+"""Export caller staging contracts; actual Ghidra/sandbox qualification separate.
+
+Backend stand-in inspects the actual caller arguments and mutates only the real
+private working copy. It does not claim mount-namespace/JVM execution coverage.
+"""
+import getpass
+from pathlib import Path
+import stat
+import subprocess
+from types import SimpleNamespace
+import xml.etree.ElementTree as ET
+
+import pytest
+
+from packages.ghidra import headless
+
+
+@pytest.fixture
+def original_project(tmp_path):
+    directory = tmp_path / 'original'
+    directory.mkdir()
+    gpr = directory / 'owned.gpr'
+    gpr.write_bytes(b'original project header')
+    rep = directory / 'owned.rep'
+    rep.mkdir()
+    (rep / 'data').write_bytes(b'original database bytes')
+    (rep / 'data').chmod(0o640)
+    (rep / 'project.prp').write_text('<ROOT><STATE NAME="OWNER" VALUE="owned-original-other-user"/></ROOT>')
+    return gpr
+
+
+def original_facts(gpr):
+    return {str(path.relative_to(gpr.parent)): (
+        path.read_bytes(), stat.S_IMODE(path.stat().st_mode), path.stat().st_ino,
+        path.stat().st_mtime_ns, path.stat().st_nlink)
+        for path in (gpr, gpr.with_suffix('.rep') / 'data', gpr.with_suffix('.rep') / 'project.prp')}
+
+
+def inspect_actual_export(cmd, kwargs, output, original, work_seen):
+    assert kwargs['target'] == kwargs['output'] == str(output.parent)
+    assert kwargs['block_network'] is True and kwargs['restrict_reads'] is True
+    assert kwargs['capture_output'] is True and kwargs['text'] is True
+    assert kwargs['env_caller_filtered'] is True and kwargs['timeout'] == 123
+    work = Path(cmd[1])
+    assert work.parent == output.parent and work.name.startswith('raptor-ghidra-work-')
+    assert work != original.parent and work.is_dir()
+    assert kwargs['env']['HOME'] == str(work)
+    assert kwargs['env']['TMPDIR'] == str(work / 'jvm-tmp')
+    assert kwargs['env']['XDG_CONFIG_HOME'] == str(work / '.config')
+    assert kwargs['env']['XDG_CACHE_HOME'] == str(work / '.cache')
+    assert f'-Duser.home={work}' in kwargs['env']['JAVA_TOOL_OPTIONS']
+    assert f'-Djava.io.tmpdir={work / "jvm-tmp"}' in kwargs['env']['JAVA_TOOL_OPTIONS']
+    assert (work / 'owned.gpr').read_bytes() == original.read_bytes()
+    assert (work / 'owned.rep/data').read_bytes() == b'original database bytes'
+    assert ET.fromstring((work / 'owned.rep/project.prp').read_text()).find('STATE').get('VALUE') == getpass.getuser()
+    assert (work / 'scripts/ExportRaptor.java').read_text() == headless.EXPORT_SCRIPT_JAVA
+    assert cmd[:3] == ['/opt/ghidra/support/analyzeHeadless', str(work), 'owned']
+    assert '-noanalysis' in cmd
+    assert cmd[cmd.index('-scriptPath') + 1] == str(work / 'scripts')
+    assert cmd[cmd.index('-postScript') + 1:][:2] == ['ExportRaptor.java', str(output)]
+    # Real file operations on the actual copied project and scoped JVM dirs.
+    # Caller must keep these under the already writable output scope, avoiding
+    # the nested read-only-target mount that caused the observed failure.
+    (work / '.config').mkdir()
+    (work / '.config/jdk-prefs').write_bytes(b'owned JVM preferences')
+    (work / '.cache').mkdir()
+    (work / 'jvm-tmp/probe').write_bytes(b'owned JVM temporary bytes')
+    (work / 'owned.rep/data').write_bytes(b'owned working-copy mutation')
+    work_seen.append(work)
+
+
+@pytest.mark.parametrize('decompile', [False, True])
+def test_export_working_copy_and_JVM_home_share_existing_writable_output(
+        tmp_path, monkeypatch, original_project, decompile):
+    output = tmp_path / 'exports/result.json'
+    before = original_facts(original_project)
+    seen = []
+
+    def backend(cmd, **kwargs):
+        inspect_actual_export(cmd, kwargs, output, original_project, seen)
+        assert (cmd[-1] == 'decomp') is decompile
+        output.write_bytes(b'{"owned":true}')
+        return SimpleNamespace(returncode=0, stdout='owned export', stderr='')
+
+    monkeypatch.setattr(headless, '_find_headless', lambda: '/opt/ghidra/support/analyzeHeadless')
+    monkeypatch.setattr('core.sandbox.run', backend)
+    assert headless.export_project(original_project, output, decompile=decompile, timeout=123) == output
+    assert output.read_bytes() == b'{"owned":true}'
+    assert len(seen) == 1 and not seen[0].exists()
+    assert list(output.parent.glob('raptor-ghidra-work-*')) == []
+    assert original_facts(original_project) == before
+
+
+@pytest.mark.parametrize('failure', ['nonzero', 'missing-output', 'timeout', 'os-error', 'abort'])
+def test_export_staging_failure_preserves_original_and_retires_working_copy(
+        tmp_path, monkeypatch, original_project, failure):
+    output = tmp_path / 'exports/result.json'
+    before = original_facts(original_project)
+    seen = []
+    stop = KeyboardInterrupt('owned export stopped')
+
+    def backend(cmd, **kwargs):
+        inspect_actual_export(cmd, kwargs, output, original_project, seen)
+        if failure == 'timeout':
+            raise subprocess.TimeoutExpired(cmd, kwargs['timeout'])
+        if failure == 'os-error':
+            raise OSError('owned launch failure')
+        if failure == 'abort':
+            raise stop
+        return SimpleNamespace(returncode=1 if failure == 'nonzero' else 0,
+            stdout='owned primary export diagnostic', stderr='owned secondary diagnostic')
+
+    monkeypatch.setattr(headless, '_find_headless', lambda: '/opt/ghidra/support/analyzeHeadless')
+    monkeypatch.setattr('core.sandbox.run', backend)
+    if failure == 'abort':
+        with pytest.raises(KeyboardInterrupt) as caught:
+            headless.export_project(original_project, output, timeout=123)
+        assert caught.value is stop
+    else:
+        message = {'nonzero': 'exited 1', 'missing-output': 'output file not created',
+            'timeout': 'timed out after 123s', 'os-error': 'failed to run analyzeHeadless: owned launch failure'}[failure]
+        with pytest.raises(headless.GhidraError, match=message) as caught:
+            headless.export_project(original_project, output, timeout=123)
+        if failure == 'nonzero':
+            assert 'owned primary export diagnostic' in str(caught.value)
+            assert 'owned secondary diagnostic' in str(caught.value)
+    assert len(seen) == 1 and not seen[0].exists()
+    assert list(output.parent.glob('raptor-ghidra-work-*')) == []
+    assert not output.exists()
+    assert original_facts(original_project) == before

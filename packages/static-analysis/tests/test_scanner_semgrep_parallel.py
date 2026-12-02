@@ -994,3 +994,10 @@ class TestParallelAbortCancelsQueued:
                       source.index('def semgrep_scan_sequential(')]
         assert 'executor.shutdown(wait=True, cancel_futures=True)' in body
         assert 'with ThreadPoolExecutor' not in body
+
+
+@pytest.mark.parametrize('cap,expected', [(1, 1), (2, 2), (8, 4)])
+def test_native_jobs_cap_preserves_pack_cpu_share(cap, expected):
+    assert _scanner_mod._semgrep_jobs_per_worker(
+        n_configs=4, max_workers=4, cpu_count=16, jobs_cap=cap,
+    ) == expected

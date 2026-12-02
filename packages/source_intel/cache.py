@@ -22,6 +22,7 @@ guards against stale shapes.
 from __future__ import annotations
 
 import hashlib
+import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -56,8 +57,8 @@ class SourceIntelCache:
         rules_dir: Path | None = None,
     ) -> SourceIntelResult | None:
         """Lookup. Returns None on miss."""
-        key = self._key_for(target, rules_dir)
-        return self._entries.get(key)
+        key = self.key_for(target, rules_dir)
+        return self.get_by_key(key)
 
     def put(
         self,
@@ -66,8 +67,8 @@ class SourceIntelCache:
         result: SourceIntelResult,
     ) -> None:
         """Store result under (target, rules_hash)."""
-        key = self._key_for(target, rules_dir)
-        self._entries[key] = result
+        key = self.key_for(target, rules_dir)
+        self.put_by_key(key, result)
 
     # Key-carrying API: derive the key ONCE and reuse it for both the
     # lookup and the store. get()/put() each re-derive the key from
@@ -81,20 +82,44 @@ class SourceIntelCache:
         self,
         target: Path,
         rules_dir: Path | None = None,
-    ) -> tuple[str, str]:
-        """Derive the cache key for (target, rules_dir) as of now."""
+    ) -> tuple[str, str] | None:
+        """Return an ordinary key, or None when dependency selection forbids reuse."""
+        selection_known = True
+
+        def directory_probe(path: Path) -> bool:
+            nonlocal selection_known
+            try:
+                return stat.S_ISDIR(path.stat().st_mode)
+            except (FileNotFoundError, NotADirectoryError):
+                return False
+            except (OSError, ValueError):
+                selection_known = False
+                return False
+
+        try:
+            from packages.source_intel.discovery import _select_alias_scan_roots
+
+            roots = _select_alias_scan_roots(target, directory_probe=directory_probe)
+        except (ImportError, OSError, ValueError):
+            return None
+        if not selection_known or len(roots) > 1:
+            return None
         return self._key_for(target, rules_dir)
 
     def get_by_key(
-        self, key: tuple[str, str],
+        self, key: tuple[str, str] | None,
     ) -> SourceIntelResult | None:
-        """Lookup under a key from :meth:`key_for`. None on miss."""
+        """Lookup an admitted key; None bypasses all entry access."""
+        if key is None:
+            return None
         return self._entries.get(key)
 
     def put_by_key(
-        self, key: tuple[str, str], result: SourceIntelResult,
+        self, key: tuple[str, str] | None, result: SourceIntelResult,
     ) -> None:
-        """Store ``result`` under a key from :meth:`key_for`."""
+        """Store under an admitted key; None bypasses all entry access."""
+        if key is None:
+            return
         self._entries[key] = result
 
     def invalidate(self) -> None:

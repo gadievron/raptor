@@ -602,7 +602,8 @@ class TestRunRuleMocked:
             mock_run.return_value = MagicMock(stdout="", stderr="", returncode=0)
             run_rule(target, "p/x", env=custom_env, unsandboxed=True)
         kwargs = mock_run.call_args.kwargs
-        assert kwargs["env"] == custom_env
+        assert kwargs["env"] == dict(custom_env, PYTHONDONTWRITEBYTECODE="1")
+        assert custom_env == {"PATH": "/safe/path", "MY_VAR": "set"}
 
     def test_run_passes_timeout(self, tmp_path):
         target = tmp_path / "src"
@@ -1514,3 +1515,85 @@ def test_custom_runner_sidecar_publication_refusal_retains_current_result(tmp_pa
     assert any('cannot save' in error for error in result.errors)
     assert output.is_dir()
     assert not paths[0].exists()
+
+
+@pytest.mark.parametrize("caller_cache_flag", [None, "0"])
+def test_actual_python_launcher_never_writes_bytecode(tmp_path, caller_cache_flag):
+    import os
+
+    target = tmp_path / "owned.c"
+    target.write_text("int owned(void) { return 1; }\n")
+    rules = tmp_path / "owned.yaml"
+    rules.write_text("rules: []\n")
+    (tmp_path / "owned_version.py").write_text('VERSION = "1.172.0"\n')
+    launcher = tmp_path / "owned-scanner"
+    payload = _make_json_output(scanned=[str(target)])
+    sarif = _make_sarif(file=str(target))
+    launcher.write_text(
+        f"#!{sys.executable}\n"
+        "import sys\nfrom pathlib import Path\nimport owned_version\n"
+        "if '--version' in sys.argv:\n    print(owned_version.VERSION)\n"
+        "else:\n"
+        f"    Path(sys.argv[sys.argv.index('--json-output')+1]).write_text({payload!r})\n"
+        f"    print({sarif!r})\n"
+    )
+    launcher.chmod(0o700)
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+    if caller_cache_flag is not None:
+        env["PYTHONDONTWRITEBYTECODE"] = caller_cache_flag
+    before = dict(env)
+    result = run_rule(target, str(rules), semgrep_bin=str(launcher),
+                      env=env, unsandboxed=True)
+    assert result.ok, result.errors
+    assert result.files_examined == [str(target)]
+    assert len(result.findings) == 1
+    assert not (tmp_path / "__pycache__").exists()
+    assert env == before
+
+
+def test_default_native_job_count_uses_tuning(tmp_path, monkeypatch):
+    from core.config import RaptorConfig
+    monkeypatch.setattr(RaptorConfig, 'SEMGREP_JOBS', 2)
+    cmd = build_cmd(tmp_path, 'p/owned', semgrep_bin='owned-scanner')
+    assert cmd.count('--jobs') == 1
+    assert cmd[cmd.index('--jobs') + 1] == '2'
+
+
+@pytest.mark.parametrize('override', [
+    ['--jobs', '3'], ['--jobs=3'], ['-j', '3'], ['-j3'],
+])
+def test_explicit_native_jobs_keep_precedence(tmp_path, monkeypatch, override):
+    from core.config import RaptorConfig
+    monkeypatch.setattr(RaptorConfig, 'SEMGREP_JOBS', 2)
+    cmd = build_cmd(tmp_path, 'p/owned', semgrep_bin='owned-scanner', extra_args=override)
+    assert cmd[-len(override)-1:-1] == override
+    assert '--jobs' not in cmd or cmd[cmd.index('--jobs')+1] == '3'
+
+
+@pytest.mark.parametrize("partial", [
+    b"engine stalled: \xff", "engine stalled: message", None,
+    b"x" * 20000 + b"final diagnostic",
+])
+def test_timeout_keeps_only_bounded_stderr_and_no_partial_findings(tmp_path, partial):
+    import subprocess
+
+    def timeout_runner(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"],
+                                        output=b'{"runs":[{"results":[{"ruleId":"fake"}]}]}',
+                                        stderr=partial)
+
+    with patch("packages.semgrep.runner.is_available", return_value=True):
+        result = run_rule(tmp_path, "p/test", timeout=5,
+                          subprocess_runner=timeout_runner)
+    assert result.returncode == -1
+    assert not result.ok
+    assert not result.findings
+    assert not result.files_examined
+    assert not result.sarif
+    assert not result.json_output
+    assert any("Timeout after 5s" in error for error in result.errors)
+    assert len(result.stderr) <= 16384
+    if partial is not None:
+        assert "engine stalled" in result.stderr or "final diagnostic" in result.stderr
+    else:
+        assert result.stderr == ""

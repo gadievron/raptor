@@ -162,15 +162,27 @@ _EXT_LANGUAGE = {
     ".cs": "C#",
 }
 
+# Canonical inventory aliases retain this consumer's existing language vocabulary.
+_EXT_LANGUAGE.update({
+    alias: _EXT_LANGUAGE[family]
+    for alias, family in ((".pyw", ".py"), (".mts", ".ts"), (".cts", ".ts"))
+})
+
+
+def _path_language(path: str) -> str | None:
+    suffix = Path(path).suffix
+    # Preserve the inventory's case-sensitive GNU C++ convention.
+    return "C++" if suffix == ".C" else _EXT_LANGUAGE.get(suffix.lower())
+
 
 def infer_language_from_paths(paths: Sequence[str]) -> str:
     """Majority-vote language over changed-file extensions; "" when no
     recognised extension appears (the caller must then skip — guessing
     would poison the walk corpus)."""
     votes = Counter(
-        _EXT_LANGUAGE[Path(p).suffix.lower()]
+        language
         for p in paths
-        if Path(p).suffix.lower() in _EXT_LANGUAGE
+        if (language := _path_language(p)) is not None
     )
     if not votes:
         return ""

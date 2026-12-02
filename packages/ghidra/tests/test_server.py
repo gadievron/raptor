@@ -792,6 +792,7 @@ def test_worker_cases_in_private_process(tmp_path):
     root = Path(__file__).resolve().parents[3]
     env = {
         "PATH": os.defpath,
+        "PYTHONDONTWRITEBYTECODE": "1",
         "HOME": str(tmp_path / "home"),
         "TMPDIR": str(tmp_path),
         "XDG_CACHE_HOME": str(tmp_path / "cache"),
@@ -808,7 +809,7 @@ def test_worker_cases_in_private_process(tmp_path):
             env[name] = value
     try:
         result = subprocess.run(
-            [sys.executable, "-I", "-m", "pytest", "-q", "-n", "4",
+            [sys.executable, "-I", "-B", "-m", "pytest", "-q", "-n", "4",
              "--dist", "worksteal", "-o", "addopts=",
              "--import-mode=importlib", "-p", "no:cacheprovider",
              "--basetemp", str(tmp_path / "child-pytest"),

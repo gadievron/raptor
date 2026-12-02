@@ -70,6 +70,12 @@ _EXT_TO_LANGUAGE: dict[str, str] = {
     ".ps1": "powershell",
 }
 
+# Canonical inventory aliases retain this consumer's existing language vocabulary.
+_EXT_TO_LANGUAGE.update({
+    alias: _EXT_TO_LANGUAGE[family]
+    for alias, family in ((".pyw", ".py"), (".mts", ".ts"), (".cts", ".ts"))
+})
+
 # Intrinsically ambiguous extensions map to EVERY language they can
 # belong to: a header-only fix in a repo GitHub reports as {"C++"}
 # (no "C" entry in /languages) is still a source change, and forcing
@@ -83,6 +89,8 @@ _EXT_TO_LANGUAGES_MULTI: dict[str, frozenset[str]] = {
 
 
 def _langs_for_ext(ext: str) -> frozenset[str]:
+    if ext == ".C":
+        return frozenset({"c++"})
     multi = _EXT_TO_LANGUAGES_MULTI.get(ext)
     if multi:
         return multi
@@ -141,7 +149,9 @@ def _ext(path: str) -> str:
     stripped = name.lstrip(".")
     if "." not in stripped:
         return ""
-    return "." + stripped.rsplit(".", 1)[1].lower()
+    suffix = "." + stripped.rsplit(".", 1)[1]
+    # GNU .C denotes C++, independently of the lowercase .c family.
+    return suffix if suffix == ".C" else suffix.lower()
 
 
 def _non_source_breakdown(files: list[str]) -> str:

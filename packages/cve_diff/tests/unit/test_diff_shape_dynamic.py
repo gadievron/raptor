@@ -148,8 +148,37 @@ class TestExtensionParsing:
         assert shape_dynamic._ext(".gitignore") == ""
 
     def test_extension_case_insensitive(self) -> None:
-        payloads = {"x/y": {"C": 100}}
-        assert (
-            shape_dynamic.classify(["lib/Foo.C"], "x/y", _fetcher(payloads))
-            == "source"
-        )
+        for path, language in (("lib/module.PY", "Python"),
+                               ("lib/module.TS", "TypeScript")):
+            payloads = {"x/y": {language: 100}}
+            assert shape_dynamic.classify([path], "x/y", _fetcher(payloads)) == "source"
+
+
+class TestCanonicalSourceAliases:
+    def test_aliases_match_existing_repo_language_without_new_backend_claim(self):
+        for path, language in (("ui.pyw", "Python"), ("ui.PYW", "Python"),
+                               ("mod.mts", "TypeScript"), ("mod.cts", "TypeScript"),
+                               ("mod.MTS", "TypeScript")):
+            assert shape_dynamic.classify([path], "x/y", _fetcher({
+                "x/y": {language: 1},
+            })) == "source"
+            assert shape_dynamic.classify([path], "x/y", _fetcher({
+                "x/y": {"Rust": 1},
+            })) == "packaging_only"
+
+    def test_mixed_alias_files_keep_any_matching_source_family(self):
+        assert shape_dynamic.classify(["ui.pyw", "mod.cts"], "x/y", _fetcher({
+            "x/y": {"TypeScript": 1},
+        })) == "source"
+
+    def test_uppercase_c_preserves_cpp_not_c_and_header_ambiguity(self):
+        assert shape_dynamic.classify(["legacy.C"], "x/y", _fetcher({
+            "x/y": {"C++": 1},
+        })) == "source"
+        assert shape_dynamic.classify(["legacy.C"], "x/y", _fetcher({
+            "x/y": {"C": 1},
+        })) == "packaging_only"
+        assert shape_dynamic.classify(["legacy.c"], "x/y", _fetcher({
+            "x/y": {"C": 1},
+        })) == "source"
+        assert shape_dynamic._langs_for_ext(".h") == frozenset({"c", "c++", "objective-c"})
