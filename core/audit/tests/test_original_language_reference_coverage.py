@@ -202,12 +202,38 @@ def test_original_parser_routes_reference_from_actual_owned_source(tmp_path, lan
         assert request.entry_id == (entry_id if selection == "entry_id" else None)
         assert request.origin.source_identity == identity and request.origin.file == filename
         assert not queue.dequeue_batch(timeout=0)
-        answers = [event["answer"] for event in runtime.events() if event["event"] == "reference_answer"]
-        assert len(answers) == 1 and answers[0]["request_id"] == request.request_id
-        assert answers[0]["status"] in {"needs_target_facts", "ambiguous"}
-        assert entry_id in {entry["entry_id"] for entry in answers[0]["entries"]}
-        assert answers[0]["correspondence_ids"] == ()
-        assert all(entry["language"] == language for entry in answers[0]["entries"])
+        events = runtime.events()
+        answers = [event["answer"] for event in events if event["event"] == "reference_answer"]
+        already = [event for event in events
+                   if event["event"] == "reference_already_delivered"
+                   and event["request_id"] == request.request_id]
+        if already:
+            # Current initial references must not be resolved twice. Empty
+            # answers alone never pass: prove complete, current, owned delivery
+            # in this actual captured prompt and the exact dedup receipt.
+            assert len(already) == 1 and answers == []
+            assert entry_id in already[0]["entries"]
+            owned = ctx["language_reference_answers"]
+            delivery = result.review_result["language_reference_delivery"]
+            manifest = reference_inputs.reference_inputs_from_delivery(delivery, owned)
+            desired = lookup(request.request_id, request.subject,
+                             ReferenceContext(language), entry_id=request.entry_id)
+            assert reference_inputs.reference_answer_already_delivered(desired, manifest)
+            assert desired.status in {"needs_target_facts", "ambiguous"}
+            assert not desired.correspondence_ids
+            assert entry_id in {entry.entry_id for entry in desired.entries}
+            for entry in desired.entries:
+                assert entry.language == language
+                assert entry.render_core() in calls[0]
+                assert all(condition in calls[0] for condition in entry.conditions)
+                assert all(citation in calls[0] for citation in entry.citations)
+                assert all(example in calls[0] for example in entry.examples)
+        else:
+            assert len(answers) == 1 and answers[0]["request_id"] == request.request_id
+            assert answers[0]["status"] in {"needs_target_facts", "ambiguous"}
+            assert entry_id in {entry["entry_id"] for entry in answers[0]["entries"]}
+            assert answers[0]["correspondence_ids"] == ()
+            assert all(entry["language"] == language for entry in answers[0]["entries"])
     finally:
         runtime.close()
 

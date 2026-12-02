@@ -348,7 +348,7 @@ _DOM_DOCUMENT_CONDITIONS = (
 )
 _DOM_DOCUMENT_FACTS = (
     "actual runtime/platform and DOM API identity",
-    "node document and scripting context; policy; shown scope and escape paths",
+    "node document; policy; scope and escape paths",
 )
 _DOM_DOCUMENT_CITATIONS = (
     "https://dom.spec.whatwg.org/#dom-domimplementation-createhtmldocument",
@@ -365,6 +365,8 @@ ENTRIES += (
         summary="HTML parsing must be interpreted in the actual document execution context.",
         rule=_DOM_DOCUMENT_RULE, conditions=_DOM_DOCUMENT_CONDITIONS,
         required_target_facts=_DOM_DOCUMENT_FACTS, citations=_DOM_DOCUMENT_CITATIONS,
+        examples=("Local: function f() { const x = {}; }",
+                  "Escape: function f() { return {}; }"),
     ),
     ReferenceEntry(
         entry_id="typescript.dom-document-execution-context", version=2,
@@ -374,6 +376,8 @@ ENTRIES += (
         summary="HTML parsing must be interpreted in the actual document execution context.",
         rule=_DOM_DOCUMENT_RULE, conditions=_DOM_DOCUMENT_CONDITIONS,
         required_target_facts=_DOM_DOCUMENT_FACTS, citations=_DOM_DOCUMENT_CITATIONS,
+        examples=("Local: function f() { const x = {}; }",
+                  "Escape: function f() { return {}; }"),
     ),
     ReferenceEntry(
         entry_id="tsx.dom-document-execution-context", version=2,
@@ -383,5 +387,7 @@ ENTRIES += (
         summary="HTML parsing must be interpreted in the actual document execution context.",
         rule=_DOM_DOCUMENT_RULE, conditions=_DOM_DOCUMENT_CONDITIONS,
         required_target_facts=_DOM_DOCUMENT_FACTS, citations=_DOM_DOCUMENT_CITATIONS,
+        examples=("Local: function f() { const x = {}; }",
+                  "Escape: function f() { return {}; }"),
     ),
 )
