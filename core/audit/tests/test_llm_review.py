@@ -681,3 +681,49 @@ class TestConstraintKindSchemaValidation:
             REVIEW_SCHEMA_BLIND["properties"]["constraints"]
             is REVIEW_SCHEMA["properties"]["constraints"]
         )
+
+
+@pytest.mark.parametrize("status,hypothesis", [
+    ("suspicious", "Invalid caller argument raises a local exception; attacker path and wider consequence are unknown."),
+    ("finding", "Attacker-controlled input changes a parsed authorization target, conditional on the application using it for access checks."),
+    ("finding", "An unauthenticated request reaches an unhandled exception that terminates the shared service process."),
+])
+def test_default_security_prompt_separates_exception_impact_without_rewriting_verdict(
+        tmp_path, status, hypothesis):
+    """Capture the actual factory call; this is prompt DATA, not a G grant."""
+    harness = TestMakeReviewFn()
+    client = FakeLLMClient({"status": status, "body": hypothesis,
+                            "hypothesis": hypothesis})
+    reviewer = make_review_fn(client, escalate_clean=False)
+    outcome = reviewer(harness._ctx(), harness._config(tmp_path))
+    assert len(client.calls) == 1
+    system = client.calls[0]["system_prompt"]
+    assert "exception confined to one request do not by themselves establish" in system
+    assert "attacker-controlled route to the input" in system
+    assert "termination of a shared service/process" in system
+    assert "application-dependent authorization" in system
+    assert "request bounded caller/context evidence" in system
+    assert "do not force a clean status from missing context" in system
+    assert outcome.status == status
+    assert outcome.hypothesis == hypothesis
+    assert client.calls[0]["schema"] == REVIEW_SCHEMA
+
+
+@pytest.mark.parametrize("quality,override", [(True, None), (False, "Explicit bounded custom review instructions.")])
+def test_exception_security_guidance_does_not_replace_quality_or_explicit_prompt(
+        tmp_path, quality, override):
+    from core.audit.pipeline import ReviewMode
+    harness = TestMakeReviewFn()
+    client = FakeLLMClient({"status": "suspicious", "body": "Unresolved premise.",
+                            "hypothesis": "Unresolved premise."})
+    reviewer = make_review_fn(client, mode=ReviewMode.QUALITY if quality else ReviewMode.SECURITY,
+                              system_prompt=override, escalate_clean=False)
+    outcome = reviewer(harness._ctx(), harness._config(tmp_path))
+    assert len(client.calls) == 1
+    system = client.calls[0]["system_prompt"]
+    assert "SECURITY IMPACT FOR EXCEPTIONS" not in system
+    if override is not None:
+        assert system == override
+    else:
+        assert "a code reviewer looking for defects" in system
+    assert outcome.status == "suspicious"

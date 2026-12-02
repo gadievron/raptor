@@ -100,7 +100,7 @@ def test_pack_label_is_part_of_cache_context(monkeypatch):
     monkeypatch.setattr(resolver, "ReferenceAnswer", partial(resolver.ReferenceAnswer, pack_version="c-integers-next"))
     second = lookup("after", "", ReferenceContext("c"), entry_id="c.integer-conversion")
     assert second.entries == first.entries
-    assert first.pack_version == "c-integers-1" and second.pack_version == "c-integers-next"
+    assert first.pack_version == "c-integers-2" and second.pack_version == "c-integers-next"
     assert resolver._lookup_cached.cache_info().misses == before.misses + 1
 
 
@@ -171,3 +171,20 @@ def test_mutable_entry_contents_are_refused_instead_of_cached(monkeypatch):
     answer = lookup("owned", "conversion", ReferenceContext("c"))
     assert answer.status == "unsupported" and not answer.entries
     assert resolver._lookup_cached.cache_info().currsize == 0
+
+
+@pytest.mark.parametrize("owner", ["python_library", "security_notes"])
+@pytest.mark.parametrize("malformed", [[], (None,), (None,) * 257])
+def test_malformed_catalogue_owner_refuses_lookup_and_catalogue(monkeypatch, owner, malformed):
+    from core.language_reference import python_library, security_notes
+
+    module = {"python_library": python_library, "security_notes": security_notes}[owner]
+    # Warm reading first: malformed replacements must not reuse it.
+    before = lookup("before", "", ReferenceContext("python"), entry_id="python.bound-sql-values")
+    assert before.entries
+    monkeypatch.setattr(module, "ENTRIES", malformed)
+    after = lookup("after", "", ReferenceContext("python"), entry_id="python.bound-sql-values")
+    assert after.request_id == "after"
+    assert after.status == "unsupported" and after.entries == ()
+    with pytest.raises(ValueError, match="immutable bounds"):
+        resolver.reference_packs()

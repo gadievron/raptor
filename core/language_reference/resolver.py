@@ -34,6 +34,7 @@ class ReferenceEntry:
     required_target_facts: tuple[str, ...]
     citations: tuple[str, ...]
     prerequisites: tuple[str, ...] = ()
+    examples: tuple[str, ...] = ()
 
     def render_core(self) -> str:
         """One indivisible prompt unit; fitting must not slice its conditions."""
@@ -44,6 +45,8 @@ class ReferenceEntry:
             "Conditions: " + " ".join(self.conditions),
             "Target facts needed: " + "; ".join(self.required_target_facts),
             "Source: " + "; ".join(self.citations),
+            *(("Original examples (illustrative, not target evidence):\n" + "\n".join(self.examples),)
+              if self.examples else ()),
         ))
 
 
@@ -54,7 +57,7 @@ class ReferenceAnswer:
     entries: tuple[ReferenceEntry, ...] = ()
     reason: str = ""
     missing_facts: tuple[str, ...] = ()
-    pack_version: str = "c-integers-1"
+    pack_version: str = "c-integers-2"
     # Presentation provenance only, never applicability or delivery authority.
     selection_origin: Literal["requested", "initial"] = "requested"
     selection_kind: Literal["topic", "entry_id"] = "topic"
@@ -85,6 +88,65 @@ def _tokens(text: str) -> frozenset[str]:
     return frozenset(_TOKEN.findall(text.casefold())) - _STOP_WORDS
 
 
+def reference_packs() -> tuple[tuple[str, tuple[ReferenceEntry, ...]], ...]:
+    """One owned catalogue for lookup, delivered-input checks and resume.
+
+    Existing C and Python entries retain their identity; their enlarged
+    packs have successor versions. Other languages have separate pack labels.
+    A changed entry or example is part of the cache and rendered identity.
+    """
+    from .c_integer import ENTRIES
+    from . import python_library, security_notes
+
+    def validate_entries(entries):
+        if (not isinstance(entries, tuple) or len(entries) > _MAX_PACK_ENTRIES
+                or any(not isinstance(entry, ReferenceEntry) for entry in entries)):
+            raise ValueError("reference pack is outside immutable bounds")
+
+    # Validate raw owners before composition or reading member attributes.
+    # In particular, a mutable catalogue must never be repaired by tuple().
+    entries: tuple[ReferenceEntry, ...]
+    for entries in (ENTRIES, python_library.ENTRIES, security_notes.ENTRIES):
+        validate_entries(entries)
+    labels = security_notes.PACK_VERSIONS
+    if (not isinstance(labels, tuple) or len(labels) > 32
+            or any(not isinstance(row, tuple) or len(row) != 2
+                   or any(not isinstance(value, str) or not value for value in row)
+                   for row in labels)):
+        raise ValueError("invalid reference pack labels")
+    notes = {language: tuple(e for e in security_notes.ENTRIES if e.language == language)
+             for language in dict.fromkeys(e.language for e in security_notes.ENTRIES)}
+    packs = (
+        (ReferenceAnswer("", "unsupported").pack_version, ENTRIES + notes["c"]),
+        (python_library.PACK_VERSION, python_library.ENTRIES + notes["python"]),
+        *((version, notes[language]) for language, version in security_notes.PACK_VERSIONS
+          if language not in {"c", "python"}),
+    )
+    for version, entries in packs:
+        validate_entries(entries)
+        if not isinstance(version, str) or not version:
+            raise ValueError("invalid reference pack version")
+    return packs
+
+
+def _pack_for_language(language: str):
+    # A language/version spelling is never an alias for another pack.
+    matches = tuple((version, entries) for version, entries in reference_packs()
+                    if entries and all(e.language == language for e in entries))
+    return matches[0] if len(matches) == 1 else ("", ())
+
+
+def _missing_context_facts(context: ReferenceContext) -> tuple[str, ...]:
+    # An edition label does not identify these target runtime contracts.
+    mode_facts = {
+        "tsx": ("JSX transform and runtime identity",),
+        "shell": ("shell dialect",),
+        "asm": ("ISA", "execution mode", "assembler syntax"),
+        "yaml": ("YAML schema and parser", "workflow consumer"),
+    }
+    return (("language edition",) if context.edition is None else ()) + mode_facts.get(context.language, ())
+
+
 def lookup(
     request_id: str,
     topic: str,
@@ -99,20 +161,33 @@ def lookup(
     Prerequisites travel with each candidate so promotion conditions cannot
     disappear from the usual-conversions rule.
     """
-    from .c_integer import ENTRIES
+    if context.language == "inc":
+        return ReferenceAnswer(request_id, "unsupported",
+                               reason="ambiguous include language; refine source content before lookup",
+                               pack_version="",
+                               selection_kind="entry_id" if entry_id is not None else "topic")
+    try:
+        pack_version, entries = _pack_for_language(context.language)
+    except (ValueError, KeyError):
+        return ReferenceAnswer(request_id, "unsupported",
+                               reason="reference pack is outside immutable bounds",
+                               pack_version="")
 
     if not isinstance(topic, str) or len(topic) > _MAX_TOPIC_CHARS:
-        return ReferenceAnswer(request_id, "unsupported", reason="invalid or oversized topic")
-    if not isinstance(ENTRIES, tuple) or len(ENTRIES) > _MAX_PACK_ENTRIES:
-        return ReferenceAnswer(request_id, "unsupported", reason="reference pack is outside immutable bounds")
+        return ReferenceAnswer(request_id, "unsupported", reason="invalid or oversized topic",
+                               pack_version=pack_version)
+    if not isinstance(entries, tuple) or len(entries) > _MAX_PACK_ENTRIES:
+        return ReferenceAnswer(request_id, "unsupported", reason="reference pack is outside immutable bounds",
+                               pack_version=pack_version)
     if entry_id is not None and (not isinstance(entry_id, str) or len(entry_id) > _MAX_ENTRY_ID_CHARS):
-        return ReferenceAnswer(request_id, "unsupported", reason="invalid reference entry identity")
+        return ReferenceAnswer(request_id, "unsupported", reason="invalid reference entry identity",
+                               pack_version=pack_version)
     terms = _tokens(topic) if entry_id is None else frozenset()
-    pack_version = ReferenceAnswer("", "unsupported").pack_version
     try:
-        answer = _lookup_cached(terms, context, entry_id, ENTRIES, pack_version)
+        answer = _lookup_cached(terms, context, entry_id, entries, pack_version)
     except TypeError:
-        return ReferenceAnswer(request_id, "unsupported", reason="reference lookup inputs are not immutable")
+        return ReferenceAnswer(request_id, "unsupported", reason="reference lookup inputs are not immutable",
+                               pack_version=pack_version)
     return replace(answer, request_id=request_id, pack_version=pack_version,
                    selection_kind="entry_id" if entry_id is not None else "topic")
 
@@ -179,13 +254,16 @@ def _lookup_cached(
     for candidate in candidates:
         add(candidate)
     entries = tuple(bundle.values())
+    missing_facts = _missing_context_facts(context)
     if len(candidates) > 1:
         return ReferenceAnswer(request_id, "ambiguous", entries,
                                "near-ranked reading candidates; applicability is not established",
-                               ("language edition",) if context.edition is None else ())
-    if context.edition is None:
+                               missing_facts)
+    if missing_facts:
         return ReferenceAnswer(request_id, "needs_target_facts", entries,
-                               "conditional C11 material; target language edition is unknown",
-                               ("language edition",))
+                               ("conditional C11 material; target language edition is unknown" if context.language == "c" else
+                                "conditional Python 3 material; target language edition is unknown" if context.language == "python" else
+                                "conditional reference material; target edition or runtime facts are unknown"),
+                               missing_facts)
     return ReferenceAnswer(request_id, "answered", entries,
                            "reference supplied; target applicability still requires code review")

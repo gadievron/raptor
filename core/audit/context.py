@@ -1201,6 +1201,7 @@ def format_context_for_prompt(
     caller_delivery_sink: Callable[[list[dict]], None] | None = None,
     knowledge_delivery_sink: Callable[[dict[str, list[dict]]], None] | None = None,
     external_delivery_sink: Callable[[list[dict]], None] | None = None,
+    primary_delivery_sink: Callable[[dict], None] | None = None,
 ) -> str:
     """Format a context slice as text for the LLM prompt.
 
@@ -1231,6 +1232,11 @@ def format_context_for_prompt(
     ctx.pop("language_reference_delivery", None)
     ctx.pop("source_study_delivery", None)
     ctx.pop("caller_context_delivery", None)
+    from .ordinary_primary_publication import (
+        _FAILED_PROMPT_ADVISORY_BINDING, _original_scalar_function_binding_current)
+    if not _original_scalar_function_binding_current(_FAILED_PROMPT_ADVISORY_BINDING,None):
+        raise ValueError('failed_recovery_advisory_facade_binding_changed')
+    failed_recovery_advisory = _FAILED_PROMPT_ADVISORY_BINDING[2](ctx)
     from copy import deepcopy
 
     initial_binary_type_context = ({"is_binary": ctx.get("is_binary"),
@@ -1309,7 +1315,10 @@ def format_context_for_prompt(
         deliver_knowledge_context([], omission_reason="glance_packet")
         if caller_requests:
             deliver_caller_context([], omission_reason="glance_packet")
-        glance = _format_glance_prompt(ctx)
+        glance_ctx=dict(ctx)
+        glance_material=tuple(glance_ctx.get(name) for name in
+            ("file","function","line_start","source","language"))
+        glance = _format_glance_prompt(glance_ctx if primary_delivery_sink is not None else ctx)
         from .synthesis_review_context import render_synthesis_review_context
         synthesis_context = render_synthesis_review_context(ctx.get("synthesis_review_context"))
         if synthesis_context:
@@ -1332,6 +1341,8 @@ def format_context_for_prompt(
     from core.llm.prompt_budget import PromptSection, fit_to_budget_report
 
     sections: list[PromptSection] = []
+    if failed_recovery_advisory:
+        sections.append(PromptSection('failed_review_recovery',failed_recovery_advisory,0))
     if isinstance(abi_owner, BinaryIntegerContext):
         sections.append(PromptSection("integer_abi_context", abi_owner.render(), 1))
     from .review_claims import prepare_history_presentation, source_fragment
@@ -1655,7 +1666,13 @@ def format_context_for_prompt(
         sections.append(PromptSection("callers", "\n".join(cp), 1))
 
     if ctx.get("callees"):
-        cp = ["\n### Callees (1-hop)"]
+        cp = ["\n### Callees (1-hop)",
+              "Source snippets are bounded excerpts, not complete callee "
+              "contracts. Omitted statements may initialize state, validate "
+              "inputs or change return conditions; absence from an excerpt "
+              "does not prove absence from the callee. A callee name or "
+              "partial snippet does not establish a guarantee either: "
+              "cite its implementing source or leave that premise unresolved."]
         for c in ctx["callees"][:MAX_PROMPT_CALLEES]:
             line = _defend_line(c.get('line_start', '?'))
             ident = _defend_identifier(
@@ -1975,7 +1992,14 @@ def format_context_for_prompt(
     if ctx.get("co_accessor_analysis"):
         sections.append(PromptSection(
             "co_accessor_analysis",
-            "\n### Co-accessor analysis\n"
+            "\n### Co-accessor candidates (lexical hints)\n"
+            "These are raw-source token matches and can include comments or strings. "
+            "Field spellings may belong to different objects or types. The index "
+            "does not resolve read/write access, immutability, caller serialization "
+            "or a lock dominating an access. A lock-call token elsewhere in a "
+            "function does not prove this field is protected. Verify the actual "
+            "shared mutation and synchronization contract before alleging a race; "
+            "these candidates are neither proof of a conflict nor proof of safety.\n"
             + wrap_untrusted(
                 str(ctx["co_accessor_analysis"]),
                 kind="co-accessor-analysis",
@@ -2167,7 +2191,7 @@ def format_context_for_prompt(
         narrowed = ctx.get("sink_narrowed_classes", [])
         review_mode = ctx.get("review_mode", "security")
         if review_mode == "quality":
-            focus = (
+            focus: str | list[str] = (
                 "Focus on: logic bugs, resource handling, error paths, "
                 "contract violations, concurrency."
             )
@@ -2319,6 +2343,29 @@ def format_context_for_prompt(
         for key, count in ctx["prior_attempts"]["failure_summary"].items():
             fp.append(f"- {key}: {count}x")
         sections.append(PromptSection("failure_summary", "\n".join(fp), 3))
+
+    if patterns_in_system and ctx.get("strategy_primers"):
+        # The library is shared across functions, but selection is not.
+        # Recover only exact shipped primer identities; target-derived text
+        # must never become a trusted strategy label or cache-prefix input.
+        from .strategy import ALL_STRATEGIES, STRATEGY_PRIMERS
+
+        selected_primers = ctx["strategy_primers"]
+        focus = [
+            name.replace("_", " ") for name in sorted(ALL_STRATEGIES)
+            if STRATEGY_PRIMERS.get(name) in selected_primers
+            and STRATEGY_PRIMERS.get(name) is not None
+        ]
+        if focus:
+            sections.append(PromptSection(
+                "strategy_focus",
+                "\n### Selected review focus\n"
+                + ", ".join(focus)
+                + ". These are investigation hints from the pattern library, "
+                "not evidence of a defect. Check source and reachability; "
+                "retain other concrete hypotheses.",
+                1,
+            ))
 
     primers_for_prompt = (
         ctx.get("dynamic_primers") if patterns_in_system
@@ -3007,7 +3054,10 @@ def format_context_for_prompt(
     if ctx.get("chain_findings"):
         callers = [cf for cf in ctx["chain_findings"] if cf.get("direction") == "caller"]
         callees = [cf for cf in ctx["chain_findings"] if cf.get("direction") != "caller"]
-        cp = ["\n### Connected findings (from this review pass)"]
+        cp = ["\n### Connected findings (from this review pass)",
+              "These are neighbouring review claims, not independent "
+              "proof. Recheck their assumptions against current source "
+              "and matching tool receipts before using them here."]
         # Same defence rationale as callee_findings above: prior-LLM
         # hypothesis/body text is untrusted and self-propagating when
         # rendered raw into a neighbour's prompt.
@@ -3015,7 +3065,7 @@ def format_context_for_prompt(
             label = f"{direction}, "
             label += _defend_identifier(cf.get("status", "?"), max_length=32)
             if cf.get("evidence_tool"):
-                label += ", confirmed by " + _defend_identifier(
+                label += ", reported evidence reference: " + _defend_identifier(
                     cf["evidence_tool"], max_length=128,
                 )
             parts = [
@@ -3039,16 +3089,18 @@ def format_context_for_prompt(
 
         if callees:
             cp.append(
-                "The following functions CALLED BY this code were found "
-                "vulnerable or suspicious. Does this function pass "
+                "The following functions CALLED BY this code were reported "
+                "as finding or suspicious. If the reported defect is valid, "
+                "does this function pass "
                 "unsanitised or attacker-controlled input to them?",
             )
             for cf in callees:
                 cp.extend(_chain_entry(cf, "callee"))
         if callers:
             cp.append(
-                "\nThe following CALLERS of this function were found "
-                "vulnerable or suspicious. Does this function consume "
+                "\nThe following CALLERS of this function were reported "
+                "as finding or suspicious. If the reported defect is valid, "
+                "does this function consume "
                 "corrupted or attacker-controlled output from them, "
                 "or does a vulnerability in the caller depend on this "
                 "function's return value or side effects?",

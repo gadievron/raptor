@@ -2,6 +2,7 @@
 
 import ast
 import types
+import sys
 
 import pytest
 
@@ -58,7 +59,20 @@ def test_name_free_comprehension_headers_preserve_body_cells(annotation, future,
     code, summaries = summarise(source_for(annotation, deep=deep, future=future, returns=returns))
     outer = next(c for c in code.co_consts if isinstance(c, types.CodeType) and c.co_name == 'handle')
     nested = next(c for c in outer.co_consts if isinstance(c, types.CodeType) and c.co_name == 'nested')
-    assert 'raw' in nested.co_freevars
+    # CPython 3.13 evaluates ordinary annotations in the enclosing
+    # scope: its inlined comprehension target creates a local cell.
+    # 3.14 defers annotation evaluation in a separate scope. This is
+    # compiler metadata, not an exemption from the taint refusal below.
+    shadows_in_313 = (not future and sys.version_info < (3, 14)
+                      and annotation in ['[0 for raw in ()]'])
+    if shadows_in_313:
+        owner = (next(c for c in nested.co_consts
+                      if isinstance(c, types.CodeType) and c.co_name == 'middle')
+                 if deep else nested)
+        assert 'raw' in owner.co_cellvars
+        assert 'raw' not in nested.co_freevars
+    else:
+        assert 'raw' in nested.co_freevars
     assert summaries['handle'].summary_unknown
 
 

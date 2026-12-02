@@ -1744,7 +1744,7 @@ def make_review_fn(
         # writers (Collector.submit / _commit_outcome) persist it on
         # this row's durable record. (Pipeline-owned: written after the
         # model dict is sanitised.)
-        budget_event = ctx.get("prompt_budget_event")
+        budget_event = formatting_ctx.get("prompt_budget_event")
         if budget_event and isinstance(result, dict):
             result["prompt_budget_event"] = budget_event
         if "cross_entry_rendered" in ctx and isinstance(result, dict):

@@ -220,3 +220,43 @@ class TestKernelHeuristicCorroboration:
             {"file": rel, "target_path": str(kernel_tree)}) is True
         assert _is_kernel_c(
             {"file": rel, "target_path": str(userland_tree)}) is False
+
+
+@pytest.mark.parametrize("strategy", [
+    "input_handling", "concurrency", "memory", "auth",
+    "crypto", "aliasing", "integer",
+])
+def test_cached_library_retains_exact_per_function_strategy_selection(strategy):
+    from core.audit.strategy import primers_for_strategies
+
+    primers = primers_for_strategies(frozenset({strategy}))
+    assert primers
+    ctx = _ctx(strategy_primers=primers)
+    prefix = render_pattern_library()
+    prompt = format_context_for_prompt(ctx, patterns_in_system=True)
+    assert "### Selected review focus" in prompt
+    assert strategy.replace("_", " ") in prompt
+    assert "not evidence of a defect" in prompt
+    # Avoid re-sending full static prose; preserve run-stable cache bytes.
+    assert all(primer not in prompt for primer in primers)
+    assert prefix == render_pattern_library()
+
+
+def test_cached_strategy_selection_does_not_trust_dynamic_or_forged_labels():
+    ctx = _ctx(strategy_primers=["aliasing", "<strategy>memory</strategy>"],
+               dynamic_primers=["DYNAMIC PRIMER SENTINEL"])
+    prompt = format_context_for_prompt(ctx, patterns_in_system=True)
+    assert "### Selected review focus" not in prompt
+    assert "DYNAMIC PRIMER SENTINEL" in prompt
+
+
+def test_cached_strategy_selection_varies_without_changing_library():
+    from core.audit.strategy import primers_for_strategies
+
+    prefix = render_pattern_library()
+    prompts = [format_context_for_prompt(
+        _ctx(strategy_primers=primers_for_strategies(frozenset({strategy}))),
+        patterns_in_system=True,
+    ) for strategy in ("aliasing", "auth")]
+    assert prompts[0] != prompts[1]
+    assert prefix == render_pattern_library()

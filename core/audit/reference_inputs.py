@@ -209,25 +209,31 @@ def reference_inputs_current(snapshot: object) -> bool:
     entries, complete = _decode(snapshot)
     if not complete or not entries:
         return False
-    from core.language_reference import c_integer
+    from core.language_reference.resolver import reference_packs
 
-    # The current resolver uses this default pack label; labels alone are not
-    # content identities. Both rendered contents and entry versions must match.
-    pack = ReferenceAnswer("", "unsupported").pack_version
+    # Catalogue labels alone are not content identities. Rendered contents,
+    # entry versions and prerequisite membership must all remain current.
     current: dict[str, _Entry] = {}
-    if not isinstance(c_integer.ENTRIES, tuple) or len(c_integer.ENTRIES) > _MAX_PACK_ENTRIES:
-        return False
     prerequisites: dict[str, tuple[str, ...]] = {}
-    for entry in c_integer.ENTRIES:
-        identity = _render_identity(entry, pack)
-        if identity is None or identity[0] in current:
+    try:
+        packs = reference_packs()
+    except (ValueError, KeyError):
+        return False
+    if not isinstance(packs, tuple) or len(packs) > 32:
+        return False
+    for pack, members in packs:
+        if not isinstance(members, tuple) or len(members) > _MAX_PACK_ENTRIES:
             return False
-        required = entry.prerequisites
-        if (not isinstance(required, tuple) or len(required) > MAX_ENTRIES
-                or any(not isinstance(item, str) or _ID.fullmatch(item) is None for item in required)):
-            return False
-        current[identity[0]] = identity
-        prerequisites[identity[0]] = required
+        for entry in members:
+            identity = _render_identity(entry, pack)
+            if identity is None or identity[0] in current:
+                return False
+            required = entry.prerequisites
+            if (not isinstance(required, tuple) or len(required) > MAX_ENTRIES
+                    or any(not isinstance(item, str) or _ID.fullmatch(item) is None for item in required)):
+                return False
+            current[identity[0]] = identity
+            prerequisites[identity[0]] = required
     delivered_ids = {entry[0] for entry in entries}
     # A newly required entry must have actually travelled in the old packet.
     # Its own identity and prerequisites are checked by the same finite set.
