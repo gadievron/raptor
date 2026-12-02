@@ -51,7 +51,7 @@ def should_defer_optional_refinement(runtime,config,ctx,outcome):
     with runtime._lock:
         observation=runtime._primary_source_observations.get(key)
         cycle=runtime._cycles.get(key)
-        if (type(observation) is not tuple or len(observation)!=3 or observation[2] is not outcome
+        if (type(observation) is not tuple or len(observation)!=3
                 or type(cycle) is not KnowledgeCycle or type(cycle.requests) is not MappingProxyType):
             return False
         owner,receipt,_=observation
@@ -85,6 +85,16 @@ def should_defer_optional_refinement(runtime,config,ctx,outcome):
             or type(args) is not tuple or len(args)!=6 or args[0] is not runtime.study_queue or args[1] is not config
             or type(kwargs) is not dict or dict.get(kwargs,'knowledge_runtime') is not runtime):
         return False
+    # Configured scalar native review returns an original DERIVED copy.
+    # The observation stores its original raw native return, not that copy.
+    # Validate the existing private processing ticket; never reconstruct one.
+    from . import ordinary_primary_publication as publication
+    ticket=publication._ticket(outcome)
+    if (ticket is None or publication._g_read(ticket,'native') is not observation[2]
+            or publication._g_read(ticket,'receipt') is not receipt
+            or publication._g_read(ticket,'outcome') is not outcome
+            or not publication._native_physical(ticket)):
+        return False
     if not receipt.current(ctx):return False
     # Physical source measurement above precedes pure locked identity checks.
     from .assessment_publication import _RUN_OWNER_LOCK
@@ -92,6 +102,8 @@ def should_defer_optional_refinement(runtime,config,ctx,outcome):
         if (runtime._closed or runtime._sources_closed or key in runtime._unknown_calls
                 or runtime._primary_source_observations.get(key) is not observation
                 or runtime._cycles.get(key) is not cycle
+                or publication._ticket(outcome) is not ticket
+                or not publication._native_pure(ticket)
                 or not primary.original_input_lifetime_current(receipt,ctx)
                 or not primary._original_owner_current(owner)):
             return False
