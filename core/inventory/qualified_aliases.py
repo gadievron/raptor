@@ -161,7 +161,7 @@ class QualifiedAliasIndex:
 
 def _fact(name: object, raw: object, scope: dict, language: str,
           limits: QualifiedAliasLimits) -> _Alias | None:
-    if (not _identifier(name, limits) or not isinstance(raw, dict)
+    if (not isinstance(name, str) or not _identifier(name, limits) or not isinstance(raw, dict)
             or set(raw) != {"target", "absolute", "end_byte", "lang"}
             or raw.get("lang") != language or type(raw.get("absolute")) is not bool):
         return None
@@ -289,7 +289,7 @@ def _lookup(index: QualifiedAliasIndex, scope_id: str, name: str, before: int
 
 
 def _ancestors(index: QualifiedAliasIndex, scope_id: str) -> tuple[_Scope, ...] | None:
-    result = []
+    result: list[_Scope] = []
     seen: set[str] = set()
     current = index._scopes.get(scope_id)
     for _ in range(index._limits.ancestry):
