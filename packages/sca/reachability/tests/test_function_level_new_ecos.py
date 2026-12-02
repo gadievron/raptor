@@ -57,8 +57,22 @@ def _imported() -> Reachability:
     )
 
 
+def _assert_real_namespace_uncertainty(target: Path, qualified_name: str):
+    """Retain actual producer losses, not a mocked resolver/old import shortcut."""
+    from core.inventory import build_inventory
+    from core.analysis.reachability import Verdict, function_called
+    inventory = build_inventory(str(target), str(target.parent / (target.name + '-inventory')),
+                                parallel=False)
+    observed = function_called(inventory, qualified_name)
+    assert observed.verdict is Verdict.UNCERTAIN
+    assert observed.evidence == ()
+    assert any(reason.startswith('namespace_lookup_')
+               for _file, reason in observed.uncertain_reasons)
+    return inventory
+
+
 # ---------------------------------------------------------------------------
-# Cargo
+# Cargo: supported positive and proven-absence controls below remain unchanged.
 # ---------------------------------------------------------------------------
 
 pytest.importorskip("tree_sitter_rust")
@@ -221,7 +235,7 @@ def test_rubygems_symbol_map_filters_by_prefix():
     assert "PyPI:json@1.0" not in out
 
 
-def test_rubygems_refine_likely_called(tmp_path: Path):
+def test_rubygems_unbound_receiver_uncertainty_preserves_imported(tmp_path: Path):
     from packages.sca.reachability.rubygems_function_level import (
         refine_rubygems_verdicts,
     )
@@ -230,12 +244,16 @@ def test_rubygems_refine_likely_called(tmp_path: Path):
     )
     deps = [_dep("json", "2.0.0", "RubyGems")]
     out: Dict[str, Reachability] = {deps[0].key(): _imported()}
+    # Ruby require does not bind lowercase receiver json to an imported module.
+    inventory = _assert_real_namespace_uncertainty(tmp_path, 'json.parse')
+    prior = out[deps[0].key()]
     refine_rubygems_verdicts(
         deps, out,
-        target=tmp_path,
+        target=tmp_path, inventory=inventory,
         rubygems_symbol_map={deps[0].key(): ["json.parse"]},
     )
-    assert out[deps[0].key()].verdict == "likely_called"
+    assert out[deps[0].key()] is prior
+    assert prior.verdict == "imported"
 
 
 _ACTIONPACK_ADV = _Adv(ecosystem_specific={
@@ -244,11 +262,8 @@ _ACTIONPACK_ADV = _Adv(ecosystem_specific={
 })
 
 
-def test_rubygems_ruby_style_symbol_called_not_downgraded(tmp_path: Path):
-    """Ruby advisories qualify symbols with '::' and '#'. The
-    resolver splits on '.' only, so without normalisation a real
-    call of the affected method would read NOT_CALLED and the dep
-    would be wrongly downgraded at high confidence."""
+def test_rubygems_normalized_external_constant_uncertainty_preserves_imported(tmp_path: Path):
+    """Preserve imported when real source-bound lookup cannot prove call or absence."""
     from packages.sca.reachability.rubygems_function_level import (
         build_rubygems_symbol_map,
         refine_rubygems_verdicts,
@@ -267,10 +282,14 @@ def test_rubygems_ruby_style_symbol_called_not_downgraded(tmp_path: Path):
     )
     deps = [_dep("actionpack", "7.0.0", "RubyGems")]
     out: Dict[str, Reachability] = {deps[0].key(): _imported()}
+    # Ruby constant dispatch remains uncertain; OSV separator normalization must not become availability proof.
+    inventory = _assert_real_namespace_uncertainty(tmp_path, 'ActionDispatch.Routing.Mapper.draw')
+    prior = out[deps[0].key()]
     refine_rubygems_verdicts(
-        deps, out, target=tmp_path, rubygems_symbol_map=smap,
+        deps, out, target=tmp_path, inventory=inventory, rubygems_symbol_map=smap,
     )
-    assert out[deps[0].key()].verdict == "likely_called"
+    assert out[deps[0].key()] is prior
+    assert prior.verdict == "imported"
 
 
 def test_rubygems_ruby_style_symbol_uncalled_still_downgraded(tmp_path: Path):
@@ -321,18 +340,8 @@ def test_nuget_symbol_map_filters_by_prefix():
     assert "npm:json@1.0" not in out
 
 
-def test_nuget_refine_likely_called_explicit_class_alias(tmp_path: Path):
-    """C# ``using Namespace`` only brings the namespace into scope —
-    classes inside it aren't bound directly. Function-level
-    matching works cleanly when the source uses an explicit alias
-    like ``using JsonConvert = Newtonsoft.Json.JsonConvert;`` or
-    when the OSV qualified name matches the chain shape directly.
-
-    For the bare ``using Namespace`` shape, function-level
-    reachability is best-effort — verdict stays ``imported``
-    (preserved) when the chain head doesn't match the import map.
-    Documenting this limitation rather than over-claiming a match.
-    """
+def test_nuget_external_class_alias_uncertainty_preserves_imported(tmp_path: Path):
+    """Preserve imported when real source-bound lookup cannot prove call or absence."""
     from packages.sca.reachability.nuget_function_level import (
         refine_nuget_verdicts,
     )
@@ -342,15 +351,19 @@ def test_nuget_refine_likely_called_explicit_class_alias(tmp_path: Path):
     )
     deps = [_dep("Newtonsoft.Json", "13.0.1", "NuGet")]
     out: Dict[str, Reachability] = {deps[0].key(): _imported()}
+    # Explicit external class alias is candidate identity without assembly availability or dispatch proof.
+    inventory = _assert_real_namespace_uncertainty(tmp_path, 'Newtonsoft.Json.JsonConvert.DeserializeObject')
+    prior = out[deps[0].key()]
     refine_nuget_verdicts(
         deps, out,
-        target=tmp_path,
+        target=tmp_path, inventory=inventory,
         nuget_symbol_map={
             deps[0].key():
                 ["Newtonsoft.Json.JsonConvert.DeserializeObject"],
         },
     )
-    assert out[deps[0].key()].verdict == "likely_called"
+    assert out[deps[0].key()] is prior
+    assert prior.verdict == "imported"
 
 
 def test_nuget_bare_namespace_using_preserves_imported(tmp_path: Path):
@@ -380,13 +393,10 @@ def test_nuget_bare_namespace_using_preserves_imported(tmp_path: Path):
     assert out[deps[0].key()].verdict == "imported"
 
 
-def test_nuget_bare_namespace_without_class_call_still_downgrades(
+def test_nuget_unresolved_namespace_absence_preserves_imported(
     tmp_path: Path,
 ):
-    """Counter-direction: the namespace is ``using``-bound but the
-    affected class/method is never mentioned — NOT_CALLED is
-    well-supported and the downgrade must still fire (the
-    bare-using mask may not disable the tier's suppression arm)."""
+    """Preserve imported when real source-bound lookup cannot prove call or absence."""
     from packages.sca.reachability.nuget_function_level import (
         refine_nuget_verdicts,
     )
@@ -396,15 +406,19 @@ def test_nuget_bare_namespace_without_class_call_still_downgrades(
     )
     deps = [_dep("Newtonsoft.Json", "13.0.1", "NuGet")]
     out: Dict[str, Reachability] = {deps[0].key(): _imported()}
+    # Unmodelled using plus unresolved external Other call cannot certify affected-function absence.
+    inventory = _assert_real_namespace_uncertainty(tmp_path, 'Newtonsoft.Json.JsonConvert.DeserializeObject')
+    prior = out[deps[0].key()]
     refine_nuget_verdicts(
         deps, out,
-        target=tmp_path,
+        target=tmp_path, inventory=inventory,
         nuget_symbol_map={
             deps[0].key():
                 ["Newtonsoft.Json.JsonConvert.DeserializeObject"],
         },
     )
-    assert out[deps[0].key()].verdict == "not_function_reachable"
+    assert out[deps[0].key()] is prior
+    assert prior.verdict == "imported"
 
 
 # ---------------------------------------------------------------------------
@@ -433,15 +447,8 @@ def test_packagist_symbol_map_filters_by_prefix():
     assert "npm:foo@1.0" not in out
 
 
-def test_packagist_refine_likely_called(tmp_path: Path):
-    """A genuinely-called OSV symbol MUST land on ``likely_called``.
-
-    The symbol map is built through the real producer from the OSV
-    backslash shape (``Request::create`` under a ``Foo\\Bar`` path)
-    — hand-set dotted maps masked the missing ``\\`` normalisation,
-    and the previous three-way ``in (...)`` assert accepted every
-    possible verdict including the false high-confidence
-    ``not_function_reachable`` downgrade."""
+def test_packagist_normalized_external_class_uncertainty_preserves_imported(tmp_path: Path):
+    """Preserve imported when real source-bound lookup cannot prove call or absence."""
     from packages.sca.reachability.packagist_function_level import (
         build_packagist_symbol_map,
         refine_packagist_verdicts,
@@ -462,19 +469,20 @@ def test_packagist_refine_likely_called(tmp_path: Path):
         "Symfony.Component.HttpFoundation.Request.create",
     ]
     out: Dict[str, Reachability] = {deps[0].key(): _imported()}
+    # PHP imported class static dispatch remains candidate-only; normalized OSV spelling is not availability proof.
+    inventory = _assert_real_namespace_uncertainty(tmp_path, 'Symfony.Component.HttpFoundation.Request.create')
+    prior = out[deps[0].key()]
     refine_packagist_verdicts(
         deps, out,
-        target=tmp_path,
+        target=tmp_path, inventory=inventory,
         packagist_symbol_map=symbol_map,
     )
-    assert out[deps[0].key()].verdict == "likely_called"
+    assert out[deps[0].key()] is prior
+    assert prior.verdict == "imported"
 
 
-def test_packagist_refine_not_called_still_downgrades(tmp_path: Path):
-    """Counter-direction: the namespace is imported but the affected
-    symbol is never called — the downgrade to
-    ``not_function_reachable`` must still fire (the separator fix
-    may not silently disable the tier's suppression arm)."""
+def test_packagist_unresolved_external_method_absence_preserves_imported(tmp_path: Path):
+    """Preserve imported when real source-bound lookup cannot prove call or absence."""
     from packages.sca.reachability.packagist_function_level import (
         build_packagist_symbol_map,
         refine_packagist_verdicts,
@@ -492,9 +500,13 @@ def test_packagist_refine_not_called_still_downgrades(tmp_path: Path):
         _OsvResult(dep_key=deps[0].key(), advisories=[adv]),
     ])
     out: Dict[str, Reachability] = {deps[0].key(): _imported()}
+    # PHP unmodelled class import and unresolved alternate method cannot certify absence.
+    inventory = _assert_real_namespace_uncertainty(tmp_path, 'Symfony.Component.HttpFoundation.Request.create')
+    prior = out[deps[0].key()]
     refine_packagist_verdicts(
         deps, out,
-        target=tmp_path,
+        target=tmp_path, inventory=inventory,
         packagist_symbol_map=symbol_map,
     )
-    assert out[deps[0].key()].verdict == "not_function_reachable"
+    assert out[deps[0].key()] is prior
+    assert prior.verdict == "imported"
