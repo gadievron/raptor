@@ -3170,6 +3170,13 @@ class _GoCallGraph:
         """
         callee = self._call_callee(node)
         chain = self._callee_chain(callee) if callee is not None else None
+        # A selected interface method passed as data is not an invocation.
+        # Preserve its unclosed callback use without synthesising a call edge.
+        for arguments in node.named_children:
+            if arguments.type == self._ARG_LIST_NODE:
+                for argument in arguments.named_children:
+                    if self._interface_method_value(argument):
+                        self._loss("interface_method_argument")
         original_arguments = self._original_identifier_args(node)
         original_caller = self._enclosing[-1] if self._enclosing else None
         original_unknown = bool(self._enclosing) and original_caller is None
