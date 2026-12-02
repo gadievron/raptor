@@ -156,8 +156,8 @@ def _observe_captured_expansion(
     loss = dict(result.loss)
     for reason, count in spans.losses:
         loss[reason] = loss.get(reason, 0) + count
-    for item in bundle.losses:
-        key = "captured_" + item.reason
+    for input_loss in bundle.losses:
+        key = "captured_" + input_loss.reason
         loss[key] = loss.get(key, 0) + 1
     artifact = (_digest({"version": 1, "expanded_artifact": result.artifact_id,
                          "captured_bundle": bundle.bundle_id,
