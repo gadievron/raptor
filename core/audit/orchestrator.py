@@ -31390,41 +31390,18 @@ def _promote_suspicious_one(
             )
         ]
         if correlated:
-            tool = f"prefilter:{correlated[0].rule_id}"
-            # Same sink-guard veto as every other promotion lane
-            # (mech-detector above, critique, secondary sweep).
-            _pf_gblk = _guard_blocks_promotion(
-                outcome.function, joern_server, result.tier_counters,
-                config=config)
-            if _pf_gblk:
-                logger.info(
-                    "sweep promotion blocked %s:%s via %s — "
-                    "sink-guard veto: %s",
-                    outcome.file,
-                    outcome.function,
-                    tool,
-                    _pf_gblk,
-                )
-            elif _premise_blocks_confirm(premise_h, [tool]):
-                _note_premise_blocked_validation(
-                    outcome, premise_h, [tool],
-                    config, result.tier_counters,
-                    lane="sweep promotion", tier="primary_sweep",
-                )
-            else:
-                promoted = _promote_outcome(
-                    outcome, tool, provisional=provisional,
-                    hypothesis=hypothesis,
-                )
-                if not _commit_promotion(result, i, outcome, promoted):
-                    return None
-                logger.info(
-                    "sweep promoted %s:%s via %s",
-                    outcome.file,
-                    outcome.function,
-                    tool,
-                )
-                return promoted
+            # A lexical pattern is a candidate, not an independent test of
+            # this claim. Correlation with the family/source lines does not
+            # establish data flow, execution context or a violated contract.
+            # Keep the original candidate in context and continue through
+            # the existing scoped verification chain below. In particular,
+            # a prefilter tag must not bypass _promotion_grade_receipt.
+            logger.info(
+                "sweep retained %s:%s as triage — correlated prefilter "
+                "hits (%s) require hypothesis-specific verification",
+                outcome.file, outcome.function,
+                ",".join(h.rule_id for h in correlated[:3]),
+            )
         if pf.hits and not correlated:
             _record_uncorrelated_hits(outcome, pf.hits, config=config)
             logger.info(

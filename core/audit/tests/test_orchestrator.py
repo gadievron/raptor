@@ -1957,8 +1957,8 @@ class TestGateEnforcement:
 class TestSuspiciousPromotion:
     """Sweep tools should promote suspicious items when they confirm the hypothesis."""
 
-    def test_suspicious_with_prefilter_hit_promoted(self, tmp_path: Path):
-        """Suspicious item whose source triggers prefilter gets promoted to finding."""
+    def test_suspicious_with_only_prefilter_hit_stays_triage(self, tmp_path: Path):
+        """A lexical hit alone cannot promote; the candidate remains visible."""
         target = tmp_path / "target"
         target.mkdir()
         (target / "src").mkdir()
@@ -2009,11 +2009,9 @@ class TestSuspiciousPromotion:
         )
         result = run_orchestrator(config, review_fn)
         assert result.reviewed == 1
-        assert result.sweep_promoted >= 1
-        assert result.findings >= 1
-        promoted = [o for o in result.outcomes if o.status == "finding"]
-        assert len(promoted) >= 1
-        assert "prefilter:" in promoted[0].evidence_tool
+        assert result.sweep_promoted == 0
+        assert result.findings == 0
+        assert all(o.status in ("suspicious", "dark") for o in result.outcomes)
 
     def test_suspicious_without_hypothesis_stays_suspicious(self, tmp_path: Path):
         """Suspicious items with no hypothesis are not promoted."""
