@@ -248,7 +248,7 @@ def _original_study_ownership_predicate(runtime, controller):
     if domain == "bc63-core-v1":
         actual = runtime.original_source_study_dispatch_current
     elif domain == "full-v1":
-        from .full_member_requests import full_source_requests_owned  # type: ignore[import-not-found]  # Optional FULL unsupported/not admitted; CORE requires absence.
+        from .full_member_requests import full_source_requests_owned  # type: ignore[import-untyped]  # Optional FULL unsupported/not admitted; CORE requires absence.
         def actual(requests, token):
             return full_source_requests_owned(runtime, requests)
     else:
