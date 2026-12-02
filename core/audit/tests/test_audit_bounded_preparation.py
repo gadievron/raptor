@@ -104,7 +104,7 @@ def test_same_file_wur_keeps_exact_three_row_lookbehind(newline, gap, at_end):
     assert seen == []
 
 
-def test_same_file_wur_stops_after_first_witness():
+def test_same_file_wur_stops_after_first_witness_in_each_view():
     consumed = []
 
     def rows(source):
@@ -115,7 +115,7 @@ def test_same_file_wur_stops_after_first_witness():
     view = module_function_view(verify, bindings={"iter_source_lines": rows})
     source = "__must_check\n\nint reviewed(void);\n" + "// padding\n" * 2000
     assert view._same_file_wur(source, "reviewed") is True
-    assert consumed == ["__must_check", "", "int reviewed(void);"]
+    assert consumed == ["__must_check", "", "int reviewed(void);"] * 2
 
 
 def test_same_file_wur_checks_later_declarations_after_a_miss():
@@ -151,7 +151,8 @@ def test_same_file_wur_custom_regex_remains_authoritative(provider):
     view = module_function_view(verify, bindings={"re": matcher})
     source = "// padding\n" * 2000 + "__must_check\nint other(void);\n"
     assert view._same_file_wur(source, "reviewed") is True
-    assert len(seen) == 1
+    assert seen == ([r"\breviewed\s*\("] * 2 if provider == "compile"
+                    else ["reviewed"] * 2)
 
 
 @pytest.mark.parametrize("consumer", ["release", "wur"])
@@ -169,7 +170,9 @@ def test_source_subclasses_keep_their_own_split(consumer):
             ["__must_check", "int reviewed(void);"], 1,
         )
     else:
-        assert verify._same_file_wur(source, "reviewed") is True
+        # The adapter offers a raw candidate, but the actual source contains
+        # only comments. Its sanitized view cannot establish a declaration.
+        assert verify._same_file_wur(source, "reviewed") is False
     assert seen == ["\n"]
 
 
@@ -181,6 +184,27 @@ def test_same_file_wur_custom_splitter_stays_authoritative():
         return ["__must_check", "int reviewed(void);"]
 
     view = module_function_view(verify, bindings={"split_lines": split})
-    source = "// padding\n" * 2000
+    source = "__must_check\nint reviewed(void);\n" + "// padding\n" * 2000
     assert view._same_file_wur(source, "reviewed") is True
-    assert seen == [source]
+    assert len(seen) == 2
+    assert seen[0] is source
+    # The supplied splitter also receives the sanitized source; the native
+    # streaming optimization must not silently replace this adapter.
+    assert type(seen[1]) is str
+    assert seen[1].startswith("__must_check\nint reviewed(void);\n")
+    assert "// padding" not in seen[1]
+    assert len(seen[1]) == len(source)
+
+
+def test_same_file_wur_source_subclass_visible_declaration_survives_recheck():
+    seen = []
+
+    class Source(str):
+        def split(self, separator):
+            seen.append(separator)
+            return super().split(separator)
+
+    source = Source("__must_check\nint reviewed(void);\n" + "// padding\n" * 2000)
+    assert verify._same_file_wur(source, "reviewed") is True
+    # The subclass owns raw splitting; its plain sanitized view is streamed.
+    assert seen == ["\n"]
