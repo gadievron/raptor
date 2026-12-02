@@ -97,6 +97,7 @@ def test_actual_pipeline_does_not_retry_outside_closed_owner(tmp_path, monkeypat
     assert calls == [("unit.py", "caller")]
     assert result.errors == 1 and result.error_retries == 0
     assert result.outcomes[0].error_class == "api_error"
-    assert result.outcomes[0].review_result["review_recovery"] == {
-        "status": "deferred", "reason": "original_failed_input_scope_unavailable",
-    }
+    # This substituted failing reviewer has no original paid failure ACK.
+    # The production owner must retain the error without manufacturing a
+    # recovery record or starting an unowned retry.
+    assert "review_recovery" not in (result.outcomes[0].review_result or {})

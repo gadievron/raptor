@@ -32,6 +32,9 @@ def _foreign_failed_getter(name):
     raise AssertionError('foreign failed getter executed')
 
 
+# Genuine two-attempt SDK/owner recovery with passive adversarial profiling.
+# Measured diagnostic cost exceeds the default 10-second unit-test tier.
+@pytest.mark.slow
 @pytest.mark.parametrize('fault', [None, 'source', 'copied-error', 'producer-defaults', 'new-owner',
                                   'unknown-usage', 'allowance-zero', 'clean-second', 'finding-second',
                                   'constructor-cost', 'constructor-history', 'append-history',

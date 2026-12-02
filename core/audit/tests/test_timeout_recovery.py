@@ -123,12 +123,15 @@ class TestTimeoutClassification:
         # The journal records ``context_reduced`` from the outcome
         # (collector passes it through); the reuse screen must refuse
         # such an entry.
-        from types import SimpleNamespace
-
+        from core.coverage.journal import ReviewJournalEntry
         from core.audit.gaps import _reuse_ineligibility
 
-        entry = SimpleNamespace(
-            verdict="clean", context_reduced=True, model=None,
+        # A maintained record shape reaches the reduced-context rule. A
+        # foreign DTO is deliberately refused by the earlier completion gate.
+        entry = ReviewJournalEntry(
+            ts="2026-01-01T00:00:00Z", run_id="controlled", file="a.c",
+            function="f", source_hash="fixture-only", verdict="clean",
+            context_reduced=True, model=None,
         )
         reason = _reuse_ineligibility(
             entry, "a.c::f",

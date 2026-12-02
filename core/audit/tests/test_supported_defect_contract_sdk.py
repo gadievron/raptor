@@ -13,9 +13,9 @@ from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_
 from core.run.metadata import tracked_run
 from core.testing.audit_shutdown import isolated_audit_shutdown
 SOURCES={
- 'local':'export function inspect_value(value) {\n const local={value};\n}',
- 'passed':'export function inspect_value(value, consume) {\n const local={value};\n consume(local);\n}',
- 'returned':'export function inspect_value(value) {\n const local={value};\n return local;\n}',
+ 'local':'export function inspect_value(value) {\n const local=document.implementation.createHTMLDocument("");\n local.body.innerHTML=value;\n}',
+ 'passed':'export function inspect_value(value, consume) {\n const local=document.implementation.createHTMLDocument("");\n local.body.innerHTML=value;\n consume(local);\n}',
+ 'returned':'export function inspect_value(value) {\n const local=document.implementation.createHTMLDocument("");\n local.body.innerHTML=value;\n return local;\n}',
 }
 @pytest.mark.slow
 @pytest.mark.parametrize('language,suffix',[('javascript','.js'),('typescript','.ts')])
@@ -86,7 +86,9 @@ def test_supported_defect_contract_native_sdk_preserves_source_and_response(
         text='\n'.join(block['text'] for message in request['messages']
             for block in (message['content'] if isinstance(message['content'],list)
                           else [{'type':'text','text':message['content']}]) if block.get('type')=='text')
-        assert SOURCES[variant] in text
+        # Both documented source renderings preserve every original byte.
+        numbered='\n'.join(f'{line:4d}  {value}' for line,value in enumerate(SOURCES[variant].splitlines(),1))
+        assert SOURCES[variant] in text or numbered in text
         if variant=='passed':assert 'consume(local)' in text
         elif variant=='returned':assert 'return local' in text
         system=json.dumps(request.get('system'),ensure_ascii=False)
