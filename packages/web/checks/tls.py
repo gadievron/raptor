@@ -56,13 +56,11 @@ class HttpsRedirectCheck(Check):
             _session.trust_env = not _local
             # Off-client probe, same presentation: the fresh session
             # otherwise leaks requests' own UA mid-scan, splitting the
-            # run's wire identity on exactly one request. getattr:
-            # check-contract test doubles don't carry a profile.
-            _wire = getattr(client, "wire_profile", None)
-            if _wire is None:
-                from core.run.wire_profile import default_wire_profile
-                _wire = default_wire_profile()
-            _session.headers.update(dict(_wire.headers("document")))
+            # run's wire identity on exactly one request
+            # (wire_profile_of covers profileless test doubles).
+            from packages.web.checks.base import wire_profile_of
+            _session.headers.update(
+                dict(wire_profile_of(client).headers("document")))
             try:
                 try:
                     resp = _session.get(

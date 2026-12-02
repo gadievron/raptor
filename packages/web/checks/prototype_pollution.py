@@ -20,12 +20,15 @@ from typing import TYPE_CHECKING
 
 import requests
 
-from packages.web.checks.base import Check, CheckCategory, registry
+from packages.web.checks.base import (
+    Check,
+    CheckCategory,
+    registry,
+    wire_profile_of,
+)
 
 if TYPE_CHECKING:
     pass
-
-_SENTINEL = "raptor_pp_probe_value_8472"
 
 
 def _clean_request_shows(client, needle: str) -> bool:
@@ -56,10 +59,21 @@ class ServerSidePrototypePollutionCheck(Check):
     # trade every lockout/reset-class check makes.
     risk = "intrusive"
     def run(self, client, target_url, session=None, discovery=None):
+        # Minted once per run: the pollution oracle must observe the
+        # exact property name the probes planted. Two independent
+        # names so the __proto__ and constructor.prototype vectors
+        # never alias.
+        profile = wire_profile_of(client)
+        sentinel = profile.mint("js_ident")
+        sentinel_ctor = profile.mint("js_ident")
+
         # Baseline guard: if the sentinel is already on the page before
         # any probe (a previous run's stored content), the oracle below
-        # cannot attribute it to this probe — bail out.
-        if _clean_request_shows(client, _SENTINEL):
+        # cannot attribute it to this probe — bail out. Minted names
+        # make a pre-existing collision cryptographically implausible;
+        # the guard stays because it also catches echo-on-everything
+        # endpoints that would defeat the clean-request oracle.
+        if _clean_request_shows(client, sentinel):
             return []
 
         # Try __proto__ injection in JSON POST body
@@ -76,8 +90,8 @@ class ServerSidePrototypePollutionCheck(Check):
                 resp = client.post(
                     path,
                     json_data={
-                        "__proto__": {_SENTINEL: True},
-                        "constructor": {"prototype": {f"{_SENTINEL}2": True}},
+                        "__proto__": {sentinel: True},
+                        "constructor": {"prototype": {sentinel_ctor: True}},
                     },
                     headers={"Content-Type": "application/json"},
                 )
@@ -90,12 +104,12 @@ class ServerSidePrototypePollutionCheck(Check):
             # Sentinel in the probe response could be a mere echo of
             # the rejected payload (validation errors); pollution is
             # confirmed only when a clean request also shows it.
-            if _SENTINEL in body and _clean_request_shows(client, _SENTINEL):
+            if sentinel in body and _clean_request_shows(client, sentinel):
                 return [self._result(
                     passed=False, url=target_url.rstrip("/") + path,
                     evidence=(
                         f"POST {path} with __proto__ payload "
-                        f"reflected sentinel '{_SENTINEL}' in response"
+                        f"reflected sentinel '{sentinel}' in response"
                     ),
                     detail=(
                         "The server-side application appears to merge user-supplied JSON "
@@ -119,8 +133,8 @@ class ServerSidePrototypePollutionCheck(Check):
             client.get(
                 "/",
                 params={
-                    f"__proto__[{_SENTINEL}]": "polluted",
-                    f"constructor[prototype][{_SENTINEL}2]": "polluted",
+                    f"__proto__[{sentinel}]": "polluted",
+                    f"constructor[prototype][{sentinel_ctor}]": "polluted",
                 },
             )
         except requests.RequestException:
@@ -133,12 +147,12 @@ class ServerSidePrototypePollutionCheck(Check):
         # pages, validation errors). Only a clean follow-up request
         # showing the sentinel demonstrates the prototype was
         # actually polluted.
-        if _clean_request_shows(client, _SENTINEL):
+        if _clean_request_shows(client, sentinel):
             return [self._result(
                 passed=False, url=target_url,
                 evidence=(
-                    "Query string __proto__ injection: sentinel visible "
-                    "on a subsequent clean request"
+                    "Query string __proto__ injection: sentinel "
+                    f"'{sentinel}' visible on a subsequent clean request"
                 ),
                 detail=(
                     "Prototype pollution via query string: the application merges query "

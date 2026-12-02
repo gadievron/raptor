@@ -289,9 +289,12 @@ def _cache_deception(catch_all: bool, cache_headers: dict):
     from packages.web.checks.cache import CacheDeceptionCheck
 
     shell = "<html>Your account profile email address</html>"
+    sensitive = ("/account", "/profile", "/settings", "/dashboard", "/me")
 
     def handler(method, path, **_kw):
-        if "raptor-" in path:  # known-nonexistent control
+        if not path.startswith(sensitive):
+            # The minted known-nonexistent control path: never one of
+            # the sensitive candidates the check probes.
             if catch_all:
                 return FakeResponse(200, shell, headers=cache_headers)
             return FakeResponse(404, "not found")
@@ -605,20 +608,32 @@ def test_authorization_url_with_state_passes():
 
 def _prototype_pollution(pollutable: bool, echo: bool):
     from packages.web.checks.prototype_pollution import (
-        _SENTINEL,
         ServerSidePrototypePollutionCheck,
     )
 
-    state = {"polluted": False}
+    # The sentinel property name is minted per run, so the fake server
+    # learns it from the probe itself (as a real target would).
+    state = {"polluted": None}
+
+    def _carried_sentinels(params, json_data) -> list:
+        names = []
+        if isinstance(json_data, dict):
+            names.extend((json_data.get("__proto__") or {}).keys())
+        for name in params or {}:
+            if name.startswith("__proto__[") and name.endswith("]"):
+                names.append(name[len("__proto__["):-1])
+        return names
 
     def handler(method, path, params=None, json_data=None, **_kw):
-        probe_carries_sentinel = _SENTINEL in str(json_data or "") or _SENTINEL in str(params or "")
-        if probe_carries_sentinel and pollutable:
-            state["polluted"] = True
-        if probe_carries_sentinel and echo:
-            return FakeResponse(200, f"rejected fields: {_SENTINEL} polluted")
+        carried = _carried_sentinels(params, json_data)
+        if carried and pollutable:
+            state["polluted"] = carried[0]
+        if carried and echo:
+            return FakeResponse(
+                200, f"rejected fields: {' '.join(carried)} polluted",
+            )
         if state["polluted"]:
-            return FakeResponse(200, f"<footer>{_SENTINEL}</footer>")
+            return FakeResponse(200, f"<footer>{state['polluted']}</footer>")
         return FakeResponse(200, "<html>plain</html>")
 
     return ServerSidePrototypePollutionCheck().run(
@@ -797,16 +812,16 @@ def test_ssrf_metadata_indicator_confirms_via_metadata_payload():
 
 
 def test_host_header_poisoned_location_is_detected():
-    from packages.web.checks.base import PROBE_HOST
     from packages.web.checks.host_header import HostHeaderInjectionCheck
 
     observed = []
 
     def handler(method, path, headers=None, allow_redirects=True, **_kw):
         observed.append(allow_redirects)
-        if headers and PROBE_HOST in str(headers.values()):
+        injected = next(iter((headers or {}).values()), "")
+        if injected:
             return FakeResponse(
-                302, "", headers={"Location": f"https://{PROBE_HOST}/reset"},
+                302, "", headers={"Location": f"https://{injected}/reset"},
             )
         return FakeResponse(200, "<html>ok</html>")
 
@@ -830,15 +845,16 @@ def test_host_header_clean_redirect_is_not_flagged():
 
 
 def test_oauth_open_redirect_to_probe_host_is_detected():
-    from packages.web.checks.base import PROBE_HOST
     from packages.web.checks.oauth import OAuthOpenRedirectCheck
 
     def handler(method, path, params=None, allow_redirects=True, **_kw):
         assert allow_redirects is False
         if "authorize" in str(path) and params:
+            # Vulnerable endpoint: redirects wherever the caller's
+            # redirect_uri points (minted probe host).
             return FakeResponse(
                 302, "",
-                headers={"Location": f"https://{PROBE_HOST}/callback?code=x"},
+                headers={"Location": f"{params['redirect_uri']}?code=x"},
             )
         return FakeResponse(404, "")
 
@@ -848,15 +864,17 @@ def test_oauth_open_redirect_to_probe_host_is_detected():
 
 
 def test_oauth_probe_host_reflected_in_query_is_not_a_redirect():
-    from packages.web.checks.base import PROBE_HOST
     from packages.web.checks.oauth import OAuthOpenRedirectCheck
 
     def handler(method, path, params=None, **_kw):
         if params:
+            # The probe value merely REFLECTED into a benign
+            # redirect's query string — not a redirect to it.
             return FakeResponse(
                 302, "",
                 headers={
-                    "Location": f"https://t.example/login?back=https://{PROBE_HOST}/",
+                    "Location": "https://t.example/login"
+                                f"?back={params['redirect_uri']}",
                 },
             )
         return FakeResponse(404, "")

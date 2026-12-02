@@ -14,7 +14,12 @@ from typing import TYPE_CHECKING
 
 import requests
 
-from packages.web.checks.base import Check, CheckCategory, registry
+from packages.web.checks.base import (
+    Check,
+    CheckCategory,
+    registry,
+    wire_profile_of,
+)
 
 if TYPE_CHECKING:
     pass
@@ -36,18 +41,24 @@ class AccountEnumerationCheck(Check):
         if not login_path:
             return []
 
+        # Minted per run: the nonexistent username is unguessable, and
+        # the SAME wrong password rides both attempts so the only
+        # variable between the responses is username validity.
+        profile = wire_profile_of(client)
+        ghost_user = profile.mint("username")
+        wrong_password = profile.mint("password")
         try:
             # Probe with a likely-nonexistent user vs a common username
             r1 = client.post(
                 login_path,
                 data={
-                    "username": "raptor_nonexistent_user_xyzzy_9291",
-                    "password": "SomeWrongPassword!1",
+                    "username": ghost_user,
+                    "password": wrong_password,
                 },
             )
             r2 = client.post(
                 login_path,
-                data={"username": "admin", "password": "SomeWrongPassword!1"},
+                data={"username": "admin", "password": wrong_password},
             )
         except requests.RequestException:
             # Transport failure: counted by the client; the scanner
@@ -112,14 +123,17 @@ class BruteForceProtectionCheck(Check):
         if not login_path:
             return []
 
+        profile = wire_profile_of(client)
         responses = []
-        for i in range(5):
+        for _ in range(5):
             try:
                 resp = client.post(
                     login_path,
                     data={
                         "username": "admin",
-                        "password": f"raptor_probe_password_{i}",
+                        # Fresh mint per attempt: distinct failing
+                        # passwords, same complexity class as before.
+                        "password": profile.mint("password"),
                     },
                 )
                 responses.append(resp.status_code)
@@ -150,7 +164,7 @@ class BruteForceProtectionCheck(Check):
         try:
             last = client.post(
                 login_path,
-                data={"username": "admin", "password": "raptor_final_probe"},
+                data={"username": "admin", "password": profile.mint("password")},
             )
         except requests.RequestException:
             last = None

@@ -18,12 +18,16 @@ from typing import TYPE_CHECKING
 
 import requests
 
-from packages.web.checks.base import PROBE_HOST, Check, CheckCategory, registry
+from packages.web.checks.base import (
+    Check,
+    CheckCategory,
+    minted_probe_host,
+    registry,
+)
 
 if TYPE_CHECKING:
     pass
 
-_ATTACKER_HOST = PROBE_HOST
 _OVERRIDE_HEADERS = [
     "X-Forwarded-Host",
     "X-Host",
@@ -38,6 +42,9 @@ class HostHeaderInjectionCheck(Check):
     risk = "active"
     def run(self, client, target_url, session=None, discovery=None):
         findings = []
+        # Minted once per run: the reflection oracle below must match
+        # the exact value injected, so one value spans the probe loop.
+        attacker_host = minted_probe_host(client)
 
         # Probe each override header. Redirects are OBSERVED, not
         # followed: with internal following, a Location reflecting the
@@ -47,7 +54,7 @@ class HostHeaderInjectionCheck(Check):
             try:
                 resp = client.get(
                     "/",
-                    headers={header_name: _ATTACKER_HOST},
+                    headers={header_name: attacker_host},
                     allow_redirects=False,
                 )
             except requests.RequestException:
@@ -55,11 +62,11 @@ class HostHeaderInjectionCheck(Check):
                 # next override header.
                 continue
             body = resp.text
-            if isinstance(body, str) and _ATTACKER_HOST in body:
+            if isinstance(body, str) and attacker_host in body:
                 findings.append(self._result(
                     passed=False, url=target_url,
                     evidence=(
-                        f"{header_name}: {_ATTACKER_HOST} "
+                        f"{header_name}: {attacker_host} "
                         f"-> attacker host reflected in response body"
                     ),
                     detail=(
@@ -81,10 +88,10 @@ class HostHeaderInjectionCheck(Check):
             # Also check Location header on redirects
             if resp.status_code in (301, 302, 307, 308):
                 location = resp.headers.get("Location", "")
-                if _ATTACKER_HOST in location:
+                if attacker_host in location:
                     findings.append(self._result(
                         passed=False, url=target_url,
-                        evidence=f"{header_name}: {_ATTACKER_HOST} -> Location: {location}",
+                        evidence=f"{header_name}: {attacker_host} -> Location: {location}",
                         detail=(
                             f"The redirect Location header reflects the attacker-supplied "
                             f"'{header_name}' value. This allows open redirect attacks and "
@@ -130,6 +137,9 @@ class HostHeaderInjectionCheck(Check):
 class PasswordResetPoisoningCheck(Check):
     risk = "intrusive"
     def run(self, client, target_url, session=None, discovery=None):
+        # Minted once per run: the body oracle matches the exact
+        # injected value across all candidate paths.
+        attacker_host = minted_probe_host(client)
         # Find a password reset / forgot-password endpoint
         candidates = [
             "/forgot-password", "/forgot_password", "/reset-password",
@@ -156,16 +166,16 @@ class PasswordResetPoisoningCheck(Check):
 
             # Probe the page fetch with a poisoned host
             try:
-                resp = client.get(path, headers={"X-Forwarded-Host": _ATTACKER_HOST})
+                resp = client.get(path, headers={"X-Forwarded-Host": attacker_host})
             except requests.RequestException:
                 continue
             body = resp.text if isinstance(resp.text, str) else ""
 
-            if _ATTACKER_HOST in body:
+            if attacker_host in body:
                 return [self._result(
                     passed=False, url=target_url.rstrip("/") + path,
                     evidence=(
-                        f"GET {path} with X-Forwarded-Host: {_ATTACKER_HOST} "
+                        f"GET {path} with X-Forwarded-Host: {attacker_host} "
                         f"reflects attacker host in body"
                     ),
                     detail=(

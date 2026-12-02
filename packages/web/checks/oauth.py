@@ -16,7 +16,13 @@ from urllib.parse import urlparse, parse_qs
 
 import requests
 
-from packages.web.checks.base import PROBE_HOST, Check, CheckCategory, registry
+from packages.web.checks.base import (
+    Check,
+    CheckCategory,
+    minted_probe_host,
+    registry,
+    wire_profile_of,
+)
 
 if TYPE_CHECKING:
     pass
@@ -32,6 +38,10 @@ _OAUTH_PATHS = [
 class OAuthOpenRedirectCheck(Check):
     risk = "active"
     def run(self, client, target_url, session=None, discovery=None):
+        # Minted once per run: the Location oracle below matches the
+        # exact probe host injected across all candidate endpoints.
+        probe_host = minted_probe_host(client)
+        state_value = wire_profile_of(client).mint("bare")
         # Find OAuth authorization endpoints
         auth_endpoints = []
         if discovery:
@@ -59,9 +69,9 @@ class OAuthOpenRedirectCheck(Check):
                     params={
                         "response_type": "code",
                         "client_id": "test",
-                        "redirect_uri": f"https://{PROBE_HOST}/callback",
+                        "redirect_uri": f"https://{probe_host}/callback",
                         "scope": "openid",
-                        "state": "raptor_probe",
+                        "state": state_value,
                     },
                     allow_redirects=False,
                 )
@@ -78,10 +88,10 @@ class OAuthOpenRedirectCheck(Check):
                 # redirect's query string, and could be dodged by
                 # prefix/suffix host tricks. Only an actual
                 # redirect TO the probe host counts.
-                if urlparse(location).hostname == PROBE_HOST:
+                if urlparse(location).hostname == probe_host:
                     return [self._result(
                         passed=False, url=target_url.rstrip("/") + path,
-                        evidence=f"redirect_uri={PROBE_HOST} -> Location: {location}",
+                        evidence=f"redirect_uri={probe_host} -> Location: {location}",
                         detail=(
                             "The OAuth authorization endpoint accepted an external redirect_uri "
                             "pointing to an attacker-controlled domain. An attacker can craft "

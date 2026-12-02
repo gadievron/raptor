@@ -24,7 +24,13 @@ from typing import TYPE_CHECKING
 
 import requests
 
-from packages.web.checks.base import PROBE_HOST, Check, CheckCategory, registry
+from packages.web.checks.base import (
+    Check,
+    CheckCategory,
+    minted_probe_host,
+    registry,
+    wire_profile_of,
+)
 
 if TYPE_CHECKING:
     pass
@@ -45,8 +51,6 @@ _CACHE_INDICATORS = {
     "X-Cache", "CF-Cache-Status", "X-Cache-Hit", "X-Varnish",
     "Age", "X-Drupal-Cache", "X-Proxy-Cache",
 }
-
-_PROBE_VALUE = PROBE_HOST
 
 
 def _is_cached(headers: dict) -> bool:
@@ -71,23 +75,26 @@ class CachePoisoningCheck(Check):
             return []
 
         findings = []
+        # Minted once per run: the reflection oracle matches the exact
+        # value injected across the header loop.
+        probe_value = minted_probe_host(client)
 
         for header in _UNKEYED_HEADERS:
             try:
-                resp = client.get("/", headers={header: _PROBE_VALUE})
+                resp = client.get("/", headers={header: probe_value})
             except requests.RequestException:
                 # Transport failure: counted by the client; try the
                 # next header. Findings already collected are kept.
                 continue
             body = resp.text if isinstance(resp.text, str) else ""
 
-            if _PROBE_VALUE in body:
+            if probe_value in body:
                 # Is the response still cached?
                 cache_status = resp.headers.get("X-Cache", "") or resp.headers.get("CF-Cache-Status", "")
                 findings.append(self._result(
                     passed=False, url=target_url,
                     evidence=(
-                        f"{header}: {_PROBE_VALUE} "
+                        f"{header}: {probe_value} "
                         f"reflected in cached response "
                         f"(cache status: {cache_status!r})"
                     ),
@@ -140,12 +147,12 @@ class CacheDeceptionCheck(Check):
         # that cannot be sensitive also answers 200, the target routes
         # every unknown path to the same handler (SPA shell) — a 200 on
         # /account/nonexistent.css then proves nothing about deception.
-        import secrets
         control_status: int | None = None
         control_length: int | None = None
         try:
             control = client.get(
-                f"/raptor-{secrets.token_hex(8)}/nonexistent.css",
+                f"/{wire_profile_of(client).mint('path_segment')}"
+                "/nonexistent.css",
             )
             control_status = control.status_code
             control_length = len(control.content or b"")
@@ -215,11 +222,20 @@ class RequestSmugglingCheck(Check):
     # "body interpreted as a second request"), never a confirmed
     # verdict — findings stay confidence=low with a manual-follow-up
     # instruction, matching the original CL.TE behavior.
+    # The OUTER probe requests carry the run's User-Agent for
+    # attribution consistency: the extra header never enters the
+    # Content-Length arithmetic (CL values cover the body/prefix
+    # bytes only), so the deliberately anomalous FRAMING is
+    # untouched. The EMBEDDED CL.0 prefix stays header-minimal — it
+    # is body bytes whose length is recomputed below.
     @staticmethod
-    def _probe_requests(host: str) -> list[tuple[str, str, str]]:
+    def _probe_requests(
+        host: str, user_agent: str, probe_path: str,
+    ) -> list[tuple[str, str, str]]:
         clte = (
             f"POST / HTTP/1.1\r\n"
             f"Host: {host}\r\n"
+            f"User-Agent: {user_agent}\r\n"
             f"Content-Type: application/x-www-form-urlencoded\r\n"
             f"Content-Length: 6\r\n"
             f"Transfer-Encoding: chunked\r\n"
@@ -235,6 +251,7 @@ class RequestSmugglingCheck(Check):
         tecl = (
             f"POST / HTTP/1.1\r\n"
             f"Host: {host}\r\n"
+            f"User-Agent: {user_agent}\r\n"
             f"Content-Type: application/x-www-form-urlencoded\r\n"
             f"Content-Length: 3\r\n"
             f"Transfer-Encoding: chunked\r\n"
@@ -249,13 +266,14 @@ class RequestSmugglingCheck(Check):
         # arrives as a SECOND request on the same connection, so two
         # responses come back for one send.
         prefix = (
-            f"GET /raptor-clzero-probe HTTP/1.1\r\n"
+            f"GET {probe_path} HTTP/1.1\r\n"
             f"Host: {host}\r\n"
             f"\r\n"
         )
         clzero = (
             f"POST / HTTP/1.1\r\n"
             f"Host: {host}\r\n"
+            f"User-Agent: {user_agent}\r\n"
             f"Content-Type: application/x-www-form-urlencoded\r\n"
             f"Content-Length: {len(prefix)}\r\n"
             f"Connection: close\r\n"
@@ -292,7 +310,11 @@ class RequestSmugglingCheck(Check):
 
         from packages.web.checks.base import note_transport_error
 
-        for variant, request_text, signal in self._probe_requests(host):
+        profile = wire_profile_of(client)
+        probe_path = f"/{profile.mint('path_segment')}"
+        for variant, request_text, signal in self._probe_requests(
+            host, profile.user_agent, probe_path,
+        ):
             response, duration, truncated = self._raw_exchange(
                 host, port, use_tls, request_text,
             )

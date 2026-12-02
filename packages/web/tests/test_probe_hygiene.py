@@ -1,12 +1,12 @@
 """Probe-value hygiene: hostname-exact redirect detection, HTML
-filtering regexp tolerance, and the shared probe-host constant."""
+filtering regexp tolerance, and the minted probe-host shape."""
 
 from __future__ import annotations
 
 import unittest
+from urllib.parse import urlparse
 from unittest.mock import MagicMock
 
-from packages.web.checks.base import PROBE_HOST
 from packages.web.checks.oauth import OAuthOpenRedirectCheck
 
 
@@ -19,9 +19,17 @@ def _redirect_response(location: str) -> MagicMock:
 
 
 class TestOauthRedirectHostnameExact(unittest.TestCase):
-    def _run(self, location: str):
+    def _run(self, location_for_host):
+        # The probe host is minted per run() call, so the simulated
+        # server derives its redirect from the redirect_uri it was
+        # actually sent — exactly what a live endpoint would do.
         client = MagicMock()
-        client.get.return_value = _redirect_response(location)
+
+        def _get(path, params=None, **kwargs):
+            host = urlparse((params or {}).get("redirect_uri", "")).hostname
+            return _redirect_response(location_for_host(host or ""))
+
+        client.get.side_effect = _get
         results = OAuthOpenRedirectCheck().run(
             client, "https://t.example",
             discovery={"urls": ["https://t.example/oauth/authorize?x=1"]},
@@ -29,24 +37,44 @@ class TestOauthRedirectHostnameExact(unittest.TestCase):
         return [r for r in results if not r.passed]
 
     def test_actual_redirect_to_probe_host_is_flagged(self):
-        self.assertTrue(self._run(f"https://{PROBE_HOST}/callback?code=1"))
+        self.assertTrue(self._run(
+            lambda host: f"https://{host}/callback?code=1"))
 
     def test_probe_host_reflected_in_query_is_not_flagged(self):
         """Substring matching fired on mere reflection; hostname-exact
         must not."""
         self.assertFalse(self._run(
-            f"https://t.example/login?next=https%3A%2F%2F{PROBE_HOST}%2Fcb",
+            lambda host: f"https://t.example/login?next=https%3A%2F%2F{host}%2Fcb",
         ))
         self.assertFalse(self._run(
-            f"https://t.example/login?next={PROBE_HOST}",
+            lambda host: f"https://t.example/login?next={host}",
         ))
 
     def test_prefix_and_suffix_host_tricks_are_not_flagged(self):
-        self.assertFalse(self._run(f"https://{PROBE_HOST}.attacker.example/"))
-        self.assertFalse(self._run(f"https://x{PROBE_HOST}/"))
+        self.assertFalse(self._run(
+            lambda host: f"https://{host}.attacker.example/"))
+        self.assertFalse(self._run(lambda host: f"https://x{host}/"))
 
     def test_scheme_relative_redirect_to_probe_host_is_flagged(self):
-        self.assertTrue(self._run(f"//{PROBE_HOST}/callback"))
+        self.assertTrue(self._run(lambda host: f"//{host}/callback"))
+
+    def test_state_parameter_is_minted(self):
+        seen: list[str] = []
+        client = MagicMock()
+
+        def _get(path, params=None, **kwargs):
+            seen.append((params or {}).get("state", ""))
+            return _redirect_response("https://t.example/ok")
+
+        client.get.side_effect = _get
+        OAuthOpenRedirectCheck().run(
+            client, "https://t.example",
+            discovery={"urls": ["https://t.example/oauth/authorize?x=1"]},
+        )
+        self.assertTrue(seen)
+        for state in seen:
+            self.assertNotIn("raptor", state.lower())
+            self.assertRegex(state, r"\A[a-z][a-z0-9]+\Z")
 
 
 class TestInlineScriptEndTag(unittest.TestCase):
@@ -78,12 +106,26 @@ class TestInlineScriptEndTag(unittest.TestCase):
 
 
 class TestProbeHostSingleSource(unittest.TestCase):
-    def test_checks_share_the_constant(self):
-        from packages.web.checks import cache, host_header
+    def test_minted_hosts_stay_on_the_reserved_domain(self):
+        from types import SimpleNamespace
 
-        self.assertEqual(host_header._ATTACKER_HOST, PROBE_HOST)
-        self.assertEqual(cache._PROBE_VALUE, PROBE_HOST)
-        self.assertTrue(PROBE_HOST.endswith(".example.com"))
+        from core.run.wire_profile import default_wire_profile
+        from packages.web.checks.base import PROBE_DOMAIN, minted_probe_host
+
+        client = SimpleNamespace(wire_profile=default_wire_profile())
+        host_a = minted_probe_host(client)
+        host_b = minted_probe_host(client)
+        self.assertEqual(PROBE_DOMAIN, "example.com")
+        self.assertTrue(host_a.endswith("." + PROBE_DOMAIN))
+        self.assertIn(client.wire_profile.run_token, host_a)
+        self.assertNotEqual(host_a, host_b)  # per-use entropy
+
+    def test_profileless_double_still_gets_a_valid_host(self):
+        from packages.web.checks.base import PROBE_DOMAIN, minted_probe_host
+
+        host = minted_probe_host(MagicMock())
+        self.assertTrue(host.endswith("." + PROBE_DOMAIN))
+        self.assertNotIn("MagicMock", host)
 
 
 if __name__ == "__main__":
@@ -94,6 +136,9 @@ class TestSmugglingVariants(unittest.TestCase):
     """Probe shapes + per-variant signals, exchange stubbed (no wire)."""
 
     def _run(self, exchanges):
+        from types import SimpleNamespace
+
+        from core.run.wire_profile import default_wire_profile
         from packages.web.checks.cache import RequestSmugglingCheck
 
         check = RequestSmugglingCheck()
@@ -104,7 +149,9 @@ class TestSmugglingVariants(unittest.TestCase):
             return exchanges[len(calls) - 1]
 
         check._raw_exchange = fake_exchange
-        results = check.run(MagicMock(), "https://t.example")
+        self._profile = default_wire_profile()
+        client = SimpleNamespace(wire_profile=self._profile)
+        results = check.run(client, "https://t.example")
         return results, calls
 
     def test_all_three_variants_probe_with_correct_framing(self):
@@ -117,9 +164,16 @@ class TestSmugglingVariants(unittest.TestCase):
         self.assertIn("Content-Length: 3", tecl)
         self.assertIn("SMUGGLED", tecl)
         self.assertNotIn("Transfer-Encoding", clzero)
-        self.assertIn("raptor-clzero-probe", clzero)
-        # CL.0's declared length must exactly cover its embedded prefix.
+        # The OUTER requests carry the run's UA; the EMBEDDED CL.0
+        # prefix stays header-minimal with a minted probe path.
+        for outer in (clte, tecl, clzero):
+            self.assertIn(
+                "User-Agent: ", outer.split("\r\n\r\n", 1)[0])
         prefix = clzero.split("\r\n\r\n", 1)[1]
+        self.assertTrue(
+            prefix.startswith(f"GET /{self._profile.run_token}-"))
+        self.assertNotIn("User-Agent", prefix)
+        # CL.0's declared length must exactly cover its embedded prefix.
         import re
         declared = int(re.search(r"Content-Length: (\d+)", clzero).group(1))
         self.assertEqual(declared, len(prefix))
@@ -151,7 +205,7 @@ class TestSmugglingVariants(unittest.TestCase):
             ("HTTP/1.1 200 OK\r\nContent-Length: 2400\r\n\r\nx", 0.05, False),
             ("HTTP/1.1 200 OK\r\nContent-Length: 2400\r\n\r\nx", 0.05, False),
             # Error page quoting the request line: one status line only.
-            ("HTTP/1.1 200 OK\r\n\r\nbad: GET /raptor-clzero-probe HTTP/1.1", 0.1, False),
+            ("HTTP/1.1 200 OK\r\n\r\nbad: GET /echoed-request-line HTTP/1.1", 0.1, False),
         ])
         self.assertEqual(results, [])
 

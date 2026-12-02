@@ -15,7 +15,12 @@ from typing import TYPE_CHECKING
 
 import requests
 
-from packages.web.checks.base import Check, CheckCategory, registry
+from packages.web.checks.base import (
+    Check,
+    CheckCategory,
+    registry,
+    wire_profile_of,
+)
 
 if TYPE_CHECKING:
     pass
@@ -45,10 +50,12 @@ class StackTraceCheck(Check):
         # Trigger a likely-404 path to see error response. Paths must
         # stay benign: this check is passive-tier, and an attack-shaped
         # value (an earlier "/?id=<script>" probe) is a crafted probe —
-        # active-tier by the vocabulary the receipt gates on.
+        # active-tier by the vocabulary the receipt gates on. Minted
+        # segments: unguessably nonexistent, no scanner signature.
+        profile = wire_profile_of(client)
         trigger_paths = [
-            "/this-path-does-not-exist-raptor-probe",
-            "/api/does-not-exist-raptor",
+            f"/{profile.mint('path_segment')}",
+            f"/api/{profile.mint('path_segment')}",
         ]
         for path in trigger_paths:
             try:
@@ -87,8 +94,6 @@ class SensitiveFileCheck(Check):
     request/response evidence."""
 
     def run(self, client, target_url, session=None, discovery=None):
-        import secrets
-
         from packages.web.sensitive_paths import (
             SENSITIVE_PATHS, UNCONFIRMED_CONTENT, served_content,
         )
@@ -109,7 +114,7 @@ class SensitiveFileCheck(Check):
         control_length: int | None = None
         try:
             control = client.get(
-                f"/raptor-{secrets.token_hex(8)}-does-not-exist",
+                f"/{wire_profile_of(client).mint('path_segment')}",
             )
             control_status = control.status_code
             control_length = len(control.content or b"")

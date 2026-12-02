@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 _PROBE_ORIGINS = [
     "https://evil.example.com",
-    # RFC-2606 reserved (base.py PROBE_HOST doctrine): a target that
+    # RFC-2606 reserved (base.py PROBE_DOMAIN doctrine): a target that
     # reflects / link-generates from the probe origin must not be
     # steered at someone else's real infrastructure — attacker.com is
     # a registrable third-party domain.

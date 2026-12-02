@@ -11,17 +11,40 @@ if TYPE_CHECKING:
     from packages.web.client import WebClient
     from packages.web.auth import AuthSession
     from core.llm.client import LLMClient
+    from core.run.wire_profile import WireProfile
 
 
-# The hostname attack-shaped checks inject into probe values. Reserved
-# under RFC 2606/6761 (example.com), so it can NEVER resolve: even a
-# target that dereferences the value sends traffic nowhere. Deliberately
-# a constant, not operator configuration — a configurable value here
-# would aim target-triggered requests at whatever domain was typo'd or
-# planted (the third-party-OAST hazard by another door). Probing that
-# needs a REAL callback belongs to the OOB listener, which mints its
-# own URLs from operator-asserted infrastructure.
-PROBE_HOST = "evil-raptor-probe.example.com"
+# The DOMAIN attack-shaped checks build probe hosts on (the label part
+# is minted per use from the run's wire profile — see
+# minted_probe_host). Reserved under RFC 2606/6761, so a probe host can
+# NEVER resolve: even a target that dereferences the value sends
+# traffic nowhere. Deliberately a constant, not operator configuration
+# — a configurable value here would aim target-triggered requests at
+# whatever domain was typo'd or planted (the third-party-OAST hazard by
+# another door). Probing that needs a REAL callback belongs to the OOB
+# listener, which mints its own URLs from operator-asserted
+# infrastructure.
+PROBE_DOMAIN = "example.com"
+
+
+def wire_profile_of(client: object) -> "WireProfile":
+    """The run's wire profile as carried by *client*.
+
+    Checks reach the profile through the client the scanner stamped at
+    construction; check-contract test doubles carry none (or a Mock
+    auto-attribute), so anything that is not a real profile falls back
+    to a default one rather than fail the check.
+    """
+    from core.run.wire_profile import WireProfile, default_wire_profile
+    profile = getattr(client, "wire_profile", None)
+    if not isinstance(profile, WireProfile):
+        profile = default_wire_profile()
+    return profile
+
+
+def minted_probe_host(client: object) -> str:
+    """A fresh probe host: minted label on the constant reserved domain."""
+    return f"{wire_profile_of(client).mint('dns_label')}.{PROBE_DOMAIN}"
 
 
 def note_transport_error(client: object, count: int = 1) -> None:
