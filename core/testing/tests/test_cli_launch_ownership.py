@@ -173,15 +173,10 @@ def test_module_preparation_and_later_consumer_share_signing_identity(
         (target / "tiny.c").write_text("int add(int a, int b) { return a + b; }\n")
         out = module.out_dir.__wrapped__(target, tmp_path_factory, keys)
     else:
-        # Tool discovery is incidental to the launch/signing contract. Keep
-        # the real checklist/prep path without probing a host JVM/toolchain.
-        from core.audit import capabilities
-        monkeypatch.setattr(
-            capabilities, "probe_capabilities",
-            lambda *args, **kwargs: capabilities.AuditCapabilities(),
-        )
-        prep, out = module.census_prep.__wrapped__(tmp_path_factory, keys)
-        assert prep is not None
+        # Exercise the SAME real CLI/signing producer as census_prep without
+        # importing unrelated orchestrator/prep machinery into this sentinel.
+        with module._prepare_census_checklist(tmp_path_factory, keys) as (_target, out):
+            assert (out / "checklist.json").is_file()
     restored = dict(os.environ) == before
     assert restored, "module preparation left caller launch/signing state changed"
     with pytest.MonkeyPatch.context() as consumer:

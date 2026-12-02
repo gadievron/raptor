@@ -10,6 +10,7 @@ the checklist CLI (the consistency-wiring fixture pattern).
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import os
 import sys
@@ -305,14 +306,13 @@ def _shared_launch_signing_keys(request, monkeypatch, _launch_signing_home):
     monkeypatch.setenv("XDG_DATA_HOME", str(_launch_signing_home))
 
 
-@pytest.fixture(scope="module")
-def census_prep(tmp_path_factory, _launch_signing_home):
-    """The real prep path (checklist CLI + _compute_audit_prep) over a
-    Python target with one silent role-bound handler."""
+@contextmanager
+def _prepare_census_checklist(tmp_path_factory, signing_home):
+    """Build the real signed CLI checklist under its owned launch identity."""
     with pytest.MonkeyPatch.context() as launch_owner:
         from core.testing.state_isolation import pin_user_state_dirs
-        pin_user_state_dirs(launch_owner, _launch_signing_home / "registry")
-        launch_owner.setenv("XDG_DATA_HOME", str(_launch_signing_home))
+        pin_user_state_dirs(launch_owner, signing_home / "registry")
+        launch_owner.setenv("XDG_DATA_HOME", str(signing_home))
         target = tmp_path_factory.mktemp("fail_open_target")
         (target / "gate.py").write_text(_PY_SWALLOW)
 
@@ -340,6 +340,13 @@ def census_prep(tmp_path_factory, _launch_signing_home):
         )
         assert r.returncode == 0, f"build-checklist failed: {r.stderr}"
 
+        yield target, out
+
+
+@pytest.fixture(scope="module")
+def census_prep(tmp_path_factory, _launch_signing_home):
+    """The real checklist CLI and complete audit-prep census path."""
+    with _prepare_census_checklist(tmp_path_factory, _launch_signing_home) as (target, out):
         from core.audit import orchestrator as orch
         from core.audit.orchestrator import (
             OrchestratorConfig,

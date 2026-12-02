@@ -224,7 +224,7 @@
     "core/audit/tests/test_encoding_rules_c.py": "3a9aebc6626fbfef312a692e311d05a2a3de23b7a4c45562a7e544ed1f55b10d",
     "core/audit/tests/test_executor_imports.py": "4c8d144bbd6c723e013addd953e864eed1f1e330b12e1ede400028abe34be77a",
     "core/audit/tests/test_expanded_semgrep.py": "39a6108ca8740a476a29e933f09608340d024d45e851bef74d8edbb0b0688080",
-    "core/audit/tests/test_fail_open_census.py": "44f9f642037656257c0e311d7999912878241b1080acd2296de9dea06960baed",
+    "core/audit/tests/test_fail_open_census.py": "c8e38575dd9c1f27644514b8a3fb8c976661c2e7bc1a52350ca090a3f56994b2",
     "core/audit/tests/test_feedback_cli_output.py": "d1f10af51bba57304b95bd461c64c4ae444a3614bdd8c346785034253d37d445",
     "core/audit/tests/test_finalize_interrupt_lifecycle.py": "5694aea988c87d359ace4d2621680c9db85e0e81da384232b26a3bc2927ab39e",
     "core/audit/tests/test_finalize_report_delivery.py": "e5970ccdbb4f0f1f49d0755400c071153261d424041b097d6cb8b56f0188e982",
@@ -794,7 +794,7 @@
     "core/testing/tests/test_cli_import_lifetime.py": "7c259ba8112c237e479d6226552db3a812506382ee9d5520e5c70d2593bd3e5c",
     "core/testing/tests/test_cli_import_ownership.py": "1ab144ffc503c6fbe290aa303395ff2b7816b2edc42ab360749d1385662e76e2",
     "core/testing/tests/test_cli_launch_inventory.py": "7d6adcfbfb5c4599fed8efc8ffd3cc967eff425566666164594022f3d16e96ec",
-    "core/testing/tests/test_cli_launch_ownership.py": "31a75dd16b25068b009deef11a11f8849926412e3740d87b5fb2095037f37910",
+    "core/testing/tests/test_cli_launch_ownership.py": "c9d854b34eaa4f3956fb980d35a494625593f4efeb561dbd2a1e934d831e6088",
     "core/testing/tests/test_collection_bootstrap_ownership.py": "a7747474f563198b3efc601b214a13d633b0078cbcd988d3060928a0a0190671",
     "core/testing/tests/test_compact_writer_guard_setup_ownership.py": "5cecb20ab5382c42715648bba654c2921f99af5e7735c80d9728b83a16e73769",
     "core/testing/tests/test_compact_writer_worker_ownership.py": "e73002c7b942e3556f22a2fd39d859cbb657cac0930d0808ff4a39f166ae97a4",
@@ -52289,11 +52289,19 @@
     },
     {
       "path": "core/audit/tests/test_fail_open_census.py",
-      "scope": "census_prep",
+      "scope": "_prepare_census_checklist",
       "signature": "bff34e009ad674b2847e2c323cc2397150c8a615cadb20e77e9d5c6df485eb40",
       "count": 1,
       "contract": "standalone",
-      "purpose": "core/audit/tests/test_fail_open_census.py:census_prep: standard launch owner; custom signing homes are explicit where artefacts cross processes. Reviewed exact successor: Add -B to original actual build-checklist CLI with explicit owned signing data_home/registry and target/output. In-process prep still restores scoped mechanical-detector and Joern observation stubs; actual CLI/checklist assertion remains."
+      "purpose": "Shared actual checklist CLI producer owns explicit signing home, registry, target and output inside a context manager. run_standalone_cli retains standalone child ownership and the real signed checklist assertion; the full census fixture delegates while the same owner remains active."
+    },
+    {
+      "path": "core/audit/tests/test_fail_open_census.py",
+      "scope": "census_prep",
+      "signature": "4bec8e9473c3dd3b850d4d5b1d040b627ba71b39a1c3bfabd70eb40db4a1d0be",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Full census preparation enters the shared real CLI/signing producer context, then runs the unchanged audit-prep census while that launch owner is active. Original scoped detector/Joern observations and environment restoration remain; this is a reviewed delegated launch, not an exemption."
     },
     {
       "path": "core/audit/tests/test_finalize_report_delivery.py",
