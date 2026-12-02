@@ -18,6 +18,7 @@ import logging
 import sys
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 # ─── trust-marker check (do not import; inline by design) ───
 # fmt: off
@@ -39,6 +40,15 @@ from core.artifacts.context_map_budget import (  # noqa: E402
     save_context_map,
 )
 from core.json import load_json  # noqa: E402
+
+if TYPE_CHECKING:
+    from typing import TypedDict
+
+    class _SinkDiscoveryKwargs(TypedDict, total=False):
+        run_dir: Path
+        source_inventory: dict[str, object] | None
+        extra_sinks: frozenset[str] | None
+
 
 logger = logging.getLogger(__name__)
 
@@ -252,12 +262,14 @@ def main() -> int:
             import inspect
             sink_params = inspect.signature(
                 enrich_with_sink_discovery).parameters
-            sink_kwargs = {}
+            sink_kwargs: _SinkDiscoveryKwargs = {}
             if "run_dir" in sink_params:
                 # Audit-discovered sinks (discovered-sinks.json in the
                 # run dir / project siblings) merge only when the
                 # substrate knows the run dir.
                 sink_kwargs["run_dir"] = understand_dir
+            if "source_inventory" in sink_params:
+                sink_kwargs["source_inventory"] = inventory
             if "extra_sinks" in sink_params:
                 sink_kwargs["extra_sinks"] = extra_sinks
             elif extra_sinks:

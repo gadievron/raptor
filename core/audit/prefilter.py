@@ -659,21 +659,18 @@ _SECURITY_SENSITIVE_NAMES = frozenset({
     "passphrase", "pin", "otp", "totp", "hmac",
 })
 
+# Compatibility/introspection view for the existing mechanical rule buckets.
+# Runtime language detection delegates to the canonical inventory classifier.
+from core.inventory.languages import LANGUAGE_MAP as _INVENTORY_LANGUAGES
+
+_PREFILTER_RULE_LANGUAGES = frozenset({
+    "c", "cpp", "python", "java", "javascript", "typescript", "tsx",
+    "go", "rust", "php", "lua", "perl", "ruby", "csharp",
+})
 _LANG_EXTENSIONS = {
-    ".c": "c", ".h": "c", ".cc": "cpp", ".cpp": "cpp", ".cxx": "cpp",
-    ".hpp": "cpp", ".hh": "cpp", ".hxx": "cpp",
-    ".py": "python", ".pyw": "python",
-    ".java": "java",
-    ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript",
-    ".jsx": "javascript",
-    ".ts": "typescript", ".tsx": "typescript",
-    ".go": "go",
-    ".rs": "rust",
-    ".php": "php",
-    ".lua": "lua",
-    ".pl": "perl", ".pm": "perl",
-    ".rb": "ruby",
-    ".cs": "csharp",
+    extension: "typescript" if language == "tsx" else language
+    for extension, language in _INVENTORY_LANGUAGES.items()
+    if language in _PREFILTER_RULE_LANGUAGES
 }
 
 
@@ -961,8 +958,8 @@ class PrefilterResult:
 
 def detect_language(file_path: str) -> str:
     """Detect language from file extension."""
-    suffix = Path(file_path).suffix.lower()
-    return _LANG_EXTENSIONS.get(suffix, "")
+    from core.inventory.languages import detect_language as inventory_language
+    return inventory_language(file_path) or ""
 
 
 def run_prefilter(

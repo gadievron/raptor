@@ -3437,12 +3437,14 @@ class TestRelogFinalStatuses:
         out.mkdir()
         return OrchestratorConfig(target_path=target, out_dir=out)
 
-    def _log_initial(self, config, status="suspicious"):
+    def _log_initial(self, config, status="suspicious", *, hypothesis="", evidence_tool=""):
         from core.audit.record import append_audit_log
         append_audit_log(config.out_dir, {
             "action": "orchestrator_review",
             "key": "a.c:f:1",
             "status": status,
+            "hypothesis": hypothesis,
+            "evidence_tool": evidence_tool,
             "strategies": ["memory"],
             "cost_usd": 0.25,
         })
@@ -3480,7 +3482,7 @@ class TestRelogFinalStatuses:
         from core.audit.orchestrator import _relog_final_statuses
 
         config = self._setup(tmp_path)
-        self._log_initial(config, status="suspicious")
+        self._log_initial(config, status="suspicious", hypothesis="auth bypass")
 
         final = ReviewOutcome(
             file="a.c", function="f", status="suspicious",
@@ -3489,6 +3491,43 @@ class TestRelogFinalStatuses:
         result = OrchestratorResult()
         result.outcomes = [final]
 
+        # Status, selected claim and evidence are unchanged; body is not report identity.
+        assert _relog_final_statuses(result, config) == 0
+        from core.audit.record import load_verified_audit_log
+        rows = [r for r in load_verified_audit_log(config.out_dir)
+                if r.get("action") == "orchestrator_review"]
+        assert len(rows) == 1
+        assert rows[0]["hypothesis"] == "auth bypass"
+
+    @pytest.mark.parametrize(("hypothesis", "evidence_tool"), [
+        ("different selected claim", ""),
+        ("auth bypass", "smt"),
+    ])
+    def test_same_status_changed_report_material_relogged_once(
+        self, tmp_path: Path, hypothesis: str, evidence_tool: str,
+    ):
+        from core.audit.orchestrator import _relog_final_statuses
+        from core.audit.record import load_verified_audit_log
+
+        config = self._setup(tmp_path)
+        self._log_initial(config, status="suspicious", hypothesis="auth bypass")
+        final = ReviewOutcome(
+            file="a.c", function="f", status="suspicious", body="updated review",
+            hypothesis=hypothesis, evidence_tool=evidence_tool, line=1, cost_usd=0.25,
+        )
+        result = OrchestratorResult()
+        result.outcomes = [final]
+
+        assert _relog_final_statuses(result, config) == 1
+        rows = [r for r in load_verified_audit_log(config.out_dir)
+                if r.get("action") == "orchestrator_review"]
+        assert len(rows) == 2
+        assert rows[-1]["status"] == "suspicious"
+        assert rows[-1]["hypothesis"] == hypothesis
+        assert rows[-1].get("evidence_tool", "") == evidence_tool
+        assert rows[-1]["final_status_correction"] is True
+        assert rows[-1]["cost_usd"] == 0.25
+        assert "strategies" not in rows[-1]
         assert _relog_final_statuses(result, config) == 0
 
     def test_never_logged_outcome_skipped(self, tmp_path: Path):

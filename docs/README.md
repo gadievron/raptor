@@ -110,6 +110,7 @@ The catalogue below preserves each command's maturity status. See the
 | [Core Concepts](concepts.md) | Two-layer model, finding lifecycle, choosing a command |
 | [Autonomous Workflow](agentic.md) | `/agentic` pipeline, enrichment flags, multi-model analysis |
 | [Architecture](architecture.md) | Codebase structure, directory tree |
+| [Language support](language-support.md) | Parsing, review units, call graphs and coverage limits |
 | [Static Analysis](static-analysis.md) | Semgrep and Coccinelle rules |
 | [CodeQL](codeql.md) | CodeQL integration and autonomous analysis |
 | [Fuzzing](fuzzing.md) | AFL++ and libFuzzer |

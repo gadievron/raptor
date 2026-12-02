@@ -7,11 +7,14 @@ not counted or controlled here until their adapters supply those events.
 """
 
 from __future__ import annotations
+from types import FunctionType as _BinaryFunctionType, ModuleType as _BinaryModuleType
+from .binary_endpoint_registry import SEALED_ACCESSOR as _BINARY_ACCESSOR_BINDING
 
 import math
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from threading import RLock
+from threading import RLock, Lock
+from time import monotonic
 from types import MappingProxyType
 from uuid import uuid4
 
@@ -78,6 +81,7 @@ class KnowledgeCycle:
         self.caller_requests: MappingProxyType[str, CallerContextRequest] = MappingProxyType({})
         self._caller_answers: dict[str, CallerContextAnswer] = {}
         self._lock = RLock()
+        self._durable_reservation_gate = Lock()
         self._references: dict[str, ReferenceAnswer] = {}
         self._explanations: dict[str, list[SubjectExplanation]] = {}
         self._terminal: set[str] = set()
@@ -252,7 +256,121 @@ class KnowledgeCycle:
             self._deferred.add(reason)
             self._events.append(KnowledgeCycleEvent("continuation_deferred", tuple(sorted(self._delta)), reason))
 
-    def reserve(
+    def reserve(self,*,now,current_source,admission,all_model_calls,required_calls=1,
+                required_context_ids=(),current_binary=None,before_round_commit=None):
+        if before_round_commit is None:
+            return self._reserve_legacy(now=now,current_source=current_source,
+                admission=admission,all_model_calls=all_model_calls,required_calls=required_calls,
+                required_context_ids=required_context_ids,current_binary=current_binary)
+        if not callable(before_round_commit):raise TypeError("original round callback required")
+        if not self._durable_reservation_gate.acquire(blocking=False):return None
+        try:
+            return self._reserve_native(now,current_source,admission,all_model_calls,
+                required_calls,required_context_ids,current_binary,before_round_commit)
+        finally:self._durable_reservation_gate.release()
+
+    def _native_reservation_pin(self):
+        return (id(self.origin),self.started,self.deadline,self.window,
+            self.max_continuations,self.max_model_calls,self._active,self._retired,self._first_ready,
+            tuple(sorted(self._delta)),tuple(sorted(self._terminal)),
+            tuple((k,id(v)) for k,v in self._references.items()),
+            tuple((k,tuple(id(v) for v in values)) for k,values in self._explanations.items()),
+            tuple((k,id(v)) for k,v in self._caller_answers.items()),
+            tuple((k,id(v)) for k,v in self.requests.items()),
+            tuple((k,id(v)) for k,v in self.caller_requests.items()),
+            id(self._admit_study),id(self._admit_caller_context))
+
+    def _reserve_original_binary(self,runtime,ctx,issuance,admission):
+        """Finite original binary family; never the nonaccounted legacy path."""
+        gate=((_binary_call_args:=(self,runtime,ctx,issuance)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','begin_original_binary_cycle') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+        if not gate.acquire(blocking=False):return None
+        try:
+            return ((_binary_call_args:=(self,runtime,ctx,issuance,admission)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','reserve_original_binary_cycle') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+        finally:
+            gate.release()
+
+    def _reserve_native(self,now,current_source,admission,all_model_calls,
+                        required_calls,required_context_ids,current_binary,before_round_commit):
+        if type(required_calls) is not int or required_calls<1:
+            raise ValueError("invalid required call count")
+        with self._lock:
+            # This initial durable source-only migration does not fabricate
+            # native binary identity/closure. Original legacy binary stays intact.
+            if isinstance(self.origin,BinaryKnowledgeOrigin) or current_binary is not None:
+                return None
+            if (not set(required_context_ids)<=(self._delta & self._external_context)
+                    or self._active is not None or not self._delta or self._retired):return None
+            if not math.isfinite(now):raise ValueError("invalid coordinator clock")
+            if now>=self.deadline:self._defer("deadline");return None
+            if self.started>=self.max_continuations:self._defer("continuation_limit");return None
+            if type(all_model_calls) is not int or all_model_calls<0:
+                self._defer("attempt_count_unavailable");return None
+            if max(all_model_calls,1+self.started)+required_calls>self.max_model_calls:
+                self._defer("model_call_limit");return None
+            if self.origin.source_identity is None or current_source!=self.origin.source_identity:
+                self._defer("source_identity_unavailable");return None
+            first=self._first_ready
+            if first is None:return None
+            pending=tuple(sorted(self._request_ids()-self._terminal))
+            if pending and now<first+self.window:return None
+            pin=self._native_reservation_pin()
+            delta=set(self._delta)
+            refs=tuple(self._references.values())
+            answers=tuple((key,tuple(values)) for key,values in self._explanations.items())
+            callers=tuple(self._caller_answers.items())
+            admit_study=self._admit_study
+            admit_caller=self._admit_caller_context
+            next_round=self.started+1
+        # All source/binding/shared admission/WAL callbacks are outside _lock.
+        explanations=[];caller_contexts=[];events=[]
+        for request_id,values in answers:
+            valid=[]
+            for answer in values:
+                if answer.status not in ("answered","partial") or not answer.explanation or not answer.materials:continue
+                accepted,reason=admit_study(answer)
+                if accepted:valid.append(answer)
+                else:events.append(KnowledgeCycleEvent("rejected_explanation",(request_id,),reason))
+            if not valid:delta.discard(request_id)
+            explanations.extend(valid)
+        for request_id,answer in callers:
+            if answer.status not in ("ready","partial") or answer.material is None:continue
+            if admit_caller is None:delta.discard(request_id);continue
+            accepted,reason=admit_caller(answer)
+            if accepted:caller_contexts.append(answer)
+            else:
+                delta.discard(request_id)
+                events.append(KnowledgeCycleEvent("rejected_caller_context",(request_id,),reason))
+        if not delta:
+            with self._lock:
+                if self._native_reservation_pin()==pin:
+                    self._delta.clear()
+                    self._first_ready=None
+                    self._events.extend(events)
+            return None
+        if admission() is not True:
+            with self._lock:
+                if self._native_reservation_pin()==pin:self._defer("shared_admission")
+            return None
+        if before_round_commit(next_round) is not True:
+            with self._lock:
+                if self._native_reservation_pin()==pin:self._defer("durable_admission")
+            return None
+        with self._lock:
+            if (self._native_reservation_pin()!=pin or monotonic()>=self.deadline
+                    or self.started>=self.max_continuations
+                    or max(all_model_calls,1+self.started)+required_calls>self.max_model_calls):
+                return None  # WAL allowance remains consumed; never rewind.
+            packet=KnowledgeContinuation(uuid4().hex,refs,tuple(explanations),tuple(sorted(delta)),
+                pending,tuple(caller_contexts),tuple(sorted(delta & self._external_context)))
+            self.started+=1
+            self._active=packet
+            self._delta.clear()
+            self._first_ready=None
+            self._events.extend(events)
+            self._events.append(KnowledgeCycleEvent("continuation_reserved",packet.delta_ids,pass_id=packet.pass_id))
+            return packet
+
+    def _reserve_legacy(
         self, *, now: float, current_source: SourceIdentity | None,
         admission: Callable[[], bool], all_model_calls: int | None, required_calls: int = 1,
         required_context_ids: tuple[str, ...] = (),

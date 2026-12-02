@@ -90,10 +90,10 @@ case "$cmd" in
         usage
         ;;
     show|status)
-        exec "$RAPTOR_DIR/libexec/raptor-project-manager" threat-model show "$@"
+        exec python3 -B "$RAPTOR_DIR/libexec/raptor-project-manager" threat-model show "$@"
         ;;
     init|export|sync|lint|diff|report|add|remove)
-        exec "$RAPTOR_DIR/libexec/raptor-project-manager" threat-model "$cmd" "$@"
+        exec python3 -B "$RAPTOR_DIR/libexec/raptor-project-manager" threat-model "$cmd" "$@"
         ;;
     build)
         exec "$RAPTOR_DIR/libexec/raptor-agentic" --threat-model-only "$@"
@@ -114,7 +114,7 @@ case "$cmd" in
             exit 3
         fi
         export RAPTOR_DIR
-        exec python3 - "$1" <<'PY'
+        exec python3 -B - "$1" <<'PY'
 import os
 import sys
 

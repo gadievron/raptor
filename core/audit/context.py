@@ -424,11 +424,24 @@ def assemble_context(
     # ctx["language"]; nothing produced it, so the go/python exemplar
     # sections never rendered outside system-prompt mode.
     from core.audit.prefilter import detect_language
-    ctx["language"] = detect_language(file_path)
+    measured_language = next((f["language"].lower() for f in (checklist or {}).get("files", []) or []
+                              if isinstance(f, dict) and f.get("path") == file_path
+                              and isinstance(f.get("language"), str) and f["language"]), None)
+    ctx["language"] = measured_language or detect_language(file_path)
     ctx["source"] = _read_source(target_path, file_path, line_start, line_end)
+    if ctx["language"] == "python" and function_name == "__init__":
+        # Bind the lexical method to current source. This is not evidence that
+        # class construction dispatches here, or that caller rows are verified.
+        from .constructor_definition_input import capture_constructor_method
+        method = capture_constructor_method(target_path, file_path, line_start)
+        if method is not None:
+            ctx["function_qualified"] = method.qualified_name
     ctx["metadata"] = _extract_metadata(checklist, file_path, function_name, line_start)
+    caller_quality: dict[str, Any] = {}
+    callee_quality: dict[str, Any] = {}
     ctx["callers"] = _find_callers(
         inventory, file_path, function_name, line_start, context_map,
+        quality=caller_quality,
     )
     _enrich_callers_with_call_sites(
         ctx["callers"], target_path, function_name,
@@ -438,7 +451,14 @@ def assemble_context(
     enrich_caller_entries(ctx["callers"][:MAX_CALL_SITE_CALLERS], target_path, inventory)
     ctx["callees"] = _find_callees(
         inventory, file_path, function_name, line_start, context_map,
+        quality=callee_quality,
     )
+    ctx["call_graph_quality"] = {
+        "caller_unresolved_files": list(caller_quality.get("unresolved_files", ())),
+        "callee_unresolved_files": list(callee_quality.get("unresolved_files", ())),
+        "caller_query_failed": bool(caller_quality.get("query_failed")),
+        "callee_query_failed": bool(callee_quality.get("query_failed")),
+    }
     _enrich_callees_with_source(ctx["callees"], target_path, checklist)
     if caller_contract:
         ctx["caller_contract"] = _build_caller_contract_digest(
@@ -459,6 +479,11 @@ def assemble_context(
     ctx["trust_surface"] = _build_trust_surface(
         ctx["metadata"], ctx["callers"], ctx["callees"],
     )
+    if any(ctx["call_graph_quality"].values()):
+        ctx["trust_surface"].append(
+            "Call-graph extraction is incomplete. Which caller guarantees and "
+            "callee effects still require independent source evidence?"
+        )
     ctx["prior_attempts"] = _load_prior_attempts(
         context_map, file_path, function_name, out_dir,
     )
@@ -478,6 +503,8 @@ def assemble_context(
         callees=ctx["callees"],
         source=ctx.get("source", ""),
         has_inventory=bool(context_map),
+        caller_graph_incomplete=bool(caller_quality.get("unresolved_files") or caller_quality.get("query_failed")),
+        callee_graph_incomplete=bool(callee_quality.get("unresolved_files") or callee_quality.get("query_failed")),
     )
     # PHP include topology (hint-tier, prompt-context only): the
     # file's role, includer set, and the mandatory two-component
@@ -612,7 +639,7 @@ def assemble_context(
         except Exception:
             logger.debug("domain model primer extraction failed", exc_info=True)
     ctx["language_patterns"] = _load_language_patterns(
-        file_path, source=ctx.get("source", ""),
+        file_path, source=ctx.get("source", ""), language=ctx["language"],
     )
     ctx["flow_traces"] = _load_flow_traces(
         out_dir, file_path, function_name,

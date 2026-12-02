@@ -321,6 +321,10 @@ class RaptorConfig:
         return cls._tuning().max_semgrep_workers
 
     @classproperty
+    def SEMGREP_JOBS(cls):
+        return cls._tuning().semgrep_jobs
+
+    @classproperty
     def MAX_CODEQL_WORKERS(cls):
         return cls._tuning().max_codeql_workers
 

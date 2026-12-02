@@ -1772,7 +1772,7 @@ def show_mode_help(mode: str, preamble: bool = True) -> None:
     try:
         from core.config import RaptorConfig
         subprocess.run(
-            [sys.executable, str(script_path), "--help"],
+            [sys.executable, "-B", str(script_path), "--help"],
             env=RaptorConfig.get_safe_env(),
             timeout=10,
             check=False,

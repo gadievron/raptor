@@ -427,13 +427,13 @@ fi
 _scratch_inside=""
 if [ "${1:-}" = --_protected-install-stage ]; then
     _rp python3 -I -S -B "$RAPTOR_DIR/core/startup/install_guard.py" --verify || exit 126
-    _verified_tmp="$(_rp python3 -I "$RAPTOR_DIR/core/security/launch_scratch.py" \
+    _verified_tmp="$(_rp python3 -I -B "$RAPTOR_DIR/core/security/launch_scratch.py" \
         "$_RAPTOR_LAUNCH_METADATA" --read --protected)" || exit 126
     [ "${TMPDIR:-}" = "$_verified_tmp" ] || exit 126
     _scratch_inside=1
 fi
 if [ "${1:-}" = --_scratch-session-stage ]; then
-    _RAPTOR_LAUNCH_METADATA="$(_rp python3 -I "$RAPTOR_DIR/core/security/launch_scratch.py" \
+    _RAPTOR_LAUNCH_METADATA="$(_rp python3 -I -B "$RAPTOR_DIR/core/security/launch_scratch.py" \
         unused --restore-auth)" || exit 126
     export _RAPTOR_LAUNCH_METADATA
     export TMPDIR="${_RAPTOR_LAUNCH_METADATA%/metadata/launch.json}/tmp"
@@ -444,7 +444,7 @@ fi
 # Maintenance must work without a writable temporary base or a frontend.
 if [ "${1:-}" = cleanup ]; then
     shift
-    exec python3 -I "$RAPTOR_DIR/core/security/scratch_lifecycle.py" "$@"
+    exec python3 -I -B "$RAPTOR_DIR/core/security/scratch_lifecycle.py" "$@"
 fi
 
 # Fast path: print the framework version and exit without launching a
@@ -682,13 +682,13 @@ if [ -z "$_scratch_inside" ]; then
     unset _RAPTOR_LAUNCH_METADATA _RAPTOR_SCRATCH_AUTH
     _launch_root="$(_raptor_tmp_base)" || exit 1
     _launch_scratch_args=(--allocate --issuer "$$")
-    if ! _RAPTOR_LAUNCH_METADATA="$(_rp python3 -I "$RAPTOR_DIR/core/security/launch_scratch.py" "$_launch_root" "${_launch_scratch_args[@]}")"; then
+    if ! _RAPTOR_LAUNCH_METADATA="$(_rp python3 -I -B "$RAPTOR_DIR/core/security/launch_scratch.py" "$_launch_root" "${_launch_scratch_args[@]}")"; then
         echo "raptor: could not establish launcher scratch metadata" >&2
         exit 1
     fi
 
 fi
-if ! _RAPTOR_SCRATCH_AUTH="$(_rp python3 -I "$RAPTOR_DIR/core/security/launch_scratch.py" \
+if ! _RAPTOR_SCRATCH_AUTH="$(_rp python3 -I -B "$RAPTOR_DIR/core/security/launch_scratch.py" \
         "$_RAPTOR_LAUNCH_METADATA" --authorize --issuer "$$" --state-dir "$_scratch_state")"; then
     echo "raptor: could not establish launcher scratch authority" >&2
     exit 1
@@ -782,7 +782,7 @@ done
 # Use the parsed flag, so a model name or passthrough value cannot select
 # protection. A requested protected launch never retries without its boundary.
 if [ -n "$PROTECT_INSTALL" ] && [ -z "$INSTALL_GUARD_INSIDE" ]; then
-    _rp python3 -I "$RAPTOR_DIR/core/security/launch_scratch.py" \
+    _rp python3 -I -B "$RAPTOR_DIR/core/security/launch_scratch.py" \
         "$_RAPTOR_LAUNCH_METADATA" --prepare-protection || exit 126
     exec python3 -I -S -B "$RAPTOR_DIR/core/startup/install_guard.py" --frontend claude -- \
         /bin/bash "$RAPTOR_DIR/bin/raptor" --_protected-install-stage ${RAPTOR_ORIGINAL_ARGS[@]+"${RAPTOR_ORIGINAL_ARGS[@]}"}
@@ -791,7 +791,7 @@ fi
 # Keep the filesystem cleaner outside frontend mount/PID namespaces. Reentry
 # binds the actual frontend PID; the supervisor never seeds a project row.
 if [ -z "$_scratch_inside" ]; then
-    exec python3 -I "$RAPTOR_DIR/core/security/scratch_supervisor.py" \
+    exec python3 -I -B "$RAPTOR_DIR/core/security/scratch_supervisor.py" \
         --metadata "$_RAPTOR_LAUNCH_METADATA" ${_scratch_approval_arg:+"$_scratch_approval_arg"} -- \
         /bin/bash "$RAPTOR_DIR/bin/raptor" --_scratch-session-stage ${RAPTOR_ORIGINAL_ARGS[@]+"${RAPTOR_ORIGINAL_ARGS[@]}"}
 fi

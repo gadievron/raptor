@@ -6118,7 +6118,9 @@ def run_heap_copy_sweep(
         )
     return SweepResult(
         tool="heap-copy", file_path=file_path,
-        function_name=function_name, outcome="refuted",
+        function_name=function_name, outcome="inconclusive",
+        details={"reason": "No detector finding is not a refutation of the submitted claim",
+                 "negative_evidence_scope": "non-exhaustive-pattern-model"},
         rule_id="heap-copy",
     )
 
@@ -6188,7 +6190,9 @@ def run_integer_truncation_sweep(
         )
     return SweepResult(
         tool="integer-truncation", file_path=file_path,
-        function_name=function_name, outcome="refuted",
+        function_name=function_name, outcome="inconclusive",
+        details={"reason": "No detector finding is not a refutation of the submitted claim",
+                 "negative_evidence_scope": "non-exhaustive-pattern-model"},
         rule_id="integer-truncation",
     )
 
@@ -6245,7 +6249,9 @@ def run_proto_length_sweep(
         )
     return SweepResult(
         tool="proto-length", file_path=file_path,
-        function_name=function_name, outcome="refuted",
+        function_name=function_name, outcome="inconclusive",
+        details={"reason": "No detector finding is not a refutation of the submitted claim",
+                 "negative_evidence_scope": "non-exhaustive-pattern-model"},
         rule_id="proto-length",
     )
 
@@ -6304,6 +6310,8 @@ def run_struct_field_sweep(
         )
     return SweepResult(
         tool="struct-field", file_path=file_path,
-        function_name=function_name, outcome="refuted",
+        function_name=function_name, outcome="inconclusive",
+        details={"reason": "No detector finding is not a refutation of the submitted claim",
+                 "negative_evidence_scope": "non-exhaustive-pattern-model"},
         rule_id="struct-field",
     )

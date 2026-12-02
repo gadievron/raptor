@@ -70,7 +70,7 @@ def out_dir(target_path, tmp_path_factory, _launch_signing_home):
         env = dict(os.environ, CLAUDECODE="1", _RAPTOR_TRUSTED="1",
                    PYTHONPATH=str(_RAPTOR_DIR))
         r = run_standalone_cli(
-            [sys.executable, _CHECKLIST_CLI, str(target_path), str(out)],
+            [sys.executable, "-B", _CHECKLIST_CLI, str(target_path), str(out)],
             env=env, data_home=env["XDG_DATA_HOME"], capture_output=True, text=True,
         )
         assert r.returncode == 0, f"build-checklist failed: {r.stderr}"

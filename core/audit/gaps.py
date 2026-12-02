@@ -27,7 +27,7 @@ from core.coverage.journal import make_function_key
 from core.inventory.languages import SCRIPT_PER_FILE_LANGUAGES
 from core.inventory.review_policy import (
     FUNCTION_KINDS as _REVIEWABLE_KINDS,
-    default_extra_kinds,
+    item_is_reviewable, reviewable_kinds,
 )
 from core.inventory.script_handler import (
     interstitial_is_handler,
@@ -109,7 +109,7 @@ def _resolve_reviewable_kinds(
     ``--include-kinds`` value.
 
     * ``None`` / empty → functions/methods plus the default extras
-      (``top_level``, ``macro``, ``global``; ``class`` additionally for Rust).
+      (``top_level``, ``macro``, ``global``; named type roles are item-specific).
     * Positive entries (``{"top_level"}``) OVERRIDE the default
       extras — only the named kinds are added.
     * ``-kind`` entries opt out of a default extra
@@ -120,16 +120,7 @@ def _resolve_reviewable_kinds(
     ``constant_macro`` are excluded by default (in neither base set);
     a positive ``--include-kinds`` entry naming them opts back in.
     """
-    extras = default_extra_kinds(language, file_path)
-    if not include_kinds:
-        return _REVIEWABLE_KINDS | extras
-    if include_kinds == {"none"}:
-        return _REVIEWABLE_KINDS
-    included = {k for k in include_kinds
-                if k and not k.startswith("-") and k != "none"}
-    excluded = {k.lstrip("-") for k in include_kinds if k.startswith("-")}
-    base = _REVIEWABLE_KINDS | (included or extras)
-    return frozenset(base - excluded)
+    return reviewable_kinds(include_kinds, language=language, file_path=file_path)
 
 # Bounds for detector source hydration. These exist so a large or
 # hostile tree degrades by hydrating fewer functions rather than by
@@ -757,8 +748,6 @@ def compute_gaps(
 
         file_coverage = file_tool_coverage.get(file_path, set())
         file_language = (file_info.get("language") or "").lower()
-        reviewable_kinds = _resolve_reviewable_kinds(
-            include_kinds, language=file_language, file_path=file_path)
 
         for item in items:
             name = item.get("name", "")
@@ -819,7 +808,9 @@ def compute_gaps(
             # script-per-file handler spans gated above (default-on;
             # opt out via --include-kinds -interstitial; a positive
             # "interstitial" entry admits the kind wholesale instead).
-            if item_kind not in reviewable_kinds and not (
+            if not item_is_reviewable(
+                item, include_kinds, language=file_language, file_path=file_path,
+            ) and not (
                 script_handler and script_interstitials
             ):
                 continue
@@ -2053,9 +2044,7 @@ def gap_for_site(
             # be bindable too. Compiled-language interstitial residue
             # stays refused.
             and (
-                it.get("kind", "") in (
-                    _resolve_reviewable_kinds(None, language=file_info.get("language", ""),
-                                               file_path=file_path))
+                item_is_reviewable(it, language=file_info.get("language", ""), file_path=file_path)
                 or (
                     it.get("kind", "") == "interstitial"
                     and _site_script_handler(it, file_info, target_path)
@@ -2521,6 +2510,9 @@ def _review_context_current(entry, target_path: Path | None, source_roots=None) 
     from .reference_inputs import reference_inputs_current
     from .source_anchor import context_source_anchor_version, parse_context_source_anchor
 
+    from core.coverage.ordinary_commit import has_descriptor, row_admitted
+    if has_descriptor(entry) and not row_admitted(entry):
+        return False
     bound, (source_hash, digest) = _review_context_binding(entry)
     if not bound:
         return True
@@ -3322,6 +3314,11 @@ def _reuse_ineligibility(
       never at the stale recorded lines (see
       :func:`_context_staleness`). ``None`` skips the short-circuit.
     """
+    from core.coverage.ordinary_commit import has_descriptor
+    if has_descriptor(entry):
+        from .ordinary_verdict_reuse import original_fold_selected
+        if not original_fold_selected():
+            return "ordinary_G_cached_completion_unsupported"
     receipts = getattr(entry, "evidence_tools", None) or []
     from .smt_evidence import is_legacy_guard_model_rule
     if any(is_legacy_guard_model_rule(part.strip())
@@ -4314,7 +4311,21 @@ def _verify_entries_fold(
                 # importing the verdict or giving its occurrence credit.
                 if not _context_admitted(entry, key):
                     continue
+                from core.coverage.ordinary_commit import has_descriptor
+                if has_descriptor(entry):
+                    from .ordinary_verdict_reuse import capture_original_fold_candidate
+                    try:
+                        capture_original_fold_candidate(
+                            entry, key, target_path, verified_span, current_model,
+                            recorded_strategies, domain_ctx, current_tools)
+                    except (ValueError, TypeError, AttributeError):
+                        logger.debug("journal-fold: original G candidate refused for %s", key, exc_info=True)
+                        continue
                 reuse_sink.setdefault(key, entry)
+                if has_descriptor(entry):
+                    # Provisional G candidates keep their genuine review gap.
+                    # Only a later original durable import ACK suppresses it.
+                    continue
             # Credit the span WHERE VERIFICATION SUCCEEDED: for an
             # unchanged function that merely moved, the current
             # checklist span matched — binding the entry's recorded

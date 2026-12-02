@@ -66,4 +66,4 @@ fi
 # same env-hygiene floor as the bin/raptor → libexec/ path.
 . "$RAPTOR_DIR/core/security/_dangerous_env_strip.sh"
 
-exec python3 "$RAPTOR_DIR/raptor.py" agentic "$@"
+exec python3 -B "$RAPTOR_DIR/raptor.py" agentic "$@"

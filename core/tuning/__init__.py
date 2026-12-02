@@ -38,6 +38,7 @@ _VALID_KEYS = frozenset({
     "joern_import_timeout_s",
     "joern_query_timeout_s",
     "max_semgrep_workers",
+    "semgrep_jobs",
     "max_codeql_workers",
     "max_fuzz_parallel",
     "max_inventory_workers",
@@ -82,6 +83,7 @@ _KEY_COMMENTS = {
     "joern_import_timeout_s": "seconds before a CPG import into the Joern server is killed (auto = derived from the serialized CPG size at import time)",
     "joern_query_timeout_s": "seconds before a single Joern query is killed (the pre-sweep window additionally scales this by CPG size)",
     "max_semgrep_workers": "parallel Semgrep scans (auto = half available CPUs)",
+    "semgrep_jobs": "native jobs per Semgrep process (positive integer; pack CPU sharing can lower it)",
     "max_codeql_workers": "parallel CodeQL DB builds (auto = half available CPUs, capped)",
     "max_fuzz_parallel": "ceiling for AFL++ parallel instances (auto = half available CPUs)",
     "max_inventory_workers": "per-file extractor pool for tree-sitter parse (auto = half CPUs, capped at 8)",
@@ -114,6 +116,7 @@ _DEFAULTS = {
     # worker pools safe on any host size (previously pinned at
     # small-host literals 4/2/4).
     "max_semgrep_workers": "auto",
+    "semgrep_jobs": 1,
     "max_codeql_workers": "auto",
     "max_fuzz_parallel": "auto",
     "max_inventory_workers": "auto",
@@ -592,6 +595,7 @@ class Tuning:
     joern_heap_mb_derived: bool = False
     sca_cache_max_mb: int = 2048
     sca_stress_cache_max_mb: int = 512
+    semgrep_jobs: int = 1
 
 
 def _validate_value(key: str, raw: Any):

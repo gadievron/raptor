@@ -15,6 +15,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, TYPE_CHECKING
 
+from core.security.prompt_envelope import wrap_untrusted
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -94,11 +96,13 @@ def extract_callee_contracts(
         if not preconditions:
             continue
 
+        summary_source = getattr(summary, "source", None)
+        source = summary_source if isinstance(summary_source, str) and summary_source else "summary_unspecified"
         contracts.append(ContractContext(
             callee_function=callee_name,
             callee_file=callee_file,
             preconditions=preconditions,
-            source="joern_summary",
+            source=source,
         ))
 
     return contracts
@@ -107,52 +111,34 @@ def extract_callee_contracts(
 def format_contracts_for_prompt(
     contracts: Sequence[ContractContext],
 ) -> str:
-    """Render callee contracts as prose for LLM context injection.
-
-    Returns empty string if no contracts to render.
-    """
+    """Render reported preconditions without upgrading their provenance."""
     if not contracts:
         return ""
-
-    lines = [
-        "### Callee contracts (preconditions to verify)",
-        "",
-    ]
-
+    lines = []
     for c in contracts:
         precond_str = "; ".join(c.preconditions)
         loc = f" ({c.callee_file})" if c.callee_file else ""
         lines.append(
-            f"- `{c.callee_function}()`{loc} requires: {precond_str}"
+            f"- `{c.callee_function}()`{loc} reports ({c.source}): {precond_str}"
         )
-
-    lines.extend([
-        "",
-        "Check: does this function ensure these preconditions on ALL "
-        "code paths, including error paths? A missing precondition "
-        "check is a potential vulnerability.",
-    ])
-
-    return "\n".join(lines)
+    return (
+        "### Callee contracts (reported preconditions to verify)\n"
+        "These summary/specification claims are advisory, not validated "
+        "source guarantees or proof that a callee enforces a condition.\n"
+        + wrap_untrusted("\n".join(lines), kind="callee-contracts", origin="callee summaries")
+        + "\nCheck actual caller/callee source on ALL code paths, including "
+        "error paths. A missing local check alone does not establish a "
+        "reachable violation; omitted code is not a guarantee of safety."
+    )
 
 
 def format_contract_violations_for_prompt(
     violations: Sequence[ContractViolation],
 ) -> str:
-    """Render mechanically detected contract violations for the LLM.
-
-    These are heuristic findings from ``enforce_callee_contracts`` —
-    the caller source showed no guard for a callee precondition.
-    Returns empty string if there is nothing to render.
-    """
+    """Render heuristic concerns as untrusted claims, never verified failures."""
     if not violations:
         return ""
-
-    lines = [
-        "### Contract violations (mechanically detected, verify)",
-        "",
-    ]
-
+    lines = []
     for v in violations:
         cwe = f" [{v.cwe}]" if v.cwe else ""
         lines.append(
@@ -160,15 +146,14 @@ def format_contract_violations_for_prompt(
             f"\"{v.violated_precondition}\" not guarded in "
             f"`{v.caller_function}`{cwe} — {v.evidence}"
         )
-
-    lines.extend([
-        "",
-        "These guards were not found by regex heuristics; confirm "
-        "whether the precondition is enforced another way (wrapper, "
-        "type invariant, earlier check) before treating one as a bug.",
-    ])
-
-    return "\n".join(lines)
+    return (
+        "### Contract violations (heuristic concerns, verify)\n"
+        "These are regex leads over reported preconditions, not verified "
+        "contract failures.\n"
+        + wrap_untrusted("\n".join(lines), kind="contract-concerns", origin="contract heuristics")
+        + "\nConfirm whether the precondition is enforced another way "
+        "(wrapper, type invariant, earlier check) before treating one as a bug."
+    )
 
 
 # ---------------------------------------------------------------------------

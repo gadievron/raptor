@@ -692,3 +692,18 @@ def _dispatch_semgrep(
     except Exception:
         logger.debug("Semgrep dispatch failed", exc_info=True)
     return None
+
+
+# Definition-epoch exact original merge producer; no response/DTO enrollment.
+def _bind_original_merge_producer():
+    original = merge_outcomes
+    code = original.__code__
+    def current():
+        if merge_outcomes is not original or original.__code__ is not code:
+            raise ValueError("ordinary original refinement merge replaced")
+        return original
+    return current
+
+
+_original_merge_producer = _bind_original_merge_producer()
+del _bind_original_merge_producer

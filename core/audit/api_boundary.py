@@ -288,6 +288,7 @@ class ApiBoundaryResult:
     enumeration: str = ""            # "call-graph" | "tree-scan" | ""
     enumeration_complete: bool = False
     enumeration_notes: list[str] = field(default_factory=list)
+    graph_unresolved_files: list[str] = field(default_factory=list, kw_only=True)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -299,6 +300,8 @@ class ApiBoundaryResult:
             "enumeration": self.enumeration,
             "enumeration_complete": self.enumeration_complete,
             "enumeration_notes": list(self.enumeration_notes),
+            **({"graph_unresolved_files": list(self.graph_unresolved_files)}
+               if self.graph_unresolved_files else {}),
         }
 
 
@@ -698,9 +701,14 @@ def _caller_files_from_inventory(
     inventory: dict[str, Any] | None,
     file_path: str,
     function_name: str,
+    *, unresolved_files: set[str] | None = None,
 ) -> list[dict[str, Any]] | None:
     """1-hop callers via the inventory call graph, or None when the
-    graph cannot answer (missing inventory / resolver error)."""
+    graph cannot answer (missing inventory / resolver error).
+
+    Known caller rows remain useful when the graph is partial. The optional
+    sink retains unresolved source files separately from physical callers.
+    """
     if not inventory:
         return None
     try:
@@ -710,6 +718,8 @@ def _caller_files_from_inventory(
             file_path=file_path, name=function_name, line=0,
         )
         result = callers_of(inventory, target, exclude_test_files=True)
+        if unresolved_files is not None:
+            unresolved_files.update(result.unresolved_files)
         return [
             {"file": c.file_path, "name": c.name, "line": c.line}
             for c in result.all_callers
@@ -1052,7 +1062,9 @@ def enumerate_call_sites_with_report(
     ``extra_definitions`` (same-name definitions OUTSIDE the reviewed
     definition's file — textual sites cannot be attributed to the
     reviewed function), and ``alias_attrs`` (``alias("name")``
-    attributes — indirect entry points the sanitized view hides).
+    attributes — indirect entry points the sanitized view hides), plus
+    ``graph_unresolved_files`` when graph extraction could not establish a
+    caller or callee identity. The fallback scan does not erase that loss.
     """
     target_path = Path(target_path)
     report: dict[str, Any] = {
@@ -1079,9 +1091,11 @@ def enumerate_call_sites_with_report(
             for ln in freport.get("definitions", []):
                 report["extra_definitions"].append(f"{rel}:{ln}")
 
+    graph_unresolved_files: set[str] = set()
     callers = _caller_files_from_inventory(
-        inventory, def_file, function_name,
+        inventory, def_file, function_name, unresolved_files=graph_unresolved_files,
     )
+    report["graph_unresolved_files"] = sorted(graph_unresolved_files)
     sites: list[dict[str, Any]] = []
     if callers:
         seen_files: set[str] = set()
@@ -1754,6 +1768,12 @@ def adjudicate_contract(
     )
     method = str(report.get("method", "tree-scan"))
     notes: list[str] = []
+    graph_unresolved_files = list(report.get("graph_unresolved_files") or [])
+    if graph_unresolved_files:
+        notes.append(
+            f"call graph has unresolved identities or calls in {len(graph_unresolved_files)} "
+            "source file(s) — known sites are partial; enumeration completeness unverified"
+        )
     # Cross-TU ambiguity: a same-name definition OUTSIDE the reviewed
     # definition's file (a static in another TU, a same-name macro
     # body) means textual call sites cannot be attributed to the
@@ -1770,6 +1790,7 @@ def adjudicate_contract(
                 "cannot be attributed to the reviewed function"
             ),
             contract=contract.describe(),
+            graph_unresolved_files=graph_unresolved_files,
             enumeration=method,
             enumeration_notes=[
                 f"same-name definitions at {', '.join(extra_defs[:5])}"
@@ -1821,6 +1842,7 @@ def adjudicate_contract(
                 "adjudicated from this tree"
             ),
             contract=contract.describe(),
+            graph_unresolved_files=graph_unresolved_files,
             enumeration=method,
             enumeration_notes=notes,
         )
@@ -1843,6 +1865,7 @@ def adjudicate_contract(
             ),
             contract=contract.describe(),
             sites=checks,
+            graph_unresolved_files=graph_unresolved_files,
             enumeration=method,
             enumeration_notes=notes,
         )
@@ -1861,6 +1884,7 @@ def adjudicate_contract(
                 ),
                 contract=contract.describe(),
                 sites=checks,
+                graph_unresolved_files=graph_unresolved_files,
                 enumeration=method,
                 enumeration_notes=notes,
             )
@@ -1884,6 +1908,7 @@ def adjudicate_contract(
             or report.get("span_capped")
             or report.get("size_skipped")
             or report.get("alias_attrs")
+            or graph_unresolved_files
         ):
             taken, taken_capped, taken_skipped = (
                 address_taken_occurrences(
@@ -1912,6 +1937,7 @@ def adjudicate_contract(
             ),
             contract=contract.describe(),
             sites=checks,
+            graph_unresolved_files=graph_unresolved_files,
             enumeration=method,
             enumeration_complete=complete,
             enumeration_notes=notes,
@@ -1925,6 +1951,7 @@ def adjudicate_contract(
         ),
         contract=contract.describe(),
         sites=checks,
+        graph_unresolved_files=graph_unresolved_files,
         enumeration=method,
         enumeration_notes=notes,
     )

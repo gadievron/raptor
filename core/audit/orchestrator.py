@@ -17,6 +17,13 @@ loop — here it's Python; in skill mode it's the human+Claude.
 """
 
 from __future__ import annotations
+from types import FunctionType as _BinaryFunctionType, ModuleType as _BinaryModuleType
+from .binary_endpoint_registry import SEALED_CHECKER as _BINARY_CHECKER_BINDING, SEALED_ACCESSOR as _BINARY_ACCESSOR_BINDING, PEERS as _BINARY_ENDPOINT_PEERS
+
+
+from types import FunctionType as _DarkFunctionType
+
+from types import FunctionType as _CalleeFunctionType
 
 import contextlib
 import json
@@ -295,6 +302,7 @@ if TYPE_CHECKING:
     from concurrent.futures import Future
     from collections.abc import Callable, Iterable, Iterator
 
+    _binary_call_kwargs = {}  # type: dict[str, object]
     from .claims import ClaimRevision
     from .journal import ReviewJournalEntry
     from .run_memo import BoundedMemo
@@ -850,6 +858,7 @@ class OrchestratorConfig:
     propagate_constraints: bool = True
     binary_verdicts: dict[str, str] | None = None
     no_binary_oracle: bool = False
+    binary_native_initial_only: bool = False
     inventory: dict[str, Any] | None = None
     codeql_db_path: str | None = None
     # Repeatable ``--codeql-db``: one database per language for
@@ -947,6 +956,9 @@ class OrchestratorConfig:
     # Explicit run-owned study lineage allowance. None preserves the existing
     # study path; no per-job allowance is inferred from unit or packet caps.
     study_job_call_limit: int | None = None
+    # Per source unit: initial, sourced study, and continuation model calls.
+    # Explicit operator policy; wider panels never increase this default.
+    unit_model_call_limit: int = 6
     # Slice of the LLM cost cap held back from the PRE-review bulk
     # passes (prep, study, synthesis, summaries) so the per-function
     # review loop is guaranteed headroom. Held on the budget client at
@@ -997,6 +1009,12 @@ class OrchestratorConfig:
     # ``result.total_cost_usd``, includes spend from failed/timed-out
     # attempts that never produced an outcome.
     llm_budget_client: Any | None = None
+    # Typed knowledge consumption persistence is separate from verdict resume.
+    # The native pipeline selects required; caller-managed API defaults to auto.
+    _knowledge_checkpoint_requirement: str = "auto"
+    _knowledge_checkpoint_policy: str = "full-v1"
+    _knowledge_resume_runtime: Any | None = None
+    _knowledge_checkpoint_unavailable: str | None = None
     # The LLM client the executor's batch-glance dispatch uses to send
     # ten GLANCE-tier functions in ONE call (see
     # executor._get_batch_review_fn / batch_glance.make_batch_review_fn).
@@ -1046,6 +1064,7 @@ class OrchestratorConfig:
     # re-review finishing after the drain gave up on it) must not
     # append — it would land after the corrective rows and win the
     # last-row-wins read with a verdict the export never saw.
+    failed_review_recovery_attempts: int = 1
     _verdicts_finalized: bool = False
     # ── Accumulated-knowledge gates ────────────────────────────────
     # Every gate below defaults ON — today's production behaviour.
@@ -1129,6 +1148,8 @@ class OrchestratorConfig:
     # timeouts (Joern) clamp to the remaining budget so one stuck
     # query can't hold a worker past the run's end.
     run_deadline_monotonic: float | None = None
+    # Per checkpoint operation; the actual run deadline always wins.
+    checkpoint_io_timeout_s: float = 30.0
     # Systemic-fault circuit breaker on the dispatch path
     # (core.audit.environment). On (default): when most of the recent
     # terminal dispatch failures across distinct functions share one
@@ -1312,6 +1333,10 @@ class OrchestratorConfig:
     )
 
     def __post_init__(self) -> None:
+        if type(self.unit_model_call_limit) is not int or self.unit_model_call_limit <= 0:
+            raise ValueError("unit_model_call_limit must be a positive integer")
+        from .knowledge_resume_runtime_hooks import checkpoint_io_budget_seconds
+        checkpoint_io_budget_seconds(self)
         if self.integer_abi is not None and _integer_abi_record(self.integer_abi) is None:
             raise ValueError("unknown target integer ABI")
         if self.prepared_claim_pipeline is None:
@@ -1322,6 +1347,8 @@ class OrchestratorConfig:
             self.analysis_setup = AnalysisSetup(include_dirs_memo=self.include_dirs_memo)
         else:
             self.include_dirs_memo = self.analysis_setup.include_dirs_memo
+
+    source_claim_material_policy: str = 'source-claim-material-v1'
 
 
 @dataclass
@@ -1532,6 +1559,31 @@ def probative_channels(outcome: Any) -> set:
         - set(getattr(outcome, "tools_skipped", None) or ())
         - set(getattr(outcome, "tools_inconclusive", None) or ())
     )
+
+
+def _post_ack_observation(outcome, config, action, payload) -> bool:
+    """Retain post-ACK DATA without changing or re-acknowledging material.
+
+    This is no verdict/refutation/evidence adoption. Such authority still
+    requires the existing original generation/postprocessing transition.
+    Failure to persist the observation propagates; no observation is dropped.
+    """
+    from .ordinary_primary_publication import _ticket, _g_read
+    ticket = _ticket(outcome)
+    if ticket is None or _g_read(ticket, "stage") != "acknowledged":
+        return False
+    receipt = _g_read(ticket, "receipt")
+    if config is not None and receipt.config is not config:
+        raise ValueError("postloop observation config differs from original owner")
+    out_dir = receipt.owner.out_dir
+    append_audit_log(out_dir, {
+        "action": action, "file": outcome.file, "function": outcome.function,
+        "line_start": outcome.line, "status": outcome.status,
+        "role": "postloop-observation-awaits-original-G-transition",
+        "processing_limitation": "Observation retained; not adopted into the canonical assessment. Original G transition required.",
+        "observation": payload, "cost_usd": 0.0,
+    })
+    return True
 
 
 def _fold_inconclusive_record(
@@ -2281,6 +2333,108 @@ def _annotations_dir(config: OrchestratorConfig):
     return config.annotations_dir or _resolve_ann_dir(config.out_dir)
 
 
+def _checkpoint_metadata_deadline(config: OrchestratorConfig) -> float:
+    """Finite cooperative metadata I/O budget, never a new run/model allowance.
+
+    An absent whole-run deadline stays absent on config. A real earlier run
+    deadline wins, including expiry; uncapped positive infinity is not passed
+    through to storage. No persisted counter or paid/time credit is restored.
+    """
+    from .knowledge_resume_runtime_hooks import checkpoint_io_deadline
+    return checkpoint_io_deadline(config=config)
+
+
+def _knowledge_runtime_for_run(config, checklist, *, start_time):
+    """Reuse the genuine pre-probe owner, never reset it after inventory.
+
+    Only the independently revalidated caller-managed AUTO disposition may
+    construct the historical no-accounting Runtime. A missing native owner is
+    an error, never a zero-floor/paid/admission fallback.
+    """
+    from .knowledge_runtime import AuditKnowledgeRuntime
+    from .knowledge_resume_normal import original_normal_runtime
+    runtime = original_normal_runtime(config)
+    if runtime is not None:
+        from .knowledge_resume_runtime_hooks import original_controller
+        if (type(runtime) is not AuditKnowledgeRuntime
+                or runtime._accounting_config is not config
+                or original_controller(runtime) is None):
+            raise ValueError("resume_original_runtime_not_current")
+        with runtime._lock:
+            if runtime._closed or type(runtime.study_queue) is not StudyQueue:
+                raise ValueError("resume_original_runtime_queue_unavailable")
+        original_inventory=(config.inventory if isinstance(config.inventory,dict)
+                            else checklist if isinstance(checklist,dict) else None)
+        if original_inventory is not None:
+            from .original_glance_members import attach_original_run_inventory
+            attach_original_run_inventory(runtime,config,original_inventory)
+        return runtime
+    from .knowledge_checkpoint_mode import select_original_checkpoint_requirement
+    disposition = select_original_checkpoint_requirement(
+        config, deadline_monotonic=_checkpoint_metadata_deadline(config),
+    )
+    if disposition != "caller_managed_checkpoint_unavailable":
+        raise ValueError("resume_native_runtime_missing_after_bootstrap")
+    return AuditKnowledgeRuntime(
+        config.target_path, StudyQueue(),
+        deadline=(config.run_deadline_monotonic if config.run_deadline_monotonic is not None
+                  else start_time + config.max_seconds if config.max_seconds else float("inf")),
+        caller_inventory=(config.inventory if isinstance(config.inventory, dict) else checklist),
+        study_job_call_limit=config.study_job_call_limit,
+        max_model_calls=config.unit_model_call_limit,
+        required_review_calls=max(1, config.review_passes,
+                                  len(config.models or []) if config.multi_model else 1),
+    )
+
+
+def _knowledge_review_for_run(config, runtime, review_fn):
+    """Select the actual A source producer, never an implicit legacy wrapper."""
+    from .knowledge_resume_normal import original_normal_runtime
+    native = original_normal_runtime(config)
+    if native is not None:
+        if native is not runtime:
+            raise ValueError("resume_review_runtime_identity_mismatch")
+        return runtime.wrap_primary_source_review(review_fn)
+    if config._knowledge_checkpoint_requirement == "required":
+        raise ValueError("resume_required_review_runtime_missing")
+    if runtime is not None:
+        if runtime._accounting_config is not None:
+            raise ValueError("resume_unregistered_native_review_runtime")
+        return runtime.wrap_review(review_fn)
+    return review_fn
+
+
+def _knowledge_continuation_unit(config, runtime, gap, dispatch):
+    """Run a selected ordinary continuation inside its genuine unit lifetime.
+
+    Reservation/context enrichment belongs to the caller BEFORE this seam.
+    A scheduler already inside the same original unit keeps that exact lease;
+    a post-loop caller obtains one from the existing original factory.
+    """
+    from .knowledge_resume_normal import original_normal_runtime
+    native = original_normal_runtime(config)
+    if native is None:
+        if config._knowledge_checkpoint_requirement == "required":
+            raise ValueError("resume_required_review_runtime_missing")
+        return dispatch()
+    if native is not runtime:
+        raise ValueError("resume_review_runtime_identity_mismatch")
+    key = runtime._gap_key(gap)
+    if runtime._resume_original_issued_unit(key) is not None:
+        return dispatch()
+    return runtime.wrap_unit(lambda owned_gap: dispatch())(gap)
+
+
+def _checkpoint_processing_limitations(config):
+    """Negative descriptive status only; no owner/verdict/counter authority."""
+    values = []
+    if config._knowledge_checkpoint_unavailable is not None:
+        values.append("Typed knowledge checkpoint unavailable: caller-managed callback has no configured SDK; legacy verdict resume is separate")
+    if config._knowledge_checkpoint_policy == "bc63-core-v1":
+        values.append("Typed knowledge scope is current-bc63-core-v1: Full/completion/publication families remain unsupported")
+    return tuple(values)
+
+
 def run_orchestrator(
     config: OrchestratorConfig,
     review_fn: Callable[[dict[str, Any], OrchestratorConfig], ReviewOutcome],
@@ -2302,366 +2456,404 @@ def run_orchestrator(
     """
     from .review_resources import RunReviewResources
     review_resources = RunReviewResources()
-    start_time = time.monotonic()
-
-    # Accumulated-knowledge gate banner + config normalization (one
-    # INFO line per disabled gate; clears annotations_dir when
-    # annotation reads are off).
-    _apply_profile_gates(config)
-
-    # CodeQL database routing: normalise the single-path and
-    # multi-path config fields into one router. Per-function dispatch
-    # goes through _codeql_db_for (language match on multi-database
-    # runs); single-database consumers (IRIS runner, capability flag)
-    # read config.codeql_db_path, which becomes the router's primary.
-    from .codeql_dbs import CodeqlDbRouter
-    config.codeql_db_router = CodeqlDbRouter(
-        config.codeql_db_paths
-        or ([config.codeql_db_path] if config.codeql_db_path else []),
-    )
-    config.codeql_db_paths = config.codeql_db_router.paths or None
-    config.codeql_db_path = config.codeql_db_router.primary
-
-    # Reset per-run shutdown state BEFORE installing the handler (see
-    # _reset_shutdown_state): a prior in-process run's stop request or
-    # first-TERM count must not poison this run.
-    _reset_shutdown_state()
-
-    # Graceful SIGTERM (main thread, once): drain + salvage instead of
-    # dying mid-write when an external supervisor stops the run.
-    install_sigterm_grace()
-    if config.out_dir:
-        _out_dir_for_term = Path(config.out_dir)
-
-        def _mark_interrupted_on_forced_exit() -> None:
-            # Forced-exit path only (watchdog expiry / second TERM) —
-            # the graceful path lets the CLI record the lifecycle
-            # transition. interrupt_run is terminal-guarded, so a
-            # late double-mark is refused, not corrupting.
-            from core.run.metadata import interrupt_run, metadata_lock_deadline
-            # Short lock deadline: flock is per open-file-description,
-            # so this marking contends against this process's OWN
-            # interrupted mid-hold metadata write — the default bounded
-            # wait would stall the "second SIGTERM exits immediately"
-            # promise by up to a minute, exactly when the supervisor is
-            # escalating to SIGKILL. 2s: enough for an ordinary
-            # read-modify-write holder to finish and lose the lock to
-            # us; not so long that the forced exit stops reading as
-            # immediate. The write is best-effort by contract here.
-            with metadata_lock_deadline(2.0):
-                interrupt_run(
-                    _out_dir_for_term,
-                    "SIGTERM — forced exit before salvage completed",
-                )
-
-        _sigterm_flush_hooks.append(_mark_interrupted_on_forced_exit)
-
-    _sink_guard_cache.clear()
-    _clear_file_lines_cache()
-    _parse_wrapper_cache.clear()
-    # line_end values come from the run's inventory — stale bounds
-    # from a previous in-process run mis-window the sweeps.
-    _line_end_cache.clear()
-
-    # ── Environment preflight ──────────────────────────────────────
-    # Refuse the run start when TMPDIR (every dispatch stages files
-    # there) or the run output dir is already under the refuse floor
-    # — starting anyway guarantees a run where every dispatch fails
-    # identically. Runs BEFORE the claudecode probe warm-up below so
-    # "refuses before any LLM spend" holds literally (the probe is a
-    # paid call when its cache is cold).
-    from .environment import (
-        EnvironmentGuard,
-        effective_tmp_dir,
-        preflight_environment,
-    )
-    _env_dirs: list[Path] = [effective_tmp_dir()]
-    if config.out_dir:
-        _env_dirs.append(Path(config.out_dir))
-    preflight_environment(_env_dirs)
-
-    # Warm the claudecode probe cache before any workers are derived
-    # or dispatched — one tiny disk-cached call resolving the
-    # backend's real model identity. Best-effort and non-fatal; the
-    # helper itself guards against pytest and non-claudecode primaries.
-    from core.llm.concurrency import warm_claudecode_probe
-    warm_claudecode_probe()
-
-    # Stamp the run deadline so long-timeout verification tools
-    # (Joern) can clamp per-query timeouts to the remaining budget.
-    if config.max_seconds:
-        config.run_deadline_monotonic = start_time + config.max_seconds
-
-    # Reuse the analysis clock before preparation or a governed model attempt.
-    _deadline_clients = (config.llm_budget_client, config.llm_client)
-    for index, _deadline_client in enumerate(_deadline_clients):
-        if _deadline_client is not None and not any(
-                _deadline_client is prior for prior in _deadline_clients[:index]):
-            _bind_client_run_deadline(config, _deadline_client)
-
-    # ── Environment guard ──────────────────────────────────────────
-    # Keeps watching the preflighted filesystems from the executor
-    # tick. Constructed AFTER the deadline stamp: every pause/probe
-    # wait is clamped to the run deadline minus the drain margin, so
-    # a pause entered near the wall cap still concludes, drains, and
-    # reports inside the budget.
-    config.environment_guard_state = EnvironmentGuard(
-        tmp_dir=_env_dirs[0],
-        out_dir=Path(config.out_dir) if config.out_dir else None,
-        breaker_enabled=config.environment_breaker,
-        abort_check=is_shutdown_requested,
-        deadline_monotonic=config.run_deadline_monotonic,
-    )
-
-    result = OrchestratorResult()
-    _jt = _joern_tunables(overrides=config.joern_overrides)
-    if _jt is not None:
-        # Rationale for the composition lives on _compose_joern_wall_s
-        # — every joern_timeout_s producer MUST go through it, or one
-        # call site re-narrows the stall wall below a legitimate
-        # derived pre-sweep window.
-        joern_timeout_s = _compose_joern_wall_s(
-            _jt.cpg_timeout_s, _jt.query_timeout_s,
-        )
-    else:
-        joern_timeout_s = 600
-
-    _caller_owns_joern = config.joern_server is not None
-    if _caller_owns_joern:
-        joern_server = config.joern_server
-        _joern_lifecycle = False
-    elif config.target_path.is_file():
-        # Binary target: Joern builds CPGs from source trees — a
-        # compiled artifact has nothing for it to parse.
-        joern_server = None
-        _joern_lifecycle = False
-    else:
-        _joern_path = _joern_target(config)
-        # The --scope complement: directories deliberately outside
-        # the audited scope are excluded from the CPG build (and key
-        # the cache slot), so a scoped audit no longer builds — and
-        # pays the wall/heap for — the full tree. Any normalisation
-        # anomaly degrades to () = today's full-tree build.
-        _joern_scope_excludes = _scope_complement_exclude_dirs(
-            _joern_path, config.scope, config.target_path,
-        )
-        if _jt is not None and getattr(_jt, "cpg_timeout_auto", False):
-            # A derived ("auto") CPG timeout resolves against the
-            # narrowed joern target here so the post-loop build wait
-            # (_await_joern_build) matches the wall the build itself
-            # runs under — the from_tuning fallback number can be
-            # smaller than the scope-derived wall on large targets.
-            from packages.joern.tunables import resolve_cpg_timeout_s
-            # Same composition rule: the refined (scope-derived) build
-            # wall re-composes through the helper so it never
-            # re-narrows the window half back to the bare query
-            # timeout.
-            joern_timeout_s = _compose_joern_wall_s(
-                resolve_cpg_timeout_s(
-                    _jt, _joern_path,
-                    exclude_dirs=_run_exclude_dirs(
-                        config.out_dir, _joern_path,
-                    ) + _joern_scope_excludes,
-                ),
-                _jt.query_timeout_s,
-            )
-        _joern_timings: dict[str, float] = {}
-        joern_server = _start_joern_server_raw(
-            _joern_path, config.joern_overrides, _jt,
-            # out_dir is the CPG status-record destination (and the
-            # IRIS store pin): without it every build/import outcome
-            # on the audit's own server-start path was recordless —
-            # the report could not name a lost channel the log
-            # shouted about.
-            out_dir=config.out_dir,
-            # Keep an in-target run output dir out of the CPG content
-            # key and graph — its artifacts change every segment, and
-            # a flapping key re-buys a full CPG rebuild per resume.
-            exclude_dirs=_run_exclude_dirs(
-                config.out_dir, _joern_path,
-            ),
-            scope_exclude_dirs=_joern_scope_excludes,
-            timings_out=_joern_timings,
-        )
-        # Cold-vs-warm start visibility: the CPG build/import wall time
-        # lands on the joern tier's diagnostics.
-        if _joern_timings.get("cpg_build_s"):
-            result.tier_counters["joern"].cpg_build_s = (
-                _joern_timings["cpg_build_s"]
-            )
-        _joern_lifecycle = (
-            joern_server is not None
-            and getattr(joern_server, "_lifecycle_token", None) is not None
-        )
-
-    # Retain compatibility for caller-supplied private servers. Controller
-    # clients release only their own lease through the bounded hook below;
-    # they never own another client's process.
-    _register_private_joern_reap_hook(
-        joern_server,
-        caller_owns=_caller_owns_joern,
-        lifecycle_shared=_joern_lifecycle,
-    )
-
-    # --- Joern release for every exit shape ---
-    # The graceful ``finally`` below is the normal release; the FORCED
-    # exits (watchdog expiry, second TERM) bypass it via os._exit and
-    # used to leak the forwarder+JVM pair, so the same release rides
-    # the flush-hook registry, time-bounded. Idempotent by lock: the
-    # hook and the ``finally`` may both fire (watchdog racing
-    # teardown) and the server must be released exactly once. Acts on
-    # the lifecycle handle THIS run holds (server object + its
-    # lifecycle token) — never on child-process assumptions, and never
-    # on the heap ledger (its rows self-evict on pid identity).
-    _joern_release_guard = _threading.Lock()
-
-    def _release_joern_for_exit() -> None:
-        if _caller_owns_joern:
-            return  # the embedder owns the server's lifetime
-        if not _joern_release_guard.acquire(blocking=False):
-            return  # already released (or being released) elsewhere
-        if _joern_lifecycle:
-            try:
-                from packages.joern.lifecycle import joern_release
-
-                joern_release(
-                    token=getattr(
-                        joern_server, "_lifecycle_token", None,
-                    ),
-                    srv=joern_server,
-                )
-            except Exception:
-                logger.debug(
-                    "joern lifecycle release failed", exc_info=True,
-                )
-        else:
-            _stop_joern_server(joern_server)
-
-    if joern_server is not None and not _caller_owns_joern:
-        _sigterm_flush_hooks.append(
-            lambda: _bounded_joern_exit_release(_release_joern_for_exit),
-        )
-
-    # --- Joern pre-sweep future: submitted at server start ---
-    # build_joern_evidence depends only on target/out_dir/server (its
-    # cache and interruption-status identity is CPG-content +
-    # sink-list keyed, never gap-keyed), but its future used to be
-    # submitted mid-prep gated on ``if gaps:`` — the whole prep
-    # duration was lost from the pre-sweep window and every
-    # early-dispatched gap landed in reviewed_before_joern (a paid
-    # re-review later). Prep consumes this future through the same
-    # ``if gaps:`` seam; an empty-gaps run discards it there.
-    joern_presweep_future: Future | None = None
-    joern_presweep_activity = [time.monotonic()]
-    joern_presweep_abort = _threading.Event()
-    if not config.target_path.is_file():
-        from .heartbeat import Heartbeat
-        _presweep_hb = Heartbeat(config.out_dir, "joern_presweep")
-
-        def _presweep_progress(msg: str) -> None:
-            joern_presweep_activity[0] = time.monotonic()
-            # Throttled + best-effort inside — progress visibility for
-            # a pre-sweep that can otherwise run hours writing nothing.
-            _presweep_hb.beat(detail=msg)
-            if on_progress:
-                on_progress(-1, 0, ReviewOutcome(
-                    file="", function="", status="clean", body=msg,
-                ))
-
-        _presweep_root = _joern_target(config)
-        _flows_unused, joern_presweep_future = _resolve_joern_evidence_raw(
-            _presweep_root,
-            joern_overrides=config.joern_overrides,
-            on_joern_progress=_presweep_progress,
-            joern_server=joern_server,
-            out_dir=config.out_dir,
-            abort_event=joern_presweep_abort,
-            # Scope-complement parity with the server's CPG: the
-            # sweep's cache identity and any fallback build must
-            # describe the same coverage the run analyses.
-            scope_exclude_dirs=_scope_complement_exclude_dirs(
-                _presweep_root, config.scope, config.target_path,
-            ),
-        )
-
-    # Per-call LLM telemetry: one JSONL record per provider round-trip
-    # (call class, duration, tokens, cache read/write counters,
-    # timeout/retry disposition) in the run directory. Diagnostics
-    # only — installation failure must never block the run.
-    from core.analysis.reach_audit import set_joern_server, reset_joern_server
-    _reach_token = set_joern_server(joern_server)
-    _telemetry_sink = None
+    _startup_error = None
     try:
-        from core.llm.telemetry import TELEMETRY_FILENAME, TelemetrySink, set_sink
+        start_time = time.monotonic()
+
+        # Accumulated-knowledge gate banner + config normalization (one
+        # INFO line per disabled gate; clears annotations_dir when
+        # annotation reads are off).
+        _apply_profile_gates(config)
+
+        # CodeQL database routing: normalise the single-path and
+        # multi-path config fields into one router. Per-function dispatch
+        # goes through _codeql_db_for (language match on multi-database
+        # runs); single-database consumers (IRIS runner, capability flag)
+        # read config.codeql_db_path, which becomes the router's primary.
+        from .codeql_dbs import CodeqlDbRouter
+        config.codeql_db_router = CodeqlDbRouter(
+            config.codeql_db_paths
+            or ([config.codeql_db_path] if config.codeql_db_path else []),
+        )
+        config.codeql_db_paths = config.codeql_db_router.paths or None
+        config.codeql_db_path = config.codeql_db_router.primary
+
+        # Reset per-run shutdown state BEFORE installing the handler (see
+        # _reset_shutdown_state): a prior in-process run's stop request or
+        # first-TERM count must not poison this run.
+        _reset_shutdown_state()
+
+        # Graceful SIGTERM (main thread, once): drain + salvage instead of
+        # dying mid-write when an external supervisor stops the run.
+        install_sigterm_grace()
         if config.out_dir:
-            _telemetry_sink = TelemetrySink(
-                Path(config.out_dir) / TELEMETRY_FILENAME,
-            )
-            set_sink(_telemetry_sink)
-    except Exception:
-        logger.debug("llm telemetry sink install failed", exc_info=True)
+            _out_dir_for_term = Path(config.out_dir)
 
-    def _retire_existing_run_resources():
-        # Treat each existing owner independently: an earlier reset failure
-        # must not prevent server release or replace a real cancellation.
-        errors = []
-        try:
-            if _telemetry_sink is not None:
-                try:
-                    from core.llm.telemetry import set_sink
-                    set_sink(None)
-                    if _telemetry_sink.total_records:
-                        logger.info(_telemetry_sink.summary_line())
-                except Exception:
-                    logger.debug("llm telemetry summary failed", exc_info=True)
-        except BaseException as error:
-            errors.append(error)
-        try:
-            reset_joern_server(_reach_token)
-        except BaseException as error:
-            errors.append(error)
-        try:
-            if is_sigterm_requested():
-                _bounded_joern_exit_release(_release_joern_for_exit)
-            else:
-                _release_joern_for_exit()
-        except BaseException as error:
-            errors.append(error)
-        finally:
-            try:
-                _sigterm_flush_hooks.clear()
-            except BaseException as error:
-                errors.append(error)
-            # Drain over (salvage or normal teardown both land here):
-            # stand down the grace watchdog so it cannot os._exit(130)
-            # a process that finished draining — in-process embedders
-            # host other healthy runs.
-            try:
-                _cancel_sigterm_watchdog()
-            except BaseException as error:
-                errors.append(error)
-        RunReviewResources.raise_cleanup_errors(errors)
+            def _mark_interrupted_on_forced_exit() -> None:
+                # Forced-exit path only (watchdog expiry / second TERM) —
+                # the graceful path lets the CLI record the lifecycle
+                # transition. interrupt_run is terminal-guarded, so a
+                # late double-mark is refused, not corrupting.
+                from core.run.metadata import interrupt_run, metadata_lock_deadline
+                # Short lock deadline: flock is per open-file-description,
+                # so this marking contends against this process's OWN
+                # interrupted mid-hold metadata write — the default bounded
+                # wait would stall the "second SIGTERM exits immediately"
+                # promise by up to a minute, exactly when the supervisor is
+                # escalating to SIGKILL. 2s: enough for an ordinary
+                # read-modify-write holder to finish and lose the lock to
+                # us; not so long that the forced exit stops reading as
+                # immediate. The write is best-effort by contract here.
+                with metadata_lock_deadline(2.0):
+                    interrupt_run(
+                        _out_dir_for_term,
+                        "SIGTERM — forced exit before salvage completed",
+                    )
 
-    review_error = None
-    try:
-        return _run_audit_body(
-            config,
-            review_fn,
-            on_progress,
-            result=result,
-            start_time=start_time,
-            joern_server=joern_server,
-            joern_timeout_s=joern_timeout_s,
-            joern_presweep_future=joern_presweep_future,
-            joern_presweep_activity=joern_presweep_activity,
-            joern_presweep_abort=joern_presweep_abort,
-            review_resources=review_resources,
+            _sigterm_flush_hooks.append(_mark_interrupted_on_forced_exit)
+
+        _sink_guard_cache.clear()
+        _clear_file_lines_cache()
+        _parse_wrapper_cache.clear()
+        # line_end values come from the run's inventory — stale bounds
+        # from a previous in-process run mis-window the sweeps.
+        _line_end_cache.clear()
+
+        # ── Environment preflight ──────────────────────────────────────
+        # Refuse the run start when TMPDIR (every dispatch stages files
+        # there) or the run output dir is already under the refuse floor
+        # — starting anyway guarantees a run where every dispatch fails
+        # identically. Runs BEFORE the claudecode probe warm-up below so
+        # "refuses before any LLM spend" holds literally (the probe is a
+        # paid call when its cache is cold).
+        from .environment import (
+            EnvironmentGuard,
+            effective_tmp_dir,
+            preflight_environment,
         )
+        _env_dirs: list[Path] = [effective_tmp_dir()]
+        if config.out_dir:
+            _env_dirs.append(Path(config.out_dir))
+        preflight_environment(_env_dirs)
+
+        # Stamp the run deadline so long-timeout verification tools
+        # (Joern) can clamp per-query timeouts to the remaining budget.
+        if config.max_seconds:
+            config.run_deadline_monotonic = start_time + config.max_seconds
+
+        # Bind the genuine current Runtime, authenticated consumption and actual
+        # accounting frontier BEFORE any cold paid/model probe. REQUIRED failure
+        # propagates; verdict-resume and caller-managed AUTO stay separate.
+        from .knowledge_resume_normal import initialize_original_normal_runtime
+        checkpoint_runtime = initialize_original_normal_runtime(
+            config,
+            deadline_monotonic=_checkpoint_metadata_deadline(config),
+        )
+        if checkpoint_runtime is None and config._knowledge_checkpoint_requirement == "required":
+            raise ValueError("resume_required_original_runtime_unavailable")
+        if checkpoint_runtime is not None:
+            try:
+                review_resources.register(
+                    lambda runtime=checkpoint_runtime: runtime.close("run_review_complete"),  # type: ignore[misc]  # Existing default captures checked original runtime; valid zero-argument callback.
+                )
+            except BaseException as registration_error:
+                # A failed callback registration must not leak a returned owner.
+                errors = []
+                try:
+                    checkpoint_runtime.close("resume_resource_registration_failed")
+                except BaseException as cleanup_error:
+                    errors.append(cleanup_error)
+                RunReviewResources.raise_cleanup_errors(errors, primary_error=registration_error)
+                raise
+
+        # Warm the claudecode probe cache before any workers are derived
+        # or dispatched — one tiny disk-cached call resolving the
+        # backend's real model identity. Best-effort and non-fatal; the
+        # helper itself guards against pytest and non-claudecode primaries.
+        from core.llm.concurrency import warm_claudecode_probe
+        warm_claudecode_probe()
+
+        # Reuse the analysis clock before preparation or a governed model attempt.
+        _deadline_clients = (config.llm_budget_client, config.llm_client)
+        for index, _deadline_client in enumerate(_deadline_clients):
+            if _deadline_client is not None and not any(
+                    _deadline_client is prior for prior in _deadline_clients[:index]):
+                _bind_client_run_deadline(config, _deadline_client)
+
+        # ── Environment guard ──────────────────────────────────────────
+        # Keeps watching the preflighted filesystems from the executor
+        # tick. Constructed AFTER the deadline stamp: every pause/probe
+        # wait is clamped to the run deadline minus the drain margin, so
+        # a pause entered near the wall cap still concludes, drains, and
+        # reports inside the budget.
+        config.environment_guard_state = EnvironmentGuard(
+            tmp_dir=_env_dirs[0],
+            out_dir=Path(config.out_dir) if config.out_dir else None,
+            breaker_enabled=config.environment_breaker,
+            abort_check=is_shutdown_requested,
+            deadline_monotonic=config.run_deadline_monotonic,
+        )
+
+        result = OrchestratorResult()
+        with result._lock:
+            for limitation in _checkpoint_processing_limitations(config):
+                if limitation not in result.processing_limitations:
+                    result.processing_limitations.append(limitation)
+        _jt = _joern_tunables(overrides=config.joern_overrides)
+        if _jt is not None:
+            # Rationale for the composition lives on _compose_joern_wall_s
+            # — every joern_timeout_s producer MUST go through it, or one
+            # call site re-narrows the stall wall below a legitimate
+            # derived pre-sweep window.
+            joern_timeout_s = _compose_joern_wall_s(
+                _jt.cpg_timeout_s, _jt.query_timeout_s,
+            )
+        else:
+            joern_timeout_s = 600
+
+        _caller_owns_joern = config.joern_server is not None
+        if _caller_owns_joern:
+            joern_server = config.joern_server
+            _joern_lifecycle = False
+        elif config.target_path.is_file():
+            # Binary target: Joern builds CPGs from source trees — a
+            # compiled artifact has nothing for it to parse.
+            joern_server = None
+            _joern_lifecycle = False
+        else:
+            _joern_path = _joern_target(config)
+            # The --scope complement: directories deliberately outside
+            # the audited scope are excluded from the CPG build (and key
+            # the cache slot), so a scoped audit no longer builds — and
+            # pays the wall/heap for — the full tree. Any normalisation
+            # anomaly degrades to () = today's full-tree build.
+            _joern_scope_excludes = _scope_complement_exclude_dirs(
+                _joern_path, config.scope, config.target_path,
+            )
+            if _jt is not None and getattr(_jt, "cpg_timeout_auto", False):
+                # A derived ("auto") CPG timeout resolves against the
+                # narrowed joern target here so the post-loop build wait
+                # (_await_joern_build) matches the wall the build itself
+                # runs under — the from_tuning fallback number can be
+                # smaller than the scope-derived wall on large targets.
+                from packages.joern.tunables import resolve_cpg_timeout_s
+                # Same composition rule: the refined (scope-derived) build
+                # wall re-composes through the helper so it never
+                # re-narrows the window half back to the bare query
+                # timeout.
+                joern_timeout_s = _compose_joern_wall_s(
+                    resolve_cpg_timeout_s(
+                        _jt, _joern_path,
+                        exclude_dirs=_run_exclude_dirs(
+                            config.out_dir, _joern_path,
+                        ) + _joern_scope_excludes,
+                    ),
+                    _jt.query_timeout_s,
+                )
+            _joern_timings: dict[str, float] = {}
+            joern_server = _start_joern_server_raw(
+                _joern_path, config.joern_overrides, _jt,
+                # out_dir is the CPG status-record destination (and the
+                # IRIS store pin): without it every build/import outcome
+                # on the audit's own server-start path was recordless —
+                # the report could not name a lost channel the log
+                # shouted about.
+                out_dir=config.out_dir,
+                # Keep an in-target run output dir out of the CPG content
+                # key and graph — its artifacts change every segment, and
+                # a flapping key re-buys a full CPG rebuild per resume.
+                exclude_dirs=_run_exclude_dirs(
+                    config.out_dir, _joern_path,
+                ),
+                scope_exclude_dirs=_joern_scope_excludes,
+                timings_out=_joern_timings,
+            )
+            # Cold-vs-warm start visibility: the CPG build/import wall time
+            # lands on the joern tier's diagnostics.
+            if _joern_timings.get("cpg_build_s"):
+                result.tier_counters["joern"].cpg_build_s = (
+                    _joern_timings["cpg_build_s"]
+                )
+            _joern_lifecycle = (
+                joern_server is not None
+                and getattr(joern_server, "_lifecycle_token", None) is not None
+            )
+
+        # Retain compatibility for caller-supplied private servers. Controller
+        # clients release only their own lease through the bounded hook below;
+        # they never own another client's process.
+        _register_private_joern_reap_hook(
+            joern_server,
+            caller_owns=_caller_owns_joern,
+            lifecycle_shared=_joern_lifecycle,
+        )
+
+        # --- Joern release for every exit shape ---
+        # The graceful ``finally`` below is the normal release; the FORCED
+        # exits (watchdog expiry, second TERM) bypass it via os._exit and
+        # used to leak the forwarder+JVM pair, so the same release rides
+        # the flush-hook registry, time-bounded. Idempotent by lock: the
+        # hook and the ``finally`` may both fire (watchdog racing
+        # teardown) and the server must be released exactly once. Acts on
+        # the lifecycle handle THIS run holds (server object + its
+        # lifecycle token) — never on child-process assumptions, and never
+        # on the heap ledger (its rows self-evict on pid identity).
+        _joern_release_guard = _threading.Lock()
+
+        def _release_joern_for_exit() -> None:
+            if _caller_owns_joern:
+                return  # the embedder owns the server's lifetime
+            if not _joern_release_guard.acquire(blocking=False):
+                return  # already released (or being released) elsewhere
+            if _joern_lifecycle:
+                try:
+                    from packages.joern.lifecycle import joern_release
+
+                    joern_release(
+                        token=getattr(
+                            joern_server, "_lifecycle_token", None,
+                        ),
+                        srv=joern_server,
+                    )
+                except Exception:
+                    logger.debug(
+                        "joern lifecycle release failed", exc_info=True,
+                    )
+            else:
+                _stop_joern_server(joern_server)
+
+        if joern_server is not None and not _caller_owns_joern:
+            _sigterm_flush_hooks.append(
+                lambda: _bounded_joern_exit_release(_release_joern_for_exit),
+            )
+
+        # --- Joern pre-sweep future: submitted at server start ---
+        # build_joern_evidence depends only on target/out_dir/server (its
+        # cache and interruption-status identity is CPG-content +
+        # sink-list keyed, never gap-keyed), but its future used to be
+        # submitted mid-prep gated on ``if gaps:`` — the whole prep
+        # duration was lost from the pre-sweep window and every
+        # early-dispatched gap landed in reviewed_before_joern (a paid
+        # re-review later). Prep consumes this future through the same
+        # ``if gaps:`` seam; an empty-gaps run discards it there.
+        joern_presweep_future: Future | None = None
+        joern_presweep_activity = [time.monotonic()]
+        joern_presweep_abort = _threading.Event()
+        if not config.target_path.is_file():
+            from .heartbeat import Heartbeat
+            _presweep_hb = Heartbeat(config.out_dir, "joern_presweep")
+
+            def _presweep_progress(msg: str) -> None:
+                joern_presweep_activity[0] = time.monotonic()
+                # Throttled + best-effort inside — progress visibility for
+                # a pre-sweep that can otherwise run hours writing nothing.
+                _presweep_hb.beat(detail=msg)
+                if on_progress:
+                    on_progress(-1, 0, ReviewOutcome(
+                        file="", function="", status="clean", body=msg,
+                    ))
+
+            _presweep_root = _joern_target(config)
+            _flows_unused, joern_presweep_future = _resolve_joern_evidence_raw(
+                _presweep_root,
+                joern_overrides=config.joern_overrides,
+                on_joern_progress=_presweep_progress,
+                joern_server=joern_server,
+                out_dir=config.out_dir,
+                abort_event=joern_presweep_abort,
+                # Scope-complement parity with the server's CPG: the
+                # sweep's cache identity and any fallback build must
+                # describe the same coverage the run analyses.
+                scope_exclude_dirs=_scope_complement_exclude_dirs(
+                    _presweep_root, config.scope, config.target_path,
+                ),
+            )
+
+        # Per-call LLM telemetry: one JSONL record per provider round-trip
+        # (call class, duration, tokens, cache read/write counters,
+        # timeout/retry disposition) in the run directory. Diagnostics
+        # only — installation failure must never block the run.
+        from core.analysis.reach_audit import set_joern_server, reset_joern_server
+        _reach_token = set_joern_server(joern_server)
+        _telemetry_sink = None
+        try:
+            from core.llm.telemetry import TELEMETRY_FILENAME, TelemetrySink, set_sink
+            if config.out_dir:
+                _telemetry_sink = TelemetrySink(
+                    Path(config.out_dir) / TELEMETRY_FILENAME,
+                )
+                set_sink(_telemetry_sink)
+        except Exception:
+            logger.debug("llm telemetry sink install failed", exc_info=True)
+
+        def _retire_existing_run_resources():
+            # Treat each existing owner independently: an earlier reset failure
+            # must not prevent server release or replace a real cancellation.
+            errors = []
+            try:
+                if _telemetry_sink is not None:
+                    try:
+                        from core.llm.telemetry import set_sink
+                        set_sink(None)
+                        if _telemetry_sink.total_records:
+                            logger.info(_telemetry_sink.summary_line())
+                    except Exception:
+                        logger.debug("llm telemetry summary failed", exc_info=True)
+            except BaseException as error:
+                errors.append(error)
+            try:
+                reset_joern_server(_reach_token)
+            except BaseException as error:
+                errors.append(error)
+            try:
+                if is_sigterm_requested():
+                    _bounded_joern_exit_release(_release_joern_for_exit)
+                else:
+                    _release_joern_for_exit()
+            except BaseException as error:
+                errors.append(error)
+            finally:
+                try:
+                    _sigterm_flush_hooks.clear()
+                except BaseException as error:
+                    errors.append(error)
+                # Drain over (salvage or normal teardown both land here):
+                # stand down the grace watchdog so it cannot os._exit(130)
+                # a process that finished draining — in-process embedders
+                # host other healthy runs.
+                try:
+                    _cancel_sigterm_watchdog()
+                except BaseException as error:
+                    errors.append(error)
+            RunReviewResources.raise_cleanup_errors(errors)
+
+        review_error = None
+        try:
+            return _run_audit_body(
+                config,
+                review_fn,
+                on_progress,
+                result=result,
+                start_time=start_time,
+                joern_server=joern_server,
+                joern_timeout_s=joern_timeout_s,
+                joern_presweep_future=joern_presweep_future,
+                joern_presweep_activity=joern_presweep_activity,
+                joern_presweep_abort=joern_presweep_abort,
+                review_resources=review_resources,
+            )
+        except BaseException as error:
+            review_error = error
+            raise
+        finally:
+            review_resources.retire(primary_error=review_error, after=_retire_existing_run_resources)
     except BaseException as error:
-        review_error = error
+        _startup_error = error
         raise
     finally:
-        review_resources.retire(primary_error=review_error, after=_retire_existing_run_resources)
+        # Covers failures before the existing review-body retirement boundary.
+        # Retirement is idempotent: the native later cleanup remains unchanged.
+        review_resources.retire(primary_error=_startup_error)
 
 
 # (target_path, library) → detected version or None. Manifest parsing
@@ -2705,6 +2897,8 @@ class _InitialReviewReplacement:
     publication_gap: dict | None = None
     published_cost: float = 0.0
     published_cost_booked: bool = False
+    _ordinary_G_generation: Any = None
+    _ordinary_G_restoration_binding: Any = None
 
 
 _initial_review_replacement: ContextVar[_InitialReviewReplacement | None] = ContextVar(
@@ -2725,8 +2919,21 @@ def _record_initial_review_publication(outcome, acknowledgement, source_scope, g
 
 
 def _restore_initial_review_replacement(owner, result, reviewed_outcomes) -> None:
+    # Original FORCE family has a separate canonical adoption CAS. A live
+    # signed publication ACK cannot override a denial from that receiver.
+    from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current
+    if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+        raise ValueError('original_panel_lookup_binding_changed')
+    if _PANEL_LOOKUP_BINDING[2]('restore_original_panel_replacement')(owner,result,reviewed_outcomes):
+        return
     if owner is None or owner.prior is None:
         return
+    from .ordinary_generation_transition import restore_original_failed_replacement
+    restored=restore_original_failed_replacement(owner)
+    if restored is not None:
+        owner.published,owner.acknowledgement,owner.publication_gap=restored
+        owner.source_scope=owner.published.review_input_scope
+        owner.published_cost=owner.published.cost_usd
     # Revalidate outside the result lock: currentness can read files or enter
     # other owners. The compatibility alias alone cannot authorise a verdict.
     published_current = (owner.published is not None and owner.publication_gap is not None
@@ -2777,6 +2984,13 @@ def _supersede_prior_outcome(
         occurrence = (tracked.file, tracked.function, tracked.line or 0)
     if type(occurrence[2]) is not int:
         return None
+    from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current
+    if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+        raise ValueError('original_panel_lookup_binding_changed')
+    selected,original_prior=_PANEL_LOOKUP_BINDING[2]('claim_original_panel_slot')(
+        result,reviewed_outcomes,occurrence)
+    if selected:
+        return original_prior
     with result._lock:
         matches = [(index, current) for index, current in enumerate(result.outcomes)
                    if (current.file, current.function, current.line or 0) == occurrence]
@@ -2882,8 +3096,17 @@ def review_one_function(
         occurrence = (gap["file"], gap["name"], line)
         owner = _InitialReviewReplacement(occurrence, reviewed_outcomes.get(f"{gap['file']}:{gap['name']}"),
                                           target_path=config.target_path)
+    from .conditional_review_deferral import ConditionalReviewDeferral
+    conditional_deferral = ConditionalReviewDeferral(config, knowledge_runtime)
     token = _initial_review_replacement.set(owner)
+    original_panel_claim_cleanup = None
     try:
+        if knowledge_runtime is not None:
+            from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current
+            if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                raise ValueError('original_panel_lookup_binding_changed')
+            original_panel_claim_cleanup=_PANEL_LOOKUP_BINDING[2]('original_panel_claim_cleanup')(
+                knowledge_runtime,config)
         return _review_one_function_impl(
             gap, shared, config, review_fn, result,
             joern_server=joern_server,
@@ -2900,6 +3123,7 @@ def review_one_function(
             reviewed_outcomes=reviewed_outcomes,
             batch_context=batch_context,
             knowledge_runtime=knowledge_runtime,
+            conditional_deferral=conditional_deferral,
         )
     except BaseException as error:
         try:
@@ -2908,7 +3132,63 @@ def review_one_function(
             error.add_note("Prior assessment restoration also failed: " + type(restoration_error).__name__)
         raise
     finally:
-        _initial_review_replacement.reset(token)
+        import sys
+        from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+        operation_error = sys.exception()
+        if original_panel_claim_cleanup is not None:
+            # Original captured cleanup, independent of a changed live lookup.
+            claim_lock,claims,claim_pins,claim_slots,claim_owners=original_panel_claim_cleanup
+            removed_claims=[]
+            with claim_lock:
+                claim_maps_ok=all(type(mapping) is dict and len(mapping)<=4096
+                    and all(type(identity) is int for identity in dict.keys(mapping))
+                    for mapping in (claims,claim_pins,claim_owners))
+                claim_slots_ok=(type(claim_slots) is dict and len(claim_slots)<=4096
+                    and all(type(key) is tuple and len(key)==4 and type(key[0]) is int
+                        and type(key[1]) is str and type(key[2]) is str and type(key[3]) is int
+                        for key in dict.keys(claim_slots)))
+                if claim_maps_ok and claim_slots_ok:
+                    claim_token=dict.get(claim_owners,id(owner))
+                    claim_original=dict.get(claim_pins,id(claim_token))
+                    if (type(claim_original) is tuple and len(claim_original)==3
+                            and claim_original[0] is claim_token
+                            and type(claim_original[1]) is tuple and len(claim_original[1])==17
+                            and claim_original[1][0] is owner and claim_original[1][1] is result):
+                        claim_site=claim_original[1][3]
+                        if (type(claim_site) is tuple and len(claim_site)==3
+                                and type(claim_site[0]) is str and type(claim_site[1]) is str
+                                and type(claim_site[2]) is int):
+                            claim_slot=(id(result),*claim_site)
+                            if dict.get(claim_slots,claim_slot) is claim_token:
+                                removed_claims.append(dict.pop(claim_slots,claim_slot,None))
+                            if dict.get(claim_owners,id(owner)) is claim_token:
+                                removed_claims.append(dict.pop(claim_owners,id(owner),None))
+                            removed_claims.extend((dict.pop(claims,id(claim_token),None),
+                                dict.pop(claim_pins,id(claim_token),None)))
+            removed_claims.clear()
+        cleanup_faults = []
+        for action in (conditional_deferral.close, lambda: _initial_review_replacement.reset(token)):
+            try:
+                action()
+            except BaseException as cleanup_error:
+                cleanup_faults.append((cleanup_error, cleanup_error.__traceback__))
+        if cleanup_faults:
+            def protected(error):
+                return (not isinstance(error, Exception)
+                    or isinstance(error, (LLMBudgetExceededError, LLMCallAdmissionRefused)))
+            selected_error = ((operation_error, operation_error.__traceback__)
+                              if operation_error is not None else None)
+            if selected_error is None or not protected(operation_error):
+                selected_error = next((fault for fault in cleanup_faults if protected(fault[0])),
+                                      selected_error or cleanup_faults[0])
+            for cleanup_error, _ in cleanup_faults:  # type: ignore[misc]  # Legal Python rebinding after except; mypy retains DeletedType.
+                try:
+                    BaseException.add_note(selected_error[0],
+                        "Conditional review cleanup also failed: " + type(cleanup_error).__name__)  # type: ignore[misc]  # Same actual loop-bound error, not a deleted Python value.
+                except BaseException:
+                    pass
+            if selected_error[0] is not operation_error:
+                raise BaseException.with_traceback(selected_error[0], selected_error[1]) from operation_error
 
 
 def _review_one_function_impl(
@@ -2932,6 +3212,8 @@ def _review_one_function_impl(
     reviewed_outcomes=None,
     batch_context: list[str] | None = None,
     knowledge_runtime: "AuditKnowledgeRuntime | None" = None,
+    conditional_deferral=None,
+    _source_claim_binding=None,
 ):
     """Review a single function gap and return the outcome.
 
@@ -2943,7 +3225,7 @@ def _review_one_function_impl(
     contains "budget exceeded") when the LLM client exhausts its cost
     cap — the caller is expected to catch this and break the loop.
     """
-    from core.llm.budget_errors import LLMBudgetExceededError
+    from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
 
     from .negative_space import check_negative_space
 
@@ -4069,8 +4351,11 @@ def _review_one_function_impl(
                 exc_info=True,
             )
 
-    if knowledge_runtime is not None:
-        review_fn = knowledge_runtime.wrap_review(review_fn)
+    from .ordinary_primary_publication import require_original_worker
+    require_original_worker(config, knowledge_runtime, gap)
+    review_fn = _knowledge_review_for_run(config, knowledge_runtime, review_fn)
+    from .ordinary_generation_transition import before_original_replacement
+    before_original_replacement(_prior_outcome,ctx)
 
     # ── LLM review ────────────────────────────────────────────────────
     review_start = time.monotonic()
@@ -4133,7 +4418,7 @@ def _review_one_function_impl(
                 gap["name"],
                 exc,
             )
-            if _classify_error(exc, config) == "timeout" and not _check_budget(
+            if knowledge_runtime is None and _classify_error(exc, config) == "timeout" and not _check_budget(
                 config, start_time, result,
             ):
                 # First timeout for this function: one immediate
@@ -4344,6 +4629,8 @@ def _review_one_function_impl(
                     cc_ctx = dict(ctx)
                     cc_ctx["clean_check"] = cc_prompt
                     try:
+                        from .ordinary_generation_transition import before_original_generation
+                        before_original_generation(outcome,cc_ctx,"clean_check")
                         revised = review_fn(cc_ctx, config)
                         # Phase-book the continuation call: the merge
                         # below folds its cost into the outcome for
@@ -4364,7 +4651,8 @@ def _review_one_function_impl(
                             wall_time_s=revised.duration_s,
                         )
                         if revised.status != "clean":
-                            outcome = _merge_clean(outcome, revised)
+                            from .ordinary_generation_transition import merge_original_generation
+                            outcome = merge_original_generation(_merge_clean,outcome,revised)
                             with result._lock:
                                 result.clean_check_rescues += 1
                             logger.info(
@@ -4373,7 +4661,14 @@ def _review_one_function_impl(
                                 gap["name"],
                                 outcome.status,
                             )
+                        else:
+                            from .ordinary_generation_transition import retain_original_after_clean_check
+                            outcome = retain_original_after_clean_check(outcome,revised)
+                    except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+                        raise  # Actual owner stop is never a retained-prior completion.
                     except Exception:
+                        from .ordinary_generation_transition import retain_original_after_failed_generation
+                        outcome = retain_original_after_failed_generation(outcome)
                         logger.debug(
                             "clean-check review failed for %s:%s",
                             gap["file"],
@@ -4470,6 +4765,9 @@ def _review_one_function_impl(
                 round_number=ref_round,
                 max_refinements=config.max_refinements,
             ) and not _check_budget(config, start_time, result):
+                if (ref_round == 0 and conditional_deferral is not None
+                        and conditional_deferral.prepare(ctx, outcome)):
+                    break  # the existing ready coordinator owns the next round
                 ref_round += 1
                 with result._lock:
                     result.refinement_rounds += 1
@@ -4503,8 +4801,14 @@ def _review_one_function_impl(
                 ref_review_ctx = dict(ctx)
                 ref_review_ctx["refinement"] = ref_prompt
                 try:
+                    from .ordinary_generation_transition import before_original_generation
+                    before_original_generation(outcome,ref_review_ctx,"refinement")
                     refined = review_fn(ref_review_ctx, config)
+                except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+                    raise  # Actual owner stop is never a retained-prior completion.
                 except Exception:
+                    from .ordinary_generation_transition import retain_original_after_failed_generation
+                    outcome = retain_original_after_failed_generation(outcome)
                     logger.debug(
                         "refinement review failed for %s:%s round %d",
                         gap["file"],
@@ -4529,7 +4833,8 @@ def _review_one_function_impl(
                         refined, "cache_write_tokens", 0),
                     wall_time_s=refined.duration_s,
                 )
-                outcome = _merge_refined(outcome, refined, source_scope={
+                from .ordinary_generation_transition import merge_original_generation
+                outcome = merge_original_generation(_merge_refined,outcome,refined,source_scope={
                     "file": gap["file"], "function": gap["name"],
                     "line": gap.get("line_start", 0),
                     "function_qualified": outcome.function_qualified,
@@ -4863,6 +5168,9 @@ def _review_one_function_impl(
                     exc_info=True,
                 )
 
+    from .ordinary_primary_publication import original_processing_return
+    original_processing_return(outcome)
+
     # Mandatory journal acknowledgement precedes shared publication and
     # chain/constraint propagation. Optional telemetry is not this ACK.
     source_publication_scope = outcome.review_input_scope
@@ -4888,6 +5196,55 @@ def _review_one_function_impl(
         return rejected
 
     _record_initial_review_publication(outcome, acknowledgement, source_publication_scope, gap)
+
+    # Additive source claim inputs use only this actual initial producer's ACK.
+    # Their reduction does not replace the existing journal/G publication.
+    try:
+        _sc_binding = _source_claim_binding  # type: Any
+        if (_sc_binding is None or type(_sc_binding) is not tuple or len(_sc_binding) != 21
+            or type(_sc_binding[13]) is not dict
+            or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_binding[13]))
+            or dict.get(_sc_binding[13], '_SOURCE_CLAIM_CUSTODY') is not _sc_binding
+            or any(type(_sc_fn) is not _sc_FunctionType or _sc_fn.__code__ is not _sc_code
+                or _sc_fn.__globals__ is not _sc_globals or _sc_fn.__defaults__ is not _sc_defaults
+                or _sc_fn.__kwdefaults__ is not _sc_keywords or _sc_fn.__closure__ is not _sc_closure
+                or len(_sc_closure or ()) != len(_sc_contents)
+                or any(_sc_cell.cell_contents is not _sc_item for _sc_cell, _sc_item in zip(_sc_closure or (), _sc_contents))
+                or type(_sc_globals) is not dict or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_globals))
+                or not (dict.get(_sc_globals, _sc_code.co_name) is _sc_fn
+                    or any(_sc_cls.__dict__.get(_sc_code.co_name) is _sc_fn for _sc_cls, *_ in _sc_binding[10]))  # type: ignore[index]  # Original exact tuple/None guard precedes generator capture.
+                for _sc_fn, _sc_code, _sc_globals, _sc_defaults, _sc_keywords, _sc_closure, _sc_contents
+                in (*_sc_binding[2], *_sc_binding[11]))):  # type: ignore[index]  # Original exact tuple/None guard precedes generator capture.
+            raise ValueError('source_claim_original_controller_endpoint_changed')
+        _source_claim_input = _sc_binding[11][0][0](  # type: ignore[index]  # Original exact tuple/None guard precedes generator capture.
+            outcome, acknowledgement, gap, config.prepared_claim_pipeline)
+        if _source_claim_input is not None:
+            _sc_binding = _source_claim_binding
+            if (_sc_binding is None or type(_sc_binding) is not tuple or len(_sc_binding) != 21
+            or type(_sc_binding[13]) is not dict
+            or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_binding[13]))
+            or dict.get(_sc_binding[13], '_SOURCE_CLAIM_CUSTODY') is not _sc_binding
+            or any(type(_sc_fn) is not _sc_FunctionType or _sc_fn.__code__ is not _sc_code
+                or _sc_fn.__globals__ is not _sc_globals or _sc_fn.__defaults__ is not _sc_defaults
+                or _sc_fn.__kwdefaults__ is not _sc_keywords or _sc_fn.__closure__ is not _sc_closure
+                or len(_sc_closure or ()) != len(_sc_contents)
+                or any(_sc_cell.cell_contents is not _sc_item for _sc_cell, _sc_item in zip(_sc_closure or (), _sc_contents))
+                or type(_sc_globals) is not dict or any(type(_sc_key) is not str for _sc_key in dict.copy(_sc_globals))
+                or not (dict.get(_sc_globals, _sc_code.co_name) is _sc_fn
+                    or any(_sc_cls.__dict__.get(_sc_code.co_name) is _sc_fn for _sc_cls, *_ in _sc_binding[10]))  # type: ignore[index]  # Original exact tuple/None guard precedes generator capture.
+                for _sc_fn, _sc_code, _sc_globals, _sc_defaults, _sc_keywords, _sc_closure, _sc_contents
+                in (*_sc_binding[2], *_sc_binding[11]))):  # type: ignore[index]  # Original exact tuple/None guard precedes generator capture.
+                raise ValueError('source_claim_original_pipeline_endpoint_changed')
+            _sc_binding[11][6][0](config.prepared_claim_pipeline, _source_claim_input, _sc_binding)  # type: ignore[index]  # Original exact tuple/None guard precedes generator capture.
+    except Exception:
+        logger.warning("source claim reduction input unavailable after original ACK", exc_info=True)
+
+    from .ordinary_primary_publication import _PANEL_PUBLICATION_LOOKUP_BINDING,_original_scalar_function_binding_current
+    if not _original_scalar_function_binding_current(_PANEL_PUBLICATION_LOOKUP_BINDING,None):
+        raise ValueError('original_panel_publication_lookup_changed')
+    original_canonical_attempt=_PANEL_PUBLICATION_LOOKUP_BINDING[2]('begin_original_panel_publication')(
+        config,result,outcome,acknowledgement,gap,reviewed_outcomes)
+
 
     # ── Publish outcome before chain injection ─────────────────────────
     # The outcome, taint summaries, and constraints must be visible
@@ -4962,7 +5319,55 @@ def _review_one_function_impl(
                 exc_info=True,
             )
 
-    _tally_outcome(result, outcome)
+    from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current
+    if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+        raise ValueError('original_panel_lookup_binding_changed')
+    forced_panel_received=_PANEL_LOOKUP_BINDING[2]('publish_original_panel_replacement')(
+        outcome,acknowledgement,gap,result,reviewed_outcomes)
+    if not forced_panel_received:
+        if not _original_scalar_function_binding_current(_PANEL_PUBLICATION_LOOKUP_BINDING,None):
+            raise ValueError('original_panel_publication_lookup_changed')
+        canonical_return=_PANEL_PUBLICATION_LOOKUP_BINDING[2]('publish_original_panel_publication')(
+            original_canonical_attempt,config,result,outcome,acknowledgement,gap,reviewed_outcomes,collector)
+        if canonical_return is None:
+            _tally_outcome(result,outcome)
+        else:
+            outcome,acknowledgement=canonical_return
+    try:
+        if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+            raise ValueError('original_panel_lookup_binding_changed')
+        _PANEL_LOOKUP_BINDING[2]('record_original_panel_adoption')(outcome,acknowledgement,gap,result)
+    except Exception as history_error:
+        from .ordinary_primary_publication import _protected as _panel_history_protected
+        if _panel_history_protected(history_error):raise
+    try:
+        _bc=_BINARY_CHECKER_BINDING
+        _bf=_bc[0]
+        if (type(_bf) is not _BinaryFunctionType or _bf.__code__ is not _bc[1]
+                or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
+                or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
+            or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
+                or type(_bc[2]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[2]))
+                or dict.get(_bc[2],'binding_current') is not _bf
+                or type(_bc[5]) is not _BinaryModuleType
+                or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
+                or type(_bc[7]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[7]))
+                or dict.get(_bc[7],'modules') is not _bc[8]
+                or type(_bc[8]) is not dict or any(type(_bk) is not str for _bk in dict.keys(dict.copy(_bc[8])))
+                or dict.get(_bc[8],_bc[6]) is not _bc[5]
+                or type(_BINARY_ENDPOINT_PEERS) is not dict
+                or any(type(_bk) is not str for _bk in dict.keys(_BINARY_ENDPOINT_PEERS))):
+            raise ValueError('original_binary_endpoint_checker_changed')
+        if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_archive'),
+                ('record_original_binary_archive_adoption','_bindings_current')):
+            raise ValueError('binary_archive_endpoint_changed')
+        _binary_call_args: tuple[Any, ...]; _binary_call_kwargs: dict[str, object]; ((_binary_call_args:=(outcome,acknowledgement,gap,result)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_archive','record_original_binary_archive_adoption') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+    except Exception as archive_error:
+        from .ordinary_primary_publication import _protected
+        if _protected(archive_error):raise
+    if conditional_deferral is not None:
+        conditional_deferral.acknowledge(ctx, outcome, acknowledgement=acknowledgement,
+            gap=gap, source_scope=source_publication_scope)
 
     # ── Post-commit tracking ──────────────────────────────────────────
     review_result = getattr(outcome, "review_result", None)
@@ -5064,6 +5469,14 @@ def _review_one_function_impl(
         on_progress(review_idx, total, outcome)
 
     return outcome
+
+
+from .ordinary_primary_publication import original_initial_processor as _bind_G_initial_processor
+_review_one_function_impl, _SOURCE_CLAIM_BOOTSTRAP = _bind_G_initial_processor(
+    _review_one_function_impl, source_claim_bootstrap=True)
+from .source_claim_ownership import bind_original_source_claim_producer as _bind_source_claim_producer
+from types import FunctionType as _sc_FunctionType
+# Source claim enrollment follows the existing final original cold cache initialization below.
 
 
 review_one_function.__doc__ = _review_one_function_impl.__doc__
@@ -5514,9 +5927,9 @@ def _reviewable_item_count(
     and documented.
     """
     from core.inventory.script_handler import script_handler_stamp
+    from core.inventory.review_policy import item_is_reviewable
 
     from .gaps import (
-        _resolve_reviewable_kinds,
         _script_interstitials_enabled,
     )
     interstitials = _script_interstitials_enabled(include_kinds)
@@ -5524,15 +5937,13 @@ def _reviewable_item_count(
     for file_entry in checklist.get("files") or []:
         if not isinstance(file_entry, dict):
             continue
-        kinds = _resolve_reviewable_kinds(
-            include_kinds, language=file_entry.get("language", ""),
-            file_path=file_entry.get("path", ""))
         items = file_entry.get("items", file_entry.get("functions")) or []
         for item in items:
             if not isinstance(item, dict):
                 continue
             kind = item.get("kind", "")
-            if kind in kinds or (
+            if item_is_reviewable(item, include_kinds, language=file_entry.get("language", ""),
+                                  file_path=file_entry.get("path", "")) or (
                 kind == "interstitial" and interstitials
                 and script_handler_stamp(item) is not False
             ):
@@ -8530,6 +8941,12 @@ def _checklist_function_line(
         return 0
 
 
+def _post_loop_mechanical_body(finding: dict[str, Any]) -> str:
+    """Preserve evidence from both legacy taint and negative-space schemas."""
+    detail = finding.get("description") or finding.get("evidence") or finding.get("title") or "Unspecified mechanical review question"
+    return f"[mechanical] {detail}"
+
+
 def _bypass_export_outcomes(
     post_loop_findings: list[dict[str, Any]],
     outcomes: list[Any],
@@ -9293,6 +9710,32 @@ def _run_audit_body(
         except Exception:
             logger.debug("failed to persist mechanical findings", exc_info=True)
 
+    # Original G reuse stays provisional throughout gap computation. Import it
+    # before workqueue construction or any pre-loop LLM summary, and suppress
+    # only actual durable ACK occurrences. Failed imports remain review gaps.
+    reviewed_outcomes = _LockedOutcomes()
+    from core.coverage.ordinary_commit import has_descriptor
+    _g_imports = {key: entry for key, entry in reuse_candidates.items() if has_descriptor(entry)}
+    if _g_imports:
+        from .verdict_reuse import import_reused_verdicts
+        _g_acks = {}
+        import_reused_verdicts(
+            _g_imports, config, result, sarif_cache=sarif_cache,
+            evidence_index=evidence_index, joern_server=joern_server,
+            reviewed_outcomes=reviewed_outcomes,
+            same_run=getattr(config, "same_run_reuse", False),
+            acknowledged_imports=_g_acks,
+        )
+        from .ordinary_verdict_reuse import require_original_import_occurrence
+        _g_occurrences = set()
+        for _g_ack in _g_acks.values():
+            try:
+                _g_occurrences.add(require_original_import_occurrence(_g_ack, config))
+            except (ValueError, TypeError, AttributeError):
+                logger.debug("original G import suppression refused; retain review gap", exc_info=True)
+        gaps = [gap for gap in gaps if (gap["file"], gap["name"], gap.get("line_start", 0)) not in _g_occurrences]
+        reuse_candidates = {key: entry for key, entry in reuse_candidates.items() if key not in _g_imports}
+
     write_gaps(gaps, config.out_dir)
 
     # Same-run resume relies on the hash-aware journal fold alone: the
@@ -9917,7 +10360,7 @@ def _run_audit_body(
             "dependencies (no caller gating, no rank inheritance)",
             len(_soft_keys),
         )
-    reviewed_outcomes = _LockedOutcomes()
+    # Preserve early original G imports; legacy candidates retain their original timing.
 
     # --- Cross-run verdict reuse: import prior verdicts at $0 ---
     # Before the executor so reused outcomes are visible to chain
@@ -9970,18 +10413,10 @@ def _run_audit_body(
     study_queue: StudyQueue | None = None
     study_consumer_thread: _threading.Thread | None = None
     concept_index_ref: list = [ConceptIndex.empty()]
-    from .knowledge_runtime import AuditKnowledgeRuntime
-    study_queue = StudyQueue()
-    shared.study_queue = study_queue
     knowledge_panel_width = max(1, config.review_passes, len(config.models or []) if config.multi_model else 1)
-    knowledge_runtime = AuditKnowledgeRuntime(
-        config.target_path, study_queue,
-        deadline=(config.run_deadline_monotonic if config.run_deadline_monotonic is not None
-                  else start_time + config.max_seconds if config.max_seconds else float("inf")),
-        caller_inventory=(config.inventory if isinstance(config.inventory, dict) else checklist),
-        study_job_call_limit=config.study_job_call_limit,
-        required_review_calls=knowledge_panel_width,
-    )
+    knowledge_runtime = _knowledge_runtime_for_run(config, checklist, start_time=start_time)
+    study_queue = knowledge_runtime.study_queue
+    shared.study_queue = study_queue
     if review_resources is not None:
         def persist_owned_knowledge():
             if config.out_dir is not None:
@@ -10000,15 +10435,40 @@ def _run_audit_body(
     knowledge_graph = graph
     synthesis_ready_frames: dict = {}
     knowledge_source_closed = False
+    active_source_caller_phase = None
 
-    def _knowledge_idle() -> float | None:
+    def _knowledge_idle(*, source_caller_phase=None) -> float | None:
         # Only schedule here: workers own paid calls and throttle slots.
         nonlocal knowledge_source_closed
-        if (not knowledge_source_closed and study_consumer_thread is not None
+        from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
+            _original_scalar_function_binding_current)
+        if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+            raise ValueError('original_callee_lookup_changed')
+        callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('original_caller_drain_keys')  # type: tuple[Any, Any, _CalleeFunctionType, Any, Any, Any, Any, Any]
+        # No Python delegate returns between this C metadata repeat and the call.
+        if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+                or type(callee_endpoint_binding[0]) is not dict
+                or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+                or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='original_caller_drain_keys'
+                or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+                or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+                or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]
+                or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]
+                or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]
+                or callee_endpoint_binding[4] is not None
+                or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]
+                or callee_endpoint_binding[5] is not None):
+            raise ValueError('original_callee_endpoint_changed_after_lookup')
+        eligible_keys=(None if source_caller_phase is None else callee_endpoint_binding[2](source_caller_phase))
+        if (source_caller_phase is None and not knowledge_source_closed and study_consumer_thread is not None
                 and not study_consumer_thread.is_alive()):
             knowledge_source_closed = True
             knowledge_runtime.close_sources("source_worker_stopped")
-        if _check_budget(config, start_time, result):
+        # This idle entry only collects/waits for admitted work; later actual
+        # ready_continuations admission and executor dispatch still use the
+        # ordinary positive prospective budget check and prepared quotes.
+        if _check_budget(config, start_time, result, already_admitted_drain=True):
             return knowledge_runtime.wake_interval()
         _drain_completed_joern()
         from .ready_review_context import collect_ready_review_frames
@@ -10021,14 +10481,14 @@ def _run_audit_body(
             knowledge_runtime, result, config, checklist, context_map, evidence_index,
             ready_joern_gaps=main_ready_joern_gaps,
             call_edges=call_edges, classifications=ready_classifications,
-            disagreements=tuple(layer_disagreements), cache=knowledge_ready_frames,
+            disagreements=tuple(layer_disagreements), cache=knowledge_ready_frames,source_caller_keys=eligible_keys,
             assemble=lambda gap: _build_context(config, gap, checklist, context_map, evidence_index,
                                                 discovered_evidence=discovered_evidence),
         )
         from .ready_review_context import ReadyReviewFrame
         with result._lock:
             canonical = tuple(result.outcomes)
-        for occurrence, prepared_synthesis in tuple(synthesis_ready_frames.items()):
+        for occurrence, prepared_synthesis in (() if source_caller_phase is not None else tuple(synthesis_ready_frames.items())):
             frame = prepared_synthesis.frame
             if not frame.current(canonical, config.target_path):
                 synthesis_ready_frames.pop(occurrence, None)
@@ -10045,13 +10505,33 @@ def _run_audit_body(
                 ready_frames[occurrence] = ReadyReviewFrame(combined, frame.prior, scopes)
         for reservation in knowledge_runtime.ready_continuations(
             admission=lambda: not _check_budget(config, start_time, result),
-            required_calls=knowledge_panel_width,
+            required_calls=knowledge_panel_width,eligible_keys=eligible_keys,
         ):
             origin = reservation.origin
             gap = {"file": origin.file, "name": origin.function,
                    "line_start": origin.line_start, "line_end": origin.line_end}
             occurrence = (origin.file, origin.function, origin.line_start)
             knowledge_gaps[id(gap)] = (gap, reservation, ready_frames.get(occurrence))
+            if source_caller_phase is not None:
+                if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                        or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+                    raise ValueError('original_callee_lookup_changed')
+                callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('remember_original_caller_gap')
+                # No Python delegate returns between this C metadata repeat and the call.
+                if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+                        or type(callee_endpoint_binding[0]) is not dict
+                        or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+                        or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='remember_original_caller_gap'
+                        or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+                        or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+                        or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]
+                        or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]
+                        or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]
+                        or callee_endpoint_binding[4] is not None
+                        or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]
+                        or callee_endpoint_binding[5] is not None):
+                    raise ValueError('original_callee_endpoint_changed_after_lookup')
+                callee_endpoint_binding[2](source_caller_phase,gap,knowledge_gaps[id(gap)])
             if not knowledge_graph.inject_task(f"knowledge:{reservation.packet.pass_id}", gap, priority=0, continuation=True):
                 knowledge_gaps.pop(id(gap), None)
                 knowledge_runtime.fail(reservation, "continuation_schedule_refused")
@@ -10059,6 +10539,28 @@ def _run_audit_body(
 
     def _knowledge_review_one(gap, *args, **kwargs):
         owned = knowledge_gaps.pop(id(gap), None)
+        if active_source_caller_phase is not None:
+            from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
+                _original_scalar_function_binding_current)
+            if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                    or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+                raise ValueError('original_callee_lookup_changed')
+            callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('claim_original_caller_gap')  # type: tuple[Any, Any, _CalleeFunctionType, Any, Any, Any, Any, Any]
+            # No Python delegate returns between this C metadata repeat and the call.
+            if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+                    or type(callee_endpoint_binding[0]) is not dict
+                    or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+                    or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='claim_original_caller_gap'
+                    or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+                    or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+                    or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]
+                    or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]
+                    or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]
+                    or callee_endpoint_binding[4] is not None
+                    or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]
+                    or callee_endpoint_binding[5] is not None):
+                raise ValueError('original_callee_endpoint_changed_after_lookup')
+            callee_endpoint_binding[2](active_source_caller_phase,gap,owned)
         if owned is None or owned[0] is not gap:
             from .knowledge_calls import KnowledgeCallRefused
             try:
@@ -10109,8 +10611,9 @@ def _run_audit_body(
             if canonical is not None:
                 reviewed_outcomes[f"{gap['file']}:{gap['name']}"] = canonical
             return canonical
-        except BaseException:
-            knowledge_runtime.fail(reservation, "continuation_failed")
+        except BaseException as primary:
+            from .ordinary_primary_publication import _cleanup
+            _cleanup(lambda: knowledge_runtime.fail(reservation, "continuation_failed"), primary)
             raise
 
     knowledge_review_one = knowledge_runtime.wrap_unit(_knowledge_review_one)
@@ -10243,7 +10746,10 @@ def _run_audit_body(
     if study_consumer_thread is None:
         knowledge_runtime.close_sources("source_study_unavailable")
     try:
-        while not _check_budget(config, start_time, result):
+        # Waiting for admitted study completion is not prospective dispatch.
+        # Actual executor admissions below still use the normal positive probe
+        # and every SDK request retains its full prepared quote.
+        while not _check_budget(config, start_time, result, already_admitted_drain=True):
             _knowledge_idle()
             if knowledge_gaps:
                 run_executor_sync(
@@ -10287,6 +10793,7 @@ def _run_audit_body(
     # Bound BEFORE the post-pass try: the finally below retires the
     # dark-probe executor, so these names must exist on every exit
     # path — including an exception raised before the submit point.
+    _dark_handled: set[int] = set()
     _dark_outcomes: list[ReviewOutcome] = []
     _dark_futures: list = []
     _dark_executor = None
@@ -10580,6 +11087,10 @@ def _run_audit_body(
                     ready_live_sinks=ready_live_sinks,
                     ready_disagreements=ready_disagreements,
                     ready_joern_gaps=reviewed_before_joern,
+                    processing_inputs=dict(checklist=checklist,context_map=context_map,evidence_index=evidence_index,
+                        entry_points=entry_points,audit_log=audit_log,sarif_cache=sarif_cache,joern_server=joern_server,
+                        mechanical_findings=mechanical_findings,synthesis_counter=getattr(shared,"synthesis_counter",None),
+                        discovered_evidence=discovered_evidence,on_progress=on_progress),
                 )
                 if contract_re:
                     logger.info(
@@ -10590,6 +11101,105 @@ def _run_audit_body(
             logger.debug(
                 "callee-contract propagation failed", exc_info=True,
             )
+
+        # The callee return registers caller requests before ACK. Only this
+        # exact committed frontier may enter another original source executor.
+        from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
+            _original_scalar_function_binding_current)
+        if not executor_stats.budget_stopped and not _check_budget(config,start_time,result):
+            if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                    or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+                raise ValueError('original_callee_lookup_changed')
+            callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('begin_original_caller_drain')  # type: tuple[Any, Any, _CalleeFunctionType, Any, Any, Any, Any, Any]
+            # No Python delegate returns between this C metadata repeat and the call.
+            if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+                    or type(callee_endpoint_binding[0]) is not dict
+                    or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+                    or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='begin_original_caller_drain'
+                    or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+                    or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+                    or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]
+                    or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]
+                    or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]
+                    or callee_endpoint_binding[4] is not None
+                    or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]
+                    or callee_endpoint_binding[5] is not None):
+                raise ValueError('original_callee_endpoint_changed_after_lookup')
+            active_source_caller_phase=callee_endpoint_binding[2](knowledge_runtime,config,result,
+                graph,knowledge_gaps,review_resources)
+            if active_source_caller_phase is not None:
+                from dataclasses import replace as _caller_executor_replace
+                primary_caller_error=None
+                try:
+                    while True:
+                        if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                                or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+                            raise ValueError('original_callee_lookup_changed')
+                        callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('original_caller_drain_keys')
+                        # No Python delegate returns between this C metadata repeat and the call.
+                        if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+                                or type(callee_endpoint_binding[0]) is not dict
+                                or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+                                or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='original_caller_drain_keys'
+                                or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+                                or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+                                or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]
+                                or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]
+                                or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]
+                                or callee_endpoint_binding[4] is not None
+                                or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]
+                                or callee_endpoint_binding[5] is not None):
+                            raise ValueError('original_callee_endpoint_changed_after_lookup')
+                        if not callee_endpoint_binding[2](active_source_caller_phase):break
+                        if _check_budget(config,start_time,result) or is_shutdown_requested():
+                            executor_stats.budget_stopped=True
+                            _record_executor_stop(result,executor_stats)
+                            break
+                        _knowledge_idle(source_caller_phase=active_source_caller_phase)
+                        if not knowledge_gaps:
+                            break
+                        stats=run_executor_sync(graph,review_fn,shared,config,result,
+                            _caller_executor_replace(executor_config,max_workers=1),
+                            joern_server=joern_server,audit_log=audit_log,workqueue=workqueue,
+                            reviewed_set=reviewed_set,start_time=start_time,
+                            layer_disagreements=layer_disagreements,on_progress=on_progress,
+                            collector=collector,budget_check=lambda: _check_budget(config,start_time,result),
+                            on_tick=_executor_tick,on_idle=lambda: _knowledge_idle(source_caller_phase=active_source_caller_phase),
+                            review_one_fn=knowledge_review_one,reviewed_outcomes=reviewed_outcomes,
+                            throttle=throttle,study_queue=study_queue,concept_index_ref=concept_index_ref,
+                            quiescer=journal_quiescer)
+                        _record_executor_stop(result,stats)
+                        if stats.budget_stopped:
+                            executor_stats.budget_stopped=True
+                            break
+                except BaseException as error:
+                    primary_caller_error=error
+                    raise
+                finally:
+                    from .ordinary_primary_publication import _cleanup as _caller_cleanup
+                    phase=active_source_caller_phase
+                    active_source_caller_phase=None
+                    def retire_original_phase():
+                        if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                                or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+                            raise ValueError('original_callee_lookup_changed')
+                        callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('retire_original_caller_drain')  # type: tuple[Any, Any, _CalleeFunctionType, Any, Any, Any, Any, Any]
+                        # No Python delegate returns between this C metadata repeat and the call.
+                        if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+                                or type(callee_endpoint_binding[0]) is not dict
+                                or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+                                or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='retire_original_caller_drain'
+                                or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+                                or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+                                or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]
+                                or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]
+                                or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]
+                                or callee_endpoint_binding[4] is not None
+                                or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]
+                                or callee_endpoint_binding[5] is not None):
+                            raise ValueError('original_callee_endpoint_changed_after_lookup')
+                        callee_endpoint_binding[2](phase)
+                    _caller_cleanup(retire_original_phase,primary_caller_error)
 
         # --- Post-executor: joern drain + constraint save ---
         if joern_future is not None:
@@ -10971,6 +11581,7 @@ def _run_audit_body(
                         _submit_dark_probes_early(
                             result,
                             config,
+                            attempted=_dark_handled,
                             llm_client=lambda p, s: (
                                 _dark_client.generate(
                                     p,
@@ -11183,13 +11794,12 @@ def _run_audit_body(
         # must adjudicate each suspicious outcome.
 
         # 5c: drain early dark probes before resolve-gate-demoted.
-        _dark_handled: set[int] = set()
         if _dark_futures:
             try:
                 _dark_handled = _drain_dark_probes(
                     result, config,
                     _dark_outcomes, _dark_futures, _dark_executor,
-                    timeout=120.0,
+                    timeout=120.0, attempted=_dark_handled,
                 )
             except Exception:
                 logger.debug("dark concurrent: drain failed", exc_info=True)
@@ -11283,6 +11893,26 @@ def _run_audit_body(
             except Exception:
                 logger.debug("layer disagreement persistence failed", exc_info=True)
 
+        # Failed source reviews recover only while original source ownership,
+        # unit admission and the global wallet remain open.
+        _retry_error_outcomes(result, config, review_fn, checklist, None, None,
+            start_time, sarif_cache, knowledge_runtime=knowledge_runtime, _owned_recovery_live_phase=True)
+
+        # Original flow relationships are observed only while the genuine
+        # Runtime and source owners remain live. This is an advisory family;
+        # it never enters the scalar sweep/refutation/tally path below.
+        _flow_in_live_source_lifetime = False
+        from .knowledge_resume_normal import original_normal_runtime as _original_flow_runtime
+        if knowledge_runtime is not None and _original_flow_runtime(config) is knowledge_runtime:
+            from .original_flow_members import review_original_flow_relations
+            _pass_ledger.start_phase("flow_trace_review")
+            try:
+                review_original_flow_relations(result, config, checklist, context_map,
+                    evidence_index, discovered_evidence, knowledge_runtime, audit_log, start_time)
+                _flow_in_live_source_lifetime = True
+            finally:
+                _pass_ledger.end_phase()
+
     finally:
         # Retire the dark-probe executor on EVERY exit path: an
         # exception between the early submit and the 5c drain (the IHV
@@ -11308,22 +11938,23 @@ def _run_audit_body(
         except Exception:
             logger.warning("Could not persist continuation state", exc_info=True)
 
-    _pass_ledger.start_phase("flow_trace_review")
-    result = _review_flow_traces(
-        result,
-        config,
-        review_fn,
-        checklist,
-        evidence_index=evidence_index,
-        joern_server=joern_server,
-        sarif_cache=sarif_cache,
-        domain_model=domain_model,
-        audit_log=audit_log,
-        start_time=start_time,
-        knowledge_runtime=knowledge_runtime,
-    )
+    if not _flow_in_live_source_lifetime:
+        _pass_ledger.start_phase("flow_trace_review")
+        result = _review_flow_traces(
+            result,
+            config,
+            review_fn,
+            checklist,
+            evidence_index=evidence_index,
+            joern_server=joern_server,
+            sarif_cache=sarif_cache,
+            domain_model=domain_model,
+            audit_log=audit_log,
+            start_time=start_time,
+            knowledge_runtime=knowledge_runtime,
+        )
 
-    _pass_ledger.end_phase()  # flow_trace_review
+        _pass_ledger.end_phase()  # flow_trace_review
 
     if result.findings > 0:
         logger.debug("entering _persist_findings")
@@ -11603,7 +12234,7 @@ def _run_audit_body(
                 _o.file = plf_file
                 _o.function = plf_func
                 _o.status = plf_status
-                _o.body = f"[mechanical] {plf.get('description', '')}"
+                _o.body = _post_loop_mechanical_body(plf)
                 _o.model = None
                 _o.hypothesis = None
                 _o.hypotheses = None
@@ -12268,6 +12899,7 @@ def _run_audit_body(
             start_time=start_time,
             max_workers=resolved_workers,
             dark_handled=_dark_handled,
+            knowledge_runtime=knowledge_runtime,
         )
     except Exception:
         logger.debug("dark verification pass failed", exc_info=True)
@@ -12295,6 +12927,7 @@ def _run_audit_body(
                 ).content
             ),
             start_time=start_time,
+            knowledge_runtime=knowledge_runtime,
         )
     except Exception:
         logger.debug(
@@ -12339,6 +12972,49 @@ def _run_audit_body(
     _pass_ledger.end_phase()  # post_loop_checks (differential tail)
 
     result.total_duration_s = time.monotonic() - start_time
+
+    # Capture only while original G/source custody is still current. The
+    # report carrier holds closed DATA and weak outcomes, so retirement below
+    # proceeds unchanged and later material changes still omit the advisory.
+    recorded_panel_export = None
+    recorded_reasoned_export = None
+    from .ordinary_primary_publication import capture_original_reasoned_export
+    try:
+        recorded_reasoned_export = capture_original_reasoned_export(result, config)
+    except Exception as error:
+        from .ordinary_primary_publication import _protected as _reasoned_export_protected
+        if _reasoned_export_protected(error):
+            raise
+        logger.debug("reasoned export snapshot unavailable", exc_info=True)
+
+    try:
+        from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current
+        if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+            raise ValueError('original_panel_lookup_binding_changed')
+        recorded_panel_export=_PANEL_LOOKUP_BINDING[2]('capture_original_panel_report')(result,config)
+    except Exception as history_error:
+        from .ordinary_primary_publication import _protected as _panel_history_protected
+        if _panel_history_protected(history_error):raise
+
+    from .knowledge_resume_normal import original_normal_runtime as _callee_history_normal_runtime
+    if _callee_history_normal_runtime(config) is not None:
+        from . import ordinary_primary_publication as callee_history_g
+        history_getter=callee_history_g._CALLEE_LOOKUP_BINDING
+        if (history_getter is not callee_history_g._CALLEE_ORIGINAL_BINDING
+                or not callee_history_g._original_scalar_function_binding_current(history_getter,None)):
+            raise ValueError('original_callee_history_lookup_changed')
+        history_endpoint=history_getter[2]('capture_original_callee_historical_DATA')
+        if (type(history_endpoint) is not tuple or len(history_endpoint)!=8
+                or type(history_endpoint[0]) is not dict
+                or any(type(key) is not str for key in dict.keys(history_endpoint[0]))
+                or dict.get(history_endpoint[0],'capture_original_callee_historical_DATA') is not history_endpoint[2]
+                or type(history_endpoint[2]) is not type(history_getter[2])
+                or history_endpoint[2].__code__ is not history_endpoint[3]
+                or history_endpoint[2].__globals__ is not history_endpoint[0]
+                or history_endpoint[2].__defaults__ is not None
+                or history_endpoint[2].__kwdefaults__ is not None):
+            raise ValueError('original_callee_history_endpoint_changed')
+        history_endpoint[2](result,config)
 
     if review_resources is not None:
         # Final review boundary precedes every final report consumer. The
@@ -12504,9 +13180,17 @@ def _run_audit_body(
             final_log_flush.finish(result)
         else:
             _relog_final_statuses(result, config)
-        config._verdicts_finalized = True
     except Exception:
+        recorded_reasoned_export = None
+        recorded_panel_export = None
         logger.debug("re-log pass failed", exc_info=True)
+    else:
+        try:
+            config._verdicts_finalized = True
+        except Exception:
+            recorded_reasoned_export = None
+            recorded_panel_export = None
+            logger.debug("re-log pass failed", exc_info=True)
 
     try:
         from .findings_export import export_findings, write_graded_findings
@@ -12534,11 +13218,21 @@ def _run_audit_body(
             logger.debug(
                 "differential export outcomes failed", exc_info=True,
             )
+        try:
+            from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current
+            if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                raise ValueError('original_panel_lookup_binding_changed')
+            _PANEL_LOOKUP_BINDING[2]('write_original_panel_report')(recorded_panel_export,result,config)
+        except Exception as history_error:
+            from .ordinary_primary_publication import _protected as _panel_history_protected
+            if _panel_history_protected(history_error):raise
         graded = export_findings(
             export_outcomes,
+            recorded_reasoned_export=recorded_reasoned_export,
             evidence_index=evidence_index,
             attack_chains=chains,
             out_dir=config.out_dir,
+            assessment_target=config.target_path,
             # Prep-time vendored/generated per-file verdicts → each
             # finding's file_class (threaded, not re-detected).
             vendor_verdicts=_prep.get("vendor_verdicts") or None,
@@ -12567,7 +13261,10 @@ def _run_audit_body(
             graded["stats"]["medium_confidence"],
             graded["stats"]["low_confidence"],
         )
-    except Exception:
+    except Exception as error:
+        from .ordinary_primary_publication import _protected as _reasoned_export_protected
+        if _reasoned_export_protected(error):
+            raise
         logger.debug("graded findings export failed", exc_info=True)
 
     if config.out_dir:
@@ -12771,6 +13468,7 @@ def _sigterm_salvage(
             evidence_index=None,
             attack_chains=None,
             out_dir=config.out_dir,
+            assessment_target=config.target_path,
         )
         write_graded_findings(graded, config.out_dir,
                               prepared_claim_pipeline=getattr(config, "prepared_claim_pipeline", None))
@@ -14957,6 +15655,13 @@ def _build_context(
             if graded:
                 ctx["_graded_mechanical"] = graded
 
+            # Preserve the qualified structured layer fact independently of
+            # prompt prose and grades consumed by evidence fusion below.
+            from .layer_resolution import mechanical_claim_from_record
+            mechanical_claim = mechanical_claim_from_record(rec)
+            if mechanical_claim is not None:
+                ctx["_mechanical_layer_claim"] = (mechanical_claim.reachable, mechanical_claim.has_flow)
+
         if rec and rec.sink_unreachable:
             has_mechanical_flow = (
                 rec.all_joern_flows()
@@ -15069,14 +15774,17 @@ def _initial_publication_acknowledged(
     declared_inputs = isinstance(raw, dict) and "source_inputs" in raw
     scope = outcome.review_input_scope
     if source_scope is None and scope is None and not declared_inputs:
-        return True
+        from .ordinary_primary_publication import original_live_acknowledged
+        return original_live_acknowledged(outcome, acknowledgement, gap)
     history = read_history(raw)
+    from .ordinary_primary_publication import original_live_acknowledged
     return (isinstance(source_scope, ReviewInputScope) and scope is source_scope
             and history is not None and acknowledgement.review_claims == history
             and source_scope.matches(file=outcome.file, function=outcome.function,
                                      line_start=gap.get("line_start", 0),
                                      source_inputs=history.get("source_inputs"))
-            and source_scope.current(target_path))
+            and source_scope.current(target_path)
+            and original_live_acknowledged(outcome, acknowledgement, gap))
 
 
 
@@ -15094,6 +15802,10 @@ def _retain_initial_publication_failure(result, config, outcome, gap) -> ReviewO
         result.publication_failures.append(failure)
     try:
         append_audit_log(config.out_dir, {"action": "review_publication_deferred", **failure})
+        from .ordinary_primary_publication import _PANEL_PUBLICATION_LOOKUP_BINDING,_original_scalar_function_binding_current
+        if not _original_scalar_function_binding_current(_PANEL_PUBLICATION_LOOKUP_BINDING,None):
+            raise ValueError('original_panel_failed_publication_lookup_changed')
+        _PANEL_PUBLICATION_LOOKUP_BINDING[2]('record_original_publication_failure')(result,config,outcome,gap)
     except Exception:
         logger.warning("could not persist initial publication deferral", exc_info=True)
     return ReviewOutcome(
@@ -15657,19 +16369,44 @@ def _multi_pass_review(
     "self-consistency" implementation — was removed in favour of the
     substrate's majority-vote merge; hypothesis dedup across passes is
     preserved caller-side from the panel's raw results. A single plain
-    pass remains as the last-resort fallback when the substrate fails
-    at runtime.
+    pass remains as the last-resort fallback for legacy accounting. Original
+    native accounting admits only its explicit source cross-model family;
+    unsupported modes and failed admission never buy a fallback call.
     """
     from .knowledge_calls import KnowledgeCallRefused
     file_path = ctx.get("file", "")
     function_name = ctx.get("function", "")
+    original_native_panel = (knowledge_runtime is not None
+        and knowledge_runtime._accounting_config is not None)
+    original_same_model = False
+    if original_native_panel:
+        from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+        if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+            raise ValueError('original_panel_lookup_binding_changed')
+        original_same_model = _PANEL_LOOKUP_BINDING[2]('original_self_consistency_selected')(knowledge_runtime,config,passes)
+        models = config.models
+        if not original_same_model and (config.multi_model is not True or config.adversarial is not False
+                or type(config.profile) is not str or config.profile != 'deployed'
+                or type(models) not in (list,tuple) or not 2 <= len(models) <= 16
+                or any(type(name) is not str or not name for name in models)
+                or len(set(models)) != len(models) or passes != len(models)):
+            return ReviewOutcome(file=file_path,function=function_name,status='error',
+                body='original native panel mode unavailable')
     model = config.models[0] if config.models else "default"
 
     # Use multi_review substrate for cross-model consensus when
     # multiple distinct models are configured
-    if config.multi_model and len(config.models) > 1:
+    if original_same_model or (config.multi_model and len(config.models) > 1):
         try:
-            from .multi_review import consensus_status, run_audit_multi_review
+            from .multi_review import consensus_status, run_audit_multi_review, run_self_consistency
+            from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+            if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                raise ValueError('original_panel_lookup_binding_changed')
+            panel_session = (_PANEL_LOOKUP_BINDING[2]('begin_original_panel')(knowledge_runtime,config,ctx,
+                    tuple('slot:'+str(index) for index in range(passes)) if original_same_model else tuple(config.models),
+                    family='same-model' if original_same_model else 'cross-model')
+                if knowledge_runtime is not None and knowledge_runtime._accounting_config is not None
+                else None)
 
             def context_fn(_file: str, _func: str) -> dict[str, Any]:
                 return ctx
@@ -15679,6 +16416,7 @@ def _multi_pass_review(
             def adapted_review_fn(
                 context: dict[str, Any],
                 model_name: str,
+                *, _original_handle=None,
             ) -> dict[str, Any]:
                 # Dispatch by the panel handle's effective model: each
                 # configured model gets ITS review_fn (pinned via
@@ -15687,9 +16425,23 @@ def _multi_pass_review(
                 # map (tests) on the old behaviour.
                 model_review_fn = review_fns.get(model_name, review_fn)
                 if knowledge_runtime is not None:
-                    model_review_fn = knowledge_runtime.wrap_review(model_review_fn)
-                outcome = model_review_fn(context, config)
-                return _outcome_to_panel_result(outcome, model_name)
+                    model_review_fn = (knowledge_runtime.wrap_primary_source_review(model_review_fn)
+                        if panel_session is not None else knowledge_runtime.wrap_review(model_review_fn))
+                if panel_session is None:
+                    outcome = model_review_fn(context, config)
+                    return _outcome_to_panel_result(outcome, model_name)
+                context = dict(context)
+                from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+                if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                    raise ValueError('original_panel_lookup_binding_changed')
+                member, token = _PANEL_LOOKUP_BINDING[2]('begin_original_member')(panel_session,model_name,context,_original_handle)
+                try:
+                    outcome = model_review_fn(context, config)
+                    row = _outcome_to_panel_result(outcome, model_name, member=member)
+                    return row
+                finally:
+                    from .ordinary_primary_publication import _original_panel_worker_cleanup
+                    _original_panel_worker_cleanup(member,token)
 
             from .knowledge_calls import observed_client
             critique_client = observed_client(config.llm_client, purpose="critique")
@@ -15763,17 +16515,23 @@ def _multi_pass_review(
                     "calibrated-merge input wiring failed", exc_info=True,
                 )
 
-            mr_result = run_audit_multi_review(
-                file_path=file_path,
-                function_name=function_name,
-                models=config.models,
-                context_fn=context_fn,
-                review_fn=adapted_review_fn,
-                refute_fn=refute_fn,
-                cost_gate=cost_gate,
-                scorecard=scorecard,
-                priors_by_class=priors_by_class,  # type: ignore[arg-type]
-            )
+            if original_same_model:
+                mr_result = run_self_consistency(file_path=file_path,function_name=function_name,
+                    model=model,n_samples=passes,context_fn=context_fn,review_fn=adapted_review_fn,
+                    cost_gate=cost_gate,original_panel_session=panel_session)
+            else:
+                mr_result = run_audit_multi_review(
+                    file_path=file_path,
+                    function_name=function_name,
+                    models=config.models,
+                    original_panel_session=panel_session,
+                    context_fn=context_fn,
+                    review_fn=adapted_review_fn,
+                    refute_fn=refute_fn,
+                    cost_gate=cost_gate,
+                    scorecard=scorecard,
+                    priors_by_class=priors_by_class,  # type: ignore[arg-type]
+                )
 
             if not mr_result.items:
                 return ReviewOutcome(
@@ -15784,7 +16542,7 @@ def _multi_pass_review(
                     error_class="internal",
                 )
 
-            primary = mr_result.items[0]
+            primary = dict(mr_result.items[0])
             from .review_claims import panel_context_history
 
             panel_members = [row for rows in mr_result.per_model_raw.values() for row in rows]
@@ -15825,9 +16583,17 @@ def _multi_pass_review(
             )
             if knowledge_runtime is not None:
                 knowledge_runtime.bind_review_input_scope(panel_outcome, members=panel_members)
+            if panel_session is not None:
+                from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+                if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                    raise ValueError('original_panel_lookup_binding_changed')
+                panel_outcome = _PANEL_LOOKUP_BINDING[2]('bind_original_panel_outcome')(panel_session, mr_result, panel_outcome)
             return panel_outcome
 
         except ImportError:
+            if original_native_panel:
+                return ReviewOutcome(file=file_path,function=function_name,status='error',
+                    body='original native panel substrate unavailable')
             logger.debug(
                 "multi_review unavailable, falling back to inline loop",
                 exc_info=True,
@@ -15839,6 +16605,9 @@ def _multi_pass_review(
             # passes below) after the cap was already blown.
             if _is_budget_exceeded(exc) or isinstance(exc, KnowledgeCallRefused):
                 raise
+            if original_native_panel:
+                return ReviewOutcome(file=file_path,function=function_name,status='error',
+                    body='original native panel admission or processing failed')
             # The operator asked for cross-model consensus (--model A
             # --model B); a runtime failure here silently downgrades
             # to single-model self-consistency — say so visibly.
@@ -16154,13 +16923,16 @@ def _error_outcome(
     exc: Exception,
     config: OrchestratorConfig | None = None,
 ) -> ReviewOutcome:
-    return ReviewOutcome(
+    outcome = ReviewOutcome(
         file=gap["file"],
         function=gap["name"],
         status="error",
         body=f"orchestrator: review_fn raised {type(exc).__name__}: {exc}",
         error_class=_classify_error(exc, config),
     )
+    from .failed_review_recovery import record_original_error_outcome
+    record_original_error_outcome(outcome, gap, exc, config)
+    return outcome
 
 
 _TRUNCATION_STRIP_KEYS = frozenset(
@@ -16240,6 +17012,7 @@ def _retry_error_outcomes(
     _sarif_cache: Any,
     *,
     knowledge_runtime: Any = None,
+    _owned_recovery_live_phase: bool = False,
 ) -> OrchestratorResult:
     """Retry recoverable error outcomes (json_parse, truncation,
     api_error, timeout). Truncation and timeout retries strip the
@@ -16257,31 +17030,12 @@ def _retry_error_outcomes(
         return result
 
     if knowledge_runtime is not None:
-        # Failed calls do not yet expose a transient original-input scope.
-        # Rebuilding context here cannot establish that binding, and this
-        # late pass cannot bypass the run's closed continuation owner.
-        # Retain the errors and their accounting until owned recovery can
-        # reserve and durably publish against the original failed inputs.
-        for outcome in error_outcomes:
-            details = dict(outcome.review_result or {})
-            details["review_recovery"] = {
-                "status": "deferred",
-                "reason": "original_failed_input_scope_unavailable",
-            }
-            outcome.review_result = details
-            try:
-                append_audit_log(config.out_dir, {
-                    "action": "error_recovery_deferred", "file": outcome.file,
-                    "function": outcome.function, "line_start": outcome.line,
-                    "reason": "original_failed_input_scope_unavailable",
-                    "status": "deferred", "adjudication": "unverified",
-                })
-            except Exception:
-                logger.warning("could not record error recovery deferral", exc_info=True)
-        logger.info(
-            "Deferred %d error recoveries: original failed-input scope unavailable",
-            len(error_outcomes),
-        )
+        if not _owned_recovery_live_phase:
+            return result
+        from .failed_review_recovery import run_original_failed_recoveries, recover_original_failed_review
+        rows = run_original_failed_recoveries(result, config, review_fn, knowledge_runtime, start_time)
+        for row in rows:
+            recover_original_failed_review(row, result, config, review_fn, knowledge_runtime)
         return result
 
     # Environment gate before each retry dispatch: the tick pauses on
@@ -16936,6 +17690,7 @@ def _check_budget(
     result: OrchestratorResult,
     *,
     skip_max_seconds: bool = False,
+    already_admitted_drain: bool = False,
 ) -> bool:
     """Return True when budget is exhausted.
 
@@ -16990,9 +17745,24 @@ def _check_budget(
     # far below the cap. Without this check every post-exhaustion loop
     # (deepen, error retry, study) kept dispatching doomed LLM calls.
     _client = getattr(config, "llm_budget_client", None)
-    if _client is not None and _client.is_budget_exhausted():
-        result.terminated_by = "llm_budget_exceeded"
-        return True
+    if _client is not None:
+        exhausted = None
+        if already_admitted_drain:
+            from core.llm.client import LLMClient
+            if type(_client) is LLMClient and not _client.pending_usage_reservations:
+                # Drain existing full-quote reservations, not a prospective
+                # extra .10 call. Unknown completed attempts retain the original
+                # conservative probe; every new dispatch retains its own rails.
+                cap = _client.config.max_cost_per_scan
+                known = max(_client.reported_spend_usd, _client.provider_spend_usd)
+                exhausted = bool(_client.config.enable_cost_tracking and cap and known >= cap)
+                if not exhausted:
+                    exhausted = _client.is_budget_exhausted(estimated_cost=0.0)
+        if exhausted is None:
+            exhausted = _client.is_budget_exhausted()
+        if exhausted:
+            result.terminated_by = "llm_budget_exceeded"
+            return True
     return False
 
 
@@ -20163,7 +20933,7 @@ def _run_library_studies(
         lib_out.mkdir(parents=True, exist_ok=True)
 
         lib_cmd = [
-            sys.executable,
+            sys.executable, "-I", "-B",
             study_prep_path,
             lib_path,
             str(lib_out),
@@ -21157,6 +21927,9 @@ def _apply_caller_attribution(
     return outcome
 
 
+# Arithmetic wrap, off-by-one logic and null dereference can remain security
+# or availability defects in memory-safe languages. Their CWE category alone
+# is not a claim of raw memory corruption; the other finding gates still apply.
 _MEMORY_CWE = frozenset(
     {
         "CWE-119",
@@ -21169,12 +21942,8 @@ _MEMORY_CWE = frozenset(
         "CWE-131",
         "CWE-134",
         "CWE-170",
-        "CWE-190",
-        "CWE-191",
-        "CWE-193",
         "CWE-415",
         "CWE-416",
-        "CWE-476",
         "CWE-787",
     }
 )
@@ -21588,6 +22357,7 @@ def _write_decompilation_tmpfile(
 def _effective_cwe(
     outcome: ReviewOutcome,
     tier_counters: dict[str, TierCounters] | None = None,
+    *, stamp_review: bool = True,
 ) -> str:
     """Review-supplied CWE, falling back to keyword inference.
 
@@ -21598,8 +22368,15 @@ def _effective_cwe(
     exist, infer a CWE from the hypothesis texts via the existing
     keyword dispatch, stamp ``review_result["cwe_inferred"]`` so the
     journal/export show the value was inferred, and count the
-    inference in tier telemetry (``cwe_inference``).
+    inference in tier telemetry (``cwe_inference``). Explicit ``stamp_review=False``
+    is always read-only; the default stamps only unenrolled/pre-ACK reviews.
     """
+    if stamp_review:
+        from .ordinary_primary_publication import _ticket, _g_read
+        ticket = _ticket(outcome)
+        # Legacy/pre-ACK callers retain diagnostic stamping. Genuine ACKed
+        # canonical reviews stay immutable even for default classification.
+        stamp_review = ticket is None or _g_read(ticket, "stage") != "acknowledged"
     review = outcome.review_result or {}
     cwe = review.get("cwe_class") or review.get("cwe") or ""
     if cwe:
@@ -21615,7 +22392,7 @@ def _effective_cwe(
             return cwe
         if not is_placeholder_cwe(cwe):
             return cwe
-        if outcome.review_result is not None and not review.get(
+        if stamp_review and outcome.review_result is not None and not review.get(
             "cwe_placeholder",
         ):
             outcome.review_result["cwe_placeholder"] = cwe
@@ -21639,7 +22416,7 @@ def _effective_cwe(
     for text in texts:
         inferred = infer_cwe_from_hypothesis(text)
         if inferred:
-            if outcome.review_result is not None:
+            if stamp_review and outcome.review_result is not None:
                 outcome.review_result["cwe_inferred"] = inferred
             if tier_counters is not None:
                 _increment_tier_dict(tier_counters, "cwe_inference", "confirmed")
@@ -21926,6 +22703,7 @@ def _hypothesis_to_tool_chain(
         else:
             codeql_query = _resolved_codeql_query(
                 codeql_query_for_cwe(cwe) or "",
+                file_path=file_path, language=language,
             )
             if codeql_query:
                 chain.append({"type": "codeql", "config": {"query": codeql_query}})
@@ -22678,10 +23456,31 @@ def _codeql_query_file(query: str) -> str | None:
         return None
 
 
-def _resolved_codeql_query(query: str) -> str | None:
+def _resolved_codeql_query(
+    query: str, *, file_path: str = "", language: str | None = None,
+) -> str | None:
     """Producer-side wrapper over :func:`_codeql_query_file`: same
     lookup, plus the loud-once note when a spec is unresolvable so
     the chain's codeql slot stays honestly empty."""
+    if file_path:
+        from .codeql_dbs import CODEQL_EXT_LANGUAGE, normalise_language
+        from .codeql_query_resolver import _LANG_PREFIX_TO_PACK
+
+        # Query IDs declare their extractor through the installed-pack
+        # catalogue. Do not resolve a foreign pack against this target.
+        # Explicit on-disk queries retain their existing admission path.
+        pack = _LANG_PREFIX_TO_PACK.get(query.split("/", 1)[0])
+        if pack is not None:
+            query_language = pack.removeprefix("codeql/").removesuffix("-queries")
+            target_language = CODEQL_EXT_LANGUAGE.get(Path(file_path).suffix.lower())
+            if target_language is None:
+                target_language = normalise_language(language)
+            if target_language != query_language:
+                logger.debug(
+                    "codeql chain omitted foreign-language query %r for %s (%s)",
+                    query, file_path, target_language or "unknown",
+                )
+                return None
     resolved = _codeql_query_file(query)
     if resolved:
         return resolved
@@ -22704,8 +23503,8 @@ def _note_codeql_unsupported_query_id(
         logger.info(
             "codeql chain step unsupported: query id %r is not an "
             "on-disk query file and did not resolve to an installed "
-            "pack query — skipping (fallback channels cover the "
-            "claim)",
+            "pack query — skipping; remaining channels may still "
+            "be inconclusive",
             query,
         )
     logger.debug(
@@ -22961,7 +23760,10 @@ def _cwe_fallback_chain(
         for cocci_rule in resolve_cocci_rules_for_cwe(cwe)
     )
 
-    codeql_query = _resolved_codeql_query(codeql_query_for_cwe(cwe) or "")
+    codeql_query = _resolved_codeql_query(
+        codeql_query_for_cwe(cwe) or "",
+        file_path=file_path, language=language,
+    )
     if codeql_query:
         chain.append({"type": "codeql", "config": {"query": codeql_query}})
 
@@ -26087,6 +26889,8 @@ def _retain_claim_refutation(outcome, results, config, *, hypothesis, phase, mat
         return True
     record = receipt.to_record(action="ihv_refutation" if phase == "ihv" else "claim_refutation")
     record["phase"] = phase
+    if _post_ack_observation(outcome, config, "claim_refutation_observation", record):
+        return False  # Not adopted by an original G transition here.
     try:
         append_audit_log(Path(config.out_dir), record)
     except Exception as exc:
@@ -26215,6 +27019,9 @@ def _verify_hypotheses_immediate(
 
     outcome.review_result = dict(outcome.review_result or {})
     outcome.review_result["review_claims"] = record_intake(outcome.review_result.get("review_claims"), revisions)
+    from .assessment_record import link_assessment_intake
+    link_assessment_intake(config.out_dir, outcome, revisions)
+
 
     for hyp, claim_revision in zip(hypotheses, revisions):
         mechanism = hyp["mechanism"]
@@ -26878,7 +27685,7 @@ def _sweep_validate(
                         config, tier_counters,
                     )
                 else:
-                    _record_uncorrelated_hits(outcome, pf.hits)
+                    _record_uncorrelated_hits(outcome, pf.hits, config=config)
                     logger.info(
                         "sweep_validate: %s:%s prefilter hits (%s) "
                         "uncorrelated with hypothesis — kept as context, "
@@ -28081,9 +28888,16 @@ def _run_critique(
                     )
                 ]
                 if _cq_correlated:
-                    outcome.evidence_tool = (
-                        f"critique:prefilter:{_cq_correlated[0].rule_id}"
-                    )
+                    observed = [{"rule_id": hit.rule_id,
+                                 "tool": getattr(hit, "tool", "prefilter"),
+                                 "line": getattr(hit, "line", 0),
+                                 "message": getattr(hit, "message", "")}
+                                for hit in _cq_correlated]
+                    if not _post_ack_observation(outcome, config,
+                            "critique_correlated_hits", observed):
+                        outcome.evidence_tool = (
+                            f"critique:prefilter:{_cq_correlated[0].rule_id}"
+                        )
                     logger.info(
                         "critique: %s:%s gained evidence via %s",
                         outcome.file,
@@ -28091,7 +28905,7 @@ def _run_critique(
                         outcome.evidence_tool,
                     )
                 else:
-                    _record_uncorrelated_hits(outcome, pf.hits)
+                    _record_uncorrelated_hits(outcome, pf.hits, config=config)
                     logger.info(
                         "critique: %s:%s prefilter hits (%s) uncorrelated "
                         "with hypothesis — kept as context, not evidence",
@@ -30474,7 +31288,7 @@ def _promote_suspicious_one(
                 )
                 return promoted
         if pf.hits and not correlated:
-            _record_uncorrelated_hits(outcome, pf.hits)
+            _record_uncorrelated_hits(outcome, pf.hits, config=config)
             logger.info(
                 "sweep promotion withheld %s:%s — prefilter hits (%s) "
                 "uncorrelated with hypothesis",
@@ -30840,21 +31654,27 @@ def _resweep_zero_dispatch_suspicious(
                 step.get("type") for step in chain if step.get("type")
             } - skipped
             _retain_claim_refutation(outcome, confirmed, config, hypothesis=hypothesis, phase="resweep")
-            _fold_inconclusive_record(
-                outcome, ran=dispatched, inconclusive=inconclusive,
-                errored=errored,
-            )
-            outcome.tools_dispatched = (
-                (outcome.tools_dispatched or set()) | dispatched
-            )
-            if errored:
-                outcome.tools_errored = (
-                    (outcome.tools_errored or set()) | errored
+            observation_only = _post_ack_observation(outcome, config,
+                "zero_dispatch_channel_observation", {
+                    "hypothesis": hypothesis, "ran": sorted(dispatched),
+                    "inconclusive": sorted(inconclusive), "errored": sorted(errored),
+                    "skipped": sorted(skipped), "confirmed": list(confirmed)})
+            if not observation_only:
+                _fold_inconclusive_record(
+                    outcome, ran=dispatched, inconclusive=inconclusive,
+                    errored=errored,
                 )
-            if skipped:
-                outcome.tools_skipped = (
-                    (outcome.tools_skipped or set()) | skipped
+                outcome.tools_dispatched = (
+                    (outcome.tools_dispatched or set()) | dispatched
                 )
+                if errored:
+                    outcome.tools_errored = (
+                        (outcome.tools_errored or set()) | errored
+                    )
+                if skipped:
+                    outcome.tools_skipped = (
+                        (outcome.tools_skipped or set()) | skipped
+                    )
             with swept_lock:
                 swept += 1
             record["duration_s"] = round(time.monotonic() - step_start, 3)
@@ -31439,7 +32259,7 @@ def _promote_suspicious_preconditions(
         review = outcome.review_result
         # Record the per-check results regardless of the aggregate —
         # partial support is review money already spent; keep it.
-        review["precondition_verification"] = {
+        verification_observation = {
             "checks": [
                 {
                     "check_type": c.check_type,
@@ -31452,6 +32272,23 @@ def _promote_suspicious_preconditions(
             ],
             "all_supported": verdict.all_supported,
         }
+
+        from .ordinary_primary_publication import _ticket as original_ticket
+        if original_ticket(outcome) is None:
+            # Preserve the legacy un-enrolled reporting shape.
+            review["precondition_verification"] = verification_observation
+        else:
+            # Acknowledged model material is immutable. Mechanical check
+            # observations are durable reporting DATA, not a new assessment.
+            try:
+                append_audit_log(config.out_dir, {
+                    "action": "precondition_verification", "file": outcome.file,
+                    "function": outcome.function, "line_start": outcome.line,
+                    "role": "postloop-check-observation-not-authority",
+                    "verification": verification_observation,
+                })
+            except Exception:
+                logger.warning("could not record precondition observations", exc_info=True)
 
         current_review = outcome.review_result or {}
         rejection = _claim_material_rejection(outcome, hypothesis, admission=admission)
@@ -31526,6 +32363,27 @@ def _promote_suspicious_preconditions(
             )
             continue
 
+        if original_ticket(outcome) is not None:
+            # This post-loop checker has no enrolled native replacement
+            # transition. Keep its observations without minting a new G row.
+            _increment_tier_dict(
+                result.tier_counters, "precondition_promotion", "inconclusive",
+            )
+            limitation = "Native precondition promotion is unavailable; original assessment retained."
+            with result._lock:
+                if limitation not in result.processing_limitations:
+                    result.processing_limitations.append(limitation)
+            try:
+                append_audit_log(config.out_dir, {
+                    "action": "precondition_promotion_deferred", "file": outcome.file,
+                    "function": outcome.function, "line_start": outcome.line,
+                    "reason": "original_precondition_transition_unavailable",
+                    "adjudication": "unverified", "prior_retained": True,
+                })
+            except Exception:
+                logger.warning("could not record native precondition deferral", exc_info=True)
+            continue
+
         tool = "precondition:" + ",".join(sorted(supported_types))
         summary = "; ".join(
             f"{c.check_type}: {c.evidence or c.assumption}" for c in checks
@@ -31546,7 +32404,7 @@ def _promote_suspicious_preconditions(
             cost_usd=outcome.cost_usd,
             model=outcome.model,
             duration_s=outcome.duration_s,
-            review_result=outcome.review_result,
+            review_result=deepcopy(outcome.review_result or {}),
             review_input_scope=outcome.review_input_scope,
             binary_publication_scope=outcome.binary_publication_scope,
             line=outcome.line,
@@ -31560,6 +32418,7 @@ def _promote_suspicious_preconditions(
         promoted.tools_skipped = outcome.tools_skipped
         promoted.semantic_confidence = outcome.semantic_confidence
         if promoted.review_result is not None:
+            promoted.review_result["precondition_verification"] = deepcopy(verification_observation)
             promoted.review_result["evidence_tool"] = tool
         with result._lock:
             result.outcomes[i] = promoted
@@ -31948,6 +32807,10 @@ def _record_unresolved_review_premise(
         "[needs review] Check this premise with the relevant caller or "
         f"helper code: {counter}. The premise remains unverified."
     )
+    if _post_ack_observation(outcome, config, "review_premise_unresolved", {
+            "hypothesis": h.get("mechanism") or "", "counter": h.get("counter"),
+            "note": note, "adjudication": "unverified"}):
+        return
     # Append so existing gate markers at the start keep their meaning.
     if note not in outcome.body:
         outcome.body += "\n\n" + note
@@ -32026,11 +32889,16 @@ def _claim_material_rejection(outcome, hypothesis, submitted=None, *, admission=
 
 def _note_ambiguous_claim_material(outcome, hypothesis, config, *, phase, reason="ambiguous-claim-material"):
     """Retain a deferral reason without claiming refutation or dispatch."""
-    if outcome.review_result is None:
-        outcome.review_result = {}
-    outcome.review_result["claim_material_deferred"] = {
-        "hypothesis": hypothesis, "phase": phase, "reason": reason,
-    }
+    from .ordinary_primary_publication import _ticket as original_ticket
+    if original_ticket(outcome) is None:
+        # Un-enrolled callers retain the historical diagnostic projection.
+        if outcome.review_result is None:
+            outcome.review_result = {}
+        outcome.review_result["claim_material_deferred"] = {
+            "hypothesis": hypothesis, "phase": phase, "reason": reason,
+        }
+    # Enrolled outcomes keep canonical assessment bytes unchanged; the
+    # existing audit event below records this same deferral without authority.
     try:
         append_audit_log(config.out_dir, {
             "action": "claim_material_deferred", "file": outcome.file, "function": outcome.function,
@@ -32058,7 +32926,10 @@ def _note_premise_blocked_validation(
     ground or promote the verdict, and the unconsumed cross-function
     premise remains visible for review with the related caller/helper code.
     """
-    if outcome.review_result is not None:
+    observation_only = _post_ack_observation(outcome, config, "premise_blocked_confirms", {
+        "hypothesis": dict(h), "tools": list(tools), "lane": lane,
+        "tier": tier, "premise_blocked": True})
+    if not observation_only and outcome.review_result is not None:
         outcome.review_result.setdefault(
             "premise_blocked_confirms", [],
         ).append({
@@ -32361,6 +33232,7 @@ def _promote_clean_refuted(
             line_end,
         )
 
+        # Dispatch classification must not rewrite an acknowledged review.
         default_cwe = _effective_cwe(outcome, result.tier_counters)
 
         ranked = sorted(
@@ -34336,6 +35208,25 @@ def _rejournal_final_statuses(
     per drifted outcome; ``latest_entries`` semantics make the newest
     entry authoritative. Returns the number of entries appended.
     """
+    _bc=_BINARY_CHECKER_BINDING
+    _bf=_bc[0]
+    if (type(_bf) is not _BinaryFunctionType or _bf.__code__ is not _bc[1]
+            or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
+            or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
+            or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
+            or type(_bc[2]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[2]))
+            or dict.get(_bc[2],'binding_current') is not _bf
+            or type(_bc[5]) is not _BinaryModuleType
+            or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
+            or type(_bc[7]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[7]))
+            or dict.get(_bc[7],'modules') is not _bc[8]
+            or type(_bc[8]) is not dict or any(type(_bk) is not str for _bk in dict.keys(dict.copy(_bc[8])))
+            or dict.get(_bc[8],_bc[6]) is not _bc[5]
+            or type(_BINARY_ENDPOINT_PEERS) is not dict
+            or any(type(_bk) is not str for _bk in dict.keys(_BINARY_ENDPOINT_PEERS))):
+        raise ValueError('original_binary_endpoint_checker_changed')
+    if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('original_binary_postloop_gap',)):
+        raise ValueError('original_binary_endpoint_definition_changed')
     if not config.out_dir:
         return 0
     try:
@@ -34384,6 +35275,35 @@ def _rejournal_final_statuses(
 
     updated = 0
     for outcome in result.outcomes:
+        _CALLER_PANEL_LOOKUP_BINDING: Any; from .ordinary_primary_publication import _CALLER_PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current
+        from .ordinary_primary_publication import _ticket as _retained_original_ticket
+        if (_retained_original_ticket(outcome) is not None
+                and not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None)):
+            raise ValueError('original_caller_retained_reader_changed')
+        callee_history=None
+        if _retained_original_ticket(outcome) is not None:
+            from . import ordinary_primary_publication as callee_history_g
+            history_getter=callee_history_g._CALLEE_LOOKUP_BINDING
+            if (history_getter is not callee_history_g._CALLEE_ORIGINAL_BINDING
+                    or not callee_history_g._original_scalar_function_binding_current(history_getter,None)):
+                raise ValueError('original_callee_history_lookup_changed')
+            history_endpoint=history_getter[2]('original_callee_historical_DATA_snapshot')
+            if (type(history_endpoint) is not tuple or len(history_endpoint)!=8
+                    or type(history_endpoint[0]) is not dict
+                    or any(type(key) is not str for key in dict.keys(history_endpoint[0]))
+                    or dict.get(history_endpoint[0],'original_callee_historical_DATA_snapshot') is not history_endpoint[2]
+                    or type(history_endpoint[2]) is not type(history_getter[2])
+                    or history_endpoint[2].__code__ is not history_endpoint[3]
+                    or history_endpoint[2].__globals__ is not history_endpoint[0]
+                    or history_endpoint[2].__defaults__ is not None
+                    or history_endpoint[2].__kwdefaults__ is not None):
+                raise ValueError('original_callee_history_endpoint_changed')
+            callee_history = history_endpoint[2](result,config,outcome)
+        if callee_history is not None:
+            continue  # Original failed callee participants are historical DATA only.
+        if (_retained_original_ticket(outcome) is not None
+                and _CALLER_PANEL_LOOKUP_BINDING[2]('original_caller_retained_DATA_current')(result,config,outcome)):
+            continue  # Keep immutable old rows; saved retention is DATA only.
         if outcome.status == "error":
             continue
         key = make_function_key(outcome.file, outcome.function)
@@ -34432,6 +35352,47 @@ def _rejournal_final_statuses(
                 "strategies": list(donor.strategies or []),
             }
         try:
+            _bc=_BINARY_CHECKER_BINDING
+            _bf=_bc[0]
+            if (type(_bf) is not _BinaryFunctionType or _bf.__code__ is not _bc[1]
+                    or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
+                    or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
+            or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
+                    or type(_bc[2]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[2]))
+                    or dict.get(_bc[2],'binding_current') is not _bf
+                    or type(_bc[5]) is not _BinaryModuleType
+                    or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
+                    or type(_bc[7]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[7]))
+                    or dict.get(_bc[7],'modules') is not _bc[8]
+                    or type(_bc[8]) is not dict or any(type(_bk) is not str for _bk in dict.keys(dict.copy(_bc[8])))
+                    or dict.get(_bc[8],_bc[6]) is not _bc[5]
+                    or type(_BINARY_ENDPOINT_PEERS) is not dict
+                    or any(type(_bk) is not str for _bk in dict.keys(_BINARY_ENDPOINT_PEERS))):
+                raise ValueError('original_binary_endpoint_checker_changed')
+            if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('original_binary_postloop_gap',)):
+                raise ValueError('original_binary_endpoint_definition_changed')
+            _bc=_BINARY_CHECKER_BINDING
+            _bf=_bc[0]
+            if (type(_bf) is not _BinaryFunctionType or _bf.__code__ is not _bc[1]
+                    or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
+                    or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
+            or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
+                    or type(_bc[2]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[2]))
+                    or dict.get(_bc[2],'binding_current') is not _bf
+                    or type(_bc[5]) is not _BinaryModuleType
+                    or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
+                    or type(_bc[7]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[7]))
+                    or dict.get(_bc[7],'modules') is not _bc[8]
+                    or type(_bc[8]) is not dict or any(type(_bk) is not str for _bk in dict.keys(dict.copy(_bc[8])))
+                    or dict.get(_bc[8],_bc[6]) is not _bc[5]
+                    or type(_BINARY_ENDPOINT_PEERS) is not dict
+                    or any(type(_bk) is not str for _bk in dict.keys(_BINARY_ENDPOINT_PEERS))):
+                raise ValueError('original_binary_endpoint_checker_changed')
+            if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('original_binary_postloop_gap',)):
+                raise ValueError('original_binary_endpoint_definition_changed')
+            binary_gap: Any; _binary_call_args: tuple[Any, ...]; _binary_call_kwargs: dict[str, object]; binary_gap=((_binary_call_args:=(outcome,gap)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_input','original_binary_postloop_gap') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+            if binary_gap is not None:
+                gap=binary_gap
             acknowledgement = append_journal_for_outcome(
                 out_dir=config.out_dir,
                 target_path=config.target_path,
@@ -34455,6 +35416,17 @@ def _rejournal_final_statuses(
     return updated
 
 
+def _final_log_material(
+    status: object, hypothesis: object, evidence_tool: object,
+) -> tuple[str, str, str]:
+    """Scalar reporting identity; absent/None legacy optional fields agree."""
+    return (
+        status if isinstance(status, str) else "",
+        hypothesis if isinstance(hypothesis, str) else "",
+        evidence_tool if isinstance(evidence_tool, str) else "",
+    )
+
+
 def _relog_final_statuses(
     result: OrchestratorResult | _FinalLogSnapshot,
     config: OrchestratorConfig,
@@ -34469,7 +35441,11 @@ def _relog_final_statuses(
     The journal gets its corrective entries; every ``.audit-log.jsonl``
     consumer that takes the last review row per key (corpus scoring,
     resume dedup) kept reading the retracted verdict. Append one
-    corrective row per drifted outcome. Rows deliberately omit
+    corrective row per drifted assessment. A same-status deepen may change
+    the selected hypothesis or evidence marker; those scalar changes must
+    also reach readers of the final audit-log row. This is reporting only:
+    no canonical review or evidence/source authority is changed.
+    Rows deliberately omit
     ``strategies`` so strategy_stats never double-counts a function.
     Must run AFTER the collector flush — the buffered mid-loop rows
     have to land first for last-row-wins ordering to hold.
@@ -34489,8 +35465,8 @@ def _relog_final_statuses(
     if not config.out_dir:
         return 0
     try:
-        last_status: dict[str, str] = {}
-        legacy_status: dict[str, str] = {}
+        last_material: dict[str, tuple[str, str, str]] = {}
+        legacy_material: dict[str, tuple[str, str, str]] = {}
         positioned_bases: set[str] = set()
         for entry in load_verified_audit_log(config.out_dir):
             if entry.get("action") not in (
@@ -34502,10 +35478,14 @@ def _relog_final_statuses(
                 continue
             head, _, tail = key.rpartition(":")
             if head and tail.isdigit():
-                last_status[key] = str(entry.get("status", ""))
+                last_material[key] = _final_log_material(
+                    entry.get("status"), entry.get("hypothesis"), entry.get("evidence_tool"),
+                )
                 positioned_bases.add(head)
             else:
-                legacy_status[key] = str(entry.get("status", ""))
+                legacy_material[key] = _final_log_material(
+                    entry.get("status"), entry.get("hypothesis"), entry.get("evidence_tool"),
+                )
     except Exception:
         logger.debug("re-log: audit log read failed", exc_info=True)
         return 0
@@ -34524,16 +35504,19 @@ def _relog_final_statuses(
         base = f"{outcome.file}:{outcome.function}"
         line = outcome.line if type(outcome.line) is int and outcome.line > 0 else 0
         key = f"{base}:{line}"
-        prior = last_status.get(key)
+        prior = last_material.get(key)
         if prior is None and base not in positioned_bases and current_counts.get(base) == 1:
-            prior = legacy_status.get(base)
-        if prior is None or prior == outcome.status:
+            prior = legacy_material.get(base)
+        current = _final_log_material(
+            outcome.status, outcome.hypothesis, outcome.evidence_tool,
+        )
+        if prior is None or prior == current:
             continue
         entry = {
             "action": "orchestrator_review",
             "key": key,
             "status": outcome.status,
-            "prior_status": prior,
+            "prior_status": prior[0],
             "final_status_correction": True,
             "model": outcome.model or "",
             "cost_usd": outcome.cost_usd,
@@ -34596,6 +35579,35 @@ def _resolve_gate_demoted(
     from .promotion_alarm import is_reuse_exempt
 
     for i, outcome in enumerate(result.outcomes):
+        _CALLER_PANEL_LOOKUP_BINDING: Any; from .ordinary_primary_publication import _CALLER_PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current
+        from .ordinary_primary_publication import _ticket as _retained_original_ticket
+        if (_retained_original_ticket(outcome) is not None
+                and not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None)):
+            raise ValueError('original_caller_retained_reader_changed')
+        callee_history=None
+        if _retained_original_ticket(outcome) is not None:
+            from . import ordinary_primary_publication as callee_history_g
+            history_getter=callee_history_g._CALLEE_LOOKUP_BINDING
+            if (history_getter is not callee_history_g._CALLEE_ORIGINAL_BINDING
+                    or not callee_history_g._original_scalar_function_binding_current(history_getter,None)):
+                raise ValueError('original_callee_history_lookup_changed')
+            history_endpoint=history_getter[2]('original_callee_historical_DATA_snapshot')
+            if (type(history_endpoint) is not tuple or len(history_endpoint)!=8
+                    or type(history_endpoint[0]) is not dict
+                    or any(type(key) is not str for key in dict.keys(history_endpoint[0]))
+                    or dict.get(history_endpoint[0],'original_callee_historical_DATA_snapshot') is not history_endpoint[2]
+                    or type(history_endpoint[2]) is not type(history_getter[2])
+                    or history_endpoint[2].__code__ is not history_endpoint[3]
+                    or history_endpoint[2].__globals__ is not history_endpoint[0]
+                    or history_endpoint[2].__defaults__ is not None
+                    or history_endpoint[2].__kwdefaults__ is not None):
+                raise ValueError('original_callee_history_endpoint_changed')
+            callee_history = history_endpoint[2](result,config,outcome)
+        if callee_history is not None:
+            continue  # Original failed callee participants are historical DATA only.
+        if (_retained_original_ticket(outcome) is not None
+                and _CALLER_PANEL_LOOKUP_BINDING[2]('original_caller_retained_DATA_current')(result,config,outcome)):
+            continue  # Explicit original historical DATA, no current-source adjudication.
         if is_reuse_exempt(outcome):
             # Cross-run reused verdict: the origin run's already-gated
             # suspicious, re-asserted at $0 with its evidence
@@ -34686,6 +35698,12 @@ def _resolve_gate_demoted(
             if _is_verification_evidence_for_gate(outcome):
                 continue
             if not fully_refuted and not bool((available_tools or {}).get("joern")):
+                # This branch already keeps the exact suspicious outcome.
+                # Record advisory provenance only when its original cold G ACK,
+                # raw affirmative concern, source/owner and known accounting
+                # satisfy the same strict original retention policy below.
+                from .ordinary_primary_publication import retain_original_reasoned_concern
+                retain_original_reasoned_concern(result, config, outcome)
                 continue
 
         if _has_mechanical_corroboration(
@@ -34775,6 +35793,9 @@ def _resolve_gate_demoted(
                 outcome.function,
             )
         else:
+            from .ordinary_primary_publication import retain_original_reasoned_concern
+            if retain_original_reasoned_concern(result, config, outcome):
+                continue
             rr = outcome.review_result or {}
             is_composition = rr.get("from_composition", False)
             dark_status = "dormant" if is_composition else "dark"
@@ -35837,6 +36858,10 @@ def _demote_outcome(outcome: ReviewOutcome, reason: str) -> ReviewOutcome:
         cost_usd=outcome.cost_usd,
         model=outcome.model,
         duration_s=outcome.duration_s,
+        tokens_in=getattr(outcome, "tokens_in", 0),
+        tokens_out=getattr(outcome, "tokens_out", 0),
+        cache_read_tokens=getattr(outcome, "cache_read_tokens", 0),
+        cache_write_tokens=getattr(outcome, "cache_write_tokens", 0),
         review_result=outcome.review_result,
         review_input_scope=outcome.review_input_scope,
         binary_publication_scope=outcome.binary_publication_scope,
@@ -36228,7 +37253,7 @@ def _re_review_joern_enriched(
 
 
 def _run_callee_continuations(result, config, review_fn, prepared, runtime, *, env_gate, start_time,
-                              ready_joern_gaps=(), evidence_index=None):
+                              ready_joern_gaps=(), evidence_index=None, processing_inputs=None):
     """Admit advisory callee context through the run-owned continuation ledger."""
     from .callee_review_context import render_callee_context
     from .context import _defend_identifier
@@ -36240,26 +37265,37 @@ def _run_callee_continuations(result, config, review_fn, prepared, runtime, *, e
 
     reviewer = runtime.wrap_review(review_fn)
     published = 0
-    for _index, gap, prior, ctx, callee in prepared:
+    for prepared_item in prepared:
+        if type(prepared_item) is not tuple or len(prepared_item) not in (5,6):
+            raise ValueError('original_callee_prepared_shape')
+        _index,gap,prior,ctx,callee=prepared_item[:5]
+        callee_binding=prepared_item[5] if len(prepared_item)==6 else None
         reservation = None
         settled = False
+        primary_error = None
         try:
             if env_gate is not None:
                 env_gate()
             if _check_budget(config, start_time, result):
                 break
-            binary_bundle = callee if isinstance(callee, BinaryCalleeAssessmentContext) else None
-            contributors = (binary_bundle.contributor_outcomes if binary_bundle is not None else
-                            callee if isinstance(callee, tuple) else (callee,))
-            if binary_bundle is not None and not binary_bundle.current(ctx):
-                continue
-            scopes = (tuple(item.binary_publication_scope for item in contributors
-                            if item.binary_publication_scope is not None)
-                      if binary_bundle is not None else
-                      tuple(item.review_input_scope for item in contributors
-                            if item.review_input_scope is not None))
-            if any(not scope.current(config.target_path) for scope in scopes):
-                continue
+            from .original_binary_callee_continuation import controller_bundle as controller_bundle
+            native_binary=((_binary_call_args:=(callee,ctx,runtime,config,result,prior)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','controller_bundle') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+            if native_binary is not None:
+                binary_bundle=callee
+                contributors,scopes,native_rendered=native_binary
+            else:
+                binary_bundle = callee if isinstance(callee, BinaryCalleeAssessmentContext) else None
+                contributors = (binary_bundle.contributor_outcomes if binary_bundle is not None else
+                                callee if isinstance(callee, tuple) else (callee,))
+                if binary_bundle is not None and not binary_bundle.current(ctx):
+                    continue
+                scopes = (tuple(item.binary_publication_scope for item in contributors
+                                if item.binary_publication_scope is not None)
+                          if binary_bundle is not None else
+                          tuple(item.review_input_scope for item in contributors
+                                if item.review_input_scope is not None))
+                if any(not scope.current(config.target_path) for scope in scopes):
+                    continue
             from .ready_review_context import offer_ready_joern_context
             offer_ready_joern_context(runtime, ctx, gap, ready_joern_gaps, evidence_index or {})
             from .ready_review_context import offer_ready_live_sink_context
@@ -36267,7 +37303,7 @@ def _run_callee_continuations(result, config, review_fn, prepared, runtime, *, e
             from .ready_review_context import offer_ready_disagreement_context
             offer_ready_disagreement_context(runtime, ctx)
             kind = "binary_callee_assessments" if binary_bundle is not None else "callee_contract"
-            rendered = (binary_bundle.render() if binary_bundle is not None else
+            rendered = (native_rendered if native_binary is not None else binary_bundle.render() if binary_bundle is not None else
                         render_callee_context(ctx.get("callee_contract_violation"),
                                               defend_identifier=_defend_identifier))
             version = context_version(rendered)
@@ -36276,14 +37312,48 @@ def _run_callee_continuations(result, config, review_fn, prepared, runtime, *, e
                 continue
             width = max(1, config.review_passes,
                         len(config.models or []) if config.multi_model else 1)
-            reservation = runtime.reserve_context_continuation(
-                ctx, admission=lambda: not _check_budget(config, start_time, result),
-                required_calls=width, required_context_id=spec["context_id"])
+            if native_binary is not None:
+                binary_round_issuance=((_binary_call_args:=(binary_bundle,ctx,runtime,config,result,prior,width,spec)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','prepare_original_binary_round') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+                if binary_round_issuance is None:continue
+                reservation=((_binary_call_args:=(runtime,ctx,binary_round_issuance,lambda: not _check_budget(config, start_time, result))),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','call_original_binary_runtime') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+            else:
+                reservation = runtime.reserve_context_continuation(
+                    ctx, admission=lambda: not _check_budget(config, start_time, result),
+                    required_calls=width, required_context_id=spec["context_id"])
             if reservation is None:
                 continue
             if not runtime.enrich_context(ctx, reservation):
                 runtime.fail(reservation, "callee_context_stale", ctx=ctx)
                 settled = True
+                continue
+            from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
+                _original_scalar_function_binding_current)
+            if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                    or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+                raise ValueError('original_callee_lookup_changed')
+            callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('run_original_callee')  # type: tuple[Any, Any, _CalleeFunctionType, Any, Any, Any, Any, Any]
+            # No Python delegate returns between this C metadata repeat and the call.
+            if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+                    or type(callee_endpoint_binding[0]) is not dict
+                    or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+                    or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='run_original_callee'
+                    or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+                    or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+                    or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]
+                    or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]
+                    or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]
+                    or callee_endpoint_binding[4] is not None
+                    or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]
+                    or callee_endpoint_binding[5] is not None):
+                raise ValueError('original_callee_endpoint_changed_after_lookup')
+            original = callee_endpoint_binding[2](runtime,result,config,reservation,prior,gap,ctx,
+                contributors,scopes,processing_inputs,callee_binding)
+            if original is not None:
+                disposition,returned_status=original
+                if disposition!='published':
+                    runtime.fail(reservation,disposition,ctx=ctx)
+                published += int(disposition=='published')
+                settled=True
                 continue
             outcome = reviewer(ctx, config)
             outcome.line = gap.get("line_start", 0)
@@ -36328,19 +37398,24 @@ def _run_callee_continuations(result, config, review_fn, prepared, runtime, *, e
                     reason="callee_context_reviewed")
                 published += int(disposition == "published" and outcome.status in POSITIVE_STATUSES)
             settled = True
-        except Exception:
+        except BaseException as error:
+            from .ordinary_primary_publication import _protected
+            if not isinstance(error,Exception) or _protected(error):
+                primary_error=error
+                raise
             logger.warning("callee continuation failed for %s:%s", gap.get("file"),
                            gap.get("name"), exc_info=True)
         finally:
             if reservation is not None and not settled:
-                runtime.fail(reservation, "callee_continuation_failed", ctx=ctx)
+                from .ordinary_primary_publication import _cleanup
+                _cleanup(lambda: runtime.fail(reservation,"callee_continuation_failed",ctx=ctx),primary_error)
     return published
 
 
 def _requeue_ready_callee_assessments(
     result, config, review_fn, *, checklist, context_map, fuzz_coverage, evidence_index,
     discovered_evidence, start_time, runtime, ready_joern_gaps=(), ready_live_sinks=None,
-    ready_disagreements=None,
+    ready_disagreements=None, processing_inputs=None,
 ):
     """Build one current relation/assessment union regardless of triggering stage."""
     from collections import Counter
@@ -36383,6 +37458,27 @@ def _requeue_ready_callee_assessments(
             original_declarations=original_declarations)
         if bundle is None:
             continue
+        from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
+            _original_scalar_function_binding_current)
+        if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+            raise ValueError('original_callee_lookup_changed')
+        callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('capture_original_callee_bundle')  # type: tuple[Any, Any, _CalleeFunctionType, Any, Any, Any, Any, Any]
+        # No Python delegate returns between this C metadata repeat and the call.
+        if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+                or type(callee_endpoint_binding[0]) is not dict
+                or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+                or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='capture_original_callee_bundle'
+                or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+                or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+                or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]
+                or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]
+                or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]
+                or callee_endpoint_binding[4] is not None
+                or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]
+                or callee_endpoint_binding[5] is not None):
+            raise ValueError('original_callee_endpoint_changed_after_lookup')
+        binding=callee_endpoint_binding[2](bundle,caller,runtime,config,result)
         matches = [(path, item) for path, _info, item in _iter_checklist_items(checklist)
                    if (path, item.get("name")) == (caller.file, caller.function)
                    and (not caller.line or item.get("line_start", 0) == caller.line)]
@@ -36407,11 +37503,11 @@ def _requeue_ready_callee_assessments(
         if disagreement:
             ctx["disagreement_override"] = disagreement
         ctx["callee_contract_violation"] = bundle.payload
-        prepared.append((len(prepared), gap, caller, ctx, bundle.contributors))
+        prepared.append((len(prepared), gap, caller, ctx, bundle.contributors,binding))
     return _run_callee_continuations(
         result, config, review_fn, prepared, runtime,
         env_gate=_make_dispatch_gate(config), start_time=start_time,
-        ready_joern_gaps=ready_joern_gaps, evidence_index=evidence_index)
+        ready_joern_gaps=ready_joern_gaps, evidence_index=evidence_index,processing_inputs=processing_inputs)
 
 
 def _callee_contract_requeue(
@@ -36433,6 +37529,7 @@ def _callee_contract_requeue(
     ready_joern_gaps: list[dict[str, Any]] | tuple = (),
     ready_live_sinks: dict | None = None,
     ready_disagreements: dict | None = None,
+    processing_inputs: dict | None = None,
 ) -> int:
     """Re-review callers with advisory assessments of their named callees.
 
@@ -36448,7 +37545,7 @@ def _callee_contract_requeue(
             fuzz_coverage=fuzz_coverage, evidence_index=evidence_index,
             discovered_evidence=discovered_evidence, start_time=start_time,
             runtime=knowledge_runtime, ready_joern_gaps=ready_joern_gaps,
-            ready_live_sinks=ready_live_sinks, ready_disagreements=ready_disagreements)
+            ready_live_sinks=ready_live_sinks, ready_disagreements=ready_disagreements, processing_inputs=processing_inputs)
 
     def resolve_callee(name, dep):
         matches = [o for o in result.outcomes
@@ -37090,7 +38187,6 @@ def _finalize_original_study_failure_report(result,config,value,error):
     if carrier is not None:
         _PANEL_LOOKUP_BINDING[2]('write_original_panel_report')(carrier,result,config)
 
-    Now with enriched domain knowledge.
 
 def _define_original_study_controller():
     # Boot-only capture from the original source module, before audit entry.
@@ -38193,385 +39289,9 @@ def _define_original_study_controller():
 
     return _re_review_study_enriched
 
-    effective_workers = max(1, max_workers)
-    logger.info(
-        "re-reviewing %d functions with enriched domain knowledge (workers=%d)",
-        len(candidates),
-        effective_workers,
-    )
 
-    # --- Build all contexts up-front ---
-    prepared: list[Any] = []
-    for gap, prior_outcome in candidates:
-        if ready_review_frame is not None:
-            if prior_outcome is not ready_review_frame.prior:
-                if knowledge_runtime is not None:
-                    knowledge_runtime.fail(knowledge_reservation, "ready_canonical_changed")
-                continue
-            ctx = ready_review_frame.context()
-        else:
-            ctx = _build_context(config, gap, checklist, context_map, evidence_index,
-                discovered_evidence=discovered_evidence)
-        if knowledge_runtime is not None and not knowledge_runtime.enrich_context(ctx, knowledge_reservation):
-            knowledge_runtime.fail(knowledge_reservation, "context_unavailable", ctx=ctx)
-            continue
-        ctx["study_re_review"] = True
-        ctx["prior_review_claims"] = (prior_outcome.review_result or {}).get("review_claims")
-        ctx["prior_verdict"] = {
-            "status": prior_outcome.status,
-            "body": prior_outcome.body[:800] if prior_outcome.body else "",
-            "hypothesis": (
-                prior_outcome.review_result.get("hypothesis", "")[:200]
-                if prior_outcome.review_result
-                else ""
-            ),
-        }
-        # Contradiction quarantine: the re-review sees BOTH the
-        # original assumption and the sourced study answer (with its
-        # receipt and tier) — never a silent substitution.
-        # Keyed by THIS candidate's gap (the stale
-        # file_path/func_name bindings from the candidate-collection
-        # loop above handed every prepared context the LAST-iterated
-        # function's answers — wrong sourced answers shown to the
-        # reviewer, wrong receipts threaded into study_receipts,
-        # _record_study_flip fired off another function's answers).
-        if config.out_dir is not None:
-            try:
-                from core.concepts.study_answers import (
-                    answers_for_function,
-                )
-                sa = answers_for_function(
-                    config.out_dir, gap["file"], gap["name"],
-                )
-                if sa:
-                    ctx["study_answers"] = sa
-            except Exception:
-                logger.debug(
-                    "study answers load failed for %s:%s",
-                    gap["file"], gap["name"], exc_info=True,
-                )
-        prior_hyps = _prior_hypotheses_for(prior_outcome)
-        if prior_hyps:
-            ctx["prior_hypotheses"] = prior_hyps
-        prepared.append((len(prepared), gap, prior_outcome, ctx))
-
-    if knowledge_runtime is not None:
-        review_fn = knowledge_runtime.wrap_review(review_fn)
-
-    def _do_review(item):
-        idx, _gap, _prior, ctx = item
-        try:
-            def dispatch():
-                if knowledge_runtime is not None and (config.review_passes > 1 or
-                        (config.multi_model and len(config.models) > 1)):
-                    return _multi_pass_review(review_fn, ctx, config, max(config.review_passes, 1),
-                                              knowledge_runtime=knowledge_runtime)
-                return review_fn(ctx, config)
-
-            if throttle is not None:
-                with throttle.acquire_sync():
-                    outcome = dispatch()
-            else:
-                outcome = dispatch()
-            return (idx, outcome, None)
-        except Exception as exc:  # noqa: BLE001
-            return (idx, None, exc)
-
-    def _stop_rails() -> bool:
-        return _check_budget(config, start_time, result)
-
-    raw_results = _collect_reviews_until_budget(
-        prepared,
-        _do_review,
-        _stop_rails,
-        effective_workers,
-        phase_label="study re-review",
-        dispatch_gate=_make_dispatch_gate(config, stop_check=_stop_rails),
-    )
-
-    # --- Process results in main thread ---
-    idx_to_prepared = {item[0]: item for item in prepared}
-    for idx, outcome, exc in sorted(raw_results, key=lambda r: r[0]):
-        _, gap, prior_outcome, ctx = idx_to_prepared[idx]
-
-        if exc is not None:
-            if knowledge_runtime is not None:
-                knowledge_runtime.fail(knowledge_reservation, "review_failed", ctx=ctx)
-            logger.warning(
-                "study re-review failed for %s:%s: %s",
-                gap["file"],
-                gap["name"],
-                exc,
-            )
-            continue
-
-        outcome.line = gap.get("line_start", 0)
-        # Phase ledger — the call cost money whether or not the
-        # verdict changed (deepen's booking is the template).
-        result.cost_tracker.record_call(
-            "re_review",
-            cost_usd=outcome.cost_usd,
-            wall_time_s=outcome.duration_s,
-        )
-
-        if knowledge_runtime is not None:
-            missing_external_receipt = (knowledge_reservation is not None
-                and bool(knowledge_reservation.packet.external_context_ids)
-                and not knowledge_runtime.context_was_delivered(knowledge_reservation))
-            if missing_external_receipt or outcome.status not in {"clean", "suspicious", "finding", "dormant"}:
-                with result._lock:
-                    result.total_cost_usd += outcome.cost_usd
-                reason = "ready_context_not_delivered" if missing_external_receipt else "study_assessment_failed"
-                knowledge_runtime.fail(knowledge_reservation, reason, ctx=ctx)
-                continue
-            if knowledge_reservation is not None and knowledge_reservation.packet.external_context_ids:
-                from .live_sink_continuation import retain_unbound_advisory_input_limit
-                retain_unbound_advisory_input_limit(outcome, knowledge_reservation)
-
-        if knowledge_runtime is not None and (
-                not knowledge_runtime.can_publish(knowledge_reservation)
-                or ready_review_frame is not None
-                and not ready_review_frame.current(tuple(result.outcomes), config.target_path)):
-            with result._lock:
-                result.total_cost_usd += outcome.cost_usd
-            knowledge_runtime.fail(knowledge_reservation, "source_changed", ctx=ctx)
-            continue
-
-        # Receipt threading: a verdict whose re-review was triggered
-        # by study answers embeds their receipts in its evidence
-        # chain, so one bad answer's blast radius is traceable.
-        study_answers = ctx.get("study_answers") or []
-        if study_answers and isinstance(outcome.review_result, dict):
-            receipts = []
-            for a in study_answers:
-                if a.get("status") != "resolved":
-                    continue
-                receipt = a.get("receipt") or {}
-                receipts.append({
-                    "question": str(a.get("question", ""))[:200],
-                    "tier": a.get("tier", ""),
-                    "file": receipt.get("file", ""),
-                    "line": receipt.get("line"),
-                    "sha256": receipt.get("sha256", ""),
-                    "verified": bool(receipt.get("verified")),
-                })
-            if receipts:
-                outcome.review_result["study_receipts"] = receipts
-
-        if outcome.status in POSITIVE_STATUSES:
-            if config.immediate_verify:
-                outcome = _verify_hypotheses_immediate(
-                    outcome,
-                    config,
-                    result,
-                    sarif_cache=sarif_cache,
-                    evidence_index=evidence_index,
-                    joern_server=joern_server,
-                    mechanical_findings=mechanical_findings,
-                    synthesis_counter=synthesis_counter,
-                    gap=gap,
-                    source=gap.get("source") or ctx.get("source"),
-                    source_is_numbered=not bool(gap.get("source")),
-                )
-            elif outcome.status == "finding" and config.sweep_validate_findings:
-                outcome = _sweep_validate(
-                    outcome,
-                    config,
-                    sarif_cache,
-                    tier_counters=result.tier_counters,
-                    evidence_index=evidence_index,
-                    joern_server=joern_server,
-                )
-            if outcome.status == "finding":
-                outcome = _apply_reachability_gate(
-                    outcome,
-                    ctx,
-                    entry_points,
-                    config,
-                )
-            if outcome.status == "finding":
-                gate_violations = _check_finding_gates(
-                    outcome,
-                    audit_log=audit_log,
-                    mode=config.mode,
-                )
-                if gate_violations:
-                    outcome = _demote_outcome(
-                        outcome,
-                        f"[gate violation: {'; '.join(gate_violations)}]",
-                    )
-
-        if knowledge_runtime is not None and (
-                not knowledge_runtime.can_publish(knowledge_reservation)
-                or ready_review_frame is not None
-                and not ready_review_frame.current(tuple(result.outcomes), config.target_path)):
-            with result._lock:
-                result.total_cost_usd += outcome.cost_usd
-            knowledge_runtime.fail(knowledge_reservation, "source_changed", ctx=ctx)
-            continue
-
-        withdrawing = (
-            prior_outcome.status == "finding" and outcome.status != "finding"
-            or prior_outcome.status == "suspicious" and outcome.status not in POSITIVE_STATUSES
-        )
-        if withdrawing:
-            # Source explanations can change an assessment, but cannot erase
-            # an earlier claim by agreement or by omitting it from the reply.
-            # Judge the PRIOR selected claims, including its secondaries.
-            prior_claims = [h["mechanism"] for h in _extract_all_hypotheses(prior_outcome)]
-            if prior_outcome.hypothesis and prior_outcome.hypothesis not in prior_claims:
-                prior_claims.append(prior_outcome.hypothesis)
-            current_source = capture_source_identity(config.target_path, prior_outcome.file)
-            same_occurrence = (outcome.file, outcome.function, outcome.line or 0) == (
-                prior_outcome.file, prior_outcome.function, prior_outcome.line or 0)
-            refuted_prior = same_occurrence and claims_refuted(
-                outcome, prior_claims, source_identity=current_source, claim_outcome=prior_outcome,
-            )
-            try:
-                model_withdrawal = (_model_withdrawal_assessment(config, prior_outcome, outcome, current_source)
-                                    if knowledge_runtime is not None else {"admissible": False, "reason": "unowned_review"})
-            except Exception:
-                logger.warning("model withdrawal validation failed; retaining prior assessment", exc_info=True)
-                model_withdrawal = {"admissible": False, "reason": "withdrawal_validation_failed"}
-            except BaseException:
-                # The model call completed before this local validation. Keep
-                # its spend even when cancellation prevents any publication.
-                with result._lock:
-                    result.total_cost_usd += outcome.cost_usd
-                if knowledge_runtime is not None:
-                    knowledge_runtime.fail(knowledge_reservation, "withdrawal_validation_cancelled", ctx=ctx)
-                raise
-            model_withdrawn = same_occurrence and model_withdrawal["admissible"] is True
-            conflicting_support = (refuted_prior or model_withdrawn) and _is_verification_evidence_for_gate(prior_outcome)
-            if not (refuted_prior or model_withdrawn) or conflicting_support:
-                # Keep the canonical object and all of its evidence. This row
-                # records a counter-assessment, never a completed clean review.
-                if config.out_dir is not None:
-                    try:
-                        append_audit_log(config.out_dir, {
-                            "action": "study_reassessment", "key": f"{gap['file']}:{gap['name']}:{outcome.line}",
-                            "file": gap["file"], "function": gap["name"], "line_start": outcome.line,
-                            "prior_status": prior_outcome.status, "proposed_status": outcome.status,
-                            "adjudication": "unverified", "prior_retained": True,
-                            "reason": ("conflicting_verification_evidence" if conflicting_support
-                                       else "prior_claims_lack_scoped_refutation"),
-                            "prior_claims": prior_claims, "prior_evidence_tool": prior_outcome.evidence_tool,
-                            "model_withdrawal": model_withdrawal,
-                            "claim_refutations": [r.to_record() for r in outcome.claim_refutations
-                                                  if isinstance(r, ClaimRefutation)],
-                            "body": (outcome.body or "")[:4000],
-                            "body_omitted_chars": max(0, len(outcome.body or "") - 4000),
-                            "study_receipts": (outcome.review_result or {}).get("study_receipts", []),
-                            "source_hash": current_source.sha256 if current_source is not None else None,
-                            "model": outcome.model, "cost_usd": outcome.cost_usd,
-                        })
-                    except Exception:
-                        logger.warning("study reassessment event could not be written for %s:%s",
-                                       gap["file"], gap["name"], exc_info=True)
-                # The phase ledger was booked above. Retaining a prior verdict
-                # must still add this completed call to the run's spend total.
-                with result._lock:
-                    result.total_cost_usd += outcome.cost_usd
-                if knowledge_runtime is not None:
-                    try:
-                        disposition = _publish_study_candidates(config, result, knowledge_runtime,
-                                                               knowledge_reservation, prior_outcome, outcome, gap)
-                    except Exception:
-                        logger.warning("retained review context journal write failed", exc_info=True)
-                        disposition = "candidate_journal_write_failed"
-                    if disposition not in ("published", "unchanged"):
-                        knowledge_runtime.fail(knowledge_reservation, disposition, ctx=ctx)
-                        continue
-                    knowledge_runtime.complete(knowledge_reservation, ctx, published_status=prior_outcome.status,
-                                               reason="prior_retained")
-                continue
-
-        if outcome.status != prior_outcome.status:
-            if knowledge_runtime is not None:
-                # Spend belongs to the completed call, independently of publication.
-                with result._lock:
-                    result.total_cost_usd += outcome.cost_usd
-                try:
-                    disposition = _publish_study_outcome(config, result, knowledge_runtime, knowledge_reservation,
-                                                         prior_outcome, outcome, gap)
-                except Exception:
-                    logger.warning("study outcome journal write failed", exc_info=True)
-                    disposition = "study_journal_write_failed"
-                except BaseException:
-                    with result._lock:
-                        committed = any(current is outcome for current in result.outcomes)
-                    if committed:
-                        knowledge_runtime.complete(knowledge_reservation, ctx, published_status=outcome.status,
-                                                   reason="published_before_cancellation")
-                    else:
-                        knowledge_runtime.fail(knowledge_reservation, "study_publication_cancelled", ctx=ctx)
-                    raise
-                if disposition != "published":
-                    knowledge_runtime.fail(knowledge_reservation, disposition, ctx=ctx)
-                    continue
-            else:
-                # Legacy callers have no owned source reservation.
-                if prior_outcome in result.outcomes:
-                    _untally_outcome(result, prior_outcome)
-                    oi = result.outcomes.index(prior_outcome)
-                    result.outcomes[oi] = outcome
-                    _tally_outcome(result, outcome, append=False)
-                else:
-                    result.outcomes.append(outcome)
-                    _tally_outcome(result, outcome, append=False)
-                try:
-                    _commit_outcome(config, outcome, gap)
-                except Exception:
-                    logger.warning("commit failed for %s:%s", gap["file"], gap["name"], exc_info=True)
-
-            if (
-                config.enable_session_context
-                and session_observations is not None
-                and outcome.review_result
-            ):
-                _accumulate_observations(
-                    session_observations,
-                    outcome,
-                    gap,
-                    sweep_pre_status=prior_outcome.status,
-                    target_path=config.target_path,
-                )
-
-            logger.info(
-                "study re-review %s:%s: %s -> %s",
-                gap["file"],
-                gap["name"],
-                prior_outcome.status,
-                outcome.status,
-            )
-            if ctx.get("study_answers"):
-                _record_study_flip(config, outcome)
-        else:
-            # Same-status calls still consume spend, even if candidate
-            # publication fails or adds no independently new information.
-            with result._lock:
-                result.total_cost_usd += outcome.cost_usd
-            if knowledge_runtime is not None:
-                try:
-                    disposition = _publish_study_candidates(config, result, knowledge_runtime,
-                                                           knowledge_reservation, prior_outcome, outcome, gap)
-                except Exception:
-                    logger.warning("study candidate journal write failed for %s:%s",
-                                   gap["file"], gap["name"], exc_info=True)
-                    disposition = "candidate_journal_write_failed"
-                if disposition == "published":
-                    knowledge_runtime.complete(knowledge_reservation, ctx, published_status=prior_outcome.status,
-                                               reason="new_unverified_candidates")
-                    continue
-                if disposition != "unchanged":
-                    knowledge_runtime.fail(knowledge_reservation, disposition, ctx=ctx)
-                    continue
-
-        if knowledge_runtime is not None:
-            knowledge_runtime.complete(knowledge_reservation, ctx, published_status=outcome.status,
-                                       reason="completed" if outcome.status != prior_outcome.status else "unchanged")
-
-    return result
+_re_review_study_enriched=_define_original_study_controller()
+del _define_original_study_controller
 
 
 def _check_layer_disagreement(outcome, ctx, gap):
@@ -38589,15 +39309,12 @@ def _check_layer_disagreement(outcome, ctx, gap):
     if not review_result:
         return None
 
+    mechanical_fields = ctx.get("_mechanical_layer_claim")
     mechanical_claim = None
-    has_mech = ctx.get("mechanical_evidence") or ctx.get("_graded_mechanical")
-    if has_mech:
-        mech_reachable = not ctx.get("sink_unreachable", False)
-        mechanical_claim = LayerClaim(
-            layer=LayerVerdict.MECHANICAL,
-            reachable=mech_reachable,
-            has_flow=mech_reachable,
-        )
+    if (type(mechanical_fields) is tuple and len(mechanical_fields)==2
+            and all(value is None or type(value) is bool for value in mechanical_fields)):
+        mechanical_claim = LayerClaim(layer=LayerVerdict.MECHANICAL,
+            reachable=mechanical_fields[0],has_flow=mechanical_fields[1])
 
     llm_finding = outcome.status in POSITIVE_STATUSES
     llm_evasion = review_result.get("evasion_mechanism", "")
@@ -38639,6 +39356,8 @@ def _fuse_all_evidence(ctx: dict[str, Any]) -> None:
     from .evidence_grade import Confidence, EvidenceSource, GradedEvidence
 
     mechanical = ctx.pop("_graded_mechanical", [])
+    # _mechanical_layer_claim remains the original structured observation;
+    # fused prompt text/confidence never replaces its reachability/flow facts.
 
     spec_ev: list[GradedEvidence] = []
     spec = ctx.get("inferred_spec")
@@ -39638,12 +40357,32 @@ def _run_dark_verification(
         _retain_and_apply()
 
 
+def _differential_publication_refusal_code(error, _args=BaseException.args):
+    """Read only original exception storage; retain a short closed token."""
+    try:
+        arguments = _args.__get__(error)
+    except TypeError:
+        return None
+    if type(arguments) is not tuple or len(arguments) != 1:
+        return None
+    token = arguments[0]
+    if type(token) is not str or not 1 <= len(token) <= 160:
+        return None
+    if not ('a' <= token[0] <= 'z' or 'A' <= token[0] <= 'Z'):
+        return None
+    if any(not ('a' <= char <= 'z' or 'A' <= char <= 'Z'
+                or '0' <= char <= '9' or char == '_') for char in token):
+        return None
+    return token
+
+
 def _run_differential_verification(
     result: OrchestratorResult,
     config: OrchestratorConfig,
     consistency_prepass: dict[str, Any],
     llm_client: Callable | None = None,
     start_time: float | None = None,
+    knowledge_runtime=None,
 ) -> list[Any]:
     """Differential family execution over the census pre-pass's leads.
 
@@ -39796,6 +40535,15 @@ def _run_differential_verification(
         )
 
     records: list[dict[str, Any]] = []
+    from . import original_differential_ownership as _owned_diff
+    from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+    from .knowledge_runtime import AuditKnowledgeRuntime
+    if knowledge_runtime is not None and (type(knowledge_runtime) is not AuditKnowledgeRuntime
+            or knowledge_runtime._accounting_config is not config):
+        raise ValueError("differential_runtime_not_original_config")
+    _native_differential = knowledge_runtime is not None
+    _family = None
+    _native_staged = {}
 
     def _record_floor_refusal(spec: Any, exc: BaseException) -> NoReturn:
         # Record-then-raise: the refusal is host-deterministic (every
@@ -39829,11 +40577,22 @@ def _run_differential_verification(
         spec: Any, *, member: str, file: str,
     ) -> MemberObservation:
         """One member execution → its authenticated observation."""
+        if _native_differential and not _owned_diff.original_differential_execution_current(_family, spec):
+            raise ValueError("differential_original_execution_inputs_changed")
         try:
-            witness_result = execute_witness(
-                spec, config.target_path, audit_run_dir=config.out_dir,
-                deadline_monotonic=config.run_deadline_monotonic,
-            )
+            if _native_differential:
+                with _owned_diff.begin_original_differential_execution(_family, spec) as execution:
+                    witness_result = execute_witness(
+                        spec, config.target_path, audit_run_dir=config.out_dir,
+                        deadline_monotonic=config.run_deadline_monotonic,
+                    )
+                    _owned_diff.retain_original_differential_witness(_family, spec, witness_result,
+                        gate=execution, member=member, file=file)
+            else:
+                witness_result = execute_witness(
+                    spec, config.target_path, audit_run_dir=config.out_dir,
+                    deadline_monotonic=config.run_deadline_monotonic,
+                )
         except _floor_errors as exc:
             _record_floor_refusal(spec, exc)
         return observation_from_result(
@@ -39887,6 +40646,13 @@ def _run_differential_verification(
         file = str(lead.get("file") or "")
         function = str(lead.get("function") or "")
         outcome = by_key.get((file, function))
+        if _native_differential:
+            if outcome is None:
+                return {"applied": "none", "reason": "original acknowledged deviant unavailable"}
+            proof = _owned_diff.stage_original_differential_promotion(_family, outcome, stamp, checked_by)
+            fold = {"applied": "staged-original-differential", "prior_status": outcome.status}
+            _native_staged[id(outcome)] = (proof, fold)
+            return fold
         if outcome is not None:
             prior, evidence_tool = _projected_state(outcome)
             _prior_ev = evidence_tool
@@ -39977,6 +40743,30 @@ def _run_differential_verification(
             if limitation not in result.processing_limitations:
                 result.processing_limitations.append(limitation)
             raise
+        if _native_differential:
+            for proof, fold in tuple(_native_staged.values()):
+                try:
+                    _owned_diff.publish_original_differential_promotion(proof)
+                except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+                    raise
+                except Exception as publication_error:
+                    fold.update(applied="none", reason=type(publication_error).__name__)
+                    refusal_code = _differential_publication_refusal_code(publication_error)
+                    if refusal_code is not None:
+                        fold["refusal_code"] = refusal_code
+                    limitation = "original differential publication refused: " + type(publication_error).__name__
+                    if limitation not in result.processing_limitations:
+                        result.processing_limitations.append(limitation)
+                else:
+                    fold["applied"] = "published-original-differential"
+                    for record in records:
+                        if record.get("fold") is fold:
+                            record["promoted"] = True
+            _native_staged.clear()
+            # The first persisted record truthfully says staged, never live G.
+            # The genuine signed ACK owns publication even if this diagnostic
+            # refresh later fails; no rollback/refund or second execution.
+            save_json(destination, records)
         for outcome, status, evidence_tool in staged.values():
             outcome.status = status
             outcome.evidence_tool = evidence_tool
@@ -40006,318 +40796,451 @@ def _run_differential_verification(
     executed_leads = 0
     stopped_reason = ""
 
-    for lead in eligible:
-        if _stopped():
-            stopped_reason = "budget/deadline/environment exhausted"
-            break
-        over = budget.over_reason()
-        if over is not None:
-            stopped_reason = over
-            break
+    with contextlib.ExitStack() as _owner_stack:
+        for lead in eligible:
+            try:
+                if _stopped():
+                    stopped_reason = "budget/deadline/environment exhausted"
+                    break
+                over = budget.over_reason()
+                if over is not None:
+                    stopped_reason = over
+                    break
 
-        file = str(lead.get("file") or "")
-        function = str(lead.get("function") or "")
-        dimension = str(lead.get("dimension") or "")
-        lang = language_for_file(file) or ""
-        family_floor = int(floors.value(DIMENSION_FLOOR_KEY[dimension]))
-        executed_leads += 1
+                file = str(lead.get("file") or "")
+                function = str(lead.get("function") or "")
+                dimension = str(lead.get("dimension") or "")
+                lang = language_for_file(file) or ""
+                family_floor = int(floors.value(DIMENSION_FLOOR_KEY[dimension]))
+                executed_leads += 1
 
-        members = usable_family(lead)
-        executed_members = members[:MAX_CONFORMING_EXECUTED]
-        # Members selected out before execution: the verdict never
-        # extends to them, and the record says so.
-        excluded = [
-            {
-                "member": str(m.get("function") or ""),
-                "reason": "over family cap",
-            }
-            for m in members[MAX_CONFORMING_EXECUTED:]
-        ]
+                members = usable_family(lead)
+                executed_members = members[:MAX_CONFORMING_EXECUTED]
+                # Members selected out before execution: the verdict never
+                # extends to them, and the record says so.
+                excluded = [
+                    {
+                        "member": str(m.get("function") or ""),
+                        "reason": "over family cap",
+                    }
+                    for m in members[MAX_CONFORMING_EXECUTED:]
+                ]
 
-        prompt, system = build_vector_prompt(
-            lead, executed_members, model_id=model_id,
-        )
-        try:
-            response = llm_client(prompt, system)
-        # Silent skip is intentional: an LLM failure just drops this
-        # lead from differential execution.
-        except Exception:  # noqa: BLE001
-            continue
-        parsed = parse_vector_response(response)
-        if parsed is None:
-            records.append({
-                "kind": "family-differential",
-                "file": file,
-                "function": function,
-                "dimension": dimension,
-                "verdict": VERDICT_INCONCLUSIVE,
-                "reason": "no usable vector proposal",
-            })
-            continue
-        contract, vectors = parsed
+                prompt, system = build_vector_prompt(
+                    lead, executed_members, model_id=model_id,
+                )
+                try:
+                    if _native_differential:
+                        _family = _owner_stack.enter_context(_owned_diff.capture_original_differential(
+                            knowledge_runtime, result, config, lead, executed_members))
+                        response = _owned_diff.propose_original_differential(_family, prompt, system)
+                    else:
+                        response = llm_client(prompt, system)
+                # Silent skip is intentional: an LLM failure just drops this
+                # lead from differential execution.
+                except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+                    if _native_differential:
+                        raise
+                    continue
+                except Exception as proposal_error:  # noqa: BLE001
+                    if _native_differential:
+                        records.append({"kind": "differential-proposal-refused", "file": file,
+                            "function": function, "verdict": VERDICT_INCONCLUSIVE,
+                            "reason": type(proposal_error).__name__, "promoted": False})
+                    continue
+                parsed = parse_vector_response(response)
+                if parsed is None:
+                    records.append({
+                        "kind": "family-differential",
+                        "file": file,
+                        "function": function,
+                        "dimension": dimension,
+                        "verdict": VERDICT_INCONCLUSIVE,
+                        "reason": "no usable vector proposal",
+                    })
+                    continue
+                contract, vectors = parsed
 
-        vector_verdicts: list[VectorVerdict] = []
-        # Members whose spec never built (unresolvable module path,
-        # kwargs outside Python): named in the excluded rows so the
-        # record says the verdict never extended to them — silence
-        # would read as "executed and conformed".
-        spec_failed: dict[str, str] = {}
-        for i, vector in enumerate(vectors):
-            if _stopped():
-                stopped_reason = "budget/deadline/environment exhausted"
-                break
-            deviant_spec = _build_spec(file, function, lang, vector)
-            if deviant_spec is None:
-                # The vector cannot execute faithfully on this lane
-                # (e.g. kwargs outside Python) — inconclusive, and no
-                # execution is charged.
-                vector_verdicts.append(classify_vector(
-                    contract, None, [], vector_index=i,
-                ))
-                continue
-            member_specs: list[tuple[str, str, Any]] = []
-            for m in executed_members:
-                m_file = str(m.get("file") or "")
-                m_func = str(m.get("function") or "")
-                spec = _build_spec(m_file, m_func, lang, vector)
-                if spec is not None:
-                    member_specs.append((m_func, m_file, spec))
-                else:
-                    spec_failed.setdefault(m_func, "spec-build-failed")
+                vector_verdicts: list[VectorVerdict] = []
+                # Members whose spec never built (unresolvable module path,
+                # kwargs outside Python): named in the excluded rows so the
+                # record says the verdict never extended to them — silence
+                # would read as "executed and conformed".
+                spec_failed: dict[str, str] = {}
+                for i, vector in enumerate(vectors):
+                    if _stopped():
+                        stopped_reason = "budget/deadline/environment exhausted"
+                        break
+                    deviant_spec = _build_spec(file, function, lang, vector)
+                    if deviant_spec is None:
+                        # The vector cannot execute faithfully on this lane
+                        # (e.g. kwargs outside Python) — inconclusive, and no
+                        # execution is charged.
+                        vector_verdicts.append(classify_vector(
+                            contract, None, [], vector_index=i,
+                        ))
+                        continue
+                    member_specs: list[tuple[str, str, Any]] = []
+                    for m in executed_members:
+                        m_file = str(m.get("file") or "")
+                        m_func = str(m.get("function") or "")
+                        spec = _build_spec(m_file, m_func, lang, vector)
+                        if spec is not None:
+                            member_specs.append((m_func, m_file, spec))
+                        else:
+                            spec_failed.setdefault(m_func, "spec-build-failed")
 
-            # Charge-before-run, staged: the deviant first — an
-            # invalid deviant poisons the vector and its peers are
-            # never spent on it.
-            if not budget.try_charge(1):
-                stopped_reason = budget.over_reason() or ""
-                break
-            deviant_obs = _observe(
-                deviant_spec, member=function, file=file,
-            )
-            if deviant_obs.kind == OBS_ERROR:
-                vector_verdicts.append(classify_vector(
-                    contract, deviant_obs, [], vector_index=i,
-                ))
-                continue
-            if not budget.try_charge(len(member_specs)):
-                stopped_reason = budget.over_reason() or ""
-                break
-            conforming_obs = [
-                _observe(spec, member=m_func, file=m_file)
-                for m_func, m_file, spec in member_specs
-            ]
-            vector_verdicts.append(classify_vector(
-                contract, deviant_obs, conforming_obs, vector_index=i,
-            ))
-
-        lead_verdict = classify_lead(
-            contract, vector_verdicts,
-            family_floor=family_floor,
-            excluded=excluded + [
-                {"member": m_func, "reason": reason}
-                for m_func, reason in spec_failed.items()
-            ],
-        )
-        rec: dict[str, Any] = {
-            "kind": "family-differential",
-            "file": file,
-            "function": function,
-            "dimension": dimension,
-        }
-        rec.update(lead_verdict.to_dict())
-        promoted = False
-        if (
-            lead_verdict.verdict == VERDICT_CONFIRMED
-            and lead_verdict.meets_family_floor
-        ):
-            rec["fold"] = _promote(
-                lead, "differential:confirmed",
-                checked_by="differential:family",
-            )
-            promoted = True
-            n_confirmed += 1
-        elif lead_verdict.verdict == VERDICT_CONFIRMED:
-            # Directional, but the executed conforming set is below
-            # the census family floor: recorded, never promoted (and
-            # never demoted — nothing in this pass demotes).
-            rec["fold"] = {
-                "applied": "none",
-                "reason": (
-                    "census family floor not met by the executed "
-                    "conforming set"
-                ),
-            }
-        rec["promoted"] = promoted
-        records.append(rec)
-        if stopped_reason:
-            break
-        if promoted:
-            continue
-
-        # Metamorphic relation witness: one shot at the deviant alone,
-        # only when the family comparison executed validly but found
-        # no direction (an inconclusive family means the deviant
-        # itself is unlikely to execute — no budget is spent re-proving
-        # that).
-        if lead_verdict.verdict not in (
-            VERDICT_NONDIRECTIONAL, VERDICT_FAMILY_AGREES,
-        ):
-            continue
-        if _stopped():
-            stopped_reason = "budget/deadline/environment exhausted"
-            break
-        prompt, system = build_relation_prompt(lead, model_id=model_id)
-        try:
-            response = llm_client(prompt, system)
-        except Exception:  # noqa: BLE001
-            continue
-        relation = parse_relation_response(response)
-        if relation is None or relation.differ is None:
-            records.append({
-                "kind": "metamorphic",
-                "file": file,
-                "function": function,
-                "dimension": dimension,
-                "verdict": VERDICT_INCONCLUSIVE,
-                "reason": "no usable relation proposal",
-            })
-            continue
-
-        # Execution plan: determinism control (the first equivalence
-        # pair's left vector, twice), sensitivity control (the
-        # should-differ pair), then the equivalence pairs. All specs
-        # build before anything is charged or run — a partially
-        # executable relation could never classify.
-        det_vec = relation.pairs[0][0]
-        plan: list[DifferentialVector] = [
-            det_vec, det_vec, relation.differ[0], relation.differ[1],
-        ]
-        for left, right in relation.pairs:
-            plan.extend((left, right))
-        specs = [_build_spec(file, function, lang, v) for v in plan]
-        if any(s is None for s in specs):
-            records.append({
-                "kind": "metamorphic",
-                "file": file,
-                "function": function,
-                "dimension": dimension,
-                "verdict": VERDICT_INCONCLUSIVE,
-                "reason": "relation vector not executable on this lane",
-            })
-            continue
-        if not budget.try_charge(len(specs)):
-            stopped_reason = budget.over_reason() or ""
-            records.append({
-                "kind": "metamorphic",
-                "file": file,
-                "function": function,
-                "dimension": dimension,
-                "verdict": VERDICT_INCONCLUSIVE,
-                "reason": f"skipped over budget: {stopped_reason}",
-            })
-            break
-        obs = [
-            _observe(s, member=function, file=file) for s in specs
-        ]
-        relation_verdict = classify_relation(
-            relation,
-            determinism=(obs[0], obs[1]),
-            sensitivity=(obs[2], obs[3]),
-            pairs=[
-                (obs[4 + 2 * j], obs[5 + 2 * j])
-                for j in range(len(relation.pairs))
-            ],
-        )
-        if (
-            relation_verdict.verdict == VERDICT_RELATION_VIOLATED
-            and relation_verdict.controls_passed
-        ):
-            # Relation-validity control: the channel controls proved
-            # the comparison can see differences on the target — never
-            # that the proposed equivalence is a true invariant. The
-            # deciding pair re-executes over the conforming peers; a
-            # relation the family also violates is a false relation
-            # and poisons the witness instead of promoting.
-            deciding = relation.pairs[relation_verdict.pair_index]
-            peer_specs: list[tuple[str, str, Any, Any]] = []
-            for m in executed_members:
-                m_file = str(m.get("file") or "")
-                m_func = str(m.get("function") or "")
-                left_spec = _build_spec(m_file, m_func, lang, deciding[0])
-                right_spec = _build_spec(m_file, m_func, lang, deciding[1])
-                if left_spec is not None and right_spec is not None:
-                    peer_specs.append(
-                        (m_func, m_file, left_spec, right_spec),
+                    # Charge-before-run, staged: the deviant first — an
+                    # invalid deviant poisons the vector and its peers are
+                    # never spent on it.
+                    if not budget.try_charge(1):
+                        stopped_reason = budget.over_reason() or ""
+                        break
+                    deviant_obs = _observe(
+                        deviant_spec, member=function, file=file,
                     )
-            # All-or-nothing charge: a partially validated family
-            # could never vouch for the relation.
-            if not budget.try_charge(2 * len(peer_specs)):
-                stopped_reason = budget.over_reason() or ""
-                records.append({
+                    if deviant_obs.kind == OBS_ERROR:
+                        vector_verdicts.append(classify_vector(
+                            contract, deviant_obs, [], vector_index=i,
+                        ))
+                        continue
+                    if not budget.try_charge(len(member_specs)):
+                        stopped_reason = budget.over_reason() or ""
+                        break
+                    conforming_obs = [
+                        _observe(spec, member=m_func, file=m_file)
+                        for m_func, m_file, spec in member_specs
+                    ]
+                    vector_verdicts.append(classify_vector(
+                        contract, deviant_obs, conforming_obs, vector_index=i,
+                    ))
+
+                lead_verdict = classify_lead(
+                    contract, vector_verdicts,
+                    family_floor=family_floor,
+                    excluded=excluded + [
+                        {"member": m_func, "reason": reason}
+                        for m_func, reason in spec_failed.items()
+                    ],
+                )
+                rec: dict[str, Any] = {
+                    "kind": "family-differential",
+                    "file": file,
+                    "function": function,
+                    "dimension": dimension,
+                }
+                rec.update(lead_verdict.to_dict())
+                promoted = False
+                if (
+                    lead_verdict.verdict == VERDICT_CONFIRMED
+                    and lead_verdict.meets_family_floor
+                ):
+                    rec["fold"] = _promote(
+                        lead, "differential:confirmed",
+                        checked_by="differential:family",
+                    )
+                    promoted = True
+                    n_confirmed += 1
+                elif lead_verdict.verdict == VERDICT_CONFIRMED:
+                    # Directional, but the executed conforming set is below
+                    # the census family floor: recorded, never promoted (and
+                    # never demoted — nothing in this pass demotes).
+                    rec["fold"] = {
+                        "applied": "none",
+                        "reason": (
+                            "census family floor not met by the executed "
+                            "conforming set"
+                        ),
+                    }
+                rec["promoted"] = promoted and not _native_differential
+                records.append(rec)
+                if stopped_reason:
+                    break
+                if promoted:
+                    continue
+
+                # Metamorphic relation witness: one shot at the deviant alone,
+                # only when the family comparison executed validly but found
+                # no direction (an inconclusive family means the deviant
+                # itself is unlikely to execute — no budget is spent re-proving
+                # that).
+                if lead_verdict.verdict not in (
+                    VERDICT_NONDIRECTIONAL, VERDICT_FAMILY_AGREES,
+                ):
+                    continue
+                if _stopped():
+                    stopped_reason = "budget/deadline/environment exhausted"
+                    break
+                prompt, system = build_relation_prompt(lead, model_id=model_id)
+                try:
+                    if _native_differential:
+                        relation_family = _owner_stack.enter_context(_owned_diff.capture_original_differential(
+                            knowledge_runtime, result, config, lead, executed_members))
+                        _owned_diff.inherit_original_differential_observations(relation_family, _family)
+                        _family = relation_family
+                        response = _owned_diff.propose_original_differential(_family, prompt, system)
+                    else:
+                        response = llm_client(prompt, system)
+                except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+                    if _native_differential:
+                        raise
+                    continue
+                except Exception as proposal_error:  # noqa: BLE001
+                    if _native_differential:
+                        records.append({"kind": "differential-proposal-refused", "file": file,
+                            "function": function, "verdict": VERDICT_INCONCLUSIVE,
+                            "reason": type(proposal_error).__name__, "promoted": False})
+                    continue
+                relation = parse_relation_response(response)
+                if relation is None or relation.differ is None:
+                    records.append({
+                        "kind": "metamorphic",
+                        "file": file,
+                        "function": function,
+                        "dimension": dimension,
+                        "verdict": VERDICT_INCONCLUSIVE,
+                        "reason": "no usable relation proposal",
+                    })
+                    continue
+
+                # Execution plan: determinism control (the first equivalence
+                # pair's left vector, twice), sensitivity control (the
+                # should-differ pair), then the equivalence pairs. All specs
+                # build before anything is charged or run — a partially
+                # executable relation could never classify.
+                det_vec = relation.pairs[0][0]
+                plan: list[DifferentialVector] = [
+                    det_vec, det_vec, relation.differ[0], relation.differ[1],
+                ]
+                for left, right in relation.pairs:
+                    plan.extend((left, right))
+                specs = [_build_spec(file, function, lang, v) for v in plan]
+                if any(s is None for s in specs):
+                    records.append({
+                        "kind": "metamorphic",
+                        "file": file,
+                        "function": function,
+                        "dimension": dimension,
+                        "verdict": VERDICT_INCONCLUSIVE,
+                        "reason": "relation vector not executable on this lane",
+                    })
+                    continue
+                if not budget.try_charge(len(specs)):
+                    stopped_reason = budget.over_reason() or ""
+                    records.append({
+                        "kind": "metamorphic",
+                        "file": file,
+                        "function": function,
+                        "dimension": dimension,
+                        "verdict": VERDICT_INCONCLUSIVE,
+                        "reason": f"skipped over budget: {stopped_reason}",
+                    })
+                    break
+                obs = [
+                    _observe(s, member=function, file=file) for s in specs
+                ]
+                relation_verdict = classify_relation(
+                    relation,
+                    determinism=(obs[0], obs[1]),
+                    sensitivity=(obs[2], obs[3]),
+                    pairs=[
+                        (obs[4 + 2 * j], obs[5 + 2 * j])
+                        for j in range(len(relation.pairs))
+                    ],
+                )
+                if (
+                    relation_verdict.verdict == VERDICT_RELATION_VIOLATED
+                    and relation_verdict.controls_passed
+                ):
+                    # Relation-validity control: the channel controls proved
+                    # the comparison can see differences on the target — never
+                    # that the proposed equivalence is a true invariant. The
+                    # deciding pair re-executes over the conforming peers; a
+                    # relation the family also violates is a false relation
+                    # and poisons the witness instead of promoting.
+                    deciding = relation.pairs[relation_verdict.pair_index]
+                    peer_specs: list[tuple[str, str, Any, Any]] = []
+                    for m in executed_members:
+                        m_file = str(m.get("file") or "")
+                        m_func = str(m.get("function") or "")
+                        left_spec = _build_spec(m_file, m_func, lang, deciding[0])
+                        right_spec = _build_spec(m_file, m_func, lang, deciding[1])
+                        if left_spec is not None and right_spec is not None:
+                            peer_specs.append(
+                                (m_func, m_file, left_spec, right_spec),
+                            )
+                    # All-or-nothing charge: a partially validated family
+                    # could never vouch for the relation.
+                    if not budget.try_charge(2 * len(peer_specs)):
+                        stopped_reason = budget.over_reason() or ""
+                        records.append({
+                            "kind": "metamorphic",
+                            "file": file,
+                            "function": function,
+                            "dimension": dimension,
+                            "verdict": VERDICT_INCONCLUSIVE,
+                            "reason": (
+                                f"relation validation skipped over budget: "
+                                f"{stopped_reason}"
+                            ),
+                        })
+                        break
+                    peer_pairs = [
+                        (
+                            _observe(left_spec, member=m_func, file=m_file),
+                            _observe(right_spec, member=m_func, file=m_file),
+                        )
+                        for m_func, m_file, left_spec, right_spec in peer_specs
+                    ]
+                    relation_verdict = validate_relation_on_family(
+                        relation_verdict, peer_pairs,
+                        quorum=MIN_CONFORMING_EXECUTED,
+                    )
+
+                m_rec: dict[str, Any] = {
                     "kind": "metamorphic",
                     "file": file,
                     "function": function,
                     "dimension": dimension,
-                    "verdict": VERDICT_INCONCLUSIVE,
-                    "reason": (
-                        f"relation validation skipped over budget: "
-                        f"{stopped_reason}"
-                    ),
+                }
+                m_rec.update(relation_verdict.to_dict())
+                m_promoted = False
+                if (
+                    relation_verdict.verdict == VERDICT_RELATION_VIOLATED
+                    and relation_verdict.controls_passed
+                    and relation_verdict.family_validated
+                ):
+                    m_rec["fold"] = _promote(
+                        lead, "differential:relation-violation",
+                        checked_by="differential:metamorphic",
+                    )
+                    m_promoted = True
+                    n_relation_violations += 1
+                m_rec["promoted"] = m_promoted and not _native_differential
+                records.append(m_rec)
+            except (_floor_errors + (LLMBudgetExceededError, LLMCallAdmissionRefused)):
+                raise
+            except Exception as lead_error:
+                if not _native_differential:
+                    raise
+                target = by_key.get((str(lead.get("file") or ""), str(lead.get("function") or "")))
+                if target is not None:
+                    _native_staged.pop(id(target), None)
+                records.append({"kind": "differential-original-refusal",
+                    "file": str(lead.get("file") or ""), "function": str(lead.get("function") or ""),
+                    "verdict": VERDICT_INCONCLUSIVE, "reason": type(lead_error).__name__, "promoted": False})
+
+        if stopped_reason:
+            logger.info(
+                "differential verification stopped — %s (%d/%d leads "
+                "executed)",
+                stopped_reason, executed_leads, len(eligible),
+            )
+
+        retained = _retain_and_apply() if records else False
+        if config.out_dir is not None:
+            with contextlib.suppress(Exception):
+                append_audit_log(config.out_dir, {
+                    "action": "differential_verification",
+                    "leads_total": len(leads),
+                    "leads_eligible": len(eligible),
+                    "leads_executed": executed_leads,
+                    "executions": budget.executions,
+                    "confirmed": (sum(record.get("promoted") is True and record.get("kind") == "family-differential"
+                                      for record in records) if _native_differential else n_confirmed),
+                    "relation_violations": (sum(record.get("promoted") is True and record.get("kind") == "metamorphic"
+                                                for record in records) if _native_differential else n_relation_violations),
+                    "stopped": stopped_reason,
+                    "skipped_ineligible": skipped[:20],
                 })
-                break
-            peer_pairs = [
-                (
-                    _observe(left_spec, member=m_func, file=m_file),
-                    _observe(right_spec, member=m_func, file=m_file),
-                )
-                for m_func, m_file, left_spec, right_spec in peer_specs
-            ]
-            relation_verdict = validate_relation_on_family(
-                relation_verdict, peer_pairs,
-                quorum=MIN_CONFORMING_EXECUTED,
-            )
+        return synthesized if retained else []
 
-        m_rec: dict[str, Any] = {
-            "kind": "metamorphic",
-            "file": file,
-            "function": function,
-            "dimension": dimension,
-        }
-        m_rec.update(relation_verdict.to_dict())
-        m_promoted = False
-        if (
-            relation_verdict.verdict == VERDICT_RELATION_VIOLATED
-            and relation_verdict.controls_passed
-            and relation_verdict.family_validated
-        ):
-            m_rec["fold"] = _promote(
-                lead, "differential:relation-violation",
-                checked_by="differential:metamorphic",
-            )
-            m_promoted = True
-            n_relation_violations += 1
-        m_rec["promoted"] = m_promoted
-        records.append(m_rec)
 
-    if stopped_reason:
-        logger.info(
-            "differential verification stopped — %s (%d/%d leads "
-            "executed)",
-            stopped_reason, executed_leads, len(eligible),
-        )
+# Actual original acknowledged-display body owns its bounded tier transition.
+from .ordinary_primary_publication import original_acknowledged_display as _bind_G_ack_display
+_record_acknowledged_outcome = _bind_G_ack_display(_record_acknowledged_outcome)
 
-    retained = _retain_and_apply() if records else False
-    if config.out_dir is not None:
-        with contextlib.suppress(Exception):
-            append_audit_log(config.out_dir, {
-                "action": "differential_verification",
-                "leads_total": len(leads),
-                "leads_eligible": len(eligible),
-                "leads_executed": executed_leads,
-                "executions": budget.executions,
-                "confirmed": n_confirmed,
-                "relation_violations": n_relation_violations,
-                "stopped": stopped_reason,
-                "skipped_ineligible": skipped[:20],
-            })
-    return synthesized if retained else []
+
+# Original restoration code producer, DATA/failed-disposition only.
+def _G_restore_code_getter(original):
+    code=original.__code__
+    def selected():
+        if globals().get('_restore_initial_review_replacement') is not original or original.__code__ is not code:
+            raise ValueError('ordinary G original restoration code changed')
+        return code
+    return selected
+_original_G_restore_code=_G_restore_code_getter(_restore_initial_review_replacement)
+del _G_restore_code_getter
+
+
+# Enroll original binary definitions before the closed G postloop sealer
+# requires their catalogue. No runtime/native completion is issued by import.
+from .original_binary_input import seal_original_binary_rejournal as seal_original_binary_rejournal
+from .ordinary_generation_transition import seal_original_gate_resolution as _seal_G_gate_resolution
+_resolve_gate_demoted=_seal_G_gate_resolution(_resolve_gate_demoted)
+del _seal_G_gate_resolution
+
+
+# Definition-epoch enrollment of only the original scalar/caller continuation.
+from .original_source_continuation import seal_original_scalar as _seal_original_scalar
+from .knowledge_runtime import AuditKnowledgeRuntime as _OriginalScalarRuntime
+_seal_original_scalar(_re_review_study_enriched, _publish_study_outcome,
+                      _publish_study_candidates, _OriginalScalarRuntime, OrchestratorResult)
+del _seal_original_scalar, _OriginalScalarRuntime
+
+
+# Report DATA issuance is restricted to this original finalization frame.
+from .ordinary_primary_publication import seal_original_reasoned_export as _seal_reasoned_export
+_seal_reasoned_export(_run_audit_body)
+del _seal_reasoned_export
+
+
+((_binary_call_args:=(_rejournal_final_statuses,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_input','seal_original_binary_rejournal') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+
+
+from .original_caller_panel_continuation import seal_original_caller_panel as _seal_original_caller_panel
+from .knowledge_runtime import AuditKnowledgeRuntime as _OriginalCallerPanelRuntime
+_seal_original_caller_panel(_re_review_study_enriched,_publish_study_outcome,
+    _publish_study_candidates,_OriginalCallerPanelRuntime,OrchestratorResult)  # type: ignore[misc]  # Valid runtime rebinding after an earlier except/import target was deleted.
+del _seal_original_caller_panel,_OriginalCallerPanelRuntime
+
+from .original_panel_handoff import seal_original_panel_producers as _seal_original_panel_producers
+_seal_original_panel_producers()
+
+
+from .failed_review_recovery import seal_original_failed_recovery as _seal_failed_recovery
+_seal_failed_recovery(_error_outcome, _retry_error_outcomes, _run_audit_body,
+    OrchestratorConfig, OrchestratorResult)
+del _seal_failed_recovery
+
+from .original_binary_archive import seal_original_binary_archive as _seal_original_binary_archive
+_seal_original_binary_archive()
+
+
+# Original same-call canonical decisions and one confirmed-abort publication retry.
+from .original_panel_publication import seal_original_panel_publication as _seal_panel_publication
+_seal_panel_publication()
+del _seal_panel_publication
+
+from .original_callee_continuation import seal_original_callee as _seal_original_callee
+from .knowledge_runtime import AuditKnowledgeRuntime as _OriginalCalleeRuntime
+_seal_original_callee(_re_review_study_enriched,_publish_study_outcome,
+    _publish_study_candidates,_OriginalCalleeRuntime,OrchestratorResult)  # type: ignore[misc]  # Valid runtime rebinding after an earlier except/import target was deleted.
+del _seal_original_callee,_OriginalCalleeRuntime
+
+
+# Definition-epoch enrollment grants only original late auxiliary SDK custody.
+from .dark_review_ownership import bind_original_late_runner as _bind_original_late_runner
+_bind_original_late_runner(_run_dark_verification)
+del _bind_original_late_runner
+
+from .original_binary_callee_continuation import seal_original_binary_callee as seal_original_binary_callee
+((_binary_call_args:=()),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','seal_original_binary_callee') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]  # type: ignore[assignment]  # Original shared call-argument vector intentionally has variable tuple length.
+
+
+# Original synchronous differential callsite; no late-result replacement path.
+from .original_differential_ownership import bind_original_differential as _bind_original_differential
+_run_differential_verification = _bind_original_differential(_run_differential_verification)
+
+# Capture original source class custody only after the existing cold initializer.
+_SOURCE_CLAIM_BINDING = _bind_source_claim_producer(_review_one_function_impl.__wrapped__, _SOURCE_CLAIM_BOOTSTRAP)  # type: ignore[attr-defined]  # Existing original definition binder supplies the runtime __wrapped__ link.

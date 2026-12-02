@@ -598,6 +598,39 @@ def _build_orchestrator_config(
     )
 
 
+def validate_native_binary_selection(target_path, backend_path, *, review_passes,
+        models, resume_segment=1, same_run_reuse=False, prior_journal_dirs=None, initial_only=False):
+    """Validate explicit DATA selection before client/factory/lifecycle work.
+
+    No receipt is issued here. Only the original fresh importer may establish
+    correspondence, measured view identity and native input custody.
+    """
+    if backend_path is None:
+        if initial_only is not False:
+            raise ValueError("initial-only binary mode requires selected backend")
+        return None
+    if initial_only is not True:
+        raise ValueError("native binary backend requires explicit initial-only mode")
+    if type(backend_path) is not str or not Path(backend_path).is_absolute():
+        raise ValueError("native binary backend requires an explicit absolute path")
+    backend = Path(backend_path).resolve(strict=True)
+    target = Path(target_path).resolve(strict=True)
+    if not backend.is_file() or not target.is_file() or target.suffix.lower() == '.gpr':
+        raise ValueError("native binary selection requires raw binary and installed backend files")
+    with target.open('rb') as stream:
+        magic = stream.read(4)
+    if not (magic == b'\x7fELF' or magic[:2] == b'MZ' or magic in (
+            b'\xfe\xed\xfa\xce', b'\xce\xfa\xed\xfe', b'\xfe\xed\xfa\xcf',
+            b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe', b'\xbe\xba\xfe\xca')):
+        raise ValueError("native binary selection does not accept a project/cache/live input")
+    if (type(review_passes) is not int or review_passes != 1
+            or models is not None and (type(models) not in (list, tuple) or len(models) > 1)
+            or type(resume_segment) is not int or resume_segment != 1
+            or same_run_reuse is not False or prior_journal_dirs):
+        raise ValueError("native binary first slice excludes panel, resume and imported journal modes")
+    return str(backend)
+
+
 def run_audit_pipeline(opts: AuditPipelineOpts):
     """Run the audit orchestrator and return its result.
 
@@ -632,11 +665,31 @@ def run_audit_pipeline(opts: AuditPipelineOpts):
 
     client, models, primary_model = _make_llm_client(opts)
 
+    config = _build_orchestrator_config(opts, client, models, opts.mode)
     review_fn = make_review_fn(
         client, task_type="audit", model_name=primary_model,
+        original_review_passes=config.review_passes,
         mode=opts.mode, out_dir=opts.out_dir,
     )
-    config = _build_orchestrator_config(opts, client, models, opts.mode)
+    if len(models) == 1 and 2 <= config.review_passes <= 16:
+        config.review_fns_by_model = {models[0]:review_fn}
+    if selected_binary_backend is not None:
+        # Explicit persisted first slice: real initial review + guarded final
+        # postloop/report only. No clean/refine/deepen/auxiliary generation is
+        # silently treated as native-supported by the binary input variant.
+        for feature in ('clean_check','deepen_suspicious','prefilter','triage',
+                'pre_scan','iris','library_replay','enable_session_context',
+                'propagate_constraints','open_discovery','rank_gaps',
+                'sweep_validate_findings','immediate_verify','automatic_witnesses',
+                'dynamic_validation','sage_recall','verdict_reuse','cross_run_import',
+                'on_demand_synthesis','edges'):
+            setattr(config,feature,False)
+        config.max_refinements=0
+        config.critique_interval=0
+        config.cross_entry='off'
+        config.no_binary_oracle=True
+        config.blind_first_pass=True
+        config.force=True
     if config.integer_abi_context is not None and config.out_dir is not None:
         from .record import append_audit_log
         Path(config.out_dir).mkdir(parents=True, exist_ok=True)
@@ -659,6 +712,18 @@ def run_audit_pipeline(opts: AuditPipelineOpts):
             for m in models
         }
 
+    if selected_binary_backend is not None:
+        if (config._knowledge_checkpoint_requirement != 'required'
+                or config._knowledge_checkpoint_policy != 'bc63-core-v1'
+                or config.review_passes != 1 or config.review_fns_by_model):
+            raise ValueError('native binary ordinary policy unavailable')
+        from packages.ghidra.binary_pipeline import run_native_binary_audit
+        result=run_native_binary_audit(config, review_fn,
+            backend_path=selected_binary_backend, on_progress=opts.on_progress)
+        result.processing_limitations.append(
+            'native_binary_initial_only: initial assessment and guarded final report only; '
+            'refinement, clean-check, deepen, auxiliary generations, Full and panel unsupported')
+        return result
     return run_orchestrator(config, review_fn, on_progress=opts.on_progress)
 
 

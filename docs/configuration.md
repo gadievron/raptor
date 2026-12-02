@@ -49,6 +49,7 @@ based on system hardware.
 | `llm_account_posture` | `"shared"` | Who else spends the LLM account: `shared` keeps the fair-share auto ceilings; `solo` asserts the account belongs to this host's runs and raises the account-contention (Bedrock) ceiling. Profiles own it: `max` writes `solo`, `balanced`/`default` write `shared`. Unrecognised values warn and read as `shared` |
 | `throttle_cooldown_s` | `30` | Cooldown after an LLM rate-limit response |
 | `default_max_cost_usd` | `"auto"` | Standing USD ceiling applied when a run configures **no** LLM cost cap anywhere; a CLI/programmatic cap always wins. `"auto"` (or any non-positive/non-numeric value) = no default — uncapped runs print a warning banner instead |
+| `semgrep_jobs` | `1` | Positive native job count per Semgrep process. Parallel packs also respect their CPU share. Explicit `build_cmd` job arguments override this default. |
 | `max_semgrep_workers` | `"auto"` | Parallel Semgrep packs; auto = half CPUs. Each pack's `--jobs` is divided so concurrent packs share the host instead of each claiming every core |
 | `max_codeql_workers` | `"auto"` | Parallel CodeQL DB builds/analyses; auto = half CPUs, capped at 8 and RAM-limited. Per-invocation `-j` is divided between concurrent builds when `codeql_threads` is auto; an explicit numeric `codeql_threads` is never second-guessed |
 | `max_fuzz_parallel` | `"auto"` | AFL++ parallel instances ceiling; auto = half CPUs |
@@ -84,3 +85,28 @@ key is `sha256(realpath(binary)) + env_signature`. Clear one entry or all:
 libexec/raptor-sandbox-calibrate --bin <path> --clear
 libexec/raptor-sandbox-calibrate --clear-all
 ```
+
+### Scanner address space and native stacks
+
+Sandboxed tool limits come from `~/.config/raptor/sandbox.json`.
+`memory_mb` bounds virtual address space, not resident RAM; `0` leaves it
+inherited. `stack_mb` sets a native per-thread hard stack ceiling; `0`
+preserves inherited stack limits. Semgrep uses 64 MiB when `stack_mb` is
+absent; other callers retain their existing behavior. A tighter inherited
+hard limit always wins. A requested stack cap that cannot apply refuses
+execution. Existing per-call `limits` overrides retain precedence.
+
+For an ASAN-free scanner workload, for example:
+
+```json
+{"memory_mb": 2048, "stack_mb": 64}
+```
+
+Do not apply a finite address-space cap to ASAN workloads. External
+launch limits also constrain children: setting 2048 here cannot raise an
+inherited 1024 MiB hard address-space limit. Semgrep's Python launcher can
+otherwise request a roughly 1 GB native stack, starving threads under a
+small address-space cap even when resident memory is low. Control
+`semgrep_jobs` in `tuning.json` separately from `max_semgrep_workers`,
+which limits simultaneous packs. Restart a running session after changing
+resource configuration so the new values are loaded.

@@ -437,3 +437,7 @@ def sanitise_for_prompt(
     if len(sanitised) > _SOURCE_CAP:
         sanitised = sanitised[:_SOURCE_CAP] + "\n... (truncated)"
     return sanitised
+
+
+from .binary_endpoint_registry import seal_endpoints as _seal_binary_endpoint_catalog
+_ORIGINAL_BINARY_ENDPOINT_BINDINGS=_seal_binary_endpoint_catalog(('sanitise_for_prompt',))

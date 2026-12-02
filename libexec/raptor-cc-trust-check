@@ -184,7 +184,7 @@ if ! cd "$RAPTOR_DIR" 2>/dev/null; then
     exit 3
 fi
 set +e
-python3 -I - "$RAPTOR_DIR" "$TARGET" "$TRUST" <<'PY'
+python3 -I -B - "$RAPTOR_DIR" "$TARGET" "$TRUST" <<'PY'
 import sys
 raptor_dir, target, trust_arg = sys.argv[1], sys.argv[2], sys.argv[3]
 sys.path.insert(0, raptor_dir)

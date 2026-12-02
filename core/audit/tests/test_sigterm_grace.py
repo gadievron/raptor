@@ -256,8 +256,9 @@ class TestHandlerSemantics:
         # down right where it clears the flush hooks.
         import inspect
         source = inspect.getsource(orch)
-        body = source[source.index("def _retire_existing_run_resources("):
-                      source.index("RunReviewResources.raise_cleanup_errors")]
+        start = source.index("def _retire_existing_run_resources(")
+        body = source[start:source.index(
+            "RunReviewResources.raise_cleanup_errors", start)]
         assert "_sigterm_flush_hooks.clear()" in body
         assert "_cancel_sigterm_watchdog()" in body
 

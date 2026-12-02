@@ -384,8 +384,8 @@ def get_callers(
         List of (file, function, line) tuples on success (may be empty
         if the function genuinely has zero callers).
         None if the reachability module isn't available, inventory is
-        missing, or the query failed — callers are unknown, not
-        confirmed-zero.
+        missing, the graph lost source identities, or the query failed —
+        callers are unknown, not confirmed-zero.
     """
     if inventory is None:
         return None
@@ -401,6 +401,8 @@ def get_callers(
             file_path=file_path, name=function_name, line=line,
         )
         result = callers_of(inventory, target)
+        if result.unresolved_files:
+            return None
         return [
             (c.file_path, c.name, c.line)
             for c in result.all_callers

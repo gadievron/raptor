@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from core.reporting.service import ReportingResult
     from packages.ghidra.model import REDatabase, REFunction
 
 # ─── trust-marker check (do not import; inline by design) ───
@@ -1877,6 +1878,20 @@ def cmd_run(args: argparse.Namespace) -> int:
                       file=sys.stderr)
             return 1
 
+    # Explicit native binary selection is DATA only; refuse unsupported
+    # modes before creating/reopening a run or starting backend/client work.
+    if (getattr(args, 'binary_native_backend', None) is not None
+            or getattr(args, 'binary_native_initial_only', False)):
+        from core.audit.pipeline import validate_native_binary_selection
+        try:
+            args.binary_native_backend = validate_native_binary_selection(
+                target_path, args.binary_native_backend,
+                review_passes=args.review_passes, models=args.model,
+                initial_only=getattr(args, "binary_native_initial_only", False))
+        except (OSError, ValueError) as exc:
+            print(f"error: {sanitise_for_terminal(str(exc), max_len=300)}", file=sys.stderr)
+            return 1
+
     # --- lifecycle start ---
     # Explicit --out runs go through lifecycle start too. Pre-fix the
     # --out branch only mkdir'd the directory: no .raptor-run.json was
@@ -2296,7 +2311,11 @@ def cmd_run(args: argparse.Namespace) -> int:
         budget=args.budget,
         strategy_filter=args.strategy,
         integer_abi=getattr(args, "integer_abi", None),
+        binary_native_backend_path=getattr(args, "binary_native_backend", None),
+        binary_native_initial_only=getattr(args, "binary_native_initial_only", False),
         review_passes=args.review_passes,
+        source_claim_material_policy=getattr(args, "source_claim_policy", "source-claim-material-v1"),
+        unit_model_call_limit=args.unit_model_call_limit,
         batch_sloc_threshold=args.batch_sloc_threshold,
         include_kinds=(
             {k.strip() for k in args.include_kinds.split(",") if k.strip()}
@@ -2348,6 +2367,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         caller_contract_demotion=not args.no_caller_contract_demotion,
         schedule=args.schedule,
         on_demand_synthesis=not args.no_on_demand_synthesis,
+        automatic_witnesses=not getattr(args, "no_automatic_witnesses", False),
         immediate_verify=not args.no_immediate_verify,
         vendored_triage=not args.no_vendored_triage,
         probe_determine_value=args.probe_determine_value,
@@ -2507,15 +2527,32 @@ def _finalize_run(
 
     # audit-report.md — the operator-facing render of the same report
     # dict (the `report` verb writes it too; the renderer previously
-    # existed caller-less). Best-effort: a markdown render failure
-    # must never fail a fully-paid run at finalise.
+    # existed caller-less). Retain completed analysis and finish its
+    # lifecycle even if delivery fails; report that failure to the caller
+    # without reopening the run or repeating paid work.
+    reporting: list[ReportingResult] = []
+    report_delivery_failed = False
     try:
         from core.audit.report import write_markdown_report
-        write_markdown_report(report, out_dir, report_options=report_options)
+        write_markdown_report(report, out_dir, report_options=report_options,
+                              reporting_sink=reporting)
+        report_delivery_failed = any(item.errors for item in reporting)
     except Exception:  # noqa: BLE001 — completion tail is best-effort
+        report_delivery_failed = True
         logging.getLogger(__name__).debug(
             "markdown report write failed", exc_info=True,
         )
+    if report_delivery_failed:
+        try:
+            print(
+                "Audit report delivery failed; analysis results are retained. "
+                "Use the report command to regenerate the report without rerunning the audit.",
+                file=sys.stderr, flush=True,
+            )
+        except (OSError, ValueError):
+            # A broken diagnostic stream must not prevent the original
+            # lifecycle transition or replace the reporting exit status.
+            pass
 
     # Completed-with-remainder note for supervisor-bounded runs: the
     # wall stop is a graceful completion, and the operator should know
@@ -2747,7 +2784,7 @@ def _finalize_run(
             file=sys.stderr, flush=True,
         )
 
-    return _exit_code_for(result.terminated_by)
+    return _exit_code_for(result.terminated_by) or int(report_delivery_failed)
 
 
 # Stop reasons that are COMPLETED runs with a stop reason, not errors.
@@ -3424,6 +3461,15 @@ def cmd_resume(args: argparse.Namespace) -> int:
               file=sys.stderr)
         return 1
 
+    # Refuse native selection before eligibility can reopen contradictory
+    # completed metadata. This read grants no resume/import authority.
+    native_selection = load_run_config(out_dir)
+    if (type(native_selection) is dict
+            and native_selection.get('binary_native_backend_path') is not None):
+        print("error: native binary resume is unsupported; start a fresh raw-binary run",
+              file=sys.stderr)
+        return 1
+
     err = resume_ineligibility(out_dir, reopen=getattr(args, "reopen", False))
     if err:
         print(f"error: {err}", file=sys.stderr)
@@ -3438,6 +3484,11 @@ def cmd_resume(args: argparse.Namespace) -> int:
             "its journal verdicts at $0.",
             file=sys.stderr,
         )
+        return 1
+
+    if run_cfg.get('binary_native_backend_path') is not None:
+        print("error: native binary resume is unsupported; start a fresh raw-binary run",
+              file=sys.stderr)
         return 1
 
     meta = load_run_metadata(out_dir) or {}
@@ -3736,6 +3787,8 @@ def cmd_resume(args: argparse.Namespace) -> int:
         # Old runs with no recorded layout must not gain a new host assumption.
         integer_abi=run_cfg.get("integer_abi") or "unknown",
         review_passes=int(run_cfg.get("review_passes") or 1),
+        source_claim_material_policy=run_cfg.get("source_claim_material_policy", "unresolved-v1"),
+        unit_model_call_limit=run_cfg.get("unit_model_call_limit", 6),
         batch_sloc_threshold=run_cfg.get("batch_sloc_threshold"),
         include_kinds=(
             {k.strip() for k in include_kinds_raw.split(",") if k.strip()}
@@ -3784,6 +3837,7 @@ def cmd_resume(args: argparse.Namespace) -> int:
             run_cfg.get("caller_contract_demotion", True)),
         schedule=run_cfg.get("schedule") or "cost",
         on_demand_synthesis=bool(run_cfg.get("on_demand_synthesis", True)),
+        automatic_witnesses=bool(run_cfg.get("automatic_witnesses", True)),
         immediate_verify=bool(run_cfg.get("immediate_verify", True)),
         vendored_triage=bool(run_cfg.get("vendored_triage", True)),
         probe_determine_value=bool(run_cfg.get("probe_determine_value")),
@@ -4022,6 +4076,17 @@ def _spend_evidence_clamped_remaining(
     return _UNVERIFIED_CAP_DEFAULT_USD
 
 
+def _unit_model_call_limit_arg(value: str) -> int:
+    """Reject invalid per-unit model allowances before run lifecycle starts."""
+    try:
+        limit = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("--unit-model-call-limit must be a positive integer") from exc
+    if limit < 1:
+        raise argparse.ArgumentTypeError("--unit-model-call-limit must be a positive integer")
+    return limit
+
+
 def _study_job_call_limit_arg(value: str) -> int:
     """Parse an explicit positive per-study-job call allowance."""
     try:
@@ -4182,11 +4247,15 @@ def _run_config_from_args(
         "pins": args.pin,
         "strategy_filter": args.strategy,
         "integer_abi": getattr(args, "integer_abi", None),
+        "binary_native_backend_path": getattr(args, "binary_native_backend", None),
+        "binary_native_initial_only": getattr(args, "binary_native_initial_only", False),
         "budget": args.budget,
         "models": args.model or [],
         "max_cost_usd": args.max_cost,
         "max_seconds": args.max_time,
         "review_passes": args.review_passes,
+        "source_claim_material_policy": getattr(args, "source_claim_policy", "source-claim-material-v1"),
+        "unit_model_call_limit": args.unit_model_call_limit,
         "batch_sloc_threshold": args.batch_sloc_threshold,
         "include_kinds": args.include_kinds,
         "adversarial": args.adversarial,
@@ -4222,6 +4291,7 @@ def _run_config_from_args(
         "caller_contract_demotion": not args.no_caller_contract_demotion,
         "schedule": args.schedule,
         "on_demand_synthesis": not args.no_on_demand_synthesis,
+        "automatic_witnesses": not getattr(args, "no_automatic_witnesses", False),
         "immediate_verify": not args.no_immediate_verify,
         "vendored_triage": not args.no_vendored_triage,
         "probe_determine_value": args.probe_determine_value,
@@ -4971,6 +5041,12 @@ def main() -> int:
              "Unknown binary platforms stay unknown. Use unknown to keep ABI-dependent checks inconclusive. "
              "The resolved layout and assumption are preserved on resume.",
     )
+    p_run.add_argument('--binary-native-backend', default=None, metavar='ABSOLUTE_PATH',
+        help='Explicit installed analyzeHeadless for a fresh native raw-binary ordinary audit; '
+             'external caches/projects, panel and resume are unsupported.')
+    p_run.add_argument('--binary-native-initial-only', action='store_true',
+        help='Require explicit initial-assessment-only binary mode; no clean/refine/deepen '
+             'or auxiliary generations, Full, panel or resume. Requires --binary-native-backend.')
     add_report_arguments(p_run)
     p_run.add_argument("target", help="Path to codebase to review")
     p_run.add_argument("--out", default=None, help="Output directory")
@@ -5004,6 +5080,9 @@ def main() -> int:
                        help="Disable the scoped-run coverage floor "
                             "(zero-slot files are still reported loudly)")
     p_run.add_argument("--annotations-dir", default=None)
+    p_run.add_argument("--no-automatic-witnesses", action="store_true",
+                       help="Disable automatic witness generation and verification "
+                            "for this run and its resume segments")
     p_run.add_argument("--no-validate", action="store_true",
                        help="Skip automatic /validate post-pass")
     p_run.add_argument("--model", action="append", default=None,
@@ -5096,6 +5175,11 @@ def main() -> int:
                             "3600s). Only consulted when --max-time is "
                             "unset; main-thread/interactive runs are "
                             "never bounded")
+    p_run.add_argument("--unit-model-call-limit", type=_unit_model_call_limit_arg, default=6,
+                       help="Per-source-unit cap on initial, study and continuation model calls (default: 6); wider panels do not raise it.")
+    p_run.add_argument("--source-claim-policy", choices=["source-claim-material-v1", "unresolved-v1"],
+                       default="source-claim-material-v1",
+                       help="Versioned per-claim source reduction; unresolved-v1 rolls back only this material (model/G handling unchanged)")
     p_run.add_argument("--review-passes", type=int, default=1,
                        help="Number of independent review passes per function (self-consistency)")
     p_run.add_argument("--subsystem-depth", type=int, default=0,
@@ -5103,7 +5187,7 @@ def main() -> int:
     p_run.add_argument("--include-kinds", default=None,
                        help="Comma-separated item kinds to review beyond "
                             "functions/methods. Default: top_level, macro, "
-                            "global (plus class for Rust). A positive list overrides the default "
+                            "global (plus layout/alias/contract class items). A positive list overrides the default "
                             "extras; '-kind' opts one out (e.g. '-macro'); "
                             "'none' restricts to functions/methods only. "
                             "The non-reviewable extraction kinds "
