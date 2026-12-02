@@ -97,7 +97,7 @@ def test_preunion_cache_version_and_both_loss_absence_union():
     from core.analysis import _reach_cache
     from core.analysis.reachability import _unresolved_call_loss
     assert _reach_cache._CACHE_VERSION == 29
-    assert _reach_cache._HEADER_MAGIC == b"RAPTOR-REACHABILITY-CACHE-V27\n"
+    assert _reach_cache._HEADER_MAGIC == b"RAPTOR-REACHABILITY-CACHE-V29\n"
     assert _unresolved_call_loss({"unresolved_calls": [{"caller_unknown": True}]})
     assert _unresolved_call_loss({"unresolved_call_observations": [{"reason": "opaque"}]})
     assert not _unresolved_call_loss({"unresolved_calls": [], "unresolved_call_observations": []})
