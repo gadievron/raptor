@@ -1,0 +1,43 @@
+{
+  "state": "PERSISTED_ACTUAL_PAID_RESPONSE_PROJECTION_NOT_COMPLETE_WIRE_REPLAY",
+  "source": "/tmp/raptor-current-corpus-pilots-20261201/java-positive-v1/knowledge-results.json",
+  "source_sha256": "3573552af1eb3cba9d7e36e68b673f2cd5ff14f9de06024280137c9dc4fd5c98",
+  "projection": {
+    "status": "finding",
+    "body": "## STEP 1 \u2014 UNDERSTAND\n\n**What does this function do?**\nThis servlet's `doPost` method reads an HTTP header named \"BenchmarkTest00008\", URL-decodes it, concatenates it into a SQL stored procedure call string, and executes the resulting query.\n\n**What are the side effects?**\n- Reads HTTP request header (network I/O)\n- Performs URL decoding (string transformation)\n- Acquires a database connection (resource allocation)\n- Executes a SQL statement (database I/O)\n- Writes output to HTTP response (network I/O)\n- May throw `ServletException` or `IOException`\n\n**What does it trust?**\n1. `request.getHeader(\"BenchmarkTest00008\")` returns a value that is safe to interpolate into SQL\n2. `URLDecoder.decode()` produces a safe string\n3. `connection.prepareCall(sql)` will execute the string safely (but this is NOT true \u2014 `prepareCall` accepts a stored procedure name, not a parameterized query)\n4. The HTTP header is well-formed and non-malicious\n5. Database connection is valid and available\n6. The `DatabaseHelper` methods handle errors appropriately\n\n**What's surprising?**\n- The code calls `prepareCall()` but passes a concatenated string instead of a parameterized procedure name. `prepareCall()` is intended for stored procedures with parameter placeholders, not for constructing the procedure name itself from user input.\n- The comment on line 49 suggests the developer was aware that URL decoding is necessary, but this does not address the fundamental SQL injection vulnerability.\n- No validation or sanitization of the header value occurs before concatenation.\n- The catch block re-throws the exception, exposing SQL error details to the client (information disclosure).\n\n---\n\n## STEP 1b \u2014 INTENT TRACE\n\n| Lines | Intent | Actual | Diverges |\n|-------|--------|--------|----------|\n| 42 | Set response content type to HTML UTF-8 | Calls `response.setContentType(\"text/html;charset=UTF-8\")` | No |\n| 44\u201347 | Safely retrieve the header value, defaulting to empty string if null | Reads `request.getHeader(\"BenchmarkTest00008\")` and stores it; null check protects against NPE but does not validate content | No (null-safe) |\n| 50 | Decode URL-encoded header value | Calls `URLDecoder.decode(param, \"UTF-8\")` | No (performs as intended) |\n| 52 | **Construct a safe SQL stored procedure call** | Concatenates decoded header directly into SQL string: `\"{call \" + param + \"}\"` | **YES** \u2014 concatenation is unsafe; no parameterization or escaping |\n| 54\u201359 | **Execute the query safely and return results** | Calls `prepareCall(sql)` with concatenated string, then `executeQuery()` | **YES** \u2014 `prepareCall()` does not parameterize the procedure name; attacker can inject arbitrary SQL |\n| 61\u201364 | Handle SQL exceptions gracefully | Re-throws as `ServletException` if `hideSQLErrors` is false, leaking error details | No (but information disclosure) |\n\n**Key divergence:** Lines 52 and 57 \u2014 the developer intended to safely call a stored procedure, but by concatenating user input into the procedure name string and passing it to `prepareCall()`, they created a SQL injection vulnerability. The `prepareCall()` method does not escape or parameterize the procedure name; it only handles parameter placeholders within the call syntax (e.g., `{call proc_name(?, ?)}`).\n\n---\n\n## STEP 2 \u2014 HYPOTHESIZE\n\n### Hypothesis 1: SQL Injection via Stored Procedure Name Concatenation\n**Mechanism:** User-controlled header value is URL-decoded and concatenated directly into a `prepareCall()` string without parameterization or escaping. An attacker can inject SQL syntax to modify the query or execute arbitrary stored procedures.\n\n**Precondition:** \n- Attacker controls the \"BenchmarkTest00008\" HTTP header\n- The header value contains SQL metacharacters or procedure names that alter the query structure\n- The database connection is active and the injected procedure exists or the syntax is valid\n\n**Example payload:** \n- Header: `proc_name}; DROP TABLE users; --`\n- Resulting SQL: `{call proc_name}; DROP TABLE users",
+    "hypothesis": "SQL injection via stored procedure name concatenation: attacker-controlled HTTP header \"BenchmarkTest00008\" is URL-decoded and directly concatenated into a prepareCall() string without parameterization, allowing arbitrary stored procedures or SQL statements to be executed.",
+    "hypotheses": [
+      {
+        "mechanism": "SQL injection via stored procedure name concatenation: attacker-controlled HTTP header is URL-decoded and concatenated into a prepareCall() string without parameterization or escaping, allowing arbitrary SQL execution.",
+        "confidence": "high",
+        "counter": null,
+        "counter_scope": null,
+        "guard_type": null,
+        "assumed_property": null
+      },
+      {
+        "mechanism": "Information disclosure via SQL error messages: SQLException details are re-thrown to the client if hideSQLErrors is false, revealing database structure and query details that aid SQL injection refinement.",
+        "confidence": "medium",
+        "counter": null,
+        "counter_scope": null,
+        "guard_type": null,
+        "assumed_property": null
+      },
+      {
+        "mechanism": "Resource leak on exception path: database connection and statement are not explicitly closed if prepareCall() or executeQuery() throws an exception, potentially exhausting connection pools.",
+        "confidence": "low",
+        "counter": null,
+        "counter_scope": null,
+        "guard_type": null,
+        "assumed_property": null
+      }
+    ],
+    "model": "claude-haiku-4-5-20251001",
+    "cost_usd": 0.046489,
+    "body_omitted_chars": 10407,
+    "reading_list": null,
+    "language_reference_requests": null,
+    "caller_context_requests": null
+  },
+  "limits": "Body truncated by original event recorder; no full raw provider response retained. Null optional arrays evidenced by expected_array diagnostics. Regression uses these exact persisted fields plus explicitly controlled required schema fillers; not historical replay,not live usage replay."
+}
