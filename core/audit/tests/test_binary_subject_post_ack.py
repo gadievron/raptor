@@ -1,4 +1,8 @@
-"""Unexecuted owned subject-context ACK controls; no SDK or binary backend."""
+"""Caller-managed binary-subject ACK controls and REQUIRED-route refusal.
+
+These use scripted caller-owned review callbacks, not native SDK enrollment.
+Native BinaryKnowledgeOrigin continuation remains an unsupported feature.
+"""
 from functools import wraps
 import hashlib
 import json
@@ -23,9 +27,58 @@ from core.llm.providers import StructuredResponse
 from core.testing.audit_shutdown import isolated_audit_shutdown
 
 
+@pytest.fixture
+def caller_managed_subject_case(subject_case, tmp_path):
+    """Construct the supported caller-managed API directly, never lower REQUIRED.
+
+    The shared subject fixture supplies its captured recovered database; none
+    of its built-in pipeline configs is adopted or changed for these controls.
+    """
+    _unused_pipeline_build, target, database = subject_case
+    from core.audit.integer_abi import resolve_integer_abi, select_integer_abi
+    from core.audit.integer_abi_context import compare_integer_abi
+
+    checklist = build_binary_checklist(database, binary_path=target)
+    entry, = checklist["files"]
+    item, = entry["items"]
+    gap = {**item, "file": entry["path"], "line_start": 0, "line_end": None}
+    original_build_context = orch._build_context
+    selected = select_integer_abi(None, target_path=target)
+
+    def make_case(*, required=False):
+        # REQUIRED is selected at construction only for its refusal control.
+        # No registered SDK/native runtime is claimed by this caller-owned API.
+        config = orch.OrchestratorConfig(
+            target_path=target, out_dir=tmp_path / "run",
+            integer_abi=selected if resolve_integer_abi(selected) is not None else None,
+            integer_abi_context=compare_integer_abi(selected, target_path=target),
+            _knowledge_checkpoint_requirement="required" if required else "auto",
+        )
+
+        def build(_selection):
+            return original_build_context(config, gap, checklist, None), config
+
+        return build, target, database
+
+    return make_case
+
+
 @pytest.mark.parametrize("change", ["unchanged", "initial_type_after_ack"])
-def test_binary_subject_actual_ack_rechecks_original_payload(subject_case, tmp_path, monkeypatch, change):
-    build, target, database = subject_case
+def test_caller_managed_binary_subject_actual_ack_rechecks_original_payload(
+        caller_managed_subject_case, tmp_path, monkeypatch, change):
+    _exercise_binary_subject_ack(
+        caller_managed_subject_case, tmp_path, monkeypatch, change, required=False)
+
+
+def test_required_binary_subject_continuation_refuses_unenrolled_runtime(
+        caller_managed_subject_case, tmp_path, monkeypatch):
+    # This proves the required-route refusal only, not native-positive ACK.
+    _exercise_binary_subject_ack(
+        caller_managed_subject_case, tmp_path, monkeypatch, "unchanged", required=True)
+
+
+def _exercise_binary_subject_ack(case_factory, tmp_path, monkeypatch, change, *, required):
+    build, target, database = case_factory(required=required)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     install = tmp_path / "owned-install"
     install.mkdir()
@@ -112,6 +165,32 @@ def test_binary_subject_actual_ack_rechecks_original_payload(subject_case, tmp_p
             return acknowledgement
 
         monkeypatch.setattr(collector_module, "append_journal_for_outcome", append_then_observe)
+        if required:
+            # The prior was actually journaled by the caller-managed producer;
+            # it is not promoted into native enrollment by supplying REQUIRED.
+            from core.audit.knowledge_resume_normal import original_normal_runtime
+            assert config._knowledge_checkpoint_requirement == "required"
+            assert original_normal_runtime(config) is None
+            with isolated_audit_shutdown(orch), pytest.raises(
+                    ValueError, match="^resume_required_review_runtime_missing$"):
+                orch._re_review_study_enriched(
+                    result, config, observed_review, {}, None, {}, None, set(),
+                    {(prior.file, prior.function, prior.line)}, monotonic(), None,
+                    max_workers=1, knowledge_runtime=runtime,
+                    knowledge_reservation=reservation,
+                )
+            assert len(prompts) == len(contexts) == len(outcomes) == 1
+            assert sum(runtime._calls.values()) == 1
+            assert acknowledgements == post_ack == []
+            assert result.outcomes == [prior] and result.outcomes[0] is prior
+            assert result.total_cost_usd == pytest.approx(.1)
+            assert len(load_entries(config.out_dir, fresh=True)) == 1
+            assert not any(event["event"] == "continuation_completed" for event in runtime.events())
+            assert target.read_bytes() == module_before
+            assert dumps_canonical(database.to_dict()) == database_before
+            return
+
+        assert config._knowledge_checkpoint_requirement == "auto"
         with isolated_audit_shutdown(orch):
             orch._re_review_study_enriched(
                 result, config, observed_review, {}, None, {}, None, set(),
