@@ -32,8 +32,14 @@ def _load_review_module():
     loader = SourceFileLoader("raptor_review_cli_suppr", cli_path)
     spec = importlib.util.spec_from_loader("raptor_review_cli_suppr", loader)
     mod = importlib.util.module_from_spec(spec)
-    with patch.object(sys, "path", sys.path.copy()):
-        loader.exec_module(mod)
+    with pytest.MonkeyPatch.context() as loading:
+        # Match the trusted launcher environment only during this import;
+        # the CLI's actual interpreter-startup refusal stays unchanged.
+        loading.setenv("_RAPTOR_TRUSTED", "1")
+        for name in ("PYTHONPATH", "PYTHONSTARTUP", "PYTHONHOME", "PYTHONUSERBASE"):
+            loading.delenv(name, raising=False)
+        with patch.object(sys, "path", sys.path.copy()):
+            loader.exec_module(mod)
     return mod
 
 
@@ -112,3 +118,12 @@ class TestLoadSuppressionRecords:
             bomb + "\n" + json.dumps(good) + "\n", encoding="utf-8")
         recs = cli._load_suppression_records(tmp_path, "src/a.c", "f")
         assert recs == [good]
+
+
+@pytest.mark.parametrize("name", [
+    "PYTHONPATH", "PYTHONSTARTUP", "PYTHONHOME", "PYTHONUSERBASE",
+])
+def test_owned_cli_import_restores_startup_environment(monkeypatch, name):
+    monkeypatch.setenv(name, "owned-import-restoration-sentinel")
+    _load_review_module()
+    assert os.environ[name] == "owned-import-restoration-sentinel"
