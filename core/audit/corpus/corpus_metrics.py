@@ -484,6 +484,9 @@ def format_report(
         agg_line += f", {skipped} mechanically skipped"
     agg_line += ")"
     lines.append(agg_line)
+    lines.append("Scope: function-status matching; this does not establish "
+                 "detection of the labelled vulnerability mechanism or "
+                 "tool verification of the claim.")
     lines.append("")
     lines.append(f"{'Class':<14} {'P':>6} {'R':>6} {'F1':>6} "
                  f"{'TP':>4} {'FP':>4} {'FN':>4} {'TN':>4} {'Err':>4}")
@@ -652,7 +655,7 @@ def main(argv: list[str] | None = None) -> int:
     print(format_report(aggregate, per_class, model=model, skipped=skipped))
 
     attribution = compute_attribution(rows)
-    if attribution.checked:
+    if rows:
         print()
         print(format_attribution_report(attribution))
 

@@ -1518,3 +1518,32 @@ def test_unknown_failed_semgrep_inventory_cannot_borrow_file_failure_attribution
     assert not outcome.analysis_complete
     assert not outcome.complete_for('net/a.c', 'expected')
     assert outcome.errors
+
+
+class TestCanonicalLanguageAliases:
+    @pytest.mark.parametrize("file,language", [
+        ("ui.pyw", "python"), ("ui.PYW", "python"),
+        ("module.mts", "typescript"), ("module.cts", "typescript"),
+        ("module.MTS", "typescript"), ("legacy.C", "cpp"), ("legacy.c", "c"),
+    ])
+    def test_rule_compatibility_uses_existing_language_family(self, file, language):
+        from core.audit.corpus.rule_eval import _label_languages, _language_compatible
+
+        label = _label(file=file)
+        matching = RuleInfo("semgrep", "owned", "owned.yml", languages=frozenset({language}))
+        foreign = RuleInfo("semgrep", "foreign", "foreign.yml", languages=frozenset({"rust"}))
+        assert _label_languages([label]) == {language}
+        assert _language_compatible(matching, label)
+        assert not _language_compatible(foreign, label)
+        assert rule_targets_label(RuleInfo(
+            "semgrep", "owned", "owned.yml", cwes=frozenset({"CWE-416"}),
+            languages=frozenset({language}),
+        ), label)
+
+    def test_mixed_alias_labels_preserve_both_language_families(self):
+        from core.audit.corpus.rule_eval import _label_languages
+
+        assert _label_languages([_label(file="ui.pyw"), _label(file="mod.mts"),
+                                 _label(file="mod.cts"), _label(file="notes.unknown")]) == {
+            "python", "typescript",
+        }

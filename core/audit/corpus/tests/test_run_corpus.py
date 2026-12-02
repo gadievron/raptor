@@ -2102,17 +2102,24 @@ class TestRunLevelRunningTotal:
         assert "$1.5000 this group, $11.5000 running total" in stdout
 
 
-def _stamped_ckpt(groups, **overrides):
+def _stamped_ckpt(groups, *, observed_pipeline_returncode=None, **overrides):
     """Checkpoint payload carrying the default _run_audit stamp
     (mode security, default model, deployed profile, triage and
     prefilter on) — what a prior segment of the same run would have
-    written."""
+    written. Synthetic completed-run fixtures must explicitly supply an
+    observed zero return code; omission keeps the old unknown-health stamp.
+    This helper never upgrades actual retained checkpoint files.
+    """
+    if observed_pipeline_returncode is not None and type(observed_pipeline_returncode) is not int:
+        raise TypeError("fixture return code must be an observed integer or None")
     stamp = {
         "mode": "security", "model": "", "profile": "deployed",
         "triage": True, "prefilter": True,
         "open_discovery": False, "static_only": False,
         "integer_abi": select_integer_abi(None),
     }
+    if observed_pipeline_returncode == 0:
+        stamp["pipeline_failure_reporting"] = 1
     stamp.update(overrides)
     return {"stamp": stamp, "groups": groups}
 
@@ -2144,7 +2151,7 @@ class TestPerGroupCheckpoint:
     ):
         ckpt = tmp_path / "ckpt.json"
         ckpt.write_text(json.dumps(
-            _stamped_ckpt({"r1": [self._ckpt_row("a.c:f")]}),
+            _stamped_ckpt({"r1": [self._ckpt_row("a.c:f")]}, observed_pipeline_returncode=0),
         ))
         ran = []
 
@@ -2213,7 +2220,7 @@ class TestPerGroupCheckpoint:
     ):
         ckpt = tmp_path / "ckpt.json"
         ckpt.write_text(json.dumps(
-            _stamped_ckpt({"r1": [self._ckpt_row("a.c:OTHER")]}),
+            _stamped_ckpt({"r1": [self._ckpt_row("a.c:OTHER")]}, observed_pipeline_returncode=0),
         ))
         ran = []
 
@@ -2254,7 +2261,7 @@ class TestCheckpointModelGuard:
         ckpt = tmp_path / "ckpt.json"
         ckpt.write_text(json.dumps(_stamped_ckpt({"r1": [
             dict(_result_row("a.c:f"), model="other-model", cost_usd=9.0),
-        ]})))
+        ]}, observed_pipeline_returncode=0)))
         ran = []
 
         def fake_target_run(target_dir, repo_labels, **kw):
@@ -2493,7 +2500,7 @@ class TestCheckpointConfigStamp:
         (tmp_path / "r1").mkdir()
         ckpt = tmp_path / "ckpt.json"
         ckpt.write_text(json.dumps(_stamped_ckpt(
-            {"r1": [dict(_result_row("a.c:f"), model="")]},
+            {"r1": [dict(_result_row("a.c:f"), model="")]}, observed_pipeline_returncode=0,
             profile="deployed",
         )))
         ran = []
@@ -2512,7 +2519,7 @@ class TestCheckpointConfigStamp:
         (tmp_path / "r1").mkdir()
         ckpt = tmp_path / "ckpt.json"
         ckpt.write_text(json.dumps(_stamped_ckpt(
-            {"r1": [dict(_result_row("a.c:f"), model="")]},
+            {"r1": [dict(_result_row("a.c:f"), model="")]}, observed_pipeline_returncode=0,
             scope="excerpt",
         )))
         ran = []
@@ -2532,7 +2539,7 @@ class TestCheckpointConfigStamp:
         (tmp_path / "r1").mkdir()
         ckpt = tmp_path / "ckpt.json"
         ckpt.write_text(json.dumps(_stamped_ckpt(
-            {"r1": [dict(_result_row("a.c:f"), model="")]},
+            {"r1": [dict(_result_row("a.c:f"), model="")]}, observed_pipeline_returncode=0,
             scope="full",
         )))
         ran = []
@@ -2868,7 +2875,7 @@ class TestSyntheticMutantRuns:
             ckpt = tmp_path / f"ckpt-{run_kind}.json"
             ckpt.write_text(json.dumps(
                 _stamped_ckpt(
-                    {"r1": [row]}, label_kind=ckpt_kind,
+                    {"r1": [row]}, observed_pipeline_returncode=0, label_kind=ckpt_kind,
                 ),
             ))
             run_corpus._run_audit(
@@ -2884,7 +2891,7 @@ class TestSyntheticMutantRuns:
         ran = []
         ckpt = tmp_path / "ckpt-same.json"
         ckpt.write_text(json.dumps(
-            _stamped_ckpt({"r1": [row]}, label_kind="real"),
+            _stamped_ckpt({"r1": [row]}, observed_pipeline_returncode=0, label_kind="real"),
         ))
         run_corpus._run_audit(
             labels, {"r1": tmp_path / "r1"},
@@ -2970,3 +2977,181 @@ def test_corpus_checkpoint_cannot_cross_abi_assumptions(tmp_path, monkeypatch):
     assert seen == [host.record(), "lp64"]
     run_corpus._run_audit(*args, **kwargs, integer_abi="unknown")
     assert seen == [host.record(), "lp64", "unknown"]
+
+
+class TestAuditPipelineFailureHealth:
+    """Mock pipeline/journal DATA only: no provider or publication authority."""
+
+    @pytest.mark.parametrize("failed", [False, True])
+    def test_target_preserves_journal_and_reports_actual_pipeline_exit(self, tmp_path, monkeypatch, failed):
+        import core.audit.pipeline as pipeline
+        import core.audit.resume as resume
+        import core.audit.run_lock as run_lock
+        import core.run.metadata as metadata
+
+        source = tmp_path / "repo"
+        source.mkdir()
+        (source / "a.c").write_text("int f(void) { return 0; }\n")
+        audit = tmp_path / "audit"
+        transitions = []
+        monkeypatch.setattr(run_corpus, "_build_checklist", lambda *a: True)
+        monkeypatch.setattr(run_lock, "acquire_run_lock", lambda *a: None)
+        monkeypatch.setattr(resume, "save_run_config", lambda *a: None)
+        for name in ("start_run", "complete_run", "fail_run", "interrupt_run"):
+            monkeypatch.setattr(metadata, name, lambda *a, _name=name, **kw: transitions.append(_name))
+
+        def fake_pipeline(opts):
+            (audit / ".audit-log.jsonl").write_text(json.dumps({
+                "action": "orchestrator_review", "key": "a.c:f", "status": "clean",
+                "hypothesis": "retained partial DATA", "cost_usd": 0.25,
+            }) + "\n")
+            if failed:
+                raise RuntimeError("PRIVATE_ERROR_DETAIL_NOT_FOR_FAILURE_METADATA")
+            return SimpleNamespace(terminated_by="complete")
+
+        monkeypatch.setattr(pipeline, "run_audit_pipeline", fake_pipeline)
+        health = {}
+        outcomes, _bare, actual_audit = run_corpus._run_audit_on_target(
+            source, [TestTriageKnob()._label_for()], out_dir=audit, audit_health=health,
+        )
+        assert actual_audit == audit
+        assert outcomes["a.c:f"]["status"] == "clean"
+        assert outcomes["a.c:f"]["hypothesis"] == "retained partial DATA"
+        assert health["returncode"] == int(failed)
+        assert health["partial_results"] is failed
+        assert health["reason"] == ("audit_pipeline_exception" if failed else "")
+        assert "PRIVATE_ERROR_DETAIL" not in json.dumps(health)
+        assert ("fail_run" if failed else "complete_run") in transitions
+
+    @pytest.mark.parametrize("failed", [False, True])
+    def test_group_retains_scores_but_does_not_checkpoint_failed_pipeline(self, tmp_path, monkeypatch, failed):
+        source = tmp_path / "repo"
+        source.mkdir()
+        (source / "a.c").write_text("int f(void) { return 0; }\n")
+        audit = tmp_path / "audit"
+        audit.mkdir()
+        checkpoint = tmp_path / "groups.json"
+
+        def fake_target(*a, audit_health=None, **kw):
+            if failed:
+                audit_health.update(returncode=1, reason="audit_pipeline_exception",
+                                    audit_dir=str(audit), partial_results=True)
+            return {"a.c:f": {"status": "clean", "hypothesis": "partial", "cost_usd": 0.25}}, {}, audit
+
+        monkeypatch.setattr(run_corpus, "_run_audit_on_target", fake_target)
+        results, _dirs = run_corpus._run_audit(
+            [TestTriageKnob()._label_for()], {"test": source}, checkpoint=checkpoint,
+        )
+        assert results[0]["actual"] == "clean" and results[0]["match"] is True
+        assert results[0]["cost_usd"] == 0.25 and results[0]["hypothesis"] == "partial"
+        assert ("audit_failure" in results[0]) is failed
+        stored = json.loads(checkpoint.read_text())
+        assert stored["stamp"]["pipeline_failure_reporting"] == 1
+        assert ("test" in stored["groups"]) is not failed
+        assert len(run_corpus._audit_failure_summary(results)) == int(failed)
+
+    @pytest.mark.parametrize("failed", [False, True])
+    def test_cli_nonzero_for_failed_group_even_when_stock_score_and_summary_pass(self, tmp_path, monkeypatch, failed):
+        from contextlib import contextmanager
+        import core.audit.corpus.label as label_mod
+
+        @contextmanager
+        def fake_project(_tag):
+            yield "owned-reporting-test"
+
+        source = tmp_path / "repo"
+        source.mkdir()
+        (source / "a.c").write_text("int f(void) { return 0; }\n")
+        label = TestTriageKnob()._label_for()
+        row = dict(_result_row(), model="", repo="test")
+        if failed:
+            row["audit_failure"] = {"returncode": 1, "reason": "audit_pipeline_exception",
+                                    "audit_dir": str(tmp_path / "audit"), "partial_results": True}
+        monkeypatch.setattr(label_mod, "load_all_labels", lambda bug_class=None: [label])
+        monkeypatch.setattr(run_corpus, "_resolve_source_dirs", lambda *a, **kw: {"test": source})
+        monkeypatch.setattr(run_corpus, "_corpus_project_context", fake_project)
+        monkeypatch.setattr(run_corpus, "_run_audit", lambda *a, **kw: ([row], []))
+        monkeypatch.setattr(run_corpus, "_emit_summary", lambda *a, **kw: 0)
+        monkeypatch.setattr(history_mod, "record_run", lambda *a, **kw: False)
+        output = tmp_path / "results.json"
+        assert run_corpus.main(["--output", str(output)]) == int(failed)
+        saved = json.loads(output.read_text())
+        assert saved["results"][0]["actual"] == "clean" and saved["results"][0]["match"] is True
+        assert saved["meta"]["audit_failure_groups"] == int(failed)
+        assert saved["meta"]["audit_infrastructure_errors"] == int(failed)
+        assert saved["meta"]["results_are_partial"] is failed
+        assert saved["meta"]["pipeline_health"] == ("failed" if failed else "no_failure_recorded")
+
+
+class TestAuditFailureLearning:
+    @pytest.mark.parametrize("failed", [False, True])
+    def test_partial_failed_false_positive_never_becomes_learning_correction(self, tmp_path, monkeypatch, failed):
+        from contextlib import contextmanager
+        import core.audit.corpus.label as label_mod
+        import core.audit.learning as learning
+
+        @contextmanager
+        def fake_project(_tag):
+            yield "owned-partial-learning-test"
+
+        source = tmp_path / "repo"
+        source.mkdir()
+        (source / "a.c").write_text("int f(void) { return 0; }\n")
+        label = TestTriageKnob()._label_for()
+        row = dict(_result_row(actual="finding"), model="", repo="test")
+        if failed:
+            row["audit_failure"] = {"returncode": 1, "reason": "audit_pipeline_exception",
+                                    "audit_dir": str(tmp_path / "audit"), "partial_results": True}
+        extracted, saved = [], []
+
+        def extract(rows):
+            extracted.append(list(rows))
+            return [{"category": "unit_false_positive", "count": 1}] if rows else []
+
+        monkeypatch.setattr(learning, "extract_fp_patterns", extract)
+        monkeypatch.setattr(learning, "save_corrections", lambda *a, **kw: saved.append(a))
+        monkeypatch.setattr(label_mod, "load_all_labels", lambda bug_class=None: [label])
+        monkeypatch.setattr(run_corpus, "_resolve_source_dirs", lambda *a, **kw: {"test": source})
+        monkeypatch.setattr(run_corpus, "_corpus_project_context", fake_project)
+        monkeypatch.setattr(run_corpus, "_run_audit", lambda *a, **kw: ([row], []))
+        monkeypatch.setattr(run_corpus, "_emit_summary", lambda *a, **kw: 0)
+        monkeypatch.setattr(history_mod, "record_run", lambda *a, **kw: False)
+        output = tmp_path / "results.json"
+        assert run_corpus.main(["--output", str(output)]) == int(failed)
+        assert extracted == ([[]] if failed else [[row]])
+        assert len(saved) == int(not failed)
+        data = json.loads(output.read_text())
+        assert data["results"][0]["actual"] == "finding"
+        assert data["results"][0]["match"] is False
+        assert ("audit_failure" in data["results"][0]) is failed
+
+
+@pytest.mark.parametrize("observed_returncode", [None, 1])
+def test_unknown_or_failed_legacy_checkpoint_never_claims_current_health(
+        tmp_path, monkeypatch, observed_returncode):
+    """Unknown/failed synthetic history is rerun, never upgraded in place."""
+    checkpoint = tmp_path / "legacy-health.json"
+    old = _stamped_ckpt(
+        {"r1": [dict(_result_row("a.c:f"), model="", cost_usd=9.0)]},
+        observed_pipeline_returncode=observed_returncode,
+    )
+    assert "pipeline_failure_reporting" not in old["stamp"]
+    checkpoint.write_text(json.dumps(old))
+    source = tmp_path / "r1"
+    source.mkdir()
+    ran = []
+    def observed_healthy_target(target_dir, labels, *, audit_health, **kwargs):
+        ran.append(target_dir)
+        audit_health.update(returncode=0, reason="", partial_results=False)
+        return {"a.c:f": {"status":"clean", "cost_usd":0.5}}, {}, None
+    monkeypatch.setattr(run_corpus, "_run_audit_on_target", observed_healthy_target)
+    results, _ = run_corpus._run_audit(
+        [_mk_label("a.c:f", repo="r1")], {"r1":source},
+        joern_server=object(), checkpoint=checkpoint,
+    )
+    assert ran == [source]
+    assert results[0]["cost_usd"] == 0.5
+    assert old["stamp"].get("pipeline_failure_reporting") is None
+    saved = json.loads(checkpoint.read_text())
+    assert saved["stamp"]["pipeline_failure_reporting"] == 1
+    assert saved["groups"]["r1"][0]["cost_usd"] == 0.5

@@ -1140,6 +1140,8 @@ def _run_audit(
         "integer_abi": integer_abi,
     }
     stamp["static_only"] = static_only
+    # Older checkpoints did not preserve pipeline failures alongside partial rows.
+    stamp["pipeline_failure_reporting"] = 1
     stamp["open_discovery"] = open_discovery
     if run_budget is not None:
         stamp["max_cost"] = run_budget.max_cost
@@ -1259,6 +1261,7 @@ def _run_audit(
             )
             study_root = full_src if full_src and full_src != src_dir else None
             repo_out = out_dir / repo_key if out_dir else None
+            audit_health: dict[str, Any] = {}
             outcomes, bare_key_entries, audit_dir = _run_audit_on_target(
                 src_dir, repo_labels, model=model, out_dir=repo_out,
                 joern_server=joern_srv, study_root=study_root,
@@ -1268,6 +1271,7 @@ def _run_audit(
                 immediate_verify=immediate_verify,
                 integer_abi=integer_abi,
                 **_audit_execution_options(run_budget, static_only),
+                audit_health=audit_health,
             )
             if audit_dir:
                 run_dirs.append(audit_dir)
@@ -1418,6 +1422,9 @@ def _run_audit(
             from .verification import annotate_verification
 
             annotate_verification(group_rows, repo_labels, audit_dir)
+            if audit_health.get("returncode", 0):
+                for row in group_rows:
+                    row["audit_failure"] = dict(audit_health)
             results.extend(group_rows)
             group_cost = sum(r.get("cost_usd", 0.0) for r in group_rows)
             attributed_total += group_cost
@@ -1425,7 +1432,7 @@ def _run_audit(
             if checkpoint is not None:
                 # A pre-pipeline stop has no review or spend receipts to
                 # resume as a completed group. Retry it on continuation.
-                if mechanical_only:
+                if mechanical_only or audit_health.get("returncode", 0):
                     ckpt_groups.pop(repo_key, None)
                 else:
                     ckpt_groups[repo_key] = group_rows
@@ -1612,6 +1619,7 @@ def _run_audit_on_target(
     integer_abi: Any = None,
     run_budget: CorpusBudget | None = None,
     static_only: bool = False,
+    audit_health: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any], Path | None]:
     """Run /audit orchestrator on a target (in-process).
 
@@ -1621,6 +1629,9 @@ def _run_audit_on_target(
         run_budget.begin_group()
     if out_dir is None:
         out_dir = Path(f"out/audit-corpus-{int(time.time())}")
+    from core.audit.run_lock import acquire_run_lock
+
+    acquire_run_lock(out_dir, "run")
     out_dir.mkdir(parents=True, exist_ok=True)
 
     _build_checklist(target_dir, out_dir)
@@ -1685,6 +1696,8 @@ def _run_audit_on_target(
     print(f"  [{_ts()}] Audit started: {target_dir}", flush=True)
     t0 = time.monotonic()
 
+    lifecycle_started = False
+    failure_reason = ""
     try:
         from core.audit.pipeline import ReviewMode
 
@@ -1760,7 +1773,61 @@ def _run_audit_on_target(
         )
         if run_budget is not None:
             run_budget.group_pipeline_started = True
+        # The original pipeline requires lifecycle identity before it builds
+        # the SDK's durable attempt ledger and normal knowledge checkpoint.
+        # Use the original lifecycle writer after acquiring the process lock.
+        from core.run.metadata import start_run
+        from core.audit.resume import save_run_config
+
+        start_run(out_dir, "audit", target=str(target_dir.resolve()))
+        lifecycle_started = True
+
+        # Persist the actual corpus choices through the original writer.
+        # The checkpoint fingerprints these options before admission; a
+        # write failure must stop this invocation rather than lose binding.
+        save_run_config(out_dir, {
+            "version": 1,
+            "target_path": str(pipeline_opts.target_path),
+            "scope": pipeline_opts.scope,
+            "scope_floor": pipeline_opts.scope_floor,
+            "pins": pipeline_opts.pins,
+            "functions": pipeline_opts.functions,
+            "models": pipeline_opts.models,
+            "max_cost_usd": pipeline_opts.max_cost_usd,
+            "max_seconds": pipeline_opts.max_seconds,
+            "max_calls": pipeline_opts.max_calls,
+            "max_tokens": pipeline_opts.max_tokens,
+            "budget": pipeline_opts.budget,
+            "mode": pipeline_opts.mode.value,
+            "profile": pipeline_opts.profile,
+            "force": pipeline_opts.force,
+            "triage": pipeline_opts.triage,
+            "prefilter_skip": pipeline_opts.prefilter_skip,
+            "integer_abi": pipeline_opts.integer_abi,
+            "validate": pipeline_opts.validate,
+            "no_binary_oracle": pipeline_opts.no_binary_oracle,
+            "no_auto_siblings": not pipeline_opts.auto_siblings,
+            "dynamic": pipeline_opts.dynamic_validation is True,
+            "no_dynamic": pipeline_opts.dynamic_validation is False,
+            "repo_trusted": pipeline_opts.repo_trusted,
+            "automatic_witnesses": pipeline_opts.automatic_witnesses,
+            "open_discovery": pipeline_opts.open_discovery,
+            "immediate_verify": pipeline_opts.immediate_verify,
+            "study_concept_seeding": pipeline_opts.study_concept_seeding,
+            "study_root": str(pipeline_opts.study_root) if pipeline_opts.study_root else None,
+            "max_workers": pipeline_opts.max_workers,
+        })
         pipeline_result = run_audit_pipeline(pipeline_opts)
+        from core.run.metadata import complete_run, fail_run, interrupt_run
+
+        terminal = getattr(pipeline_result, "terminated_by", "complete")
+        if terminal == "empty_inventory":
+            fail_run(out_dir, "empty inventory — no reviewable items", expected_command="audit")
+        elif terminal in {"sigterm", "environment"}:
+            interrupt_run(out_dir, str(terminal), expected_command="audit")
+        else:
+            complete_run(out_dir, expected_command="audit")
+        lifecycle_started = False
         if run_budget is not None:
             terminated = getattr(pipeline_result, "terminated_by", "complete")
             if terminated in {"llm_budget_exceeded", "max_cost_usd", "max_seconds", "shutdown"}:
@@ -1774,10 +1841,33 @@ def _run_audit_on_target(
                     if terminated == "max_seconds" and group_time_limited
                     else str(terminated)
                 )
-        rc = 0
-    except Exception:
+        rc = 1 if terminal == "empty_inventory" else 0
+        if rc:
+            failure_reason = "empty_inventory"
+    except BaseException as primary:
+        if lifecycle_started:
+            try:
+                from core.run.metadata import cancel_run, fail_run, interrupt_run
+
+                if isinstance(primary, KeyboardInterrupt):
+                    cancel_run(out_dir, expected_command="audit")
+                elif isinstance(primary, Exception):
+                    fail_run(out_dir, str(primary), expected_command="audit")
+                else:
+                    interrupt_run(out_dir, type(primary).__name__, expected_command="audit")
+            except BaseException as cleanup:
+                if isinstance(primary, Exception) and not isinstance(cleanup, Exception):
+                    raise  # Preserve this exact protected cleanup and traceback.
+                # A protected dispatch terminal outranks every retirement fault.
+                try:
+                    primary.add_note(f"Lifecycle retirement failed: {type(cleanup).__name__}")
+                except BaseException:
+                    pass
+        if not isinstance(primary, Exception):
+            raise
         logger.exception("Audit pipeline failed")
         rc = 1
+        failure_reason = "audit_pipeline_exception"
 
     wall_s = time.monotonic() - t0
     print(f"  [{_ts()}] Audit finished in {wall_s:.0f}s (rc={rc})", flush=True)
@@ -1785,7 +1875,35 @@ def _run_audit_on_target(
     outcomes_by_id, bare_key_entries = _parse_audit_log_outcomes(
         out_dir / ".audit-log.jsonl",
     )
+    if audit_health is not None:
+        audit_health.update(returncode=rc, reason=failure_reason,
+                            audit_dir=str(out_dir)[:512], partial_results=bool(rc))
     return outcomes_by_id, bare_key_entries, out_dir
+
+
+def _audit_failure_summary(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Distinct failed audit groups; label scores remain partial DATA."""
+    failures = {}
+    for row in rows:
+        marker = row.get("audit_failure")
+        if marker is None:
+            continue
+        reason, audit_dir, code = "invalid_audit_failure_metadata", "", 1
+        if type(marker) is dict:
+            if marker.get("reason") in ("audit_pipeline_exception", "empty_inventory"):
+                reason = marker["reason"]
+            if type(marker.get("audit_dir")) is str:
+                audit_dir = marker["audit_dir"][:512]
+            if type(marker.get("returncode")) is int and marker["returncode"] != 0:
+                code = marker["returncode"]
+        repo = row.get("repo", "")
+        model = row.get("model", "")
+        repo = repo[:128] if type(repo) is str else ""
+        model = model[:128] if type(model) is str else ""
+        key = (repo, model, audit_dir, code, reason)
+        failures[key] = {"repo": repo, "model": model, "audit_dir": audit_dir,
+                         "returncode": code, "reason": reason, "partial_results": True}
+    return list(failures.values())
 
 
 def _iter_audit_log_rows(log_path: Path) -> Iterator[dict[str, Any]]:
@@ -2719,7 +2837,7 @@ def _format_summary(
     ))
 
     attribution = compute_attribution(results)
-    if attribution.checked:
+    if results:
         lines.append("")
         lines.append(format_attribution_report(attribution))
 
@@ -3696,6 +3814,12 @@ def main(argv: list[str] | None = None) -> int:
         meta["label_attributed_fresh_usd"] = round(
             fresh_attributed_usd, 4,
         )
+    audit_failures = _audit_failure_summary(results)
+    meta["audit_failure_groups"] = len(audit_failures)
+    meta["audit_infrastructure_errors"] = len(audit_failures)
+    meta["audit_failures"] = audit_failures
+    meta["pipeline_health"] = "failed" if audit_failures else "no_failure_recorded"
+    meta["results_are_partial"] = bool(audit_failures)
     _write_results(results, args.output, meta=meta)
     print(f"\nResults written to {args.output}")
 
@@ -3804,7 +3928,9 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         from core.audit.learning import extract_fp_patterns, save_corrections
-        fp_patterns = extract_fp_patterns(results)
+        fp_patterns = extract_fp_patterns(
+            [row for row in results if row.get("audit_failure") is None],
+        )
         if fp_patterns:
             corrections_dir = args.output.parent
             save_corrections(fp_patterns, corrections_dir)
@@ -3819,9 +3945,15 @@ def main(argv: list[str] | None = None) -> int:
 
     print()
     model_label = meta["model_resolved"]
-    return _emit_summary(
+    summary_rc = _emit_summary(
         results, wall_total_s, model_label, args.output, spend=spend,
     )
+    if audit_failures:
+        print(f"Audit pipeline failed in {len(audit_failures)} group(s); "
+              "label evidence retained as partial DATA, not healthy E2E results.",
+              file=sys.stderr)
+        return 1
+    return summary_rc
 
 
 if __name__ == "__main__":

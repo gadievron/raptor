@@ -122,6 +122,12 @@ _EXT_LANG = {
     ".rs": "rust",
 }
 
+# Canonical inventory aliases retain this consumer's existing language vocabulary.
+_EXT_LANG.update({
+    alias: _EXT_LANG[family]
+    for alias, family in ((".pyw", ".py"), (".mts", ".ts"), (".cts", ".ts"))
+})
+
 # Semgrep rule ``languages`` entries normalised to the _EXT_LANG space.
 _SEMGREP_LANG_ALIASES = {
     "py": "python",
@@ -799,10 +805,16 @@ def merge_engine_outcomes(
     return a
 
 
+def _label_language(path: str) -> str | None:
+    suffix = Path(path).suffix
+    # GNU uppercase .C is C++, matching inventory classification before case folding.
+    return "cpp" if suffix == ".C" else _EXT_LANG.get(suffix.lower())
+
+
 def _label_languages(labels: list[Any]) -> set:
     return {
         lang for lang in (
-            _EXT_LANG.get(Path(label.source.file).suffix.lower())
+            _label_language(label.source.file)
             for label in labels
         )
         if lang
@@ -1121,7 +1133,7 @@ def _label_cwes(label: Any) -> frozenset[str]:
 def _language_compatible(rule: RuleInfo, label: Any) -> bool:
     if not rule.languages or rule.languages & _WILDCARD_LANGS:
         return True
-    lang = _EXT_LANG.get(Path(label.source.file).suffix.lower())
+    lang = _label_language(label.source.file)
     return lang is not None and lang in rule.languages
 
 
