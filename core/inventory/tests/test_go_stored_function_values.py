@@ -57,7 +57,7 @@ def test_storage_loss_survives_stale_inventory_rebuild(tmp_path):
     from core.inventory import save_checklist
     first = inventory(tmp_path, "var dispatch = leaf", "")
     old = deepcopy(first)
-    old["parse_fingerprint"] = old["parse_fingerprint"].replace("|go-quality=8|", "|go-quality=3|")
+    old["parse_fingerprint"] = old["parse_fingerprint"].replace("|go-quality=9|", "|go-quality=3|")
     old["files"][0]["call_graph"]["quality_losses"].pop("stored_function_value")
     save_checklist(str(tmp_path / "inventory"), old)
     second = build_inventory(str(tmp_path / "source"), str(tmp_path / "inventory"), parallel=False)

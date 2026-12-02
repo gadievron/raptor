@@ -2925,6 +2925,23 @@ class _GoCallGraph:
             pending.extend(node.named_children)
         return result
 
+    def _value_expression(self, expression):
+        """Unwrap only bounded, single-child grouping in captured value use.
+
+        Parentheses preserve the value; exceeding this local budget discloses
+        loss instead of allowing an unsupported absence conclusion.
+        """
+        if not self._source_matches:
+            return None
+        depth = 0
+        while expression.type == "parenthesized_expression":
+            if depth >= 32 or len(expression.named_children) != 1 or expression.has_error:
+                self._loss("value_reference_grouping")
+                return None
+            expression = expression.named_children[0]
+            depth += 1
+        return expression
+
     def _interface_method_value(self, expression) -> bool:
         """An explicit method of an unchanged directly typed interface parameter.
 
@@ -3028,6 +3045,9 @@ class _GoCallGraph:
                                if expression_list.type == "expression_list"
                                else [expression_list])
                 for expression in expressions:
+                    expression = self._value_expression(expression)
+                    if expression is None:
+                        continue
                     if self._interface_method_value(expression):
                         self._loss("interface_method_value")
                     if expression.type != self._IDENT_NODE:
@@ -3043,6 +3063,9 @@ class _GoCallGraph:
             if value is not None:
                 expressions = (value.named_children if value.type == "expression_list" else [value])
                 for expression in expressions:
+                    expression = self._value_expression(expression)
+                    if expression is None:
+                        continue
                     if self._interface_method_value(expression):
                         self._loss("interface_method_value")
                     if expression.type != self._IDENT_NODE:
@@ -3057,14 +3080,15 @@ class _GoCallGraph:
             is_key = (parent is not None and parent.type == "keyed_element"
                       and parent.child_by_field_name("key") == node)
             if not is_key and len(node.named_children) == 1:
-                expression = node.named_children[0]
-                if self._interface_method_value(expression):
-                    self._loss("interface_method_value")
-                if expression.type == self._IDENT_NODE:
-                    name = self._token(expression)
-                    if (name in self._unique_function_values
-                            and not any(name in scope for scope in self._value_bindings)):
-                        self._loss("composite_function_value")
+                expression = self._value_expression(node.named_children[0])
+                if expression is not None:
+                    if self._interface_method_value(expression):
+                        self._loss("interface_method_value")
+                    if expression.type == self._IDENT_NODE:
+                        name = self._token(expression)
+                        if (name in self._unique_function_values
+                                and not any(name in scope for scope in self._value_bindings)):
+                            self._loss("composite_function_value")
 
         if node.type == self._CALL_NODE:
             self._visit_call(node)
@@ -3175,6 +3199,9 @@ class _GoCallGraph:
         for arguments in node.named_children:
             if arguments.type == self._ARG_LIST_NODE:
                 for argument in arguments.named_children:
+                    argument = self._value_expression(argument)
+                    if argument is None:
+                        continue
                     if self._interface_method_value(argument):
                         self._loss("interface_method_argument")
                     if argument.type == self._IDENT_NODE:
