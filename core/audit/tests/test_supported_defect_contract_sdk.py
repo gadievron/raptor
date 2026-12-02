@@ -12,6 +12,43 @@ from core.inventory import build_inventory, save_checklist
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 from core.run.metadata import tracked_run
 from core.testing.audit_shutdown import isolated_audit_shutdown
+
+def _wire_nonnull_contract(root,node):
+    """Resolve only local Pydantic refs and one nullable branch from real wire.
+
+    This is test-only inspection, never response repair/schema substitution.
+    Unknown/ambiguous/cyclic/external schemas fail rather than become opaque.
+    """
+    assert type(root) is dict and type(node) is dict
+    node=dict(node);nullable=False;seen=set()
+    for _ in range(16):
+        if '$ref' in node:
+            assert set(node)<={'$ref','description','title','default'}
+            pointer=node['$ref'];assert type(pointer) is str
+            assert pointer.startswith(('#/$defs/','#/definitions/'))
+            assert pointer not in seen;seen.add(pointer)
+            target=root
+            for token in pointer[2:].split('/'):
+                token=token.replace('~1','/').replace('~0','~')
+                assert type(target) is dict and token in target
+                target=target[token]
+            assert type(target) is dict
+            node={**target,**{k:v for k,v in node.items() if k!='$ref'}}
+            continue
+        if 'anyOf' in node:
+            assert set(node)<={'anyOf','description','title','default'}
+            branches=node['anyOf'];assert type(branches) is list and len(branches)==2
+            nulls=[b for b in branches if b=={'type':'null'}]
+            rest=[b for b in branches if b!={'type':'null'}]
+            assert len(nulls)==len(rest)==1 and type(rest[0]) is dict
+            nullable=True
+            node={**rest[0],**{k:v for k,v in node.items() if k!='anyOf'}}
+            continue
+        assert not ({'allOf','oneOf','not','if','then','else'} & set(node))
+        assert type(node.get('type')) is str and node['type']!='null'
+        return node,nullable
+    raise AssertionError('wire schema reference/nullable normalization exceeds bound')
+
 SOURCES={
  'local':'export function inspect_value(value) {\n const local=document.implementation.createHTMLDocument("");\n local.body.innerHTML=value;\n}',
  'passed':'export function inspect_value(value, consume) {\n const local=document.implementation.createHTMLDocument("");\n local.body.innerHTML=value;\n consume(local);\n}',
@@ -106,13 +143,24 @@ def test_supported_defect_contract_native_sdk_preserves_source_and_response(
         tool_schemas=[tool['input_schema']for tool in request['tools']
             if 'input_schema'in tool and 'intent_trace'in tool['input_schema'].get('properties',{})]
         actual_schema,=tool_schemas
-        trace=actual_schema['properties']['intent_trace']
-        trace_fields=trace['items']['properties']
-        assert trace['type']=='array'and trace_fields['diverges']['type']=='boolean'
+        trace,trace_nullable=_wire_nonnull_contract(actual_schema,actual_schema['properties']['intent_trace'])
+        assert trace['type']=='array' and trace_nullable is True
+        item,item_nullable=_wire_nonnull_contract(actual_schema,trace['items'])
+        assert item['type']=='object' and item_nullable is False
+        trace_fields=item['properties']
+        assert set(trace_fields)=={'lines','intent','actual','diverges'}
+        assert set(item['required'])=={'lines','intent','actual'}
+        assert 'intent_trace' not in actual_schema.get('required',[])
+        for name in ('lines','intent','actual'):
+            field,nullable=_wire_nonnull_contract(actual_schema,trace_fields[name])
+            assert field['type']=='string' and nullable is False
+        diverges,diverges_nullable=_wire_nonnull_contract(actual_schema,trace_fields['diverges'])
+        assert diverges['type']=='boolean' and diverges_nullable is True
+        assert 'const' not in diverges and 'enum' not in diverges
         assert 'candidate question, not an established defect or requirement' in trace['description']
         assert 'source-supported contract, data/control-flow violation and security impact' in trace['description']
         assert 'Label inferred intent as inference' in trace_fields['intent']['description']
-        assert 'does not establish a defect' in trace_fields['diverges']['description']
+        assert 'does not establish a defect' in diverges['description']
         assert 'that gap IS the bug' not in schema
         # Observe unchanged actual source and original response across ALL
         # controlled statuses; source variants carry no expected gold verdict.
