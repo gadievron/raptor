@@ -58,7 +58,7 @@ def reserve_late_observation(out_dir, *, pass_id, attempt_id, generation, occurr
 def _sync_directory(path):
     flags = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0)
     flags |= getattr(os, 'O_NOFOLLOW', 0)
-    descriptor = os.open(path, flags)
+    descriptor = os.open(path, flags)  # raw-open: directory fsync uses O_DIRECTORY and O_NOFOLLOW flags assembled above
     try:
         os.fsync(descriptor)
     finally:
@@ -98,7 +98,7 @@ def retain_late_observation(out_dir, *, pass_id, attempt_id, generation, occurre
         flags = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0)
         flags |= getattr(os, 'O_NOFOLLOW', 0)
         try:
-            parent = os.open(directory, flags)
+            parent = os.open(directory, flags)  # raw-open: parent directory fd uses the O_DIRECTORY and O_NOFOLLOW flags above
             try:
                 descriptor = os.open('observation.json', os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0), dir_fd=parent)
                 with os.fdopen(descriptor, 'rb') as stream:
@@ -150,7 +150,7 @@ def retain_late_successor(out_dir, *, pass_id, attempt_id, generation, occurrenc
     # gate read is bounded well above the raw content cap instead.
     bound = 8 * _MAX_CONTENT_BYTES
     try:
-        parent = os.open(directory, flags)
+        parent = os.open(directory, flags)  # raw-open: parent directory fd uses the O_DIRECTORY and O_NOFOLLOW flags above
     except FileNotFoundError:
         raise ValueError('late_successor_observation_missing') from None
     try:
@@ -177,7 +177,7 @@ def retain_late_successor(out_dir, *, pass_id, attempt_id, generation, occurrenc
         ((_storage_args_19 := (destination, text)), (_storage_kwargs_19 := {'mode': 384, 'root': Path(out_dir), 'replace': False}), [row[2] for row in _storage_bindings[1] if row[0] is _storage_bindings[0] and row[1] == 'write_text_atomically'][0](*_storage_args_19, **_storage_kwargs_19) if type(_storage_bindings) is tuple and len(_storage_bindings) == 6 and (type(_storage_bindings[0]) is dict) and (type(_storage_bindings[5]) is dict) and frozenset(map(id,map(type,dict.keys(_storage_bindings[0])))).issubset((id(str),)) and frozenset(map(id,map(type,dict.keys(_storage_bindings[5])))).issubset((id(str),)) and (dict.get(_storage_bindings[0], '_STORAGE_DEFINITIONS') is _storage_bindings) and (type(_storage_bindings[1]) is tuple) and (type(_storage_bindings[2]) is tuple) and all([type(row) is tuple and len(row) == 11 and (type(row[0]) is dict) and frozenset(map(id,map(type,dict.keys(row[0])))).issubset((id(str),)) and (type(row[1]) is str) and (type(row[2]) is _StorageFunctionType) and (dict.get(row[0], row[1]) is row[2]) and (row[2].__code__ is row[3]) and (row[2].__globals__ is row[4]) and (row[2].__defaults__ is row[5]) and (row[5] is None or (type(row[5]) is tuple and len(row[5]) == len(row[6]) and all([item is original for item, original in zip(row[5], row[6])]))) and (row[2].__kwdefaults__ is row[7]) and (row[7] is None or (type(row[7]) is dict and frozenset(map(id,map(type,dict.keys(row[7])))).issubset((id(str),)) and (len(row[7]) == len(row[8])) and all([dict.get(row[7], key) is original for key, original in row[8]]))) and (row[2].__closure__ is row[9]) and (row[9] is None or (type(row[9]) is tuple and len(row[9]) == len(row[10]) and all([cell.cell_contents is original for cell, original in zip(row[9], row[10])]))) for row in _storage_bindings[1]]) and all([type(row) is tuple and len(row) == 3 and (type(row[0]) is dict) and frozenset(map(id,map(type,dict.keys(row[0])))).issubset((id(str),)) and (type(row[1]) is str) and (dict.get(row[0], row[1]) is row[2]) for row in _storage_bindings[2]]) and (type(_storage_bindings[3]) is type) and (len(type.__getattribute__(_storage_bindings[3], '__dict__')) == len(_storage_bindings[4])) and all([type(key) is str and type.__getattribute__(_storage_bindings[3], '__dict__').get(key) is original for key, original in _storage_bindings[4]]) else (_ for _ in ()).throw(ValueError('late_storage_definition_changed')))[2]
     except FileExistsError:
         try:
-            parent = os.open(directory, flags)
+            parent = os.open(directory, flags)  # raw-open: parent directory fd uses the O_DIRECTORY and O_NOFOLLOW flags above
             try:
                 existing_record = os.open('successor.json', os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0), dir_fd=parent)
                 with os.fdopen(existing_record, 'rb') as stream:
