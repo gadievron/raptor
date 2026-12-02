@@ -158,7 +158,7 @@ report.close()
 '''
     env = safe_subprocess_env(strip_target_markers=True)
     env.update(HOME=str(home), TMPDIR=str(scratch))
-    result = subprocess.run([sys.executable, '-I', '-c', program, str(root), str(report)],
+    result = subprocess.run([sys.executable, '-I', '-B', '-c', program, str(root), str(report)],
                             cwd=home, env=env, capture_output=True, text=True, timeout=20)
     assert result.returncode == 0, result.stderr
     assert json.loads(report.read_text()) == {'lines': ['owned stdout']}

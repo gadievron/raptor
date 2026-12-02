@@ -90,7 +90,7 @@ def test_binary_abi_refuses_fifo_without_waiting_for_a_writer(tmp_path):
                "from pathlib import Path; "
                "from core.audit.integer_abi import binary_integer_abi; "
                "assert binary_integer_abi(Path(sys.argv[1])) is None")
-    result = subprocess.run([sys.executable, "-I", "-c", program, str(fifo)],
+    result = subprocess.run([sys.executable, "-I", "-B", "-c", program, str(fifo)],
                             capture_output=True, text=True, timeout=5)
     assert result.returncode == 0, result.stderr
 

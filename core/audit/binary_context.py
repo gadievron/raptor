@@ -14,6 +14,9 @@ from a scanned repo.
 """
 
 from __future__ import annotations
+from types import FunctionType as _BinaryFunctionType, ModuleType as _BinaryModuleType
+from .binary_endpoint_registry import SEALED_CHECKER as _BINARY_CHECKER_BINDING, SEALED_ACCESSOR as _BINARY_ACCESSOR_BINDING, PEERS as _BINARY_ENDPOINT_PEERS
+
 
 import logging
 import os
@@ -22,7 +25,11 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, BinaryIO, cast
+from typing import Any, BinaryIO, TYPE_CHECKING, cast
+
+if TYPE_CHECKING is True:
+    _binary_call_kwargs = {}  # type: dict[str, object]
+
 
 from core.inventory.binary_builder import BINARY_PATH_PREFIX
 from core.source.lines import splitlines_prefix
@@ -37,13 +44,11 @@ logger = logging.getLogger(__name__)
 #: per-key in-flight collapse — concurrent review workers raced the
 #: previous bare dict's check-then-set into duplicate parses.
 _REDB_MEMO: "BoundedMemo[Any]" = BoundedMemo(32)
-
 #: Target-binary content hashes keyed by path and complete physical version.
 #: Stable repeated lookups reuse a digest; inode replacement or a write with
 #: restored mtime invalidates it. Reads check the opened descriptor and path
 #: before reuse. These checks do not create an immutable binary/build snapshot.
 _TARGET_SHA_MEMO: "BoundedMemo[str]" = BoundedMemo(32)
-
 #: One sandboxed GhidraServer per analysed binary, booted lazily the
 #: first time a checklist function has no cached decompilation and
 #: reused for the rest of the run (JVM boot ~4s once vs per call).
@@ -53,8 +58,6 @@ _TARGET_SHA_MEMO: "BoundedMemo[str]" = BoundedMemo(32)
 _SERVER_CACHE: dict[str, Any] = {}
 _SERVER_CACHE_LOCK = threading.Lock()
 _SERVER_BOOT_LOCKS: dict[str, threading.Lock] = {}
-
-
 def _lazy_decompile(
     binary_path: str, function_name: str, address,
     out_dir: Path | None = None,
@@ -264,16 +267,21 @@ def _binary_content_version(st: os.stat_result) -> tuple[int, ...]:
     return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
 
 
-def _target_content_sha(target: Path) -> str | None:
+def _target_content_sha(target: Path, *, max_bytes: int | None = None) -> str | None:
     """Hash a stable regular descriptor or reuse its exact physical version.
 
     Unavailable or changing reads remain unknown and are not cached as a
-    successful computation. A final path check also guards cache hits. This is
-    a before/after check, not immutable extraction or build correspondence.
+    successful computation. A final path check also guards cache hits. A
+    supplied byte ceiling is checked before cache lookup and limits actual
+    stream reads to that ceiling plus one overflow-detection byte. This is a
+    before/after check, not immutable extraction or build correspondence.
     """
+    if max_bytes is not None and (type(max_bytes) is not int or max_bytes < 0):
+        return None
     try:
         before = target.stat()
-        if not stat.S_ISREG(before.st_mode):
+        if (not stat.S_ISREG(before.st_mode)
+                or (max_bytes is not None and before.st_size > max_bytes)):
             return None
         resolved = target.resolve()
         version = _binary_content_version(before)
@@ -292,7 +300,23 @@ def _target_content_sha(target: Path) -> str | None:
         with preserving_stream_error(stream):
             if _binary_content_version(os.fstat(stream.fileno())) != version:
                 raise OSError("binary changed before content read")
-            digest = sha256_fileobj(cast(BinaryIO, stream))
+            if max_bytes is None:
+                digest = sha256_fileobj(cast(BinaryIO, stream))
+            else:
+                # The extra byte distinguishes exact-limit EOF from growth.
+                # Never read an unbounded stream before enforcing the ceiling.
+                from hashlib import sha256
+                observed = 0
+                hasher = sha256()
+                while True:
+                    chunk = stream.read(min(1024 * 1024, max_bytes - observed + 1))
+                    if not chunk:
+                        break
+                    observed += len(chunk)
+                    if observed > max_bytes:
+                        raise OSError("binary exceeds content read limit")
+                    hasher.update(chunk)
+                digest = hasher.hexdigest()
             if (_binary_content_version(os.fstat(stream.fileno())) != version
                     or _binary_content_version(target.stat()) != version):
                 raise OSError("binary changed during content read")
@@ -617,6 +641,25 @@ def assemble_binary_context(
     shape; ``db`` may be passed directly (tests, callers holding one)
     or is located via :func:`find_redb`.
     """
+    _bc=_BINARY_CHECKER_BINDING
+    _bf=_bc[0]
+    if (type(_bf) is not _BinaryFunctionType or _bf.__code__ is not _bc[1]
+            or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
+            or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
+            or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
+            or type(_bc[2]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[2]))
+            or dict.get(_bc[2],'binding_current') is not _bf
+            or type(_bc[5]) is not _BinaryModuleType
+            or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
+            or type(_bc[7]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[7]))
+            or dict.get(_bc[7],'modules') is not _bc[8]
+            or type(_bc[8]) is not dict or any(type(_bk) is not str for _bk in dict.keys(dict.copy(_bc[8])))
+            or dict.get(_bc[8],_bc[6]) is not _bc[5]
+            or type(_BINARY_ENDPOINT_PEERS) is not dict
+            or any(type(_bk) is not str for _bk in dict.keys(_BINARY_ENDPOINT_PEERS))):
+        raise ValueError('original_binary_endpoint_checker_changed')
+    if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('capture_original_binary_view',)):
+        raise ValueError('original_binary_endpoint_definition_changed')
     from .binary_review_scope import capture_binary_module
 
     module_snapshot = capture_binary_module(target_path)
@@ -667,6 +710,7 @@ def assemble_binary_context(
         "line_end": None,
         "address": address,
         "is_binary": True,
+        "language": "c",
         "target_path": str(target_path),
     }
 
@@ -792,6 +836,45 @@ def assemble_binary_context(
     ctx["_binary_analysis_projection_sha256"] = analysis_projection
     ctx["_binary_module_snapshot"] = (module_snapshot if module_snapshot is not None
                                       and module_snapshot.current() else None)
+    _bc=_BINARY_CHECKER_BINDING
+    _bf=_bc[0]
+    if (type(_bf) is not _BinaryFunctionType or _bf.__code__ is not _bc[1]
+            or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
+            or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
+            or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
+            or type(_bc[2]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[2]))
+            or dict.get(_bc[2],'binding_current') is not _bf
+            or type(_bc[5]) is not _BinaryModuleType
+            or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
+            or type(_bc[7]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[7]))
+            or dict.get(_bc[7],'modules') is not _bc[8]
+            or type(_bc[8]) is not dict or any(type(_bk) is not str for _bk in dict.keys(dict.copy(_bc[8])))
+            or dict.get(_bc[8],_bc[6]) is not _bc[5]
+            or type(_BINARY_ENDPOINT_PEERS) is not dict
+            or any(type(_bk) is not str for _bk in dict.keys(_BINARY_ENDPOINT_PEERS))):
+        raise ValueError('original_binary_endpoint_checker_changed')
+    if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('capture_original_binary_view',)):
+        raise ValueError('original_binary_endpoint_definition_changed')
+    _bc=_BINARY_CHECKER_BINDING
+    _bf=_bc[0]
+    if (type(_bf) is not _BinaryFunctionType or _bf.__code__ is not _bc[1]
+            or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
+            or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
+            or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
+            or type(_bc[2]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[2]))
+            or dict.get(_bc[2],'binding_current') is not _bf
+            or type(_bc[5]) is not _BinaryModuleType
+            or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
+            or type(_bc[7]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[7]))
+            or dict.get(_bc[7],'modules') is not _bc[8]
+            or type(_bc[8]) is not dict or any(type(_bk) is not str for _bk in dict.keys(dict.copy(_bc[8])))
+            or dict.get(_bc[8],_bc[6]) is not _bc[5]
+            or type(_BINARY_ENDPOINT_PEERS) is not dict
+            or any(type(_bk) is not str for _bk in dict.keys(_BINARY_ENDPOINT_PEERS))):
+        raise ValueError('original_binary_endpoint_checker_changed')
+    if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('capture_original_binary_view',)):
+        raise ValueError('original_binary_endpoint_definition_changed')
+    _binary_call_args: tuple[object, ...]; _binary_call_kwargs: dict[str, object]; ((_binary_call_args:=(ctx,db)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_input','capture_original_binary_view') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
     return ctx
 
 
@@ -1073,3 +1156,7 @@ def _strategy_primers(strategies):
         return _load_strategy_primers(strategies)
     except Exception:
         return []
+
+
+from .original_binary_input import seal_original_binary_assembler as seal_original_binary_assembler
+((_binary_call_args:=(assemble_binary_context,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_input','seal_original_binary_assembler') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]

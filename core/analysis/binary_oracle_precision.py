@@ -495,7 +495,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {name:18}  {drv.description}")
         return 0
 
-    names = args.corpus or ["synthetic"]
+    names = list(dict.fromkeys(args.corpus or ["synthetic"]))
     unknown = [n for n in names if n not in registry]
     if unknown:
         print(f"unknown corpora: {unknown}; --list to see options",

@@ -6,6 +6,9 @@ It is transient and must not be restored from model output or journal JSON.
 """
 from __future__ import annotations
 
+from core.audit.binary_endpoint_registry import SEALED_ACCESSOR as _BINARY_ACCESSOR_BINDING
+from types import FunctionType as _BinaryFunctionType, ModuleType as _BinaryModuleType
+
 from dataclasses import dataclass, field
 from hashlib import sha256
 import re
@@ -22,15 +25,21 @@ class BinaryModuleSnapshot:
     version: tuple[int, ...]
 
     def current(self) -> bool:
-        return capture_binary_module(self.path) == self
+        # Growth already invalidates this physical version; reject it before
+        # a content read, and bound races during that read to the original size.
+        if (type(self.version) is not tuple or len(self.version) != 5
+                or type(self.version[2]) is not int or self.version[2] < 0):
+            return False
+        return capture_binary_module(self.path, max_bytes=self.version[2]) == self
 
 
-def capture_binary_module(path: Path | str) -> BinaryModuleSnapshot | None:
+def capture_binary_module(path: Path | str, *, max_bytes: int | None = None) -> BinaryModuleSnapshot | None:
     """Capture a stable regular module using the existing full-content reader.
 
     A project container is not its selected binary. Until a selected module
-    is available explicitly it remains unknown here. Before/after checks are
-    best effort; they do not make a mutable module immutable.
+    is available explicitly it remains unknown here. ``max_bytes`` bounds
+    hashing before the raw importer copies a selected module. Before/after
+    checks are best effort; they do not make a mutable module immutable.
     """
     from .binary_context import _binary_content_version, _target_content_sha
 
@@ -40,7 +49,8 @@ def capture_binary_module(path: Path | str) -> BinaryModuleSnapshot | None:
             return None
         resolved = candidate.resolve()
         before = _binary_content_version(candidate.stat())
-        digest = _target_content_sha(candidate)
+        digest = (_target_content_sha(candidate) if max_bytes is None else
+                  _target_content_sha(candidate, max_bytes=max_bytes))
         if (digest is None or candidate.resolve() != resolved
                 or _binary_content_version(candidate.stat()) != before):
             return None
@@ -134,10 +144,13 @@ class BinaryReviewPublicationScope:
             return False
 
     def anchor(self) -> str:
+        from .original_binary_callee_continuation import scope_anchor as scope_anchor
+        _binary_call_args: tuple[object, ...]; _binary_call_kwargs: dict[str, object]
+        measured=((_binary_call_args:=(self,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','scope_anchor') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+        if measured is not None:return measured
         plain = self.module_anchor()
         return (f"bin:ctx1:{self.context_digest}:{plain[4:]}"
                 if self.context_digest is not None else binary_view_anchor(self.view_identity) or plain)
-
     def module_anchor(self) -> str:
         from .record import binary_item_hash
 
@@ -297,3 +310,7 @@ def same_review_snapshot(left: KnowledgeOrigin, right: KnowledgeOrigin) -> bool:
         return False
     return ((left.file, left.function, left.line_start, left.line_end, origin_input_identity(left))
             == (right.file, right.function, right.line_start, right.line_end, origin_input_identity(right)))
+
+
+from .binary_endpoint_registry import seal_endpoints as _seal_binary_endpoint_catalog
+_ORIGINAL_BINARY_ENDPOINT_BINDINGS=_seal_binary_endpoint_catalog(('binary_view_anchor', 'capture_binary_input_identity', 'capture_binary_publication_scope'))

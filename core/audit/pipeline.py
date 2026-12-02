@@ -76,6 +76,9 @@ class AuditPipelineOpts:
     budget: int | None = None
     strategy_filter: str | None = None
     integer_abi: IntegerABIInput = None
+    # Explicit raw-binary original producer selection; never external cache authority.
+    binary_native_backend_path: str | None = None
+    binary_native_initial_only: bool = False
     review_passes: int = 1
     batch_sloc_threshold: int | None = None
     include_kinds: set | None = None
@@ -521,6 +524,7 @@ def _build_orchestrator_config(
         max_propagation_depth=opts.max_propagation_depth,
         validate=opts.validate,
         no_binary_oracle=opts.no_binary_oracle,
+        binary_native_initial_only=opts.binary_native_initial_only,
         binary_verdicts=opts.binary_verdicts,
         inventory=opts.inventory,
         codeql_db_path=opts.codeql_db_path,
@@ -606,6 +610,23 @@ def run_audit_pipeline(opts: AuditPipelineOpts):
 
     from core.audit.llm_review import make_review_fn
     from core.audit.orchestrator import run_orchestrator
+
+    selected_binary_backend = validate_native_binary_selection(
+        opts.target_path, opts.binary_native_backend_path,
+        review_passes=opts.review_passes, models=opts.models,
+        resume_segment=opts.resume_segment, same_run_reuse=opts.same_run_reuse,
+        prior_journal_dirs=opts.prior_journal_dirs,
+        initial_only=opts.binary_native_initial_only)
+    if selected_binary_backend is not None:
+        # Require original maintained CLI persistence before client/factory.
+        from core.audit.resume import load_run_config
+        persisted = load_run_config(opts.out_dir)
+        if (type(persisted) is not dict
+                or persisted.get('binary_native_backend_path') != selected_binary_backend
+                or persisted.get('binary_native_initial_only') is not True
+                or type(persisted.get('target_path')) is not str
+                or Path(persisted['target_path']).resolve() != Path(opts.target_path).resolve()):
+            raise ValueError('native binary persisted selection unavailable')
 
     _maybe_auto_siblings(opts)
 

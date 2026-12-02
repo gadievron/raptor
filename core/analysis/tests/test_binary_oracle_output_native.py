@@ -43,7 +43,7 @@ def runner(tmp_path, monkeypatch, native_host):
         return result
     monkeypatch.setattr(sandbox, 'run', observe)
     def invoke(program):
-        lines = list(oracle._stream([sys.executable, '-I', '-S', '-c', program],
+        lines = list(oracle._stream([sys.executable, '-I', '-B', '-S', '-c', program],
                                     timeout=30, binary=binary))
         assert seen
         expected = 'mount-ns' if sys.platform == 'linux' else 'seatbelt'

@@ -3614,6 +3614,249 @@ def _schedule_original_full_publication(runtime,publication):
     runtime.notify()
 
 
+def _bind_original_binary_archive_return_producer():
+    """Loader-private legacy callback attribution, never native authority."""
+    from dataclasses import dataclass, fields
+    from types import CodeType, MemberDescriptorType
+    from weakref import ref
+    from pathlib import Path
+    import sys
+    from core.json import dumps_canonical
+    from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+    wrap = AuditKnowledgeRuntime.wrap_review
+    wrap_code = wrap.__code__
+    review_code = next(value for value in wrap_code.co_consts
+                       if type(value) is CodeType and value.co_name == "review")
+    registry = {}
+    lock = RLock()
+
+    @dataclass(frozen=True, eq=False, slots=True, weakref_slot=True)
+    class Return:
+        runtime: object
+        ctx: object
+        config: object
+        origin: object
+        scope: object
+        attempt_id: str
+
+    names = ("runtime", "ctx", "config", "origin", "scope", "attempt_id")
+    descriptors = tuple(type.__getattribute__(Return, "__dict__")[name] for name in names)
+    original_mro = type.__getattribute__(Return, "__mro__")
+    absent = object()
+    layout_names = (*names, "__eq__", "__hash__", "__getattribute__", "__getattr__")
+    original_layout = tuple((base, name, type.__getattribute__(base, "__dict__").get(name, absent))
+        for base in original_mro for name in layout_names)
+
+    def values(ticket):
+        if (type(ticket) is not Return or type.__getattribute__(Return, "__mro__") is not original_mro
+                or any(type.__getattribute__(base, "__dict__").get(name, absent) is not original
+                       for base, name, original in original_layout)):
+            raise ValueError("binary_archive_original_return_layout_changed")
+        # Retained original C slot descriptors, never ordinary class/instance
+        # attribute lookup, Python properties, hash or referent equality.
+        return tuple(MemberDescriptorType.__get__(descriptor, ticket, Return) for descriptor in descriptors)
+
+    def lookup(ticket):
+        if type(ticket) is not Return:
+            return None
+        with lock:
+            registered = registry.get(id(ticket))
+            return registered[1] if registered is not None and registered[0]() is ticket else None
+
+    def register(ticket, row):
+        key = id(ticket)
+        def gone(original):
+            with lock:
+                current = registry.get(key)
+                if current is not None and current[0] is original:
+                    registry.pop(key, None)
+        registry[key] = (ref(ticket, gone), row)
+
+    def plain(value, depth=0):
+        if depth > 8:
+            raise ValueError("binary_archive_primitive_depth")
+        kind = type(value)
+        if value is None:
+            return ("null",)
+        if kind in (str, bool, int):
+            return (kind.__name__, value)
+        if kind is tuple and len(value) <= 32:
+            return ("tuple", tuple(plain(item,depth+1) for item in value))
+        raise ValueError("binary_archive_nonprimitive_input")
+
+    def input_pin(scope, origin, ctx):
+        from .binary_review_scope import (BinaryReviewPublicationScope, BinaryKnowledgeOrigin,
+            BinaryModuleSnapshot, BinaryInputIdentity)
+        if (type(scope) is not BinaryReviewPublicationScope or type(origin) is not BinaryKnowledgeOrigin
+                or type(scope.module) is not BinaryModuleSnapshot
+                or type(scope.view_identity) is not BinaryInputIdentity
+                or type(origin.binary_identity) is not BinaryInputIdentity
+                or scope.view_context is not ctx or type(ctx) is not dict):
+            raise ValueError("binary_archive_original_input_unavailable")
+        module = scope.module
+        if type(module.path) is not type(Path()) or type(module.resolved_path) is not type(Path()):
+            raise ValueError("binary_archive_original_path_unavailable")
+        identity = lambda value: tuple(plain(object.__getattribute__(value, field.name))
+                                        for field in fields(BinaryInputIdentity))
+        return ((str(module.path), str(module.resolved_path), plain(module.sha256), plain(module.version)),
+                identity(scope.view_identity), identity(origin.binary_identity),
+                tuple(plain(getattr(scope, key)) for key in ("file", "function", "address", "size")),
+                tuple(plain(getattr(origin, key)) for key in
+                      ("pass_id", "file", "function", "line_start", "line_end", "source_identity")))
+
+    def real_frame(frame, runtime, ctx, config, origin, scope, attempt):
+        values = frame.f_locals
+        return (AuditKnowledgeRuntime.wrap_review is wrap and wrap.__code__ is wrap_code
+            and frame.f_code is review_code and frame.f_globals is globals()
+            and values.get("self") is runtime and values.get("ctx") is ctx
+            and values.get("config") is config and values.get("origin") is origin
+            and values.get("binary_scope") is scope and values.get("attempt_id") == attempt)
+
+    def path_text(value):
+        if type(value) is str or type(value) is type(Path()):
+            return str(value)
+        raise ValueError("binary_archive_original_path_shape")
+
+    def stable(ticket, row, scope):
+        runtime,ctx,config,origin,original_scope,attempt = values(ticket)
+        return (tuple(id(value) for value in (runtime,ctx,config,origin,original_scope)) == row["ids"]
+            and type(attempt) is str and attempt == row["attempt"]
+            and tuple(path_text(value) for value in (config.target_path,
+                config.out_dir,runtime.target_root)) == row["config_paths"]
+            and runtime._accounting_config is None and not runtime._closed
+            and id(original_scope.module) == row["module_id"]
+            and id(original_scope.view_identity) == row["view_id"]
+            and id(origin.binary_identity) == row["origin_view_id"]
+            and scope.module is original_scope.module and scope.view_identity is original_scope.view_identity
+            and input_pin(original_scope,origin,ctx) == row["pin"]
+            and input_pin(scope,origin,ctx) == row["pin"])
+
+    def model_fields(outcome):
+        from .orchestrator import ReviewOutcome
+        if type(outcome) is not ReviewOutcome or type(outcome.review_result) is not dict:
+            raise ValueError("binary_archive_actual_outcome_unavailable")
+        result = outcome.review_result
+        length = len(result)
+        if length > 1024:
+            raise ValueError("binary_archive_model_keys_bound")
+        rows = tuple(dict.items(result))
+        if len(rows) != length or any(type(key) is not str for key, _ in rows):
+            raise ValueError("binary_archive_model_keys_shape")
+        return {key:value for key,value in rows if key not in
+            ("review_claims", "binary_review_binding", "binary_initial_type_delivery")}
+
+    def material(outcome, keys):
+        from .assessment_record import _bounded_plain
+        from .orchestrator import ReviewOutcome
+        if type(outcome) is not ReviewOutcome or type(outcome.review_result) is not dict:
+            raise ValueError("binary_archive_actual_outcome_unavailable")
+        captured = model_fields(outcome)
+        if tuple(sorted(captured)) != keys:
+            raise ValueError("binary_archive_original_model_keyset_changed")
+        value = {key:getattr(outcome,key) for key in
+                 ("file","function","line","status","body","hypothesis","hypotheses","cost_usd","model")}
+        value["model_fields"] = captured
+        if not _bounded_plain(value):
+            raise ValueError("binary_archive_outcome_shape")
+        return dumps_canonical(value)
+
+    def begin(runtime,ctx,config,origin,scope,attempt):
+        try:
+            if not real_frame(sys._getframe(1),runtime,ctx,config,origin,scope,attempt):
+                return None
+            ticket = Return(runtime,ctx,config,origin,scope,attempt)
+            row = {"ids":tuple(id(value) for value in (runtime,ctx,config,origin,scope)),
+                "attempt":attempt,"pin":input_pin(scope,origin,ctx),
+                "config_paths":tuple(path_text(value) for value in
+                    (config.target_path,config.out_dir,runtime.target_root)),
+                "module_id":id(scope.module),"view_id":id(scope.view_identity),
+                "origin_view_id":id(origin.binary_identity),"outcome":None,"consumer":None}
+            with lock:
+                register(ticket, row)
+            return ticket
+        except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+            raise
+        except Exception:
+            return None
+
+    def identity(ticket,row):
+        actual = values(ticket)
+        return (tuple(id(value) for value in actual[:5]) == row["ids"]
+            and type(actual[5]) is str and actual[5] == row["attempt"])
+
+    def finish(ticket,outcome):
+        if type(ticket) is not Return:
+            return
+        try:
+            runtime,ctx,config,origin,scope,attempt = values(ticket)
+            frame = sys._getframe(1)
+            if (not real_frame(frame,runtime,ctx,config,origin,scope,attempt)
+                    or frame.f_locals.get("outcome") is not outcome
+                    or frame.f_locals.get("binary_archive_capture") is not ticket):
+                return
+            with lock:
+                row = lookup(ticket)
+            if row is None or row["outcome"] is not None or not stable(ticket,row,scope):
+                return
+            keys = tuple(sorted(model_fields(outcome)))
+            snapshot = material(outcome,keys)
+            with lock:
+                if (lookup(ticket) is not row or not identity(ticket,row)
+                        or row["outcome"] is not None):
+                    return
+                row.update(outcome=ref(outcome), keys=keys, material=snapshot)
+        except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+            raise
+        except Exception:
+            return
+
+    def consume(ticket, runtime, scope, origin, outcome, attempt, history, consumer):
+        try:
+            original_runtime,_ctx,_config,original_origin,_original_scope,original_attempt = values(ticket)
+            with lock:
+                row = lookup(ticket)
+            # Every serializer/source/input check runs outside this private
+            # bookkeeping lock. These are DATA attribution checkpoints, not a
+            # claim that mutable source became atomically immutable.
+            if (row is None or row["consumer"] is not None or row["outcome"] is None
+                    or row["outcome"]() is not outcome or original_runtime is not runtime
+                    or original_origin is not origin or original_attempt != attempt
+                    or history.get("review",{}).get("attempt_id") != attempt
+                    or dumps_canonical(history.get("review",{}).get("origin")) != dumps_canonical(asdict(origin))
+                    or dumps_canonical(history.get("binary_inputs",{}).get("origin")) != dumps_canonical(asdict(origin))
+                    or not stable(ticket,row,scope)
+                    or material(outcome,row["keys"]) != row["material"]):
+                return False
+            with lock:
+                if (lookup(ticket) is not row or not identity(ticket,row)
+                        or row["consumer"] is not None or row["outcome"]() is not outcome):
+                    return False
+                row["consumer"] = ref(consumer)
+                return True
+        except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+            raise
+        except Exception:
+            return False
+
+    def current(ticket,scope,origin,outcome,consumer):
+        try:
+            _runtime,_ctx,_config,original_origin,_original_scope,_attempt = values(ticket)
+            with lock:
+                row = lookup(ticket)
+            if (row is None or row["outcome"] is None
+                    or row["outcome"]() is not outcome or original_origin is not origin
+                    or row["consumer"] is None or row["consumer"]() is not consumer
+                    or not stable(ticket,row,scope)
+                    or material(outcome,row["keys"]) != row["material"]):
+                return False
+            with lock:
+                return (lookup(ticket) is row and identity(ticket,row)
+                    and row["outcome"]() is outcome and row["consumer"]() is consumer)
+        except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+            raise
+        except Exception:
+            return False
+    return begin,finish,consume,current
 
 
 (_begin_original_binary_archive_return, _finish_original_binary_archive_return,
@@ -4194,6 +4437,187 @@ AuditKnowledgeRuntime.close,_bind_original_caller_cleanup,_bind_original_callee_
 del _original_caller_close_definition
 
 
+def _runtime_binary_round_definition():
+    from types import GetSetDescriptorType
+    from core.llm.budget_errors import LLMBudgetExceededError,LLMCallAdmissionRefused
+    CBaseException=BaseException;CException=Exception;CIsInstance=isinstance
+    CProtected=(LLMBudgetExceededError,LLMCallAdmissionRefused)
+    CType=type;CDict=dict;CSet=set;CList=list;CGet=GetSetDescriptorType
+    def reserve_original_binary_context(self,ctx,issuance,admission):
+        """Exact native binary branch; source and legacy reserve ABI unchanged."""
+        primary=None;successful=False;begun=False;cleanup_context=None;packet=None;installed=None
+        try:
+            prepared=((_binary_call_args:=(self,ctx,issuance,admission)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','begin_original_binary_round') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+            if prepared is None:return None
+            cycle,cleanup_context=prepared
+            begun=True
+            packet=((_binary_call_args:=(cycle,self,ctx,issuance,admission)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','call_original_binary_cycle') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+            if packet is None:return None
+            installed=((_binary_call_args:=(self,ctx,issuance,packet)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','install_original_binary_round') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+            if installed is None:return None
+            reservation,roots,custody,expected,aliases,method_aliases,state_pin=installed
+            CMember,CDictionary,CRef,FunctionType,absent,original_layouts,policy_roles=custody[1:]
+            layouts={id(layout[0]):layout for layout in original_layouts}
+            deadline_classes,semantic_layout,physical_layout=policy_roles
+            for namespace,name,original in aliases:
+                if (CType(namespace) is not dict or any(CType(key) is not str for key in dict.keys(namespace))
+                        or dict.get(namespace,name,absent) is not original):
+                    raise ValueError('original_binary_round_final_dependency_changed')
+            for cls,name,function in method_aliases:
+                if type.__getattribute__(cls,'__dict__').get(name) is not function:
+                    raise ValueError('original_binary_round_final_method_changed')
+            # Original C/primitive observations only. All application references are
+            # temporary; the resulting immutable pin contains identities and DATA.
+            pending=list(reversed(roots));seen=set();observed=[];retained=[];remaining=32768
+            while pending:
+                current,depth=pending.pop();retained.append(current);remaining-=1
+                if remaining<0 or depth>48:raise ValueError('original_binary_round_view_budget')
+                observed_kind=CType(current)
+                if current is None or observed_kind is bool or observed_kind is int or observed_kind is str:
+                    if observed_kind is str and len(current)>2*1024*1024:raise ValueError('original_binary_round_view_text')
+                    observed.append(('primitive',observed_kind,current));continue
+                if observed_kind is float:
+                    if current-current!=0:raise ValueError('original_binary_round_view_nonfinite')
+                    observed.append(('primitive',observed_kind,current));continue
+                if id(current) in seen:
+                    observed.append(('backref',id(observed_kind),id(current)));continue
+                seen.add(id(current))
+                if observed_kind is CRef:
+                    child=current();callback=current.__callback__
+                    observed.append(('weak',id(current),id(child),id(callback)))
+                    if child is not None:pending.append((child,depth+1))
+                    continue
+                if observed_kind is FunctionType:
+                    closure=current.__closure__;keywords=current.__kwdefaults__
+                    if (keywords is not None and (CType(keywords) is not dict or len(keywords)>256
+                            or any(CType(key) is not str for key in dict.keys(keywords)))):
+                        raise ValueError('original_binary_round_function_keywords')
+                    observed.append(('function',id(current),id(current.__code__),id(current.__globals__),
+                        id(current.__defaults__),id(keywords),id(closure),
+                        tuple((key,id(child)) for key,child in dict.items(keywords)) if keywords is not None else (),
+                        tuple(id(cell.cell_contents) for cell in closure) if closure is not None else ()))
+                    continue
+                if observed_kind is dict:
+                    if len(current)>65536:raise ValueError('original_binary_round_dictionary_budget')
+                    entries=tuple(dict.items(current));keys=[key for key,_ in entries];key_work=list(keys)
+                    while key_work:
+                        key=key_work.pop();key_type=CType(key)
+                        if key_type is str or key_type is int or key_type is bool or key is None:continue
+                        if key_type is tuple and len(key)<=8:
+                            if any(CType(child) is not str and CType(child) is not int for child in key):
+                                raise ValueError('original_binary_round_dictionary_key')
+                            continue
+                        if key_type is CRef:continue
+                        raise ValueError('original_binary_round_dictionary_key')
+                    observed.append(('dict',id(current),len(entries)))
+                    for key,child in reversed(entries):
+                        pending.append((child,depth+1));pending.append((key,depth+1))
+                    continue
+                if observed_kind is tuple or observed_kind is list:
+                    if len(current)>65536:raise ValueError('original_binary_round_sequence_budget')
+                    observed.append(('sequence',observed_kind,id(current),len(current)))
+                    pending.extend((child,depth+1) for child in reversed(current));continue
+                if observed_kind is set or observed_kind is frozenset:
+                    if len(current)>65536:raise ValueError('original_binary_round_set_budget')
+                    children=tuple(current)
+                    for child in children:
+                        child_type=CType(child)
+                        if child_type is str or child_type is int:continue
+                        if child_type is tuple and len(child)<=8 and all(CType(part) is str or CType(part) is int for part in child):continue
+                        raise ValueError('original_binary_round_set_member')
+                    # Different primitive kinds are never compared against each other.
+                    closed=tuple(sorted((('str',child) if CType(child) is str else ('int',child)
+                        if CType(child) is int else ('tuple',child)) for child in children))
+                    observed.append(('set',observed_kind,id(current),closed));continue
+                layout=dict.get(layouts,id(observed_kind))
+                if layout is None:
+                    # Opaque SDK/client/lock/code handles carry identity only and never
+                    # become receipts. Every protocol owner/input class has a layout.
+                    observed.append(('opaque',id(observed_kind),id(current)));continue
+                cls,names,mro,dictionary,slots,namespace_fields=layout
+                if (observed_kind is not cls or type.__getattribute__(cls,'__mro__') is not mro
+                        or (dictionary is not None and ((layout is not semantic_layout and (type(dictionary) is not CGet or dictionary.__name__!='__dict__'
+                    or not any(base is dictionary.__objclass__ for base in mro)
+                    or type.__getattribute__(dictionary.__objclass__,'__dict__').get('__dict__') is not dictionary))
+                or (layout is semantic_layout and (type.__getattribute__(cls,'__dict__').get('__dict__') is not None
+                    or type.__getattribute__(semantic_layout[2][1],'__dict__').get('__dict__') is not dictionary))))
+                        or any(type.__getattribute__(base,'__dict__').get(name,absent) is not original
+                            for base,name,original in namespace_fields)):
+                    raise ValueError('original_binary_round_record_layout')
+                values=[]
+                if dictionary is not None:
+                    raw=CDictionary.__get__(dictionary,current,cls)
+                    if (CType(raw) is not dict or len(raw)>512 or any(CType(key) is not str for key in dict.keys(raw))):
+                        raise ValueError('original_binary_round_record_dictionary')
+                    values=[dict.__getitem__(raw,name) for name in names]
+                else:
+                    for slot in slots:
+                        try:values.append(CMember.__get__(slot,current,cls))
+                        except AttributeError:values.append(absent)
+                observed.append(('record',id(cls),id(current),tuple(id(value) for value in values)))
+                for field_name,child in reversed(tuple(zip(names,values))):
+                    if (field_name=='deadline' and any(cls is original for original in deadline_classes)
+                            and CType(child) is float and child-child!=0):
+                        if child>0:
+                            observed.append(('policy-deadline-positive-infinity',id(cls),field_name));continue
+                        raise ValueError('original_binary_round_view_nonfinite')
+                    pending.append((child,depth+1))
+            original_observation=tuple(observed)
+            if original_observation!=expected or issuance[5][0] is not state_pin:
+                raise ValueError('original_binary_round_changed_after_install_return')
+            successful=True
+            return reservation
+        except CBaseException as error:
+            primary=error
+            raise
+        finally:
+            try:
+                if begun and not successful:
+                    # Original active-frame custody precedes every live alias,
+                    # selected cell, class namespace and helper validation.
+                    cell=issuance[5]
+                    removed_state=tuple(CList.__iter__(cell))
+                    CList.clear(cell);CList.append(cell,('retired',))
+                    original_lock,cycle_lock,reserving,active,units,cycle_raw,origin,packet_layout,reservation_layout=cleanup_context
+                    removed=[]
+                    with original_lock,cycle_lock:
+                        if CType(reserving) is CSet and all(CType(k) is tuple and len(k)==3 and CType(k[0]) is str
+                                and CType(k[1]) is str and CType(k[2]) is int for k in reserving):
+                            CSet.discard(reserving,issuance[3][0])
+                        nonce=issuance[3][3];key=issuance[3][0]
+                        selected=None
+                        expected_reservation=installed[0] if CType(installed) is tuple and len(installed)==7 else None
+                        expected_packet=packet
+                        if CType(active) is CDict and all(CType(k) is str for k in CDict.keys(active)):
+                            candidate=CDict.get(active,nonce)
+                            if CType(candidate) is reservation_layout[0] and (expected_reservation is None or candidate is expected_reservation):
+                                raw=CGet.__get__(reservation_layout[3],candidate,reservation_layout[0])
+                                if CType(raw) is CDict and all(CType(k) is str for k in CDict.keys(raw)) and CDict.get(raw,'origin') is origin:
+                                    packet=CDict.get(raw,'packet')
+                                    if CType(packet) is packet_layout[0]:
+                                        packet_raw=CGet.__get__(packet_layout[3],packet,packet_layout[0])
+                                        if CType(packet_raw) is CDict and all(CType(k) is str for k in CDict.keys(packet_raw)) and CType(CDict.get(packet_raw,'pass_id')) is str and CDict.get(packet_raw,'pass_id')==nonce:
+                                            selected=candidate
+                                            removed.append(CDict.pop(active,nonce))
+                        if selected is not None and CType(units) is CDict and all(CType(k) is tuple and len(k)==3
+                                and CType(k[0]) is str and CType(k[1]) is str and CType(k[2]) is int for k in CDict.keys(units)):
+                            if CDict.get(units,key) is selected:removed.append(CDict.pop(units,key))
+                        if CType(cycle_raw) is CDict and all(CType(k) is str for k in CDict.keys(cycle_raw)):
+                            candidate=CDict.get(cycle_raw,'_active')
+                            if CType(candidate) is packet_layout[0] and (expected_packet is None or candidate is expected_packet):
+                                packet_raw=CGet.__get__(packet_layout[3],candidate,packet_layout[0])
+                                if (CType(packet_raw) is CDict and all(CType(k) is str for k in CDict.keys(packet_raw))
+                                        and CType(CDict.get(packet_raw,'pass_id')) is str and CDict.get(packet_raw,'pass_id')==nonce):
+                                    removed.append(candidate);CDict.__setitem__(cycle_raw,'_active',None)
+                    del removed,removed_state
+
+            except CBaseException as cleanup_error:
+                if primary is None or ((not CIsInstance(cleanup_error,CException) or CIsInstance(cleanup_error,CProtected))
+                        and (CIsInstance(primary,CException) and not CIsInstance(primary,CProtected))):
+                    raise
+                try:CBaseException.add_note(primary,'original binary reservation cleanup also failed')
+                except CBaseException:pass
+    return reserve_original_binary_context
 
 AuditKnowledgeRuntime.reserve_original_binary_context=_runtime_binary_round_definition()  # type: ignore[attr-defined]  # Original definition-epoch class installation.
 del _runtime_binary_round_definition

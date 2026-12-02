@@ -62,6 +62,74 @@ def _bounded_plain(value):
     return True
 
 
+class _BinaryAssessmentInputs:
+    """Transient contextual legacy callback inputs, never native authority."""
+    def __init__(self, runtime, scope, target, origin, outcome, history, binary_return, attempt_id):
+        from weakref import ref
+        self.runtime = ref(runtime)
+        self.scope, self.target, self.origin, self.outcome = scope, target, origin, outcome
+        self.record = dumps_canonical(history.get("binary_inputs"))
+        self.view_identity = scope.view_identity
+        record = history.get("binary_inputs")
+        ctx = scope.view_context
+        self.context_owners = tuple((row["context_key"], ctx.get(row["context_key"]))
+            for row in record["contexts"])
+        from .knowledge_runtime import (_consume_original_binary_archive_return,
+                                        _original_binary_archive_return_current)
+        self.binary_return = binary_return
+        self.producer_current = _original_binary_archive_return_current
+        if not _consume_original_binary_archive_return(binary_return,runtime,scope,origin,
+                outcome,attempt_id,history,self):
+            raise ValueError("binary_assessment_not_actual_callback_return")
+
+    def current(self):
+        from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+        from .binary_review_scope import BinaryKnowledgeOrigin, BinaryReviewPublicationScope
+        from .binary_context_inputs import binary_context_record_digest
+        from .continuation_context import context_spec
+        scope, origin, outcome, runtime = self.scope, self.origin, self.outcome, self.runtime()
+        def pinned():
+            history = (outcome.review_result or {}).get("review_claims")
+            from .knowledge_runtime import _original_binary_archive_return_current
+            if (self.producer_current is not _original_binary_archive_return_current
+                    or not self.producer_current(self.binary_return,scope,origin,outcome,self)):
+                return False
+            if (runtime is None or runtime._closed or runtime._accounting_config is not None
+                    or type(scope) is not BinaryReviewPublicationScope
+                    or type(origin) is not BinaryKnowledgeOrigin
+                    or outcome.binary_publication_scope is not scope
+                    or type(scope.view_context) is not dict or not self.context_owners
+                    or any(scope.view_context.get(key) is not owner for key, owner in self.context_owners)
+                    or scope.view_identity is not self.view_identity
+                    or scope.view_identity != origin.binary_identity
+                    or scope.context_digest is None or type(history) is not dict
+                    or dumps_canonical(history.get("binary_inputs")) != self.record
+                    or binary_context_record_digest(history.get("binary_inputs")) != scope.context_digest
+                    or not scope.matches(outcome, {"file": origin.file, "name": origin.function,
+                        "line_start": 0, "address": scope.address, "size": scope.size})):
+                return False
+            review = history.get("review")
+            if type(review) is not dict:
+                return False
+            with runtime._lock:
+                owned = runtime._binary_review_scopes.get((origin.pass_id, review.get("attempt_id")))
+                return (owned is not None and owned[0] is scope and owned[1] is origin
+                        and origin.pass_id not in runtime._live_input_errors)
+        try:
+            if not pinned():
+                return False
+            record = loads(self.record)
+            def contexts_current():
+                return all(context_spec(scope.view_context, kind=row.get("kind"),
+                    version=row.get("version")) == row for row in record["contexts"])
+            # Physical module/view/current context measurement outside Runtime lock.
+            return (contexts_current() and scope.current(self.target)
+                    and contexts_current() and pinned())
+        except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+            raise
+        except (AttributeError, KeyError, TypeError, ValueError, UnicodeError, OSError,
+                RuntimeError, RecursionError, OverflowError):
+            return False
 
 
 class _IntakeOwner:
