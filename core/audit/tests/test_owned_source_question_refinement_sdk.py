@@ -4,8 +4,6 @@ import json
 import sys
 import threading
 import re
-import os
-from pathlib import Path
 from contextlib import ExitStack
 
 import pytest
