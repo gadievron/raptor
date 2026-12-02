@@ -1676,7 +1676,7 @@ def _get_or_build_index(
                         idx.method_match.setdefault(tail, set()).add((caller_node, None))
                         # PHP function lookup is case-insensitive. Retain the
                         # physical candidate's spelling for caller recall too.
-                        if file_record.get("language") == "php" and call.get("absolute"):
+                        if file_record.get("language") == "php":
                             for target in targets:
                                 if isinstance(target, InternalFunction):
                                     idx.method_match.setdefault(target.name, set()).add((caller_node, None))
@@ -2216,12 +2216,37 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
                        and not call.get("lookup_complete"))
     scopes = environment[3].get(fr.get("path"), {})
     scope = scopes.get(call.get("scope_id"))
+    php_alias_target = None
+    if (fr.get("language") == "php" and not call.get("absolute") and len(chain) == 1
+            and scope is not None and scope.get("identity_complete")):
+        lexical = scope
+        for _ in range(128):
+            if lexical is None:
+                break
+            if lexical.get("kind") in ("file", "namespace"):
+                imports = lexical.get("imports") or {}
+                imports = imports if isinstance(imports, dict) else {}
+                aliases = imports.get("php_function_aliases") or {}
+                if (isinstance(aliases, dict) and len(aliases) <= 128
+                        and not imports.get("php_function_aliases_refused")):
+                    fact = aliases.get(chain[0].casefold())
+                    if isinstance(fact, dict):
+                        target, end = fact.get("target"), fact.get("end_byte")
+                        start = call.get("start_byte")
+                        if (isinstance(target, str) and len(target) <= 1024
+                                and 1 <= len(target.split(".")) <= 32
+                                and all(part.isidentifier() for part in target.split("."))
+                                and type(end) is int and type(start) is int and 0 <= end <= start):
+                            php_alias_target = target
+                break  # imports belong to this lexical declaration part only
+            lexical = scopes.get(lexical.get("parent_id"))
+    recover_php_alias = php_alias_target is not None
     recover_php_absolute = bool(
         fr.get("language") == "php" and call.get("absolute")
         and not call.get("lookup_complete") and not receiver
         and scope is not None and scope.get("identity_complete")
     )
-    if not call.get("lookup_complete") and not recover_private and not recover_php_absolute:
+    if not call.get("lookup_complete") and not recover_private and not recover_php_absolute and not recover_php_alias:
         return [], False
     if fr.get("language") == "ruby" or call.get("receiver_type"):
         return [], False
@@ -2229,7 +2254,7 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
         return [], False
     qualified = environment[1]
     language = "csharp" if fr.get("language") == "c_sharp" else fr.get("language")
-    suffix = ".".join(chain)
+    suffix = php_alias_target or ".".join(chain)
     check_scope = scope
     while check_scope is not None:
         if chain[0] in check_scope.get("value_bindings", []):
@@ -2251,7 +2276,7 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
         elif len(chain) != 1:
             return [], False
         prefixes = [".".join(class_scope.get("segments", []))]
-    elif call.get("absolute"):
+    elif call.get("absolute") or recover_php_alias:
         prefixes = [""]
     else:
         while scope is not None:
@@ -2268,7 +2293,7 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
         candidates = [(fn, d) for fn, d in qualified.get(key, [])
                       if d.get("linkage") != "internal" or fn.file_path == fr.get("path")]
         if candidates:
-            if recover_php_absolute:
+            if recover_php_absolute or recover_php_alias:
                 # Absolute spelling bypasses lexical import aliases, but a
                 # physical declaration alone does not prove availability.
                 return [fn for fn, definition in candidates
@@ -2288,7 +2313,7 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
             # A namespace/type head ends lookup even when the requested member
             # is unavailable. Bare construction must not bind an outer function.
             return [], False
-    if recover_php_absolute:
+    if recover_php_absolute or recover_php_alias:
         return [], False
     if call.get("absolute") or (call.get("lookup_mode") == "qualified" and prefixes == [""]):
         return [ExternalFunction(suffix)], True

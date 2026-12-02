@@ -155,6 +155,36 @@ def analyse_symbols(content: str, language: str, tree: Any) -> dict[str, Any]:
             node = node.parent
         return False
 
+    def capture_php_function_import(node: Any, current: dict) -> None:
+        """Keep bounded explicit function imports as lexical candidates only."""
+        imports = current["imports"]
+        if imports.get("php_function_aliases_refused"):
+            return
+        clauses = node.named_children
+        clause = clauses[0] if len(clauses) == 1 else None
+        alias_node = clause.child_by_field_name("alias") if clause is not None else None
+        targets = ([child for child in clause.named_children if child != alias_node]
+                   if clause is not None else [])
+        supported = (valid_identity[0] and current["kind"] in ("file", "namespace")
+                     and not node.has_error and clause is not None
+                     and clause.type == "namespace_use_clause"
+                     and any(child.type == "function" for child in clause.children)
+                     and len(targets) == 1 and targets[0].type in ("name", "qualified_name"))
+        parts = _parts(_node_text(targets[0])) if supported else []
+        alias = _node_text(alias_node) if alias_node is not None else (parts[-1] if parts else "")
+        target = ".".join(parts)
+        aliases = imports.get("php_function_aliases", {})
+        if (not supported or not parts or len(parts) > 32
+                or any(not part.isidentifier() for part in parts)
+                or not alias.isidentifier() or len(alias) > 256 or len(target) > 1024
+                or len(aliases) >= 128 or alias.casefold() in aliases):
+            imports.pop("php_function_aliases", None)
+            imports["php_function_aliases_refused"] = True
+            return
+        imports.setdefault("php_function_aliases", {})[alias.casefold()] = {
+            "target": target, "end_byte": node.end_byte,
+        }
+
     def walk(node: Any, current: dict, caller: str | None) -> None:
         typ = node.type
         if typ in _VALUE_BINDINGS[language]:
@@ -165,6 +195,8 @@ def analyse_symbols(content: str, language: str, tree: Any) -> dict[str, Any]:
         if typ == "structured_binding_declarator":
             current["lookup_complete"] = False
             current.setdefault("lookup_reasons", []).append("unmodelled_binding_pattern")
+        if language == "php" and typ == "namespace_use_declaration":
+            capture_php_function_import(node, current)
         if typ in _IMPORTS:
             # Capture the actual lexical extent of unsupported lookup effects.
             current["lookup_complete"] = False
