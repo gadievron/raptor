@@ -399,6 +399,17 @@ def validate_relation_on_family(
             observations=observations,
         )
 
+    identities: set[tuple[str, str]] = set()
+    for left, right in peers:
+        key = (left.file, left.member)
+        if any(type(value) is not str or not value.strip() for value in key):
+            return _poison("relation-validity control: malformed peer identity")
+        if key != (right.file, right.member):
+            return _poison("relation-validity control: pair spans different peers")
+        if key in identities:
+            return _poison("relation-validity control: repeated conforming peer")
+        identities.add(key)
+
     broken = [
         o for p in peers for o in p if o.kind == OBS_ERROR
     ]

@@ -80,6 +80,9 @@ def differential_applicable(
         # The deviant is never its own peer.
         and not (m.get("file") == file and m.get("function") == function)
     ]
+    identities = [(str(member["file"]), str(member["function"])) for member in members]
+    if len(set(identities)) != len(identities):
+        return False, "family repeats a member; repeated executions do not satisfy the family floor"
     if len(members) < MIN_CONFORMING_EXECUTED:
         return False, (
             f"family discloses {len(members)} usable member(s); "
@@ -111,9 +114,17 @@ def usable_family(
     family = lead.get("family_functions")
     if not isinstance(family, list):
         return []
-    return [
+    members = [
         dict(m) for m in family
         if isinstance(m, Mapping)
         and m.get("file") and m.get("function")
         and not (m.get("file") == file and m.get("function") == function)
     ]
+    unique = []
+    seen = set()
+    for member in members:
+        identity = (str(member["file"]), str(member["function"]))
+        if identity not in seen:
+            seen.add(identity)
+            unique.append(member)
+    return unique

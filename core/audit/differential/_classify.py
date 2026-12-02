@@ -67,6 +67,12 @@ def observation_from_result(
     )
 
 
+def _repeated_member(conforming, deviant):
+    identities = [(observation.file, observation.member) for observation in conforming]
+    return (any(identity in identities[:index] for index, identity in enumerate(identities))
+            or (deviant is not None and (deviant.file, deviant.member) in identities))
+
+
 def classify_vector(
     contract: str,
     deviant: MemberObservation | None,
@@ -98,6 +104,8 @@ def classify_vector(
             f"conforming member(s) did not execute validly: "
             f"{', '.join(o.member for o in broken[:3])}",
         )
+    if _repeated_member(conforming, deviant):
+        return _v(VERDICT_INCONCLUSIVE, "conforming family repeats a member or includes the deviant")
     if len(conforming) < MIN_CONFORMING_EXECUTED:
         return _v(
             VERDICT_INCONCLUSIVE,
@@ -193,9 +201,12 @@ def classify_lead(
         excluded=list(excluded or []),
         family_floor=family_floor,
     )
-    clean = [v for v in vectors if v.verdict != VERDICT_INCONCLUSIVE]
+    clean = [v for v in vectors if v.verdict != VERDICT_INCONCLUSIVE
+             and not _repeated_member(v.conforming, v.deviant)]
     if not clean:
-        if vectors:
+        if any(_repeated_member(v.conforming, v.deviant) for v in vectors):
+            lead.reason = "conforming family repeats a member or includes the deviant"
+        elif vectors:
             lead.reason = vectors[0].reason
         return lead
 
