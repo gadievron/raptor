@@ -34,6 +34,8 @@ from contextlib import nullcontext as _path_nullcontext
 from pathlib import Path
 from unittest.mock import patch as _path_patch
 
+import pytest
+
 with (_path_patch.object(sys, "path", sys.path.copy())
       if __name__ != "__main__" else _path_nullcontext()):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -98,13 +100,14 @@ def _literal_ua_sites(path: Path) -> list[int]:
         return []
     # Constants inside f-strings are formatting around a DYNAMIC value
     # — the sanctioned profile-flow shape — never literal-site members.
-    fstring_parts = {
-        id(part)
-        for node in ast.walk(tree) if isinstance(node, ast.JoinedStr)
-        for part in node.values
-    }
+    fstring_parts: set[int] = set()
     lines: list[int] = []
+    # ast.walk visits each JoinedStr before its constant children, so one
+    # traversal can record formatting fragments before inspecting them.
     for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr):
+            fstring_parts.update(id(part) for part in node.values)
+            continue
         if isinstance(node, ast.Dict):
             for key, value in zip(node.keys, node.values):
                 if (isinstance(key, ast.Constant)
@@ -232,6 +235,7 @@ def _marker_literals(path: Path) -> dict[str, list[int]]:
 
 
 class TestUserAgentLiteralCensus(unittest.TestCase):
+    @pytest.mark.slow
     def test_member_set_equals_the_allowlist(self):
         repo = repo_root()
         found: dict[str, list[int]] = {}
@@ -270,11 +274,14 @@ class TestUserAgentLiteralCensus(unittest.TestCase):
             'line = "User-Agent: tool/1.0"\n'
             'flow = f"User-Agent: {ua}"\n'
             'other = {"Accept": "*/*"}\n'
+            'split = {"Us" "er-Agent": "tool/1.0"}\n'
+            'escaped = {"Us\\u0065r-Agent": "tool/1.0"}\n'
+            'nested = f"{f\"User-Agent: {ua}\"}"\n'
         )
         with tempfile.TemporaryDirectory() as tmp:
             sample = Path(tmp) / "sample.py"
             sample.write_text(source)
-            self.assertEqual(_literal_ua_sites(sample), [1, 2, 3, 4])
+            self.assertEqual(_literal_ua_sites(sample), [1, 2, 3, 4, 7, 8])
 
 
 class TestMarkerLiteralCensus(unittest.TestCase):
