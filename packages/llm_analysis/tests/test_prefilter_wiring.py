@@ -115,6 +115,24 @@ def _build_llm(tmp_path):
     return client, prov
 
 
+def _seed_correct_prefilter_cells(scorecard, decision_classes, *, repo=None):
+    """Use the real maintained batch writer, retaining all calibration events."""
+    scorecard.record_events([
+        {"decision_class": decision_class, "model": "haiku-stub",
+         "event_type": EventType.CHEAP_SHORT_CIRCUIT, "outcome": "correct",
+         "repo": repo}
+        for decision_class in decision_classes for _ in range(150)
+    ])
+    # Verify a fresh reader authenticates the real persisted cells. This
+    # fixture does not inject private state or substitute scorecard policy.
+    persisted = ModelScorecard(scorecard.path)
+    for decision_class in decision_classes:
+        stat = persisted.get_stat(decision_class, "haiku-stub")
+        assert stat is not None
+        assert stat.trusted is True
+        assert stat.events[EventType.CHEAP_SHORT_CIRCUIT].correct == 150
+
+
 def _finding(rule_id: str = "py/sql-injection") -> dict[str, Any]:
     """A minimal /agentic-shaped finding dict."""
     return {
@@ -197,12 +215,7 @@ def test_short_circuit_on_trusted_cell(llm):
     lets a single-repo track record spend here."""
     client, prov = llm
     sc = ModelScorecard(client.config.scorecard_path)
-    for _ in range(150):
-        sc.record_event(
-            "agentic:py/sql-injection", "haiku-stub",
-            EventType.CHEAP_SHORT_CIRCUIT, "correct",
-            repo="/proj/alpha",
-        )
+    _seed_correct_prefilter_cells(sc, ("agentic:py/sql-injection",), repo="/proj/alpha")
     client._scorecard = None  # force lazy reload from sidecar
 
     def responder(prompt, schema, system_prompt):
@@ -225,11 +238,7 @@ def test_cheap_says_needs_analysis_no_short_circuit_even_when_trusted(llm):
     cheap verdict regardless of trust."""
     client, prov = llm
     sc = ModelScorecard(client.config.scorecard_path)
-    for _ in range(150):
-        sc.record_event(
-            "agentic:py/sql-injection", "haiku-stub",
-            EventType.CHEAP_SHORT_CIRCUIT, "correct",
-        )
+    _seed_correct_prefilter_cells(sc, ("agentic:py/sql-injection",))
     client._scorecard = None
 
     def responder(prompt, schema, system_prompt):
@@ -264,11 +273,7 @@ def test_cheap_unexpected_verdict_falls_through(llm):
     fall through. No short-circuit, no scorecard event recorded."""
     client, prov = llm
     sc = ModelScorecard(client.config.scorecard_path)
-    for _ in range(150):
-        sc.record_event(
-            "agentic:py/sql-injection", "haiku-stub",
-            EventType.CHEAP_SHORT_CIRCUIT, "correct",
-        )
+    _seed_correct_prefilter_cells(sc, ("agentic:py/sql-injection",))
     client._scorecard = None
 
     def responder(prompt, schema, system_prompt):
@@ -288,12 +293,7 @@ def test_decision_class_is_agentic_prefixed(llm):
     client, prov = llm
     sc = ModelScorecard(client.config.scorecard_path)
     # Pre-seed under the WRONG key — bare rule_id and codeql prefix.
-    for prefix in ("py/sql-injection", "codeql:py/sql-injection"):
-        for _ in range(150):
-            sc.record_event(
-                prefix, "haiku-stub",
-                EventType.CHEAP_SHORT_CIRCUIT, "correct",
-            )
+    _seed_correct_prefilter_cells(sc, ("py/sql-injection", "codeql:py/sql-injection"))
     client._scorecard = None
 
     def responder(prompt, schema, system_prompt):
