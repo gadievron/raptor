@@ -2093,37 +2093,60 @@ def sibling_run_dirs(
     *,
     target_path=None,
 ) -> list[Path]:
-    """List sibling run directories under the same project."""
+    """List readable sibling run directories under the same project.
+
+    Foreign siblings can disappear or deny access while discovery runs.
+    Only those filesystem refusals are skipped; parent enumeration and the
+    selected target's resolution remain real errors for the caller.
+    """
+    import errno
+
     out_dir = Path(out_dir)
     project_dir = out_dir.parent
     if not project_dir or project_dir == out_dir:
         return []
+    resolved_target = Path(target_path).resolve() if target_path is not None else None
+    foreign_unavailable = (errno.EACCES, errno.EPERM, errno.ENOENT)
     dirs = []
     for child in sorted(project_dir.iterdir()):
-        if not child.is_dir() or child == out_dir:
+        if child == out_dir:
             continue
-        if target_path is not None:
-            manifest = child / ".raptor-run.json"
-            if manifest.exists():
-                from core.run.metadata import load_run_metadata
-                m = load_run_metadata(child)
-                # Malformed metadata (valid JSON, wrong shape) is
-                # as disqualifying as unparseable JSON.
-                if not isinstance(m, dict):
-                    continue
-                try:
-                    sibling_target = m.get("target_path") or m.get("target", "")
-                    if sibling_target and Path(sibling_target).resolve() != Path(target_path).resolve():
-                        continue
-                except (OSError, TypeError, ValueError):
-                    # A wrong-TYPED field (number/list/bool) in an
-                    # otherwise dict-shaped manifest raises TypeError
-                    # from Path() — as disqualifying as a wrong-shaped
-                    # manifest, never a discovery abort (the
-                    # import_sibling_joern_flows caller is unwrapped).
-                    continue
-            else:
+        try:
+            if not child.is_dir():
                 continue
+        except OSError as error:
+            if error.errno in foreign_unavailable:
+                continue
+            raise
+        if resolved_target is not None:
+            # Keep the canonical size/symlink policy, but request strict
+            # errors: its existence precheck can itself raise, and a lenient
+            # read would also hide unexpected device failures such as EIO.
+            from core.run.metadata import load_run_metadata
+            try:
+                m = load_run_metadata(child, strict=True)
+            except (ValueError, RecursionError):
+                # Malformed, oversize or non-object foreign metadata remains
+                # a discovery refusal, not an audit failure.
+                continue
+            except OSError as error:
+                if error.errno in (*foreign_unavailable, errno.ELOOP):
+                    # ELOOP is the canonical O_NOFOLLOW symlink refusal.
+                    continue
+                raise
+            if not isinstance(m, dict):
+                continue
+            try:
+                sibling_target = m.get("target_path") or m.get("target", "")
+                if sibling_target and Path(sibling_target).resolve() != resolved_target:
+                    continue
+            except (TypeError, ValueError):
+                # Wrong-typed foreign metadata is not a run for this target.
+                continue
+            except OSError as error:
+                if error.errno in foreign_unavailable:
+                    continue
+                raise
         dirs.append(child)
     return dirs
 
