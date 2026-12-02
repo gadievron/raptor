@@ -746,6 +746,13 @@ REVIEW_SCHEMA = {
                     },
                     "resolution": {
                         "type": "string",
+                        "description": (
+                            "Use identifier for a concrete observed source symbol, including a class, "
+                            "type, function or method (e.g. BufferPool or parse_record), even when "
+                            "studying its defaults, initialization or lifecycle. Use concept for a "
+                            "target architectural topic rather than a symbol name (e.g. page tables). "
+                            "Concept requests look for documentation, not the named symbol definition."
+                        ),
                         "enum": [
                             "identifier",
                             "concept"
@@ -1211,7 +1218,16 @@ _SYSTEM_PROMPT_TEMPLATE = (
     "caller code is not evidence that all callers enforce a bound; keep the premise "
     "unverified. Caller requests do not belong on the study reading list. "
     "Use reading_list for unfamiliar source identifiers or target concepts, such as "
-    "foo_t or page tables, with a learning context. An observed target-source "
+    "foo_t or page tables, with a learning context. Set resolution to identifier "
+    "for an observed class, type, function or method name (for example BufferPool "
+    "or parse_record), including questions about its declarations, defaults, "
+    "initialization or lifecycle. Set resolution to concept for an architectural "
+    "topic such as page tables; this searches documentation rather than resolving "
+    "a named source symbol. If concept documentation is unavailable, that does "
+    "not establish whether source symbols or implementations exist. Request a "
+    "concrete observed identifier separately only when its missing source would "
+    "materially inform the review; do not repeat an unchanged unavailable request. "
+    "An observed target-source "
     "callee identifier is also eligible when its implementation is needed "
     "to understand a concrete operation or a verdict-changing guarantee. "
     "Name the observed identifier itself and state what understanding is "
