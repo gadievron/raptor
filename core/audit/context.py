@@ -1462,6 +1462,14 @@ def format_context_for_prompt(
             header_parts.append(
                 f"**Signature:** "
                 f"`{_defend_identifier(meta['signature'], max_length=512)}`")
+        display = meta.get("source_display")
+        if isinstance(display, dict):
+            for key, label in (("objc_selector", "Selector"),
+                               ("objc_method_kind", "Method kind"),
+                               ("objc_container", "Source container")):
+                value = display.get(key)
+                if isinstance(value, str) and value:
+                    header_parts.append(f"**{label}:** `{_defend_identifier(value, max_length=512)}`")
         if meta.get("visibility"):
             header_parts.append(
                 f"**Visibility:** "
@@ -3789,6 +3797,12 @@ def _extract_metadata(
     if item.get("signature"):
         result["signature"] = item["signature"]
     result.update(item.get("metadata") or {})
+    display = item.get("display_context")
+    if isinstance(display, dict):
+        values = {key: value for key in ("objc_selector", "objc_method_kind", "objc_container")
+                  if isinstance((value := display.get(key)), str) and len(value) <= 512}
+        if values:
+            result["source_display"] = values
     return result
 
 

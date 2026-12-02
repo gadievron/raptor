@@ -274,6 +274,16 @@
       ]
     },
     {
+      "source": "core/inventory/python_parse_worker.py",
+      "entrypoints": [
+        "_dispatch_captured_python"
+      ],
+      "contracts": [
+        "core/inventory/tests/test_python_parse_worker.py::test_transport_uses_fixed_owned_command_and_strict_private_scope",
+        "core/inventory/tests/test_python_parse_worker.py::test_transport_failure_has_no_host_parse_retry"
+      ]
+    },
+    {
       "source": "core/orchestration/frida_validation_bridge.py",
       "entrypoints": [
         "_addr2line_batch"

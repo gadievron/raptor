@@ -6,6 +6,14 @@ from core.audit import fail_open_verify as verify
 from core.audit.fail_open_census import run_fail_open_census
 
 
+@pytest.fixture(autouse=True)
+def unavailable_worker(monkeypatch):
+    # These cases isolate the original parser-loss contract. Transport and
+    # worker recovery are exercised separately without launching native tools.
+    from core.inventory import python_parse_worker as worker
+    monkeypatch.setattr(worker, "parse_captured_python", lambda source: worker.PythonParseResult("", ""))
+
+
 @pytest.mark.parametrize(("failure", "reason"), [
     (RecursionError, "parser-resource-limit"),
     (MemoryError, "parser-resource-limit"),

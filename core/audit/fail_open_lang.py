@@ -434,6 +434,28 @@ _ENCLOSING_RANGE_IMPL = range
 _ENCLOSING_NAMES_IMPL = _enclosing_function_names
 
 
+def _resource_worker(source: str, parse_losses: list[str] | None):
+    from core.inventory.python_parse_worker import parse_captured_python
+    result = parse_captured_python(source)
+    if parse_losses is not None:
+        parse_losses.extend(result.losses)
+    return result
+
+
+def _worker_handlers(source: str, file_path: str, parse_losses: list[str] | None):
+    result = _resource_worker(source, parse_losses)
+    if not result.semantic_authority or not result.syntax_complete or result.losses:
+        return []
+    return [HandlerOutcome(
+        idiom=item["idiom"], file=file_path, line=item["line"], caught=list(item["caught"]),
+        broad=item["broad"], outcome_kind=item["outcome_kind"],
+        permissive_value=item["permissive_value"], evidence_snippet=item["code"],
+        parser="owned-worker-ast", enclosing_function=item["enclosing_function"],
+        try_calls=list(item["try_calls"]),
+        try_span=tuple(item["try_span"]) if item["try_span"] is not None else None,
+    ) for item in result.handlers]
+
+
 def python_handlers(
     source: str, file_path: str, *, parse_losses: list[str] | None = None,
 ) -> list[HandlerOutcome]:
@@ -455,7 +477,7 @@ def python_handlers(
     except (RecursionError, MemoryError):
         if parse_losses is not None:
             parse_losses.append("parser-resource-limit")
-        return []
+        return _worker_handlers(source, file_path, parse_losses)
     try:
         return _python_handlers_from_tree(source, file_path, tree)
     except (RecursionError, MemoryError):
@@ -559,7 +581,20 @@ def python_function_raises(
     except (RecursionError, MemoryError):
         if parse_losses is not None:
             parse_losses.append("parser-resource-limit")
-        return []
+        result = _resource_worker(source, parse_losses)
+        if not result.semantic_authority or not result.syntax_complete or result.losses:
+            return []
+        tail = function_name.rsplit(".", 1)[-1]
+        definitions = [item for item in result.definitions
+                       if item.get("kind") == "function" and item.get("name") == tail]
+        if len(definitions) != 1:
+            if parse_losses is not None:
+                parse_losses.append("worker-raise-owner-ambiguous")
+            return []
+        definition = definitions[0]
+        return [item["exception"] for item in result.raises
+                if item["enclosing_function"].rsplit(".", 1)[-1] == tail
+                and definition["line_start"] <= item["line"] <= definition["line_end"]]
     try:
         return _python_raises_from_tree(tree, function_name)
     except (RecursionError, MemoryError):

@@ -2,12 +2,13 @@
 
 This is not a shell parser or a suppression witness. The view preserves text
 positions while hiding proven literal text; unsupported interpolation returns
-raw text with a limitation rather than claiming executable substitutions absent.
+the uncertain suffix with a limitation rather than claiming executable substitutions
+absent. Completed literal regions before that suffix remain hidden.
 """
 from __future__ import annotations
 
-from bisect import bisect_left
 from dataclasses import dataclass
+import re
 
 
 @dataclass(frozen=True)
@@ -32,7 +33,14 @@ def literal_shell_view(content: str) -> ShellLiteralView:
     out = list(content)
     pending: list[tuple[str, bool]] = []
     quote: str | None = None
+    quote_start = 0
     reasons: set[str] = set()
+
+    def refuse(reason: str, start: int) -> ShellLiteralView:
+        # Earlier complete regions have independent literal ownership. Only
+        # the current ambiguous line/quote and its suffix return to raw text.
+        return ShellLiteralView("".join(out[:start]) + content[start:], (reason,))
+
     offset = 0
     source_lines = content.split("\n")
     for index, source_line in enumerate(source_lines):
@@ -56,7 +64,7 @@ def literal_shell_view(content: str) -> ShellLiteralView:
             absolute = offset + pos
             if quote:
                 if quote == '"' and (line.startswith("$(", pos) or ch == "`"):
-                    return ShellLiteralView(content, ("shell-command-substitution-unmodelled",))
+                    return refuse("shell-command-substitution-unmodelled", quote_start if quote else offset)
                 if ch == "\\" and quote == '"':
                     _blank(out, absolute, min(absolute + 2, end))
                     pos += 2
@@ -71,11 +79,12 @@ def literal_shell_view(content: str) -> ShellLiteralView:
                 pos += 2
                 continue
             if line.startswith("$'", pos):
-                return ShellLiteralView(content, ("shell-ansi-c-quote-unmodelled",))
+                return refuse("shell-ansi-c-quote-unmodelled", offset)
             if line.startswith("$(", pos) or ch == "`":
-                return ShellLiteralView(content, ("shell-command-substitution-unmodelled",))
+                return refuse("shell-command-substitution-unmodelled", quote_start if quote else offset)
             if ch in "'\"":
                 quote = ch
+                quote_start = absolute
                 _blank(out, absolute, absolute + 1)
                 pos += 1
                 continue
@@ -85,14 +94,14 @@ def literal_shell_view(content: str) -> ShellLiteralView:
                 break
             if line.startswith("<<", pos):
                 if line.startswith("<<<", pos):
-                    return ShellLiteralView(content, ("shell-here-string-unmodelled",))
+                    return refuse("shell-here-string-unmodelled", offset)
                 cursor = pos + 2
                 strip_tabs = cursor < len(line) and line[cursor] == "-"
                 cursor += int(strip_tabs)
                 while cursor < len(line) and line[cursor] in " \t":
                     cursor += 1
                 if cursor >= len(body):
-                    return ShellLiteralView(content, ("shell-heredoc-delimiter-unmodelled",))
+                    return refuse("shell-heredoc-delimiter-unmodelled", offset)
                 token_start = cursor
                 marker = line[cursor]
                 if marker in "'\"":
@@ -101,10 +110,10 @@ def literal_shell_view(content: str) -> ShellLiteralView:
                     limit = min(len(body), cursor + 257)
                     while cursor < limit and line[cursor] != marker:
                         if marker == '"' and line[cursor] in "\\$`":
-                            return ShellLiteralView(content, ("shell-heredoc-delimiter-unmodelled",))
+                            return refuse("shell-heredoc-delimiter-unmodelled", offset)
                         cursor += 1
                     if cursor >= limit or line[cursor] != marker:
-                        return ShellLiteralView(content, ("shell-heredoc-delimiter-unmodelled",))
+                        return refuse("shell-heredoc-delimiter-unmodelled", offset)
                     delimiter = line[begin:cursor]
                     cursor += 1
                 elif marker == "\\":
@@ -115,16 +124,16 @@ def literal_shell_view(content: str) -> ShellLiteralView:
                         cursor += 1
                     delimiter = line[begin:cursor]
                     if not delimiter or len(delimiter) > 256:
-                        return ShellLiteralView(content, ("shell-heredoc-delimiter-unmodelled",))
+                        return refuse("shell-heredoc-delimiter-unmodelled", offset)
                 else:
                     # Interpolating heredocs can execute command substitutions.
-                    # Keep the entire raw view visible and explicitly partial.
-                    return ShellLiteralView(content, ("shell-interpolating-heredoc-unmodelled",))
+                    # Keep this line and its suffix raw and explicitly partial.
+                    return refuse("shell-interpolating-heredoc-unmodelled", offset)
                 if cursor < len(body) and not (line[cursor].isspace() or line[cursor] in ";|&()<>"):
-                    return ShellLiteralView(content, ("shell-heredoc-delimiter-unmodelled",))
+                    return refuse("shell-heredoc-delimiter-unmodelled", offset)
                 queued.append((delimiter, bool(strip_tabs)))
                 if len(queued) > 16:
-                    return ShellLiteralView(content, ("shell-heredoc-queue-limit",))
+                    return refuse("shell-heredoc-queue-limit", offset)
                 _blank(out, offset + token_start, offset + cursor)
                 pos = cursor
                 continue
@@ -138,25 +147,34 @@ def literal_shell_view(content: str) -> ShellLiteralView:
     return ShellLiteralView("".join(out), tuple(sorted(reasons)))
 
 
-def shell_brace_ends(view: str, starts: list[int]) -> dict[int, int | None]:
-    """Find all header body endings in one brace-event pass, not per header.
+# Header matching here keeps the compatibility wrapper useful to direct
+# callers. ShellExtractor supplies exact header-end offsets to the same engine.
+_POSIX_HEADER = re.compile(r"^[ \t]*([A-Za-z_][\w.-]*)[ \t]*\([ \t]*\)")
+_BASH_HEADER = re.compile(r"^[ \t]*function[ \t]+([A-Za-z_][\w.-]*)[ \t]*(?:\([ \t]*\))?")
+_BODY_NESTING_CAP = 4096
 
-    ``starts`` contains zero-based line positions. Ordinary quote/comment state
-    is retained even when an unsupported form caused a raw-view fallback.
-    The view remains heuristic;
-    literal masking does not supply shell control-flow or execution authority.
+
+def shell_body_ends(
+    view: str, headers: list[tuple[int, int]],
+) -> tuple[dict[int, int | None], tuple[str, ...]]:
+    """Match bodies beginning immediately after their own physical headers.
+
+    ``headers`` contains zero-based header lines and absolute character offsets
+    just after ``name()`` or ``function name``. Only brace and subshell bodies
+    are modelled. A later function's opening brace cannot supply a missing body.
+    One shared event pass bounds work; it does not establish shell semantics.
     """
-    stack: list[int] = []
-    openings: list[int] = []
+    brace_stack: list[tuple[int, int]] = []
+    paren_stack: list[tuple[int, int]] = []
     closing: dict[int, int] = {}
-    line_starts = [0]
+    reasons: set[str] = set()
     line = 1
     quote: str | None = None
     escaped = False
     comment = False
+    case_epoch = 0
     for pos, character in enumerate(view):
         if character == "\n":
-            line_starts.append(pos + 1)
             line += 1
             comment = False
             escaped = False
@@ -179,13 +197,64 @@ def shell_brace_ends(view: str, starts: list[int]) -> dict[int, int | None]:
         elif (character == "#" and (pos == 0 or view[pos - 1].isspace()
                 or view[pos - 1] in ";|&(){}") and view[max(0, pos - 2):pos] != "${"):
             comment = True
-        elif character == "{":
-            openings.append(pos)
-            stack.append(pos)
-        elif character == "}" and stack:
-            closing[stack.pop()] = line
-    result = {}
+        elif (view.startswith("case", pos)
+              and (pos == 0 or not (view[pos - 1].isalnum() or view[pos - 1] == "_"))
+              and (pos + 4 == len(view) or not (view[pos + 4].isalnum() or view[pos + 4] == "_"))):
+            # Case patterns can contain ')' or '}' as literal tokens. Without
+            # a command parser, every open body crossing them stays unknown.
+            case_epoch += 1
+        elif character in "{(":
+            if len(brace_stack) + len(paren_stack) >= _BODY_NESTING_CAP:
+                reasons.add("shell-body-nesting-limit")
+                break
+            if character == "{":
+                brace_stack.append((pos, case_epoch))
+            else:
+                paren_stack.append((pos, case_epoch))
+        elif character == "}" and brace_stack:
+            opening, epoch = brace_stack.pop()
+            if epoch == case_epoch:
+                closing[opening] = line
+        elif character == ")" and paren_stack:
+            opening, epoch = paren_stack.pop()
+            if epoch == case_epoch:
+                closing[opening] = line
+    ordered = sorted(headers, key=lambda header: header[1])
+    result: dict[int, int | None] = {}
+    for index, (header_line, after_header) in enumerate(ordered):
+        boundary = ordered[index + 1][1] if index + 1 < len(ordered) else len(view)
+        pos = after_header
+        while pos < boundary and view[pos] in " \t\r\n":
+            pos += 1
+        if pos >= boundary or view[pos] not in "{(":
+            result[header_line] = None
+            reasons.add("shell-function-body-unmodelled")
+        else:
+            result[header_line] = closing.get(pos)
+            if result[header_line] is None:
+                reasons.add("shell-function-body-unresolved")
+    return result, tuple(sorted(reasons))
+
+
+def shell_brace_ends(view: str, starts: list[int]) -> dict[int, int | None]:
+    """Compatibility entry point for physical brace or subshell body spans."""
+    lines = view.split("\n")
+    offsets = []
+    offset = 0
+    for line in lines:
+        offsets.append(offset)
+        offset += len(line) + 1
+    headers = []
+    result: dict[int, int | None] = {}
     for start in starts:
-        index = bisect_left(openings, line_starts[start])
-        result[start] = closing.get(openings[index]) if index < len(openings) else None
+        if not 0 <= start < len(lines):
+            result[start] = None
+            continue
+        match = _BASH_HEADER.match(lines[start]) or _POSIX_HEADER.match(lines[start])
+        if match is None:
+            result[start] = None
+        else:
+            headers.append((start, offsets[start] + match.end()))
+    endings, _ = shell_body_ends(view, headers)
+    result.update(endings)
     return result

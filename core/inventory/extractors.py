@@ -10,7 +10,6 @@ in FunctionMetadata.
 import ast
 import unicodedata
 import bisect
-import heapq
 import logging
 import re
 import hashlib
@@ -136,11 +135,23 @@ class FunctionInfo(CodeItem):
     """
     signature: str | None = None
     metadata: FunctionMetadata | None = None
+    # Source display observations never supply declaration/class authority.
+    display_context: dict[str, str] = field(default_factory=dict, kw_only=True)
+
+    @staticmethod
+    def _display_context(raw: object) -> dict[str, str]:
+        if not isinstance(raw, dict):
+            return {}
+        return {key: value for key in ("objc_selector", "objc_method_kind", "objc_container")
+                if isinstance((value := raw.get(key)), str) and len(value) <= 512}
 
     def to_dict(self) -> dict:
         """Serialise for checklist.json, including additive declaration identity."""
         d = super().to_dict()
         d["signature"] = self.signature
+        display = self._display_context(self.display_context)
+        if display:
+            d["display_context"] = display
         if self.metadata:
             d["metadata"] = asdict(self.metadata)
         return d
@@ -168,6 +179,7 @@ class FunctionInfo(CodeItem):
             qualified_name=d.get("qualified_name") or "",
             start_byte=d.get("start_byte"), end_byte=d.get("end_byte"),
             metadata=metadata,
+            display_context=cls._display_context(d.get("display_context")),
             scope=d.get("scope", ""),
             declaration_role=d.get("declaration_role", ""),
         )
@@ -180,7 +192,10 @@ class PythonExtractor:
     annotations), return_type. Always available — uses stdlib ast.
     """
 
+    worker_result: Any = None
+
     def extract(self, filepath: str, content: str) -> list[CodeItem]:
+        self.worker_result = None
         # Mixed payload: FunctionInfo for defs/methods PLUS plain
         # CodeItem ``top_level`` units from _top_level_items — the
         # declared type is honest about both (FunctionInfo <: CodeItem).
@@ -195,6 +210,15 @@ class PythonExtractor:
         except SyntaxError as e:
             logger.warning("Failed to parse %s: %s", filepath, e)
             functions = list(self._regex_fallback(content))
+        except (RecursionError, MemoryError):
+            from .python_parse_worker import parse_captured_python
+            self.worker_result = parse_captured_python(content)
+            # This bounded channel carries definitions only. Globals/top-level
+            # execution and absence remain incomplete even if its AST succeeds.
+            functions = [FunctionInfo.from_dict(record) if record.get("kind") == KIND_FUNCTION
+                         else CodeItem(name=record["name"], kind=KIND_CLASS,
+                                       line_start=record["line_start"], line_end=record["line_end"])
+                         for record in self.worker_result.definitions]
 
         return functions
 
@@ -1935,10 +1959,10 @@ class PerlExtractor:
     )
 
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
-        from .perl_literal import leading_perl_view
+        from .perl_literal import lexical_perl_view
 
         functions: list[FunctionInfo] = []
-        lines = leading_perl_view(content).text.split('\n')
+        lines = lexical_perl_view(content).text.split('\n')
         for i, line in enumerate(lines):
             stripped = line.strip()
             if stripped.startswith('#'):
@@ -1962,117 +1986,108 @@ class PerlExtractor:
 
 
 class ShellExtractor:
-    """Extract shell functions using regex with brace tracking.
+    """Extract physical shell headers with bounded brace/subshell ownership."""
 
-    Matches both POSIX ``name() {`` and bash ``function name {`` /
-    ``function name() {`` forms.
-    """
+    _POSIX_RE = re.compile(r'^[ \t]*([A-Za-z_][\w.-]*)[ \t]*\([ \t]*\)')
+    _BASH_RE = re.compile(r'^[ \t]*function[ \t]+([A-Za-z_][\w.-]*)[ \t]*(?:\([ \t]*\))?')
 
-    _POSIX_RE = re.compile(r'^\s*([A-Za-z_][\w.-]*)\s*\(\s*\)\s*\{?')
-    _BASH_RE = re.compile(r'^\s*function\s+([A-Za-z_][\w.-]*)\s*(?:\(\s*\))?\s*\{?')
+    def extract(self, filepath: str, content: str) -> list[FunctionInfo]:
+        functions, _ = self.extract_with_limitations(filepath, content)
+        return functions
 
-    def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
-        from .shell_lexical import literal_shell_view, shell_brace_ends
+    def extract_with_limitations(
+        self, _filepath: str, content: str,
+    ) -> tuple[list[FunctionInfo], tuple[str, ...]]:
+        from .shell_lexical import literal_shell_view, shell_body_ends
 
         view = literal_shell_view(content)
-        lines = view.text.split('\n')
-        headers: list[tuple[int, str]] = []
-        for i, line in enumerate(lines):
-            m = self._BASH_RE.match(line) or self._POSIX_RE.match(line)
-            if m:
-                headers.append((i, m.group(1)))
-        ends = shell_brace_ends(view.text, [i for i, _ in headers])
-        return [FunctionInfo(name=name, line_start=i + 1, line_end=ends[i],
-                             signature=f"{name}()") for i, name in headers]
+        headers: list[tuple[int, str, int]] = []
+        offset = 0
+        for i, line in enumerate(view.text.split('\n')):
+            match = self._BASH_RE.match(line) or self._POSIX_RE.match(line)
+            if match:
+                headers.append((i, match.group(1), offset + match.end()))
+            offset += len(line) + 1
+        ends, body_reasons = shell_body_ends(view.text, [(i, end) for i, _, end in headers])
+        functions = [FunctionInfo(name=name, line_start=i + 1, line_end=ends[i],
+                                  signature=f"{name}()") for i, name, _ in headers]
+        return functions, tuple(sorted(set(view.reasons + body_reasons)))
 
 
 class ObjCExtractor:
-    """Extract Objective-C methods (plus plain C functions) using regex.
+    """Bounded physical Objective-C headers plus same-file plain C units.
 
-    Methods: ``- (ret)selector:(T)arg ...`` / ``+ (ret)selector`` — the
-    item name is the first selector token; separate physical definitions
-    are retained even when that token repeats. Plain C functions in the
-    same file are recovered via :class:`CExtractor` (Objective-C is a C
-    superset). Brace tracking reuses the C end-brace walker (``//`` and
-    ``/* */`` comments).
+    Full selector/container observations are display context only. Methods keep
+    their first selector token as the review name and never acquire semantic
+    namespace, class or dispatch authority from this fallback.
     """
 
-    _METHOD_RE = re.compile(r'^\s*[-+]\s*\([^)]*\)\s*([A-Za-z_]\w*)')
     _SIGNATURE_CAP = 512
     _SIGNATURE_TRUNCATION = " … [truncated]"
+    _BODY_EVENT_CAP = 200000
+    _BODY_DEPTH_CAP = 4096
 
     def extract(self, filepath: str, content: str) -> list[FunctionInfo]:
-        from core.source.strip import blank_c_noncode
+        functions, _ = self.extract_with_limitations(filepath, content)
+        return functions
 
+    def extract_with_limitations(
+        self, filepath: str, content: str,
+    ) -> tuple[list[FunctionInfo], tuple[str, ...]]:
+        from core.source.strip import blank_c_noncode
+        from .objc_headers import ObjCHeaderLimits, recognise_objc_headers
+
+        if len(content) > ObjCHeaderLimits().source_chars:
+            return [], ("objc-header-source-limit",)
         code = blank_c_noncode(content)
-        lines = code.split('\n')
-        functions: list[FunctionInfo] = []
-        # Index all header terminators once. A multiline declaration must
-        # not borrow a later method's body, and malformed headers must not
-        # trigger one suffix scan each on an untrusted file.
-        terminators = list(heapq.merge(
-            re.finditer(r"[;{]", code),
-            re.finditer(r"^[ \t]*@(?:end|interface|implementation|protocol)\b", code, re.MULTILINE),
-            key=lambda match: match.start()))
-        positions = [match.start() for match in terminators]
-        headers = []
+        lines = code.split("\n")
         line_offsets = []
         offset = 0
-        for i, line in enumerate(lines):
+        for line in lines:
             line_offsets.append(offset)
-            match = self._METHOD_RE.match(line)
-            if match:
-                headers.append((i, offset, match))
             offset += len(line) + 1
-        # Reuse the plain-C scan below as a header boundary too: an
-        # unfinished method must not acquire a later C function's body.
         plain_code_functions = CExtractor().extract(filepath, code)
         c_starts = sorted(line_offsets[fn.line_start - 1] for fn in plain_code_functions)
-        for index, (i, offset, match) in enumerate(headers):
-            pos = bisect.bisect_left(positions, offset + match.end())
-            boundary = headers[index + 1][1] if index + 1 < len(headers) else len(code)
-            next_c = bisect.bisect_right(c_starts, offset)
-            if next_c < len(c_starts):
-                boundary = min(boundary, c_starts[next_c])
-            if (pos >= len(terminators) or positions[pos] >= boundary
-                    or terminators[pos].group() != "{"):
-                continue
-            name = match.group(1)
-            # Keep every selector component in a multiline header as display
-            # context. These character offsets come from the same-length
-            # literal view; they do not supply a semantic selector identity.
-            header_start, header_end = offset, positions[pos]
-            while header_start < header_end and content[header_start].isspace():
-                header_start += 1
-            while header_end > header_start and content[header_end - 1].isspace():
-                header_end -= 1
-            if header_end - header_start > self._SIGNATURE_CAP:
+        result = recognise_objc_headers(code, c_function_starts=c_starts)
+        losses = set(result.losses)
+        # Match the recogniser's exact opening brace, rather than a brace in a
+        # complex return/parameter type on the same physical header line.
+        endings: dict[int, int] = {}
+        stack: list[int] = []
+        for count, event in enumerate(re.finditer(r"[{}]", code)):
+            if count >= self._BODY_EVENT_CAP or len(stack) >= self._BODY_DEPTH_CAP:
+                losses.add("objc-body-work-limit")
+                break
+            if event.group() == "{":
+                stack.append(event.start())
+            elif stack:
+                endings[stack.pop()] = event.start()
+        functions: list[FunctionInfo] = []
+        for header in result.headers:
+            start, end = header.header_start, header.brace_offset
+            while end > start and content[end - 1].isspace():
+                end -= 1
+            if end - start > self._SIGNATURE_CAP:
                 prefix = self._SIGNATURE_CAP - len(self._SIGNATURE_TRUNCATION)
-                signature = content[header_start:header_start + prefix] + self._SIGNATURE_TRUNCATION
+                signature = content[start:start + prefix] + self._SIGNATURE_TRUNCATION
             else:
-                signature = content[header_start:header_end]
+                signature = content[start:end]
+            closing = endings.get(header.brace_offset)
+            display = {"objc_selector": header.selector, "objc_method_kind": header.kind}
+            if header.container_display:
+                display["objc_container"] = header.container_display
             functions.append(FunctionInfo(
-                name=name,
-                line_start=i + 1,
-                line_end=None,
-                signature=signature,
+                name=header.name, line_start=header.line_start,
+                line_end=bisect.bisect_right(line_offsets, closing) if closing is not None else None,
+                signature=signature, display_context=display,
             ))
-        # Method spans from one shared brace-event pass (the
-        # CExtractor idiom — same lexical rules as the per-header
-        # _find_end_brace walk this replaces, which was O(N²) on a
-        # crafted file of never-closing method headers).
-        CExtractor._fill_line_ends(lines, functions)
-        # Plain C functions in the same translation unit.
         method_headers = {(fn.name, fn.line_start) for fn in functions}
-        # The same literal view decides which plain C headers are real. Keep
-        # original signatures/metadata from the existing extractor afterwards.
         admitted = {(fn.name, fn.line_start) for fn in plain_code_functions}
         functions.extend(fn for fn in CExtractor().extract(filepath, content)
                          if (fn.name, fn.line_start) not in method_headers
                          and (fn.name, fn.line_start) in admitted)
-        # C extractor's post-pass already filled its own line_ends.
-        functions.sort(key=lambda f: f.line_start)
-        return functions
+        functions.sort(key=lambda fn: fn.line_start)
+        return functions, tuple(sorted(losses))
 
 
 class AsmExtractor:
@@ -4249,19 +4264,32 @@ def extract_items(filepath: str, language: str, content: str,
             # tree-sitter-derived ones first to avoid duplicates (keep globals).
             items = [i for i in items
                      if i.kind not in (KIND_FUNCTION, KIND_TOP_LEVEL, KIND_GLOBAL)]
-            items.extend(PythonExtractor().extract(filepath, content))
+            python_extractor = PythonExtractor()
+            items.extend(python_extractor.extract(filepath, content))
+            worker_result = python_extractor.worker_result
+            if worker_result is not None:
+                quality["backend"] = worker_result.backend + "-worker"
+                quality["parse_errors"] = True
+                quality["failed_phases"].extend(["functions-resource-fallback", "globals", "top_level"])
+                if _tree_cache is not None:
+                    _tree_cache["source_limitations"] = ["python-worker-definitions-only", *worker_result.losses]
         else:
             items = [i for i in items if i.kind != KIND_FUNCTION]
             extractor = _REGEX_EXTRACTORS.get(language, GenericExtractor())  # type: ignore[assignment]
-            items.extend(extractor.extract(filepath, content))
+            fallback_reasons: tuple[str, ...] = ()
+            if ((language == "shell" and isinstance(extractor, ShellExtractor))
+                    or (language == "objc" and isinstance(extractor, ObjCExtractor))):
+                fallback_items, fallback_reasons = extractor.extract_with_limitations(filepath, content)
+                items.extend(fallback_items)
+            else:
+                items.extend(extractor.extract(filepath, content))
             if _tree_cache is not None and language in ("shell", "perl", "objc", "asm"):
                 limitations = [f"{language}-regex-only"]
-                if language == "shell":
-                    from .shell_lexical import literal_shell_view
-                    limitations.extend(literal_shell_view(content).reasons)
+                if language in ("shell", "objc"):
+                    limitations.extend(fallback_reasons)
                 elif language == "perl":
-                    from .perl_literal import leading_perl_view
-                    limitations.extend(leading_perl_view(content).reasons)
+                    from .perl_literal import lexical_perl_view
+                    limitations.extend(lexical_perl_view(content).reasons)
                 _tree_cache["source_limitations"] = limitations
 
     # C/C++ repair pass: tree-sitter fragmentation from unknown macros
