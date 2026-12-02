@@ -184,7 +184,7 @@
     "core/audit/tests/_healthy_binary_frame_observer.py": "48e392595138d923ebc9237aef123e5a504e67cbf3c550a39efe5d416bf5de8a",
     "core/audit/tests/_live_transport.py": "a412810cd49586c089135eb229bc3353ce8c3b3475b914c2cb41e6366f210fb8",
     "core/audit/tests/_marker_sites.py": "3fa09c3f1cb75db46dcb8b74991d811852225ea6e2660005f6544dbc0296320f",
-    "core/audit/tests/_review_keys.py": "c806ab37c4bd611fa0f85a365ed2994d77da7ffbb9f250181a666b7b48644157",
+    "core/audit/tests/_review_keys.py": "670fc8e7ce31527ea2767a836eba84474ba63783b277394a5432f3b8a23dfafb",
     "core/audit/tests/_targeted_frame_observer.py": "d4a85a3bcfdd5948f33226ddf07b26308057cb0d4f7146b8fe9db9d87ad09fa7",
     "core/audit/tests/checklist_corpus.py": "9b128263f07150ec75f765601963b2d14dac2897ba0cab67c5b6ec0c13de941c",
     "core/audit/tests/codeql_catalogue.py": "9d403557466776342bf0e0933004e29a1b8cd8cb9019df1fbd6cdb7e669d558f",
@@ -198,7 +198,7 @@
     "core/audit/tests/test_audit_log_authority.py": "90da63e2ff481f1bba9b2e22978ce94e8651f5b1c5a7559eb628f51d69d61028",
     "core/audit/tests/test_audit_log_rotate_remedy.py": "b885a7ca27880870fa469e50516b7259132cef780bfc3949996159f3caaca045",
     "core/audit/tests/test_audit_target_message.py": "e8d7448e836d18b4c82f2dda9126de9a8667d8f53d9ad1c18c4d8e60b7b52793",
-    "core/audit/tests/test_auto_siblings.py": "e029fd18d5f577f2fcb829dc4b466725b6bd678535b152c926ee599f05a0721a",
+    "core/audit/tests/test_auto_siblings.py": "adf1927719495b95bf0b60e570aaf8a242f2f6d3e3d49eec591e48736dec26cf",
     "core/audit/tests/test_backlog_drain.py": "1ba272501dd943fa8769fb93711be78735c7f2e2eb3522ef8020a07d1c972272",
     "core/audit/tests/test_backlog_regrade.py": "297616e564d60b6f96ccf03b0f5fbbbc16837c7d9d998ae2a7e2d5c225f57592",
     "core/audit/tests/test_backlog_reimport.py": "e2f88d3516d271e8f811f4a755ddf52b7480d39991dd6b3d8f58236463c54c4e",
@@ -235,7 +235,7 @@
     "core/audit/tests/test_git_oracle.py": "75626e18d89bdf81cf37f7650d028a7331d8738939b94c0da58516d192ca8052",
     "core/audit/tests/test_graded_export_from_journal.py": "4fa946e2afa028fca483a005294147887c0473f3a479271a23b9954a0188f0ee",
     "core/audit/tests/test_guess_target_corroboration.py": "74901661a10033149c63333a693cf79f1542cafb205115bc26e879baefea1ba9",
-    "core/audit/tests/test_hypothesis_intake.py": "3b1cc2bec67414e6075c201737e08b3f431775d0f49f60ebfbb6256c741177ef",
+    "core/audit/tests/test_hypothesis_intake.py": "cfe3bf60eb1f13955c73c87d65af2d88a85df0b57838337d4cc7ee3bd1c12dc6",
     "core/audit/tests/test_initial_publication_failure.py": "5bbd8f17ce85fd9f0e1db26790de99da39a89b09fd0feff6816201f7a4df3e03",
     "core/audit/tests/test_integer_abi_binary.py": "353ff91abd311477d8670caac707f2537cca084b54cb67849293217ed044dfef",
     "core/audit/tests/test_joern_verify_live.py": "b2f9a0c3811d53df9b582c63237c8a80bb288dfeab0e85ff5fe36f5c85afb43c",
@@ -437,7 +437,7 @@
     "core/llm/tests/test_system_prompt_cache_lifecycle.py": "cfe84c7b21b813c99e1be7e36400eecb0ebf3e0f6fda3f6570e57bfe1a2cb815",
     "core/llm/tests/test_understand_cli_shim.py": "0ba1b5a3ba6d2eb1059cd419e396498e2dca77e82fbd328fe13340e9f316e429",
     "core/logging/tests/test_console_escaping.py": "14ff95d2d75b48f1608a36304229dd0e02b043d629b32416f056fb2509ed33ae",
-    "core/logging/tests/test_file_handler_noise.py": "33210f93a193be07e8f6f7205d394f5ec8ef3abf17a2f76eff8d445ff7d9dc03",
+    "core/logging/tests/test_file_handler_noise.py": "33cdbcb70bf6fdc4f396c87c4a169ce2502ecd99d9205a2db533cf71a8052428",
     "core/logging/tests/test_third_party_quiet.py": "711be6b9e26b59232fe8a5724c484c7009821aae221bcf30547909305221585e",
     "core/oci/tests/conftest.py": "1da3bc816602e3c1cfef4a934208973dd2ee13e56d12294b8abda37969b9c607",
     "core/oci/tests/test_evidence.py": "29aa02dfb6f27a248201e63847f6c4428d750fb7368eb376c0bc4b52276b7cad",
@@ -489,9 +489,9 @@
     "core/run/tests/test_readjudication_refresh_hook.py": "eb3d32b1fdd539772cdde8a77fa38f66279b81b3855d1fdb556bb7a26b3e16b6",
     "core/run/tests/test_resume.py": "3d4a38aebbfbf2c8b200fb544ccf0439a2ce35f0433ae344e5b5b8459f96e887",
     "core/run/tests/test_review_cli.py": "b89146943f21e12e6ba215a522bf59113f5a9cec65ccf8ab5ef19c3fe5785c70",
-    "core/run/tests/test_review_cli_digest.py": "396ec3b8c1b813fdda360d2790ff25b3d22fbdc73bfe69e303ed99fea6eb7eff",
-    "core/run/tests/test_review_cli_readjudication.py": "54bd172de3b82b26af9372c8ee0abb8a8ea66120dc919e4a71185e404f42f25f",
-    "core/run/tests/test_review_cli_suppressions_loader.py": "30b6206374daf164eb26d37504071008e0d2d2bb52bfc4697ac175f69ce8f021",
+    "core/run/tests/test_review_cli_digest.py": "a58ee517b9097506c8a5b917685519d4d61f6f8cfb2a21d0ae6d2f819a470b4a",
+    "core/run/tests/test_review_cli_readjudication.py": "c408d9233828786c7dbf6a8f18d1ac68a5c22481f665c0ff7c5a98684a2f5a56",
+    "core/run/tests/test_review_cli_suppressions_loader.py": "0ebb15aad463cee327481245c15e20417db5723f9a927273ee9469bffa787592",
     "core/run/tests/test_review_cli_verdict.py": "0113f1f2f3f51ccd4fec9cf973b6afea183d684960902d412c9d3cc957f3c653",
     "core/run/tests/test_run_ownership.py": "b12981c344adf49f61e23fe374c1f1795727287497bec00b31030f05f3f50ea0",
     "core/run/tests/test_run_status_cli.py": "98a1a62f8c040e2759dbb7fa617fd98ee130200298a3cd5418a3b70ec7c0ed73",
@@ -836,7 +836,7 @@
     "core/testing/tests/test_gitrepo_git_absence.py": "8662365cc3fa513a3892840190812aeb8851f0b8298a319517fbc2f4b8418960",
     "core/testing/tests/test_harden_guard_fixture_scope.py": "8a0308609fc2f715793401ca8cabf8a9e02d8cdf8d33fc677505bed9413d17bf",
     "core/testing/tests/test_high_fd_fixture_cleanup.py": "e62c1ac0e968f91e944d50894185289eb25406a3b709fecdc1fffa6411f523e1",
-    "core/testing/tests/test_host_interface_fixture_scope.py": "08058cd6d7f2ef6dff81dcbd16df17e493a86ad2f5370ccefc5b9f2615c5595c",
+    "core/testing/tests/test_host_interface_fixture_scope.py": "6d05450ef62f1ba9bf4ae16934fd6f9b6f382cd48c54bb9981617e8fddb95e12",
     "core/testing/tests/test_infile_registry_ownership.py": "fa4bfc140032fb98596099f40b2f999bebda74a637e90d933261e544d5446aae",
     "core/testing/tests/test_inline_health_manager_ownership.py": "40a263b64b0dd196e7d5bef71927dce917dd35fdc6bbe43c018e2ad6898f900b",
     "core/testing/tests/test_interrupt_finalize_recorder_scope.py": "aa1e0723f110fbd52c365d1e817715b2e60276ee6c212faaa1d66ec7d11bc602",
@@ -1365,7 +1365,8 @@
     "packages/web/tests/test_target_proxy_integration.py": "f41f214eef7e817fa7a1472d8e728ad67b4427b166225b6b041cf2d89e4d1527",
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
-    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b"
+    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
+    "core/audit/tests/test_study_consumer_multilang.py": "c16fdb79a87bb477b1720db11ae1ccf470272d26ffe744b79dd2d70c224d9104"
   },
   "sites": [
     {
@@ -52863,6 +52864,30 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Owned Bash checksum workflow block runs the trusted checksum-writer CLI on a private synthetic evidence tree with a minimal environment; verifies exact emitted digest and failure propagation. No network, tokens, containers or host-state mutation."
+    },
+    {
+      "path": "core/run/tests/test_review_cli_digest.py",
+      "scope": "test_owned_cli_import_restores_startup_environment",
+      "signature": "ed03ed00bd44c1ed3d35e1625e6a050897939ee295e2cf67ff2595f0f22ef7c3",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "core/run/tests/test_review_cli_digest.py:test_owned_cli_import_restores_startup_environment: delegates to the original reviewed _load_review_module only; owned MonkeyPatch context removes all four interpreter-startup variables during import, restores the exact prior values afterward, and restores a copied sys.path. This library-import restoration test grants no standalone launch or consent authority."
+    },
+    {
+      "path": "core/run/tests/test_review_cli_readjudication.py",
+      "scope": "test_owned_cli_import_restores_startup_environment",
+      "signature": "ed03ed00bd44c1ed3d35e1625e6a050897939ee295e2cf67ff2595f0f22ef7c3",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "core/run/tests/test_review_cli_readjudication.py:test_owned_cli_import_restores_startup_environment: delegates to the original reviewed _load_review_module only; owned MonkeyPatch context removes all four interpreter-startup variables during import, restores the exact prior values afterward, and restores a copied sys.path. This library-import restoration test grants no standalone launch or consent authority."
+    },
+    {
+      "path": "core/run/tests/test_review_cli_suppressions_loader.py",
+      "scope": "test_owned_cli_import_restores_startup_environment",
+      "signature": "ed03ed00bd44c1ed3d35e1625e6a050897939ee295e2cf67ff2595f0f22ef7c3",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "core/run/tests/test_review_cli_suppressions_loader.py:test_owned_cli_import_restores_startup_environment: delegates to the original reviewed _load_review_module only; owned MonkeyPatch context removes all four interpreter-startup variables during import, restores the exact prior values afterward, and restores a copied sys.path. This library-import restoration test grants no standalone launch or consent authority."
     }
   ],
   "shell_routers": {
