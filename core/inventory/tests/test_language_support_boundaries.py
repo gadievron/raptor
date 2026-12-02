@@ -165,6 +165,16 @@ def test_ruby_module_execution_is_not_hidden_by_method_bodies():
     assert not any(i.kind == 'top_level' for i in extractors.extract_items('module.rb', 'ruby', pure))
 
 
+@pytest.mark.parametrize('name,source', [('run.sh', '#!/bin/sh\neval "$1"\n'),
+                                       ('run.pl', '#!/usr/bin/perl\nsystem($ARGV[0]);\n')])
+def test_regex_only_script_bodies_remain_reviewable(tmp_path, name, source):
+    from core.audit.gaps import compute_gaps
+    target = tmp_path / 'source'
+    target.mkdir()
+    (target / name).write_text(source)
+    inventory = build_inventory(str(target), str(tmp_path / 'out'), parallel=False)
+    assert any(item.get('script_handler') for file in inventory['files'] for item in file['items'])
+    assert compute_gaps(inventory, [])
 
 
 def test_bare_graph_walk_includes_recognised_shebangs(tmp_path):

@@ -1932,9 +1932,10 @@ class PerlExtractor:
     _SUB_RE = re.compile(r'^\s*sub\s+([A-Za-z_]\w*)\b')
 
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
+        from .perl_literal import leading_perl_view
+
         functions: list[FunctionInfo] = []
-        seen: set = set()
-        lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
+        lines = leading_perl_view(content).text.split('\n')
         for i, line in enumerate(lines):
             stripped = line.strip()
             if stripped.startswith('#'):
@@ -1943,8 +1944,6 @@ class PerlExtractor:
             if not m:
                 continue
             name = m.group(1)
-            if name in seen:
-                continue
             # Forward declarations (``sub name;``) carry no body.
             rest = line[m.end():].lstrip()
             if rest.startswith(';'):
@@ -1952,10 +1951,10 @@ class PerlExtractor:
             functions.append(FunctionInfo(
                 name=name,
                 line_start=i + 1,
-                line_end=_hash_brace_end(lines, i),
+                line_end=None,
                 signature=f"sub {name}",
             ))
-            seen.add(name)
+        _fill_hash_brace_ends(lines, functions)
         return functions
 
 
