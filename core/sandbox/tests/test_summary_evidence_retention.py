@@ -8,6 +8,7 @@ import os
 import pytest
 
 from core.sandbox import evidence, summary
+from core.security.log_sanitisation import sanitise_for_terminal
 
 
 import core.sandbox.summary as _os_fault_consumer
@@ -88,9 +89,17 @@ def test_failures_retain_evidence_without_overwriting_earlier_attempts(
     assert {path.read_bytes() for path in snapshots} == {first, second}
     assert previous_summary.read_bytes() == b'{"previous":"summary"}\n'
     assert not source.exists()
+    # Human log paths are escaped/bounded independently of durable evidence.
+    retained = [record.getMessage() for record in caplog.records
+                if record.name == summary.__name__ and 'evidence retained at' in record.getMessage()]
+    assert len(retained) == 2  # Each failed attempt reports retention.
     for path in snapshots:
-        assert str(path) in caplog.text
-    assert "evidence retained at" in caplog.text
+        rendered = sanitise_for_terminal(str(path))
+        assert any(rendered in message for message in retained)
+        if len(str(path)) > 256:
+            assert '...[+' in rendered
+    # Distinct exact filenames and bytes above remain the recovery authority;
+    # a bounded diagnostic is deliberately not a full-path storage channel.
 
 
 @pytest.mark.parametrize("content,expected", [

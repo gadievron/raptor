@@ -7,6 +7,7 @@ import pytest
 from core.sandbox import calibrate as cal, egress_summary as egress, evidence
 from core.sandbox import observe_profile as observe
 from core.testing.state_isolation import pin_user_state_dirs
+from core.security.log_sanitisation import sanitise_exception_message
 
 
 CONTROL = 'owned-\x1b[31m\r\n\x85\u202e'
@@ -20,14 +21,17 @@ def owned_state(tmp_path, monkeypatch):
     monkeypatch.setattr(cal, '_CACHE_DIR', tmp_path / CONTROL / 'cache')
 
 
-def safe_records(caplog, module, prefix):
+def safe_records(caplog, module, prefix, *, expected_metadata=None):
     records = [r for r in caplog.records if r.name == module.__name__]
     assert records
     formatter = logging.Formatter('%(message)s')
     for record in records:
         text = formatter.format(record)
         assert prefix in text
-        assert 'owned-' in text
+        if expected_metadata is None:
+            assert 'owned-' in text
+        else:
+            assert expected_metadata in text
         assert all(c not in text for c in ('\x1b', '\r', '\x85', '\u202e'))
         assert '\n' not in text
     return records
@@ -80,8 +84,12 @@ def calibration_profile():
 @pytest.mark.parametrize('kind', ['setup', 'write', 'load'])
 def test_calibration_cache_failure_logs_escape_metadata(tmp_path, caplog, kind):
     cache = cal.cache_dir()
+    expected_metadata = None
     if kind == 'setup':
         cache.parent.write_bytes(b'owned obstruction')
+        with pytest.raises(OSError) as setup_error:
+            cache.mkdir(parents=True, exist_ok=True)
+        expected_metadata = sanitise_exception_message(setup_error.value)
     else:
         cache.mkdir(parents=True)
         if kind == 'write':
@@ -92,8 +100,10 @@ def test_calibration_cache_failure_logs_escape_metadata(tmp_path, caplog, kind):
         assert cal._load_from_cache('owned') is None
     else:
         assert cal._save_to_cache('owned', calibration_profile()) is None
-    safe_records(caplog, cal, 'calibrate: cache')
+    records = safe_records(caplog, cal, 'calibrate: cache', expected_metadata=expected_metadata)
     if kind == 'setup':
+        assert len(records) == 1
+        assert records[0].getMessage() == 'calibrate: cache dir setup failed: ' + expected_metadata
         assert cache.parent.read_bytes() == b'owned obstruction'
     elif kind == 'write':
         assert (cache / 'owned.json').is_dir()

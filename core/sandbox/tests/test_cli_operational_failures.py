@@ -6,6 +6,7 @@ import pytest
 
 from core.sandbox import calibrate, calibrate_cli, observe_cli
 from core.testing.state_isolation import pin_user_state_dirs
+from core.security.log_sanitisation import sanitise_for_terminal
 
 
 @pytest.fixture(autouse=True)
@@ -82,6 +83,11 @@ def test_observe_output_directory_failure_precedes_execution(tmp_path, monkeypat
     obstruction = tmp_path / 'owned-\x1b[31m\r\u202e'
     obstruction.write_bytes(b'keep this owned file')
     run = obstruction if kind == 'file' else obstruction / 'run'
+    # Capture the real filesystem error independently. The CLI intentionally
+    # bounds its diagnostic; a long runner prefix may hide the leaf name.
+    with pytest.raises(OSError) as preparation_error:
+        run.resolve().mkdir(parents=True, exist_ok=True)
+    expected_error = sanitise_for_terminal(str(preparation_error.value))
     def unexpected_execution(*args, **kwargs):
         pytest.fail('output preparation failure must stop before execution')
     monkeypatch.setattr(sandbox, 'run', unexpected_execution)
@@ -89,7 +95,9 @@ def test_observe_output_directory_failure_precedes_execution(tmp_path, monkeypat
     assert observe_cli._cli_main(args) == 70
     captured = capsys.readouterr()
     assert captured.out == ''
-    assert 'cannot prepare observe directory' in captured.err
-    assert 'owned-' in captured.err
+    assert captured.err == ('raptor-sandbox-observe: cannot prepare observe directory: '
+                            + expected_error + '\n')
+    if len(str(preparation_error.value)) > 256:
+        assert '...[+' in captured.err
     assert all(char not in captured.err for char in ('\x1b', '\r', '\u202e'))
     assert obstruction.read_bytes() == b'keep this owned file'

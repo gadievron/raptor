@@ -7,6 +7,7 @@ import pytest
 
 from core.sandbox import evidence, summary
 from core.testing.state_isolation import pin_user_state_dirs
+from core.security.log_sanitisation import sanitise_for_terminal
 
 pytestmark = pytest.mark.skipif(os.name != 'posix', reason='requires POSIX control-character filenames')
 CONTROL = 'owned-\x1b[31m\r\x85\u202e'
@@ -96,5 +97,9 @@ def test_plain_output_preserves_existing_breakdown(tmp_path, capsys):
     source(run)
     assert summary._cli_main([str(run)]) == 0
     output = capsys.readouterr().out
-    assert f'Wrote {run / summary.SUMMARY_FILE}' in output
-    assert "by_type={'write': 1}" in output
+    expected_path = sanitise_for_terminal(str(run / summary.SUMMARY_FILE))
+    assert output == "Wrote " + expected_path + " (1 denials, by_type={'write': 1})\n"
+    persisted = json.loads((run / summary.SUMMARY_FILE).read_text())
+    assert persisted['run_dir'] == str(run)
+    assert persisted['total_denials'] == 1
+    assert persisted['by_type'] == {'write': 1}
