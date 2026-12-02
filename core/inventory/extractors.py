@@ -1987,7 +1987,8 @@ class ObjCExtractor:
     """Extract Objective-C methods (plus plain C functions) using regex.
 
     Methods: ``- (ret)selector:(T)arg ...`` / ``+ (ret)selector`` — the
-    item name is the first selector token. Plain C functions in the
+    item name is the first selector token; separate physical definitions
+    are retained even when that token repeats. Plain C functions in the
     same file are recovered via :class:`CExtractor` (Objective-C is a C
     superset). Brace tracking reuses the C end-brace walker (``//`` and
     ``/* */`` comments).
@@ -1996,37 +1997,62 @@ class ObjCExtractor:
     _METHOD_RE = re.compile(r'^\s*[-+]\s*\([^)]*\)\s*([A-Za-z_]\w*)')
 
     def extract(self, filepath: str, content: str) -> list[FunctionInfo]:
-        lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
+        from core.source.strip import blank_c_noncode
+
+        raw_lines = content.split('\n')
+        code = blank_c_noncode(content)
+        lines = code.split('\n')
         functions: list[FunctionInfo] = []
-        seen: set = set()
+        # Index all header terminators once. A multiline declaration must
+        # not borrow a later method's body, and malformed headers must not
+        # trigger one suffix scan each on an untrusted file.
+        terminators = list(heapq.merge(
+            re.finditer(r"[;{]", code),
+            re.finditer(r"^[ \t]*@(?:end|interface|implementation|protocol)\b", code, re.MULTILINE),
+            key=lambda match: match.start()))
+        positions = [match.start() for match in terminators]
+        headers = []
+        line_offsets = []
+        offset = 0
         for i, line in enumerate(lines):
-            m = self._METHOD_RE.match(line)
-            if not m:
+            line_offsets.append(offset)
+            match = self._METHOD_RE.match(line)
+            if match:
+                headers.append((i, offset, match))
+            offset += len(line) + 1
+        # Reuse the plain-C scan below as a header boundary too: an
+        # unfinished method must not acquire a later C function's body.
+        plain_code_functions = CExtractor().extract(filepath, code)
+        c_starts = sorted(line_offsets[fn.line_start - 1] for fn in plain_code_functions)
+        for index, (i, offset, match) in enumerate(headers):
+            pos = bisect.bisect_left(positions, offset + match.end())
+            boundary = headers[index + 1][1] if index + 1 < len(headers) else len(code)
+            next_c = bisect.bisect_right(c_starts, offset)
+            if next_c < len(c_starts):
+                boundary = min(boundary, c_starts[next_c])
+            if (pos >= len(terminators) or positions[pos] >= boundary
+                    or terminators[pos].group() != "{"):
                 continue
-            name = m.group(1)
-            if name in seen:
-                continue
-            # Declarations inside @interface end with ';' before any
-            # '{' — skip BEFORE any end scan (the scan used to run
-            # first, burning a to-EOF walk per skipped declaration).
-            semi = line.find(';')
-            if semi >= 0 and '{' not in line[:semi]:
-                continue
+            name = match.group(1)
             functions.append(FunctionInfo(
                 name=name,
                 line_start=i + 1,
                 line_end=None,
-                signature=line.strip()[:200],
+                signature=raw_lines[i].strip()[:200],
             ))
-            seen.add(name)
         # Method spans from one shared brace-event pass (the
         # CExtractor idiom — same lexical rules as the per-header
         # _find_end_brace walk this replaces, which was O(N²) on a
         # crafted file of never-closing method headers).
         CExtractor._fill_line_ends(lines, functions)
         # Plain C functions in the same translation unit.
-        method_names = set(seen)
-        functions.extend(fn for fn in CExtractor().extract(filepath, content) if fn.name not in method_names)
+        method_headers = {(fn.name, fn.line_start) for fn in functions}
+        # The same literal view decides which plain C headers are real. Keep
+        # original signatures/metadata from the existing extractor afterwards.
+        admitted = {(fn.name, fn.line_start) for fn in plain_code_functions}
+        functions.extend(fn for fn in CExtractor().extract(filepath, content)
+                         if (fn.name, fn.line_start) not in method_headers
+                         and (fn.name, fn.line_start) in admitted)
         # C extractor's post-pass already filled its own line_ends.
         functions.sort(key=lambda f: f.line_start)
         return functions

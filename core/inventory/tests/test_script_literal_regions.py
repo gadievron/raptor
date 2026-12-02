@@ -74,8 +74,16 @@ def test_unicode_line_separators_are_payload_not_shell_line_boundaries():
     assert [(f.name, f.line_start) for f in ShellExtractor().extract("script.sh", source)] == [("real", 2)]
 
 
+def test_objc_comment_methods_are_not_definitions_and_raw_signature_survives():
+    source = '/*\n- (void)phantom { }\n*/\n- (void)real { NSLog(@"}"); }\n'
+    functions = ObjCExtractor().extract("object.m", source)
+    assert [(f.name, f.line_start, f.line_end) for f in functions] == [("real", 4, 4)]
+    assert functions[0].signature == '- (void)real { NSLog(@"}"); }'
 
 
+def test_objc_plain_c_phantoms_are_filtered_with_the_same_view():
+    source = "/*\nvoid phantom(void) {}\n*/\nvoid real(void) {}\n"
+    assert [f.name for f in ObjCExtractor().extract("object.m", source)] == ["real"]
 
 
 
