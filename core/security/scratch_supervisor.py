@@ -309,7 +309,7 @@ def _try_delegated(metadata: Path, session_id: str, command: list[str]) -> int |
         value['delegation_attempt'] = attempt
         lifecycle._write(node, session_id + '.json', value)
     runner = ['/usr/bin/systemd-run', '--user', '--scope', '--quiet', '-p', 'Delegate=yes',
-              sys.executable, '-I', str(Path(__file__).resolve()), '--delegated',
+              sys.executable, '-I', '-B', str(Path(__file__).resolve()), '--delegated',
               '--metadata', str(metadata), '--attempt', attempt, '--', *command]
     try:
         process = subprocess.Popen(runner)

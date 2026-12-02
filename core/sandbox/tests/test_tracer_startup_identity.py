@@ -21,7 +21,7 @@ def test_launch_preserves_arguments_with_a_minimal_owned_environment(monkeypatch
         monkeypatch.setenv('RAPTOR_DIR', ambient)
     before = dict(os.environ)
     argv, env = launch.prepare_tracer_launch('/owned/python', 321, 'run dir', 18, config_arg)
-    assert argv == ['/owned/python', '-P', '-s', '-m', 'core.sandbox.tracer',
+    assert argv == ['/owned/python', '-P', '-s', '-B', '-m', 'core.sandbox.tracer',
                     '321', 'run dir', '18', *([] if config_arg is None else [config_arg])]
     assert env == {'PYTHONPATH': str(Path(launch.__file__).resolve().parents[2]),
                    'PATH': '/usr/bin:/bin'}
@@ -45,7 +45,7 @@ print(json.dumps({'safe_path': sys.flags.safe_path,
                   'user_site_enabled': site.ENABLE_USER_SITE,
                   'paths': sys.path, 'core': core.__file__, 'cwd': os.getcwd()}))
 """
-    result = run_standalone_cli([*argv[:3], '-c', probe], env=env, cwd=cwd,
+    result = run_standalone_cli([*argv[:argv.index('-m')], '-c', probe], env=env, cwd=cwd,
                                 capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     data = json.loads(result.stdout)
@@ -151,7 +151,7 @@ print('READ-DENIED')
     owner, args, (argv, env) = captured[0]
     assert owner == parent  # Filesystem resolution occurred before tracer fork.
     assert args[0] == sys.executable
-    assert argv[1:5] == ['-P', '-s', '-m', 'core.sandbox.tracer']
+    assert argv[1:6] == ['-P', '-s', '-B', '-m', 'core.sandbox.tracer']
     assert env['PYTHONPATH'] == str(Path(launch.__file__).resolve().parents[2])
     assert args[4].startswith('/proc/self/fd/')
 

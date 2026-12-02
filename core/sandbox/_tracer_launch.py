@@ -21,7 +21,7 @@ def prepare_tracer_launch(
     """
     root = str(Path(__file__).resolve().parents[2])
     argv = [
-        executable, "-P", "-s", "-m", "core.sandbox.tracer",
+        executable, "-P", "-s", "-B", "-m", "core.sandbox.tracer",
         str(target_pid), str(run_dir), str(sync_fd),
     ]
     if config_arg is not None:

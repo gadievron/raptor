@@ -71,6 +71,7 @@ Architectural correspondence:
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Iterable
 
@@ -575,6 +576,21 @@ def build_profile(*,
 
     # --- Filesystem read restriction (only when explicitly requested) ---
     if restrict_reads:
+        from ._protected_paths import models_config_read_paths
+
+        # Explicit path denies outrank broad readable target/output grants,
+        # including audit mode's general read allow-with-report rules.
+        for protected in models_config_read_paths():
+            try:
+                quoted = _quote_sbpl(protected)
+            except ValueError:
+                logging.getLogger(__name__).warning(
+                    "Sandbox: models config path cannot be represented in Seatbelt; "
+                    "existing read policy retained"
+                )
+                continue
+            parts.append(f"(deny file-read-data (literal {quoted}))")
+
         # Mirror the Linux restrict_reads=True allowlist: system dirs
         # always allowed (libc, ld.so, /etc); $HOME and bespoke paths
         # only via readable_paths. We don't include /private/var/folders

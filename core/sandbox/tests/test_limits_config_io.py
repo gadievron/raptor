@@ -93,3 +93,16 @@ class TestLimitsConfigIO:
         else:
             fifo.rename(self.path)
         assert preexec._load_user_limits() == {}
+
+
+    @pytest.mark.parametrize('value', [0, 32, 64])
+    def test_stack_limit_operator_override(self, value):
+        self.path.write_text('{"stack_mb": %d}' % value)
+        assert preexec._load_user_limits() == {'stack_mb': value}
+        assert preexec.standing_stack_mb(default=64) == value
+
+    @pytest.mark.parametrize('value', ['true', '-1', '1.5', '"64"', 'null'])
+    def test_invalid_stack_override_preserves_tool_default(self, value):
+        self.path.write_text('{"stack_mb": %s}' % value)
+        assert preexec._load_user_limits() == {}
+        assert preexec.standing_stack_mb(default=64) == 64

@@ -13,38 +13,16 @@ from pathlib import Path
 
 import pytest
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+from core.symbolic.tests import _isolate_worker_payloads as _worker_payloads
 
-def _probe_isolation(shared_tmp, outside):
-    from core.symbolic._types import SymbolicResult
-    private_tmp = tempfile.gettempdir()
-    report = {'gettempdir': private_tmp}
-    def create(directory):
-        try:
-            with tempfile.NamedTemporaryFile(dir=directory):
-                return True
-        except OSError:
-            return False
-    report['private_write'] = create(private_tmp)
-    report['shared_tmp_write'] = create(shared_tmp)
-    report['outside_write'] = create(outside)
-    with tempfile.NamedTemporaryFile() as stream:
-        stream.write(b'probe')
-        report['scratch_in_private'] = stream.name.startswith(private_tmp)
-    try:
-        import angr  # noqa: F401
-        report['angr_import'] = 'ok'
-    except BaseException as exc:
-        report['angr_import'] = f'{type(exc).__name__}: {exc}'
-    return SymbolicResult(succeeded=True, reason='owned confinement probe',
-                          wall_seconds=0, metadata=report)
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture(scope='module')
 def sandbox_report(tmp_path_factory, require_worker_sandbox):
     from core.symbolic._isolate import run_isolated
     outside = tmp_path_factory.mktemp('symbolic-outside')
-    result = run_isolated(__name__, '_probe_isolation',
+    result = run_isolated(_worker_payloads.__name__, '_probe_isolation',
                           {'shared_tmp': tempfile.gettempdir(), 'outside': str(outside)},
                           timeout=120)
     if result.metadata.get('sandbox_refused'):
@@ -155,35 +133,16 @@ def test_run_isolated_rejects_non_symbolic_module():
         run_isolated("os", "getcwd", {}, timeout=5.0)
 
 
-def _hang_forever() -> None:
-    """Child payload for the budget-kill direction test."""
-    import time as _time
-    _time.sleep(300)
-
-
-def _exit_child() -> None:
-    """Exit before writing a result, without a native crash report."""
-    import os
-    os._exit(23)
-
-
 def test_child_exit_without_result_is_not_a_budget_kill(require_worker_sandbox):
     from core.symbolic._isolate import run_isolated
     result = run_isolated(
-        "core.symbolic.tests.test_isolate", "_exit_child", {}, timeout=60.0,
+        _worker_payloads.__name__, "_exit_child", {}, timeout=60.0,
     )
     assert result.succeeded is False
     assert result.metadata.get("crashed") is True
     assert result.metadata.get("killed") is False
     assert result.metadata.get("exitcode") == 23
     assert "crash, not a budget kill" in result.reason
-
-
-def _signal_child() -> None:
-    """Unexpected signal death without a core dump or crash dialog."""
-    import os
-    import signal
-    os.kill(os.getpid(), signal.SIGTERM)
 
 
 def test_child_crash_reported_as_crash_not_budget_kill(require_worker_sandbox):
@@ -195,7 +154,7 @@ def test_child_crash_reported_as_crash_not_budget_kill(require_worker_sandbox):
     """
     from core.symbolic._isolate import run_isolated
     r = run_isolated(
-        "core.symbolic.tests.test_isolate", "_signal_child", {},
+        _worker_payloads.__name__, "_signal_child", {},
         timeout=60.0,
     )
     assert r.succeeded is False
@@ -211,7 +170,7 @@ def test_budget_overrun_still_reported_as_kill(monkeypatch, require_worker_sandb
     import core.symbolic._isolate as iso
     monkeypatch.setattr(iso, "GRACE_SECONDS", 0.5)
     r = iso.run_isolated(
-        "core.symbolic.tests.test_isolate", "_hang_forever", {},
+        _worker_payloads.__name__, "_hang_forever", {},
         timeout=0.5,
     )
     assert r.succeeded is False
@@ -229,43 +188,13 @@ def test_budget_overrun_still_reported_as_kill(monkeypatch, require_worker_sandb
 # decodes with an unpickler that can construct only SymbolicResult.
 
 
-def _benign_result() -> "object":
-    """Child payload: a representative legitimate result (bytes witness
-    + nested builtin metadata, the richest shape engines produce)."""
-    from core.symbolic._types import SymbolicResult
-    return SymbolicResult(
-        succeeded=True,
-        reason="found reaching input",
-        wall_seconds=0.25,
-        concrete_input=b"\x00AAAA\xff",
-        states_explored=7,
-        metadata={"target_address": 0x401000,
-                  "register_snapshot": {"rip": "0x41414141"},
-                  "paths": [{"constraints": ["a<b"], "branch_count": 2}]},
-    )
-
-
-def _wrong_type_result() -> dict:
-    """Child payload for the shape-check direction: allowed pieces,
-    wrong top-level type."""
-    return {"succeeded": True, "reason": "not a SymbolicResult"}
-
-
-class _NotAResult:
-    """Child payload whose class the restricted decoder must refuse."""
-
-
-def _foreign_class_result() -> "_NotAResult":
-    return _NotAResult()
-
-
 def test_legit_result_round_trips_through_restricted_decoder(require_worker_sandbox):
     from core.symbolic._isolate import run_isolated
     r = run_isolated(
-        "core.symbolic.tests.test_isolate", "_benign_result", {},
+        _worker_payloads.__name__, "_benign_result", {},
         timeout=60.0,
     )
-    expected = _benign_result()
+    expected = _worker_payloads._benign_result()
     assert r == expected, r.reason
 
 
@@ -293,7 +222,7 @@ def test_restricted_decoder_refuses_code_execution_pickle(tmp_path: Path):
 def test_wrong_type_payload_rejected_end_to_end(require_worker_sandbox):
     from core.symbolic._isolate import run_isolated
     r = run_isolated(
-        "core.symbolic.tests.test_isolate", "_wrong_type_result", {},
+        _worker_payloads.__name__, "_wrong_type_result", {},
         timeout=60.0,
     )
     assert r.succeeded is False
@@ -304,7 +233,7 @@ def test_wrong_type_payload_rejected_end_to_end(require_worker_sandbox):
 def test_foreign_class_payload_rejected_end_to_end(require_worker_sandbox):
     from core.symbolic._isolate import run_isolated
     r = run_isolated(
-        "core.symbolic.tests.test_isolate", "_foreign_class_result", {},
+        _worker_payloads.__name__, "_foreign_class_result", {},
         timeout=60.0,
     )
     assert r.succeeded is False
@@ -480,7 +409,7 @@ def test_mid_frame_deadline_takes_the_kill_lane(monkeypatch, require_worker_sand
     )
     monkeypatch.setattr(iso, "GRACE_SECONDS", 0.5)
     r = iso.run_isolated(
-        "core.symbolic.tests.test_isolate", "_benign_result", {},
+        _worker_payloads.__name__, "_benign_result", {},
         timeout=0.5,
     )
     assert r.succeeded is False
@@ -494,7 +423,7 @@ def test_oversized_payload_rejected(monkeypatch, require_worker_sandbox):
     import core.symbolic._isolate as iso
     monkeypatch.setattr(iso, "_MAX_RESULT_BYTES", 4096)
     r = iso.run_isolated(
-        "core.symbolic.tests.test_isolate", "_benign_result", {},
+        _worker_payloads.__name__, "_benign_result", {},
         timeout=60.0,
     )
     # _benign_result pickles far under 4096 bytes — grow it instead.
@@ -502,7 +431,7 @@ def test_oversized_payload_rejected(monkeypatch, require_worker_sandbox):
 
     monkeypatch.setattr(iso, "_MAX_RESULT_BYTES", 16)
     r = iso.run_isolated(
-        "core.symbolic.tests.test_isolate", "_benign_result", {},
+        _worker_payloads.__name__, "_benign_result", {},
         timeout=60.0,
     )
     assert r.succeeded is False

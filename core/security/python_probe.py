@@ -23,7 +23,7 @@ def run_python_probe(executable: str, source: str, *arguments: str,
         # The effective value must cross exec even if ambient TMPDIR differs.
         env['TMPDIR'] = tmpdir
     return subprocess.run(
-        [executable, '-E', '-c', source, *arguments],
+        [executable, '-E', '-B', '-c', source, *arguments],
         cwd=os.sep, env=env, input=b'', stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, timeout=timeout,
     )

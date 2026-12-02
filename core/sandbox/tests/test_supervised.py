@@ -697,7 +697,7 @@ class TestGroupTier:
             "ctypes.CDLL(None).pthread_exit(None)\n")
         h = spawn_supervised(
             ["/bin/sh", "-c",
-             f'"{sys.executable}" "{script}" & exec sleep 30'],
+             f'"{sys.executable}" -B "{script}" & exec sleep 30'],
             on_parent_death="kill", pid_ns="off", env=_ENV)
         pgid = os.getpgid(h.pid)
         try:
@@ -1186,7 +1186,7 @@ finally:
         proc = subprocess.run(
             [unshare, "-r", "--mount", "--pid", "--fork",
              "--mount-proc", "--kill-child",
-             sys.executable, str(script), str(repo_root)],
+             sys.executable, "-B", str(script), str(repo_root)],
             capture_output=True, text=True, timeout=120)
         out = proc.stdout + proc.stderr
         if ("REFUSED" not in out and "FALSE-VERIFY" not in out

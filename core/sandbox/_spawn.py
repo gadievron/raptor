@@ -868,7 +868,14 @@ def _set_rlimits(limits: dict, status_fd: "int | None" = None) -> None:
     "target execed" in the parent), warns, and os._exit(99)s rather
     than continuing (see the inline rationale).
     """
-    from .preexec import _DEFAULT_LIMITS
+    from .preexec import _DEFAULT_LIMITS, _apply_stack_limit
+    try:
+        _apply_stack_limit(limits.get("stack_mb", _DEFAULT_LIMITS["stack_mb"]))
+    except (ValueError, OSError) as exc:
+        if status_fd is not None:
+            _write_setup_status(status_fd, b"C", "requested stack limit could not apply: " + str(exc))
+        warn_post_fork(b"sandbox: requested stack limit could not apply; refusing exec\n")
+        os._exit(99)
     mem = limits.get("memory_mb", _DEFAULT_LIMITS["memory_mb"])
     file_mb = limits.get("max_file_mb", _DEFAULT_LIMITS["max_file_mb"])
     cpu = limits.get("cpu_seconds", _DEFAULT_LIMITS["cpu_seconds"])
@@ -2108,6 +2115,19 @@ def run_sandboxed(
     and refer to the same resources until this synchronous call returns;
     callers must not close/replace them concurrently with setup or exec.
     """
+    # Resolve from the trusted parent's setup before child env/HOME changes.
+    # Read-unrestricted helpers retain access to configuration as before.
+    _protected_reads: tuple[str, ...] = ()
+    if restrict_reads:
+        from ._protected_paths import models_config_read_paths
+
+        _protected_reads = models_config_read_paths()
+        if skip_mount_ns and _protected_reads:
+            logger.info(
+                "Sandbox: models config read protection is read-allowlist-only; "
+                "no mount-namespace file mask"
+            )
+
     # Validate before acquiring owners or allowing target execution.
     # Effective per-stream capture ceiling: callers that only consume
     # bounded tails (SandboxHandle.exec keeps kilobytes) request a
@@ -3598,6 +3618,7 @@ def run_sandboxed(
                                    rootfs=rootfs,
                                    require_target_ro=_require_target_ro,
                                    src_fds=_bind_src_fds,
+                                   protected_read_paths=_protected_reads,
                                    fresh_netns=bool(
                                        ns_flags & CLONE_NEWNET))
                     if _job_control_sealer is not None:

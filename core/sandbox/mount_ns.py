@@ -1161,6 +1161,81 @@ def _mount_minimal_dev(root: str) -> None:
         os.symlink("pts/ptmx", f"{dev}/ptmx")
 
 
+def _protected_read_views(paths: Iterable[str],
+                          bindings: Iterable[tuple[str, str]]) -> tuple[str, ...]:
+    """Map protected host files into every declared directory-bind view."""
+    paths = tuple(paths)
+    visible = set(paths)
+    canonical = {os.path.realpath(path) for path in paths}
+    for source, destination in bindings:
+        for path in canonical:
+            if os.path.commonpath((source, path)) == source:
+                relative = os.path.relpath(path, source)
+                visible.add(os.path.normpath(os.path.join(destination, relative)))
+    return tuple(sorted(visible))
+
+
+def _mask_protected_read_files(root: str, paths: Iterable[str]) -> None:
+    """Hide existing config contents in this private namespace only.
+
+    An empty file is bound over each visible regular file. The mount point
+    is descriptor-pinned, like the run-marker mask; no host file is opened
+    for writing, chmod'ed or truncated. Missing paths are already hidden.
+    """
+    visible_paths = set(paths)
+    masked = absent = unavailable = 0
+    stub = f"{root}/run/.models-config-mask"
+    try:
+        stub_fd = os.open(stub, os.O_CREAT | os.O_EXCL | os.O_RDONLY
+                          | os.O_NOFOLLOW | os.O_CLOEXEC, 0o000)
+    except OSError as exc:
+        warn_post_fork(
+            b"sandbox: mount_ns: models config mask unavailable "
+            b"(errno=%d); existing read policy retained\n" % (exc.errno or 0)
+        )
+        return
+    try:
+        for path in sorted(visible_paths):
+            try:
+                target_fd = os.open(f"{root}{path}", os.O_PATH
+                                    | os.O_NOFOLLOW | os.O_CLOEXEC)
+            except FileNotFoundError:
+                absent += 1
+                continue
+            except OSError as exc:
+                unavailable += 1
+                warn_post_fork(
+                    b"sandbox: mount_ns: models config mask target unavailable "
+                    b"(errno=%d); existing read policy retained\n" % (exc.errno or 0)
+                )
+                continue
+            try:
+                if stat_module.S_ISREG(os.fstat(target_fd).st_mode):
+                    _mount(f"/proc/self/fd/{stub_fd}",
+                           f"/proc/self/fd/{target_fd}", None, MS_BIND)
+                    masked += 1
+                else:
+                    unavailable += 1
+            except OSError as exc:
+                unavailable += 1
+                warn_post_fork(
+                    b"sandbox: mount_ns: models config mask failed "
+                    b"(errno=%d); existing read policy retained\n" % (exc.errno or 0)
+                )
+            finally:
+                os.close(target_fd)
+    finally:
+        os.close(stub_fd)
+        try:
+            os.unlink(stub)
+        except OSError:
+            pass
+    warn_post_fork(
+        b"sandbox: models config read protection: masked=%d absent=%d unavailable=%d\n"
+        % (masked, absent, unavailable)
+    )
+
+
 def setup_mount_ns(target: str | None, output: str | None,
                    extra_ro_paths: Iterable[str] | None = None,
                    extra_rw_paths: Iterable[str] | None = None,
@@ -1173,6 +1248,7 @@ def setup_mount_ns(target: str | None, output: str | None,
                    rootfs: str | None = None,
                    require_target_ro: bool = False,
                    src_fds: dict[str, int] | None = None,
+                   protected_read_paths: Iterable[str] | None = None,
                    fresh_netns: bool = False) -> None:
     """Establish pivot_root'd tmpfs sandbox root.
 
@@ -1180,6 +1256,9 @@ def setup_mount_ns(target: str | None, output: str | None,
     this child. Enables the fresh per-namespace sysfs at /sys (only
     mountable when the userns owns the netns), which hides host NIC
     names/MACs; False keeps the host /sys rbind.
+
+    `protected_read_paths`: parent-resolved config paths to mask after all
+    binds/staging. This optional read hardening does not change host files.
 
     `extra_rw_paths`: caller-granted WRITABLE roots that live outside
     every tree this view otherwise carries, bound READ-WRITE at their
@@ -1524,6 +1603,8 @@ def setup_mount_ns(target: str | None, output: str | None,
         *(f"/{d}" for d in _SYSTEM_RO_DIRS),
     }
 
+    protected_read_paths = tuple(protected_read_paths or ())
+
     # Normalise + classify the caller's extra read-only paths into an
     # ordered mount plan (path, pinned_fd, is_dir, is_file). Each check
     # keeps its pre-existing semantics; only the TIME of classification
@@ -1548,6 +1629,7 @@ def setup_mount_ns(target: str | None, output: str | None,
         {f"{p}/.audit" for p in (target, output) if p}
         | ({f"{output}/.raptor-run.json"} if output else set())
         | (set(_WSL_MASKED_PATHS) if _wsl_host else set())
+        | set(protected_read_paths or ())
     )
     # Resolved twins of the masked paths, for the DESTINATION leg of
     # the refusal below: the lexical check compares the caller's
@@ -2339,6 +2421,37 @@ def setup_mount_ns(target: str | None, output: str | None,
                 )
             finally:
                 os.close(_wfd)
+
+    # Last among view-building steps: no caller bind or staged overlay may
+    # restore the configured credentials after they have been masked.
+    if protected_read_paths:
+        # A directory symlink bound at a different spelling creates another
+        # view of the credentials. Translate from each pinned SOURCE rather
+        # than assuming that the canonical host pathname exists in the view.
+        _config_bindings: list[tuple[str, str]] = []
+        _config_roots = [p for p in (target, output, rootfs) if p]
+        _config_roots.extend(entry[0] for entry in _extra_entries)
+        if not rootfs:
+            _config_roots.extend(f"/{directory}" for directory in _SYSTEM_RO_DIRS)
+        for _config_root in _config_roots:
+            _config_fd = _src_fd(_config_root)
+            _config_source = (os.readlink(f"/proc/self/fd/{_config_fd}")
+                              if _config_fd is not None else os.path.realpath(_config_root))
+            _config_destination = "/" if _config_root == rootfs else _config_root
+            _config_bindings.append((_config_source, _config_destination))
+        # Overlays can expose the exact same host file at an unrelated
+        # namespace filename, not just beneath a directory grant.
+        _config_overlays = list((etc_overlay or {}).items())
+        if persona is not None:
+            _config_overlays.extend(persona.files.items())
+        for _config_destination, _config_source in _config_overlays:
+            if (isinstance(_config_destination, str)
+                    and _config_destination.startswith("/")
+                    and isinstance(_config_source, str)):
+                _config_bindings.append((os.path.realpath(_config_source), _config_destination))
+        _mask_protected_read_files(
+            root, _protected_read_views(protected_read_paths, _config_bindings),
+        )
 
     # 9. pivot_root. put_old must be a directory INSIDE new_root.
     # Last pre-pivot marker: the trace file lives on a HOST path, so

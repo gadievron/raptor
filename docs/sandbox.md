@@ -84,6 +84,25 @@ attacker-derived (read restriction and fake home on by default), and
 (env sanitisation and rlimits only). The finer-grained `sandbox()` /
 `run()` API sits underneath; its docstrings are the reference.
 
+Read-restricted sandboxes also protect the active models configuration path
+(`RAPTOR_CONFIG`, or `~/.config/raptor/models.json`). Seatbelt denies reading
+its contents even through a broader directory grant. Linux mount namespaces
+mask an existing visible file with an empty private file. The path is resolved
+in the parent before the child's home or environment changes; the host file
+is untouched. Trusted, read-unrestricted helpers retain configuration access.
+
+This protection uses the available backend. Without mount namespaces,
+Landlock's existing read allowlist still applies, but it cannot exclude a
+configuration file inside an otherwise readable directory. Masks do not
+protect separate copies, hard-link aliases, or credentials already held in
+an inherited descriptor. They do not restrict other same-user host processes.
+Namespace setup reports bounded masked/absent/unavailable path counts;
+a mount-namespace-active marker alone does not establish that a file mask
+succeeded. A masking failure retains the existing read policy and warns.
+Linux file masks cover existing views at setup time; they are not a watcher
+for credentials created or replaced later by another host process. Mask
+counts are diagnostics, not authenticated enforcement receipts.
+
 ## Isolation layers
 
 The sandbox composes up to six layers. Backend selection and the requested
@@ -1078,6 +1097,7 @@ layers. Defaults (override per limit in
 | Key | Default | rlimit | Notes |
 |---|---|---|---|
 | `memory_mb` | `0` (off) | `RLIMIT_AS` | Deliberately off: ASAN-instrumented targets reserve ~56 TiB of shadow VA and break under ANY finite cap, and `/validate` PoCs run ASAN through the untrusted entry points. Set a value only for workloads you know are ASAN-free; use cgroup `memory.max` for a real RAM bound. |
+| `stack_mb` | `0` (inherit) | `RLIMIT_STACK` | Native per-thread hard stack ceiling in MiB; clamped to an inherited hard limit. Semgrep requests 64 MiB if this key is absent. Explicit `0` retains inherited stack limits. Failure to apply a requested cap refuses execution. |
 | `max_file_mb` | `~10240` (+ per-install jitter) | `RLIMIT_FSIZE` | Caps a single written file (10 GB accommodates debug builds and corpora). |
 | `cpu_seconds` | `~3600` (+ jitter) | `RLIMIT_CPU` | Soft limit fires SIGXCPU 1s before the hard kill. |
 | `nproc` | `~1024` (+ jitter) | `RLIMIT_NPROC` | Namespace paths count it against the ns-local uid (nobody = zero pre-existing processes). On the Landlock-only path (no user namespace) the same budget is applied as an absolute ceiling of current-same-uid-process-count + `nproc`, bounding fork bombs without counting the operator's unrelated work. The macOS seatbelt lane applies the same relative ceiling (count via `ps`; macOS `RLIMIT_NPROC` counts the user's processes host-wide), bounded by the kernel's silent `kern.maxprocperuid` clamp — macOS stores at most that value whatever is requested, so the lane requests the honoured number. |

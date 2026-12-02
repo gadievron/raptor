@@ -254,7 +254,7 @@ def _run_confined(conn, module_name, func_name, kwargs, private_tmp, timeout):
         paths.extend(dict.fromkeys([str(Path(target).absolute()), str(selected)]))
     fresh = untrusted_fresh_procfs_required()
     return run(
-        [sys.executable, '-I', '-c', _WORKER_SOURCE, str(root), str(conn.fileno()), private_tmp],
+        [sys.executable, '-I', '-B', '-c', _WORKER_SOURCE, str(root), str(conn.fileno()), private_tmp],
         target=private_tmp, output=private_tmp, tool_paths=paths,
         block_network=True, restrict_reads=True, fake_home=True,
         strict_env=True, strip_trust_markers=True, start_new_session=True,

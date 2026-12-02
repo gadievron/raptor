@@ -62,7 +62,7 @@ def _run_probe(tmp_path, source: str, marker: str) -> str:
     # bash rides as the namespace init (reaps the probe's children);
     # the probe path and repo root travel as argv data.
     proc = subprocess.run(
-        [*_UNSHARE, "bash", "-c", 'python3 "$1" "$2"', "_",
+        [*_UNSHARE, "bash", "-c", 'python3 -B "$1" "$2"', "_",
          str(probe), _REPO_ROOT],
         capture_output=True, text=True, timeout=120)
     assert proc.returncode == 0, (
@@ -434,7 +434,7 @@ with open(zpath, "w") as f:
         "ctypes.CDLL(None).pthread_exit(None)\n")
 
 h = spawn_supervised(
-    ["/bin/sh", "-c", f'"{sys.executable}" "{zpath}" & exit 0'],
+    ["/bin/sh", "-c", f'"{sys.executable}" -B "{zpath}" & exit 0'],
     on_parent_death="kill", pid_ns="off",
     env={"PATH": "/usr/bin:/bin"})
 pgid = h.pid  # start_new_session leader

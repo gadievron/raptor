@@ -82,6 +82,7 @@ def _install_jitter(name: str, base: int, spread: int) -> int:
 
 _DEFAULT_LIMITS = {
     "memory_mb": 0,        # 0 = no RLIMIT_AS (ASAN-compatible; see rationale above)
+    "stack_mb": 0,         # 0 = inherit; tool callers may select a bounded default
     # ~10 GB max file size (+ per-install jitter, see _install_jitter)
     "max_file_mb": _install_jitter("max_file_mb", 10240, 512),
     # ~1 hour CPU time (+ jitter)
@@ -191,6 +192,29 @@ def _load_user_limits() -> dict:
         state._user_limits_cache = {}  # type: ignore[assignment]
         state._user_limits_cache_decided_at = time.monotonic()
         return state._user_limits_cache  # type: ignore[return-value]
+
+
+def standing_stack_mb(default: int = 0) -> int:
+    """Operator stack setting, or the caller's tool-specific default.
+
+    An explicit zero preserves the inherited stack limits. Unlike an
+    address-space allowance, this is a per-thread native stack ceiling.
+    """
+    return _load_user_limits().get("stack_mb", default)
+
+
+def _apply_stack_limit(stack_mb: int) -> None:
+    """Lower child stack limits without raising an inherited hard ceiling."""
+    if type(stack_mb) is not int or not 0 <= stack_mb <= sys.maxsize // (1024 * 1024):
+        raise ValueError("stack_mb must be a bounded non-negative integer")
+    if not stack_mb:
+        return
+    soft, inherited_hard = resource.getrlimit(resource.RLIMIT_STACK)
+    cap = stack_mb * 1024 * 1024
+    if inherited_hard != resource.RLIM_INFINITY:
+        cap = min(cap, inherited_hard)
+    soft = cap if soft == resource.RLIM_INFINITY else min(soft, cap)
+    resource.setrlimit(resource.RLIMIT_STACK, (soft, cap))
 
 
 def standing_cpu_seconds() -> int:
@@ -468,6 +492,11 @@ def _make_preexec_fn(limits: dict, writable_paths: list | None = None,
         # through context.sandbox() always pass the merged effective_limits
         # (DEFAULT + user config + caller overrides) so the fallbacks only
         # matter for tests / direct callers of _make_preexec_fn.
+        try:
+            _apply_stack_limit(limits.get("stack_mb", _DEFAULT_LIMITS["stack_mb"]))
+        except (ValueError, OSError):
+            warn_post_fork(b"preexec: requested stack limit could not apply; refusing exec\n")
+            raise
         mem = limits.get("memory_mb", _DEFAULT_LIMITS["memory_mb"])
         file_mb = limits.get("max_file_mb", _DEFAULT_LIMITS["max_file_mb"])
         cpu = limits.get("cpu_seconds", _DEFAULT_LIMITS["cpu_seconds"])

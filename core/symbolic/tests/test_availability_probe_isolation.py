@@ -186,7 +186,7 @@ def test_probe_child_module_rides_as_argv() -> None:
         assert _probe("scratch-argv", "json") is True
     cmd = captured["cmd"]
     assert cmd == [
-        sys.executable, "-E", "-c", _availability._CHILD_PROBE_SOURCE, "json",
+        sys.executable, "-E", "-B", "-c", _availability._CHILD_PROBE_SOURCE, "json",
         _availability.site.getusersitepackages(),
     ]
     assert "json" not in _availability._CHILD_PROBE_SOURCE
