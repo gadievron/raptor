@@ -854,8 +854,9 @@ class TestConsumerMultilangDispatch:
             for u in study_list.get("unresolved_identifiers", [])
         )
 
+    @pytest.mark.parametrize("already_prepared", [False, True], ids=["eager-bootstrap", "prebuilt-list"])
     def test_unsupported_request_skips_batch_study_after_eager_prep(
-        self, monkeypatch, tmp_path,
+        self, monkeypatch, tmp_path, already_prepared,
     ) -> None:
         out = tmp_path / "out"
         out.mkdir()
@@ -888,15 +889,25 @@ class TestConsumerMultilangDispatch:
         c_reqs,ml_reqs,unsupported = _partition_study_batch([request])
         assert c_reqs == ml_reqs == [] and unsupported == [request]
         queue = _queue(request)
-        _run_loop(config, queue)
+        state = None
+        if already_prepared:
+            study_list = out / "study-list.json"
+            study_list.write_text(json.dumps({"items": []}))
+            state = {"study_list_built": True, "study_list_path": study_list}
+        _run_loop(config, queue, state=state)
 
         # Eager target preparation precedes request partitioning. It is not
         # study of the unsupported request; no second per-batch study may run.
-        assert len(calls) == 1 and eager_studies == [out / "study-list.json"]
+        if already_prepared:
+            assert calls == [] and eager_studies == []
+            assert not (out / "domain-model.json").exists()
+        else:
+            assert len(calls) == 1 and eager_studies == [out / "study-list.json"]
         assert json.loads((out / "study-list.json").read_text())["items"] == []
         assert model_requests == [], "unsupported request and empty bootstrap must buy no model work"
-        model = json.loads((out / "domain-model.json").read_text())
-        assert all(not model.get(key) for key in ("concepts","invariants","contracts","bug_patterns"))
+        if not already_prepared:
+            model = json.loads((out / "domain-model.json").read_text())
+            assert all(not model.get(key) for key in ("concepts","invariants","contracts","bug_patterns"))
         item = _load_rl(out)["items"][0]
         assert item["unresolvable"]
         assert ".rb" in item["unresolvable_reason"]

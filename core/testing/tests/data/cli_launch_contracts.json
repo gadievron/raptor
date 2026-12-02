@@ -289,6 +289,7 @@
     "core/audit/tests/test_source_view.py": "69271e9954b33e8d8aaaf3935e27244f6ccc049f0fcc1523ed6097da94866c80",
     "core/audit/tests/test_stale_writer_keys.py": "a034609168dc54a17424a5ad1530c0d72055c6002cbdd86d9bf403b876420c9a",
     "core/audit/tests/test_stop_join_backstop.py": "f2c575bb4c1474278f3803844ecaab43afb427b460584eab48580a6f82beaaba",
+    "core/audit/tests/test_study_consumer_multilang.py": "a2a6d16d0c1aff8e4e283b6a706a7a3f21cfffd1c4533de60ad37178ad005005",
     "core/audit/tests/test_sweep_binary_decompilation.py": "e32f2db75037f1582a4888082e3c6a60904c8257c1e93f591c4f18e8dc99a2d3",
     "core/audit/tests/test_sweep_capability_note.py": "988df128bbc2c87ff5d8f2c689cfec4dabfdbbefbf4f181947204c034ce2a7b3",
     "core/audit/tests/test_sweep_checkpoint.py": "501159232e42f1d5fb0a88bb9edc21aa5def93a248f8a0bb086eb2a972a4b806",
@@ -1365,8 +1366,7 @@
     "packages/web/tests/test_target_proxy_integration.py": "f41f214eef7e817fa7a1472d8e728ad67b4427b166225b6b041cf2d89e4d1527",
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
-    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
-    "core/audit/tests/test_study_consumer_multilang.py": "c16fdb79a87bb477b1720db11ae1ccf470272d26ffe744b79dd2d70c224d9104"
+    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b"
   },
   "sites": [
     {
