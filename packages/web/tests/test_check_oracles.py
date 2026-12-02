@@ -1049,6 +1049,51 @@ def test_wildcard_with_credentials_still_flagged() -> None:
     assert findings[0].severity == "high"
 
 
+def test_probe_origins_are_minted_from_the_clients_profile() -> None:
+    # The reflection-arm origins are minted per run on the reserved
+    # domain — a fixed probe origin was an oracle-matched wire value
+    # (WAF-signaturable, and spoofable once observed).
+    from core.run.wire_profile import default_wire_profile
+    from packages.web.checks.base import PROBE_DOMAIN
+    from packages.web.checks.cors import CorsWildcardWithCredentialsCheck
+
+    seen: list[str] = []
+
+    def handler(method, path, headers=None, **_kw):
+        seen.append((headers or {}).get("Origin", ""))
+        return FakeResponse(200, "", headers={})
+
+    client = FakeClient(handler)
+    client.wire_profile = default_wire_profile()
+    CorsWildcardWithCredentialsCheck().run(client, "https://t.example")
+
+    token = client.wire_profile.run_token
+    reflection_arms = [o for o in seen if o != "null"]
+    assert "null" in seen  # wildcard arm keeps its null probe
+    assert len(reflection_arms) == 2
+    assert len(set(reflection_arms)) == 2  # fresh mint per origin
+    for origin in reflection_arms:
+        assert origin.startswith(f"https://{token}-")
+        assert origin.endswith(f".{PROBE_DOMAIN}")
+
+
+def test_sensitive_headers_origin_is_minted_too() -> None:
+    from core.run.wire_profile import default_wire_profile
+    from packages.web.checks.cors import CorsSensitiveHeadersCheck
+
+    seen: list[str] = []
+
+    def handler(method, path, headers=None, **_kw):
+        seen.append((headers or {}).get("Origin", ""))
+        return FakeResponse(200, "", headers={})
+
+    client = FakeClient(handler)
+    client.wire_profile = default_wire_profile()
+    CorsSensitiveHeadersCheck().run(client, "https://t.example")
+    assert seen and seen[0].startswith(
+        f"https://{client.wire_profile.run_token}-")
+
+
 def test_null_conditioned_wildcard_with_credentials_still_flagged() -> None:
     # Some servers emit 'ACAO: *' (+ credentials) ONLY for null-origin
     # requests — e.g. a wildcard header gated behind an origin regex

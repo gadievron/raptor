@@ -4,25 +4,36 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from packages.web.checks.base import Check, CheckCategory, registry
+from packages.web.checks.base import (
+    Check,
+    CheckCategory,
+    minted_probe_host,
+    registry,
+)
 
 if TYPE_CHECKING:
     pass
 
-_PROBE_ORIGINS = [
-    "https://evil.example.com",
-    # RFC-2606 reserved (base.py PROBE_DOMAIN doctrine): a target that
-    # reflects / link-generates from the probe origin must not be
-    # steered at someone else's real infrastructure — attacker.com is
-    # a registrable third-party domain.
-    "https://evil2.example.com",
-    # 'null' is probed for the WILDCARD arm only (a server may emit
-    # 'ACAO: *' just for null-origin requests); the reflection arm skips
-    # it because a reflected null is indistinguishable from a literal
-    # null allowlist entry — V14.5.2 owns that, incl. the credentialed
-    # escalation.
-    "null",
-]
+
+def _probe_origins(client) -> list[str]:
+    """The run's CORS probe origins, reflection arms minted per run.
+
+    Minted labels on the reserved domain (base.py PROBE_DOMAIN
+    doctrine): a target that link-generates from the probe origin is
+    steered nowhere, a reflected minted origin can never be a
+    coincidental allowlist entry, and the reflection oracle has no
+    fixed byte sequence to sign. Two independent origins so dynamic
+    reflection shows up on both. 'null' is probed for the WILDCARD arm
+    only (a server may emit 'ACAO: *' just for null-origin requests);
+    the reflection arm skips it because a reflected null is
+    indistinguishable from a literal null allowlist entry — V14.5.2
+    owns that, incl. the credentialed escalation.
+    """
+    return [
+        f"https://{minted_probe_host(client)}",
+        f"https://{minted_probe_host(client)}",
+        "null",
+    ]
 
 
 @registry.register(CheckCategory.CORS, "V14.5.1", "CORS allows arbitrary origin with credentials")
@@ -30,7 +41,7 @@ class CorsWildcardWithCredentialsCheck(Check):
     risk = "active"
     def run(self, client, target_url, session=None, discovery=None):
         findings = []
-        for probe_origin in _PROBE_ORIGINS:
+        for probe_origin in _probe_origins(client):
             try:
                 resp = client.get(
                     "/",
@@ -148,7 +159,11 @@ class CorsSensitiveHeadersCheck(Check):
     risk = "active"
     def run(self, client, target_url, session=None, discovery=None):
         try:
-            resp = client.get("/", headers={"Origin": "https://test.example.com"})
+            # Any cross-site origin works (nothing is matched against
+            # it); minted for the same no-fixed-bytes doctrine.
+            resp = client.get(
+                "/", headers={"Origin": f"https://{minted_probe_host(client)}"},
+            )
         except Exception:
             return []
 
