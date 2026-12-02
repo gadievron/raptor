@@ -23,7 +23,10 @@ def setup(tmp_path):
     (tmp_path / "a.c").write_text(SOURCE)
     rule = tmp_path / "rule.yaml"
     rule.write_text("rules: []\n")
-    config = orch.OrchestratorConfig(target_path=tmp_path, out_dir=tmp_path / "out")
+    from core.inventory import build_inventory
+    inventory = build_inventory(str(tmp_path), str(tmp_path / "inventory"), parallel=False)
+    config = orch.OrchestratorConfig(target_path=tmp_path, out_dir=tmp_path / "out",
+                                     inventory=inventory)
     config.out_dir.mkdir()
     return config, [{"type": "semgrep", "config": {"rule": str(rule)}}]
 
