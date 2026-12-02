@@ -34,6 +34,10 @@ def test_python_ast_fallback_keeps_named_globals_and_functions(monkeypatch):
     assert cache['extraction']['backend'] == 'ast'
 
 
+def test_go_fallback_preserves_valid_unicode_identifiers(monkeypatch):
+    monkeypatch.setattr(extractors, '_TS_AVAILABLE', False)
+    items = extractors.extract_items('example.go', 'go', 'package p\nfunc Привет() {}\n')
+    assert [item.name for item in items] == ['Привет']
 
 
 @pytest.mark.parametrize('path,language', [('worker.mts', 'typescript'), ('worker.cts', 'typescript'),

@@ -1472,13 +1472,30 @@ class GoExtractor:
     syntax can't be parsed reliably with regex), return types.
     """
 
-    # `(?a)` (re.ASCII) so `\w` matches only ASCII identifiers. Go's
-    # language spec restricts identifiers to ASCII; without `re.ASCII`,
-    # Python's `\w` admits Unicode word characters and would capture
-    # a Cyrillic homoglyph as a "function name", surfacing into the
-    # inventory under a name that visually matches a real ASCII
-    # identifier — confusing greps and downstream cross-references.
-    PATTERN = r'(?a)^func\s+(?:\((\w+)\s+(\*?\w+)\)\s+)?(\w+)\s*\('
+    # Go identifiers contain Unicode letters, underscores and subsequent
+    # decimal digits. Capture candidates, then reject Python \w's broader
+    # numeric categories. Preserve spelling: confusables are distinct names.
+    # Go whitespace is explicit; Python \s would also accept e.g. NBSP.
+    PATTERN = r'^[ \t\r]*func[ \t\r]+(?:\((\w+)[ \t\r]+(\*?\w+)\)[ \t\r]+)?(\w+)[ \t\r]*\('
+    _KEYWORDS = frozenset({
+        'break', 'default', 'func', 'interface', 'select',
+        'case', 'defer', 'go', 'map', 'struct',
+        'chan', 'else', 'goto', 'package', 'switch',
+        'const', 'fallthrough', 'if', 'range', 'type',
+        'continue', 'for', 'import', 'return', 'var',
+    })
+
+    @classmethod
+    def _valid_identifier(cls, name: str) -> bool:
+        if not name or name in cls._KEYWORDS:
+            return False
+        for index, char in enumerate(name):
+            category = unicodedata.category(char)
+            if char == '_' or category.startswith('L'):
+                continue
+            if index == 0 or category != 'Nd':
+                return False
+        return True
 
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions = []
@@ -1490,7 +1507,11 @@ class GoExtractor:
                 receiver_type = match.group(2)  # e.g. "*Server"
                 name = match.group(3)
                 class_name = receiver_type.lstrip("*") if receiver_type else None
-                exported = name[0].isupper() if name else False
+                identifiers = (name, match.group(1), class_name)
+                if any(not self._valid_identifier(value) for value in identifiers
+                       if value is not None):
+                    continue
+                exported = unicodedata.category(name[0]) == 'Lu'
                 functions.append(FunctionInfo(
                     name=name, line_start=i,
                     metadata=FunctionMetadata(
