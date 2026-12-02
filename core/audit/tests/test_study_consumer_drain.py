@@ -286,7 +286,7 @@ class TestRunStudyPrepInterruptible:
     def test_completes_normally(self):
         q = StudyQueue()
         proc = _run_study_prep(
-            [sys.executable, "-c", "pass"], env={}, timeout=30, study_queue=q,
+            [sys.executable, "-I", "-B", "-c", "pass"], env={}, timeout=30, study_queue=q,
         )
         assert proc.returncode == 0
 

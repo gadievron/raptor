@@ -3353,6 +3353,14 @@ def _run_one_batch(
             subjects.unavailable(subject_packet, payload)
         return [], [], [], [], []
     if kind == "err":
+        # The original worker queued the SAME exception object. Process-level
+        # interruption is never an ordinary batch failure. Native source-study
+        # subjects also retain their original typed budget/admission stops.
+        from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+        if (not isinstance(payload, Exception)
+                or subjects is not None and subject_packet is not None
+                and isinstance(payload, (LLMBudgetExceededError, LLMCallAdmissionRefused))):
+            raise payload
         try:
             from core.llm.budget_errors import is_budget_exceeded_error
             budget = is_budget_exceeded_error(payload)
@@ -4054,6 +4062,9 @@ def _run_phase2_parallel(
     _budget_stop_msg: list[str | None] = [None]
 
     def _on_batch_error(item: Any, exc: Exception) -> tuple:
+        from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+        if subjects is not None and isinstance(exc,(LLMBudgetExceededError,LLMCallAdmissionRefused)):
+            raise exc  # Source-subject calls preserve the original typed stop.
         if isinstance(exc, _PhaseBudgetExhausted):
             # Deterministic spend-cap trip — stop dispatching, keep
             # the partial coverage; see the sequential path's twin.

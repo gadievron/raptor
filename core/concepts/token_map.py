@@ -602,14 +602,16 @@ class _PhpIndex:
         return _span_events(u, [span])
 
     def resolve_include(self, from_file: Path, rel: str) -> Path | None:
-        cand = (from_file.parent / rel).resolve()
-        if cand.is_file():
-            try:
-                cand.relative_to(self.source_root.resolve())
-            except ValueError:
-                return None  # escapes the target tree — not spliced
-            return cand
-        return None
+        try:
+            cand = (from_file.parent / rel).resolve()
+            if not cand.is_file():
+                return None
+            cand.relative_to(self.source_root.resolve())
+        except (OSError, ValueError):
+            # Missing, unreadable, malformed or overlong paths are unresolved.
+            # The caller retains its unknown-include event.
+            return None
+        return cand
 
 
 # ------------------------------------------------------------------

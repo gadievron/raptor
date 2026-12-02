@@ -154,6 +154,7 @@ class StudySubjects:
         material_roots: dict[str, str] | None = None,
         request_context: dict[str, tuple[SubjectMaterial, ...]] | None = None,
         on_update: Callable[[], None] | None = None,
+        on_record: Callable[[SubjectPacket,dict,tuple[SubjectExplanation,...]],None] | None = None,
     ):
         if len(subjects) > 16 or len({s.request_id for s in subjects}) != len(subjects):
             raise ValueError("study subjects require at most 16 distinct request IDs")
@@ -164,6 +165,7 @@ class StudySubjects:
         self._request_context = dict(request_context or {})
         self._dispatch_packet: ContextVar[SubjectPacket | None] = ContextVar("study_dispatch_packet", default=None)
         self._on_update = on_update
+        self._on_record = on_record
         self._lock = Lock()
         self._answers: list[SubjectExplanation] = []
         self._rejections: list[str] = []
@@ -272,6 +274,11 @@ class StudySubjects:
             answers.append(SubjectExplanation(request_id, "unavailable", "", reason, (), packet.materials,
                                               excluded_inputs=packet.excluded_materials,
                                               extra_context_excluded=packet.extra_context_excluded))
+        # Original observer association before visibility/notify and without
+        # the answer semantic lock. Selected native hook failure is explicit;
+        # original model accounting is never undone or silently retried.
+        if self._on_record is not None:
+            self._on_record(packet,response,tuple(answers))
         with self._lock:
             self._answers.extend(answers)
             self._rejections.extend(rejections)

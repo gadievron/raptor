@@ -80,7 +80,11 @@ def reference_sections(answers: tuple[ReferenceAnswer, ...]) -> list[PromptSecti
             "\n### Language reference (context, not proof)\n"
             + _material_frame(answer)
             + ("Target language edition is unknown; these are conditional C11 rules.\n"
-               if "language edition" in answer.missing_facts else "")
+               if "language edition" in answer.missing_facts and all(e.language == "c" for e in answer.entries)
+               else "Target language edition is unknown; these are conditional Python 3 rules.\n"
+               if "language edition" in answer.missing_facts and all(e.language == "python" for e in answer.entries)
+               else "Target edition or runtime facts are unknown; this reading is conditional.\n"
+               if answer.missing_facts else "")
             + ("Several reading candidates were retrieved; applicability is unresolved.\n"
                if answer.status == "ambiguous" else "")
             + (wrap_untrusted(dumps_display({"resolution_reason": answer.reason}),

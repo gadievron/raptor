@@ -1,0 +1,55 @@
+"""Actual native accounting rails at an already-admitted drain boundary."""
+from time import monotonic
+import pytest
+from core.audit import orchestrator as orch
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients, _generate
+
+
+def poll(bundle, tmp_path):
+    config = orch.OrchestratorConfig(tmp_path,tmp_path / "report",max_cost_usd=.12,max_seconds=120)
+    config.llm_budget_client = bundle.client
+    result = orch.OrchestratorResult()
+    return orch._check_budget(config,monotonic(),result,already_admitted_drain=True), result
+
+
+def test_actual_reported_overspend_still_stops_admitted_drain(sdk_clients,tmp_path):
+    bundle = sdk_clients(run_dir=tmp_path / "run")
+    def usage(response):
+        response["usage"] = {"prompt_tokens":1000000,"completion_tokens":3,"total_tokens":1000003}
+        return response
+    bundle.state["transform"] = usage
+    _generate(bundle)
+    assert len(bundle.state["requests"]) == 1
+    assert bundle.client.reported_spend_usd > .12
+    stopped,result = poll(bundle,tmp_path)
+    assert stopped and result.terminated_by == "llm_budget_exceeded"
+    assert bundle.client._attempt_reservation_store.pending() == []
+
+
+def test_actual_unknown_attempt_retains_conservative_probe_and_hold(sdk_clients,tmp_path):
+    bundle = sdk_clients(run_dir=tmp_path / "run",token_cap=30000)
+    def fail_after_wire(request):
+        raise OSError("owned transport uncertainty")
+    bundle.state["handler"] = fail_after_wire
+    with pytest.raises(Exception):
+        _generate(bundle,prompt="x" * 20000)
+    unknown = bundle.client.pending_usage_reservations
+    assert unknown and len(bundle.state["requests"]) == 1
+    assert bundle.client.is_budget_exhausted() is True
+    stopped,result = poll(bundle,tmp_path)
+    assert stopped and result.terminated_by == "llm_budget_exceeded"
+    assert bundle.client.pending_usage_reservations == unknown
+    assert len(bundle.state["requests"]) == 1
+
+
+def test_legacy_no_argument_budget_probe_contract_is_unchanged(tmp_path):
+    calls = []
+    class Legacy:
+        def is_budget_exhausted(self):
+            calls.append(True)
+            return True
+    config = orch.OrchestratorConfig(tmp_path,tmp_path / "out",max_cost_usd=.12)
+    config.llm_budget_client = Legacy()
+    result = orch.OrchestratorResult()
+    assert orch._check_budget(config,monotonic(),result,already_admitted_drain=True)
+    assert calls == [True] and result.terminated_by == "llm_budget_exceeded"

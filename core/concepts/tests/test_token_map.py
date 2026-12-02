@@ -33,6 +33,8 @@ does — identification comes from the study channel, never the seeds.
 from __future__ import annotations
 
 import json
+
+import pytest
 import re
 import shutil
 import time
@@ -420,6 +422,24 @@ class TestLexerBounds:
                 "om_do_write($_POST['id']);\n",
             )
             assert _single_entry(root)["status"] == expected, arg_len
+
+    @pytest.mark.parametrize("operation", ["resolve", "is_file"])
+    def test_include_filesystem_error_preserves_unknown(self, tmp_path, monkeypatch, operation):
+        root = tmp_path / "app"
+        (root / "web").mkdir(parents=True)
+        (root / "web" / "entry.php").write_text(
+            "<?php\nrequire 'missing.php';\n"
+            "om_do_write($_POST['id']);\n",
+        )
+        original = getattr(Path, operation)
+
+        def fail_include(path, *args, **kwargs):
+            if path.name == "missing.php":
+                raise PermissionError("include cannot be inspected")
+            return original(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, operation, fail_include)
+        assert _single_entry(root)["status"] == "unknown"
 
     def test_identifier_bound_two_directions(self, tmp_path):
         # 128-char identifiers are captured as call events (witness

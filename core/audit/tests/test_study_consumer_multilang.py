@@ -10,6 +10,7 @@ stays pending.  All hermetic: subprocess and run_study stubbed.
 from __future__ import annotations
 
 import json
+import sys
 import time
 import types
 
@@ -572,13 +573,33 @@ def _stub_prep(monkeypatch, out_dir, calls=None):
 
     recorded = calls if calls is not None else []
 
-    def fake_run(cmd, **kwargs):
-        recorded.append(cmd)
-        (out_dir / "study-list.json").write_text(json.dumps({
-            "target": str(out_dir), "source_root": str(out_dir),
-            "items": [],
-        }))
-        return types.SimpleNamespace(returncode=0, stderr="")
+    failures = []
+    def fake_run(cmd, *, env, timeout, study_queue=None):
+        recorded.append(cmd)  # Invocation remains visible even when a contract fails.
+        try:
+            assert cmd[:3] == [sys.executable, "-I", "-B"]
+            assert cmd[3].endswith("/libexec/raptor-study-prep")
+            assert env["_RAPTOR_TRUSTED"] == "1" and timeout > 0
+            assert isinstance(study_queue, StudyQueue)
+            (out_dir / "study-list.json").write_text(json.dumps({
+                "target": str(out_dir), "source_root": str(out_dir), "items": [],
+            }))
+            return types.SimpleNamespace(returncode=0, stderr="")
+        except BaseException as error:
+            failures.append((error,error.__traceback__))
+            try:
+                detail = {"python_matches":cmd[0] == sys.executable,
+                    "isolated":len(cmd)>1 and cmd[1] == "-I",
+                    "no_bytecode":len(cmd)>2 and cmd[2] == "-B",
+                    "script_matches":len(cmd)>3 and type(cmd[3]) is str and cmd[3].endswith("/libexec/raptor-study-prep"),
+                    "trusted":env.get("_RAPTOR_TRUSTED") == "1",
+                    "timeout_positive":timeout > 0,"queue_type":type(study_queue).__name__[:80],
+                    "expected_queue_type":StudyQueue.__name__[:80]}
+                error.add_note("Actual hermetic prep boundary: " + json.dumps(detail,sort_keys=True))
+            except BaseException:
+                pass
+            raise
+    fake_run.fixture_failures = failures
 
     monkeypatch.setattr(_orch, "_run_study_prep", fake_run)
     return recorded
@@ -629,6 +650,11 @@ def _run_loop(config, queue, *, reviewed=None, state=None):
         on_progress=None,
         state=state,
     )
+    import core.audit.orchestrator as actual_orchestrator
+    failures = getattr(actual_orchestrator._run_study_prep,"fixture_failures",())
+    if failures:
+        error,tb = failures[0]
+        raise error.with_traceback(tb)  # Exact fake-boundary error caught by production loop.
     return shared
 
 
@@ -648,7 +674,7 @@ class TestConsumerMultilangDispatch:
         out = tmp_path / "out"
         out.mkdir()
         config = OrchestratorConfig(target_path=target, out_dir=out)
-        _stub_prep(monkeypatch, out)
+        prep_calls = _stub_prep(monkeypatch, out)
         _stub_llm(monkeypatch)
         _stub_run_study(
             monkeypatch, out, [{"id": "parse_config_contract"}],
@@ -660,6 +686,7 @@ class TestConsumerMultilangDispatch:
             source_function="handler",
         )))
 
+        assert len(prep_calls) == 1, "consumer must invoke the intended hermetic prep seam"
         # Resolved definition merged into the study corpus
         study_list = json.loads((out / "study-list.json").read_text())
         names = {i["name"] for i in study_list["items"]}
@@ -827,28 +854,49 @@ class TestConsumerMultilangDispatch:
             for u in study_list.get("unresolved_identifiers", [])
         )
 
-    def test_unsupported_language_skips_study_entirely(
+    def test_unsupported_request_skips_batch_study_after_eager_prep(
         self, monkeypatch, tmp_path,
     ) -> None:
         out = tmp_path / "out"
         out.mkdir()
         config = OrchestratorConfig(target_path=tmp_path, out_dir=out)
         calls = _stub_prep(monkeypatch, out)
+        import core.audit.orchestrator as actual_orchestrator
+        import core.concepts.study as study_module
+        import core.sage.hooks as sage_hooks
+        model_requests, eager_studies = [], []
+        class NoModelRequests:
+            total_cost = 0.0
+            def generate_structured(self,*args,**kwargs):
+                model_requests.append("structured")
+                raise AssertionError("empty eager corpus must never dispatch a model request")
+            def generate(self,*args,**kwargs):
+                model_requests.append("text")
+                raise AssertionError("empty eager corpus must never dispatch a model request")
+        # Keep the real empty Phase2/Phase3 pipeline. Only client construction
+        # and remote SAGE I/O are bounded by explicit no-provider test seams.
+        monkeypatch.setattr(actual_orchestrator,"_run_llm_client",lambda config:NoModelRequests())
+        monkeypatch.setattr(sage_hooks,"recall_concepts_for_study",lambda **kwargs:{})
+        original_study = study_module.run_study
+        def observed_eager(*args,**kwargs):
+            eager_studies.append(args[0])
+            return original_study(*args,**kwargs)
+        monkeypatch.setattr(study_module,"run_study",observed_eager)
 
         q = "Does `method_missing` proxy to the client?"
-        queue = _queue(StudyRequest(
-            question=q, source_file="lib/client.rb",
-            source_function="call",
-        ))
-        # Eager initial prep is a separate path. Start with an owned built
-        # study list so this case measures only unsupported-batch dispatch.
-        study_list = out / "study-list.json"
-        study_list.write_text(json.dumps({"items": []}))
-        _run_loop(config, queue, state={
-            "study_list_built": True, "study_list_path": study_list,
-        })
+        request = StudyRequest(question=q,source_file="lib/client.rb",source_function="call")
+        c_reqs,ml_reqs,unsupported = _partition_study_batch([request])
+        assert c_reqs == ml_reqs == [] and unsupported == [request]
+        queue = _queue(request)
+        _run_loop(config, queue)
 
-        assert calls == [], "study-prep must not run for unsupported batch"
+        # Eager target preparation precedes request partitioning. It is not
+        # study of the unsupported request; no second per-batch study may run.
+        assert len(calls) == 1 and eager_studies == [out / "study-list.json"]
+        assert json.loads((out / "study-list.json").read_text())["items"] == []
+        assert model_requests == [], "unsupported request and empty bootstrap must buy no model work"
+        model = json.loads((out / "domain-model.json").read_text())
+        assert all(not model.get(key) for key in ("concepts","invariants","contracts","bug_patterns"))
         item = _load_rl(out)["items"][0]
         assert item["unresolvable"]
         assert ".rb" in item["unresolvable_reason"]

@@ -40,7 +40,9 @@ from core.inventory.extractors import (
     KIND_MACRO,
     extract_items,
 )
-from core.inventory.languages import LANGUAGE_MAP
+from core.inventory.languages import (
+    LANGUAGE_MAP, detect_language, detect_language_from_text, refine_language,
+)
 
 from .model import StudyItem
 from core.source.lines import split_lines
@@ -95,19 +97,28 @@ _C_SUFFIXES = frozenset(
 )
 
 
-def language_for_path(path: str | Path | None) -> str | None:
-    """Study-resolvable language for *path*, or None.
+def language_for_path(
+    path: str | Path | None, *, content: str | None = None, include_c: bool = False,
+) -> str | None:
+    """Study language from a path or its already-captured source text.
 
-    C/C++ returns None here — that path is handled by the dedicated
-    study-prep machinery, not this module. None and other
-    non-path-like values answer None: callers feed this straight
-    from LLM-authored artifacts where a path field can arrive null.
+    The default remains a pure suffix lookup, with C/C++ excluded unless
+    explicitly requested. Supplying content follows inventory refinement
+    without opening the path or expanding the supported language set.
+    Non-path-like values from authored artifacts remain unsupported.
     """
     if not isinstance(path, (str, Path)):
         return None
-    suffix = Path(path).suffix.lower()
-    lang = LANGUAGE_MAP.get(suffix)
-    return lang if lang in STUDY_LANGUAGES else None
+    if content is None:
+        lang = LANGUAGE_MAP.get(Path(path).suffix.lower())
+    else:
+        if not isinstance(content, str):
+            return None
+        lang = detect_language(path)
+        if lang is None:
+            lang = detect_language_from_text(content, allow_shebang=not Path(path).suffix)
+        lang = refine_language(lang, str(path), content)
+    return lang if (lang in STUDY_LANGUAGES or include_c and lang in ("c", "cpp")) else None
 
 
 def is_study_supported_path(path: str | Path | None) -> bool:
@@ -788,7 +799,9 @@ def resolve_identifiers(
     walking a directory — the include-chase pass hands the resolver a
     targeted file set (a huge tree defeats both the flat cap and any
     per-directory scope when the definition lives in a shared header
-    root such as ``include/``).
+    root such as ``include/``). Explicit regular-file candidates are
+    bounded before content classification; an over-limit set is refused
+    as a whole rather than returning an undisclosed partial scope.
 
     Returns study items for every definition found, plus an
     ``unresolved`` record (with reason) for each identifier that has no
@@ -803,11 +816,21 @@ def resolve_identifiers(
         frozenset(STUDY_SUFFIXES | _C_SUFFIXES) if include_c else None
     )
     if files is not None:
-        wanted = STUDY_SUFFIXES if suffixes is None else suffixes
-        files = [
-            f for f in files
-            if f.suffix.lower() in wanted and f.is_file()
-        ][:max_files]
+        # Explicit candidates can require a content probe to establish their
+        # language. Refuse an over-budget set before reading any content;
+        # silently slicing it could hide another matching declaration.
+        def potential_source(path: Path) -> bool:
+            language = detect_language(path)
+            return (language is None or language == "inc" or language in STUDY_LANGUAGES
+                    or include_c and language in ("c", "cpp"))
+
+        files = [f for f in files if potential_source(f) and f.is_file()]
+        if len(files) > max_files:
+            result.unresolved.extend({
+                "name": name, "language": "",
+                "reason": "explicit source candidate limit exceeded",
+            } for name in identifiers)
+            return result
     else:
         files = _iter_source_files(
             Path(scope) if scope else root,
@@ -838,13 +861,8 @@ def resolve_identifiers(
     for orig, tail in candidates:
         idents_by_tail.setdefault(tail, []).append(orig)
 
-    def _lang_for(path: Path) -> str | None:
-        lang = language_for_path(path)
-        if lang is None and include_c:
-            candidate = LANGUAGE_MAP.get(path.suffix.lower())
-            if candidate in ("c", "cpp"):
-                return candidate
-        return lang
+    def _lang_for(path: Path, content: str) -> str | None:
+        return language_for_path(path, content=content, include_c=include_c)
 
     # Read + language-tag every candidate file once; grep-scope to
     # files that mention at least one identifier tail. Reads are
@@ -856,13 +874,13 @@ def resolve_identifiers(
 
     contents: dict[Path, tuple[str, str]] = {}
     for f in files:
-        lang = _lang_for(f)
-        if lang is None:
-            continue
         got = read_text_capped(f)
         if got is None:
             continue
         text = got[0]
+        lang = _lang_for(f, text)
+        if lang is None:
+            continue
         if any(tail in text for tail in tails_ordered):
             contents[f] = (lang, text)
 
@@ -888,7 +906,26 @@ def resolve_identifiers(
         py_docs = _python_docstrings(content) if lang == "python" else {}
 
         try:
-            code_items = extract_items(str(path), lang, content)
+            if lang in ("cpp", "csharp", "c_sharp", "php", "ruby"):
+                from core.inventory.extractors import CodeItem
+                from core.inventory.symbols import analyse_symbols
+                tree_cache: dict = {}
+                code_items = extract_items(str(path), lang, content, _tree_cache=tree_cache)
+                if tree_cache.get("tree") is not None:
+                    symbols = analyse_symbols(content, lang, tree_cache["tree"])
+                    classes = [d for d in symbols["definitions"] if d["kind"] == "class"]
+                    by_key = {(ci.name, ci.line_start): ci for ci in code_items if ci.kind == "class"}
+                    for definition in classes:
+                        ci = by_key.get((definition["name"], definition["line_start"]))
+                        if ci is None or ci.definition_id:
+                            ci = CodeItem(definition["name"], kind="class",
+                                          line_start=definition["line_start"], line_end=definition["line_end"])
+                            code_items.append(ci)
+                        ci.definition_id = definition["id"]
+                        ci.qualified_name = definition["qualified_name"] if definition.get("identity_complete") else ""
+                        ci.start_byte, ci.end_byte = definition["start_byte"], definition["end_byte"]
+            else:
+                code_items = extract_items(str(path), lang, content)
         except Exception:
             logger.debug("extract_items failed for %s", path, exc_info=True)
             code_items = []
@@ -914,7 +951,16 @@ def resolve_identifiers(
                 # when we can check it (class name from metadata).
                 qualifier = None
                 parts = re.split(r"\.|::", orig)
-                if len(parts) >= 2:
+                if lang in ("cpp", "csharp", "c_sharp", "php", "ruby") and len(parts) >= 2:
+                    # A relative qualified question may omit an outer namespace,
+                    # but every supplied segment must agree with parser-owned
+                    # identity. Keep all matches so the typed producer can refuse
+                    # ambiguous suffixes rather than select a namespace winner.
+                    qualified = getattr(ci, "qualified_name", "")
+                    actual = qualified.split(".") if qualified else []
+                    if not getattr(ci, "definition_id", "") or actual[-len(parts):] != parts:
+                        continue
+                elif len(parts) >= 2:
                     qualifier = parts[-2]
                 if qualifier and class_name and qualifier != class_name:
                     # e.g. question names json.loads; this is
@@ -957,7 +1003,11 @@ def resolve_identifiers(
                     calls=list(calls),
                     relevance_tier=0,
                     stale_doc=stale_doc,
+                    definition_id=getattr(ci, "definition_id", ""),
+                    qualified_name=getattr(ci, "qualified_name", ""),
                 )
+                if item.definition_id:
+                    item.id += "_" + item.definition_id
                 if class_name:
                     item.related_items = [class_name]
                 bucket.append(item)
@@ -977,6 +1027,10 @@ def resolve_identifiers(
                 break
             for path, (lang, content) in (ordered_contents if ordered_contents is not None else sorted(contents.items())):
                 if tail not in content:
+                    continue
+                if lang in ("cpp", "csharp", "c_sharp", "php", "ruby") and len(re.split(r"\.|::", orig)) >= 2:
+                    # Regex type/constant recovery has no lexical namespace
+                    # provenance. It cannot bind a qualified source subject.
                     continue
                 pat = pattern_fn(lang, tail)
                 if pat is None:
@@ -1043,7 +1097,11 @@ def resolve_identifiers(
                             callers.append(ci.name)
         for bucket in matched.values():
             for it in bucket:
-                it.callers = caller_map.get(it.name, [])
+                # This legacy regex map has no namespace/call-site identity.
+                # Physical namespace items must use the call-graph resolver
+                # rather than inherit callers of a sibling's bare name.
+                if not it.definition_id:
+                    it.callers = caller_map.get(it.name, [])
 
     for bucket in matched.values():
         result.items.extend(bucket)
@@ -1136,12 +1194,14 @@ def _merge_into_study_list_locked(
     existing = data.setdefault("items", [])
     seen_ids = {i.get("id") for i in existing if isinstance(i, dict)}
     seen_keys = {
-        (i.get("name"), i.get("file"), i.get("line"))
+        ((i.get("file"), i["definition_id"]) if i.get("definition_id") else
+         (i.get("name"), i.get("file"), i.get("line")))
         for i in existing if isinstance(i, dict)
     }
     added = 0
     for item in items:
-        key = (item.name, item.file, item.line)
+        key = ((item.file, item.definition_id) if item.definition_id else
+               (item.name, item.file, item.line))
         if item.id in seen_ids or key in seen_keys:
             continue
         existing.append(asdict(item))

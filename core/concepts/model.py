@@ -309,6 +309,8 @@ class Contract:
 class StudyItem:
     """One work unit produced by raptor-study-prep for a Phase 2 agent."""
 
+    definition_id: str = field(default="", kw_only=True)
+    qualified_name: str = field(default="", kw_only=True)
     id: str
     kind: str  # struct | function | paired_ops | flag_enum | macro
     name: str

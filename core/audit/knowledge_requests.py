@@ -53,7 +53,6 @@ class KnowledgeBatch:
     rejected: tuple[RejectedKnowledgeRequest, ...]
 
 
-_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(?:(?:::|\.)[A-Za-z_][A-Za-z_0-9]*)*")
 _QUESTION_START = re.compile(r"(?:does|do|did|is|are|was|were|can|could|would|should|has|have|how|why|what|when|where|which)\s", re.I)
 _PRIORITIES = frozenset(("critical", "high", "normal", "low"))
 _MAX_PER_FIELD = 16
@@ -64,11 +63,29 @@ def _bounded_field_text(item: dict, name: str, limit: int, *, required: bool = T
     if not isinstance(value, str) or len(value) > limit:
         return None
     try:
-        value.encode("utf-8")
+        if len(value.encode("utf-8")) > limit:
+            return None
     except UnicodeEncodeError:
         return None
     value = value.strip()
     return value if value or not required else None
+
+
+def _identifier_subject(subject: str) -> bool:
+    """Bound qualified lookup tokens without asserting language validity.
+
+    Python identifier shape and Go's Letter/Nd shape overlap but differ.
+    Keep their spelling unchanged; current-source resolution still owns
+    association with an actual declaration. This is not normalisation.
+    """
+    for part in re.split(r"::|\.", subject):
+        if part.isidentifier():
+            continue
+        if not part or not (part[0] == "_" or part[0].isalpha()):
+            return False
+        if not all(char == "_" or char.isalpha() or char.isdecimal() for char in part):
+            return False
+    return True
 
 
 def register_requests(review: object, origin: KnowledgeOrigin) -> KnowledgeBatch:
@@ -122,7 +139,7 @@ def register_requests(review: object, origin: KnowledgeOrigin) -> KnowledgeBatch
                 if "?" in subject or "\n" in subject or "\r" in subject or _QUESTION_START.match(subject):
                     refuse("study_requires_subject_not_question")
                     continue
-                if resolution == "identifier" and not _IDENTIFIER.fullmatch(subject):
+                if resolution == "identifier" and not _identifier_subject(subject):
                     refuse("invalid_identifier_subject")
                     continue
             else:

@@ -16538,7 +16538,7 @@ def _drain_study_with_reserve_handover(
         study_consumer_thread,
         study_queue,
         budget_exhausted=bool(
-            _check_budget(config, start_time, result)
+            _check_budget(config, start_time, result, already_admitted_drain=True)
         ),
     )
     return deepen_reserve_held
@@ -19103,7 +19103,7 @@ def _study_consumer_loop(
     if config.out_dir and not study_list_built:
         study_target = str(config.study_root or config.target_path)
         prep_cmd = [
-            sys.executable,
+            sys.executable, "-I", "-B",
             str(
                 Path(__file__).resolve().parents[2]
                 / "libexec"
@@ -19373,7 +19373,7 @@ def _study_consumer_loop(
         if not study_list_built:
             study_target = str(config.study_root or config.target_path)
             prep_cmd = [
-                sys.executable,
+                sys.executable, "-I", "-B",
                 str(
                     Path(__file__).resolve().parents[2]
                     / "libexec"
@@ -36884,6 +36884,44 @@ def _publish_study_candidates(
     from .review_claims import read_history
     from .verification_results import ReviewPublicationScope, VerificationScope
 
+    from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
+        _original_scalar_function_binding_current)
+    if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+            or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+        raise ValueError('original_callee_lookup_changed')
+    callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('publish_original_callee')  # type: tuple[Any, Any, _CalleeFunctionType, Any, Any, Any, Any, Any]
+    # No Python delegate returns between this C metadata repeat and the call.
+    if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+            or type(callee_endpoint_binding[0]) is not dict
+            or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+            or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='publish_original_callee'
+            or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+            or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+            or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]
+            or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]
+            or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]
+            or callee_endpoint_binding[4] is not None
+            or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]
+            or callee_endpoint_binding[5] is not None):
+        raise ValueError('original_callee_endpoint_changed_after_lookup')
+    callee_publication=callee_endpoint_binding[2](config,result,runtime,reservation,prior,fresh,gap)
+    if callee_publication is not None:return callee_publication
+
+    _CALLER_PANEL_LOOKUP_BINDING: Any; from .ordinary_primary_publication import (_CALLER_PANEL_LOOKUP_BINDING,
+        _original_scalar_function_binding_current)
+    from .knowledge_resume_normal import original_normal_runtime
+    if (runtime is not None and reservation is not None
+            and original_normal_runtime(config) is runtime):
+        if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+            raise ValueError('original_caller_panel_lookup_changed')
+        native=_CALLER_PANEL_LOOKUP_BINDING[2]('publish_original_caller_panel')(
+            config,result,runtime,reservation,prior,None,gap)
+        if native is not None:return native
+    from .original_source_continuation import publish_original_scalar
+    from .original_source_continuation import _ACTIVE as _scalar_active
+    if _scalar_active.get() is not None:
+        return publish_original_scalar(config,result,runtime,reservation,prior,None,gap)
+
     with result._lock:
         if config._verdicts_finalized:
             return "verdicts_finalized"
@@ -36965,6 +37003,44 @@ def _publish_study_outcome(
     if runtime is None or reservation is None:
         return "study_publication_owner_unavailable"
 
+    from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
+        _original_scalar_function_binding_current)
+    if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+            or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+        raise ValueError('original_callee_lookup_changed')
+    callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('publish_original_callee')  # type: tuple[Any, Any, _CalleeFunctionType, Any, Any, Any, Any, Any]
+    # No Python delegate returns between this C metadata repeat and the call.
+    if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+            or type(callee_endpoint_binding[0]) is not dict
+            or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+            or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='publish_original_callee'
+            or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+            or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+            or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]
+            or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]
+            or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]
+            or callee_endpoint_binding[4] is not None
+            or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]
+            or callee_endpoint_binding[5] is not None):
+        raise ValueError('original_callee_endpoint_changed_after_lookup')
+    callee_publication=callee_endpoint_binding[2](config,result,runtime,reservation,prior,candidate,gap)
+    if callee_publication is not None:return callee_publication
+
+    _CALLER_PANEL_LOOKUP_BINDING: Any; from .ordinary_primary_publication import (_CALLER_PANEL_LOOKUP_BINDING,
+        _original_scalar_function_binding_current)
+    from .knowledge_resume_normal import original_normal_runtime
+    if (runtime is not None and reservation is not None
+            and original_normal_runtime(config) is runtime):
+        if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+            raise ValueError('original_caller_panel_lookup_changed')
+        native=_CALLER_PANEL_LOOKUP_BINDING[2]('publish_original_caller_panel')(
+            config,result,runtime,reservation,prior,candidate,gap)
+        if native is not None:return native
+    from .original_source_continuation import publish_original_scalar
+    native = publish_original_scalar(config,result,runtime,reservation,prior,candidate,gap)
+    if native is not None:
+        return native
+
     with result._lock:
         if config._verdicts_finalized:
             return "verdicts_finalized"
@@ -37039,99 +37115,1120 @@ def _publish_study_outcome(
     return "published"
 
 
-def _re_review_study_enriched(
-    result: OrchestratorResult,
-    config: OrchestratorConfig,
-    review_fn: Callable,
-    checklist: dict[str, Any],
-    context_map: dict[str, Any] | None,
-    evidence_index: dict[str, EvidenceRecord],
-    sarif_cache: SarifCache | None,
-    entry_points: set,
-    reading_list_functions: set,
-    start_time: float,
-    on_progress: Callable | None,
-    audit_log: list[dict[str, Any]] | None = None,
-    session_observations: list[dict[str, str]] | None = None,
-    discovered_evidence: dict[str, Any] | None = None,
-    joern_server=None,
-    max_workers: int = 1,
-    throttle: Any = None,
-    mechanical_findings: dict[str, list[dict[str, Any]]] | None = None,
-    synthesis_counter: AtomicSynthesisCounter | None = None,
-    knowledge_runtime: "AuditKnowledgeRuntime | None" = None,
-    knowledge_reservation: Any = None,
-    ready_review_frame: Any = None,
-) -> OrchestratorResult:
-    """Re-review functions that queued reading-list items.
+def _finalize_original_study_failure_report(result,config,value,error):
+    _CALLER_PANEL_LOOKUP_BINDING: Any; from .ordinary_primary_publication import (_CALLER_PANEL_LOOKUP_BINDING,
+        _PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current)
+    if (not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None)
+            or not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None)):
+        raise ValueError('original_study_failure_report_binding_changed')
+    # Actual report capture/write performs the original exact source/result/
+    # selection/member/invoice checks; this function grants no current G.
+    carrier=_PANEL_LOOKUP_BINDING[2]('capture_original_panel_report')(result,config)
+    if carrier is not None:
+        _PANEL_LOOKUP_BINDING[2]('write_original_panel_report')(carrier,result,config)
 
     Now with enriched domain knowledge.
 
-    After the study loop resolves reading-list questions into domain-model
-    concepts/invariants, the functions that originally needed that knowledge
-    are re-reviewed with the enriched context injected via domain_model_context().
+def _define_original_study_controller():
+    # Boot-only capture from the original source module, before audit entry.
+    from .original_source_continuation import (_original_scalar_refusal_endpoints,
+        prepare_original_scalar as original_scalar_prepare)
+    original_refusal_binding,original_refusal_maker=_original_scalar_refusal_endpoints()
+    # Definition-epoch witness for classifying this producer's own refusal.
+    scalar_prepare_binding=(original_scalar_prepare,original_scalar_prepare.__code__,
+        original_scalar_prepare.__globals__,original_scalar_prepare.__defaults__,
+        original_scalar_prepare.__kwdefaults__,original_scalar_prepare.__closure__)
+    def _re_review_study_enriched(
+        result: OrchestratorResult,
+        config: OrchestratorConfig,
+        review_fn: Callable,
+        checklist: dict[str, Any],
+        context_map: dict[str, Any] | None,
+        evidence_index: dict[str, EvidenceRecord],
+        sarif_cache: SarifCache | None,
+        entry_points: set,
+        reading_list_functions: set,
+        start_time: float,
+        on_progress: Callable | None,
+        audit_log: list[dict[str, Any]] | None = None,
+        session_observations: list[dict[str, str]] | None = None,
+        discovered_evidence: dict[str, Any] | None = None,
+        joern_server=None,
+        max_workers: int = 1,
+        throttle: Any = None,
+        mechanical_findings: dict[str, list[dict[str, Any]]] | None = None,
+        synthesis_counter: AtomicSynthesisCounter | None = None,
+        knowledge_runtime: "AuditKnowledgeRuntime | None" = None,
+        knowledge_reservation: Any = None,
+        ready_review_frame: Any = None,
+    ) -> OrchestratorResult:
+        'Re-review functions that queued reading-list items.\n\n    Now with enriched domain knowledge.\n\n    After the study loop resolves reading-list questions into domain-model\n    concepts/invariants, the functions that originally needed that knowledge\n    are re-reviewed with the enriched context injected via domain_model_context().\n\n    When max_workers > 1, LLM calls are dispatched in parallel via\n    ThreadPoolExecutor.  Post-processing runs in the main thread.\n    When *throttle* is provided, each LLM call acquires a slot first.\n    '
+        # Retain this definition-issued endpoint before any SDK/return window.
+        from . import ordinary_primary_publication as scalar_history_g
+        scalar_refusal_binding=original_refusal_binding  # type: tuple[Any, Any, _CalleeFunctionType, Any, Any, Any]
+        from .original_binary_callee_continuation import input_data as input_data, input_current as input_current
+        binary_ready: Any; _binary_call_args: tuple[Any, ...]; _binary_call_kwargs: dict[str, object]; binary_ready=((_binary_call_args:=(ready_review_frame,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','input_data') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4] is not None
+        if ready_review_frame is not None:
+            from .ready_review_context import ReadyReviewFrame
+            with result._lock:
+                current = tuple(result.outcomes)
+            ready_valid=(((_binary_call_args:=(ready_review_frame,)),(_binary_call_kwargs:={'physical':True}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','input_current') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4] if binary_ready else
+                isinstance(ready_review_frame,ReadyReviewFrame) and ready_review_frame.current(current,config.target_path))
+            if not ready_valid:
+                if knowledge_runtime is not None:
+                    knowledge_runtime.fail(knowledge_reservation, "ready_context_stale")
+                return result
+        candidates = []
+        seen_candidate_keys: set[str] = set()
+        for key in reading_list_functions:
+            occurrence_line = key[2] if isinstance(key, tuple) and len(key) == 3 else None
+            parts = list(key[:2]) if occurrence_line is not None else key.split(":", 1)
+            if len(parts) != 2:
+                continue
+            file_path, func_name = parts
 
-    When max_workers > 1, LLM calls are dispatched in parallel via
-    ThreadPoolExecutor.  Post-processing runs in the main thread.
-    When *throttle* is provided, each LLM call acquires a slot first.
-    """
-    if ready_review_frame is not None:
-        from .ready_review_context import ReadyReviewFrame
-        with result._lock:
-            current = tuple(result.outcomes)
-        if (not isinstance(ready_review_frame, ReadyReviewFrame)
-                or not ready_review_frame.current(current, config.target_path)):
-            if knowledge_runtime is not None:
-                knowledge_runtime.fail(knowledge_reservation, "ready_context_stale")
+            # Duplicate entries (same function listed twice) resolve to the
+            # same prior outcome — without dedupe the second replace would
+            # raise ValueError from outcomes.index() (same pattern as
+            # _re_review_joern_enriched).
+            candidate_key = f"{file_path}:{func_name}:{occurrence_line}"
+            if candidate_key in seen_candidate_keys:
+                continue
+
+            prior = next(
+                (
+                    o
+                    for o in result.outcomes
+                    if o.file == file_path and o.function == func_name
+                    and (occurrence_line is None or o.line == occurrence_line)
+                ),
+                None,
+            )
+            if prior is None:
+                continue
+
+            gap = {
+                "file": file_path,
+                "name": func_name,
+                "line_start": getattr(prior, "line", 0),
+            }
+            if knowledge_reservation is not None:
+                gap["line_end"] = knowledge_reservation.origin.line_end
+            if binary_ready:
+                actual=((_binary_call_args:=(ready_review_frame,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','input_data') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+                gap=dict(actual['gap'])
+            seen_candidate_keys.add(candidate_key)
+            candidates.append((gap, prior))
+
+        if not candidates:
             return result
-    candidates = []
-    seen_candidate_keys: set[str] = set()
-    for key in reading_list_functions:
-        occurrence_line = key[2] if isinstance(key, tuple) and len(key) == 3 else None
-        parts = list(key[:2]) if occurrence_line is not None else key.split(":", 1)
-        if len(parts) != 2:
-            continue
-        file_path, func_name = parts
 
-        # Duplicate entries (same function listed twice) resolve to the
-        # same prior outcome — without dedupe the second replace would
-        # raise ValueError from outcomes.index() (same pattern as
-        # _re_review_joern_enriched).
-        candidate_key = f"{file_path}:{func_name}:{occurrence_line}"
-        if candidate_key in seen_candidate_keys:
-            continue
+        if _check_budget(config, start_time, result):
+            logger.info(
+                "study re-review skipped: run budget exhausted (%s)",
+                result.terminated_by,
+            )
+            return result
 
-        prior = next(
-            (
-                o
-                for o in result.outcomes
-                if o.file == file_path and o.function == func_name
-                and (occurrence_line is None or o.line == occurrence_line)
-            ),
-            None,
-        )
-        if prior is None:
-            continue
-
-        gap = {
-            "file": file_path,
-            "name": func_name,
-            "line_start": getattr(prior, "line", 0),
-        }
-        if knowledge_reservation is not None:
-            gap["line_end"] = knowledge_reservation.origin.line_end
-        seen_candidate_keys.add(candidate_key)
-        candidates.append((gap, prior))
-
-    if not candidates:
-        return result
-
-    if _check_budget(config, start_time, result):
+        effective_workers = max(1, max_workers)
         logger.info(
-            "study re-review skipped: run budget exhausted (%s)",
-            result.terminated_by,
+            "re-reviewing %d functions with enriched domain knowledge (workers=%d)",
+            len(candidates),
+            effective_workers,
         )
+
+        # --- Build all contexts up-front ---
+        prepared: list[Any] = []
+        for gap, prior_outcome in candidates:
+            if binary_ready:
+                actual=((_binary_call_args:=(ready_review_frame,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','input_data') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+                if prior_outcome is not actual['prior']:
+                    knowledge_runtime.fail(knowledge_reservation,'ready_canonical_changed')  # type: ignore[union-attr]  # Original checked native entry supplies runtime; malformed direct None retains the existing exception.
+                    continue
+                ctx=actual['context']
+            elif ready_review_frame is not None:
+                if prior_outcome is not ready_review_frame.prior:
+                    if knowledge_runtime is not None:
+                        knowledge_runtime.fail(knowledge_reservation, "ready_canonical_changed")
+                    continue
+                ctx = ready_review_frame.context()
+            else:
+                ctx = _build_context(config, gap, checklist, context_map, evidence_index,
+                    discovered_evidence=discovered_evidence)
+            if knowledge_runtime is not None and not knowledge_runtime.enrich_context(ctx, knowledge_reservation):
+                knowledge_runtime.fail(knowledge_reservation, "context_unavailable", ctx=ctx)
+                continue
+            prior_hypothesis = (prior_outcome.review_result or {}).get("hypothesis")
+            if prior_hypothesis is None:
+                prior_hypothesis = ""
+            elif type(prior_hypothesis) is not str:
+                raise ValueError("study_prior_hypothesis_not_text")
+            ctx["study_re_review"] = True
+            ctx["prior_review_claims"] = (prior_outcome.review_result or {}).get("review_claims")
+            ctx["prior_verdict"] = {
+                "status": prior_outcome.status,
+                "body": prior_outcome.body[:800] if prior_outcome.body else "",
+                "hypothesis": prior_hypothesis[:200],
+            }
+            # Contradiction quarantine: the re-review sees BOTH the
+            # original assumption and the sourced study answer (with its
+            # receipt and tier) — never a silent substitution.
+            # Keyed by THIS candidate's gap (the stale
+            # file_path/func_name bindings from the candidate-collection
+            # loop above handed every prepared context the LAST-iterated
+            # function's answers — wrong sourced answers shown to the
+            # reviewer, wrong receipts threaded into study_receipts,
+            # _record_study_flip fired off another function's answers).
+            if config.out_dir is not None:
+                try:
+                    from core.concepts.study_answers import (
+                        answers_for_function,
+                    )
+                    sa = answers_for_function(
+                        config.out_dir, gap["file"], gap["name"],
+                    )
+                    if sa:
+                        ctx["study_answers"] = sa
+                except Exception:
+                    logger.debug(
+                        "study answers load failed for %s:%s",
+                        gap["file"], gap["name"], exc_info=True,
+                    )
+            prior_hyps = _prior_hypotheses_for(prior_outcome)
+            if prior_hyps:
+                ctx["prior_hypotheses"] = prior_hyps
+            prepared.append((len(prepared), gap, prior_outcome, ctx))
+
+        if knowledge_runtime is not None:
+            review_fn = _knowledge_review_for_run(config, knowledge_runtime, review_fn)
+
+        from .original_source_continuation import (
+            prepare_original_scalar, invoke_original_scalar, original_scalar_processing)
+        _CALLER_PANEL_LOOKUP_BINDING: Any; from .ordinary_primary_publication import (_CALLER_PANEL_LOOKUP_BINDING,
+            _CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,_original_scalar_function_binding_current)
+        from .knowledge_resume_normal import original_normal_runtime
+        callee_prepared = {}
+        scalar_prepared = {}
+        caller_panel_prepared = {}  # type: dict[Any, Any]
+        caller_prepare_refusals = {}
+        for idx,gap,prior,ctx in prepared:
+            if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                    or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+                raise ValueError('original_callee_lookup_changed')
+            callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('prepare_original_callee')  # type: tuple[Any, Any, _CalleeFunctionType, Any, Any, Any, Any, Any]
+            # No Python delegate returns between this C metadata repeat and the call.
+            if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+                    or type(callee_endpoint_binding[0]) is not dict
+                    or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+                    or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='prepare_original_callee'
+                    or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+                    or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+                    or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]
+                    or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]
+                    or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]
+                    or callee_endpoint_binding[4] is not None
+                    or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]
+                    or callee_endpoint_binding[5] is not None):
+                raise ValueError('original_callee_endpoint_changed_after_lookup')
+            callee_prepared[idx] = callee_endpoint_binding[2](knowledge_runtime,config,result,
+                prior,gap,ctx,knowledge_reservation)
+            caller_panel_prepared[idx] = None
+            # Select the native family before its strict definition/writer lookup;
+            # the prepare body uses this same original runtime/reservation gate.
+            if (knowledge_runtime is not None and knowledge_reservation is not None
+                    and original_normal_runtime(config) is knowledge_runtime):
+                if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                    raise ValueError('original_caller_panel_lookup_changed')
+                try:
+                    caller_panel_prepared[idx] = (None if callee_prepared[idx] is not None else
+                        _CALLER_PANEL_LOOKUP_BINDING[2]('prepare_original_caller_panel')(
+                            knowledge_runtime,config,result,prior,gap,ctx,knowledge_reservation))
+                except ValueError as refusal:
+                    # Only the actual original prepare can classify this pre-native
+                    # reservation refusal. A still-current single prior is not a
+                    # second initial error outcome for the same occurrence.
+                    from . import ordinary_primary_publication as caller_g
+                    if type(refusal) is not ValueError:
+                        raise
+                    trace=refusal.__traceback__  # type: Any
+                    while trace.tb_next is not None:trace=trace.tb_next
+                    if (type(refusal) is not ValueError
+                            or type(refusal.args) is not tuple or len(refusal.args)!=1
+                            or type(refusal.args[0]) is not str
+                            or refusal.args[0]!='original_caller_panel_reservation_not_current_source'
+                            or trace.tb_frame.f_code is not caller_g._CALLER_PANEL_PRODUCERS[0]  # type: ignore[index]  # Optional cold custody intentionally retains its original fail-closed exception path.
+                            or caller_g.require_original_completion_or_publication(prior) is None):
+                        raise
+                    snapshot=caller_g._reasoned_result_snapshot(result)
+                    if (snapshot is None or sum(item is prior for item in snapshot[1])!=1
+                            or not caller_g._reasoned_result_current(result,snapshot)):
+                        raise
+                    del trace
+                    caller_prepare_refusals[idx]=refusal.args[0]
+                    caller_panel_prepared[idx]=None
+            try:
+                scalar_prepared[idx] = (None if (idx in caller_prepare_refusals or callee_prepared[idx] is not None or caller_panel_prepared[idx] is not None) else
+                    prepare_original_scalar(knowledge_runtime,config,result,prior,gap,ctx,knowledge_reservation,original_refusal_maker))
+            except ValueError as refusal:
+                # Only this original, pre-owner-change capability refusal may
+                # retain the current prior. Every other producer error escapes.
+                trace=refusal.__traceback__
+                while trace.tb_next is not None:trace=trace.tb_next
+                if (type(refusal) is not ValueError
+                        or type(refusal.args) is not tuple or len(refusal.args)!=1
+                        or type(refusal.args[0]) is not str
+                        or refusal.args[0] not in ('original_scalar_reference_continuation_unavailable',
+                            'original_scalar_external_continuation_unavailable',
+                            'original_scalar_empty_continuation_unavailable',
+                            'original_scalar_width_continuation_unavailable')
+                        or type(prepare_original_scalar) is not _CalleeFunctionType
+                        or prepare_original_scalar is not scalar_prepare_binding[0]
+                        or prepare_original_scalar.__code__ is not scalar_prepare_binding[1]
+                        or prepare_original_scalar.__globals__ is not scalar_prepare_binding[2]
+                        or prepare_original_scalar.__defaults__ is not scalar_prepare_binding[3]
+                        or prepare_original_scalar.__kwdefaults__ is not scalar_prepare_binding[4]
+                        or prepare_original_scalar.__closure__ is not scalar_prepare_binding[5]
+                        or trace.tb_frame.f_code is not prepare_original_scalar.__code__
+                        or trace.tb_frame.f_globals is not prepare_original_scalar.__globals__
+                        or scalar_history_g.require_original_completion_or_publication(prior) is None):
+                    raise
+                snapshot=scalar_history_g._reasoned_result_snapshot(result)
+                if (snapshot is None or sum(item is prior for item in snapshot[1])!=1
+                        or not scalar_history_g._reasoned_result_current(result,snapshot)):
+                    raise
+                del trace
+                scalar_prepared[idx]=None
+                caller_prepare_refusals[idx]=refusal.args[0]
+                with result._lock:
+                    limitation="Native continuation family is unsupported; original assessment retained."
+                    if limitation not in result.processing_limitations:
+                        result.processing_limitations.append(limitation)
+
+        def _do_review(item):
+            idx, _gap, _prior, ctx = item
+            # Frame-owned return transport, used only by actual binary callee.
+            _native_binary_returns=[]
+            if idx in caller_prepare_refusals:
+                return (idx,None,caller_prepare_refusals[idx],None,None,None)
+            try:
+                def dispatch():
+                    if knowledge_runtime is not None and (config.review_passes > 1 or
+                            (config.multi_model and len(config.models) > 1)):
+                        return _multi_pass_review(review_fn, ctx, config, max(config.review_passes, 1),
+                                                  knowledge_runtime=knowledge_runtime)
+                    return review_fn(ctx, config)
+
+                if caller_panel_prepared[idx] is not None:
+                    if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                        raise ValueError('original_context_panel_lookup_changed')
+                    _CALLER_PANEL_LOOKUP_BINDING[2]('bind_original_context_panel_worker')(
+                        caller_panel_prepared[idx],item,dispatch)
+
+                def owned_dispatch():
+                    def original_call():
+                        if callee_prepared[idx] is not None:
+                            if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                                    or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+                                raise ValueError('original_callee_lookup_changed')
+                            callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('invoke_original_callee')  # type: tuple[Any, Any, _CalleeFunctionType, Any, Any, Any, Any, Any]
+                            # No Python delegate returns between this C metadata repeat and the call.
+                            if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+                                    or type(callee_endpoint_binding[0]) is not dict
+                                    or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+                                    or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='invoke_original_callee'
+                                    or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+                                    or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+                                    or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]
+                                    or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]
+                                    or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]
+                                    or callee_endpoint_binding[4] is not None
+                                    or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]
+                                    or callee_endpoint_binding[5] is not None):
+                                raise ValueError('original_callee_endpoint_changed_after_lookup')
+                            native_return=callee_endpoint_binding[2](callee_prepared[idx], dispatch)
+                            if binary_ready:
+                                if (type(native_return) is not tuple or len(native_return)!=2
+                                        or type(native_return[1]) is not tuple or len(native_return[1])!=13
+                                        or type(_native_binary_returns) is not list or _native_binary_returns):
+                                    raise ValueError('original_binary_callee_return_transport')
+                                list.append(_native_binary_returns,native_return[1])
+                                return native_return[0]
+                            return native_return
+                        if caller_panel_prepared[idx] is not None:
+                            if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                                raise ValueError('original_caller_panel_lookup_changed')
+                            return _CALLER_PANEL_LOOKUP_BINDING[2]('invoke_original_caller_panel')(
+                                caller_panel_prepared[idx],dispatch)
+                        return invoke_original_scalar(scalar_prepared[idx], dispatch)
+                    return _knowledge_continuation_unit(config, knowledge_runtime, _gap, original_call)
+
+                if throttle is not None:
+                    with throttle.acquire_sync():
+                        outcome = owned_dispatch()
+                else:
+                    outcome = owned_dispatch()
+                if binary_ready and callee_prepared[idx] is not None:
+                    if type(_native_binary_returns) is not list or len(_native_binary_returns)!=1:
+                        raise ValueError('original_binary_callee_return_transport_missing')
+                    return (idx,outcome,None,scalar_prepared[idx],caller_panel_prepared[idx],callee_prepared[idx],_native_binary_returns[0])
+                return (idx, outcome, None, scalar_prepared[idx], caller_panel_prepared[idx], callee_prepared[idx])
+            except Exception as exc:  # noqa: BLE001
+                from .ordinary_primary_publication import _protected as _scalar_protected
+                if (scalar_prepared[idx] is not None or caller_panel_prepared[idx] is not None or callee_prepared[idx] is not None) and _scalar_protected(exc):
+                    raise
+                return (idx, None, exc, None, caller_panel_prepared[idx], None)
+
+        def _stop_rails() -> bool:
+            return _check_budget(config, start_time, result)
+
+        study_partial_billing_booked=set()
+        try:
+            raw_results = _collect_reviews_until_budget(
+                prepared,
+                _do_review,
+                _stop_rails,
+                effective_workers,
+                phase_label="study re-review",
+                dispatch_gate=_make_dispatch_gate(config, stop_check=_stop_rails),
+            )
+        except BaseException as study_primary_error:
+            study_protected_retained=False
+            # Protected work still has its exact real terminal cause. Only a
+            # closed original study prefix may record known fees and historical
+            # prior DATA before the SAME primary exception continues outward.
+            for idx,gap,prior_outcome,ctx in prepared:
+                caller_panel_handoff=caller_panel_prepared[idx]
+                if caller_panel_handoff is None:continue
+                try:
+                    if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                        raise ValueError('original_study_protected_reader_changed')
+                    billing_endpoint=_CALLER_PANEL_LOOKUP_BINDING[2]('_original_study_failure_bound')('original_study_partial_known_billing')
+                    if not _original_scalar_function_binding_current(billing_endpoint,None):
+                        raise ValueError('original_study_protected_billing_changed')
+                    known=billing_endpoint[2](caller_panel_handoff,result,config,study_primary_error)
+                    if known is None:continue
+                    known_cost,attempts=known
+                    if (not attempts and known_cost!=0.0) or any(identity in study_partial_billing_booked for identity in attempts):
+                        raise ValueError('original_study_protected_duplicate_billing')
+                    if attempts:
+                        study_partial_billing_booked.update(attempts)
+                        result.total_cost_usd+=known_cost
+                        result.cost_tracker.record_call('re_review',cost_usd=known_cost,wall_time_s=0.0)
+                    endpoint=_CALLER_PANEL_LOOKUP_BINDING[2]('_original_study_failure_bound')('retain_original_study_failure')
+                    if not _original_scalar_function_binding_current(endpoint,None):
+                        raise ValueError('original_study_protected_retention_changed')
+                    if endpoint[2](caller_panel_handoff,result,config,prior_outcome,study_primary_error):
+                        from . import ordinary_primary_publication as study_g
+                        finalizer=study_g._STUDY_FAILURE_CUSTODY[8]  # type: ignore[index]  # Optional cold custody intentionally retains its original fail-closed exception path.
+                        if not _original_scalar_function_binding_current(finalizer,None):
+                            raise ValueError('original_study_protected_finalizer_changed')
+                        finalizer[2](result,config,caller_panel_handoff,study_primary_error)
+                        study_protected_retained=True
+                except BaseException as study_secondary_error:
+                    BaseException.add_note(study_primary_error,
+                        'Original protected study DATA retention unavailable: '+type(study_secondary_error).__name__)
+            from core.llm.budget_errors import LLMCallAdmissionRefused,is_budget_exceeded_error
+            if (study_protected_retained and len(prepared)==1
+                    and isinstance(study_primary_error,LLMCallAdmissionRefused)
+                    and not is_budget_exceeded_error(study_primary_error)):
+                knowledge_runtime.fail(knowledge_reservation,'original_study_local_failure',ctx=ctx)  # type: ignore[union-attr]  # Non-None handoff/retention flags originate only inside the unchanged non-None runtime admission branch.
+                return result  # Exact retained DATA, never a successful native call.
+            raise
+
+        # --- Process results in main thread ---
+        idx_to_prepared = {item[0]: item for item in prepared}
+        for original_result in sorted(raw_results, key=lambda r: r[0]):
+            original_native_return_pin=None
+            if binary_ready and type(original_result) is tuple and len(original_result)==7:
+                idx,outcome,exc,scalar_handoff,caller_panel_handoff,callee_handoff,original_native_return_pin=original_result
+            else:
+                idx,outcome,exc,scalar_handoff,caller_panel_handoff,callee_handoff=original_result
+            _, gap, prior_outcome, ctx = idx_to_prepared[idx]
+
+            if exc is not None:
+                # Exact original partial study prefix may select only historical
+                # prior DATA. It grants no native aggregate, settlement or ACK.
+                study_primary_error=exc  # type: ignore[misc]  # Valid runtime rebinding after an earlier except/import target was deleted.
+                if caller_panel_handoff is not None:
+                    if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                        raise ValueError('original_study_partial_main_reader_changed')
+                    billing_endpoint=_CALLER_PANEL_LOOKUP_BINDING[2]('_original_study_failure_bound')('original_study_partial_known_billing')
+                    if not _original_scalar_function_binding_current(billing_endpoint,None):
+                        raise ValueError('original_study_partial_billing_reader_changed')
+                    known=billing_endpoint[2](caller_panel_handoff,result,config,study_primary_error)
+                    if known is not None:
+                        known_cost,attempts=known
+                        if (not attempts and known_cost!=0.0) or any(identity in study_partial_billing_booked for identity in attempts):
+                            raise ValueError('original_study_partial_duplicate_billing')
+                        if attempts:
+                            study_partial_billing_booked.update(attempts)
+                            result.total_cost_usd+=known_cost
+                            result.cost_tracker.record_call('re_review',cost_usd=known_cost,wall_time_s=0.0)
+                    endpoint=_CALLER_PANEL_LOOKUP_BINDING[2]('_original_study_failure_bound')('retain_original_study_failure')
+                    if not _original_scalar_function_binding_current(endpoint,None):
+                        raise ValueError('original_study_partial_main_endpoint_changed')
+                    if endpoint[2](caller_panel_handoff,result,config,prior_outcome,study_primary_error):
+                        snapshot_endpoint=_CALLER_PANEL_LOOKUP_BINDING[2]('_original_study_failure_bound')('original_study_failure_snapshot')
+                        if not _original_scalar_function_binding_current(snapshot_endpoint,None):
+                            raise ValueError('original_study_partial_snapshot_changed')
+                        retained=snapshot_endpoint[2](result,config,prior_outcome)
+                        if retained is None:raise ValueError('original_study_partial_receipt_unavailable')
+                        # Definition-captured original report finalizer, never a
+                        # callable selected from a report DTO or mutable alias.
+                        from . import ordinary_primary_publication as study_g
+                        finalizer=study_g._STUDY_FAILURE_CUSTODY[8]  # type: ignore[index]  # Optional cold custody intentionally retains its original fail-closed exception path.
+                        if not _original_scalar_function_binding_current(finalizer,None):
+                            raise ValueError('original_study_partial_finalizer_changed')
+                        finalizer[2](result,config,caller_panel_handoff,study_primary_error)
+                if knowledge_runtime is not None:
+                    failure_reason={
+                        None: "review_failed",
+                        'original_scalar_reference_continuation_unavailable': 'reference_continuation_unavailable',
+                        'original_scalar_external_continuation_unavailable': 'external_continuation_unavailable',
+                        'original_scalar_empty_continuation_unavailable': 'empty_continuation_unavailable',
+                        'original_scalar_width_continuation_unavailable': 'scalar_width_continuation_unavailable',
+                    }.get(caller_prepare_refusals.get(idx), "review_failed")
+                    knowledge_runtime.fail(knowledge_reservation, failure_reason, ctx=ctx)
+                logger.warning(
+                    "study re-review failed for %s:%s: %s",
+                    gap["file"],
+                    gap["name"],
+                    exc,
+                )
+                continue
+
+            caller_fees_booked=False
+            if caller_panel_handoff is not None:
+                if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                    raise ValueError('original_caller_panel_lookup_changed')
+                known_cost,known_duration=_CALLER_PANEL_LOOKUP_BINDING[2]('read_original_caller_panel_billing')(
+                    caller_panel_handoff,outcome,result)
+                with result._lock:
+                    result.total_cost_usd+=known_cost
+                result.cost_tracker.record_call('re_review',cost_usd=known_cost,wall_time_s=known_duration)
+                caller_fees_booked=True
+            elif callee_handoff is not None and binary_ready:
+                if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                        or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+                    raise ValueError('original_callee_lookup_changed')
+                billing_binding=_CALLEE_LOOKUP_BINDING[2]('read_original_binary_callee_billing')  # type: tuple[Any, Any, _CalleeFunctionType, Any, Any, Any, Any, Any]
+                # The getter returns an original binding, never a callable. Repeat
+                # pure metadata after its RETURN before invoking the retained fn.
+                if (type(billing_binding) is not tuple or len(billing_binding)!=8
+                        or type(billing_binding[0]) is not dict or len(billing_binding[0])>16384
+                        or any(type(key) is not str for key in dict.keys(billing_binding[0]))
+                        or type(billing_binding[1]) is not str
+                        or billing_binding[1]!='read_original_binary_callee_billing'
+                        or type(billing_binding[2]) is not _CalleeFunctionType
+                        or dict.get(billing_binding[0],billing_binding[1]) is not billing_binding[2]
+                        or billing_binding[2].__code__ is not billing_binding[3]
+                        or billing_binding[2].__globals__ is not billing_binding[0]
+                        or billing_binding[2].__defaults__ is not billing_binding[4]
+                        or billing_binding[4] is not None
+                        or billing_binding[2].__kwdefaults__ is not billing_binding[5]
+                        or billing_binding[5] is not None
+                        or billing_binding[2].__closure__ is not None):
+                    raise ValueError('original_binary_callee_billing_endpoint_changed')
+                paid=billing_binding[2](callee_handoff,outcome,result)
+                if paid is not None:
+                    with result._lock:result.total_cost_usd+=paid[0]
+                    result.cost_tracker.record_call('re_review',cost_usd=paid[0],wall_time_s=paid[1])
+                    caller_fees_booked=True
+
+            try:
+                from contextlib import nullcontext
+                caller_processing = None
+                if (knowledge_runtime is not None and knowledge_reservation is not None
+                        and original_normal_runtime(config) is knowledge_runtime):
+                    if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                        raise ValueError('original_caller_panel_lookup_changed')
+                    caller_processing=_CALLER_PANEL_LOOKUP_BINDING[2]('original_caller_panel_processing')
+                if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                        or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+                    raise ValueError('original_callee_lookup_changed')
+                callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('original_callee_processing')
+                # No Python delegate returns between this C metadata repeat and the call.
+                if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+                        or type(callee_endpoint_binding[0]) is not dict
+                        or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+                        or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='original_callee_processing'
+                        or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+                        or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+                        or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]
+                        or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]
+                        or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]
+                        or callee_endpoint_binding[4] is not None
+                        or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]
+                        or callee_endpoint_binding[5] is not None):
+                    raise ValueError('original_callee_endpoint_changed_after_lookup')
+                try:
+                    with original_scalar_processing(scalar_handoff, outcome), (
+                            caller_processing(caller_panel_handoff,outcome)
+                            if caller_processing is not None else nullcontext()):
+                        from . import ordinary_primary_publication as callee_g
+                        from types import MemberDescriptorType as _CalleeMemberDescriptorType
+                        callee_factory_binding=callee_endpoint_binding
+                        if (type(callee_factory_binding) is not tuple or len(callee_factory_binding)!=8
+                                or type(callee_factory_binding[0]) is not dict
+                                or any(type(key) is not str for key in dict.keys(callee_factory_binding[0]))
+                                or dict.get(callee_factory_binding[0],'original_callee_processing') is not callee_factory_binding[2]
+                                or type(callee_factory_binding[2]) is not _CalleeFunctionType
+                                or callee_factory_binding[2].__code__ is not callee_factory_binding[3]
+                                or callee_factory_binding[2].__globals__ is not callee_factory_binding[0]
+                                or callee_factory_binding[2].__defaults__ is not None
+                                or callee_factory_binding[2].__kwdefaults__ is not None):
+                            raise ValueError('original_callee_processing_factory_changed')
+                        callee_class_custody=callee_g._CALLEE_CLASS_CUSTODY
+                        callee_context_custody=callee_g._CALLEE_CONTEXT_CUSTODY  # type: Any
+                        callee_policy_custody=callee_g._CALLEE_LOCAL_POLICY  # type: Any
+                        callee_namespace=callee_factory_binding[0]
+                        callee_epoch_context=callee_g._EPOCH
+                        callee_handoff_layout=dict.get(callee_namespace,'_LAYOUT')  # type: Any
+                        callee_stage_slot=callee_handoff_layout[4][callee_handoff_layout[1].index('stage')]
+                        callee_epoch_layout=callee_g._LAYOUTS[callee_g._Processor]  # type: Any
+                        callee_epoch_active_slot=callee_epoch_layout[4][callee_epoch_layout[1].index('active')]
+                        callee_context=callee_factory_binding[2](callee_handoff,outcome)
+                        # Pure post-return barrier: no live class/method facade is invoked.
+                        if (type(callee_class_custody) is not tuple or len(callee_class_custody)!=4
+                                or dict.get(callee_namespace,'_MainProcessing') is not callee_class_custody[0]
+                                or type(callee_context) is not callee_class_custody[0]
+                                or type.__getattribute__(callee_class_custody[0],'__mro__') is not callee_class_custody[1][2]
+                                or dict.get(callee_namespace,'_ACTIVE') is not callee_context_custody[1]
+                                or dict.get(callee_namespace,'_ADMISSION') is not callee_context_custody[2]
+                                or callee_g._EPOCH is not callee_epoch_context
+                                or type(callee_epoch_context) is not callee_context_custody[0]):
+                            raise ValueError('original_callee_processing_lifecycle_changed')
+                        callee_class_namespace=type.__getattribute__(callee_class_custody[0],'__dict__')
+                        if (len(callee_class_namespace)!=len(callee_class_custody[3])
+                                or any(type(key) is not str for key in callee_class_namespace)
+                                or any(callee_class_namespace.get(name) is not original for name,original in callee_class_custody[3])):
+                            raise ValueError('original_callee_processing_lifecycle_changed')
+                        for callee_method_name,callee_method_binding in zip(('__init__','__enter__','__exit__'),callee_class_custody[2]):
+                            if (callee_class_namespace.get(callee_method_name) is not callee_method_binding[0]
+                                    or type(callee_method_binding[0]) is not _CalleeFunctionType
+                                    or callee_method_binding[0].__code__ is not callee_method_binding[1]
+                                    or callee_method_binding[0].__globals__ is not callee_method_binding[2]
+                                    or callee_method_binding[0].__defaults__ is not callee_method_binding[3]
+                                    or callee_method_binding[0].__kwdefaults__ is not callee_method_binding[4]):
+                                raise ValueError('original_callee_processing_lifecycle_changed')
+                        for callee_local_binding in callee_policy_custody:
+                            namespace,name,function,code,defaults,keywords,_,_=callee_local_binding
+                            if (namespace is not callee_namespace or type(namespace) is not dict
+                                    or any(type(key) is not str for key in dict.keys(namespace))
+                                    or dict.get(namespace,name) is not function or type(function) is not _CalleeFunctionType
+                                    or function.__code__ is not code or function.__globals__ is not namespace
+                                    or function.__defaults__ is not defaults or defaults is not None
+                                    or function.__kwdefaults__ is not keywords or keywords is not None):
+                                raise ValueError('original_callee_processing_lifecycle_changed')
+                        callee_enter_binding=callee_class_custody[2][1]
+                        if (type(callee_enter_binding[0]) is not _CalleeFunctionType
+                                or callee_enter_binding[0].__code__ is not callee_enter_binding[1]
+                                or callee_enter_binding[0].__globals__ is not callee_enter_binding[2]
+                                or callee_enter_binding[0].__defaults__ is not callee_enter_binding[3]
+                                or callee_enter_binding[0].__kwdefaults__ is not callee_enter_binding[4]):
+                            raise ValueError('original_callee_processing_enter_changed')
+                        callee_entered=callee_enter_binding[0](callee_context)
+                        try:
+                            outcome.line = gap.get("line_start", 0)
+                            # Phase ledger — the call cost money whether or not the
+                            # verdict changed (deepen's booking is the template).
+                            if not caller_fees_booked:
+                                result.cost_tracker.record_call(
+                                    "re_review",
+                                    cost_usd=outcome.cost_usd,
+                                    wall_time_s=outcome.duration_s,
+                                )
+
+                            if knowledge_runtime is not None:
+                                missing_external_receipt = (knowledge_reservation is not None
+                                    and bool(knowledge_reservation.packet.external_context_ids)
+                                    and not knowledge_runtime.context_was_delivered(knowledge_reservation))
+                                if missing_external_receipt or outcome.status not in {"clean", "suspicious", "finding", "dormant"}:
+                                    with result._lock:
+                                        if not caller_fees_booked:
+                                            result.total_cost_usd += outcome.cost_usd
+                                    reason = "ready_context_not_delivered" if missing_external_receipt else "study_assessment_failed"
+                                    knowledge_runtime.fail(knowledge_reservation, reason, ctx=ctx)
+                                    continue
+                                if knowledge_reservation is not None and knowledge_reservation.packet.external_context_ids:
+                                    from .live_sink_continuation import retain_unbound_advisory_input_limit
+                                    retain_unbound_advisory_input_limit(outcome, knowledge_reservation)
+
+                            if knowledge_runtime is not None and (
+                                    not knowledge_runtime.can_publish(knowledge_reservation)
+                                    or ready_review_frame is not None
+                                    and not (((_binary_call_args:=(ready_review_frame,)),(_binary_call_kwargs:={'physical':True}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','input_current') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4] if binary_ready else ready_review_frame.current(tuple(result.outcomes), config.target_path))):
+                                with result._lock:
+                                    if not caller_fees_booked:
+                                        result.total_cost_usd += outcome.cost_usd
+                                if scalar_handoff is not None:
+                                    if (scalar_history_g._SCALAR_REFUSAL_BINDING is not scalar_refusal_binding
+                                            or type(scalar_refusal_binding) is not tuple or len(scalar_refusal_binding)!=6
+                                            or type(scalar_refusal_binding[0]) is not dict
+                                            or any(type(key) is not str for key in dict.keys(scalar_refusal_binding[0]))
+                                            or type(scalar_refusal_binding[2]) is not _CalleeFunctionType
+                                            or dict.get(scalar_refusal_binding[0],'retain_original_scalar_refusal') is not scalar_refusal_binding[2]
+                                            or scalar_refusal_binding[2].__code__ is not scalar_refusal_binding[3]
+                                            or scalar_refusal_binding[2].__globals__ is not scalar_refusal_binding[0]
+                                            or scalar_refusal_binding[2].__defaults__ is not None
+                                            or scalar_refusal_binding[2].__kwdefaults__ is not None
+                                            or scalar_refusal_binding[2].__closure__ is not None):
+                                        raise ValueError('original_scalar_refusal_endpoint_changed')
+                                    scalar_refusal_binding[2](scalar_handoff,outcome,result,config,prior_outcome)
+                                knowledge_runtime.fail(knowledge_reservation, "source_changed", ctx=ctx)
+                                continue
+
+                            # Receipt threading: a verdict whose re-review was triggered
+                            # by study answers embeds their receipts in its evidence
+                            # chain, so one bad answer's blast radius is traceable.
+                            study_answers = ctx.get("study_answers") or []
+                            if study_answers and isinstance(outcome.review_result, dict):
+                                receipts = []
+                                for a in study_answers:
+                                    if a.get("status") != "resolved":
+                                        continue
+                                    receipt = a.get("receipt") or {}
+                                    receipts.append({
+                                        "question": str(a.get("question", ""))[:200],
+                                        "tier": a.get("tier", ""),
+                                        "file": receipt.get("file", ""),
+                                        "line": receipt.get("line"),
+                                        "sha256": receipt.get("sha256", ""),
+                                        "verified": bool(receipt.get("verified")),
+                                    })
+                                if receipts:
+                                    outcome.review_result["study_receipts"] = receipts
+
+                            if outcome.status in POSITIVE_STATUSES:
+                                if config.immediate_verify:
+                                    outcome = _verify_hypotheses_immediate(
+                                        outcome,
+                                        config,
+                                        result,
+                                        sarif_cache=sarif_cache,
+                                        evidence_index=evidence_index,
+                                        joern_server=joern_server,
+                                        mechanical_findings=mechanical_findings,
+                                        synthesis_counter=synthesis_counter,
+                                        gap=gap,
+                                        source=gap.get("source") or ctx.get("source"),
+                                        source_is_numbered=not bool(gap.get("source")),
+                                    )
+                                elif outcome.status == "finding" and config.sweep_validate_findings:
+                                    outcome = _sweep_validate(
+                                        outcome,
+                                        config,
+                                        sarif_cache,
+                                        tier_counters=result.tier_counters,
+                                        evidence_index=evidence_index,
+                                        joern_server=joern_server,
+                                    )
+                                if outcome.status == "finding":
+                                    outcome = _apply_reachability_gate(
+                                        outcome,
+                                        ctx,
+                                        entry_points,
+                                        config,
+                                    )
+                                if outcome.status == "finding":
+                                    gate_violations = _check_finding_gates(
+                                        outcome,
+                                        audit_log=audit_log,
+                                        mode=config.mode,
+                                    )
+                                    if gate_violations:
+                                        outcome = _demote_outcome(
+                                            outcome,
+                                            f"[gate violation: {'; '.join(gate_violations)}]",
+                                        )
+
+                            if knowledge_runtime is not None and (
+                                    not knowledge_runtime.can_publish(knowledge_reservation)
+                                    or ready_review_frame is not None
+                                    and not (((_binary_call_args:=(ready_review_frame,)),(_binary_call_kwargs:={'physical':True}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','input_current') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4] if binary_ready else ready_review_frame.current(tuple(result.outcomes), config.target_path))):
+                                with result._lock:
+                                    if not caller_fees_booked:
+                                        result.total_cost_usd += outcome.cost_usd
+                                if scalar_handoff is not None:
+                                    if (scalar_history_g._SCALAR_REFUSAL_BINDING is not scalar_refusal_binding
+                                            or type(scalar_refusal_binding) is not tuple or len(scalar_refusal_binding)!=6
+                                            or type(scalar_refusal_binding[0]) is not dict
+                                            or any(type(key) is not str for key in dict.keys(scalar_refusal_binding[0]))
+                                            or type(scalar_refusal_binding[2]) is not _CalleeFunctionType
+                                            or dict.get(scalar_refusal_binding[0],'retain_original_scalar_refusal') is not scalar_refusal_binding[2]
+                                            or scalar_refusal_binding[2].__code__ is not scalar_refusal_binding[3]
+                                            or scalar_refusal_binding[2].__globals__ is not scalar_refusal_binding[0]
+                                            or scalar_refusal_binding[2].__defaults__ is not None
+                                            or scalar_refusal_binding[2].__kwdefaults__ is not None
+                                            or scalar_refusal_binding[2].__closure__ is not None):
+                                        raise ValueError('original_scalar_refusal_endpoint_changed')
+                                    scalar_refusal_binding[2](scalar_handoff,outcome,result,config,prior_outcome)
+                                knowledge_runtime.fail(knowledge_reservation, "source_changed", ctx=ctx)
+                                continue
+
+                            withdrawing = (
+                                prior_outcome.status == "finding" and outcome.status != "finding"
+                                or prior_outcome.status == "suspicious" and outcome.status not in POSITIVE_STATUSES
+                            )
+                            if withdrawing:
+                                # Source explanations can change an assessment, but cannot erase
+                                # an earlier claim by agreement or by omitting it from the reply.
+                                # Judge the PRIOR selected claims, including its secondaries.
+                                prior_claims = [h["mechanism"] for h in _extract_all_hypotheses(prior_outcome)]
+                                if prior_outcome.hypothesis and prior_outcome.hypothesis not in prior_claims:
+                                    prior_claims.append(prior_outcome.hypothesis)
+                                current_source = capture_source_identity(config.target_path, prior_outcome.file)
+                                same_occurrence = (outcome.file, outcome.function, outcome.line or 0) == (
+                                    prior_outcome.file, prior_outcome.function, prior_outcome.line or 0)
+                                refuted_prior = same_occurrence and claims_refuted(
+                                    outcome, prior_claims, source_identity=current_source, claim_outcome=prior_outcome,
+                                )
+                                try:
+                                    model_withdrawal = (_model_withdrawal_assessment(config, prior_outcome, outcome, current_source)
+                                                        if knowledge_runtime is not None else {"admissible": False, "reason": "unowned_review"})
+                                except Exception as scalar_error:
+                                    if caller_panel_handoff is not None:
+                                        if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                                            raise ValueError('original_study_panel_terminal_lookup_changed')
+                                        _CALLER_PANEL_LOOKUP_BINDING[2]('raise_original_context_panel_terminal')(caller_panel_handoff,scalar_error)
+                                    from .ordinary_primary_publication import _protected as _scalar_protected
+                                    if (scalar_handoff is not None or caller_panel_handoff is not None or callee_handoff is not None) and _scalar_protected(scalar_error):
+                                        raise
+                                    logger.warning("model withdrawal validation failed; retaining prior assessment", exc_info=True)
+                                    model_withdrawal = {"admissible": False, "reason": "withdrawal_validation_failed"}
+                                except BaseException:
+                                    # The model call completed before this local validation. Keep
+                                    # its spend even when cancellation prevents any publication.
+                                    with result._lock:
+                                        if not caller_fees_booked:
+                                            result.total_cost_usd += outcome.cost_usd
+                                    if knowledge_runtime is not None:
+                                        knowledge_runtime.fail(knowledge_reservation, "withdrawal_validation_cancelled", ctx=ctx)
+                                    raise
+                                model_withdrawn = same_occurrence and model_withdrawal["admissible"] is True
+                                conflicting_support = (refuted_prior or model_withdrawn) and _is_verification_evidence_for_gate(prior_outcome)
+                                if not (refuted_prior or model_withdrawn) or conflicting_support:
+                                    # Keep the canonical object and all of its evidence. This row
+                                    # records a counter-assessment, never a completed clean review.
+                                    if config.out_dir is not None:
+                                        try:
+                                            append_audit_log(config.out_dir, {
+                                                "action": "study_reassessment", "key": f"{gap['file']}:{gap['name']}:{outcome.line}",
+                                                "file": gap["file"], "function": gap["name"], "line_start": outcome.line,
+                                                "prior_status": prior_outcome.status, "proposed_status": outcome.status,
+                                                "adjudication": "unverified", "prior_retained": True,
+                                                "reason": ("conflicting_verification_evidence" if conflicting_support
+                                                           else "prior_claims_lack_scoped_refutation"),
+                                                "prior_claims": prior_claims, "prior_evidence_tool": prior_outcome.evidence_tool,
+                                                "model_withdrawal": model_withdrawal,
+                                                "claim_refutations": [r.to_record() for r in outcome.claim_refutations
+                                                                      if isinstance(r, ClaimRefutation)],
+                                                "body": (outcome.body or "")[:4000],
+                                                "body_omitted_chars": max(0, len(outcome.body or "") - 4000),
+                                                "study_receipts": (outcome.review_result or {}).get("study_receipts", []),
+                                                "source_hash": current_source.sha256 if current_source is not None else None,
+                                                "model": outcome.model, "cost_usd": outcome.cost_usd,
+                                            })
+                                        except Exception as scalar_error:
+                                            if caller_panel_handoff is not None:
+                                                if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                                                    raise ValueError('original_study_panel_terminal_lookup_changed')
+                                                _CALLER_PANEL_LOOKUP_BINDING[2]('raise_original_context_panel_terminal')(caller_panel_handoff,scalar_error)
+                                            from .ordinary_primary_publication import _protected as _scalar_protected
+                                            if (scalar_handoff is not None or caller_panel_handoff is not None or callee_handoff is not None) and _scalar_protected(scalar_error):
+                                                raise
+                                            logger.warning("study reassessment event could not be written for %s:%s",
+                                                           gap["file"], gap["name"], exc_info=True)
+                                    # The phase ledger was booked above. Retaining a prior verdict
+                                    # must still add this completed call to the run's spend total.
+                                    with result._lock:
+                                        if not caller_fees_booked:
+                                            result.total_cost_usd += outcome.cost_usd
+                                    if knowledge_runtime is not None:
+                                        try:
+                                            disposition = _publish_study_candidates(config, result, knowledge_runtime,
+                                                                                   knowledge_reservation, prior_outcome, outcome, gap)
+                                        except Exception as scalar_error:
+                                            if caller_panel_handoff is not None:
+                                                if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                                                    raise ValueError('original_study_panel_terminal_lookup_changed')
+                                                _CALLER_PANEL_LOOKUP_BINDING[2]('raise_original_context_panel_terminal')(caller_panel_handoff,scalar_error)
+                                            from .ordinary_primary_publication import _protected as _scalar_protected
+                                            if (scalar_handoff is not None or caller_panel_handoff is not None or callee_handoff is not None) and _scalar_protected(scalar_error):
+                                                raise
+                                            logger.warning("retained review context journal write failed", exc_info=True)
+                                            disposition = "candidate_journal_write_failed"
+                                        if disposition not in ("published", "unchanged"):
+                                            knowledge_runtime.fail(knowledge_reservation, disposition, ctx=ctx)
+                                            continue
+                                        knowledge_runtime.complete(knowledge_reservation, ctx, published_status=prior_outcome.status,
+                                                                   reason="prior_retained")
+                                    continue
+
+                            if outcome.status != prior_outcome.status:
+                                if knowledge_runtime is not None:
+                                    # Spend belongs to the completed call, independently of publication.
+                                    with result._lock:
+                                        if not caller_fees_booked:
+                                            result.total_cost_usd += outcome.cost_usd
+                                    try:
+                                        disposition = _publish_study_outcome(config, result, knowledge_runtime, knowledge_reservation,
+                                                                             prior_outcome, outcome, gap)
+                                    except Exception as scalar_error:
+                                        if caller_panel_handoff is not None:
+                                            if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                                                raise ValueError('original_study_panel_terminal_lookup_changed')
+                                            _CALLER_PANEL_LOOKUP_BINDING[2]('raise_original_context_panel_terminal')(caller_panel_handoff,scalar_error)
+                                        from .ordinary_primary_publication import _protected as _scalar_protected
+                                        if (scalar_handoff is not None or caller_panel_handoff is not None or callee_handoff is not None) and _scalar_protected(scalar_error):
+                                            raise
+                                        logger.warning("study outcome journal write failed", exc_info=True)
+                                        disposition = "study_journal_write_failed"
+                                    except BaseException:
+                                        with result._lock:
+                                            committed = any(current is outcome for current in result.outcomes)
+                                        if committed:
+                                            knowledge_runtime.complete(knowledge_reservation, ctx, published_status=outcome.status,
+                                                                       reason="published_before_cancellation")
+                                        else:
+                                            knowledge_runtime.fail(knowledge_reservation, "study_publication_cancelled", ctx=ctx)
+                                        raise
+                                    if disposition != "published":
+                                        knowledge_runtime.fail(knowledge_reservation, disposition, ctx=ctx)
+                                        continue
+                                else:
+                                    # Legacy callers have no owned source reservation.
+                                    if prior_outcome in result.outcomes:
+                                        _untally_outcome(result, prior_outcome)
+                                        oi = result.outcomes.index(prior_outcome)
+                                        result.outcomes[oi] = outcome
+                                        _tally_outcome(result, outcome, append=False)
+                                    else:
+                                        result.outcomes.append(outcome)
+                                        _tally_outcome(result, outcome, append=False)
+                                    try:
+                                        _commit_outcome(config, outcome, gap)
+                                    except Exception as scalar_error:
+                                        if caller_panel_handoff is not None:
+                                            if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                                                raise ValueError('original_study_panel_terminal_lookup_changed')
+                                            _CALLER_PANEL_LOOKUP_BINDING[2]('raise_original_context_panel_terminal')(caller_panel_handoff,scalar_error)
+                                        from .ordinary_primary_publication import _protected as _scalar_protected
+                                        if (scalar_handoff is not None or caller_panel_handoff is not None or callee_handoff is not None) and _scalar_protected(scalar_error):
+                                            raise
+                                        logger.warning("commit failed for %s:%s", gap["file"], gap["name"], exc_info=True)
+
+                                if (
+                                    config.enable_session_context
+                                    and session_observations is not None
+                                    and outcome.review_result
+                                ):
+                                    _accumulate_observations(
+                                        session_observations,
+                                        outcome,
+                                        gap,
+                                        sweep_pre_status=prior_outcome.status,
+                                        target_path=config.target_path,
+                                    )
+
+                                logger.info(
+                                    "study re-review %s:%s: %s -> %s",
+                                    gap["file"],
+                                    gap["name"],
+                                    prior_outcome.status,
+                                    outcome.status,
+                                )
+                                if ctx.get("study_answers"):
+                                    _record_study_flip(config, outcome)
+                            else:
+                                # Same-status calls still consume spend, even if candidate
+                                # publication fails or adds no independently new information.
+                                with result._lock:
+                                    if not caller_fees_booked:
+                                        result.total_cost_usd += outcome.cost_usd
+                                if knowledge_runtime is not None:
+                                    try:
+                                        disposition = _publish_study_candidates(config, result, knowledge_runtime,
+                                                                               knowledge_reservation, prior_outcome, outcome, gap)
+                                    except Exception as scalar_error:
+                                        if caller_panel_handoff is not None:
+                                            if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                                                raise ValueError('original_study_panel_terminal_lookup_changed')
+                                            _CALLER_PANEL_LOOKUP_BINDING[2]('raise_original_context_panel_terminal')(caller_panel_handoff,scalar_error)
+                                        from .ordinary_primary_publication import _protected as _scalar_protected
+                                        if (scalar_handoff is not None or caller_panel_handoff is not None or callee_handoff is not None) and _scalar_protected(scalar_error):
+                                            raise
+                                        logger.warning("study candidate journal write failed for %s:%s",
+                                                       gap["file"], gap["name"], exc_info=True)
+                                        disposition = "candidate_journal_write_failed"
+                                    if disposition == "published":
+                                        knowledge_runtime.complete(knowledge_reservation, ctx, published_status=prior_outcome.status,
+                                                                   reason="new_unverified_candidates")
+                                        continue
+                                    if disposition != "unchanged":
+                                        knowledge_runtime.fail(knowledge_reservation, disposition, ctx=ctx)
+                                        continue
+
+                            if knowledge_runtime is not None:
+                                knowledge_runtime.complete(knowledge_reservation, ctx, published_status=outcome.status,
+                                                           reason="completed" if outcome.status != prior_outcome.status else "unchanged")
+                        finally:
+                            callee_exception=sys.exc_info()
+                            callee_exit_admitted=False
+                            try:
+                                # Pure post-return barrier: no live class/method facade is invoked.
+                                if (type(callee_class_custody) is not tuple or len(callee_class_custody)!=4
+                                        or dict.get(callee_namespace,'_MainProcessing') is not callee_class_custody[0]
+                                        or type(callee_context) is not callee_class_custody[0]
+                                        or type.__getattribute__(callee_class_custody[0],'__mro__') is not callee_class_custody[1][2]
+                                        or dict.get(callee_namespace,'_ACTIVE') is not callee_context_custody[1]
+                                        or dict.get(callee_namespace,'_ADMISSION') is not callee_context_custody[2]
+                                        or callee_g._EPOCH is not callee_epoch_context
+                                        or type(callee_epoch_context) is not callee_context_custody[0]):
+                                    raise ValueError('original_callee_processing_lifecycle_changed')
+                                callee_class_namespace=type.__getattribute__(callee_class_custody[0],'__dict__')
+                                if (len(callee_class_namespace)!=len(callee_class_custody[3])
+                                        or any(type(key) is not str for key in callee_class_namespace)
+                                        or any(callee_class_namespace.get(name) is not original for name,original in callee_class_custody[3])):
+                                    raise ValueError('original_callee_processing_lifecycle_changed')
+                                for callee_method_name,callee_method_binding in zip(('__init__','__enter__','__exit__'),callee_class_custody[2]):
+                                    if (callee_class_namespace.get(callee_method_name) is not callee_method_binding[0]
+                                            or type(callee_method_binding[0]) is not _CalleeFunctionType
+                                            or callee_method_binding[0].__code__ is not callee_method_binding[1]
+                                            or callee_method_binding[0].__globals__ is not callee_method_binding[2]
+                                            or callee_method_binding[0].__defaults__ is not callee_method_binding[3]
+                                            or callee_method_binding[0].__kwdefaults__ is not callee_method_binding[4]):
+                                        raise ValueError('original_callee_processing_lifecycle_changed')
+                                for callee_local_binding in callee_policy_custody:
+                                    namespace,name,function,code,defaults,keywords,_,_=callee_local_binding
+                                    if (namespace is not callee_namespace or type(namespace) is not dict
+                                            or any(type(key) is not str for key in dict.keys(namespace))
+                                            or dict.get(namespace,name) is not function or type(function) is not _CalleeFunctionType
+                                            or function.__code__ is not code or function.__globals__ is not namespace
+                                            or function.__defaults__ is not defaults or defaults is not None
+                                            or function.__kwdefaults__ is not keywords or keywords is not None):
+                                        raise ValueError('original_callee_processing_lifecycle_changed')
+                                callee_exit_binding=callee_class_custody[2][2]
+                                if (type(callee_exit_binding[0]) is not _CalleeFunctionType
+                                        or callee_exit_binding[0].__code__ is not callee_exit_binding[1]
+                                        or callee_exit_binding[0].__globals__ is not callee_exit_binding[2]
+                                        or callee_exit_binding[0].__defaults__ is not callee_exit_binding[3]
+                                        or callee_exit_binding[0].__kwdefaults__ is not callee_exit_binding[4]):
+                                    raise ValueError('original_callee_processing_exit_changed')
+                                callee_exit_admitted=True
+                            except BaseException as callee_cleanup_error:
+                                if callee_exception[1] is None:raise
+                                BaseException.add_note(callee_exception[1],
+                                    'Original callee lifecycle cleanup refused: '+type(callee_cleanup_error).__name__)
+                            finally:
+                                if not callee_exit_admitted and callee_entered is not None:
+                                    callee_entered_value,callee_entered_epoch,callee_entered_tokens=callee_entered
+                                    try:
+                                        try:
+                                            _CalleeMemberDescriptorType.__set__(callee_stage_slot,callee_entered_value,'retired')
+                                        finally:
+                                            try:
+                                                _CalleeMemberDescriptorType.__set__(callee_epoch_active_slot,callee_entered_epoch,False)
+                                            finally:
+                                                try:callee_context_custody[1].reset(callee_entered_tokens[1])  # type: ignore[union-attr]  # Original dynamic cleanup preserves its fail-closed AttributeError if custody is malformed.
+                                                finally:callee_epoch_context.reset(callee_entered_tokens[0])
+                                    except BaseException as callee_token_cleanup_error:
+                                        if callee_exception[1] is None:raise
+                                        BaseException.add_note(callee_exception[1],
+                                            'Original callee token cleanup failed: '+type(callee_token_cleanup_error).__name__)
+                            if callee_exit_admitted:
+                                callee_exit_binding[0](callee_context,*callee_exception,callee_entered)
+                except ValueError as caller_entry_refusal:
+                    # A denied continuation entry is not a second initial review.
+                    # Classify only the genuine original caller entry's exact failure,
+                    # after its native invoices were independently booked above.
+                    if (not caller_fees_booked or caller_panel_handoff is None
+                            or type(caller_entry_refusal) is not ValueError
+                            or type(caller_entry_refusal.args) is not tuple
+                            or len(caller_entry_refusal.args)!=1
+                            or type(caller_entry_refusal.args[0]) is not str
+                            or caller_entry_refusal.args[0]!='original_caller_panel_main_return_changed'):
+                        raise
+                    from . import ordinary_primary_publication as caller_failure_g
+                    caller_entry_custody=caller_failure_g._CALLER_PANEL_CLASS_CUSTODY
+                    if (type(caller_entry_custody) is not tuple or len(caller_entry_custody)!=2
+                            or type(caller_entry_custody[1]) is not tuple or len(caller_entry_custody[1])!=3):
+                        raise
+                    caller_entry_binding=caller_entry_custody[1][1]
+                    if type(caller_entry_binding) is not tuple or len(caller_entry_binding)!=5:
+                        raise
+                    caller_entry_trace=caller_entry_refusal.__traceback__  # type: Any
+                    while caller_entry_trace.tb_next is not None:
+                        caller_entry_trace=caller_entry_trace.tb_next
+                    if (caller_entry_trace.tb_frame.f_code is not caller_entry_binding[1]
+                            or caller_entry_trace.tb_frame.f_globals is not caller_entry_binding[2]):
+                        raise
+                    caller_entry_locals=caller_entry_trace.tb_frame.f_locals
+                    denied_processing=caller_entry_locals.get('self')
+                    original_entry_data=caller_entry_locals.get('data')
+                    if (type(denied_processing) is not caller_entry_custody[0]
+                            or type(original_entry_data) is not dict or len(original_entry_data)>128
+                            or any(type(key) is not str for key in dict.keys(original_entry_data))
+                            or dict.get(original_entry_data,'outcome') is not outcome
+                            or dict.get(original_entry_data,'result') is not result):
+                        raise
+                    if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                        raise
+                    confirmed_cost,confirmed_duration=_CALLER_PANEL_LOOKUP_BINDING[2]('read_original_caller_panel_billing')(
+                        caller_panel_handoff,outcome,result)
+                    if confirmed_cost!=known_cost or confirmed_duration!=known_duration:
+                        raise
+                    del caller_entry_trace,caller_entry_locals,original_entry_data
+                    knowledge_runtime.fail(knowledge_reservation,'caller_processing_refused',ctx=ctx)  # type: ignore[union-attr]  # Non-None handoff/retention flags originate only inside the unchanged non-None runtime admission branch.
+                    continue
+            except BaseException as study_primary_error:
+                study_failure_retained=False
+                study_failure_secondary=None
+                if caller_panel_handoff is not None:
+                    try:
+                        if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                            raise ValueError('original_study_failure_retention_binding_changed')
+                        failure=_CALLER_PANEL_LOOKUP_BINDING[2]('_original_study_failure_bound')(
+                            'retain_original_study_failure')
+                        if not _original_scalar_function_binding_current(failure,None):
+                            raise ValueError('original_study_failure_retention_endpoint_changed')
+                        study_failure_retained=failure[2](caller_panel_handoff,result,config,prior_outcome,study_primary_error)
+                    except BaseException as study_secondary_error:
+                        BaseException.add_note(study_primary_error,
+                            'Original study failure retention unavailable: '+type(study_secondary_error).__name__)
+                        from .ordinary_primary_publication import _protected as _study_protected
+                        if _study_protected(study_secondary_error) and not _study_protected(study_primary_error):
+                            study_failure_secondary=study_secondary_error
+                    try:
+                        # Independent operation: a secondary interruption AFTER
+                        # genuine receipt issuance must not suppress its report.
+                        _finalize_original_study_failure_report(result,config,caller_panel_handoff,study_primary_error)
+                        if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                            raise ValueError('original_study_failure_snapshot_binding_changed')
+                        historical=_CALLER_PANEL_LOOKUP_BINDING[2]('original_caller_retained_DATA_snapshot')(
+                            result,config,prior_outcome)
+                        study_failure_retained=historical is not None
+                    except BaseException as study_secondary_error:
+                        BaseException.add_note(study_primary_error,
+                            'Original study failure report unavailable: '+type(study_secondary_error).__name__)
+                        from .ordinary_primary_publication import _protected as _study_protected
+                        if (study_failure_secondary is None and _study_protected(study_secondary_error)
+                                and not _study_protected(study_primary_error)):
+                            study_failure_secondary=study_secondary_error
+                if study_failure_secondary is not None:
+                    raise study_failure_secondary from study_primary_error
+                from core.llm.budget_errors import LLMCallAdmissionRefused,is_budget_exceeded_error
+                schema_failure=(type(study_primary_error) is RuntimeError
+                    and isinstance(study_primary_error.__cause__,json.JSONDecodeError))
+                if (study_failure_retained and not is_budget_exceeded_error(study_primary_error)
+                        and (isinstance(study_primary_error,LLMCallAdmissionRefused) or schema_failure)):
+                    knowledge_runtime.fail(knowledge_reservation,'original_study_local_failure',ctx=ctx)  # type: ignore[union-attr]  # Non-None handoff/retention flags originate only inside the unchanged non-None runtime admission branch.
+                    continue
+                raise
+
         return result
+
+    return _re_review_study_enriched
 
     effective_workers = max(1, max_workers)
     logger.info(

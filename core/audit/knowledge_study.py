@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from threading import RLock
+
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
@@ -40,11 +42,14 @@ class _SourcePlan:
     expected: dict[str, SourceIdentity]
     jobs: dict[str, tuple[StudyJobDescriptor, ...]] = field(default_factory=dict)
     material_jobs: dict[str, StudyJobDescriptor] = field(default_factory=dict)
+    focus_context: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 def _matches_identifier(subject: str, item: StudyItem) -> bool:
     """Keep namespace association which the flattened resolver can establish."""
     wanted = subject.replace("::", ".")
+    if item.definition_id and item.qualified_name:
+        return item.qualified_name == wanted or item.qualified_name.endswith("." + wanted)
     actual = item.name.replace("::", ".")
     if wanted == actual:
         return True
@@ -77,10 +82,12 @@ def _safe_resolve(root: Path, names: list[str], **kwargs) -> LangResolution:
         except ValueError:
             continue
         text = read_contained(root, relative, max_chars=MAX_SOURCE_BYTES, newline="")
-        language = language_for_path(path)
+        language = language_for_path(path, content=text, include_c=kwargs.get("include_c", False))
         ambiguous = set()
         if text is not None and language:
             for item in result.items:
+                if item.definition_id:
+                    continue  # exact physical declarations do not use regex recovery
                 pattern = (_type_pattern(language, item.name) if item.kind == "struct" else
                            _const_pattern(language, item.name) if item.kind == "macro" else None)
                 if pattern is not None and sum(1 for _ in pattern.finditer(text)) > 1:
@@ -98,13 +105,15 @@ def _safe_resolve(root: Path, names: list[str], **kwargs) -> LangResolution:
 
 
 def _material_key(item: StudyItem, label: str) -> tuple:
-    return label, item.file, item.line, item.name, item.definition
+    return label, item.file, item.line, item.name, item.definition, item.definition_id
 
 
 def _identifier_job_name(item: StudyItem) -> str | None:
     """Use resolved occurrence metadata, not the spelling of a request alias."""
     if not isinstance(item.name, str) or not item.name.strip():
         return None
+    if item.definition_id and item.qualified_name:
+        return item.qualified_name
     name = item.name.replace("::", ".")
     if item.kind == "function":
         # lang_resolve's inventory-backed function producer keeps class_name
@@ -247,7 +256,25 @@ def _prepare(requests: tuple[KnowledgeRequest, ...], runtime: AuditKnowledgeRunt
             try:
                 translated = physical.resolve().relative_to(study_root).as_posix()
             except ValueError:
-                pass
+                # Corpus targets may be independent full-file copies. The
+                # relative origin name is only a candidate: require the same
+                # complete bytes and stable original identities on both roots.
+                study_before = capture_source_identity(study_root, origin.file)
+                target_now = capture_source_identity(target_root, origin.file)
+                study_after = capture_source_identity(study_root, origin.file)
+                target_after = capture_source_identity(target_root, origin.file)
+                if (study_before is not None and study_before == study_after
+                        and target_now == target_after == origin.source_identity
+                        and study_before.sha256 == origin.source_identity.sha256):
+                    translated = origin.file
+                    anchor_id = "focus-" + material.material_id
+                    anchor = replace(material, material_id=anchor_id, source_root=label)
+                    plan.request_context[request.request_id] = (material, anchor)
+                    plan.expected[anchor_id] = study_before
+                    # Both independently bound full-file identities must stay
+                    # current through dispatch and answer admission, including
+                    # when resolution selected a definition in another file.
+                    plan.focus_context[request.request_id] = (material.material_id, anchor_id)
         groups.setdefault(translated, []).append(request)
 
     items: dict[tuple, StudyItem] = {}
@@ -307,6 +334,10 @@ def _prepare(requests: tuple[KnowledgeRequest, ...], runtime: AuditKnowledgeRunt
             origin_path = confine(study_root, source_file)
             focused = [origin_path] if origin_path is not None and origin_path.is_file() else []
             focused.extend(include_scope_files(study_root, source_file))
+            if study_root==target_root:
+                from .original_glance_members import original_full_focus_files
+                for original_request in identifiers:
+                    focused.extend(original_full_focus_files(runtime,original_request))
             if focused:
                 resolved = resolve(study_root, names, files=list(dict.fromkeys(focused)), include_c=True)
                 remaining = [r["name"] for r in resolved.unresolved]
@@ -346,8 +377,13 @@ def _prepare(requests: tuple[KnowledgeRequest, ...], runtime: AuditKnowledgeRunt
             plan.request_items[request.request_id] = frozenset(ids)
             if not ids:
                 plan.unavailable[request.request_id] = "source_concept_documentation_unavailable"
+    from .original_glance_members import extend_original_full_source_context
+    extend_original_full_source_context(runtime,requests,plan)
     plan.items = list(items.values())
-    if getattr(runtime, "study_jobs_enabled", False) is True:
+    from .original_glance_members import original_full_request_pending
+    if (getattr(runtime, "study_jobs_enabled", False) is True
+            or runtime._accounting_config is not None
+            and not any(original_full_request_pending(runtime, request) for request in requests)):
         plan.jobs = _job_descriptors(plan, requests, roots={"target": target_root, label: study_root})
     return plan
 
@@ -375,6 +411,19 @@ def study_batch(batch, runtime: AuditKnowledgeRuntime, config: OrchestratorConfi
     from core.concepts.subject_study import SubjectDispatchRefused
 
     requests = tuple(r for r in batch if isinstance(r, KnowledgeRequest) and r.kind == "target_study")
+    from .original_glance_members import original_full_request_pending
+    full_requests=tuple(request for request in requests if original_full_request_pending(runtime,request))
+    ordinary_requests=tuple(request for request in requests if not original_full_request_pending(runtime,request))
+    # Partition exact occurrences BEFORE any ordinary factory registration.
+    # Family labels do not grant Full: its private publication reader does.
+    if full_requests and ordinary_requests:
+        if _replay is not None:
+            raise ValueError("original_mixed_family_replay_unavailable")
+        study_batch(ordinary_requests,runtime,config,result,checklist=checklist,
+                    should_stop=should_stop,throttle=throttle)
+        study_batch(full_requests,runtime,config,result,checklist=checklist,
+                    should_stop=should_stop,throttle=throttle)
+        return
     enabled = getattr(runtime, "study_jobs_enabled", False) is True
     if enabled and _replay is None:
         replays, requests = runtime.source_dispatch_replays(requests)
@@ -407,11 +456,44 @@ def study_batch(batch, runtime: AuditKnowledgeRuntime, config: OrchestratorConfi
             return
         plan = _prepare(requests, runtime, config) if _replay is None else _replay[0]
         if _replay is None:
-            subjects = StudySubjects(requested, bind_packet=lambda packet: runtime.bindings.bind(packet, expected=plan.expected),
+            def original_source_answers(packet,response,answers):
+                if runtime._accounting_config is not None:
+                    if full_requests:
+                        from .original_full_publication import original_full_publication_current
+                        if any(original_full_publication_current(runtime,request) is None for request in requests):
+                            raise ValueError("original_full_answer_publication_changed_before_binding")
+                    from .knowledge_resume_normal import bind_original_source_answers
+                    if bind_original_source_answers(runtime,subjects,packet,response,answers) is not True:
+                        raise ValueError("original_source_answer_return_binding_unavailable")
+            def bind_source_packet(packet):
+                # SubjectStudy deduplicates equal context fragments by text,
+                # not identity. Restore only our mandatory original anchors
+                # before the existing binder checks their captured identities.
+                # A selected declaration cannot silently replace that receipt.
+                mandatory = {material.material_id: material
+                    for subject in packet.subjects
+                    for material in plan.request_context.get(subject.request_id, ())
+                    if material.material_id in plan.focus_context.get(subject.request_id, ())}
+                supplied = {material.source_item_id or material.material_id for material in packet.materials}
+                packet = replace(packet, materials=packet.materials + tuple(
+                    material for identity, material in mandatory.items() if identity not in supplied))
+                bound = runtime.bindings.bind(packet, expected=plan.expected)
+                present = {material.source_item_id or material.material_id for material in bound.materials}
+                if any(not set(plan.focus_context.get(subject.request_id, ())) <= present
+                       for subject in packet.subjects):
+                    raise ValueError("source_focus_identity_changed_before_study")
+                return bound
+            subjects = StudySubjects(requested, bind_packet=bind_source_packet,
                                      request_items=plan.request_items, material_roots=plan.material_roots,
-                                     request_context=plan.request_context, on_update=notify)
+                                     request_context=plan.request_context, on_update=notify,
+                                     on_record=(original_source_answers if runtime._accounting_config is not None else None))
         else:
             subjects = _ReplaySubjects(_replay[1], on_update=notify)
+        if runtime._accounting_config is not None and _replay is None:
+            if full_requests:
+                _register_original_full_source(runtime,subjects,requests,plan)
+            else:
+                _register_original_ordinary_source(runtime,subjects,requests,plan)
         runtime.track_source_job(subjects)
         tracked = True
         for request_id, reason in plan.unavailable.items():
@@ -431,6 +513,9 @@ def study_batch(batch, runtime: AuditKnowledgeRuntime, config: OrchestratorConfi
                 return getattr(client, name)
 
             def generate_structured(self, *args, **kwargs):
+                if runtime._accounting_config is not None:
+                    # Original prepared SDK admission owns one nonstreaming completion.
+                    kwargs["stream"] = False
                 packet = subjects.current_packet()
                 submitted = tuple(by_id[s.request_id] for s in packet.subjects if s.request_id in by_id) if packet else ()
                 gate = throttle.acquire_sync(low_priority=True) if throttle is not None else nullcontext()
@@ -445,11 +530,15 @@ def study_batch(batch, runtime: AuditKnowledgeRuntime, config: OrchestratorConfi
                     reason = "source_study_admission_refused"
                     lease = None
                     try:
-                        if getattr(runtime, "study_jobs_enabled", False) is True:
+                        if (getattr(runtime, "study_jobs_enabled", False) is True
+                                or runtime._accounting_config is not None and not full_requests):
                             jobs = _packet_job_descriptors(plan, submitted, packet)
                             if jobs is None:
                                 raise SubjectDispatchRefused("source_study_job_identity_unavailable")
-                            lease, reason = runtime.begin_source_dispatch(
+                            begin=(runtime.begin_source_dispatch if runtime._accounting_config is None
+                                else lambda **kw:(runtime.begin_original_full_source_dispatch if full_requests
+                                    else runtime.begin_original_ordinary_source_dispatch)(subjects=subjects,**kw))
+                            lease, reason = begin(
                                 requests=submitted, packet=packet, jobs=jobs,
                                 owner_id=runtime.source_job_owner(subjects),
                             )
@@ -497,15 +586,37 @@ def study_batch(batch, runtime: AuditKnowledgeRuntime, config: OrchestratorConfi
                                 raise
                             return True
 
+                        def native_dispatch_valid():
+                            # Pure locked-SDK validity; original physical source
+                            # preflight remains dispatch_valid in actual PRE.
+                            return (runtime.client_lifetime_valid() is True
+                                and runtime.original_source_study_dispatch_current(submitted,lease))
+
                         packet_key = json.dumps(sorted({r.request_id for r in submitted}), separators=(",", ":"))
                         with owned_call_scope(
                             admit, work_id=(lease.lease_id if lease is not None else
                                             "study:" + sha256(packet_key.encode()).hexdigest()),
                             beneficiaries=tuple(dict.fromkeys(r.origin.pass_id for r in submitted)),
-                            validity=(dispatch_valid if lease is not None else runtime.client_lifetime_valid),
+                            validity=((native_dispatch_valid if runtime._accounting_config is not None else dispatch_valid)
+                                if lease is not None else runtime.client_lifetime_valid),
+                            preparation_validity=(dispatch_valid if runtime._accounting_config is not None and lease is not None else None),
                             on_unobserved_attempts=unobserved_attempts,
+                            attempt_observer_factory=(None if runtime._accounting_config is None else
+                                lambda actual_client,scope:_make_original_source_preparation(
+                                    runtime,submitted,packet,lease,actual_client,scope)),
                         ):
-                            return observed_client(client, purpose="study").generate_structured(*args, **kwargs)
+                            from .knowledge_calls import _current
+                            original_call=(_original_full_source_call(runtime,subjects,submitted,packet,lease,client,_current.get())
+                                if full_requests and runtime._accounting_config is not None else nullcontext(None))
+                            with original_call as actual_full_source:
+                                response=observed_client(client,purpose="study").generate_structured(*args,**kwargs)
+                                if actual_full_source is not None:
+                                    _capture_original_full_source_native_return(actual_full_source,response)
+                                if runtime._accounting_config is not None:
+                                    from .knowledge_resume_normal import capture_original_source_return
+                                    if capture_original_source_return(runtime,subjects,packet,response,lease,_current.get()) is not True:
+                                        raise ValueError("original_source_return_capture_unavailable")
+                                return response
                     except KnowledgeCallRefused as error:
                         raise SubjectDispatchRefused(reason) from error
                     finally:
@@ -519,7 +630,10 @@ def study_batch(batch, runtime: AuditKnowledgeRuntime, config: OrchestratorConfi
                    source_root=str(config.study_root or config.target_path), subjects=subjects,
                    should_stop=should_stop)
         unavailable("source_study_stopped" if should_stop() else "source_subject_unresolved")
-    except Exception:
+    except Exception as error:
+        from core.llm.budget_errors import LLMBudgetExceededError,LLMCallAdmissionRefused
+        if isinstance(error,(LLMBudgetExceededError,LLMCallAdmissionRefused)):
+            raise  # Original source worker typed stop, not optional failure data.
         unavailable("source_study_failed")
         logger.debug("typed source-study batch failed", exc_info=True)
     except BaseException:
@@ -537,3 +651,269 @@ def study_batch(batch, runtime: AuditKnowledgeRuntime, config: OrchestratorConfi
                 runtime.finish_source_job(subjects)
             else:
                 runtime.record_source_answers(subjects.drain_updates())
+
+
+_ORDINARY_SOURCE_PRODUCERS: dict[int, _OriginalOrdinarySourceProducer] = {}
+_ORDINARY_SOURCE_LOCK=RLock()
+
+
+@dataclass(frozen=True)
+class _OriginalOrdinarySourceProducer:
+    runtime_ref: object
+    subjects_ref: object
+    requests: tuple
+    plan: object
+    request_pins: tuple
+
+    @property
+    def runtime(self):return self.runtime_ref()
+
+    @property
+    def subjects(self):return self.subjects_ref()
+
+
+def _ordinary_request_pin(request):
+    origin=request.origin
+    identity=origin.source_identity
+    return (request.request_id,request.kind,request.subject,request.context,request.resolution,
+        origin.pass_id,origin.file,origin.function,origin.line_start,origin.line_end,
+        None if identity is None else (identity.sha256,tuple(identity.version)))
+
+
+def _register_original_ordinary_source(runtime,subjects,requests,plan):
+    # Selected only at this module's actual original non-replay constructor
+    # site. Generic begin_source_dispatch/Full callers never invoke this site.
+    from weakref import ref
+    from .original_glance_members import original_full_request_pending
+    if any(original_full_request_pending(runtime,request) for request in requests):
+        raise ValueError("original_full_requests_require_private_publication")
+    if type(subjects) is not StudySubjects:
+        raise ValueError("original_ordinary_study_subjects_unavailable")
+    with runtime._lock:
+        if any(runtime._requests.get(request.request_id) is not request for request in requests):
+            raise ValueError("original_ordinary_request_not_issued")
+    key=id(subjects)
+    def retired(original):
+        with _ORDINARY_SOURCE_LOCK:
+            previous=_ORDINARY_SOURCE_PRODUCERS.get(key)
+            if previous is not None and previous.subjects_ref is original:
+                _ORDINARY_SOURCE_PRODUCERS.pop(key,None)
+    descriptor=_OriginalOrdinarySourceProducer(ref(runtime),ref(subjects,retired),tuple(requests),plan,
+        tuple(_ordinary_request_pin(request) for request in requests))
+    with _ORDINARY_SOURCE_LOCK:
+        if key in _ORDINARY_SOURCE_PRODUCERS or len(_ORDINARY_SOURCE_PRODUCERS)>=4096:
+            raise ValueError("original_ordinary_study_producer_reused")
+        _ORDINARY_SOURCE_PRODUCERS[key]=descriptor
+
+
+def _original_ordinary_source_descriptor(runtime,subjects,requests):
+    with _ORDINARY_SOURCE_LOCK:
+        descriptor=_ORDINARY_SOURCE_PRODUCERS.get(id(subjects))
+        if (descriptor is None or descriptor.runtime is not runtime or descriptor.subjects is not subjects
+                or not requests or len({id(value) for value in requests})!=len(requests)
+                or any(not any(value is original for original in descriptor.requests) for value in requests)
+                or tuple(_ordinary_request_pin(value) for value in descriptor.requests)!=descriptor.request_pins):
+            return None
+        return descriptor
+
+
+def _make_original_source_preparation(runtime,requests,packet,lease,client,scope):
+    from .knowledge_resume_auxiliary import make_original_source_preparation
+    return make_original_source_preparation(runtime,requests,packet,lease,client,scope)
+
+
+_FULL_SOURCE_PRODUCERS: dict[int, _OriginalFullSourceProducer] = {}
+_FULL_SOURCE_LOCK=RLock()
+
+@dataclass(frozen=True,eq=False)
+class _OriginalFullSourceProducer:
+    runtime_ref: object
+    subjects_ref: object
+    requests: tuple
+    plan: object
+    request_pins: tuple
+    publication_refs: tuple
+    @property
+    def publications(self):
+        # Preserve every position, including a dead reference (which denies).
+        # Runtime-owned private receipts retain the live answer lifetime; this
+        # global descriptor must never own Runtime through a publication.
+        return tuple(reference() for reference in self.publication_refs)
+    @property
+    def runtime(self):return self.runtime_ref()
+    @property
+    def subjects(self):return self.subjects_ref()
+
+
+def _register_original_full_source(runtime,subjects,requests,plan):
+    from weakref import ref
+    from .original_full_publication import original_full_publication_current,original_full_publication_identity_current
+    if type(subjects) is not StudySubjects or not requests:
+        raise ValueError("original_full_study_subjects_unavailable")
+    publications=tuple(original_full_publication_current(runtime,request) for request in requests)
+    if any(value is None for value in publications):
+        raise ValueError("original_full_study_not_privately_published")
+    with runtime._lock:
+        if any(runtime._requests.get(request.request_id) is not request
+                or not original_full_publication_identity_current(runtime,publication,request)
+                for request,publication in zip(requests,publications)):
+            raise ValueError("original_full_study_currentness_changed")
+    key=id(subjects)
+    def retired(original):
+        with _FULL_SOURCE_LOCK:
+            previous=_FULL_SOURCE_PRODUCERS.get(key)
+            if previous is not None and previous.subjects_ref is original:
+                _FULL_SOURCE_PRODUCERS.pop(key,None)
+    descriptor=_OriginalFullSourceProducer(ref(runtime),ref(subjects,retired),tuple(requests),plan,
+        tuple(_ordinary_request_pin(request) for request in requests),tuple(ref(value) for value in publications))
+    with _FULL_SOURCE_LOCK:
+        if key in _FULL_SOURCE_PRODUCERS or len(_FULL_SOURCE_PRODUCERS)>=4096:
+            raise ValueError("original_full_study_producer_reused")
+        _FULL_SOURCE_PRODUCERS[key]=descriptor
+
+
+def _original_full_source_descriptor(runtime,subjects,requests):
+    from .original_full_publication import original_full_publication_identity_current
+    with _FULL_SOURCE_LOCK:
+        descriptor=_FULL_SOURCE_PRODUCERS.get(id(subjects))
+        if (descriptor is None or descriptor.runtime is not runtime or descriptor.subjects is not subjects
+                or not requests or len({id(value) for value in requests})!=len(requests)
+                or any(not any(value is original for original in descriptor.requests) for value in requests)
+                or tuple(_ordinary_request_pin(value) for value in descriptor.requests)!=descriptor.request_pins):
+            return None
+    if any(not original_full_publication_identity_current(runtime,publication,request)
+            for request,publication in zip(descriptor.requests,descriptor.publications)):
+        return None
+    return descriptor
+
+
+from contextvars import ContextVar
+from contextlib import contextmanager
+_FULL_SOURCE_CALL=ContextVar("original_full_question_source_call",default=None)
+
+@contextmanager
+def _original_full_source_call(runtime,subjects,requests,packet,lease,client,scope):
+    descriptor=_original_full_source_descriptor(runtime,subjects,requests)
+    if (descriptor is None or not runtime.original_full_study_dispatch_current(requests,lease)
+            or runtime._source_dispatch_packets.get(lease.lease_id) is not packet):
+        raise ValueError("original_full_source_native_factory_unavailable")
+    state=[runtime,descriptor,subjects,tuple(requests),packet,lease,client,scope,None]
+    token=_FULL_SOURCE_CALL.set(state)
+    try:
+        yield state
+    except BaseException as primary:
+        _retain_full_source_unknown(runtime,lease,primary,only_if_consumed=True)
+        raise
+    finally:
+        _FULL_SOURCE_CALL.reset(token)
+
+
+def _original_full_source_native_delegate(client,scope,method):
+    state=_FULL_SOURCE_CALL.get()
+    if state is None:return None
+    from .knowledge_calls import _current,KnowledgeCallRefused
+    from core.llm.client import _original_native_generation_delegate
+    from .original_glance_members import _native_result_witness,_NativeReturn,_native_metadata
+    from core.llm.providers import StructuredResponse
+    from threading import Event
+    runtime,descriptor,subjects,requests,packet,lease,original_client,original_scope,_=state
+    if (original_client is not client or original_scope is not scope or _current.get() is not scope
+            or method!="generate_structured" or state[8] is not None
+            or _original_full_source_descriptor(runtime,subjects,requests) is not descriptor
+            or not runtime.original_full_study_dispatch_current(requests,lease)):
+        raise KnowledgeCallRefused("original_full_source_native_delegate_unavailable")
+    bound=_original_native_generation_delegate(client,method)
+    def invoke(*args,**kwargs):
+        from .knowledge_resume_auxiliary import _OriginalSourcePreparation
+        observer=kwargs.get("accounting_attempt_observer")
+        if (type(observer) is not _OriginalSourcePreparation or observer.runtime is not runtime
+                or observer.client is not client or observer.scope is not scope
+                or observer.packet is not packet or observer.lease is not lease):
+            raise KnowledgeCallRefused("original_full_source_observer_unavailable")
+        response=bound(*args,**kwargs)
+        result=object.__getattribute__(response,"result") if type(response) is StructuredResponse else None
+        witness=None
+        record=_NativeReturn(client,client._attempt_reservation_store,scope,observer,bound,
+            method,response,result,witness,Event(),False)
+        state[8]=record  # Retain actual returned work even if every check below fails.
+        try:
+            witness=_native_result_witness(result) if type(result) is dict else None
+            metadata=_native_metadata(response)
+            current=_original_native_generation_delegate(client,method)
+            if (type(response) is not StructuredResponse or type(result) is not dict
+                    or current.__func__ is not bound.__func__ or current.__self__ is not client
+                    or _FULL_SOURCE_CALL.get() is not state or _current.get() is not scope):
+                raise KnowledgeCallRefused("original_full_source_native_return_changed")
+            runtime.source_dispatch_valid(lease)  # Outside all semantic SDK locks.
+            with runtime._lock:
+                if not runtime.original_full_study_dispatch_current(requests,lease):
+                    raise KnowledgeCallRefused("original_full_source_return_owner_changed")
+            # Frozen DATA witness records success; actual source answer issuing
+            # still requires the lexical capture below plus normal settlement.
+            state[8]=_NativeReturn(client,record.store,scope,observer,bound,
+                method,response,result,witness,record.consumed,True,metadata)
+            return response
+        except BaseException as primary:
+            _retain_full_source_unknown(runtime,lease,primary)
+            try:primary._original_native_return=record
+            except BaseException:pass
+            raise
+    return invoke
+
+
+def _capture_original_full_source_native_return(state,response):
+    from core.llm.coerce import structured_result
+    from .original_glance_members import _native_result_witness,_native_metadata
+    from .knowledge_calls import _current
+    from core.llm.client import _original_native_generation_delegate
+    if _FULL_SOURCE_CALL.get() is not state:
+        raise ValueError("original_full_source_return_occurrence_changed")
+    runtime,descriptor,subjects,requests,packet,lease,client,scope,record=state
+    if (record is None or not record.valid or record.response is not response or record.scope is not scope
+            or record.client is not client or record.store is not client._attempt_reservation_store
+            or _current.get() is not scope or record.consumed.is_set()
+            or structured_result(response) is not record.result
+            or _native_result_witness(record.result)!=record.witness
+            or _native_metadata(response)!=record.metadata):
+        raise ValueError("original_full_source_return_replaced_or_mutated")
+    runtime.source_dispatch_valid(lease)
+    current=_original_native_generation_delegate(client,record.method)
+    if current.__func__ is not record.delegate.__func__ or current.__self__ is not client:
+        raise ValueError("original_full_source_delegate_changed_after_measurement")
+    with runtime._lock:
+        if not runtime.original_full_study_dispatch_current(requests,lease):
+            raise ValueError("original_full_source_return_retired")
+        record.consumed.set()
+
+
+def _retain_full_source_unknown(runtime,lease,primary,*,only_if_consumed=False):
+    from core.llm.budget_errors import LLMBudgetExceededError,LLMCallAdmissionRefused
+    failures: list[tuple[BaseException, Any]] = []
+    if only_if_consumed:
+        try:
+            with runtime._lock:
+                original=None if runtime._study_jobs is None else runtime._study_jobs._leases.get(lease.lease_id)
+                consumed=(original is not None and original.token is lease and original.counted_admissions>0)
+            if not consumed:
+                return
+        except BaseException as error:
+            # Unknown cleanup observation cannot establish no-consumption.
+            failures.append((error,BaseException.__traceback__.__get__(error)))
+    try:
+        with runtime._lock:
+            runtime._unknown_calls.update(runtime._source_dispatch_units.get(lease.lease_id,()))
+    except BaseException as error:
+        failures.append((error,BaseException.__traceback__.__get__(error)))
+    try:
+        runtime.mark_source_dispatch_unknown(lease)
+    except BaseException as error:
+        failures.append((error,BaseException.__traceback__.__get__(error)))
+    def protected(error):
+        return not isinstance(error,Exception) or isinstance(error,(LLMBudgetExceededError,LLMCallAdmissionRefused))
+    if not protected(primary):
+        chosen=next((value for value in failures if protected(value[0])),None)
+        if chosen is not None:
+            raise BaseException.with_traceback(chosen[0],chosen[1]) from primary
+    for _,_ in failures:
+        try:BaseException.add_note(primary,"Independent Full source unknown retention was uncertain")
+        except BaseException:pass
