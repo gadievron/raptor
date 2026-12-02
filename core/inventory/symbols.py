@@ -160,30 +160,59 @@ def analyse_symbols(content: str, language: str, tree: Any) -> dict[str, Any]:
         imports = current["imports"]
         if imports.get("php_function_aliases_refused"):
             return
-        clauses = node.named_children
-        clause = clauses[0] if len(clauses) == 1 else None
-        alias_node = clause.child_by_field_name("alias") if clause is not None else None
-        targets = ([child for child in clause.named_children if child != alias_node]
-                   if clause is not None else [])
-        supported = (valid_identity[0] and current["kind"] in ("file", "namespace")
-                     and not node.has_error and clause is not None
-                     and clause.type == "namespace_use_clause"
-                     and any(child.type == "function" for child in clause.children)
-                     and len(targets) == 1 and targets[0].type in ("name", "qualified_name"))
-        parts = _parts(_node_text(targets[0])) if supported else []
-        alias = _node_text(alias_node) if alias_node is not None else (parts[-1] if parts else "")
-        target = ".".join(parts)
-        aliases = imports.get("php_function_aliases", {})
-        if (not supported or not parts or len(parts) > 32
-                or any(not part.isidentifier() for part in parts)
-                or not alias.isidentifier() or len(alias) > 256 or len(target) > 1024
-                or len(aliases) >= 128 or alias.casefold() in aliases):
+
+        def refuse() -> None:
             imports.pop("php_function_aliases", None)
             imports["php_function_aliases_refused"] = True
+
+        if (not valid_identity[0] or current["kind"] not in ("file", "namespace")
+                or node.has_error):
+            refuse()
             return
-        imports.setdefault("php_function_aliases", {})[alias.casefold()] = {
-            "target": target, "end_byte": node.end_byte,
-        }
+        named = node.named_children
+        prefix: list[str] = []
+        grouped = (len(named) == 2 and named[0].type == "namespace_name"
+                   and named[1].type == "namespace_use_group"
+                   and any(child.type == "function" for child in node.children))
+        if grouped:
+            prefix = _parts(_node_text(named[0]))
+            clauses = named[1].named_children
+            if not prefix or len(prefix) > 31 or any(not part.isidentifier() for part in prefix):
+                refuse()
+                return
+        elif len(named) == 1 and named[0].type == "namespace_use_clause":
+            clauses = named
+        else:
+            refuse()
+            return
+        aliases = imports.get("php_function_aliases", {})
+        if not clauses or len(clauses) > 128 - len(aliases):
+            refuse()
+            return
+        pending: dict[str, dict[str, Any]] = {}
+        for clause in clauses:
+            kinds = [child.type for child in clause.children
+                     if child.type in ("function", "const")]
+            if (clause.type != "namespace_use_clause"
+                    or (grouped and kinds) or (not grouped and kinds != ["function"])):
+                refuse()
+                return
+            alias_node = clause.child_by_field_name("alias")
+            targets = [child for child in clause.named_children if child != alias_node]
+            if len(targets) != 1 or targets[0].type not in ("name", "qualified_name"):
+                refuse()
+                return
+            parts = prefix + _parts(_node_text(targets[0]))
+            alias = _node_text(alias_node) if alias_node is not None else (parts[-1] if parts else "")
+            target = ".".join(parts)
+            key = alias.casefold()
+            if (not parts or len(parts) > 32 or any(not part.isidentifier() for part in parts)
+                    or not alias.isidentifier() or len(alias) > 256 or len(target) > 1024
+                    or key in aliases or key in pending):
+                refuse()
+                return
+            pending[key] = {"target": target, "end_byte": node.end_byte}
+        imports.setdefault("php_function_aliases", {}).update(pending)
 
     def walk(node: Any, current: dict, caller: str | None) -> None:
         typ = node.type

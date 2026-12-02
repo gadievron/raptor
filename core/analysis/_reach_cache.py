@@ -118,7 +118,8 @@ logger = logging.getLogger(__name__)
 # V21: Python function-value alias invocations retain opaque source-call loss.
 # V22: retain source-bound absolute PHP candidates across incomplete imports.
 # V23: retain bounded lexical PHP function-import candidates.
-_CACHE_VERSION = 23
+# V24: retain bounded explicit PHP function-group candidates.
+_CACHE_VERSION = 24
 
 # Test-override seam: when set (tests monkeypatch a tmp dir here) it
 # wins over the env-derived default. Production leaves it None so
@@ -143,7 +144,7 @@ def _cache_dir() -> Path:
 # entry of the same name. Also doubles as a cheap "is this a raptor
 # cache file" check before handing bytes to the JSON decoder. The
 # numeric suffix tracks ``_CACHE_VERSION``.
-_HEADER_MAGIC = b"RAPTOR-REACHABILITY-CACHE-V23\n"
+_HEADER_MAGIC = b"RAPTOR-REACHABILITY-CACHE-V24\n"
 
 # Suffix of current-format entries. Legacy ``.pickle`` entries are
 # never loaded, but eviction / clearing still sweeps them so retired
