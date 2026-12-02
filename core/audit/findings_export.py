@@ -17,7 +17,6 @@ from core.json import save_json
 
 from .evidence_trace import build_verification_trace
 from .evidence_grade import (
-    LLM_CLAIM_PREFIX,
     Confidence,
     EvidenceSource,
     GradedEvidence,
@@ -26,18 +25,12 @@ from .evidence_grade import (
     grade_evidence_record,
     grade_review_result,
     is_tool_evidence,
+    iter_verification_receipts,
     sanitize_llm_evidence_tool,
 )
 from .tree_class import classify_tree_class, is_test_tree_path
 
 logger = logging.getLogger(__name__)
-
-# Confirming receipts that are not tool namespaces: the /validate
-# runtime bridge stamps (ReviewOutcome._CONFIRMED_EVIDENCE members).
-# Kept in sync with core.audit.orchestrator.ReviewOutcome.
-_RUNTIME_CONFIRMING_STAMPS = frozenset({
-    "validate:observed_runtime", "validate:replayed_crash",
-})
 
 # Receipt stamped when the reviewed outcome matches a fresh CONFIRMED
 # entry in the function's /validate verdict history.
@@ -247,49 +240,31 @@ def build_graded_finding(
     if not tier:
         tier = getattr(outcome, "verification_tier", "") or "speculative"
 
-    # ``discovery.confirmed_by`` used to read a never-set outcome
-    # attribute and exported ``[]`` on every finding (185/185 on the
-    # instrumented corpus) while the tier claimed tool_backed. Derive
-    # it from the receipts that actually confirm: the confirming-role
-    # parts of the evidence stamp (detection-role variants stay out —
-    # they corroborate, they do not convict) plus secondary-hypothesis
-    # dispatch confirmations.
-    _confirmed_by = getattr(outcome, "confirmed_by", None)
-    _confirmed_by = _confirmed_by if isinstance(_confirmed_by, list) else []
-    if not _confirmed_by:
-        for part in (evidence_tool or "").split("+"):
-            part = part.strip()
-            if not part or part in _confirmed_by:
-                continue
-            if part.startswith(LLM_CLAIM_PREFIX):
-                # A sanitized model claim is display text, never a
-                # receipt: sanitize_llm_evidence_tool prefixes the
-                # model's whole raw string, so a claim that happens to
-                # end ":witness" would otherwise ride the witness arm
-                # below into confirmed_by and defeat the no-receipt
-                # tier cap. Stop at the marker, don't skip past it: a
-                # '+' inside the claim splits into unprefixed tail
-                # parts that are still the claim's own text (the
-                # is_verification_evidence positional rule — genuine
-                # receipts sit BEFORE the marker in the
-                # evidence-combine shape).
-                break
-            # The validate-bridge runtime stamps and witness stamps are
-            # confirming receipts in compute_tier's vocabulary but not
-            # tool namespaces — count them here so the receipt gate
-            # below (which now covers the confirmed tier too) never
-            # demotes a genuinely runtime-confirmed finding.
-            if (
-                is_tool_evidence(part)
-                or part in _RUNTIME_CONFIRMING_STAMPS
-                or part.endswith(":witness")
-            ):
-                _confirmed_by.append(part)
-        for sec in review_result.get("secondary_confirmations") or []:
-            sec_tool = sec.get("evidence_tool") if isinstance(sec, dict) else ""
-            if sec_tool and not sec.get("premise_blocked") \
-                    and sec_tool not in _confirmed_by:
-                _confirmed_by.append(sec_tool)
+    # Observed tool provenance is not necessarily verification. Use the same
+    # receipt authority as merge/demotion gates: prefilter and detection-only
+    # observations stay visible in evidence_tool but cannot confirm a claim.
+    # Judge each independently supplied receipt as a whole composite, retaining
+    # the lead and model-claim boundary rules before splitting admitted parts.
+    declared = getattr(outcome, "confirmed_by", None)
+    stamps = [evidence_tool]
+    if isinstance(declared, list):
+        stamps.extend(declared)
+    _confirmed_by: list[str] = []
+    for stamp in stamps:
+        if not isinstance(stamp, str):
+            continue
+        for receipt in iter_verification_receipts(stamp):
+            if receipt not in _confirmed_by:
+                _confirmed_by.append(receipt)
+    for sec in review_result.get("secondary_confirmations") or []:
+        if not isinstance(sec, dict) or sec.get("premise_blocked"):
+            continue
+        stamp = sec.get("evidence_tool")
+        if not isinstance(stamp, str):
+            continue
+        for receipt in iter_verification_receipts(stamp):
+            if receipt not in _confirmed_by:
+                _confirmed_by.append(receipt)
 
     # A fresh CONFIRMED /validate history entry matching this outcome
     # is a real confirming receipt — the mechanism was already
