@@ -298,28 +298,28 @@ def _iter_source_files(
         for name, is_directory, is_file in sorted(entries):
             if len(out) >= max_files:
                 break
-            entry = directory / name
+            source_path = directory / name
             if is_directory:
                 if name not in _SKIP_DIRS and not name.startswith("."):
-                    stack.append(entry)
+                    stack.append(source_path)
                 continue
             if not is_file:
                 continue
-            if entry.suffix.lower() in wanted:
-                out.append(entry)
+            if source_path.suffix.lower() in wanted:
+                out.append(source_path)
                 continue
-            language = detect_language(entry)
+            language = detect_language(source_path)
             if language is not None and language != "inc":
                 continue  # recognised but unsupported language, never a probe
             probes += 1
             if probes > _SOURCE_CONTENT_PROBE_BOUND:
                 raise SourceDiscoveryLimitError("source discovery content-probe limit exceeded")
-            got = read_contained_bytes(root, entry.relative_to(root), _SOURCE_CONTENT_PROBE_BYTES)
+            got = read_contained_bytes(root, source_path.relative_to(root), _SOURCE_CONTENT_PROBE_BYTES)
             if got is None or b"\x00" in got[0]:
                 continue
-            language = _language_from_probe(got[0], allow_shebang=not entry.suffix)
+            language = _language_from_probe(got[0], allow_shebang=not source_path.suffix)
             if language in wanted_languages:
-                out.append(entry)
+                out.append(source_path)
     return out
 
 
