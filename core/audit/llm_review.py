@@ -1446,6 +1446,10 @@ def make_review_fn(
             response,
             empty_result={"status": "error", "body": "empty LLM response"},
         )
+        from .original_glance_members import record_original_full_sdk_return
+        record_original_full_sdk_return(llm_client,response,call.result,cost=call.cost,model=call.model)
+        from .ordinary_primary_native import record_original_primary_sdk_return
+        record_original_primary_sdk_return(llm_client,response,call.result,cost=call.cost,model=call.model)
         return call.result, call.cost, call.model, call.usage
 
     def review_fn(
@@ -1559,7 +1563,19 @@ def make_review_fn(
                 defang_model_fields,
                 drop_pipeline_owned,
             )
+            from .original_glance_members import original_full_normalizing,original_full_normalized
+            from .ordinary_primary_native import original_primary_normalizing, original_primary_normalized
+            from .ordinary_warm_cache import original_warm_normalizing, original_warm_normalized
+            warm_transition = original_warm_normalizing(result)
+            original_full_normalizing(result)
+            if not warm_transition:
+                original_primary_normalizing(result)
             result = defang_model_fields(drop_pipeline_owned(result))
+            original_full_normalized(result)
+            if warm_transition:
+                original_warm_normalized(result)
+            else:
+                original_primary_normalized(result)
             from .conditional_claim_pipeline import DELIVERY_FIELD, request_field_diagnostic
             if conditional_schema is not None:
                 result[DELIVERY_FIELD] = {"schema_offered": True, **request_field_diagnostic(result)}
@@ -1754,10 +1770,19 @@ def make_review_fn(
             cache_write_tokens=usage["cache_write_tokens"],
             review_result=result,
         )
+        from .original_glance_members import record_original_full_outcome
+        record_original_full_outcome(ctx,config,result,outcome)
+        from .ordinary_primary_native import record_original_primary_outcome
+        from .ordinary_warm_cache import record_original_warm_outcome
+        if not record_original_warm_outcome(ctx,config,result,outcome):
+            record_original_primary_outcome(ctx,config,result,outcome)
+        return outcome
 
     # The normal knowledge owner can conservatively count one structured
     # dispatch attempt per invocation, including failures before dispatch.
     # This is not a count of transport retries or verification side calls.
+    from .ordinary_primary_native import bind_original_review_producer
+    review_fn = bind_original_review_producer(review_fn, original_review_passes=original_review_passes)
     setattr(review_fn, "_knowledge_single_call_contract", True)
     setattr(review_fn, "_knowledge_observed_client_contract", True)
     return review_fn
