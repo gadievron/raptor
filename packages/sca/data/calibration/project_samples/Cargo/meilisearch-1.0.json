@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-11-01T12:59:48Z",
+    "fetched_at": "2026-12-02T01:36:56Z",
     "git_ref": "v1.0.0",
     "license": "MIT (RAPTOR-generated fields only; upstream advisory data retains its own terms)",
     "name": "RAPTOR SCA scan of meilisearch-1.0",
@@ -21,7 +21,7 @@
       "dep_version": "1.35.0-r17",
       "direct": true,
       "ecosystem": "Alpine:v3.16",
-      "epss": 0.00416,
+      "epss": 0.00424,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -36,7 +36,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:apk/busybox@1.35.0-r17",
-      "raptor_risk_estimate": 6.0448365424487704,
+      "raptor_risk_estimate": 6.045340070202594,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -45,7 +45,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.0448365424487704
+        "final": 6.045340070202594
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -68,7 +68,7 @@
       "dep_version": "1.2.3-r2",
       "direct": true,
       "ecosystem": "Alpine:v3.16",
-      "epss": 0.00349,
+      "epss": 0.0035,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -83,7 +83,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:apk/musl@1.2.3-r2",
-      "raptor_risk_estimate": 7.688061178649735,
+      "raptor_risk_estimate": 7.688141285337843,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -92,7 +92,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.688061178649735
+        "final": 7.688141285337843
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -115,7 +115,7 @@
       "dep_version": "1.2.3-r3",
       "direct": true,
       "ecosystem": "Alpine:v3.16",
-      "epss": 0.00349,
+      "epss": 0.0035,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -130,7 +130,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:apk/musl@1.2.3-r3",
-      "raptor_risk_estimate": 7.688061178649735,
+      "raptor_risk_estimate": 7.688141285337843,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -139,7 +139,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 7.688061178649735
+        "final": 7.688141285337843
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -162,7 +162,7 @@
       "dep_version": "1.1.1t-r2",
       "direct": true,
       "ecosystem": "Alpine:v3.16",
-      "epss": 0.75358,
+      "epss": 0.73721,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -177,7 +177,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:apk/openssl@1.1.1t-r2",
-      "raptor_risk_estimate": 12.718442050741219,
+      "raptor_risk_estimate": 12.596674162910576,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -186,7 +186,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 12.718442050741219
+        "final": 12.596674162910576
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -247,6 +247,53 @@
     {
       "advisory": {
         "aliases": [
+          "CVE-2023-3817"
+        ],
+        "id": "ALPINE-CVE-2023-3817"
+      },
+      "cvss_score": 5.3,
+      "dep_name": "openssl",
+      "dep_version": "1.1.1t-r2",
+      "direct": true,
+      "ecosystem": "Alpine:v3.16",
+      "epss": 0.03047,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Alpine:v3.16:openssl:1.1.1t-r2:ALPINE-CVE-2023-3817",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:apk/openssl@1.1.1t-r2",
+      "raptor_risk_estimate": 5.984600260396703,
+      "reachability": {
+        "confidence": {
+          "level": "low",
+          "numeric": 0.3
+        },
+        "verdict": "not_evaluated"
+      },
+      "risk_components": {
+        "final": 5.984600260396703
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 0,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "CVE-2023-5678"
         ],
         "id": "ALPINE-CVE-2023-5678"
@@ -256,7 +303,7 @@
       "dep_version": "1.1.1t-r2",
       "direct": true,
       "ecosystem": "Alpine:v3.16",
-      "epss": 0.04459,
+      "epss": 0.05091,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -271,7 +318,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:apk/openssl@1.1.1t-r2",
-      "raptor_risk_estimate": 6.07024117627184,
+      "raptor_risk_estimate": 6.108573370912836,
       "reachability": {
         "confidence": {
           "level": "low",
@@ -280,7 +327,7 @@
         "verdict": "not_evaluated"
       },
       "risk_components": {
-        "final": 6.07024117627184
+        "final": 6.108573370912836
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -303,7 +350,7 @@
       "dep_version": "3.2.2",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": 0.00566,
+      "epss": 0.00419,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -318,7 +365,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/actix-http@3.2.2",
-      "raptor_risk_estimate": 8.703949340943202,
+      "raptor_risk_estimate": 8.69064771351979,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -327,7 +374,344 @@
         "verdict": "imported"
       },
       "risk_components": {
-        "final": 8.703949340943202
+        "final": 8.69064771351979
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-134342",
+          "GHSA-2q7f-mf9f-5qhr"
+        ],
+        "id": "RUSTSEC-2026-0446"
+      },
+      "cvss_score": null,
+      "dep_name": "actix-http",
+      "dep_version": "3.2.2",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": 0.0066,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:actix-http:3.2.2:RUSTSEC-2026-0446",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/actix-http@3.2.2",
+      "raptor_risk_estimate": 21.166044200363597,
+      "reachability": {
+        "confidence": {
+          "level": "high",
+          "numeric": 0.95
+        },
+        "verdict": "imported"
+      },
+      "risk_components": {
+        "final": 21.166044200363597
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-128242",
+          "GHSA-qph8-7859-gq2f",
+          "RUSTSEC-2026-0447"
+        ],
+        "id": "RUSTSEC-2026-0448"
+      },
+      "cvss_score": null,
+      "dep_name": "actix-http",
+      "dep_version": "3.2.2",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": 0.00932,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:actix-http:3.2.2:RUSTSEC-2026-0448",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/actix-http@3.2.2",
+      "raptor_risk_estimate": 5.547344557847399,
+      "reachability": {
+        "confidence": {
+          "level": "high",
+          "numeric": 0.95
+        },
+        "verdict": "imported"
+      },
+      "risk_components": {
+        "final": 5.547344557847399
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-134341",
+          "GHSA-7p9w-p5qm-5gc5"
+        ],
+        "id": "RUSTSEC-2026-0455"
+      },
+      "cvss_score": null,
+      "dep_name": "actix-http",
+      "dep_version": "3.2.2",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": 0.00937,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:actix-http:3.2.2:RUSTSEC-2026-0455",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/actix-http@3.2.2",
+      "raptor_risk_estimate": 21.22693705821642,
+      "reachability": {
+        "confidence": {
+          "level": "high",
+          "numeric": 0.95
+        },
+        "verdict": "imported"
+      },
+      "risk_components": {
+        "final": 21.22693705821642
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "GHSA-9w4r-xc43-v236"
+        ],
+        "id": "RUSTSEC-2026-0552"
+      },
+      "cvss_score": 6.3,
+      "dep_name": "actix-http",
+      "dep_version": "3.2.2",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:actix-http:3.2.2:RUSTSEC-2026-0552",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/actix-http@3.2.2",
+      "raptor_risk_estimate": 13.177096620187498,
+      "reachability": {
+        "confidence": {
+          "level": "high",
+          "numeric": 0.95
+        },
+        "verdict": "imported"
+      },
+      "risk_components": {
+        "final": 13.177096620187498
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-140392",
+          "GHSA-9543-cj4x-h76q"
+        ],
+        "id": "RUSTSEC-2026-0553"
+      },
+      "cvss_score": 6.3,
+      "dep_name": "actix-http",
+      "dep_version": "3.2.2",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:actix-http:3.2.2:RUSTSEC-2026-0553",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/actix-http@3.2.2",
+      "raptor_risk_estimate": 13.177096620187498,
+      "reachability": {
+        "confidence": {
+          "level": "high",
+          "numeric": 0.95
+        },
+        "verdict": "imported"
+      },
+      "risk_components": {
+        "final": 13.177096620187498
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-140393",
+          "GHSA-54pm-2wm5-hpmg"
+        ],
+        "id": "RUSTSEC-2026-0554"
+      },
+      "cvss_score": 6.9,
+      "dep_name": "actix-http",
+      "dep_version": "3.2.2",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:actix-http:3.2.2:RUSTSEC-2026-0554",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/actix-http@3.2.2",
+      "raptor_risk_estimate": 14.432058203062498,
+      "reachability": {
+        "confidence": {
+          "level": "high",
+          "numeric": 0.95
+        },
+        "verdict": "imported"
+      },
+      "risk_components": {
+        "final": 14.432058203062498
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-128242",
+          "GHSA-qph8-7859-gq2f",
+          "RUSTSEC-2026-0448"
+        ],
+        "id": "RUSTSEC-2026-0447"
+      },
+      "cvss_score": null,
+      "dep_name": "actix-web",
+      "dep_version": "4.2.1",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": 0.00932,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:actix-web:4.2.1:RUSTSEC-2026-0447",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/actix-web@4.2.1",
+      "raptor_risk_estimate": 5.547344557847399,
+      "reachability": {
+        "confidence": {
+          "level": "high",
+          "numeric": 0.95
+        },
+        "verdict": "imported"
+      },
+      "risk_components": {
+        "final": 5.547344557847399
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -665,6 +1049,54 @@
     },
     {
       "advisory": {
+        "aliases": [
+          "CVE-2026-140014",
+          "RUSTSEC-2026-0594"
+        ],
+        "id": "GHSA-8wcq-xq25-7fhm"
+      },
+      "cvss_score": 6.5,
+      "dep_name": "cookie",
+      "dep_version": "0.16.2",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": 0.00435,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:cookie:0.16.2:GHSA-8wcq-xq25-7fhm",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/cookie@0.16.2",
+      "raptor_risk_estimate": 6.372865067012462,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 6.372865067012462
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
         "aliases": [],
         "id": "RUSTSEC-2026-0204"
       },
@@ -814,7 +1246,7 @@
       "dep_version": "0.15.0",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": 0.00607,
+      "epss": 0.0063,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -829,7 +1261,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/git2@0.15.0",
-      "raptor_risk_estimate": 6.678935028917086,
+      "raptor_risk_estimate": 6.680531353015793,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -838,7 +1270,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.678935028917086
+        "final": 6.680531353015793
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1180,6 +1612,466 @@
     },
     {
       "advisory": {
+        "aliases": [],
+        "id": "RUSTSEC-2026-0574",
+        "informational": "unsound"
+      },
+      "cvss_score": null,
+      "dep_name": "heapless",
+      "dep_version": "0.7.16",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:heapless:0.7.16:RUSTSEC-2026-0574",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/heapless@0.7.16",
+      "raptor_risk_estimate": 5.945338666817549,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.945338666817549
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [],
+        "id": "RUSTSEC-2026-0575",
+        "informational": "unsound"
+      },
+      "cvss_score": null,
+      "dep_name": "heapless",
+      "dep_version": "0.7.16",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:heapless:0.7.16:RUSTSEC-2026-0575",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/heapless@0.7.16",
+      "raptor_risk_estimate": 5.945338666817549,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.945338666817549
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [],
+        "id": "RUSTSEC-2026-0576",
+        "informational": "unsound"
+      },
+      "cvss_score": null,
+      "dep_name": "heapless",
+      "dep_version": "0.7.16",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:heapless:0.7.16:RUSTSEC-2026-0576",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/heapless@0.7.16",
+      "raptor_risk_estimate": 5.945338666817549,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.945338666817549
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [],
+        "id": "RUSTSEC-2026-0577",
+        "informational": "unsound"
+      },
+      "cvss_score": null,
+      "dep_name": "heapless",
+      "dep_version": "0.7.16",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:heapless:0.7.16:RUSTSEC-2026-0577",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/heapless@0.7.16",
+      "raptor_risk_estimate": 5.945338666817549,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.945338666817549
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [],
+        "id": "RUSTSEC-2026-0578",
+        "informational": "unsound"
+      },
+      "cvss_score": null,
+      "dep_name": "heapless",
+      "dep_version": "0.7.16",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:heapless:0.7.16:RUSTSEC-2026-0578",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/heapless@0.7.16",
+      "raptor_risk_estimate": 5.945338666817549,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.945338666817549
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [],
+        "id": "RUSTSEC-2026-0579",
+        "informational": "unsound"
+      },
+      "cvss_score": null,
+      "dep_name": "heapless",
+      "dep_version": "0.7.16",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:heapless:0.7.16:RUSTSEC-2026-0579",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/heapless@0.7.16",
+      "raptor_risk_estimate": 5.945338666817549,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.945338666817549
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [],
+        "id": "RUSTSEC-2026-0580",
+        "informational": "unsound"
+      },
+      "cvss_score": null,
+      "dep_name": "heapless",
+      "dep_version": "0.7.16",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:heapless:0.7.16:RUSTSEC-2026-0580",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/heapless@0.7.16",
+      "raptor_risk_estimate": 5.945338666817549,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.945338666817549
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [],
+        "id": "RUSTSEC-2026-0581",
+        "informational": "unsound"
+      },
+      "cvss_score": null,
+      "dep_name": "heapless",
+      "dep_version": "0.7.16",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:heapless:0.7.16:RUSTSEC-2026-0581",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/heapless@0.7.16",
+      "raptor_risk_estimate": 5.945338666817549,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.945338666817549
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [],
+        "id": "RUSTSEC-2026-0582",
+        "informational": "unsound"
+      },
+      "cvss_score": null,
+      "dep_name": "heapless",
+      "dep_version": "0.7.16",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:heapless:0.7.16:RUSTSEC-2026-0582",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/heapless@0.7.16",
+      "raptor_risk_estimate": 5.945338666817549,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.945338666817549
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [],
+        "id": "RUSTSEC-2026-0542",
+        "informational": "unmaintained"
+      },
+      "cvss_score": null,
+      "dep_name": "humantime",
+      "dep_version": "2.1.0",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:humantime:2.1.0:RUSTSEC-2026-0542",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/humantime@2.1.0",
+      "raptor_risk_estimate": 5.945338666817549,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.945338666817549
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
         "aliases": [
           "CVE-2024-12224",
           "RUSTSEC-2024-0421"
@@ -1191,7 +2083,7 @@
       "dep_version": "0.3.0",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": 0.0023,
+      "epss": 0.00234,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1206,7 +2098,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/idna@0.3.0",
-      "raptor_risk_estimate": 11.250068881674997,
+      "raptor_risk_estimate": 11.250538349626371,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1215,7 +2107,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.250068881674997
+        "final": 11.250538349626371
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1380,7 +2272,7 @@
       "dep_version": "0.14.1+1.5.0",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": 0.00607,
+      "epss": 0.0063,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1395,7 +2287,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/libgit2-sys@0.14.1+1.5.0",
-      "raptor_risk_estimate": 6.678935028917086,
+      "raptor_risk_estimate": 6.680531353015793,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1404,7 +2296,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.678935028917086
+        "final": 6.680531353015793
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1652,6 +2544,52 @@
     {
       "advisory": {
         "aliases": [],
+        "id": "RUSTSEC-2026-0441",
+        "informational": "unmaintained"
+      },
+      "cvss_score": null,
+      "dep_name": "pin-utils",
+      "dep_version": "0.1.0",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:pin-utils:0.1.0:RUSTSEC-2026-0441",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/pin-utils@0.1.0",
+      "raptor_risk_estimate": 5.945338666817549,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.945338666817549
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [],
         "id": "RUSTSEC-2024-0370",
         "informational": "unmaintained"
       },
@@ -1708,7 +2646,7 @@
       "dep_version": "2.28.0",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": 0.00473,
+      "epss": 0.00494,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1723,7 +2661,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/protobuf@2.28.0",
-      "raptor_risk_estimate": 6.473468979262892,
+      "raptor_risk_estimate": 6.474883624531952,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1732,7 +2670,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.473468979262892
+        "final": 6.474883624531952
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1852,7 +2790,7 @@
       "dep_version": "0.16.20",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": 0.01029,
+      "epss": 0.01047,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1867,7 +2805,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/ring@0.16.20",
-      "raptor_risk_estimate": 6.510923396862751,
+      "raptor_risk_estimate": 6.512135949950517,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1876,7 +2814,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 6.510923396862751
+        "final": 6.512135949950517
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2029,6 +2967,7 @@
     {
       "advisory": {
         "aliases": [
+          "CVE-2026-123609",
           "RUSTSEC-2026-0346"
         ],
         "id": "GHSA-c8m5-c952-6cm4"
@@ -2038,7 +2977,7 @@
       "dep_version": "0.20.7",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": null,
+      "epss": 0.00138,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2053,7 +2992,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/rustls@0.20.7",
-      "raptor_risk_estimate": 5.080670136216675,
+      "raptor_risk_estimate": 3.3410340514337777,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2062,7 +3001,7 @@
         "verdict": "not_function_reachable"
       },
       "risk_components": {
-        "final": 5.080670136216675
+        "final": 3.3410340514337777
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2076,6 +3015,7 @@
     {
       "advisory": {
         "aliases": [
+          "CVE-2026-123610",
           "RUSTSEC-2026-0348"
         ],
         "id": "GHSA-h2v8-394m-p7vv"
@@ -2085,7 +3025,7 @@
       "dep_version": "0.20.7",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": null,
+      "epss": 0.00204,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2100,7 +3040,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/rustls@0.20.7",
-      "raptor_risk_estimate": 4.699619876000424,
+      "raptor_risk_estimate": 3.0925864719650775,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2109,7 +3049,7 @@
         "verdict": "not_function_reachable"
       },
       "risk_components": {
-        "final": 4.699619876000424
+        "final": 3.0925864719650775
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -2123,6 +3063,7 @@
     {
       "advisory": {
         "aliases": [
+          "CVE-2026-123611",
           "RUSTSEC-2026-0349"
         ],
         "id": "GHSA-w44r-93j7-qv28"
@@ -2132,7 +3073,7 @@
       "dep_version": "0.20.7",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": null,
+      "epss": 0.00248,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2147,7 +3088,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/rustls@0.20.7",
-      "raptor_risk_estimate": 4.699619876000424,
+      "raptor_risk_estimate": 3.094006454890966,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2156,7 +3097,7 @@
         "verdict": "not_function_reachable"
       },
       "risk_components": {
-        "final": 4.699619876000424
+        "final": 3.094006454890966
       },
       "severity": "low",
       "ssvc_automatable": null,
@@ -2412,7 +3353,7 @@
       "dep_version": "0.4.38",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": 0.00412,
+      "epss": 0.00462,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2427,7 +3368,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tar@0.4.38",
-      "raptor_risk_estimate": 13.003407562459488,
+      "raptor_risk_estimate": 13.0101776476285,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2436,7 +3377,7 @@
         "verdict": "not_function_reachable"
       },
       "risk_components": {
-        "final": 13.003407562459488
+        "final": 13.0101776476285
       },
       "severity": "high",
       "ssvc_automatable": null,
@@ -2460,7 +3401,7 @@
       "dep_version": "0.4.38",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": 0.00386,
+      "epss": 0.00392,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2475,7 +3416,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/tar@0.4.38",
-      "raptor_risk_estimate": 5.443240606777263,
+      "raptor_risk_estimate": 5.4435807746772005,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2484,7 +3425,7 @@
         "verdict": "not_function_reachable"
       },
       "risk_components": {
-        "final": 5.443240606777263
+        "final": 5.4435807746772005
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2508,7 +3449,7 @@
       "dep_version": "0.3.17",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": 0.00339,
+      "epss": 0.00334,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2523,7 +3464,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/time@0.3.17",
-      "raptor_risk_estimate": 5.69167946399212,
+      "raptor_risk_estimate": 5.691382907361405,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2532,7 +3473,7 @@
         "verdict": "not_function_reachable"
       },
       "risk_components": {
-        "final": 5.69167946399212
+        "final": 5.691382907361405
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2687,6 +3628,53 @@
     {
       "advisory": {
         "aliases": [
+          "GHSA-hrj5-67jp-wqp9"
+        ],
+        "id": "RUSTSEC-2026-0592"
+      },
+      "cvss_score": null,
+      "dep_name": "url",
+      "dep_version": "2.3.1",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": null,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:url:2.3.1:RUSTSEC-2026-0592",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/url@2.3.1",
+      "raptor_risk_estimate": 5.945338666817549,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 5.945338666817549
+      },
+      "severity": "medium",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
           "BIT-golang-2026-111943",
           "CVE-2026-111943",
           "GO-2026-6809",
@@ -2700,7 +3688,7 @@
       "dep_version": "0.22.6",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": 0.00396,
+      "epss": 0.00501,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2715,7 +3703,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/webpki-roots@0.22.6",
-      "raptor_risk_estimate": 3.9201708767331365,
+      "raptor_risk_estimate": 3.9244576805787705,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2724,7 +3712,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 3.9201708767331365
+        "final": 3.9244576805787705
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2879,7 +3867,8 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-115906"
+          "CVE-2026-115906",
+          "RUSTSEC-2026-0545"
         ],
         "id": "GHSA-8hxf-qr8p-62x4"
       },
@@ -2888,7 +3877,7 @@
       "dep_version": "0.6.3",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": 0.00151,
+      "epss": 0.00198,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2903,7 +3892,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/zip@0.6.3",
-      "raptor_risk_estimate": 11.24079688963529,
+      "raptor_risk_estimate": 11.246313138063975,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2912,7 +3901,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.24079688963529
+        "final": 11.246313138063975
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2926,16 +3915,17 @@
     {
       "advisory": {
         "aliases": [
-          "CVE-2026-115905"
+          "CVE-2026-115905",
+          "RUSTSEC-2026-0548"
         ],
         "id": "GHSA-m665-v7pm-7grj"
       },
-      "cvss_score": 10.0,
+      "cvss_score": 9.4,
       "dep_name": "zip",
       "dep_version": "0.6.3",
       "direct": false,
       "ecosystem": "Cargo",
-      "epss": 0.0032,
+      "epss": 0.00591,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2950,7 +3940,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:cargo/zip@0.6.3",
-      "raptor_risk_estimate": 9.792670118207408,
+      "raptor_risk_estimate": 17.691486770715997,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2959,7 +3949,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 9.792670118207408
+        "final": 17.691486770715997
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -3103,6 +4093,54 @@
         "final": 13.525645467009923
       },
       "severity": "critical",
+      "ssvc_automatable": null,
+      "ssvc_exploitation": null,
+      "transitive_depth": 1,
+      "version_match_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      }
+    },
+    {
+      "advisory": {
+        "aliases": [
+          "CVE-2026-115909",
+          "GHSA-q7v9-x93c-xqv3"
+        ],
+        "id": "RUSTSEC-2026-0429"
+      },
+      "cvss_score": 7.5,
+      "dep_name": "zip",
+      "dep_version": "0.6.3",
+      "direct": false,
+      "ecosystem": "Cargo",
+      "epss": 0.0055,
+      "exploit_evidence": {
+        "edb_ids": [],
+        "github_poc_urls": [],
+        "kev_listed": false,
+        "msf_modules": []
+      },
+      "exposure_factor": 0.0,
+      "finding_id": "sca:vuln:Cargo:zip:0.6.3:RUSTSEC-2026-0429",
+      "in_kev": false,
+      "parser_confidence": {
+        "level": "high",
+        "numeric": 0.95
+      },
+      "purl": "pkg:cargo/zip@0.6.3",
+      "raptor_risk_estimate": 7.362109104450126,
+      "reachability": {
+        "confidence": {
+          "level": "medium",
+          "numeric": 0.7
+        },
+        "verdict": "not_reachable"
+      },
+      "risk_components": {
+        "final": 7.362109104450126
+      },
+      "severity": "high",
       "ssvc_automatable": null,
       "ssvc_exploitation": null,
       "transitive_depth": 1,

@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-10-29T21:47:03Z",
+    "fetched_at": "2026-12-02T01:30:27Z",
     "git_ref": "v1.9.1",
     "license": "MIT (RAPTOR-generated fields only; upstream advisory data retains its own terms)",
     "name": "RAPTOR SCA scan of gin",
@@ -71,7 +71,7 @@
       "dep_version": "v0.7.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.93547,
+      "epss": 0.94013,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -86,7 +86,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/crypto@v0.7.0",
-      "raptor_risk_estimate": 28.83429102123044,
+      "raptor_risk_estimate": 28.90532091257521,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -95,7 +95,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 28.83429102123044
+        "final": 28.90532091257521
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -119,7 +119,7 @@
       "dep_version": "v0.7.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.0691,
+      "epss": 0.06531,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -134,7 +134,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/crypto@v0.7.0",
-      "raptor_risk_estimate": 12.368070064928068,
+      "raptor_risk_estimate": 12.3223534360375,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -143,7 +143,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 12.368070064928068
+        "final": 12.3223534360375
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -695,7 +695,7 @@
       "dep_version": "v0.7.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.03181,
+      "epss": 0.03788,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -710,7 +710,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/crypto@v0.7.0",
-      "raptor_risk_estimate": 11.918261861411114,
+      "raptor_risk_estimate": 11.991480842246403,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -719,7 +719,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.918261861411114
+        "final": 11.991480842246403
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -979,7 +979,7 @@
       "dep_version": "v0.7.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00437,
+      "epss": 0.00446,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -994,7 +994,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/crypto@v0.7.0",
-      "raptor_risk_estimate": 5.093304898140386,
+      "raptor_risk_estimate": 5.093782093373667,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1003,7 +1003,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.093304898140386
+        "final": 5.093782093373667
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1026,7 +1026,7 @@
       "dep_version": "v0.7.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00431,
+      "epss": 0.00415,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1041,7 +1041,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/crypto@v0.7.0",
-      "raptor_risk_estimate": 5.0929867679848675,
+      "raptor_risk_estimate": 5.0921384209034795,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1050,7 +1050,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.0929867679848675
+        "final": 5.0921384209034795
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1073,7 +1073,7 @@
       "dep_version": "v0.7.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.005,
+      "epss": 0.00491,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1088,7 +1088,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/crypto@v0.7.0",
-      "raptor_risk_estimate": 5.096645264773349,
+      "raptor_risk_estimate": 5.096168069540069,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1097,7 +1097,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.096645264773349
+        "final": 5.096168069540069
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1170,7 +1170,7 @@
       "dep_version": "v0.9.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.93547,
+      "epss": 0.94013,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1185,7 +1185,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/crypto@v0.9.0",
-      "raptor_risk_estimate": 28.83429102123044,
+      "raptor_risk_estimate": 28.90532091257521,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1194,7 +1194,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 28.83429102123044
+        "final": 28.90532091257521
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -1218,7 +1218,7 @@
       "dep_version": "v0.9.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.0691,
+      "epss": 0.06531,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1233,7 +1233,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/crypto@v0.9.0",
-      "raptor_risk_estimate": 12.368070064928068,
+      "raptor_risk_estimate": 12.3223534360375,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1242,7 +1242,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 12.368070064928068
+        "final": 12.3223534360375
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -1794,7 +1794,7 @@
       "dep_version": "v0.9.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.03181,
+      "epss": 0.03788,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -1809,7 +1809,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/crypto@v0.9.0",
-      "raptor_risk_estimate": 11.918261861411114,
+      "raptor_risk_estimate": 11.991480842246403,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -1818,7 +1818,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 11.918261861411114
+        "final": 11.991480842246403
       },
       "severity": "critical",
       "ssvc_automatable": null,
@@ -2078,7 +2078,7 @@
       "dep_version": "v0.9.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00437,
+      "epss": 0.00446,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2093,7 +2093,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/crypto@v0.9.0",
-      "raptor_risk_estimate": 5.093304898140386,
+      "raptor_risk_estimate": 5.093782093373667,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2102,7 +2102,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.093304898140386
+        "final": 5.093782093373667
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2125,7 +2125,7 @@
       "dep_version": "v0.9.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00431,
+      "epss": 0.00415,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2140,7 +2140,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/crypto@v0.9.0",
-      "raptor_risk_estimate": 5.0929867679848675,
+      "raptor_risk_estimate": 5.0921384209034795,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2149,7 +2149,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.0929867679848675
+        "final": 5.0921384209034795
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2172,7 +2172,7 @@
       "dep_version": "v0.9.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.005,
+      "epss": 0.00491,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2187,7 +2187,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/crypto@v0.9.0",
-      "raptor_risk_estimate": 5.096645264773349,
+      "raptor_risk_estimate": 5.096168069540069,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -2196,7 +2196,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.096645264773349
+        "final": 5.096168069540069
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2318,7 +2318,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.91969,
+      "epss": 0.89455,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2333,7 +2333,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 18.545910000818623,
+      "raptor_risk_estimate": 18.29736941781937,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2342,7 +2342,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 18.545910000818623
+        "final": 18.29736941781937
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2366,7 +2366,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00326,
+      "epss": 0.00373,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2381,7 +2381,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 11.633582887728748,
+      "raptor_risk_estimate": 11.639281477370623,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2390,7 +2390,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 11.633582887728748
+        "final": 11.639281477370623
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2527,7 +2527,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00545,
+      "epss": 0.00555,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2542,7 +2542,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 9.507495418430626,
+      "raptor_risk_estimate": 9.508484044456871,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2551,7 +2551,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 9.507495418430626
+        "final": 9.508484044456871
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2623,7 +2623,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.0057,
+      "epss": 0.00561,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2638,7 +2638,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 7.1773335724499985,
+      "raptor_risk_estimate": 7.176662052884999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2647,7 +2647,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 7.1773335724499985
+        "final": 7.176662052884999
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2670,7 +2670,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00548,
+      "epss": 0.00582,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2685,7 +2685,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 7.17569208018,
+      "raptor_risk_estimate": 7.17822893187,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2694,7 +2694,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 7.17569208018
+        "final": 7.17822893187
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2765,7 +2765,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00235,
+      "epss": 0.00269,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2780,7 +2780,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 7.152338121974999,
+      "raptor_risk_estimate": 7.154874973664999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2789,7 +2789,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 7.152338121974999
+        "final": 7.154874973664999
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2859,7 +2859,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00223,
+      "epss": 0.00255,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2874,7 +2874,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 7.151442762554999,
+      "raptor_risk_estimate": 7.153830387674999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2883,7 +2883,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 7.151442762554999
+        "final": 7.153830387674999
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2906,7 +2906,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00223,
+      "epss": 0.0026,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2921,7 +2921,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 7.151442762554999,
+      "raptor_risk_estimate": 7.1542034541,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2930,7 +2930,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 7.151442762554999
+        "final": 7.1542034541
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -2953,7 +2953,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00223,
+      "epss": 0.00255,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -2968,7 +2968,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 7.151442762554999,
+      "raptor_risk_estimate": 7.153830387674999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -2977,7 +2977,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 7.151442762554999
+        "final": 7.153830387674999
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3001,7 +3001,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00549,
+      "epss": 0.0056,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3016,7 +3016,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 7.1757666934649995,
+      "raptor_risk_estimate": 7.1765874396,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -3025,7 +3025,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 7.1757666934649995
+        "final": 7.1765874396
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3049,7 +3049,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00627,
+      "epss": 0.00851,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3064,7 +3064,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 7.181586529694999,
+      "raptor_risk_estimate": 7.1982999055349985,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -3073,7 +3073,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 7.181586529694999
+        "final": 7.1982999055349985
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3097,7 +3097,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00425,
+      "epss": 0.00523,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3112,7 +3112,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 7.166514646124998,
+      "raptor_risk_estimate": 7.173826748054999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -3121,7 +3121,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 7.166514646124998
+        "final": 7.173826748054999
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3145,7 +3145,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00614,
+      "epss": 0.00817,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3160,7 +3160,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 7.180616556989999,
+      "raptor_risk_estimate": 7.195763053844998,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -3169,7 +3169,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 7.180616556989999
+        "final": 7.195763053844998
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3193,7 +3193,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00622,
+      "epss": 0.00827,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3208,7 +3208,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 7.18121346327,
+      "raptor_risk_estimate": 7.196509186694998,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -3217,7 +3217,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 7.18121346327
+        "final": 7.196509186694998
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3241,7 +3241,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.0049,
+      "epss": 0.00651,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3256,7 +3256,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 7.171364509649999,
+      "raptor_risk_estimate": 7.183377248534999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -3265,7 +3265,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 7.171364509649999
+        "final": 7.183377248534999
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3288,7 +3288,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00185,
+      "epss": 0.00481,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3303,7 +3303,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 7.1486074577249985,
+      "raptor_risk_estimate": 7.170692990085,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -3312,7 +3312,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 7.1486074577249985
+        "final": 7.170692990085
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3335,7 +3335,7 @@
       "dep_version": "v0.10.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00202,
+      "epss": 0.00322,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3350,7 +3350,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/net@v0.10.0",
-      "raptor_risk_estimate": 7.149875883569999,
+      "raptor_risk_estimate": 7.158829477769999,
       "reachability": {
         "confidence": {
           "level": "high",
@@ -3359,7 +3359,7 @@
         "verdict": "likely_called"
       },
       "risk_components": {
-        "final": 7.149875883569999
+        "final": 7.158829477769999
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3382,7 +3382,7 @@
       "dep_version": "v0.0.0-20220704084225-05e143d24a9e",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00114,
+      "epss": 0.00148,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3397,7 +3397,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/sys@v0.0.0-20220704084225-05e143d24a9e",
-      "raptor_risk_estimate": 5.076178891434884,
+      "raptor_risk_estimate": 5.0779816289828315,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3406,7 +3406,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.076178891434884
+        "final": 5.0779816289828315
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3429,7 +3429,7 @@
       "dep_version": "v0.6.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00114,
+      "epss": 0.00148,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3444,7 +3444,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/sys@v0.6.0",
-      "raptor_risk_estimate": 5.076178891434884,
+      "raptor_risk_estimate": 5.0779816289828315,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3453,7 +3453,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.076178891434884
+        "final": 5.0779816289828315
       },
       "severity": "medium",
       "ssvc_automatable": null,
@@ -3476,7 +3476,7 @@
       "dep_version": "v0.8.0",
       "direct": true,
       "ecosystem": "Go",
-      "epss": 0.00114,
+      "epss": 0.00148,
       "exploit_evidence": {
         "edb_ids": [],
         "github_poc_urls": [],
@@ -3491,7 +3491,7 @@
         "numeric": 0.95
       },
       "purl": "pkg:golang/golang.org/x/sys@v0.8.0",
-      "raptor_risk_estimate": 5.076178891434884,
+      "raptor_risk_estimate": 5.0779816289828315,
       "reachability": {
         "confidence": {
           "level": "medium",
@@ -3500,7 +3500,7 @@
         "verdict": "not_reachable"
       },
       "risk_components": {
-        "final": 5.076178891434884
+        "final": 5.0779816289828315
       },
       "severity": "medium",
       "ssvc_automatable": null,
