@@ -1454,6 +1454,7 @@ def make_review_fn(
     blind_schema: dict[str, Any] | None = None,
     model_name: str | None = None,
     escalate_clean: bool = True,
+    original_review_passes: int = 1,
     mode: ReviewMode = ReviewMode.SECURITY,
     out_dir: Path | None = None,
 ) -> Callable[[dict[str, Any], OrchestratorConfig], ReviewOutcome]:
@@ -1470,6 +1471,9 @@ def make_review_fn(
             overrides task_type-based selection.
         escalate_clean: When True (default), a clean verdict with a
             compelling counter-hypothesis is bumped to suspicious.
+        original_review_passes: Explicit factory-time selection; the initial
+            native same-model family accepts exactly two with matching original
+            run configuration. A later config mutation cannot enroll it.
         mode: Review mode — controls system prompt and schema when no
             explicit overrides are given.
         out_dir: Run output directory, consulted only when

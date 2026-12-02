@@ -15531,7 +15531,7 @@ class _ClientBudgetGate:
 
 
 def _outcome_to_panel_result(
-    outcome: ReviewOutcome, model_name: str,
+    outcome: ReviewOutcome, model_name: str, *, member=None,
 ) -> dict[str, Any]:
     """Convert a ReviewOutcome to the multi_review panel result shape."""
     result = {
@@ -15564,6 +15564,11 @@ def _outcome_to_panel_result(
     result["tokens_out"] = outcome.tokens_out
     result["cache_read_tokens"] = outcome.cache_read_tokens
     result["cache_write_tokens"] = outcome.cache_write_tokens
+    if member is not None:
+        from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+        if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+            raise ValueError('original_panel_lookup_binding_changed')
+        _PANEL_LOOKUP_BINDING[2]('bind_original_member_dict')(member, result)
     return result
 
 

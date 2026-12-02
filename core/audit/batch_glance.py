@@ -264,6 +264,7 @@ def make_batch_review_fn(
     *,
     model_name: str | None = None,
     task_type: str = "audit",
+    original_runtime: Any = None,
 ) -> Callable[[list[dict[str, Any]], OrchestratorConfig], list[ReviewOutcome]]:
     """Build a batch review function for GLANCE-bucket items.
 
@@ -286,8 +287,16 @@ def make_batch_review_fn(
             logger.warning("model override %r not resolved — using default", model_name)
 
     def _call_sub_batch(
-        contexts: list[dict[str, Any]],
+        contexts: list[dict[str, Any]], config: OrchestratorConfig,
     ) -> list[ReviewOutcome]:
+        if original_runtime is None:
+            return _call_formatted_sub_batch(contexts, None)
+        from .original_glance_members import original_batch_invocation, original_batch_scope
+        with original_batch_invocation(original_runtime,contexts,config,llm_client) as issued:
+            with original_batch_scope(issued):
+                return _call_formatted_sub_batch(contexts, issued)
+
+    def _call_formatted_sub_batch(contexts, original_batch):
         """One batch LLM call over *contexts*: prompt, dispatch, parse,
         keyed match. Raises whatever ``generate`` raises — the caller
         decides between error-routing and refusal bisection.
@@ -296,6 +305,9 @@ def make_batch_review_fn(
             contexts,
             model_id=model_name or getattr(llm_client, "model_name", "") or "",
         )
+        if original_batch is not None:
+            from .original_glance_members import _record_batch_prompt
+            _record_batch_prompt(original_batch,contexts,prompt,system_prompt)
         t0 = time.monotonic()
 
         kwargs: dict[str, Any] = {}
@@ -317,11 +329,25 @@ def make_batch_review_fn(
         # they are the same call class, just smaller.
         kwargs["call_class"] = "glance_batch"
 
-        response = llm_client.generate(
+        dispatch_client=llm_client
+        if original_batch is not None:
+            from .knowledge_calls import observed_client
+            dispatch_client=observed_client(llm_client,purpose="original_shared_glance")
+        response = dispatch_client.generate(
             prompt,
             system_prompt=system_prompt,
             **kwargs,
         )
+
+        if original_batch is not None:
+            from .original_glance_members import record_original_batch_sdk_return
+            try:
+                record_original_batch_sdk_return(original_batch,response)
+            except Exception as error:
+                from core.llm.budget_errors import LLMBudgetExceededError,LLMCallAdmissionRefused
+                if isinstance(error,(LLMBudgetExceededError,LLMCallAdmissionRefused)):
+                    raise
+                logger.warning("original batch SDK return bookkeeping unavailable",exc_info=True)
 
         # LLMResponse carries the model output in ``content`` (there
         # is no ``text`` attribute) — falling through to
@@ -404,6 +430,15 @@ def make_batch_review_fn(
             "batch glance: %d functions in %.1fs, $%.4f",
             len(contexts), duration, cost,
         )
+        if original_batch is not None:
+            from .original_glance_members import _record_batch_return
+            try:
+                _record_batch_return(original_batch,response,outcomes,contexts,results,raw_text)
+            except Exception as exc:
+                from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+                if isinstance(exc,(LLMBudgetExceededError,LLMCallAdmissionRefused)):
+                    raise
+                logger.warning("original batch return association unavailable",exc_info=True)
         return outcomes
 
     def batch_review_fn(
@@ -450,8 +485,11 @@ def make_batch_review_fn(
 
             sub = [contexts[i] for i in idxs]
             try:
-                sub_outcomes = _call_sub_batch(sub)
-            except Exception as exc:  # noqa: BLE001 — any dispatch failure error-routes (or bisects on refusal)
+                sub_outcomes = _call_sub_batch(sub, _config)
+            except Exception as exc:  # noqa: BLE001 — ordinary dispatch failures error-route/bisect
+                from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+                if isinstance(exc,(LLMBudgetExceededError,LLMCallAdmissionRefused)):
+                    raise  # Original typed terminal: no bisection/retry/refund.
                 if _is_refusal_error(exc) and len(idxs) > 1:
                     bisected = True
                     mid = len(idxs) // 2

@@ -511,7 +511,7 @@ def run_executor_sync(
 
         if (
             batch_review_fn
-            and _is_glance(task, shared)
+            and _is_source_glance(task, shared)
             and not task.gap.get("force_review")
         ):
             glance_batch.append(task)
@@ -871,7 +871,7 @@ async def _run_async_body(
                 continue
             if (
                 batch_review_fn
-                and _is_glance(task, shared)
+                and _is_source_glance(task, shared)
                 and not task.gap.get("force_review")
             ):
                 glance_pending.append(task)
@@ -1619,6 +1619,18 @@ def _is_glance(task: Any, shared: Any) -> bool:
     return tr is not None and tr.bucket.value == "glance"
 
 
+def _is_source_glance(task: Any, shared: Any) -> bool:
+    """The shared batch issuer measures source members, not binary identities."""
+    from core.inventory.binary_builder import is_binary_item
+
+    return (
+        _is_glance(task, shared)
+        and type(task.gap.get("file")) is str
+        and task.gap.get("is_binary") is not True
+        and not is_binary_item(task.gap)
+    )
+
+
 def _get_batch_review_fn(shared: Any, config: Any) -> Any:
     """Try to build a batch review function from the LLM client."""
     try:
@@ -1633,7 +1645,11 @@ def _get_batch_review_fn(shared: Any, config: Any) -> Any:
         # spurious warning on every run.
         if model_name == "default":
             model_name = None
-        return make_batch_review_fn(llm_client, model_name=model_name)
+        from .knowledge_resume_normal import original_normal_runtime
+        runtime=original_normal_runtime(config)
+        if runtime is None and getattr(config,"_knowledge_checkpoint_requirement",None)=="required":
+            raise ValueError("original_batch_native_runtime_missing")
+        return make_batch_review_fn(llm_client, model_name=model_name, original_runtime=runtime)
     except Exception:
         logger.debug("batch glance init failed", exc_info=True)
         return None
@@ -1779,21 +1795,29 @@ def _process_glance_batch_inner(
                     outcome.file, outcome.function,
                 )
                 try:
-                    review_one_fn(
-                        task.gap, shared, config, review_fn, result,
-                        joern_server=joern_server,
-                        audit_log=audit_log,
-                        workqueue=workqueue,
-                        reviewed_set=reviewed_set,
-                        start_time=start_time,
-                        layer_disagreements=layer_disagreements,
-                        on_progress=on_progress,
-                        review_idx=review_idx + i,
-                        total=total,
-                        collector=collector,
-                        graph=graph,
-                        reviewed_outcomes=reviewed_outcomes,
-                    )
+                    from contextlib import nullcontext
+                    from .knowledge_resume_normal import original_normal_runtime
+                    native_runtime=original_normal_runtime(config)
+                    route=nullcontext()  # type: contextlib.AbstractContextManager[object]
+                    if native_runtime is not None:
+                        from .original_glance_members import original_full_member_route
+                        route=original_full_member_route(config,outcome,contexts[i],task.gap)
+                    with route:
+                        review_one_fn(
+                            task.gap, shared, config, review_fn, result,
+                            joern_server=joern_server,
+                            audit_log=audit_log,
+                            workqueue=workqueue,
+                            reviewed_set=reviewed_set,
+                            start_time=start_time,
+                            layer_disagreements=layer_disagreements,
+                            on_progress=on_progress,
+                            review_idx=review_idx + i,
+                            total=total,
+                            collector=collector,
+                            graph=graph,
+                            reviewed_outcomes=reviewed_outcomes,
+                        )
                 except Exception as exc:
                     if isinstance(exc, RuntimeError) and is_budget_exceeded_error(exc):
                         raise
