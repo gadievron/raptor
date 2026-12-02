@@ -13,6 +13,9 @@ from typing import TYPE_CHECKING, Mapping
 from core.json import dumps_canonical
 from core.inventory.call_graph import extract_call_graph_c, extract_call_graph_cpp
 from core.inventory.extractors import extract_items
+from core.inventory.compiler_spans import (
+    CompilerSpanObservation, CompilerSpanResult, ReportedCompilerSpan, observe_reported_spans,
+)
 
 if TYPE_CHECKING:
     from typing import Any; from core.audit.preprocessor_view import ExpandedView
@@ -72,18 +75,20 @@ class ExpandedGraphObservations:
     reported_fidelity: int | None = None
     captured_bundle_id: str = ""
     captured_input_set_complete: bool = False
+    reported_span_observations: tuple[CompilerSpanObservation, ...] = ()
 
 
 
 def observe_captured_expansion(
     view: ExpandedView, *, language: str, context: ExpansionContext,
-    source_inventory: dict, bundle,
+    source_inventory: dict, bundle, reported_spans: tuple[ReportedCompilerSpan, ...] = (),
 ) -> ExpandedGraphObservations:
     """Observe from stable captured bytes without authenticating a compiler.
 
     Capture completeness describes only the explicit admitted input set. A
     successful observation retains line-candidate mapping and cannot establish
-    dependency closure, original byte spans, a build or call absence.
+    dependency closure, original byte spans, a build or call absence. Reported
+    spelling/expansion ranges stay separate unverified byte observations.
     """
     from core.inventory.compiler_inputs import CompilerInputBundle, CapturedCompilerInput, CompilerInputLoss
 
@@ -146,14 +151,23 @@ def observe_captured_expansion(
         return refused("captured_bundle_identity_mismatch")
     result = observe_expanded_graph(view, language=language, context=context,
                                     source_inventory=source_inventory, source_texts=texts)
+    spans = (observe_reported_spans(bundle, reported_spans)
+             if result.status in ("observed", "partial") else CompilerSpanResult())
     loss = dict(result.loss)
+    for reason, count in spans.losses:
+        loss[reason] = loss.get(reason, 0) + count
     for item in bundle.losses:
         key = "captured_" + item.reason
         loss[key] = loss.get(key, 0) + 1
-    return replace(result, captured_bundle_id=bundle.bundle_id,
+    artifact = (_digest({"version": 1, "expanded_artifact": result.artifact_id,
+                         "captured_bundle": bundle.bundle_id,
+                         "reported_spans": [asdict(item) for item in spans.observations],
+                         "range_losses": spans.losses}) if result.artifact_id else "")
+    return replace(result, artifact_id=artifact, captured_bundle_id=bundle.bundle_id,
                    captured_input_set_complete=bundle.captured_inputs_complete,
+                   reported_span_observations=spans.observations,
                    loss=tuple(sorted(loss.items())),
-                   status="partial" if bundle.losses and result.status == "observed" else result.status)
+                   status="partial" if (bundle.losses or spans.losses) and result.status == "observed" else result.status)
 
 
 def _digest(value: object) -> str:
