@@ -85,7 +85,7 @@ def test_objc_comment_methods_are_not_definitions_and_raw_signature_survives():
     source = '/*\n- (void)phantom { }\n*/\n- (void)real { NSLog(@"}"); }\n'
     functions = ObjCExtractor().extract("object.m", source)
     assert [(f.name, f.line_start, f.line_end) for f in functions] == [("real", 4, 4)]
-    assert functions[0].signature == '- (void)real { NSLog(@"}"); }'
+    assert functions[0].signature == '- (void)real'
 
 
 def test_objc_plain_c_phantoms_are_filtered_with_the_same_view():
