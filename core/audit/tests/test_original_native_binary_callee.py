@@ -109,10 +109,15 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
             lifetime.enter_context(tracked_run(out,'audit',target=str(target.resolve())))
             bundle=sdk_clients(run_dir=out,max_calls=8,token_cap=30000,usage='known',retries=1)
             body='Actual native callee assessment remains advisory. END-CONTEXTUAL-BINARY'
+            class _OwnedWireAssertion(BaseException):
+                """Fail the controlled transport immediately, outside SDK retry wrapping."""
+            wire_failures=[]
             def wire(request):
                 receipt=primary._active_primary.get()
-                assert receipt is not None and primary.native_primary_input(receipt.context) is receipt
-                assert receipt.origin.source_identity is None and receipt.origin.line_start==0
+                assert receipt is not None, 'controlled wire has no active original primary receipt'
+                assert primary.native_primary_input(receipt.context) is receipt, 'controlled wire original primary receipt is not current'
+                assert receipt.origin.source_identity is None, 'controlled wire origin unexpectedly has source identity'
+                assert receipt.origin.line_start==0, 'controlled wire binary origin has nonzero source line'
                 receipts.append(receipt);names.append(receipt.origin.function)
                 row,=bundle.client._attempt_reservation_store.pending()
                 assert 0<row['reservation_tokens']<=30000 and 0<=row['reservation_usd']<=.12
@@ -124,7 +129,17 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
                     user='\n'.join(item['content'] for item in payload['messages']
                         if item['role']=='user' and type(item['content']) is str)
                     assert 'owned_leaf' in user and 'not verification' in user.lower()
-            bundle.state['handler']=wire
+            def checked_wire(request):
+                try:
+                    return wire(request)
+                except AssertionError as error:
+                    wire_failures.append(error)
+                    # Official SDK wrappers turn transport AssertionError into
+                    # APIConnectionError. Preserve this genuine fixture failure
+                    # and stop its owner without waiting the scan's 600s clock.
+                    # This changes no production owner/receipt or response data.
+                    raise _OwnedWireAssertion('controlled SDK transport invariant failed') from error
+            bundle.state['handler']=checked_wire
             def response(value):
                 name=names[-1]
                 if len(names)<=2:
@@ -542,6 +557,8 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
             finally:
                 sys.setprofile(previous);threading.setprofile(previous_thread)
                 sys.settrace(previous_trace);threading.settrace(previous_thread_trace)
+    if wire_failures:
+        raise wire_failures[0]
     assert sorted(names[:2])==['owned_caller','owned_leaf']
     if mode=='healthy':
         assert seen.get('public_bundle_currentness_checked') is True
