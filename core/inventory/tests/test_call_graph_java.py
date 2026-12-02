@@ -228,8 +228,13 @@ def test_syntax_error_returns_empty_or_partial():
 
 
 def test_empty_file():
+    from hashlib import sha256
+
     g = extract_call_graph_java("")
-    assert g == FileCallGraph()
+    # Fresh empty syntax still has current source/schema identity. All nodes,
+    # calls, unresolved observations and loss flags remain their empty defaults.
+    assert g == FileCallGraph(
+        unresolved_call_schema=2, unresolved_source_sha256=sha256(b"").hexdigest())
 
 
 def test_round_trip_through_dict():
