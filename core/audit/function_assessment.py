@@ -76,7 +76,7 @@ def _unavailable(outcome, reason):
 
 def _compare(outcome, target_root):
     from .review_input_scope import ReviewInputScope
-    scope = outcome.review_input_scope
+    scope = getattr(outcome, "review_input_scope", None)
     row = _unavailable(outcome, "live_source_scope_unavailable")
     if type(scope) is not ReviewInputScope:
         return row, None
@@ -88,7 +88,10 @@ def _compare(outcome, target_root):
         return {**row, "reason": "review_source_changed"}, None
     # Keep existing exact refutation policy; no generic negative event, model
     # objection or tool silence is interpreted as a clean assessment here.
-    if outcome.status == "clean" and outcome.clean_basis == "gate_resolved":
+    clean_basis = getattr(outcome, "clean_basis", None)
+    if outcome.status == "clean" and clean_basis is None:
+        return {**row, "reason": "clean_basis_unavailable"}, None
+    if outcome.status == "clean" and clean_basis == "gate_resolved":
         from .orchestrator import _refutations_match_current_source
         if _refutations_match_current_source(outcome, target_path=target_root):
             return {**row, "proposed_status": "clean", "basis": "enumerated_claims_refuted",
