@@ -116,6 +116,7 @@ def actual_row(config):
     return row
 
 
+@pytest.mark.slow
 def test_actual_sdk_original_copy_processor_signed_writer_and_durable_ack(sdk_clients, tmp_path):
     with original_native_case(sdk_clients, tmp_path, token_cap=30000) as (runtime, config, _ctx, bundle):
         with publication._original_ordinary_g_candidate(config, runtime):
