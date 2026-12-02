@@ -1,6 +1,7 @@
 """Initial language cores are local reading, not another review call."""
 
 import json
+import pytest
 from core.audit import orchestrator as orch
 from core.audit.llm_review import make_review_fn
 from core.llm.providers import StructuredResponse
@@ -9,6 +10,9 @@ from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_
 from core.audit.tests.test_ordinary_primary_durable_G import closed_optional_metadata as closed_optional_metadata
 
 
+# Real native pipeline/SDK/formatter/accounting lifecycle exceeded the10sfastgate
+# under measured n4load(11.65s); retain this genuine integration in slow lane.
+@pytest.mark.slow
 def test_initial_normal_c_review_receives_conditional_foundation_without_asking(
         sdk_clients, tmp_path, monkeypatch):
     from contextlib import ExitStack
@@ -89,7 +93,6 @@ def test_initial_normal_c_review_receives_conditional_foundation_without_asking(
         assert bundle.client._attempt_reservation_store.pending()==[]
 
 
-import pytest
 
 
 @pytest.mark.parametrize('small', [False, True])
