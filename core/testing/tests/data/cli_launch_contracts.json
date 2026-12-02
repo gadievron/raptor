@@ -866,7 +866,7 @@
     "core/testing/tests/test_nonce_fixture_publication_ownership.py": "800c09d359a66c9ac74fdc2a71d9a12d40c2f83aea72ffdc6849a20349711e7e",
     "core/testing/tests/test_observation_log_setup_ownership.py": "dbc5a3ac739ea309c05ca893b1dd4f8a22bb6d6bacf84726a61648ba111e8a72",
     "core/testing/tests/test_os_boundary_fixture_scope.py": "05f7854af8e8090657a0d7248c16e284f0e89de326e0f5fddc368da4c76e2803",
-    "core/testing/tests/test_osv_caplog_fixture_ownership.py": "c7a04441c72edde83c93481c9929f1d350aefe44fb3fcbe8e799d7257a0b288f",
+    "core/testing/tests/test_osv_caplog_fixture_ownership.py": "fb896459b1f74189e582ba213be2afd889d6f1f8f3cc445a4bb0d72e6e6a65b5",
     "core/testing/tests/test_outer_pipe_tracker_setup_ownership.py": "f072d7cdc14bc248b6d5f9c657930baf6f6c08a0c377eb1915fc3eafc5c5c824",
     "core/testing/tests/test_paired_directory_setup_ownership.py": "f0ca900e9f6bb0172533a52e9b58415c74894ae74778bc9a3ecb84db72094603",
     "core/testing/tests/test_parser_proxy_fixture_state.py": "e0f44e0e3055304f5ea54b80628e2e7fb2177443d354d849a5621e49eceff009",
