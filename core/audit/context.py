@@ -437,6 +437,12 @@ def assemble_context(
         if method is not None:
             ctx["function_qualified"] = method.qualified_name
     ctx["metadata"] = _extract_metadata(checklist, file_path, function_name, line_start)
+    from .source_review_only import capture_context
+    source_item = _find_checklist_item(checklist, file_path, function_name, line_start)
+    expected_source_review = source_item.get("source_review_only") if isinstance(source_item, dict) else None
+    if isinstance(source_item, dict) and "source_review_only" in source_item and expected_source_review is None:
+        raise ValueError("source_review_only_malformed_inventory")
+    capture_context(ctx, expected_source_review)
     caller_quality: dict[str, Any] = {}
     callee_quality: dict[str, Any] = {}
     ctx["callers"] = _find_callers(
@@ -1338,7 +1344,9 @@ def format_context_for_prompt(
                 "prompt_sha256":sha256(prompt.encode("utf-8")).hexdigest(),
                 "complete":complete is True})
 
-    if ctx.get("triage_bucket") == "glance":
+    # Source-only review needs its complete original bytes and uncertainty
+    # block fitted together under the ordinary prompt budget.
+    if ctx.get("triage_bucket") == "glance" and "source_review_only" not in ctx:
         if caller_requests:
             deliver_caller_context([], omission_reason="glance_packet")
         glance_ctx=dict(ctx)
@@ -1398,6 +1406,10 @@ def format_context_for_prompt(
     from core.llm.prompt_budget import PromptSection, fit_to_budget_report
 
     sections: list[PromptSection] = []
+    from .source_review_only import prompt_notice
+    source_review_notice = prompt_notice(ctx)
+    if source_review_notice:
+        sections.append(PromptSection("source_review_only", source_review_notice, 0))
     if failed_recovery_advisory:
         sections.append(PromptSection('failed_review_recovery',failed_recovery_advisory,0))
     if isinstance(abi_owner, BinaryIntegerContext):
@@ -1414,6 +1426,9 @@ def format_context_for_prompt(
     history_text, history_definitions = prepare_history_presentation(source_ctx.get("prior_review_claims"))
     fragment = source_fragment(file=source_ctx.get("file"), function=source_ctx.get("function"),
                                line_start=source_ctx.get("line_start"), source=source_text) if history_requested else None
+    if fragment is not None and "source_review_only" in ctx:
+        from .source_review_only import retain
+        fragment["source_review_only"] = retain(None, ctx)["source_review_only"]
 
     def deliver_claim_context(kept, *, source_elided=False):
         if claim_delivery_sink is None or not history_requested:

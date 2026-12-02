@@ -75,6 +75,9 @@ def _unavailable(outcome, reason):
 
 
 def _compare(outcome, target_root):
+    from .source_review_only import limited
+    if limited(outcome):
+        return _unavailable(outcome, "source_review_only_semantics_unknown"), None
     from .review_input_scope import ReviewInputScope
     scope = getattr(outcome, "review_input_scope", None)
     row = _unavailable(outcome, "live_source_scope_unavailable")

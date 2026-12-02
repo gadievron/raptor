@@ -41,8 +41,6 @@ def retain(history, *contributors):
         if not isinstance(value, dict) or FIELD not in value:
             continue
         record = value[FIELD]
-        if isinstance(record, dict):
-            record = {key: item for key, item in record.items() if key != "review_source"}
         if not _bounded_record(record):
             record = {"role": "SOURCE-REVIEW-ONLY", "unavailable": "invalid-record"}
         if record not in records:

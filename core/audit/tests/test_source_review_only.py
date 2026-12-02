@@ -33,6 +33,7 @@ def owned_context(tmp_path, source=b"static void __sched annotated(void) { retur
 @pytest.mark.parametrize("status", ["clean", "suspicious", "finding"])
 def test_actual_sdk_preserves_verdict_and_delivers_original_errors(tmp_path, sdk_clients, status):
     target, _, _, ctx = owned_context(tmp_path)
+    ctx["triage_bucket"] = "glance"
     bundle = sdk_clients(cap=20, token_cap=1000000, max_output_tokens=4096)
     def transform(response):
         response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = json.dumps({
@@ -94,7 +95,7 @@ def test_history_collection_hydration_coverage_reuse_and_negatives(tmp_path, sta
     result = {FIELD: ctx[FIELD], "status": status}
     result["review_claims"] = retain(None, result)
     history = result["review_claims"]
-    assert "review_source" not in history[FIELD]
+    assert history[FIELD]["review_source"] == ctx[FIELD]["review_source"]
     assert read_history(history) == history
     assert limited(record_intake(history, []))
     assert limited(merge_history(history, None))
@@ -119,7 +120,10 @@ def test_history_collection_hydration_coverage_reuse_and_negatives(tmp_path, sta
     assert _reuse_ineligibility(loaded, loaded.key, current_strategies_fn=lambda *args: [],
         current_model=None) == "source_review_only"
     hydrated = outcome_from_entry(loaded)
-    assert limited(hydrated) and hydrated.status == status
+    assert limited(hydrated) and hydrated.status == loaded.verdict
+    # The existing publication gate still demotes unsupported findings; this
+    # source-only lane supplies no invented tool evidence to bypass it.
+    assert loaded.verdict == ("suspicious" if status == "finding" else status)
 
 
 def test_source_only_loss_blocks_otherwise_matching_negative_receipts(tmp_path):
@@ -156,6 +160,7 @@ def test_original_runtime_keeps_source_only_loss_after_actual_sdk_return(tmp_pat
     from core.audit.orchestrator import StudyQueue
     from core.audit import primary_review_input as primary
     target, _, _, ctx = owned_context(tmp_path)
+    ctx["triage_bucket"] = "glance"
     bundle = sdk_clients(cap=20, token_cap=1000000, max_output_tokens=4096)
     schema = {"type": "object", "properties": {
         "status": {"type": "string"}, "body": {"type": "string"}}, "required": ["status", "body"]}

@@ -14,8 +14,8 @@ from .c_header_identity import CHeaderLimits, observe_c_function
 
 SOURCE_REVIEW_ROLE = "SOURCE-REVIEW-ONLY"
 MAX_SOURCE_BYTES = 1024 * 1024
-MAX_REVIEW_BYTES = 64 * 1024
-MAX_DESCRIPTOR_BYTES = 512 * 1024
+MAX_REVIEW_BYTES = 4 * 1024
+MAX_DESCRIPTOR_BYTES = 8190
 _LIMITS = CHeaderLimits(source_bytes=MAX_SOURCE_BYTES)
 # Physical header layouts only. Every admitted record still carries all errors
 # and unknown semantics. In particular ERROR may cover `void`, not an annotation.
