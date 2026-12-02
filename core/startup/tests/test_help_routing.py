@@ -75,8 +75,9 @@ def test_mode_help_routes_before_lifecycle(mode, help_flag, monkeypatch, capsys)
             )
             assert command[2:] == [help_flag]
         else:
-            assert Path(command[1]) == raptor._mode_help_scripts()[mode]
-            assert command[2:] == ["--help"]
+            assert command == [
+                sys.executable, "-B", str(raptor._mode_help_scripts()[mode]), "--help",
+            ]
             assert options["timeout"] == 10
         assert options["check"] is False
         assert isinstance(options["env"], dict)
