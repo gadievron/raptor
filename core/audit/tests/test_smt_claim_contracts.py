@@ -576,6 +576,11 @@ def test_bridge_accepts_one_actual_existing_arithmetic_dispatch(tmp_path, adapte
     pytest.importorskip("tree_sitter_c")
     source = b"int Read(int Value) { if (Value >= 2147483647) return Value + 1; return 0; }\n"
     statement = "integer overflow in `Value + 1`"
+    from core.audit.refutation_source import capture_source_identity
+    source_file = tmp_path / "unit.c"
+    source_file.write_bytes(source)
+    captured = capture_source_identity(tmp_path, "unit.c")
+    assert captured is not None and captured.sha256 == hashlib.sha256(source).hexdigest()
     result = sweep._smt_verb_in_subprocess(file_path="unit.c", function_name="Read", verb="check-overflow",
                                            source=source.decode(), hypothesis=statement, integer_abi="ilp32")
     assert result.outcome == "confirmed", (result.errors, result.details)
@@ -583,7 +588,7 @@ def test_bridge_accepts_one_actual_existing_arithmetic_dispatch(tmp_path, adapte
     assert result.details["mathematical_result"] == 2147483648
     case = adapter_case
     revision = ClaimRevision({"mechanism": statement}, pass_id="pipeline-pass", file="unit.c", function="Read", line_start=1)
-    scope = VerificationScope("unit.c", "Read", 1, statement, SourceIdentity(hashlib.sha256(source).hexdigest(), (1, 2, len(source), 4, 5)))
+    scope = VerificationScope("unit.c", "Read", 1, statement, captured)
     target = replace(case.target, build_identity="fixture-ilp32-build",
                      dependencies=("source:" + scope.source_identity.sha256, "integer-abi:ilp32"),
                      assumptions=("supplied declarations describe the active build",
