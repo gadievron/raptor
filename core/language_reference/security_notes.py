@@ -323,7 +323,7 @@ ENTRIES = (
         citations=('RAPTOR original security note yaml.schema-sensitive-scalars, revision 1',),
         examples=('Illustration: on: release', 'Contrast: "on": release'),
     ),
-)
+)  # type: tuple[ReferenceEntry, ...]
 
 
 # One shared neutral API contract for JS and TS. These are standard-platform
