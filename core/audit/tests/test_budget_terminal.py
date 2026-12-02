@@ -14,10 +14,13 @@ repeat. These tests pin the fixed behaviour:
 * error-verdict journal entries never suppress future gaps.
 
 Hermetic: no network, no real LLM calls — review_fn is stubbed and the
-budget client is a fake.
+budget client is a fake for pure probe controls. Batched ready-graph
+controls use the genuine SDK/lifecycle/accounting with a controlled budget probe.
 """
 
 from __future__ import annotations
+
+from contextlib import contextmanager
 
 import concurrent.futures
 import json
@@ -37,6 +40,7 @@ from core.audit.orchestrator import (
     run_orchestrator,
 )
 from core.audit.tests.reuse_foundation_fixtures import current_foundation_fields
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 from core.coverage.journal import (
     ReviewJournalEntry,
     append_entry,
@@ -49,8 +53,6 @@ from core.llm.client import (
 )
 
 
-from core.testing.module_views import scoped_function_imports
-from core.testing.module_bindings import patch_module_attribute
 
 
 
@@ -198,7 +200,7 @@ class TestBudgetStopsReviewLoop:
         assert len(gap_names) == 2
 
     def test_prep_not_run_when_exhausted_from_start(
-        self, tmp_path: Path, monkeypatch,
+        self, tmp_path: Path, monkeypatch, sdk_clients,
     ):
         target, out, names = _setup_target(tmp_path, n_functions=2)
 
@@ -214,17 +216,12 @@ class TestBudgetStopsReviewLoop:
 
         review_calls = []
 
-        def review_fn(ctx, config):
-            review_calls.append(ctx["function"])
-            return ReviewOutcome(
-                file=ctx["file"], function=ctx["function"],
-                status="clean", body="ok",
-            )
-
-        cfg = _config(
-            target, out, llm_budget_client=_FakeBudgetClient(exhausted=True),
-        )
-        result = run_orchestrator(cfg, review_fn)
+        probe = _FlippableBudgetClient()
+        probe.exhausted = True
+        cfg = _config(target, out)
+        with _native_budget_probe_case(cfg, probe, sdk_clients, monkeypatch) as (bundle, _):
+            result = run_orchestrator(cfg, _original_budget_review(bundle))
+            review_calls.extend(bundle.state["requests"])
 
         assert review_calls == []
         assert prep_calls == []
@@ -235,7 +232,7 @@ class TestBudgetStopsReviewLoop:
         assert {g["name"] for g in gaps} == set(names)
 
     def test_prep_not_run_after_midrun_exhaustion(
-        self, tmp_path: Path, monkeypatch,
+        self, tmp_path: Path, monkeypatch, sdk_clients,
     ):
         """Once the client ledger crosses the cap, later functions must
         not pay block-level prep (the observed ~40min post-exhaustion
@@ -246,23 +243,40 @@ class TestBudgetStopsReviewLoop:
         prep_calls = []
         import core.audit.orchestrator as orch
 
-        monkeypatch.setattr(
-            orch, "_try_block_level_context",
-            lambda *a, **kw: prep_calls.append(a),
-        )
+        import sys
+        prep_code = orch._try_block_level_context.__code__
+        previous_main = sys.getprofile()
+        previous_threads = threading.getprofile()
+
+        def observe_main(frame, event, arg):
+            if previous_main is not None:
+                previous_main(frame, event, arg)
+            if event == "call" and frame.f_code is prep_code:
+                prep_calls.append(prep_code)
+
+        def observe_thread(frame, event, arg):
+            if previous_threads is not None:
+                previous_threads(frame, event, arg)
+            if event == "call" and frame.f_code is prep_code:
+                prep_calls.append(prep_code)
 
         review_calls = []
-
-        def review_fn(ctx, config):
-            review_calls.append(ctx["function"])
-            client.exhausted = True  # spend lands on the client ledger
-            return ReviewOutcome(
-                file=ctx["file"], function=ctx["function"],
-                status="clean", body="ok", cost_usd=6.0,
-            )
-
-        cfg = _config(target, out, llm_budget_client=client)
-        result = run_orchestrator(cfg, review_fn)
+        # This test isolates initial review-loop exhaustion. End-phase reserves
+        # would leave .096 below the original client's .1 next-call estimate.
+        cfg = _config(target, out, deepen_reserve_fraction=0.0,
+                      study_reserve_fraction=0.0)
+        with _native_budget_probe_case(cfg, client, sdk_clients, monkeypatch) as (bundle, _):
+            def on_wire(request):
+                review_calls.append(request)
+                client.exhausted = True
+            bundle.state["handler"] = on_wire
+            threading.setprofile(observe_thread)
+            sys.setprofile(observe_main)
+            try:
+                result = run_orchestrator(cfg, _original_budget_review(bundle))
+            finally:
+                sys.setprofile(previous_main)
+                threading.setprofile(previous_threads)
 
         assert len(review_calls) == 1
         assert len(prep_calls) == 1  # only the pre-exhaustion function
@@ -461,30 +475,168 @@ def _setup_trivial_target(tmp_path: Path, n_files: int, fns_per_file: int):
 
     out = tmp_path / "out"
     out.mkdir()
-    (out / "checklist.json").write_text(json.dumps({"files": files}))
+    (out / "checklist.json").write_text(json.dumps({"target_path": str(target.resolve()), "files": files}))
     return target, out, names
 
 
+
+@contextmanager
+def _native_budget_probe_case(config, probe, sdk_clients, monkeypatch, *, cap=None):
+    """Original SDK/governor with MockTransport usage crossing its real ledger.
+
+    Initial exhaustion uses a cap below the original default next-call estimate.
+    Mid-run exhaustion reports mocked usage within each original prepared quote;
+    no budget method, runtime, authority registry, or completed DTO is replaced.
+    """
+    import time
+    from core.audit import knowledge_resume_normal as normal, pipeline
+    from core.audit.attempt_reservations import AttemptReservations
+    from core.audit.resume import save_run_config
+    from core.audit.run_lock import acquire_run_lock
+    from core.llm import transcript
+    from core.llm.client import LLMClient
+    from core.run.metadata import load_run_metadata, tracked_run
+    from core.run.report_identity import valid_identity
+
+    cap = (0.05 if probe.exhausted else 0.12) if cap is None else cap
+    bundle = sdk_clients(run_dir=None, prepared=False, model_name="gpt-4o",
+                         token_cap=300000, cap=cap)
+    config.models = [bundle.client.config.primary_model.model_name]
+    def response_transform(response):
+        message = response["choices"][0]["message"]
+        payload = json.dumps({"status": "clean", "body": "Bounded source review.", "reading_list": []})
+        if message.get("tool_calls"):
+            message["tool_calls"][0]["function"]["arguments"] = payload
+        else:
+            message["content"] = payload
+        # Settlement must fit the ACTUAL prepared quote, not merely scan caps.
+        # Maintained gpt-4o prices: 12000*.0025/1000 + 3*.010/1000=.03003.
+        pending = bundle.client._attempt_reservation_store.pending()
+        assert len(pending) == 1
+        row, = pending
+        assert row["reservation_tokens"] >= 12003
+        assert row["reservation_usd"] >= 0.03003
+        response["usage"] = {"prompt_tokens": 12000, "completion_tokens": 3,
+                             "total_tokens": 12003}
+        return response
+    bundle.state["transform"] = response_transform
+    assert type(bundle.client) is LLMClient
+    caps = (bundle.client.config.max_cost_per_scan,
+            bundle.client.config.max_tokens_per_scan,
+            bundle.client.config.max_calls_per_scan)
+    assert caps == (cap, 300000, 20)
+    handle = acquire_run_lock(config.out_dir, "owned-ready-graph-budget-control")
+    assert handle is not None and handle.held
+    runtime = None
+    try:
+        with tracked_run(config.out_dir, "audit", target=str(config.target_path.resolve())):
+            # Use the original writer, never synthesized lifecycle identities.
+            # Outcome tally limits and the SDK governor are distinct test inputs.
+            save_run_config(config.out_dir, {
+                "version": 1, "target_path": str(config.target_path.resolve()),
+                "models": config.models,
+                "sdk_model": bundle.client.config.primary_model.model_name,
+                "max_cost_usd": config.max_cost_usd,
+                "max_seconds": config.max_seconds,
+                "max_workers": config.max_workers,
+                "batch_sloc_threshold": config.batch_sloc_threshold,
+                "prefilter": config.prefilter, "triage": config.triage,
+                "validate": config.validate, "open_discovery": config.open_discovery,
+                "sdk_governor": {"max_cost_usd": caps[0], "max_tokens": caps[1],
+                                 "max_calls": caps[2]},
+            })
+            # Only construction returns the maintained fixture's real LLMClient;
+            # the original pipeline binds its original durable reservation store.
+            monkeypatch.setattr(transcript, "build_llm_client", lambda **kwargs: bundle.client)
+            options = pipeline.AuditPipelineOpts(
+                target_path=config.target_path, out_dir=config.out_dir,
+                models=[bundle.client.config.primary_model.model_name],
+                max_cost_usd=caps[0], max_tokens=caps[1], max_calls=caps[2],
+                repo_trusted=False, dynamic_validation=False, automatic_witnesses=False)
+            client, models, _ = pipeline._make_llm_client(options)
+            assert client is bundle.client and models == options.models
+            native_config = pipeline._build_orchestrator_config(
+                options, client, models, options.mode)
+            assert native_config.llm_budget_client is client
+            assert native_config._knowledge_checkpoint_requirement == "required"
+            assert native_config._knowledge_checkpoint_policy == "bc63-core-v1"
+            # Select exactly the original pipeline's implemented native source
+            # policy; this does not issue a unit, source or Full capability.
+            config._knowledge_checkpoint_requirement = native_config._knowledge_checkpoint_requirement
+            config._knowledge_checkpoint_policy = native_config._knowledge_checkpoint_policy
+            config.llm_budget_client = client
+            # No config.llm_client: this remains a caller-managed review callback,
+            # not an implicit batch-glance model route.
+            assert config.llm_client is None
+            store = client._attempt_reservation_store
+            assert type(store) is AttemptReservations
+            metadata = load_run_metadata(config.out_dir)
+            assert metadata["status"] == "running"
+            assert valid_identity(metadata["reporting_identity"])
+            assert store.identity == {key: metadata["reporting_identity"][key]
+                                      for key in ("run_id", "pass_id", "attempt_id")}
+            assert store.out_dir == config.out_dir.resolve()
+            # Bootstrap before the watchdog: its time bounds the ready-graph
+            # stop/drain, not first-use policy hashing or lifecycle setup.
+            runtime = normal.initialize_original_normal_runtime(
+                config, deadline_monotonic=time.monotonic() + 30)
+            assert runtime is normal.original_normal_runtime(config)
+            assert runtime._accounting_config is config
+
+            yield bundle, runtime
+            assert store.pending() == []
+            assert (client.reported_spend_usd > 0) is bool(bundle.state["requests"])
+            assert (client.config.max_cost_per_scan,
+                    client.config.max_tokens_per_scan,
+                    client.config.max_calls_per_scan) == caps
+    finally:
+        try:
+            if runtime is not None:
+                runtime.close("owned-ready-graph-budget-control-finished")
+        finally:
+            handle.release()
+
+
+def _original_budget_review(bundle):
+    # Import after the orchestrator bootstrap; use original factory directly.
+    from core.audit.tests.test_original_ordinary_source_producer import make_original_source_review
+    return make_original_source_review(bundle.client)
+
+
+def _observe_ready_graph(monkeypatch):
+    """Observe the actual executor/graph without changing task ownership."""
+    from core.audit import executor
+
+    original = executor.run_executor_sync
+    observations = []
+
+    def observe(graph, *args, **kwargs):
+        row = {"graph": graph, "initial_pending": graph.pending,
+               "initial_total": len(graph)}
+        observations.append(row)
+        try:
+            return original(graph, *args, **kwargs)
+        finally:
+            row["final_pending"] = graph.pending
+
+    monkeypatch.setattr(executor, "run_executor_sync", observe)
+    return observations
+
+
 class TestBatchedPassBudgetTerminal:
-    """Incident regression: the batched (trivial-function) pass
-    submitted EVERY batch to its thread pool up front and checked the
-    rails only in the result-consumption loop. On exhaustion the loop
-    broke — but queued batches were never cancelled, the pool join
-    executed the entire pre-submitted backlog (observed live: many
-    hours of post-exhaustion reviews), and the outcomes the
-    workers completed after the break were never tallied, freezing
-    result.total_cost_usd and blinding the cost-cap rail itself."""
+    """Trivial-function budget stop on the maintained ready-graph executor.
+
+    The old eager per-file batch pool was removed: trivial functions now join
+    the same graph as other units. Undispatched tasks remain pending gaps;
+    the executor drains admitted work instead of waiting for cancelled pool
+    futures. The separate TestQueueDrainCancellation retains the exact stdlib
+    primitive that motivated the historical deadlock regression.
+    """
 
     def test_queued_batches_not_dispatched_after_exhaustion(
-        self, tmp_path: Path, monkeypatch,
+        self, tmp_path: Path, monkeypatch, sdk_clients,
     ):
-        target, out, names = _setup_trivial_target(
-            tmp_path, n_files=6, fns_per_file=4,
-        )
-        # Under test: batch dispatch vs the budget rails. The
-        # sandboxed mechanical-detector prep is incidental here and
-        # dominates wallclock (~40s of real detector runs on the
-        # fixture); the seam has its own wiring tests.
+        target, out, names = _setup_trivial_target(tmp_path, n_files=6, fns_per_file=4)
         import core.audit.orchestrator as orch
         from core.audit import capabilities
 
@@ -502,190 +654,152 @@ class TestBatchedPassBudgetTerminal:
             # by stubbing.
             lambda *args, **kwargs: ({}, set()),
         )
-        client = _FlippableBudgetClient()
+        probe = _FlippableBudgetClient()
         calls: list[str] = []
+        issued_units = []
+        prep_after_stop = []
+        original_prep = orch._try_block_level_context
 
-        def review_fn(ctx, config):
+        def observe_prep(*args, **kwargs):
+            if probe.exhausted:
+                prep_after_stop.append(args)
+            return original_prep(*args, **kwargs)
+
+        monkeypatch.setattr(orch, "_try_block_level_context", observe_prep)
+        graphs = _observe_ready_graph(monkeypatch)
+
+        def on_wire(request):
+            from core.audit import primary_review_input as primary
+            receipt = primary._active_primary.get()
+            assert receipt is not None
+            ctx = receipt.context
+            assert primary.native_primary_input(ctx) is receipt
+            lease = runtime._resume_original_issued_unit(runtime._gap_key(
+                {"file": ctx["file"], "name": ctx["function"], "line_start": ctx["line_start"]}))
+            assert lease is not None and lease.runtime is runtime
+            assert not lease.retired.is_set() and not lease.lease.closed.is_set()
+            issued_units.append(lease)
             calls.append(ctx["function"])
             if len(calls) >= 4:
-                # First batch paid for — the cap is now exhausted.
-                client.exhausted = True
-            return ReviewOutcome(
-                file=ctx["file"], function=ctx["function"],
-                status="clean", body="ok", cost_usd=0.5,
-            )
+                probe.exhausted = True
 
-        cfg = _config(
-            target, out,
-            batch_sloc_threshold=15,
-            llm_budget_client=client,
-        )
-        result = run_orchestrator(cfg, review_fn)
 
-        # The first batch (4 functions in one file) was reviewed; the
-        # five queued batches were cancelled or worker-gated — never
-        # dispatched. Pre-fix every one of the 24 functions was
-        # reviewed after exhaustion.
-        assert len(calls) <= 8, (
-            f"{len(calls)} reviews dispatched — queued batches ran "
-            f"after budget exhaustion"
-        )
-        # Every dispatched review's outcome is tallied — pre-fix the
-        # consumption loop broke and completed outcomes vanished from
-        # the result (journal had them; the ledger froze).
+        # Isolate review-loop ledger stops from unrelated end-phase reserves.
+        cfg = _config(target, out, batch_sloc_threshold=15, triage=False,
+                      deepen_reserve_fraction=0.0, study_reserve_fraction=0.0,
+                      iris=False, sage_recall=False, immediate_verify=False,
+                      sweep_validate_findings=False, max_refinements=0,
+                      study_concept_seeding=False)
+        with _native_budget_probe_case(cfg, probe, sdk_clients, monkeypatch, cap=0.22) as (bundle, runtime):
+            bundle.state["handler"] = on_wire
+            review_fn = _original_budget_review(bundle)
+            result = run_orchestrator(cfg, review_fn)
+
+        # Same admission/tally oracle as the historical incident, now measured
+        # against actual function units rather than an obsolete four-item batch.
+        assert 0 < len(calls) <= 8, (
+            f"{len(calls)} reviews dispatched — queued work ran after exhaustion")
+        assert probe.exhausted and prep_after_stop == []
+        assert len(issued_units) == len(calls)
+        assert all(unit.retired.is_set() and unit.lease.closed.is_set() for unit in issued_units)
         assert result.reviewed == len(calls)
-        assert result.total_cost_usd == pytest.approx(0.5 * len(calls))
+        assert result.total_cost_usd == pytest.approx(bundle.client.reported_spend_usd)
         assert result.terminated_by == "llm_budget_exceeded"
-        # Journal agrees with the tally.
         assert len(_journal_functions(out)) == len(calls)
+        assert len(graphs) == 1
+        assert graphs[0]["initial_total"] == graphs[0]["initial_pending"] == len(names)
+        assert graphs[0]["final_pending"] == len(names) - len(calls) > 0
+        checklist = json.loads((out / "checklist.json").read_text())
+        gaps = compute_gaps(checklist, [], out_dir=out)
+        assert {g["name"] for g in gaps} == set(names) - set(calls)
 
     def test_exhaustion_with_queued_batches_terminates(
-        self, tmp_path: Path, monkeypatch,
+        self, tmp_path: Path, monkeypatch, sdk_clients,
     ):
-        """Deadlock regression: exhaustion firing while batches are
-        still QUEUED must terminate the pass, not hang it.
+        """An admitted unit retires; undispatched ready tasks stay gaps.
 
-        ``pool.shutdown(cancel_futures=True)`` cancels queued batches
-        by draining the pool's work queue — so no worker ever pops
-        them, and nothing ever notifies a completion waiter for them
-        (see ``TestQueueDrainCancellation`` for the primitive pin).
-        Pre-fix the harvest loop iterated ``as_completed`` over ALL
-        submitted futures and therefore blocked forever on the
-        drain-cancelled ones: a capped run whose cost rail fired with
-        batches still queued hung its batched pass indefinitely.
-
-        The sibling test above cannot reach this shape: its rail-
-        refused batches complete instantly, so the single worker has
-        drained the whole queue before the consumer's shutdown runs
-        and nothing is left to cancel. Here the worker is held INSIDE
-        its pre-batch rail check (post-exhaustion only) until the
-        queue drain has actually happened, guaranteeing batches are
-        still pending when ``cancel_futures=True`` fires:
-
-        1. the only worker reviews batch 1; its last review flips the
-           client ledger to exhausted;
-        2. the worker picks up batch 2 — its rail check now blocks on
-           ``queue_drained``;
-        3. the consumer tallies batch 1, sees exhaustion, and calls
-           ``shutdown(cancel_futures=True)``: batches 3..6 are
-           cancelled while pending, then the instrumented pool sets
-           ``queue_drained``;
-        4. the worker wakes, rail-refuses batch 2, and exits — the
-           consumer must now terminate with four cancelled futures
-           that will never complete.
+        No old pool is installed or fake future is cancelled. The genuine
+        executor's pending-task count proves a backlog still exists when
+        exhaustion fires; a watchdog bounds draining the already admitted unit.
         """
         import core.audit.orchestrator as orch
-        with scoped_function_imports(orch, ('_run_audit_body',), {"concurrent.futures": concurrent.futures}) as imports:
-            target, out, _names = _setup_trivial_target(
-                tmp_path, n_files=6, fns_per_file=4,
-            )
-            from core.audit import capabilities
+        from core.audit import capabilities
+        target, out, names = _setup_trivial_target(tmp_path, n_files=6, fns_per_file=4)
+        monkeypatch.setattr(capabilities, "probe_capabilities",
+                            lambda *a, **kw: capabilities.AuditCapabilities())
+        monkeypatch.setattr(orch, "_study_consumer", lambda *a, **kw: None)
+        monkeypatch.setattr(orch, "_run_mechanical_detectors", lambda *args, **kwargs: ({}, set()))
+        probe = _FlippableBudgetClient()
+        graphs = _observe_ready_graph(monkeypatch)
+        calls: list[str] = []
+        pending_at_stop = []
+        issued_units = []
+        released = threading.Event()
+        entered = threading.Event()
 
-            # The eight-second watchdog bounds cancellation/harvest, not
-            # unrelated host-tool discovery or background model study.
-            monkeypatch.setattr(
-                capabilities, "probe_capabilities",
-                lambda *a, **kw: capabilities.AuditCapabilities(),
-            )
-            monkeypatch.setattr(orch, "_study_consumer", lambda *a, **kw: None)
-            monkeypatch.setattr(
-                orch, "_run_mechanical_detectors",
-                lambda *args, **kwargs: ({}, set()),
-            )
+        def on_wire(request):
+            from core.audit import primary_review_input as primary
+            receipt = primary._active_primary.get()
+            assert receipt is not None
+            ctx = receipt.context
+            assert primary.native_primary_input(ctx) is receipt
+            lease = runtime._resume_original_issued_unit(runtime._gap_key(
+                {"file": ctx["file"], "name": ctx["function"], "line_start": ctx["line_start"]}))
+            assert lease is not None and lease.runtime is runtime
+            assert not lease.retired.is_set() and not lease.lease.closed.is_set()
+            issued_units.append(lease)
+            calls.append(ctx["function"])
+            assert len(graphs) == 1
+            pending_at_stop.append(graphs[0]["graph"].pending)
+            probe.exhausted = True
+            entered.set()
+            # The original admitted unit is still active at this boundary.
+            # Release it only after the observer has seen the pending backlog.
+            assert released.wait(timeout=15)
 
-            client = _FlippableBudgetClient()
-            queue_drained = threading.Event()
 
-            real_check = orch._check_budget
+        # Isolate review-loop ledger stops from unrelated end-phase reserves.
+        cfg = _config(target, out, batch_sloc_threshold=15, triage=False,
+                      deepen_reserve_fraction=0.0, study_reserve_fraction=0.0,
+                      joern_overrides={"enabled": False}, iris=False, sage_recall=False,
+                      immediate_verify=False, sweep_validate_findings=False,
+                      max_refinements=0, study_concept_seeding=False)
+        with _native_budget_probe_case(cfg, probe, sdk_clients, monkeypatch) as (bundle, runtime):
+            bundle.state["handler"] = on_wire
+            review_fn = _original_budget_review(bundle)
+            box, errors = [], []
+            def run():
+                try:
+                    box.append(run_orchestrator(cfg, review_fn))
+                except BaseException as error:
+                    errors.append(error)
 
-            def gated_check(config, start_time, result):
-                # Hold post-exhaustion WORKER rail checks until the
-                # consumer's cancel_futures drain has run. The consumer's
-                # own checks (main run thread) pass straight through.
-                if (
-                    client.exhausted
-                    and threading.current_thread().name.startswith(
-                        "ThreadPoolExecutor",
-                    )
-                ):
-                    queue_drained.wait(timeout=15)
-                return real_check(config, start_time, result)
-
-            monkeypatch.setattr(orch, "_check_budget", gated_check)
-
-            class _SignalOnCancelDrain(ThreadPoolExecutor):
-                """Signals AFTER shutdown's queue drain cancelled the
-                pending futures — the only point that is causally ordered
-                after the cancellations the regression needs in place."""
-
-                def shutdown(self, wait=True, *, cancel_futures=False):
-                    super().shutdown(wait=wait, cancel_futures=cancel_futures)
-                    if cancel_futures:
-                        queue_drained.set()
-
-            # The batched pass imports ThreadPoolExecutor from
-            # concurrent.futures at call time; the private import view
-            # keeps this executor override on the audit body.
-            patch_module_attribute(monkeypatch, imports, "concurrent.futures", "ThreadPoolExecutor", _SignalOnCancelDrain,
-            )
-
-            calls: list[str] = []
-
-            def review_fn(ctx, config):
-                calls.append(ctx["function"])
-                if len(calls) >= 4:
-                    # First batch paid for — the cap is now exhausted.
-                    client.exhausted = True
-                return ReviewOutcome(
-                    file=ctx["file"], function=ctx["function"],
-                    status="clean", body="ok", cost_usd=0.5,
-                )
-
-            cfg = _config(
-                target, out,
-                batch_sloc_threshold=15,
-                llm_budget_client=client,
-                # The Joern lifecycle is incidental to this seam and
-                # dominates wallclock on joern-equipped hosts; the
-                # watchdog below needs the healthy run to be fast.
-                joern_overrides={"enabled": False},
-                iris=False,
-                sage_recall=False,
-                immediate_verify=False,
-                sweep_validate_findings=False,
-                max_refinements=0,
-            )
-
-            box: list = []
-            runner = threading.Thread(
-                target=lambda: box.append(run_orchestrator(cfg, review_fn)),
-                daemon=True,
-                name="audit-under-test",
-            )
+            runner = threading.Thread(target=run, daemon=True, name="audit-under-test")
             runner.start()
-            runner.join(timeout=8.0)
-            if runner.is_alive():
-                queue_drained.set()  # unwedge the held worker before failing
-                runner.join(timeout=1.0)
-                pytest.fail(
-                    "batched pass hung after budget exhaustion with queued "
-                    "batches — the harvest loop never terminated on the "
-                    "drain-cancelled futures",
-                )
-
+            try:
+                assert entered.wait(timeout=8), "review did not reach the genuine ready executor"
+                assert pending_at_stop and pending_at_stop[0] == len(names)
+                released.set()
+                runner.join(timeout=8)
+                assert not runner.is_alive(), "ready executor hung after budget exhaustion with queued work"
+                if errors:
+                    raise errors[0]
+                assert len(box) == 1
+            finally:
+                released.set()
+                runner.join(timeout=15)
             result = box[0]
-            # Batch 1 reviewed; batch 2 worker-gated; batches 3..6
-            # cancelled while pending — never dispatched.
-            assert len(calls) == 4, (
-                f"{len(calls)} reviews dispatched — queued batches ran "
-                f"after budget exhaustion"
-            )
-            # Every dispatched review's outcome is tallied, including any
-            # that complete during the shutdown itself.
-            assert result.reviewed == len(calls)
-            assert result.total_cost_usd == pytest.approx(0.5 * len(calls))
-            assert result.terminated_by == "llm_budget_exceeded"
-            assert len(_journal_functions(out)) == len(calls)
+
+        assert len(calls) == len(issued_units) == 1
+        assert issued_units[0].retired.is_set() and issued_units[0].lease.closed.is_set()
+        assert graphs[0]["final_pending"] == len(names) - len(calls) > 0
+        assert result.reviewed == len(calls)
+        assert result.total_cost_usd == pytest.approx(bundle.client.reported_spend_usd)
+        assert result.terminated_by == "llm_budget_exceeded"
+        assert len(_journal_functions(out)) == len(calls)
+        checklist = json.loads((out / "checklist.json").read_text())
+        gaps = compute_gaps(checklist, [], out_dir=out)
+        assert {g["name"] for g in gaps} == set(names) - set(calls)
 
 
 class TestQueueDrainCancellation:

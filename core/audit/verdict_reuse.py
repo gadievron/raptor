@@ -41,6 +41,10 @@ def outcome_from_entry(entry: Any) -> Any:
     """
     from .orchestrator import ReviewOutcome
 
+    from core.coverage.ordinary_commit import require_no_reuse
+    from .ordinary_verdict_reuse import allow_original_import_projection
+    if not allow_original_import_projection(entry):
+        require_no_reuse(entry)  # Only the actual one-use maintained import projects G DATA.
     origin = getattr(entry, "reused_from_run", None) or entry.run_id
     hypotheses = [
         h for h in (entry.hypotheses or [])
@@ -148,6 +152,7 @@ def import_reused_verdicts(
     joern_server: Any = None,
     reviewed_outcomes: Any = None,
     same_run: bool = False,
+    acknowledged_imports: dict | None = None,
 ) -> int:
     """Materialise reuse candidates as outcomes on this run.
 
@@ -195,9 +200,25 @@ def import_reused_verdicts(
         entry = candidates[key]
         if key in already:
             continue
+        import_capability = None
+        import_span = None
+        import_ack = None
         try:
-            outcome = outcome_from_entry(entry)
-        except Exception:
+            from core.coverage.ordinary_commit import has_descriptor
+            if has_descriptor(entry):
+                from .ordinary_verdict_reuse import (
+                    consume_original_fold_candidate, construct_original_import_outcome,
+                    original_import_span,
+                )
+                import_capability = consume_original_fold_candidate(entry, key, config)
+                outcome = construct_original_import_outcome(import_capability)
+                import_span = original_import_span(import_capability)
+            else:
+                outcome = outcome_from_entry(entry)
+        except Exception as exc:
+            from .ordinary_primary_publication import _protected
+            if has_descriptor(entry) and _protected(exc):
+                raise
             logger.debug(
                 "verdict reuse: could not build outcome for %s",
                 key, exc_info=True,
@@ -220,7 +241,10 @@ def import_reused_verdicts(
                     evidence_index=evidence_index,
                     joern_server=joern_server,
                 )
-            except Exception:
+            except Exception as exc:
+                from .ordinary_primary_publication import _protected
+                if import_capability is not None and _protected(exc):
+                    raise
                 logger.debug(
                     "verdict reuse: sweep validation failed for %s",
                     key, exc_info=True,
@@ -259,7 +283,10 @@ def import_reused_verdicts(
                     dispatched_tools=outcome.tools_dispatched,
                     joern_server=joern_server,
                 )
-            except Exception:
+            except Exception as exc:
+                from .ordinary_primary_publication import _protected
+                if import_capability is not None and _protected(exc):
+                    raise
                 logger.debug(
                     "verdict reuse: proactive validation failed for %s",
                     key, exc_info=True,
@@ -268,20 +295,32 @@ def import_reused_verdicts(
         gap = {
             "file": entry.file,
             "name": entry.function,
-            "line_start": entry.line_start or 0,
-            "line_end": entry.line_end,
+            "line_start": import_span[0] if import_span is not None else (entry.line_start or 0),
+            "line_end": import_span[1] if import_span is not None else entry.line_end,
             "strategies": list(entry.strategies or []),
         }
         try:
-            if collector is not None:
+            if import_capability is not None:
+                from .ordinary_verdict_reuse import publish_original_import
+                import_ack = publish_original_import(import_capability, outcome, gap, config)
+            elif collector is not None:
                 collector.submit(outcome, gap)
             else:
                 _commit_outcome(config, outcome, gap)
-        except Exception:
+        except Exception as exc:
+            from .ordinary_primary_publication import _protected
+            if has_descriptor(entry) and _protected(exc):
+                raise
             logger.warning(
                 "verdict reuse: commit failed for %s", key, exc_info=True,
             )
+            if import_capability is not None:
+                continue  # A G import earns no tally without its actual durable ACK.
 
+        if import_capability is not None and acknowledged_imports is not None:
+            # DATA output from the actual successful original durable producer.
+            # A failed import never reaches this point or suppresses a gap.
+            acknowledged_imports[key] = import_ack
         _tally_outcome(result, outcome, reused=True)
         if reviewed_outcomes is not None:
             reviewed_outcomes[key] = outcome

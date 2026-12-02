@@ -9,6 +9,9 @@ per-call — batching it adds complexity for no gain.
 
 from __future__ import annotations
 
+from core.audit.binary_endpoint_registry import SEALED_ACCESSOR as _BINARY_ACCESSOR_BINDING
+from types import FunctionType as _BinaryFunctionType, ModuleType as _BinaryModuleType
+
 import contextlib
 import logging
 import threading
@@ -274,6 +277,8 @@ def _inherited_strategies(
             found = _lookup(cached[1])
         return found
 
+
+from .original_full_publication import original_full_collector_invocation
 
 def append_journal_for_outcome(
     *,
@@ -964,6 +969,13 @@ def append_journal_for_outcome(
         return None
 
 
+# Seal the actual module binding after its original implementation is defined;
+# a caller-supplied replacement function cannot manufacture this occurrence.
+from .ordinary_primary_publication import seal_original_collector
+append_journal_for_outcome=seal_original_collector(append_journal_for_outcome)
+append_journal_for_outcome=original_full_collector_invocation(append_journal_for_outcome)
+
+
 def journal_acknowledges_outcome(acknowledgement, outcome, gap) -> bool:
     """Require the exact occurrence and verdict acknowledged by the writer."""
     matched = (isinstance(acknowledgement, ReviewJournalEntry)
@@ -1198,3 +1210,7 @@ class Collector:
                 written += 1
         finally:
             del self._log_entries[:written]
+
+
+from .ordinary_primary_publication import original_acknowledged_display as _bind_G_collector_display
+Collector._record_acknowledged_outcome = _bind_G_collector_display(Collector._record_acknowledged_outcome)  # type: ignore[method-assign]  # Original enrolled function decorator preserves the method ABI.

@@ -1827,7 +1827,7 @@ def make_review_fn(
         raw_ev = result.get("evidence_tool") or ""
         evidence_tool = _normalize_evidence_tool(raw_ev)
 
-        return ReviewOutcome(
+        outcome = ReviewOutcome(
             file=ctx["file"],
             function=ctx["function"],
             status=status,

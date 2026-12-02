@@ -17,6 +17,7 @@ from core.audit.shared_state import SharedState
 from core.audit.tests.test_study_claim_retention import _owned_review_caches as _owned_review_caches
 from core.coverage.journal import load_entries
 from core.llm.providers import StructuredResponse
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 from core.testing.audit_shutdown import isolated_audit_shutdown
 from core.testing.module_views import module_function_view
 
@@ -235,62 +236,63 @@ def test_private_module_view_owns_body_delegate_without_changing_shared_binding(
 
 
 @pytest.mark.parametrize("phase", ["current", "changed", "tallied"])
-def test_real_ack_before_tally_abort_keeps_one_consistent_current_assessment(tmp_path, monkeypatch, phase):
-    import builtins
-    from types import ModuleType
+def test_real_ack_before_tally_abort_keeps_one_consistent_current_assessment(
+        sdk_clients, tmp_path, monkeypatch, phase):
     from core.analysis import summaries
+    from core.audit.tests.test_original_ordinary_source_producer import original_native_case
+    from core.audit.tests.test_original_flow_member_ack import invoke_acknowledged_processor
+    from core.coverage.ordinary_commit import row_admitted
 
-    case = _initial_case(tmp_path, monkeypatch)
-    runtime, result, reviewed = case["runtime"], case["result"], case["reviewed"]
-    primary = RuntimeError("owned abort after initial alias publication")
-    published = []
+    with original_native_case(sdk_clients, tmp_path, token_cap=30000) as (runtime, config, ctx, bundle):
+        prior = orch.ReviewOutcome("unit.py", "caller", "suspicious",
+            "Prior concern remains unresolved", line=3, cost_usd=.2,
+            hypothesis="An earlier independent concern")
+        gap = {"file":"unit.py", "name":"caller", "line_start":3, "line_end":4}
+        assert append_journal_for_outcome(out_dir=config.out_dir, target_path=config.target_path,
+            run_id=config.out_dir.name, outcome=prior, gap=gap) is not None
+        result = orch.OrchestratorResult()
+        orch._tally_outcome(result, prior)
+        reviewed = orch._LockedOutcomes()
+        reviewed["unit.py:caller"] = prior
+        primary = RuntimeError("owned abort after initial alias publication")
+        published = []
+        original_tally = orch._tally_outcome
 
-    def fail_summary(*args, **kwargs):
+        def fail_summary(*args, **kwargs):
+            if phase == "tallied":
+                return None
+            fresh = reviewed["unit.py:caller"]
+            assert fresh is not prior and not result.outcomes
+            rows = load_entries(config.out_dir, fresh=True)
+            assert len(rows) == 2 and row_admitted(rows[-1], out_dir=config.out_dir)
+            published.append(fresh)
+            if phase == "changed":
+                path = config.target_path / "unit.py"
+                path.write_text(path.read_text() + "# owned source change after ACK\n")
+            raise primary
+
+        def abort_after_tally(actual_result, outcome, **kwargs):
+            original_tally(actual_result, outcome, **kwargs)
+            published.append(outcome)
+            raise primary
+
+        monkeypatch.setattr(summaries, "summary_from_review_result", fail_summary)
         if phase == "tallied":
-            return None
-        fresh = reviewed["unit.c:f"]
-        assert fresh is not case["prior"]
-        assert not result.outcomes
-        assert len(load_entries(case["out"], fresh=True)) == 2
-        published.append(fresh)
-        if phase == "changed":
-            path = case["target"] / "unit.c"
-            path.write_text(path.read_text() + "/* owned source change after ACK */\n")
-        raise primary
-
-    private_summaries = ModuleType(summaries.__name__)
-    vars(private_summaries).update(vars(summaries))
-    private_summaries.summary_from_review_result = fail_summary
-
-    def import_local(name, globals=None, locals=None, fromlist=(), level=0):
-        if level == 0 and name == "core.analysis.summaries":
-            return private_summaries
-        return builtins.__import__(name, globals, locals, fromlist, level)
-
-    def abort_after_tally(actual_result, outcome, **kwargs):
-        orch._tally_outcome(actual_result, outcome, **kwargs)
-        published.append(outcome)
-        raise primary
-
-    names = ("_correlated_mech_detector_tool", "_gather_library_candidates", "_get_llm_client", "_proactive_validate")
-    bindings = {name: getattr(case["private"], name) for name in names}
-    if phase == "tallied":
-        bindings["_tally_outcome"] = abort_after_tally
-    private = module_function_view(orch, bindings=bindings, import_hook=import_local)
-    try:
-        shared = SharedState(checklist=case["checklist"], taint_summary_results={})
-        with isolated_audit_shutdown(private), pytest.raises(RuntimeError) as caught:
-            runtime.wrap_unit(private.review_one_function)(case["gap"], shared, case["config"],
-                make_review_fn(case["client"], escalate_clean=False), result, reviewed_outcomes=reviewed,
-                collector=Collector(out_dir=case["out"], target_path=case["target"], run_id=case["out"].name),
-                knowledge_runtime=runtime)
+            monkeypatch.setattr(orch, "_tally_outcome", abort_after_tally)
+        def configure(actual_config, shared, actual_gap):
+            shared.taint_summary_results = {}
+        with pytest.raises(RuntimeError) as caught:
+            invoke_acknowledged_processor(runtime, config, bundle, status="suspicious",
+                configure=configure, prior_result=result, reviewed_outcomes=reviewed)
         assert caught.value is primary and len(published) == 1
-        assert len(case["calls"]) == sum(runtime._calls.values()) == 1
-        assert len(load_entries(case["out"], fresh=True)) == 2
-        expected = case["prior"] if phase == "changed" else published[0]
+        assert len(bundle.state["requests"]) == sum(runtime._calls.values()) == 1
+        assert len(load_entries(config.out_dir, fresh=True)) == 2
+        expected = prior if phase == "changed" else published[0]
         assert len(result.outcomes) == 1 and result.outcomes[0] is expected
-        assert reviewed["unit.c:f"] is expected
-        assert result.total_cost_usd == pytest.approx(.325)
+        assert reviewed["unit.py:caller"] is expected
+        store = bundle.client._attempt_reservation_store
+        assert store.known_spend_usd > 0
+        assert store.pending() == [] and bundle.client.pending_usage_reservations == []
+        assert not bundle.client._prepared_resource_reservations
+        assert result.total_cost_usd == pytest.approx(.2 + store.known_spend_usd)
         assert result.reviewed == result.suspicious == 1
-    finally:
-        runtime.close("test_complete")
