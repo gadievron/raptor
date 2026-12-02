@@ -769,8 +769,10 @@ REVIEW_SCHEMA = {
                     "file": {"type": "string"},
                     "function": {"type": "string"},
                     "line_start": {"type": "integer", "minimum": 0,
+                                   "x-raptor-preserve-raw-audit-coordinate": True,
                                    "description": "Source start line, or zero for an explicitly addressed binary caller."},
                     "address": {"type": "integer", "minimum": 0,
+                                "x-raptor-preserve-raw-audit-coordinate": True,
                                 "description": "Binary caller start address from recorded context; omit for source callers."},
                     "reason": {"type": "string", "description": "What additional review needs this code; a question is allowed."},
                 },
@@ -797,7 +799,8 @@ REVIEW_SCHEMA = {
                                 "type": "string"
                             },
                             "line": {
-                                "type": "integer"
+                                "type": "integer",
+                                "x-raptor-preserve-raw-audit-coordinate": True
                             }
                         },
                         "required": [

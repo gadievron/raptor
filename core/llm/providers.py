@@ -2950,6 +2950,8 @@ class AnthropicProvider(LLMProvider):
         # Must precede from_anthropic so instructor wraps the
         # transport-aware ``create``.
         _streamify_messages_create(self.client)
+        from .anthropic_strict_tools import install_strict_tool_adapter
+        install_strict_tool_adapter(self.client)
         self._init_instructor(lambda: instructor.from_anthropic(self.client))
 
         # SSE capability for the per-call streaming opt-in. True for
@@ -3189,6 +3191,56 @@ class AnthropicProvider(LLMProvider):
     def generate_structured(self, prompt: str, schema: dict[str, Any],
                            system_prompt: str | None = None,
                            **kwargs) -> StructuredResponse:
+        from .anthropic_strict_tools import (
+            NativeStrictSchemaUnavailable, native_haiku_surface,
+            project_strict_schema, strict_tool_scope,
+        )
+        kwargs.pop("_native_strict_selected", None)
+        selected = native_haiku_surface(self, anthropic)
+        if not selected:
+            return self._generate_structured_transport(
+                prompt, schema, system_prompt=system_prompt, **kwargs)
+        if self.instructor_client is None:
+            return self._generate_structured_transport(
+                prompt, schema, system_prompt=system_prompt, **kwargs)
+        try:
+            projection = project_strict_schema(schema)
+        except NativeStrictSchemaUnavailable:
+            # Select the original validation transport BEFORE any attempt.
+            # Unsupported native grammar must not break an existing schema,
+            # and must never trigger a second wire call after native dispatch.
+            logger.debug("Native strict schema unavailable; retaining original validation transport")
+            return self._generate_structured_transport(
+                prompt, schema, system_prompt=system_prompt, **kwargs)
+        logger.debug("Anthropic native structural projection original=%s wire=%s",
+                     projection.original_sha256, projection.wire_sha256)
+        protocol = (
+            "Native tool transport: return the requested tool input, not its JSON schema. "
+            "Follow its exact required keys and enums. Optional original fields use "
+            "machine presence arrays: [] means omitted, [value] means present. "
+            "Never put more than one value in a presence array. This encoding is "
+            "transport metadata, not evidence or permission to invent source facts. "
+            "Original required fields keep their declared values, not presence arrays."
+        )
+        if projection.json_optionals:
+            protocol = (
+                "Native audited review transport: return tool input, never its JSON schema. "
+                "Original REQUIRED fields keep their normal types and enums. Each object's "
+                "optional original fields go in __raptor_optional_json as one JSON-encoded "
+                "OBJECT STRING; use {} when none are present. Do not repeat required fields "
+                "or add foreign keys there. Preserve null versus omission only where allowed. "
+                "Original local validators and source registrars remain authoritative; this "
+                "transport is not evidence or permission to invent facts. Original field contract:\n"
+                + projection.original_json)
+        native_system = (system_prompt + "\n\n" if system_prompt else "") + protocol
+        with strict_tool_scope(self.client, projection):
+            return self._generate_structured_transport(
+                prompt, schema, system_prompt=native_system,
+                _native_strict_selected=True, **kwargs)
+
+    def _generate_structured_transport(self, prompt: str, schema: dict[str, Any],
+                                      system_prompt: str | None = None,
+                                      **kwargs) -> StructuredResponse:
         """Generate structured output using Instructor (or JSON fallback).
 
         ``stream=True`` opts this one call onto the streaming
@@ -3224,6 +3276,9 @@ class AnthropicProvider(LLMProvider):
         native_strict = kwargs.pop("_native_strict_selected", False) is True
         governed = kwargs.pop("_governed_single_attempt", False) is True
         pydantic_model = _dict_schema_to_pydantic(schema)
+        if native_strict:
+            from .anthropic_strict_tools import project_strict_schema, wire_response_model
+            pydantic_model = wire_response_model(pydantic_model, project_strict_schema(schema))
         # See OpenAI provider — caller-supplied temperature must
         # reach the API for DispatchTask's per-task temperatures
         # (analysis 0.2, consensus 0.3) to take effect.
