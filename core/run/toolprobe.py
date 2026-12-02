@@ -122,6 +122,8 @@ class ToolInfo:
 @contextmanager
 def _probe_environment(isolated_home: bool):
     env = safe_subprocess_env(strip_target_markers=True)
+    # Version discovery must not populate shared interpreter bytecode caches.
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     if not isolated_home:
         yield env
         return

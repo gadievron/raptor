@@ -109,7 +109,9 @@ class TestProbe:
                 stdout="", stderr="", returncode=0)
             probe("sometool")
             assert mock_env.called
-            assert mock_run.call_args.kwargs["env"] == {"PATH": "/sanitised"}
+            assert mock_run.call_args.kwargs["env"] == {
+                "PATH": "/sanitised", "PYTHONDONTWRITEBYTECODE": "1",
+            }
 
     def test_probe_env_fails_closed_without_core_config(self, monkeypatch):
         # Pre-fix the probe's env helper returned None when
@@ -232,3 +234,25 @@ def _owned_probe_scratch():
         "_RUNTIME_DIR_PREFIXES": set(tmp_reaper._RUNTIME_DIR_PREFIXES),
     }), isolated_scratch_keepalive():
         yield
+
+
+@pytest.mark.parametrize("isolated_home", [False, True])
+def test_python_version_probe_does_not_write_bytecode(tmp_path, monkeypatch, isolated_home):
+    import os
+    import sys
+
+    module = tmp_path / "owned_probe_version.py"
+    module.write_text('VERSION = "1.2.3"\n')
+    tool = tmp_path / "owned-probe"
+    tool.write_text(
+        f"#!{sys.executable}\n"
+        "import owned_probe_version\n"
+        "print(owned_probe_version.VERSION)\n"
+    )
+    tool.chmod(0o700)
+    monkeypatch.delenv("PYTHONDONTWRITEBYTECODE", raising=False)
+    info = probe(str(tool), isolated_home=isolated_home)
+    assert info is not None and info.returncode == 0
+    assert info.first_line == "1.2.3"
+    assert not (tmp_path / "__pycache__").exists()
+    assert "PYTHONDONTWRITEBYTECODE" not in os.environ
