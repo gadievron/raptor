@@ -116,7 +116,10 @@ def _git(repo_dir: Path, *args: str, untrusted: bool = False) -> str | None:
     # Force the read-only policy after sanitization; never trust an ambient value
     # or broaden the subprocess environment allowlist.
     env = dict(env, GIT_OPTIONAL_LOCKS="0")
-    cmd = ["git", "-C", str(repo_dir), *args]
+    # Porcelain diff can auto-refresh a stat-stale index independently of
+    # optional-lock policy. Override the observer's refresh policy per command;
+    # never change repository config or skip the existing tracked diff/hash.
+    cmd = ["git", "-c", "diff.autoRefreshIndex=false", "-C", str(repo_dir), *args]
     try:
         result = subprocess.run(
             cmd,

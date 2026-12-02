@@ -26,7 +26,8 @@ def test_trusted_git_forces_no_optional_locks_after_sanitization(monkeypatch, sa
     assert sanitized == original  # No mutation of sanitizer-owned state.
     assert len(seen) == 1
     argv, kwargs = seen[0]
-    assert argv == ["git", "-C", "/test-owned-checkout", "status", "--porcelain"]
+    assert argv == ["git", "-c", "diff.autoRefreshIndex=false",
+                    "-C", "/test-owned-checkout", "status", "--porcelain"]
     assert kwargs == {"capture_output": True, "text": True,
         "timeout": provenance._GIT_TIMEOUT_S,
         "env": {**original, "GIT_OPTIONAL_LOCKS": "0"}, "check": False}
