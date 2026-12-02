@@ -130,6 +130,23 @@ def test_collect_gcov_oversize_report_skipped(tmp_path, monkeypatch):
     assert collect_mod.collect_gcov(tmp_path) == {}
 
 
+def test_collect_gcov_attributes_synthetic_source_sections(tmp_path, monkeypatch):
+    (tmp_path / "x.gcda").touch()
+    seen = []
+
+    def fake_run(argv, *, target, env, **kwargs):
+        seen.append((argv, target))
+        Path(env["RAPTOR_GCOV_OUT"]).write_text(
+            "        -:    0:Source:m.c\n        1:    2:main\n"
+            "        -:    0:Source:inl.h\n        1:    7:inline\n")
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(collect_mod, "_sandboxed_run", fake_run)
+    assert collect_gcov(tmp_path) == {"m.c": {2}, "inl.h": {7}}
+    assert len(seen) == 1
+    assert seen[0][1] == str(tmp_path)
+
+
 def _make_drcov(path, modpath, base, bbs):
     """Write a minimal drcov v2 file: text header + module table + packed BBs.
     bbs: list of (start_offset, size)."""
@@ -247,6 +264,7 @@ def test_collect_addr2line_live(_a2l_prog):
 
 
 @pytest.mark.skipif(not _HAVE_GCOV, reason="gcc/gcov not available")
+@pytest.mark.slow
 def test_collect_gcov_live(tmp_path):
     src = tmp_path / "prog.c"
     src.write_text(
@@ -264,6 +282,7 @@ def test_collect_gcov_live(tmp_path):
 
 
 @pytest.mark.skipif(not _HAVE_GCOV, reason="gcc/gcov not available")
+@pytest.mark.slow
 def test_collect_gcov_never_writes_into_the_build_tree(tmp_path):
     """gcov must run in a private temp cwd: a pre-planted symlink at
     the ``<src>.gcov`` output name in the (attacker-influenced) build
@@ -295,6 +314,7 @@ def test_collect_gcov_never_writes_into_the_build_tree(tmp_path):
 
 
 @pytest.mark.skipif(not _HAVE_GCOV, reason="gcc/gcov not available")
+@pytest.mark.slow
 def test_collect_gcov_attributes_multi_source_sections(tmp_path):
     """One .gcda covers every source that fed the object (main file +
     headers with inline functions); each section must be attributed

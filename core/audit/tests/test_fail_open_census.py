@@ -367,8 +367,14 @@ def census_prep(tmp_path_factory, _launch_signing_home):
         _real_mechanical = orch._run_mechanical_detectors
         orch._run_mechanical_detectors = lambda *args, **kwargs: ({}, set())
         try:
-            with patch.object(orch, "_resolve_joern_evidence_raw", return_value=({}, None)):
+            from core.audit import capabilities
+            # Tool discovery (including host JVM startup) is incidental to
+            # the real census/seeding/journal path exercised here.
+            with patch.object(capabilities, "probe_capabilities",
+                              return_value=capabilities.AuditCapabilities()) as probe, \
+                    patch.object(orch, "_resolve_joern_evidence_raw", return_value=({}, None)):
                 prep = _compute_audit_prep(config)
+                probe.assert_called_once()
         finally:
             orch._run_mechanical_detectors = _real_mechanical
         assert prep is not None

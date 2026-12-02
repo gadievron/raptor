@@ -32,7 +32,6 @@ from core.audit.orchestrator import (
 # ------------------------------------------------------------------
 
 
-from core.testing.module_bindings import patch_module_attribute
 
 
 class TestExtractConceptDotted:
@@ -581,7 +580,7 @@ def _stub_prep(monkeypatch, out_dir, calls=None):
         }))
         return types.SimpleNamespace(returncode=0, stderr="")
 
-    patch_module_attribute(monkeypatch, _orch, 'subprocess', "run", fake_run)
+    monkeypatch.setattr(_orch, "_run_study_prep", fake_run)
     return recorded
 
 
@@ -615,7 +614,7 @@ def _stub_run_study(monkeypatch, out_dir, concepts, *, tier="mechanical"):
     monkeypatch.setattr(_study_mod, "run_study", fake_run_study)
 
 
-def _run_loop(config, queue, *, reviewed=None):
+def _run_loop(config, queue, *, reviewed=None, state=None):
     shared = types.SimpleNamespace(domain_model=None)
     _study_consumer_loop(
         queue, config, shared, lambda ctx, cfg: None,
@@ -628,6 +627,7 @@ def _run_loop(config, queue, *, reviewed=None):
         entry_points=set(),
         start_time=time.monotonic(),
         on_progress=None,
+        state=state,
     )
     return shared
 
@@ -840,7 +840,13 @@ class TestConsumerMultilangDispatch:
             question=q, source_file="lib/client.rb",
             source_function="call",
         ))
-        _run_loop(config, queue)
+        # Eager initial prep is a separate path. Start with an owned built
+        # study list so this case measures only unsupported-batch dispatch.
+        study_list = out / "study-list.json"
+        study_list.write_text(json.dumps({"items": []}))
+        _run_loop(config, queue, state={
+            "study_list_built": True, "study_list_path": study_list,
+        })
 
         assert calls == [], "study-prep must not run for unsupported batch"
         item = _load_rl(out)["items"][0]

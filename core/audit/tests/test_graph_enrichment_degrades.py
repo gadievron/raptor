@@ -23,7 +23,7 @@ RAPTOR_DIR = Path(__file__).resolve().parents[3]
 
 @pytest.fixture()
 def prep_run_dir(
-    checklist_builds: ChecklistBuildCache, tmp_path: Path,
+    checklist_builds: ChecklistBuildCache, tmp_path: Path, monkeypatch,
 ) -> tuple[Path, Path]:
     """A real checklist for a tiny target, built the way prep expects.
 
@@ -33,6 +33,10 @@ def prep_run_dir(
     ``out`` parent stays a private near-empty dir: prep's cross-run
     readers scan ``out_dir.parent``.
     """
+    from core.audit import capabilities
+    # The graph failure seam is real; discovering host tools is incidental.
+    monkeypatch.setattr(capabilities, "probe_capabilities",
+                        lambda **kwargs: capabilities.AuditCapabilities())
     build = checklist_builds.build(
         {"app.py": "def entry(data):\n    return data.strip()\n"},
     )
