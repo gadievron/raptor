@@ -1,13 +1,24 @@
 """Caller-code requests share bounded review ownership, not study semantics."""
+from collections import Counter
+from contextlib import ExitStack
 import json
+from time import monotonic
+from threading import Lock, local
 
 import pytest
 
 from core.audit import capabilities, orchestrator as orch
 from core.audit.context import format_context_for_prompt
 from core.audit.knowledge_runtime import AuditKnowledgeRuntime
-from core.audit.llm_review import make_review_fn
+from core.audit.llm_review import make_review_fn, REVIEW_SCHEMA
+from core.audit.run_lock import acquire_run_lock
+from core.audit.tests.test_original_ordinary_source_producer import SOURCE_ONLY_REVIEW_SCHEMA
+from core.audit.tests.test_original_same_model_panel_sdk import MODEL
+from core.inventory import save_checklist
+from core.json import save_json
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 from core.llm.providers import StructuredResponse
+from core.run import tracked_run
 from core.testing.audit_shutdown import isolated_audit_shutdown
 from core.testing.wallclock import wall_deadline
 
@@ -93,59 +104,141 @@ def test_resolver_error_does_not_create_a_paid_call_or_study_job(tmp_path, monke
 
 @pytest.mark.parametrize('drift', [False, True])
 @pytest.mark.parametrize('second_status', ['clean', 'suspicious'])
-def test_normal_audit_reviews_related_code_and_retains_original_assessment(tmp_path, monkeypatch, drift, second_status):
+def test_normal_audit_reviews_related_code_and_retains_original_assessment(tmp_path, monkeypatch, sdk_clients, drift, second_status, _history_probe=None, _history_read_probe=None, _history_wire_probe=None, _history_physical_probe=None):
     target = tmp_path / 'target'
     target.mkdir()
     (target / 'unit.py').write_text('def f(n):\n    return n + 1\n')
     (target / 'caller.py').write_text('def caller(n):\n    return f(n)\n')
     out = tmp_path / 'out'
     out.mkdir()
-    checklist = {'files': [{'path': 'unit.py', 'items': [
-        {'name': 'f', 'line_start': 1, 'line_end': 2},
+    checklist = {'target_path': str(target), 'files': [{'path': 'unit.py', 'language': 'python', 'items': [
+        {'name': 'f', 'kind': 'function', 'line_start': 1, 'line_end': 2, 'sloc': 2},
     ]}]}
-    (out / 'checklist.json').write_text(json.dumps(checklist))
-    inventory = {'files': checklist['files'] + [{'path': 'caller.py', 'items': [
-        {'name': 'caller', 'kind': 'function', 'line_start': 1, 'line_end': 2},
-    ]}]}
+    save_checklist(out, checklist)
+    save_json(out / 'audit-run-config.json', {'target_path': str(target.resolve()),
+        'checkpoint_io_timeout_s': 30.0})
+    inventory = {'target_path': str(target), 'files': checklist['files'] + [
+        {'path': 'caller.py', 'language': 'python', 'items': [
+            {'name': 'caller', 'kind': 'function', 'line_start': 1, 'line_end': 2, 'sloc': 2},
+        ]}]}
     monkeypatch.setattr(orch, '_run_mechanical_detectors', lambda *args, **kwargs: ({}, set()))
     monkeypatch.setattr(orch, '_proactive_validate', lambda outcome, *args, **kwargs: outcome)
+    monkeypatch.setattr(orch, '_resolve_joern_evidence_raw', lambda *args, **kwargs: ({}, None))
     monkeypatch.setattr(capabilities, 'probe_capabilities', lambda *args, **kwargs: capabilities.AuditCapabilities())
     calls = []
+    lock = acquire_run_lock(out, 'owned caller-context continuation')
+    assert lock is not None and lock.held
+    with ExitStack() as lifetime:
+        lifetime.callback(lock.release)
+        lifetime.enter_context(tracked_run(out, 'audit', target=str(target.resolve())))
+        bundle = sdk_clients(run_dir=out, max_calls=8, token_cap=65000, model_name=MODEL)
+        phases = Counter()
+        call_lock = Lock()
+        state = local()
 
-    class Client:
-        _attempt_admission_protocol = 1
-        _call_cost_history = None
-        def is_budget_exhausted(self):
-            return False
-        def generate_structured(self, prompt, schema, **kwargs):
-            assert kwargs.pop('accounting_attempt_admission')() is True
-            assert kwargs['task_type'] == 'audit', 'caller context must not buy a study call'
-            calls.append(prompt)
-            if len(calls) == 1:
+        def wire(request):
+            body = json.loads(request.content)
+            schema = body['tools'][0]['function']['parameters']
+            prompt = '\n'.join(str(row.get('content', '')) for row in body['messages'])
+            later = 'Requested caller-context code' in prompt
+            with call_lock:
+                calls.append(prompt)
+                phases['continuation' if later else 'initial'] += 1
+                ordinal = phases['continuation' if later else 'initial']
+            if not later:
                 assert 'caller_context_requests' in schema['properties']
                 payload = {'status': 'suspicious', 'body': 'Caller premise is not established.',
                            'hypothesis': 'argument can reach f without validation',
+                           'reading_list': [],
                            'caller_context_requests': [{'file': 'caller.py', 'function': 'caller',
                               'line_start': 1, 'reason': 'Inspect whether this caller validates n.'}]}
             else:
                 assert len(calls) == 2 and 'Requested caller-context code' in prompt
+                assert ordinal == 1
                 assert 'return f(n)' in prompt
                 if drift:
                     (target / 'caller.py').write_text('def caller(n):\n    return f(n + 9)\n')
                 payload = {'status': second_status, 'body': 'Scripted reassessment, not a scoped refutation.',
-                           'caller_context_requests': []}
-            return StructuredResponse(result=payload, raw='', cost=0.2, model='scripted')
+                           'reading_list': [], 'caller_context_requests': []}
+            if later and _history_wire_probe is not None:
+                _history_wire_probe()
+            state.payload = payload
 
-    client = Client()
-    monkeypatch.setattr(orch, '_run_llm_client', lambda cfg: client)
-    config = orch.OrchestratorConfig(target_path=target, out_dir=out, inventory=inventory,
-        max_workers=1, resume=False, prefilter=False, validate=False, immediate_verify=False,
-        sweep_validate_findings=False, max_refinements=0, deepen_suspicious=False,
-        open_discovery=False, sage_recall=False, iris=False,
-        joern_overrides={'enabled': False}, llm_budget_client=client)
-    with wall_deadline(30, code_bound_s=float('inf'), what='caller-context continuation'):
-        result = orch.run_orchestrator(config, make_review_fn(client, escalate_clean=False))
+        def transform(response):
+            message = response['choices'][0]['message']
+            if message.get('tool_calls'):
+                message['tool_calls'][0]['function']['arguments'] = json.dumps(state.payload)
+            else:
+                message['content'] = json.dumps(state.payload)
+            return response
+
+        bundle.state['handler'] = wire
+        bundle.state['transform'] = transform
+        schema = {**SOURCE_ONLY_REVIEW_SCHEMA, 'properties': {
+            **SOURCE_ONLY_REVIEW_SCHEMA['properties'],
+            'status': {'type': 'string', 'enum': ['clean', 'suspicious']},
+            'hypothesis': {'type': 'string'},
+            'caller_context_requests': REVIEW_SCHEMA['properties']['caller_context_requests']}}
+        config = orch.OrchestratorConfig(target_path=target, out_dir=out, inventory=inventory,
+            models=[MODEL], multi_model=False, review_passes=1, profile='deployed',
+            max_workers=1, resume=False, batch_sloc_threshold=0, prefilter=False,
+            prefilter_skip=False, triage=False, vendored_triage=False,
+            validate=False, immediate_verify=False, sweep_validate_findings=False,
+            max_refinements=0, deepen_suspicious=False, clean_check=False, adversarial=False,
+            enable_session_context=False, propagate_constraints=False, on_demand_synthesis=False,
+            open_discovery=False, sage_recall=False, iris=False,
+            joern_overrides={'enabled': False}, no_binary_oracle=True,
+            domain_model_import=False, dynamic_validation=False, library_replay=False,
+            cross_run_import=False, annotations_read=False, llm_budget_client=bundle.client, max_seconds=600)
+        review = make_review_fn(bundle.client, model_name=MODEL, schema=schema,
+            system_prompt='Inspect supplied source; return bounded source-test JSON.',
+            escalate_clean=False, original_review_passes=config.review_passes)
+        config.review_fns_by_model = {MODEL: review}
+        config._knowledge_checkpoint_requirement = 'required'
+        config._knowledge_checkpoint_policy = 'bc63-core-v1'
+        config.run_deadline_monotonic = monotonic() + config.max_seconds
+        if _history_probe is None and _history_read_probe is None and _history_physical_probe is None:
+            with wall_deadline(30, code_bound_s=float('inf'), what='caller-context continuation'):
+                result = orch.run_orchestrator(config, review)
+        else:
+            import sys
+            from core.audit import ordinary_generation_transition as generation
+            from core.audit import original_source_continuation as scalar
+            original_code = generation.mark_original_scalar_refusal.__code__
+            original_wrapper = scalar.retain_original_scalar_refusal.__code__
+            from core.coverage import ordinary_commit
+            original_digest = ordinary_commit.signed_row_sha256.__code__
+            original_physical = ordinary_commit.predecessor_admitted.__code__
+            original_snapshot = generation._original_scalar_refusal_snapshot.__code__
+            previous = sys.getprofile()
+
+            def observe(frame, event, value):
+                if previous is not None:
+                    previous(frame, event, value)
+                if (_history_probe is not None and frame.f_code is original_code and event == 'return' and value is not None
+                        and frame.f_back is not None and frame.f_back.f_code is original_wrapper):
+                    _history_probe(frame, value)
+                if (_history_read_probe is not None and frame.f_code is original_digest
+                        and event == 'return' and frame.f_back is not None
+                        and frame.f_back.f_code is original_snapshot):
+                    _history_read_probe(frame.f_back)
+                if (_history_physical_probe is not None and frame.f_code is original_physical
+                        and event == 'return' and frame.f_back is not None
+                        and frame.f_back.f_code is original_snapshot):
+                    _history_physical_probe(frame.f_back)
+            sys.setprofile(observe)
+            try:
+                with wall_deadline(30, code_bound_s=float('inf'), what='caller-context continuation'):
+                    result = orch.run_orchestrator(config, review)
+            finally:
+                sys.setprofile(previous)
+        paid = bundle.client._attempt_reservation_store.reported()
+        assert len(bundle.state['requests']) == len(paid) == 2
+        assert bundle.client._attempt_reservation_store.pending() == []
+        assert all(row['work_id'].startswith('review:') for row in paid), 'caller context must not buy a study call'
+        assert bundle.client.reported_spend_usd == pytest.approx(sum(row['cost_usd'] for row in paid))
     assert len(calls) == 2
+    assert phases == Counter(initial=1, continuation=1)
     assert len(result.outcomes) == 1 and result.outcomes[0].status == 'suspicious'
     assert result.outcomes[0].hypothesis == 'argument can reach f without validation'
     from core.audit.journal import load_entries
@@ -153,7 +246,7 @@ def test_normal_audit_reviews_related_code_and_retains_original_assessment(tmp_p
     from core.audit.review_context_inputs import context_inputs_current
     entries = load_entries(out, fresh=True)
     bound = [entry for entry in entries if parse_context_source_anchor(entry.source_hash)]
-    assert result.total_cost_usd == pytest.approx(0.4), "completed calls booked exactly once"
+    assert result.total_cost_usd == pytest.approx(sum(row['cost_usd'] for row in paid)), "completed calls booked exactly once"
     if drift:
         assert not bound
     else:

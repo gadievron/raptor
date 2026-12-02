@@ -10,6 +10,7 @@ from core.security.prompt_envelope import wrap_untrusted
 
 from .caller_review_context import (
     _MAX_BODY_CHARS,
+    caller_location_hint_data,
     CallerContextAnswer,
     CallerContextMaterial,
     CallerContextRequest,
@@ -132,6 +133,28 @@ def _label(index: int, request: CallerContextRequest, answer: CallerContextAnswe
     return f'caller_context_{index}_{digest}'
 
 
+def _navigation_hints(
+    requests: tuple[CallerContextRequest, ...], answers: tuple[CallerContextAnswer, ...],
+    scope: tuple[str, str, int],
+) -> dict[str, tuple[dict, str]]:
+    """At most four existing error answers; no continuation or material credit."""
+    found: dict[str, tuple[dict, str]] = {}
+    for index, request in enumerate(caller_context_requests(requests)):
+        if len(found) >= 4:
+            break
+        answer, reason = _select(request, answers, scope)
+        if reason != 'caller_span_unavailable' or answer is None:
+            continue
+        try:
+            data = caller_location_hint_data(request, answer)
+        except Exception:
+            data = None
+        if data is not None:
+            digest = sha256(repr((request.request_id, data)).encode('utf-8')).hexdigest()
+            found[request.request_id] = (data, f'caller_navigation_{index}_{digest}')
+    return found
+
+
 def caller_context_sections(
     requests: tuple[CallerContextRequest, ...], answers: tuple[CallerContextAnswer, ...],
     *, scope: tuple[str, str, int],
@@ -174,6 +197,17 @@ def caller_context_sections(
             + wrap_untrusted(dumps_display(data), kind='caller_context', origin='requested related code'),
             1,
         ))
+    for data, label in _navigation_hints(requests, typed_answers, scope).values():
+        sections.append(PromptSection(
+            label,
+            '\n### Caller-location navigation hint (not evidence)\n'
+            'The original request remains unavailable and supplied no source material. '
+            'This is a current unique-definition location, not a call relationship, '
+            'verification receipt or safety guarantee. Request corrected coordinates '
+            'explicitly if useful; the normal resolver must validate that new request.\n'
+            + wrap_untrusted(dumps_display(data), kind='caller_navigation', origin='unavailable caller request'),
+            1,
+        ))
     return sections
 
 
@@ -186,12 +220,13 @@ def caller_context_delivery(
     typed_answers = caller_context_answers(answers)
     missing = _missing_context(requests, typed_answers, scope)
     labels = {section.label for section in kept}
+    navigation = _navigation_hints(requests, typed_answers, scope)
     records = []
     for index, request in enumerate(caller_context_requests(requests)):
         answer, reason = _select(request, typed_answers, scope)
         delivered = not reason and answer is not None and _label(index, request, answer, missing) in labels
         material = answer.material if answer is not None and not reason else None
-        records.append({
+        record = {
             'request_id': request.request_id,
             'answer_status': answer.status if answer is not None else 'unavailable',
             'delivered': delivered,
@@ -204,5 +239,10 @@ def caller_context_delivery(
                 'source_version': list(material.source_identity.version),
                 'truncated': material.truncated,
             }] if material is not None else [],
-        })
+        }
+        if request.request_id in navigation:
+            _data, label = navigation[request.request_id]
+            record['navigation_hint_delivered'] = label in labels
+            record['navigation_hint_role'] = 'navigation_not_evidence'
+        records.append(record)
     return records

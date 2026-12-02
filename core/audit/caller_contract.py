@@ -136,15 +136,14 @@ def _is_test_file(rel_path: str) -> bool:
         return False
 
 
-def _enumeration_uncertainty(
+def _enumeration_quality(
     inventory: dict[str, Any] | None,
     file_path: str,
     function_name: str,
-) -> int | None:
-    """Callers the graph could not resolve definitively, or None when
-    the call graph cannot answer at all."""
+) -> tuple[int | None, tuple[str, ...]]:
+    """Keep unresolved caller counts separate from files with lost identities."""
     if not inventory:
-        return None
+        return None, ()
     try:
         from core.analysis.reachability import InternalFunction, callers_of
 
@@ -153,16 +152,22 @@ def _enumeration_uncertainty(
             InternalFunction(file_path=file_path, name=function_name, line=0),
             exclude_test_files=True,
         )
-        return (
-            len(result.uncertain)
-            + len(result.method_match_overinclusive)
-        )
+        return (len(result.uncertain) + len(result.method_match_overinclusive),
+                tuple(result.unresolved_files))
     except Exception:
         logger.debug(
             "caller_contract: callers_of failed for %s:%s",
             file_path, function_name, exc_info=True,
         )
-        return None
+        return None, ()
+
+
+def _enumeration_uncertainty(
+    inventory: dict[str, Any] | None, file_path: str, function_name: str,
+) -> int | None:
+    """Legacy count view: loss makes the caller count unknown, not zero."""
+    count, unresolved = _enumeration_quality(inventory, file_path, function_name)
+    return None if unresolved else count
 
 
 def _infer_def_end(
@@ -273,6 +278,8 @@ def build_caller_contract_digest(
         uncertain_callers: int | None — graph edges it could not
             resolve definitively (None = the graph did not drive
             this enumeration)
+        unresolved_graph_files: tuple[str, ...] — source files whose graph
+            identities were lost; distinct from a count of possible callers
         test_sites_excluded: int — test-file call sites set aside,
             mirroring the graph path's test exclusion
     """
@@ -302,10 +309,10 @@ def build_caller_contract_digest(
     kept = [s for s in sites if not _is_test_file(s.get("file", ""))]
     test_excluded = len(sites) - len(kept)
     method = report.get("method", "tree-scan")
-    uncertain = (
-        _enumeration_uncertainty(inventory, file_path, function_name)
-        if method == "call-graph" else None
-    )
+    graph_uncertain, graph_unresolved = _enumeration_quality(inventory, file_path, function_name)
+    uncertain = graph_uncertain if method == "call-graph" else None
+    unresolved_graph_files = tuple(sorted(set(graph_unresolved)
+        | set(report.get("unresolved_graph_files") or ())))
     digest: dict[str, Any] = {
         "function": function_name,
         "file": file_path,
@@ -326,6 +333,7 @@ def build_caller_contract_digest(
         ),
         "scanned_files": int(report.get("scanned_files", 0)),
         "uncertain_callers": uncertain,
+        "unresolved_graph_files": unresolved_graph_files,
         "test_sites_excluded": test_excluded,
     }
     if len(kept) > DECLINE_OVER_SITES:

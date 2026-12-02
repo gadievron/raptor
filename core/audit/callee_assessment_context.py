@@ -166,6 +166,7 @@ def build_callee_assessment_bundle(caller, outcomes, *, inventory=None, context_
             try:
                 graph = callees_of(inventory, InternalFunction(*caller_occurrence))
                 limits["uncertain_graph"] += len(graph.uncertain) + int(graph.has_method_dispatch)
+                limits["unresolved_graph_files"] += len(graph.unresolved_files)
                 for callee in graph.definitive:
                     if isinstance(callee, InternalFunction):
                         key = (callee.file_path, callee.name, callee.line)
@@ -175,7 +176,8 @@ def build_callee_assessment_bundle(caller, outcomes, *, inventory=None, context_
                             limits["ambiguous_graph" if key in grouped else "unavailable_graph"] += 1
                     else:
                         limits["external_graph"] += 1
-                use_context_map = not graph.definitive and not graph.uncertain and not graph.has_method_dispatch
+                use_context_map = (not graph.definitive and not graph.uncertain
+                                   and not graph.has_method_dispatch and not graph.unresolved_files)
             except (AttributeError, KeyError, TypeError, ValueError, RuntimeError):
                 limits["graph_unavailable"] += 1
                 use_context_map = True

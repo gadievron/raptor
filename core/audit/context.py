@@ -4175,6 +4175,8 @@ def _enrich_callees_with_source(
     exhausted, rather than using a fixed count cap. Known ends come from
     exact source occurrences; inventory memoization lasts only this call.
     """
+    if max_lines <= 0 or max_total_lines <= 0:
+        return
     header_index = None
     checklist_files: dict[str, dict[str, Any]] | None = None
     span_ends: dict[tuple[str, str, int], int | None] = {}
@@ -4199,9 +4201,16 @@ def _enrich_callees_with_source(
                     header_index = {}
             hit = header_index.get(callee_name) if header_index else None
             if hit:
-                callee["file"] = hit[0]
-                callee["source_snippet"] = hit[1]
-                total_lines += hit[1].count("\n") + 1
+                from core.source.lines import split_lines
+                budget = min(max_lines, max_total_lines - total_lines)
+                selected: list[str] | None; selected = split_lines(hit[1])
+                if len(selected) > budget:
+                    selected = (selected[:budget - 1] + ["[... omitted; bounded excerpt ...]"]
+                                if budget >= 2 else selected[:budget])
+                if selected:
+                    callee["file"] = hit[0]
+                    callee["source_snippet"] = "\n".join(selected)
+                    total_lines += len(selected)
             continue
 
         line_start = callee.get("line_start", 0)
@@ -4234,26 +4243,45 @@ def _enrich_callees_with_source(
         if full_path is None or not full_path.exists():
             continue
         start = max(0, line_start - 1) if line_start else 0
-        end = min(line_end or start + max_lines, start + max_lines)
-        selected = _read_target_line_window(
-            full_path, start, max(start, end), target_root=target_path,
-        )
-        if selected is None:
-            continue
-
-        if total_lines + len(selected) > max_total_lines:
-            remaining = max_total_lines - total_lines
-            if remaining < 3:
-                break
-            selected = selected[:remaining]
-
-        snippet = "\n  ".join(
-            f"{j + 1:4d}  {line}"
-            for j, line in enumerate(selected, start=start)
-        )
+        budget = min(max_lines, max_total_lines - total_lines)
+        if budget <= 0:
+            break
+        # Only a resolved occurrence end can justify showing its tail. Unknown
+        # ends retain the original bounded prefix, never a guessed suffix.
+        if type(line_end) is int and line_end > start + budget and budget >= 5:
+            from core.source.windows import read_line_windows_capped
+            head = budget // 2
+            tail = budget - head - 1  # One explicitly disclosed omission line.
+            ranges = ((start, start + head), (line_end - tail, line_end))
+            got = read_line_windows_capped(
+                full_path, ranges, max_bytes=_MAX_SOURCE_FILE_BYTES,
+                target_root=target_path,
+            )
+            if got is None or got[1]:
+                continue
+            first, last = got[0]
+            # If source no longer reaches the measured end, do not fabricate a
+            # tail or concatenate distant source as though it were contiguous.
+            if len(first) != head or len(last) != tail:
+                continue
+            rows = [f"{j + 1:4d}  {line}"
+                    for j, line in enumerate(first, start=start)]
+            rows.append(f"      [... lines {start + head + 1}-{line_end - tail} omitted; bounded excerpt ...]")
+            rows.extend(f"{j + 1:4d}  {line}"
+                        for j, line in enumerate(last, start=line_end - tail))
+        else:
+            end = min(line_end or start + budget, start + budget)
+            selected = _read_target_line_window(
+                full_path, start, max(start, end), target_root=target_path,
+            )
+            if selected is None:
+                continue
+            rows = [f"{j + 1:4d}  {line}"
+                    for j, line in enumerate(selected, start=start)]
+        snippet = "\n  ".join(rows)
         if snippet:
             callee["source_snippet"] = snippet
-            total_lines += len(selected)
+            total_lines += len(rows)
 
 
 def collect_caller_call_sites(

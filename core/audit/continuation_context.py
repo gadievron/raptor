@@ -8,6 +8,7 @@ from typing import cast
 _CONTEXT_INPUTS = {
     "synthesis_match": ("synthesis_review_context", "synthesis_match"),
     "late_joern": ("mechanical_evidence", "evidence"),
+    "conditional_source_model": ("conditional_result_context", "conditional_source_model"),
     "live_sinks": ("live_sinks", "live_sinks"),
     "disagreement": ("disagreement_override", "disagreement_override"),
     "binary_target_semantics": ("binary_subject_context", "binary_subject_context"),
@@ -28,6 +29,12 @@ def context_spec(ctx: dict, *, kind: str, version: str) -> dict | None:
         return None
     key, section = fields
     value = ctx.get(key)
+    if kind == "conditional_source_model":
+        from .conditional_review_context import ConditionalResultContext, render_conditional_result
+        if type(value) is not ConditionalResultContext or value.version != version or not render_conditional_result(value, ctx):
+            return None
+        return {"context_id": f"context:{kind}:{version}", "kind": kind, "version": version,
+                "context_key": key, "section": section, **value.delivery_metadata()}
     if kind == "synthesis_match":
         from .synthesis_review_context import SynthesisReviewContext, render_synthesis_review_context
 
