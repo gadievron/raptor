@@ -1482,6 +1482,9 @@ class ReviewOutcome:
         dispatched = self.tools_dispatched or set()
 
         if self.status == "clean":
+            from .source_review_only import limited
+            if limited(self):
+                return VerificationTier.SPECULATIVE.value
             # Dispatch bookkeeping cannot prove a negative. Grade only
             # explicit refutations of every active claim, revalidated
             # against the current target source. Missing provenance is
@@ -37912,6 +37915,9 @@ def _model_withdrawal_assessment(config, prior, fresh, current_source):
     review = fresh.review_result or {}
     proposals = review.get("claim_withdrawals")
     report = {"admissible": False, "accepted": [], "rejected": [], "reason": "no_proposal"}
+    from .source_review_only import limited
+    if limited(prior) or limited(fresh):
+        return {**report, "reason": "source_review_only"}
     if proposals is None:
         return report
     if (fresh.file, fresh.function, fresh.line or 0) != (prior.file, prior.function, prior.line or 0):
@@ -38078,8 +38084,12 @@ def _retain_delivered_context_history(prior: ReviewOutcome, fresh: ReviewOutcome
 
     if (prior.file, prior.function, prior.line) != (fresh.file, fresh.function, fresh.line):
         return None
-    fresh_history = read_history((fresh.review_result or {}).get("review_claims"))
-    if fresh_history is None or not any(key in fresh_history for key in ("source_inputs", "binary_inputs")):
+    from .source_review_only import limited, retain
+    raw_history = (fresh.review_result or {}).get("review_claims")
+    fresh_history = read_history(raw_history)
+    if limited(fresh):
+        fresh_history = retain(fresh_history, raw_history, fresh.review_result)
+    if fresh_history is None or not any(key in fresh_history for key in ("source_inputs", "binary_inputs", "source_review_only")):
         return None
     review = deepcopy(prior.review_result or {})
     history = merge_history(review.get("review_claims"), fresh_history)

@@ -1250,6 +1250,8 @@ class AuditKnowledgeRuntime:
             warm_annotation=begin_original_warm_annotation(self,ctx,config,outcome,origin,attempt_id)
             outcome.review_result = dict(outcome.review_result or {})
             history = begin_review(origin, attempt_id)
+            from .source_review_only import retain
+            history = retain(history, outcome.review_result)
             if binary_scope is not None:
                 outcome.binary_publication_scope = binary_scope
                 from .original_binary_input import is_binary_source as is_binary_source, binary_runtime_record as binary_runtime_record

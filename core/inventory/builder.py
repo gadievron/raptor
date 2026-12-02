@@ -863,7 +863,7 @@ def build_inventory(
     # entries parsed under a STALE macro config / TU set (stale
     # ``build_excluded`` marks, stale #ifdef blanking) after
     # compile_commands.json changes.
-    parse_fingerprint = "symbols=8|go-quality=9|unresolved-calls=1|typed-dispatch=1|python-function-alias=3|script-literals=2|shell-body=1|script-physical=1|perl-prologue=2|perl-qualified=1|perl-lexical=1|objc-physical=2|objc-signature=1|objc-header=3|python-worker=1|header-code-probe=1|tu-macros=1|" + cfg_fp + ("|unreachable" if allow_unreachable else "")
+    parse_fingerprint = "symbols=8|go-quality=9|unresolved-calls=1|typed-dispatch=1|python-function-alias=3|script-literals=2|shell-body=1|script-physical=1|perl-prologue=2|perl-qualified=1|perl-lexical=1|objc-physical=2|objc-signature=1|objc-header=3|c-source-review=1|python-worker=1|header-code-probe=1|tu-macros=1|" + cfg_fp + ("|unreachable" if allow_unreachable else "")
     old_parse_fp = (
         old_inventory.get('parse_fingerprint', '')
         if isinstance(old_inventory, dict) else ''
@@ -2127,6 +2127,24 @@ def _process_single_file(
             'items': [item.to_dict() for item in items],
             'extraction': tree_cache.get('extraction', {}),
         }
+        if language == "c" and parse_text == content and len(raw_bytes) <= 1024 * 1024:
+            from .c_source_review import observe_c_source_review
+            raw_tree = tree_cache.get("tree")
+            lines = raw_bytes.split(b"\n")
+            candidates = 0
+            for item in record["items"]:
+                start = item.get("line_start", 0)
+                if item.get("kind") != "function" or type(start) is not int or start < 1:
+                    continue
+                header = b"\n".join(lines[start - 1:start + 3])[:4096]
+                if b"__sched" not in header and b"__always_inline" not in header:
+                    continue
+                candidates += 1
+                if candidates > 512:
+                    break
+                descriptor = observe_c_source_review(raw_tree, raw_bytes, item["name"], start, item.get("line_end"))
+                if descriptor is not None:
+                    item["source_review_only"] = descriptor
         if _uncorroborated_generated:
             record['generated_marker'] = 'uncorroborated'
         if tree_cache.get("source_limitations"):

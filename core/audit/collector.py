@@ -382,6 +382,10 @@ def append_journal_for_outcome(
         return None
     raw_history = initial_review.get("review_claims")
     history = read_history(raw_history)
+    from .source_review_only import limited
+    if limited(initial_review) and (history is None or not limited(history)):
+        logger.warning("journal source-only limitation lost its history record")
+        return None
     has_context_inputs = isinstance(raw_history, dict) and "source_inputs" in raw_history
     has_references = isinstance(raw_history, dict) and "reference_inputs" in raw_history
     if has_references and not has_context_inputs:

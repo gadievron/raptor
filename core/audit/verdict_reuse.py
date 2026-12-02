@@ -100,6 +100,9 @@ def outcome_from_entry(entry: Any) -> Any:
     from .review_claims import read_history
 
     history = read_history(entry.review_claims)
+    from .source_review_only import limited, retain
+    if limited(entry.review_claims):
+        history = retain(history, entry.review_claims)
     if history is not None:
         review_result["review_claims"] = history
     if entry.cwe:

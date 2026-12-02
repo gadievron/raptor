@@ -87,6 +87,9 @@ def _definitions(rows: object, occurrence: tuple[str, str, int]) -> dict[str, di
 
 
 def _source_available(fragment: object, occurrence: tuple[str, str, int]) -> bool:
+    from .source_review_only import limited
+    if limited(fragment):
+        return False
     if not isinstance(fragment, dict) or not _uuid(fragment.get("fragment_id")):
         return False
     start, end, source = fragment.get("line_start"), fragment.get("line_end"), fragment.get("source")

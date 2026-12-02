@@ -113,6 +113,8 @@ def record_intake(value: object, revisions: list[ClaimRevision]) -> dict[str, An
         from .binary_context_inputs import merge_binary_context_inputs
         history["binary_inputs"] = merge_binary_context_inputs(
             value["binary_inputs"] if value["binary_inputs"] is not None else {})
+    from .source_review_only import retain
+    history = retain(history, value)
     review = history["review"]
     origin = review.get("origin") if isinstance(review, dict) else None
     occurrence = (origin.get("file"), origin.get("function"), origin.get("line_start")) if isinstance(origin, dict) else None
@@ -159,7 +161,8 @@ def merge_history(prior: object, fresh: object) -> dict[str, Any] | None:
     left, right = read_history(prior), read_history(fresh)
     has_dependencies = any(isinstance(value, dict) and any(field in value for field in ("source_inputs", "reference_inputs", "binary_inputs"))
                            for value in (prior, fresh))
-    if left is None and right is None and not has_dependencies:
+    from .source_review_only import limited, retain
+    if left is None and right is None and not has_dependencies and not limited(prior) and not limited(fresh):
         return None
     histories = [history for history in (left, right) if history is not None]
     result: dict[str, Any] = {"version": 1, "role": _ROLE, "review": None,
@@ -184,6 +187,7 @@ def merge_history(prior: object, fresh: object) -> dict[str, Any] | None:
                                           if isinstance(value, dict) and "binary_inputs" in value))
     if binary is not None:
         result["binary_inputs"] = binary
+    result = retain(result, prior, fresh)
     # All producer omission reasons are fixed strings. Keep them distinct so
     # repeated merges cannot grow the envelope through repeated warnings.
     for history in histories:
@@ -229,17 +233,21 @@ def panel_context_history(primary_history: object, member_results: list[dict]) -
         if merged is not None:
             previous = primary_history.get(field) if isinstance(primary_history, dict) else None
             retained[field] = merger(previous, merged)
-    if not retained:
+    from .source_review_only import limited, retain
+    contributors = [member.get("review_claims") for member in member_results if isinstance(member, dict)]
+    if not retained and not any(limited(value) for value in (primary_history, *contributors)):
         return None
     history = read_history(primary_history)
     if history is None:
         history = {"version": 1, "role": _ROLE, "review": None, "intakes": [],
                    "complete": False, "omissions": ["panel-primary-history-unavailable"]}
     history.update(retained)
+    history = retain(history, primary_history, *contributors)
     # Never silently shed either dependency channel to fit primary metadata.
     if read_history(history) is None:
         history = {"version": 1, "role": _ROLE, "review": None, "intakes": [],
                    "complete": False, "omissions": ["panel-history-byte-limit"], **retained}
+        history = retain(history, primary_history, *contributors)
     return history
 
 

@@ -1660,6 +1660,10 @@ def make_review_fn(
     ) -> ReviewOutcome:
         from .review_availability import require_binary_implementation
         require_binary_implementation(ctx)
+        from .source_review_only import capture_context, require_delivery, record_result
+        capture_context(ctx, ctx.get("source_review_only"))
+        from copy import deepcopy
+        source_review_record = deepcopy(ctx.get("source_review_only"))
         budget = _prompt_budget(ctx, effective_system_prompt)
         # The callback belongs to THIS invocation. A shared context dictionary
         # can be formatted concurrently by panel members with different caps.
@@ -1727,6 +1731,7 @@ def make_review_fn(
                 and row.get("delivered") is True for row in delivered_rows) for spec in conditional_specs)):
             from .knowledge_calls import KnowledgeCallRefused
             raise KnowledgeCallRefused("conditional_context_not_fitted")
+        require_delivery(ctx, prompt, budget)
         t0 = time.monotonic()
 
         kwargs: dict[str, Any] = {}
@@ -2024,6 +2029,10 @@ def make_review_fn(
             cache_write_tokens=usage["cache_write_tokens"],
             review_result=result,
         )
+        if source_review_record is not None:
+            record_result({"source_review_only": source_review_record}, result)
+        if source_review_record is not None and outcome.status == "clean":
+            outcome.clean_basis = "source_review_only"
         from .original_glance_members import record_original_full_outcome
         record_original_full_outcome(ctx,config,result,outcome)
         from .ordinary_primary_native import record_original_primary_outcome

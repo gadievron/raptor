@@ -61,7 +61,7 @@ CLEAN_BASIS_SILENCE: frozenset[str] = frozenset({
 #: Bases cross-run reuse refuses (re-review) and evidence grading never
 #: calls tool_backed: the silence-derived ones plus "unknown".
 CLEAN_BASIS_NOT_REUSABLE: frozenset[str] = (
-    CLEAN_BASIS_SILENCE | {CLEAN_BASIS_UNKNOWN}
+    CLEAN_BASIS_SILENCE | {CLEAN_BASIS_UNKNOWN, "source_review_only"}
 )
 INDEX_FILENAME = "review-journal-index.json"
 INDEX_SCHEMA_VERSION = 1
@@ -2941,6 +2941,9 @@ def entry_earns_function_coverage(entry: ReviewJournalEntry) -> bool:
     rows into durable coverage or review-retirement must screen
     through THIS predicate.
     """
+    from core.audit.source_review_only import limited
+    if limited(entry.review_claims) or entry.clean_basis == "source_review_only":
+        return False
     # Existence-only projections cannot express delivered-code dependencies.
     # Leave these reviews in the journal, whose reader admits their current
     # inputs before awarding occurrence-specific credit. A stamped projection

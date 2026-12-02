@@ -205,6 +205,9 @@ def claims_refuted(outcome, hypotheses: list[str], *, source_identity, claim_out
     active-revision linkage, receipt arrival order cannot choose scope.
     Old scoped receipts remain recorded.
     """
+    from .source_review_only import limited
+    if limited(outcome) or limited(claim_outcome):
+        return False
     if not _unambiguous_refutation_material(outcome, hypotheses, claim_outcome):
         return False
     receipts = getattr(outcome, "claim_refutations", ()) or ()
