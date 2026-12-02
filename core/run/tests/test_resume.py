@@ -245,7 +245,7 @@ class TestEligibility(unittest.TestCase):
                 self.assertEqual(meta["status"], "interrupted")
             finally:
                 worker.kill()
-                worker.wait()
+                worker.wait(timeout=10)
 
     def test_reopen_with_dead_worker_proceeds(self):
         from core.json import load_json

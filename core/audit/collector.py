@@ -603,7 +603,9 @@ def append_journal_for_outcome(
     if (not binary_current() or (binary_scope is not None and source_hash != binary_scope.module_anchor())):
         return None
     if binary_scope is not None:
-        source_hash = binary_scope.anchor()
+        from .original_binary_callee_continuation import collector_anchor as collector_anchor
+        _binary_call_args: tuple[object, ...]; _binary_call_kwargs: dict[str, object]; measured_anchor=((_binary_call_args:=(outcome,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','collector_anchor') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+        source_hash = measured_anchor if measured_anchor is not None else binary_scope.anchor()
     if not context_current():
         return None
     if verification_scope is not None and not binding_current(after_hash=True):
@@ -884,7 +886,9 @@ def append_journal_for_outcome(
             if isinstance(s, dict)
         ] or None
 
-    entry = ReviewJournalEntry(
+    from .ordinary_primary_publication import original_collector_fields
+    original_g_history = original_collector_fields(outcome, gap)
+    entry_values = dict(
         ts=now_iso(),
         run_id=run_id,
         file=outcome.file,
@@ -906,7 +910,8 @@ def append_journal_for_outcome(
         body=getattr(outcome, "body", "") or "",
         reading_list_items=reading_list_items,
         study_receipts=study_receipts,
-        review_claims=(history if has_context_inputs else
+        review_claims=(original_g_history if original_g_history is not None else
+                       history if has_context_inputs else
                        read_history(review_result.get("review_claims")) if review_result else None),
         model=getattr(outcome, "model", None) or None,
         evidence_tools=evidence_tools,
@@ -956,12 +961,25 @@ def append_journal_for_outcome(
             if outcome.status == "clean" else None
         ),
     )
+    from .ordinary_primary_publication import original_collector_entry
+    entry = original_collector_entry(outcome,gap,entry_values)
+    if entry is None:
+        entry = ReviewJournalEntry(**entry_values)
     if not context_current() or not binary_current():
         return None
     try:
-        append_entry(out_dir, entry)
+        # Exact privately retained native Full outcomes use the original signed,
+        # strictly flushed writer; public acknowledgement fields grant nothing.
+        from .original_full_publication import append_original_full_publication
+        from .ordinary_primary_publication import append_original_ordinary_publication
+        if not append_original_ordinary_publication(out_dir,entry,outcome,gap,target_path):
+            if not append_original_full_publication(out_dir,entry,outcome):
+                append_entry(out_dir, entry)
         return entry
-    except Exception:
+    except Exception as error:
+        from core.llm.budget_errors import LLMBudgetExceededError,LLMCallAdmissionRefused
+        if isinstance(error,(LLMBudgetExceededError,LLMCallAdmissionRefused)):
+            raise  # Preserve actual typed after-effect append/flush stop identity.
         logger.debug(
             "journal append failed for %s:%s",
             outcome.file, outcome.function, exc_info=True,
@@ -978,6 +996,8 @@ append_journal_for_outcome=original_full_collector_invocation(append_journal_for
 
 def journal_acknowledges_outcome(acknowledgement, outcome, gap) -> bool:
     """Require the exact occurrence and verdict acknowledged by the writer."""
+    from .original_binary_callee_continuation import collector_anchor as collector_anchor
+    _binary_call_args: tuple[object, ...]; _binary_call_kwargs: dict[str, object]; measured_anchor=((_binary_call_args:=(outcome,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','collector_anchor') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
     matched = (isinstance(acknowledgement, ReviewJournalEntry)
             and (acknowledgement.file, acknowledgement.function, acknowledgement.line_start,
                  acknowledgement.line_end, acknowledgement.verdict) == (
@@ -993,7 +1013,7 @@ def journal_acknowledges_outcome(acknowledgement, outcome, gap) -> bool:
     return (isinstance(scope, BinaryReviewPublicationScope)
             and review.get("binary_review_binding") == scope.record()
             and scope.matches(outcome, gap) and scope.current(scope.module.path)
-            and acknowledgement.source_hash == scope.anchor())
+            and acknowledgement.source_hash == (measured_anchor if measured_anchor is not None else scope.anchor()))
 
 
 @dataclass

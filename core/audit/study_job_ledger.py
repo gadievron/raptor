@@ -58,25 +58,42 @@ class _Lease:
     unknown_reasons: set[str] = field(default_factory=set)
 
 
-class SemanticStudyJobLedger:
-    """One physical lease per lineage, with an explicit per-lineage allowance.
+class SourceDispatchLedger:
+    """One physical lease per lineage, independent of an optional call cap.
 
     Generation changes retain all spending and unknown-accounting tombstones.
     An identified sequential retry may debit the same live lease again. Closing
     its logical owner does not establish that its physical invocation retired.
     """
 
-    def __init__(self, job_call_limit: int):
-        if type(job_call_limit) is not int or job_call_limit < 1:
-            raise ValueError("study job allowance must be an explicit positive integer")
-        self._job_call_limit = job_call_limit
+    def __init__(self):
+        self._job_call_limit = None
         self._jobs: dict[str, _Job] = {}
         self._leases: dict[str, _Lease] = {}
         self._closed = False
 
     @property
-    def job_call_limit(self) -> int:
+    def job_call_limit(self) -> int | None:
         return self._job_call_limit
+
+    def consume_historical_floor(self, *, lineage, generation, spent, accounting_unknown):
+        """Consume historical allowance in a pristine fresh same-family ledger.
+
+        No lease, result, owner, accounting receipt or dispatch credit is created.
+        This is called only during staged original-runtime factory validation.
+        """
+        if (self._closed or self._leases or not _text(lineage) or not _text(generation)
+                or type(spent) is not int or not 0 <= spent <= (1 << 31) - 1
+                or type(accounting_unknown) is not bool):
+            raise ValueError("study_historical_floor_unavailable")
+        previous = self._jobs.get(lineage)
+        if previous is None:
+            self._jobs[lineage] = _Job(generation, spent=spent, accounting_unknown=accounting_unknown)
+        else:
+            if previous.active_lease is not None:
+                raise ValueError("study_historical_floor_after_dispatch")
+            previous.spent = max(previous.spent, spent)
+            previous.accounting_unknown = previous.accounting_unknown or accounting_unknown
 
     def begin(
         self, *, owner_id: str, jobs: tuple[StudyJobDescriptor, ...],
@@ -92,7 +109,7 @@ class SemanticStudyJobLedger:
                 or type(unit_caps) is not tuple or not unit_caps
                 or not all(type(cap) is int and cap > 0 for cap in unit_caps)):
             return None, "study_job_inputs_unavailable"
-        if self.job_call_limit > min(unit_caps):
+        if self.job_call_limit is not None and self.job_call_limit > min(unit_caps):
             return None, "study_job_allowance_exceeds_unit_cap"
         by_lineage: dict[str, StudyJobDescriptor] = {}
         for descriptor in jobs:
@@ -115,7 +132,7 @@ class SemanticStudyJobLedger:
                 return None, "study_job_accounting_unknown"
             if job.active_lease is not None:
                 return None, "study_job_dispatch_live"
-            if job.spent >= self.job_call_limit:
+            if self.job_call_limit is not None and job.spent >= self.job_call_limit:
                 return None, "study_job_call_limit"
         token = StudyDispatchLease(uuid4().hex, owner_id, descriptors,
                                    request_ids, input_binding_ids)
@@ -153,7 +170,7 @@ class SemanticStudyJobLedger:
         reason = self.validity_rejection(token)
         if reason is not None:
             return reason
-        if any(self._jobs[descriptor.lineage].spent >= self.job_call_limit
+        if self.job_call_limit is not None and any(self._jobs[descriptor.lineage].spent >= self.job_call_limit
                for descriptor in token.jobs):
             return "study_job_call_limit"
         return None
@@ -250,3 +267,13 @@ class SemanticStudyJobLedger:
                         "unknown_reasons": sorted(lease.unknown_reasons)}
                        for lease_id, lease in self._leases.items()],
         }
+
+
+class SemanticStudyJobLedger(SourceDispatchLedger):
+    """Dispatch custody with an explicitly enabled per-lineage call cap."""
+
+    def __init__(self, job_call_limit: int):
+        if type(job_call_limit) is not int or job_call_limit < 1:
+            raise ValueError("study job allowance must be an explicit positive integer")
+        super().__init__()
+        self._job_call_limit = job_call_limit

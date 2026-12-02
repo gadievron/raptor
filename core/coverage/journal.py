@@ -734,6 +734,11 @@ _ENTRY_FIELD_NAMES: frozenset[str] = frozenset(
     f.name for f in dataclass_fields(ReviewJournalEntry)
 )
 
+# Close the exact original row DATA layout at its definition epoch. This has
+# no SDK/source/completion authority and never changes the Full writer.
+from .ordinary_commit import _bind_original_journal_layout
+_bind_original_journal_layout(ReviewJournalEntry, tuple(f.name for f in dataclass_fields(ReviewJournalEntry)))
+
 
 def is_mechanical_echo(entry: Any) -> bool:
     """True for post-loop mechanically-minted rows.
@@ -1208,6 +1213,10 @@ class JournalLoad:
     complete: bool = True
     pruned: int = 0
     reason: str | None = None
+    # Excluded NEW G rows remain conservative accounting custody, never a
+    # complete smaller spend floor or a review/reuse verdict.
+    ordinary_pending: int = 0
+    ordinary_pending_cost_usd: float = 0.0
 
 
 def compact_hint(out_dir: Path | str) -> str:
@@ -1532,6 +1541,8 @@ class _CachedLoad:
     #: loses the signal, since the on-disk duplicate rows persist
     #: until an offline compact.
     warned_pruned: int = 0
+    # Raw-cache marker only, never a commit/admission decision.
+    has_ordinary_g: bool = False
 
     def cached_bytes(self) -> int:
         """The record's live cost under ``_LOAD_CACHE_MAX_BYTES``:
@@ -1750,7 +1761,9 @@ def load_entries_checked(
     # keys would not be wrong, just cold and double-retained.
     cache_key = os.path.realpath(out_dir)
     with _load_cache_lock:
-        return _load_checked_locked(out_dir, cache_key, fresh=fresh)
+        raw_loaded = _load_checked_locked(out_dir, cache_key, fresh=fresh)
+    from .ordinary_commit import filter_load
+    return filter_load(out_dir, raw_loaded)
 
 
 def _load_checked_locked(
@@ -2452,12 +2465,15 @@ def _finalize_set(
     complete = incomplete_reason is None
     cacheable = not anomalous and all(s.pin_ok for s in states)
     if cacheable:
+        from .ordinary_commit import has_descriptor
         _cache_store(cache_key, _CachedLoad(
             shard_states=states,
             complete=complete,
             reason=incomplete_reason,
             pruned_total=pruned_total,
             result_entries=entries,
+            # Measure once for each parsed generation, never on an LRU refresh.
+            has_ordinary_g=any(has_descriptor(entry) for entry in entries),
             extensible=complete and states[-1].at_line_boundary,
             config=_loader_config(),
             # Everything up to pruned_total is now disclosed; max()
@@ -2525,6 +2541,9 @@ def _reemission_identity(entry: ReviewJournalEntry) -> tuple | None:
     The identity spans every field the per-key consumers key on
     (``key`` carries the edge suffix; ``line_start`` the site).
     """
+    from .ordinary_commit import has_descriptor
+    if has_descriptor(entry):
+        return None
     if not entry.reused or entry.cost_usd:
         return None
     if entry.validate_verdict or entry.lesson or entry.provisional:
@@ -3025,7 +3044,9 @@ def is_function_grade(entry: ReviewJournalEntry) -> bool:
     must not suppress audit gaps or be imported as reused verdicts.
     See the producer-kind note above.
     """
-    return entry_producer(entry) not in _FINDING_GRADE_PRODUCERS
+    from .ordinary_commit import has_descriptor, row_admitted
+    return (entry_producer(entry) not in _FINDING_GRADE_PRODUCERS
+        and (not has_descriptor(entry) or row_admitted(entry)))
 
 
 def latest_function_grade_index(
@@ -3062,8 +3083,15 @@ def latest_function_grade_collapse(
     fold loads it once for both the collapse and the strategy
     backfill) don't parse a multi-MB index file twice."""
     result: dict[str, ReviewJournalEntry] = {}
-    for entry in entries:
-        if not is_function_grade(entry):
+    from .ordinary_commit import committed_snapshot
+    for original_entry in entries:
+        entry = committed_snapshot(original_entry)
+        if entry is None:
+            continue
+        # committed_snapshot already performed the final artifact I/O. Classify
+        # only this exact admitted DATA; a second bool check would discard its
+        # newer clone and leave a mutable intermediate eligible for serving.
+        if entry_producer(entry) in _FINDING_GRADE_PRODUCERS:
             continue
         site_key = f"{entry.key}@{entry.line_start or 0}"
         existing = result.get(site_key)
@@ -3100,71 +3128,42 @@ def _latest_view_locked(record: _CachedLoad) -> dict[str, ReviewJournalEntry]:
     return record.latest_view
 
 
-def latest_entries(
-    out_dir: Path, *, fresh: bool = False,
-) -> dict[str, ReviewJournalEntry]:
-    """Return the most recent entry per ``file:function`` key.
-
-    Uses strict ``>`` on ``entry.ts`` (a microsecond-precision UTC
-    ISO string emitted by :func:`now_iso`). Two entries can only
-    tie if written within the same microsecond, which never happens
-    for sequential Python appends — so first-in-file wins on the
-    theoretically-possible tie, matching :func:`merge_into_index`
-    and preserving idempotent-merge semantics.
-
-    Served from the load cache's memoized latest-per-key view when
-    the run dir's record is current: the collapse runs once per
-    cached parse (built lazily here, carried incrementally across
-    active-shard extensions by :func:`_carry_latest_view`), so
-    callers pay one view-sized dict copy per call instead of
-    re-collapsing the whole journal. Single-key consumers can use
-    :func:`latest_entry` to avoid that copy. The maintained
-    view always equals a from-scratch collapse of the same served
-    load (pinned by the differential-equivalence test in
-    core/coverage/tests/test_journal_latest_view.py). The returned
-    dict is the caller's own; the entry objects are shared and
-    frozen by contract, matching :func:`load_entries`.
-
-    ``fresh`` threads through to :func:`load_entries` for callers on
-    the spend/resume side (drift computation) that must never read
-    the process-local load cache — the fresh path collapses its own
-    fresh parse and never touches the memoized view.
-    """
+def latest_entries(out_dir: Path, *, fresh: bool = False) -> dict[str, ReviewJournalEntry]:
     if fresh:
         return _latest_collapse(load_entries(out_dir, fresh=True))
+    from .ordinary_commit import has_descriptor, filter_load
     out_dir = Path(out_dir)
     cache_key = os.path.realpath(out_dir)
     with _load_cache_lock:
-        loaded = _load_checked_locked(out_dir, cache_key, fresh=False, copy_entries=False)
+        loaded = _load_checked_locked(out_dir, cache_key, fresh=False, copy_entries=True)
         record = _load_cache.get(cache_key)
-        if record is not None and record.result_entries is not None:
-            # The record at this key was stored/refreshed by the load
-            # above under this same lock hold, so its memoized result
-            # IS the served view. (A record shed by that store has no
-            # memoized result — fall through to a transient collapse
-            # that pins nothing.)
-            return dict(_latest_view_locked(record))
-    return _latest_collapse(loaded.entries)
+        if (record is not None and record.result_entries is not None
+                and record.has_ordinary_g is False):
+            cached = dict(_latest_view_locked(record))
+            if not any(has_descriptor(entry) for entry in cached.values()):
+                return cached
+    return _latest_collapse(filter_load(out_dir, loaded).entries)
 
 
-def latest_entry(
-    out_dir: Path, key: str, *, fresh: bool = False,
-) -> ReviewJournalEntry | None:
-    """Return ``latest_entries(out_dir, fresh=fresh).get(key)`` without
-    copying the maintained view. Freshness, ties and fallback collapses
-    follow the full-view API. Lookup stays under the load-cache lock;
-    only the entry object, shared and frozen by contract, escapes.
-    """
+
+def latest_entry(out_dir: Path, key: str, *, fresh: bool = False) -> ReviewJournalEntry | None:
     if fresh:
         return _latest_collapse(load_entries(out_dir, fresh=True)).get(key)
+    from .ordinary_commit import has_descriptor, filter_load
     out_dir = Path(out_dir)
     cache_key = os.path.realpath(out_dir)
     with _load_cache_lock:
         loaded = _load_checked_locked(out_dir, cache_key, fresh=False, copy_entries=False)
         record = _load_cache.get(cache_key)
-        if record is not None and record.result_entries is not None:
-            return _latest_view_locked(record).get(key)
-    return _latest_collapse(loaded.entries).get(key)
+        if (record is not None and record.result_entries is not None
+                and record.has_ordinary_g is False):
+            cached = _latest_view_locked(record).get(key)
+            if cached is None or not has_descriptor(cached):
+                return cached
+        loaded = JournalLoad(entries=list(loaded.entries), complete=loaded.complete,
+            pruned=loaded.pruned, reason=loaded.reason)
+    return _latest_collapse(filter_load(out_dir, loaded).entries).get(key)
+
 
 
 # ── Project-level index ──────────────────────────────────────────────
@@ -3437,6 +3436,9 @@ def _slim_index_row(row: dict[str, Any]) -> dict[str, Any] | None:
     from core.coverage.journal_compact import is_spend_carrier
     from core.coverage.journal_sidecar import OFFLOAD_FIELDS, fields_sha256
 
+    from .ordinary_commit import has_descriptor
+    if has_descriptor(row):
+        return None  # An exact signed G row must never be re-signed/slimmed.
     if row.get("body_offload"):
         return None
     if row.get("verdict") not in ("clean", "dormant"):
@@ -3577,10 +3579,16 @@ def merge_into_index(project_dir: Path, run_dir: Path, *,
     # completion is negligible at this boundary.
     load = load_entries_checked(run_dir, fresh=True)
     run_entries = load.entries
+    if load.ordinary_pending:
+        raise JournalIncomplete("ordinary commit pending; preserving paid journal custody")
     if stats is not None and _journal_read_problem(run_dir, load):
         stats["unreadable"] = stats.get("unreadable", 0) + 1
     if not run_entries:
         return 0
+    from .ordinary_commit import has_descriptor
+    has_original_g = any(has_descriptor(entry) for entry in run_entries)
+    if has_original_g and len(run_entries) > _MAX_MERGE_ENTRIES:
+        raise IndexUnreadable("ordinary_G_index_overflow_unsupported")
     if len(run_entries) > _MAX_MERGE_ENTRIES:
         # Collapse to the newest row per index_key BEFORE the cap:
         # the merge below is latest-wins per index_key, so a
@@ -3663,9 +3671,15 @@ def merge_into_index(project_dir: Path, run_dir: Path, *,
         # — a run that merges several rows for the same key must
         # restore the value from BEFORE the run, not an intermediate.
         merged_rows: dict[str, list[Any]] = {}
-        for entry in run_entries:
+        for original_entry in run_entries:
+            from .ordinary_commit import has_descriptor, committed_snapshot, _raw_snapshot
+            entry = committed_snapshot(original_entry, out_dir=run_dir)
+            if entry is None:
+                raise IndexUnreadable("ordinary_G_commit_changed_during_index_merge")
+            # Every key, replacement timestamp, MAC and payload below belongs
+            # to the SAME exact final admitted clone, never a pre-I/O projection.
             key = entry.index_key
-            row = entry.to_dict()
+            row = _raw_snapshot(entry) if has_descriptor(entry) else entry.to_dict()
             token = row.get(journal_mac.TOKEN_KEY)
             # Whether THIS row positively verified under the install
             # key in the block below — the replacement gate's
@@ -3706,7 +3720,7 @@ def merge_into_index(project_dir: Path, run_dir: Path, *,
                         stripped += 1
                 else:
                     incoming_verified = True
-                    if (journal_mac.token_generation(token)
+                    if (not has_descriptor(entry) and journal_mac.token_generation(token)
                             != journal_mac.GENERATION_CURRENT):
                         # Legacy-generation upgrade: the token verifies
                         # (same authority as a current-form token), so
@@ -3971,6 +3985,8 @@ def merge_into_index(project_dir: Path, run_dir: Path, *,
                                  aggregates=aggregates, budget=ceiling)
                     break
                 except IndexWriteOverBudget as e:
+                    if any(has_descriptor(value) for value in index.values() if type(value) is dict):
+                        raise IndexWriteOverBudget("ordinary_G_index_byte_eviction_unsupported") from e
                     attempts += 1
                     if not pending:
                         # Nothing left to shed — the on-disk document
@@ -4138,8 +4154,15 @@ def load_index_full(project_dir: Path) -> dict[str, ReviewJournalEntry]:
                 key, type(entry_dict).__name__)
             continue
         try:
-            result[key] = _entry_from_dict(entry_dict)
+            parsed = _entry_from_dict(entry_dict)
+            from .ordinary_commit import committed_snapshot
+            admitted = committed_snapshot(parsed)
+            if admitted is not None:
+                result[key] = admitted
         except Exception as exc:  # noqa: BLE001 — row containment boundary
+            from .ordinary_commit import _owner_stop
+            if _owner_stop(exc):
+                raise
             # Total per-row quarantine (same boundary as load_entries):
             # one planted index row must never crash the consumers of
             # the full-history view.
@@ -4564,3 +4587,101 @@ def domain_model_context(out_dir: Path) -> dict[str, Any] | None:
             "invariant_concept": invariant_concept,
         }
     return None
+
+
+def _retain_original_full_publication_writer():
+    # Selected only by the genuine Full-publication producer. Capture original
+    # functions at module load, not a caller callback/public acknowledgement.
+    original_append=append_entry
+    original_flush=flush_journal
+    original_entry=ReviewJournalEntry
+    def write(out_dir,entry):
+        if (append_entry is not original_append or flush_journal is not original_flush
+                or type(entry) is not original_entry):
+            raise ValueError("original_full_publication_writer_replaced")
+        original_append(out_dir,entry)
+        original_flush(out_dir,strict=True)
+        if append_entry is not original_append or flush_journal is not original_flush:
+            raise ValueError("original_full_publication_writer_changed_after_append")
+    return write
+
+_original_full_publication_write=_retain_original_full_publication_writer()
+
+
+
+def _retain_original_ordinary_pending_writer():
+    original_append, original_flush, original_entry = append_entry, flush_journal, ReviewJournalEntry
+    def write(snapshot, out_dir, entry):
+        from core.audit.ordinary_primary_publication import original_pending_write_current
+        if (append_entry is not original_append or flush_journal is not original_flush
+                or type(entry) is not original_entry
+                or not original_pending_write_current(snapshot, out_dir, entry)):
+            raise ValueError("ordinary_pending_writer_not_original")
+        original_append(out_dir, entry)
+        original_flush(out_dir, strict=True)
+        if append_entry is not original_append or flush_journal is not original_flush:
+            raise ValueError("ordinary_pending_writer_changed_after_write")
+    return write
+
+
+_original_ordinary_pending_write = _retain_original_ordinary_pending_writer()
+
+
+def _original_ordinary_pending_readback(snapshot):
+    from core.audit.ordinary_primary_publication import original_pending_readback_binding
+    from .ordinary_commit import signed_row_sha256, _raw_snapshot
+    out_dir, expected = original_pending_readback_binding(snapshot)
+    with _load_cache_lock:
+        loaded = _load_checked_locked(Path(out_dir), os.path.realpath(out_dir), fresh=True)
+    if not loaded.complete:
+        raise JournalIncomplete("original ordinary pending readback incomplete")
+    matches = [entry for entry in loaded.entries if signed_row_sha256(_raw_snapshot(entry)) == expected]
+    if len(matches) != 1:
+        raise ValueError("ordinary_pending_signed_row_readback_unavailable")
+    return matches[0]
+
+
+def _original_ordinary_pending_predecessor(snapshot, predecessor_digest):
+    """Read signed predecessor DATA during this exact original pending write.
+
+    Raw parsing must be complete. Only the issuer-bound pending row is
+    temporarily uncommitted; every other G row still requires its artifact.
+    This returns no completion, live ACK, or spend-authorizing verdict set.
+    """
+    from core.audit.ordinary_primary_publication import original_pending_readback_binding
+    from .ordinary_commit import (
+        signed_row_sha256, _raw_snapshot, has_descriptor, committed_snapshot)
+    from . import journal_mac
+    if (type(predecessor_digest) is not str or len(predecessor_digest) != 64
+            or any(character not in '0123456789abcdef' for character in predecessor_digest)):
+        raise ValueError('ordinary_pending_predecessor_digest_invalid')
+    out_dir, expected = original_pending_readback_binding(snapshot)
+    with _load_cache_lock:
+        loaded = _load_checked_locked(Path(out_dir), os.path.realpath(out_dir), fresh=True)
+    if not loaded.complete:
+        raise JournalIncomplete('ordinary pending predecessor raw load incomplete')
+    own = 0
+    predecessors = []
+    for entry in loaded.entries:
+        raw = _raw_snapshot(entry)
+        digest = signed_row_sha256(raw)
+        if digest == expected:
+            if (not has_descriptor(entry)
+                    or not journal_mac.verify_row(raw, raw.get('integrity'))):
+                raise ValueError('ordinary_pending_original_signed_row_unavailable')
+            own += 1
+            continue
+        if has_descriptor(entry):
+            # Unrelated pending or invalid artifacts retain the ordinary STOP.
+            entry = committed_snapshot(entry, out_dir=out_dir)
+            if entry is None:
+                raise JournalIncomplete('ordinary pending predecessor has unrelated pending G row')
+        if digest == predecessor_digest:
+            if journal_mac.entry_provenance(entry) != journal_mac.ROW_VERIFIED:
+                raise ValueError('ordinary_pending_predecessor_not_signed')
+            predecessors.append(entry)
+    after_dir, after_digest = original_pending_readback_binding(snapshot)
+    if (after_dir is not out_dir or after_digest != expected
+            or own != 1 or len(predecessors) != 1):
+        raise ValueError('ordinary_pending_predecessor_original_custody_changed')
+    return predecessors[0]

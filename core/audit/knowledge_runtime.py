@@ -6,6 +6,16 @@ these objects supplies confirmation or refutation authority.
 """
 
 from __future__ import annotations
+from .binary_endpoint_registry import (SEALED_CHECKER as _BINARY_CHECKER_BINDING, PEERS as _BINARY_ENDPOINT_PEERS)
+from types import FunctionType as _BinaryFunctionType, ModuleType as _BinaryModuleType
+from .binary_endpoint_registry import SEALED_ACCESSOR as _BINARY_ACCESSOR_BINDING
+
+
+from types import FunctionType as _DarkFunctionType
+
+from types import FunctionType as _CalleeFunctionType
+
+from .knowledge_resume_runtime_hooks import checkpoint_io_deadline
 
 from collections.abc import Callable
 from copy import deepcopy
@@ -27,7 +37,7 @@ from core.source.lines import split_lines
 from .caller_review_context import (CallerContextAnswer, CallerContextRequest, register_caller_context_requests,
                                     resolve_caller_context, validate_caller_context)
 from .knowledge_requests import KnowledgeBatch, KnowledgeOrigin, KnowledgeRequest, register_requests
-from .study_job_ledger import SemanticStudyJobLedger, StudyDispatchLease, StudyJobDescriptor
+from .study_job_ledger import SourceDispatchLedger, SemanticStudyJobLedger, StudyDispatchLease, StudyJobDescriptor
 from .binary_review_scope import (BinaryKnowledgeOrigin, BinaryModuleSnapshot, BinaryReviewPublicationScope,
                                   capture_binary_input_identity, capture_binary_publication_scope,
                                   origin_input_identity, same_review_snapshot)
@@ -56,6 +66,21 @@ class _OwnedUnitLease:
 
 
 @dataclass(frozen=True)
+class _IssuedUnitLease:
+    lease: _OwnedUnitLease
+    runtime: object
+    namespace: str
+    registry: object
+    entry_owner: object
+    entry_generation: int
+    retired: Event
+
+
+_NATIVE_UNIT_WRAPPERS={}  # type: dict[int, tuple]
+_NATIVE_UNIT_WRAPPER_LOCK=RLock()
+
+
+@dataclass(frozen=True)
 class _DeferredSourceDispatch:
     requests: tuple[KnowledgeRequest, ...]
     packet: SubjectPacket
@@ -74,8 +99,10 @@ class AuditKnowledgeRuntime:
 
     def __init__(self, target_root: Path, study_queue, *, deadline: float, window: float = 10.0,
                  max_continuations: int = 2, max_model_calls: int = 6, caller_inventory: dict | None = None,
-                 study_job_call_limit: int | None = None, required_review_calls: int = 1):
+                 study_job_call_limit: int | None = None, required_review_calls: int = 1,
+                 accounting_config=None):
         self.target_root = Path(target_root)
+        self._accounting_config=accounting_config
         self.study_queue = study_queue
         self.deadline = deadline
         self.bindings = StudyInputBindings(self.target_root)
@@ -86,12 +113,20 @@ class AuditKnowledgeRuntime:
         if type(required_review_calls) is not int or required_review_calls < 1:
             raise ValueError("review reservation requires a positive known dispatch count")
         self._required_calls = (required_review_calls
-                                if type(study_job_call_limit) is int and study_job_call_limit > 0 else 1)
+                                if accounting_config is not None or type(study_job_call_limit) is int and study_job_call_limit > 0 else 1)
         self._initial_review_required_calls = self._required_calls
         self._policy: _CyclePolicy = dict(window=window, max_continuations=max_continuations, max_model_calls=max_model_calls)
         self._busy: dict[tuple[str, str, int], int] = {}
         self._unit_lease: ContextVar[_OwnedUnitLease | None] = ContextVar(
             "audit_owned_unit_lease", default=None)
+        self._issued_unit_leases={}  # type: dict[int, _IssuedUnitLease]
+        self._issued_unit_pins={}  # type: dict[int, tuple]
+        self._unit_invocation=ContextVar("audit_original_unit_invocation",default=None)
+        self._resumed_round_floors={}  # type: dict[tuple[str, str, int], int]
+        if accounting_config is not None:
+            from .assessment_publication import AssessmentOwners
+            self._assessment_owners=AssessmentOwners()
+            self._primary_source_observations={}  # type: dict[tuple[str, str, int], tuple]
         self._pending_sources: set[str] = set()
         self._request_status: dict[str, dict] = {}
         self._semantic_requests: dict[tuple, str] = {}
@@ -107,6 +142,8 @@ class AuditKnowledgeRuntime:
         self._context_deltas: dict[tuple, dict] = {}
         self._binary_external_payloads: dict[tuple, tuple[str, object]] = {}
         self._external_deliveries: dict[str, list[list[dict]]] = {}
+        self._conditional_payloads: dict[tuple, object] = {}
+        self._conditional_dispatched: dict[str, object] = {}
         self._knowledge_deliveries: dict[str, list[dict[str, list[dict]]]] = {}
         self._caller_deliveries: dict[str, list[list[dict]]] = {}
         self._live_input_sets: dict[str, list[tuple[CapturedReviewInput, ...]]] = {}
@@ -128,10 +165,14 @@ class AuditKnowledgeRuntime:
         self._closed = False
         self._caller_inventory = caller_inventory
         self._caller_requests: dict[str, CallerContextRequest] = {}
+        self._original_full_question_unions = {}  # type: dict[str, tuple]
+        self._original_caller_inventory_pin = None
         self._caller_answers: dict[str, CallerContextAnswer] = {}
         self._caller_semantic: dict[tuple, str] = {}
         self._study_jobs = (SemanticStudyJobLedger(study_job_call_limit)
                             if type(study_job_call_limit) is int and study_job_call_limit > 0 else None)
+        self._ordinary_dispatch_custody = SourceDispatchLedger()
+        self._source_dispatch_ledgers = {}  # type: dict[str, tuple]
         self._source_job_owners: dict[int, tuple[StudySubjects, str]] = {}
         self._source_dispatch_units: dict[str, tuple[tuple[str, str, int], ...]] = {}
         self._source_dispatch_inputs: dict[str, tuple[SubjectMaterial, ...]] = {}
@@ -184,14 +225,39 @@ class AuditKnowledgeRuntime:
     def begin_source_dispatch(self, *, requests: tuple[KnowledgeRequest, ...], packet: SubjectPacket,
                               jobs: tuple[StudyJobDescriptor, ...], owner_id: str
                               ) -> tuple[StudyDispatchLease | None, str]:
+        return self._begin_source_dispatch(requests=requests, packet=packet, jobs=jobs,
+                                           owner_id=owner_id, ledger=self._study_jobs)
+
+    def _dispatch_ledger(self, token):
+        if type(token) is not StudyDispatchLease or self._source_dispatch_tokens.get(token.lease_id) is not token:
+            return None
+        record = self._source_dispatch_ledgers.get(token.lease_id)
+        if type(record) is not tuple or len(record) != 2:
+            return None
+        ledger, family = record
+        if family == "semantic":
+            return ledger if (type(ledger) is SemanticStudyJobLedger
+                              and ledger is self._study_jobs) else None
+        if family == "ordinary":
+            return ledger if (type(ledger) is SourceDispatchLedger
+                              and self._study_jobs is None
+                              and ledger is self._ordinary_dispatch_custody) else None
+        return None
+
+    def _begin_source_dispatch(self, *, requests, packet, jobs, owner_id, ledger):
         if not isinstance(packet, SubjectPacket):
             return None, "unowned_study_packet"
-        if self._study_jobs is not None:
+        if ledger is not None:
             admitted, reason = self.bindings.admit_inputs(packet.materials)
             if not admitted:
                 return None, reason
         with self._lock:
-            if self._study_jobs is None:
+            if (type(ledger) is SemanticStudyJobLedger and ledger is self._study_jobs):
+                family = "semantic"
+            elif (type(ledger) is SourceDispatchLedger and self._study_jobs is None
+                  and ledger is self._ordinary_dispatch_custody):
+                family = "ordinary"
+            else:
                 return None, "study_job_policy_unavailable"
             if self._closed or self._sources_closed or monotonic() >= self.deadline:
                 return None, "source_study_stopped"
@@ -207,7 +273,7 @@ class AuditKnowledgeRuntime:
             keys = tuple(sorted({self._key(r.origin) for r in requests}))
             if any(key not in self._cycles for key in keys):
                 return None, "unowned_study_unit"
-            token, reason = self._study_jobs.begin(
+            token, reason = ledger.begin(
                 owner_id=owner_id, jobs=jobs, request_ids=tuple(r.request_id for r in requests),
                 input_binding_ids=tuple(m.binding_id for m in packet.materials),
                 unit_caps=tuple(self._cycles[key].max_model_calls for key in keys),
@@ -217,9 +283,144 @@ class AuditKnowledgeRuntime:
                 self._source_dispatch_inputs[token.lease_id] = packet.materials
                 self._source_dispatch_packets[token.lease_id] = packet
                 self._source_dispatch_tokens[token.lease_id] = token
+                self._source_dispatch_ledgers[token.lease_id] = (ledger, family)
                 self._events.append({"event": "semantic_study_dispatch", "lease_id": token.lease_id,
                                      "request_ids": list(token.request_ids)})
             return token, reason
+
+    def begin_original_ordinary_source_dispatch(self,*,subjects,requests,packet,jobs,owner_id):
+        from .knowledge_study import _original_ordinary_source_descriptor,_packet_job_descriptors
+        descriptor=_original_ordinary_source_descriptor(self,subjects,requests)
+        if descriptor is None or subjects.current_packet() is not packet:
+            return None,"original_ordinary_study_factory_unavailable"
+        expected_jobs=_packet_job_descriptors(descriptor.plan,requests,packet)
+        if expected_jobs is None or tuple(jobs)!=tuple(expected_jobs):
+            return None,"original_ordinary_study_jobs_changed"
+        job_pin=tuple((job.lineage,job.generation) for job in expected_jobs)
+        with self._lock:
+            record=self._source_job_owners.get(id(subjects))
+            if (record is None or record[0] is not subjects or record[1]!=owner_id
+                    or not any(value is subjects for value in self._source_jobs)):
+                return None,"original_ordinary_study_owner_unavailable"
+        token,reason=self._begin_source_dispatch(requests=requests,packet=packet,jobs=jobs,owner_id=owner_id,
+            ledger=self._study_jobs if self._study_jobs is not None else self._ordinary_dispatch_custody)
+        if token is None:return token,reason
+        contextvar=subjects._dispatch_packet
+        with self._lock:
+            if not hasattr(self,"_ordinary_source_leases"):self._ordinary_source_leases={}
+            self._ordinary_source_leases[id(token)]=(token,descriptor,subjects,packet,tuple(requests),
+                contextvar,self._source_dispatch_units.get(token.lease_id),
+                self._source_dispatch_inputs.get(token.lease_id),record,job_pin)
+        if not self.original_ordinary_study_dispatch_current(requests,token):
+            self.finish_source_dispatch(token)
+            return None,"original_ordinary_study_source_changed"
+        return token,reason
+
+    def begin_original_full_source_dispatch(self,*,subjects,requests,packet,jobs,owner_id):
+        from .knowledge_study import _original_full_source_descriptor,_packet_job_descriptors
+        descriptor=_original_full_source_descriptor(self,subjects,requests)
+        if descriptor is None or subjects.current_packet() is not packet:
+            return None,"original_full_study_factory_unavailable"
+        expected_jobs=_packet_job_descriptors(descriptor.plan,requests,packet)
+        if expected_jobs is None or tuple(jobs)!=tuple(expected_jobs):
+            return None,"original_full_study_jobs_changed"
+        job_pin=tuple((job.lineage,job.generation) for job in expected_jobs)
+        with self._lock:
+            record=self._source_job_owners.get(id(subjects))
+            if (record is None or record[0] is not subjects or record[1]!=owner_id
+                    or not any(value is subjects for value in self._source_jobs)):
+                return None,"original_full_study_owner_unavailable"
+        token,reason=self.begin_source_dispatch(requests=requests,packet=packet,jobs=jobs,owner_id=owner_id)
+        if token is None:return token,reason
+        contextvar=subjects._dispatch_packet
+        with self._lock:
+            if not hasattr(self,"_full_source_leases"):self._full_source_leases={}
+            self._full_source_leases[id(token)]=(token,descriptor,subjects,packet,tuple(requests),
+                contextvar,self._source_dispatch_units.get(token.lease_id),
+                self._source_dispatch_inputs.get(token.lease_id),record,job_pin)
+        if not self.original_full_study_dispatch_current(requests,token):
+            self.finish_source_dispatch(token)
+            return None,"original_full_study_source_changed"
+        return token,reason
+
+    @staticmethod
+    def _ordinary_source_request_pin(request):
+        origin=request.origin;identity=origin.source_identity
+        return (request.request_id,request.kind,request.subject,request.context,request.resolution,
+            origin.pass_id,origin.file,origin.function,origin.line_start,origin.line_end,
+            None if identity is None else (identity.sha256,tuple(identity.version)))
+
+    def original_ordinary_study_dispatch_current(self,requests,token):
+        # Pure final owner/currentness check. Caller retains runtime lock for
+        # final native debit CAS; source recapture/WAL belong outside it.
+        from contextvars import ContextVar
+        with self._lock:
+            value=getattr(self,"_ordinary_source_leases",{}).get(id(token))
+            if value is None or value[0] is not token or type(token) is not StudyDispatchLease:return False
+            _,descriptor,subjects,packet,original,contextvar,units,inputs,owner_record,job_pin=value
+            if (type(contextvar) is not ContextVar or subjects._dispatch_packet is not contextvar
+                    or ContextVar.get(contextvar) is not packet
+                    or len(requests)!=len(original)
+                    or any(a is not b for a,b in zip(requests,original))
+                    or descriptor.runtime is not self or descriptor.subjects is not subjects
+                    or any(not any(value is declared for declared in descriptor.requests) for value in original)
+                    or tuple(self._ordinary_source_request_pin(request) for request in descriptor.requests)!=descriptor.request_pins
+                    or tuple((job.lineage,job.generation) for job in token.jobs)!=job_pin
+                    or self._closed or self._sources_closed or monotonic()>=self.deadline
+                    or self._source_job_owners.get(id(subjects)) is not owner_record
+                    or owner_record[0] is not subjects or owner_record[1]!=token.owner_id
+                    or not any(value is subjects for value in self._source_jobs)
+                    or self._source_dispatch_tokens.get(token.lease_id) is not token
+                    or self._source_dispatch_packets.get(token.lease_id) is not packet
+                    or self._source_dispatch_units.get(token.lease_id) is not units
+                    or self._source_dispatch_inputs.get(token.lease_id) is not inputs
+                    or tuple(subject.request_id for subject in packet.subjects)!=token.request_ids
+                    or tuple(request.request_id for request in original)!=token.request_ids
+                    or any(self._requests.get(request.request_id) is not request for request in original)
+                    or self._dispatch_ledger(token) is None or self._dispatch_ledger(token).validity_rejection(token) is not None):return False
+            return True
+
+    def original_full_study_dispatch_current(self,requests,token):
+        # Pure final owner/currentness check. Caller retains runtime lock for
+        # final native debit CAS; source recapture/WAL belong outside it.
+        from contextvars import ContextVar
+        from .knowledge_study import _original_full_source_descriptor
+        with self._lock:
+            value=getattr(self,"_full_source_leases",{}).get(id(token))
+            if value is None or value[0] is not token or type(token) is not StudyDispatchLease:return False
+            _,descriptor,subjects,packet,original,contextvar,units,inputs,owner_record,job_pin=value
+            if (type(contextvar) is not ContextVar or subjects._dispatch_packet is not contextvar
+                    or ContextVar.get(contextvar) is not packet
+                    or len(requests)!=len(original)
+                    or any(a is not b for a,b in zip(requests,original))
+                    or descriptor.runtime is not self or descriptor.subjects is not subjects
+                    or any(not any(value is declared for declared in descriptor.requests) for value in original)
+                    or tuple(self._ordinary_source_request_pin(request) for request in descriptor.requests)!=descriptor.request_pins
+                    or tuple((job.lineage,job.generation) for job in token.jobs)!=job_pin
+                    or self._closed or self._sources_closed or monotonic()>=self.deadline
+                    or self._source_job_owners.get(id(subjects)) is not owner_record
+                    or owner_record[0] is not subjects or owner_record[1]!=token.owner_id
+                    or not any(value is subjects for value in self._source_jobs)
+                    or self._source_dispatch_tokens.get(token.lease_id) is not token
+                    or self._source_dispatch_packets.get(token.lease_id) is not packet
+                    or self._source_dispatch_units.get(token.lease_id) is not units
+                    or self._source_dispatch_inputs.get(token.lease_id) is not inputs
+                    or tuple(subject.request_id for subject in packet.subjects)!=token.request_ids
+                    or tuple(request.request_id for request in original)!=token.request_ids
+                    or any(self._requests.get(request.request_id) is not request for request in original)
+                    or self._study_jobs is None or self._study_jobs.validity_rejection(token) is not None):return False
+            return _original_full_source_descriptor(self,subjects,original) is descriptor
+
+    def original_source_study_dispatch_current(self,requests,token):
+        # Fixed original issuers only. A generic token/request kind/domain cannot
+        # select either family, and one token cannot belong to both registries.
+        with self._lock:
+            ordinary=getattr(self,"_ordinary_source_leases",{}).get(id(token))
+            full=getattr(self,"_full_source_leases",{}).get(id(token))
+            if (ordinary is None)==(full is None):
+                return False
+            return (self.original_full_study_dispatch_current(requests,token) if full is not None
+                    else self.original_ordinary_study_dispatch_current(requests,token))
 
     def source_dispatch_valid(self, token: StudyDispatchLease | None) -> None:
         from .knowledge_calls import KnowledgeCallRefused
@@ -229,7 +430,7 @@ class AuditKnowledgeRuntime:
         with self._lock:
             reason = ("source_study_stopped" if self._closed or self._sources_closed
                       or monotonic() >= self.deadline else
-                      self._study_jobs.validity_rejection(token) if self._study_jobs is not None
+                      self._dispatch_ledger(token).validity_rejection(token) if self._dispatch_ledger(token) is not None
                       else "study_job_policy_unavailable")
             inputs = self._source_dispatch_inputs.get(token.lease_id, ())
         if reason:
@@ -238,7 +439,15 @@ class AuditKnowledgeRuntime:
         if not admitted:
             raise KnowledgeCallRefused(reason)
         with self._lock:
-            reason = self._study_jobs.validity_rejection(token) if self._study_jobs else "study_job_policy_unavailable"
+            full=getattr(self,"_full_source_leases",{}).get(id(token))
+        if full is not None:
+            from .original_full_publication import original_full_publication_current
+            descriptor=full[1]
+            for request,publication in zip(descriptor.requests,descriptor.publications):
+                if original_full_publication_current(self,request) is not publication:
+                    raise KnowledgeCallRefused("original_full_published_source_changed")
+        with self._lock:
+            reason = self._dispatch_ledger(token).validity_rejection(token) if self._dispatch_ledger(token) is not None else "study_job_policy_unavailable"
             if self._closed or self._sources_closed or monotonic() >= self.deadline:
                 reason = "source_study_stopped"
             if reason:
@@ -246,19 +455,25 @@ class AuditKnowledgeRuntime:
 
     def mark_source_dispatch_unknown(self, token: StudyDispatchLease) -> None:
         with self._lock:
-            if self._study_jobs is not None:
-                self._study_jobs.mark_unknown(token, "opaque_study_client_attempts")
+            ledger = self._dispatch_ledger(token)
+            if ledger is not None:
+                ledger.mark_unknown(token, "opaque_study_client_attempts")
 
     def finish_source_dispatch(self, token: StudyDispatchLease) -> None:
         """Only the actual synchronous invocation's finally retires its lease."""
         if type(token) is not StudyDispatchLease:
             return
         with self._lock:
-            if (self._study_jobs is not None
+            ordinary=getattr(self,"_ordinary_source_leases",None)
+            if ordinary is not None:ordinary.pop(id(token),None)
+            full=getattr(self,"_full_source_leases",None)
+            if full is not None:full.pop(id(token),None)
+            ledger = self._dispatch_ledger(token)
+            if (ledger is not None
                     and self._source_dispatch_tokens.get(token.lease_id) is token
                     and token.lease_id not in self._source_dispatch_retired):
                 keys = self._source_dispatch_units.get(token.lease_id, ())
-                self._study_jobs.retire(token, accounting_known=bool(keys) and not any(
+                ledger.retire(token, accounting_known=bool(keys) and not any(
                     key in self._unknown_calls for key in keys))
                 self._source_dispatch_retired.add(token.lease_id)
                 self._events.append({"event": "semantic_study_dispatch_retired", "lease_id": token.lease_id})
@@ -406,14 +621,24 @@ class AuditKnowledgeRuntime:
             self.notify()
 
     def _study_answer_scope_owned(self, answer: SubjectExplanation) -> bool:
-        if self._study_jobs is None:
+        if self._study_jobs is None and self._accounting_config is None:
             return True
+        from .original_glance_members import original_full_request_pending
+        original=self._requests.get(answer.request_id)
+        full_binding=None
+        if original is not None and original_full_request_pending(self,original):
+            from .knowledge_resume_normal import original_answer_dispatch
+            full_binding=original_answer_dispatch(self,answer)
+            if full_binding is None:
+                return False  # Equal/copied answer fields do not issue a Full return.
         for lease_id, packet in self._source_dispatch_packets.items():
             token = self._source_dispatch_tokens[lease_id]
-            if (answer.inputs == packet.materials
+            if ((full_binding is None or full_binding['job']['lease'] is token)
+                    and answer.inputs == packet.materials
                     and answer.excluded_inputs == packet.excluded_materials
                     and answer.extra_context_excluded is packet.extra_context_excluded
-                    and self._study_jobs.permits_answer(
+                    and self._dispatch_ledger(token) is not None
+                    and self._dispatch_ledger(token).permits_answer(
                         answer.request_id, tuple(material.binding_id for material in answer.inputs), token=token)):
                 return True
         return False
@@ -440,6 +665,131 @@ class AuditKnowledgeRuntime:
         return self._wakeup.wait(timeout)
 
     def wrap_unit(self, review_one_fn: Callable) -> Callable:
+        if self._accounting_config is None:
+            return self._wrap_unit_legacy(review_one_fn)
+        from weakref import ref
+        with _NATIVE_UNIT_WRAPPER_LOCK:
+            registered=_NATIVE_UNIT_WRAPPERS.get(id(review_one_fn))
+            if registered is not None and registered[0]() is review_one_fn and registered[1]() is self:
+                return review_one_fn
+
+        @wraps(review_one_fn)
+        def unit(gap,*args,**kwargs):
+            from .knowledge_resume_runtime_hooks import original_controller,maintain_original_checkpoint
+            if original_controller(self) is None:
+                raise ValueError("selected_original_checkpoint_controller_missing")
+            maintain_original_checkpoint(self,deadline_monotonic=checkpoint_io_deadline(self))
+            key=self._gap_key(gap)
+            from .assessment_publication import _RUN_OWNER_LOCK
+            lease=_OwnedUnitLease(key,Event())
+            with _RUN_OWNER_LOCK,self._assessment_owners.lock,self._lock:
+                if self._closed or not self._assessment_owners.active:
+                    raise ValueError("original_native_unit_runtime_closed")
+                entry=self._assessment_owners.current.get(key)
+                issued=_IssuedUnitLease(lease,self,self._foundation_namespace,
+                    self._assessment_owners,entry,entry.generation if entry is not None else 0,Event())
+                self._issued_unit_leases[id(lease)]=issued
+                self._issued_unit_pins[id(lease)]=(lease,key,self._foundation_namespace,
+                    self._assessment_owners,entry,issued.entry_generation,issued.retired)
+                self._busy[key]=self._busy.get(key,0)+1
+            lease_token=invocation_token=None
+            try:
+                lease_token=self._unit_lease.set(lease)
+                invocation_token=self._unit_invocation.set(issued)
+                from .knowledge_calls import owned_call_scope
+                from .knowledge_resume_auxiliary import make_original_auxiliary_observer
+                with owned_call_scope(lambda purpose,method:self._admit_client_key(key,purpose,method),
+                        validity=self.client_lifetime_valid,
+                        attempt_observer_factory=lambda client,scope:make_original_auxiliary_observer(
+                            self,key,lease,client,scope),
+                        on_unobserved_attempts=lambda:self._mark_call_key_unknown(key,"opaque_client_attempts")):
+                    return review_one_fn(gap,*args,**kwargs)
+            finally:
+                self._retire_original_unit(issued,lease_token,invocation_token)
+
+        # No marker/serialized DTO enrolls a wrapper in this private factory.
+        key=id(unit)
+        def retire_wrapper(original):
+            with _NATIVE_UNIT_WRAPPER_LOCK:
+                value=_NATIVE_UNIT_WRAPPERS.get(key)
+                if value is not None and value[0] is original:
+                    _NATIVE_UNIT_WRAPPERS.pop(key,None)
+        with _NATIVE_UNIT_WRAPPER_LOCK:
+            _NATIVE_UNIT_WRAPPERS[key]=(ref(unit,retire_wrapper),ref(self))
+        setattr(unit,"_knowledge_unit_owner",self)  # compatibility only
+        return unit
+
+    def _retire_original_unit(self,issued,lease_token,invocation_token):
+        import sys
+        from core.llm.budget_errors import LLMBudgetExceededError
+        primary=sys.exception()
+        faults=[]
+        actions=[issued.retired.set,issued.lease.closed.set]
+        if invocation_token is not None:
+            actions.append(lambda:self._unit_invocation.reset(invocation_token))
+        if lease_token is not None:
+            actions.append(lambda:self._unit_lease.reset(lease_token))
+        def retire_registry():
+            with self._lock:
+                if self._issued_unit_leases.get(id(issued.lease)) is issued:
+                    self._issued_unit_leases.pop(id(issued.lease))
+                    self._issued_unit_pins.pop(id(issued.lease),None)
+                    key=issued.lease.key
+                    self._busy[key]-=1
+                    if not self._busy[key]:self._busy.pop(key)
+                    if self._study_jobs is not None and key in self._study_review_touched:
+                        self._study_review_finished.add(key)
+        actions.extend([retire_registry,self.notify])
+        for action in actions:
+            try:action()
+            except BaseException as error:faults.append((error,error.__traceback__))
+        if not faults:return
+        selected=(primary,primary.__traceback__) if primary is not None else None
+        if selected is None or (isinstance(primary,Exception) and not isinstance(primary,LLMBudgetExceededError)):
+            selected=next((x for x in faults if not isinstance(x[0],Exception)),selected or faults[0])
+        for error,_ in faults:  # type: ignore[misc]  # Valid Python except-target reuse; retain the reflected local.
+            try:BaseException.add_note(selected[0],"Original unit cleanup failure: "+type(error).__name__)
+            except BaseException:pass
+        if selected[0] is not primary:
+            raise BaseException.with_traceback(selected[0],selected[1]) from primary
+
+    def _make_original_unit_observer(self,key,client,scope):
+        from .knowledge_resume_auxiliary import make_original_auxiliary_observer
+        observer=make_original_auxiliary_observer(self,key,self._unit_lease.get(),client,scope)
+        from .original_glance_members import remember_original_full_unit_observer
+        remember_original_full_unit_observer(self,key,client,scope,observer)
+        from .ordinary_primary_native import remember_original_primary_observer
+        remember_original_primary_observer(self,key,client,scope,observer)
+        return observer
+
+    def _resume_original_issued_unit(self,key):
+        issued=self._unit_invocation.get()
+        with self._lock:
+            pin=self._issued_unit_pins.get(id(issued.lease)) if type(issued) is _IssuedUnitLease else None
+            if (type(issued) is not _IssuedUnitLease or pin is None
+                    or pin[0] is not issued.lease or pin[1]!=key or issued.lease.key!=pin[1]
+                    or pin[2]!=issued.namespace or pin[3] is not issued.registry
+                    or pin[4] is not issued.entry_owner or pin[5]!=issued.entry_generation
+                    or pin[6] is not issued.retired
+                    or self._issued_unit_leases.get(id(issued.lease)) is not issued
+                    or issued.runtime is not self or issued.namespace!=self._foundation_namespace
+                    or issued.registry is not getattr(self,"_assessment_owners",None)
+                    or not issued.registry.active or self._unit_lease.get() is not issued.lease
+                    or issued.lease.key!=key or issued.retired.is_set()
+                    or issued.lease.closed.is_set() or self._closed):
+                return None
+            return issued
+
+    def _current_issued_unit(self,key):
+        issued=self._resume_original_issued_unit(key)
+        if issued is None:return None
+        with self._lock:
+            if (issued.registry.current.get(key) is not issued.entry_owner
+                    or (issued.entry_owner.generation if issued.entry_owner is not None else 0)!=issued.entry_generation):
+                return None
+            return issued
+
+    def _wrap_unit_legacy(self, review_one_fn: Callable) -> Callable:
         """A unit stays busy through verification, commit and tracking."""
         if getattr(review_one_fn, "_knowledge_unit_owner", None) is self:
             return review_one_fn
@@ -514,6 +864,40 @@ class AuditKnowledgeRuntime:
             )
         return KnowledgeOrigin(uuid4().hex, ctx["file"], ctx["function"], start, end, identity)
 
+    def wrap_primary_source_review(self, review_fn: Callable) -> Callable:
+        """Explicit source-only producer hook; no completion/publication grant.
+
+        The ordinary wrap_review path remains unselected. Native source input
+        is captured at that original wrapper's actual pass/attempt boundary.
+        No cost, request, retry, owner scope or paid allowance is reconstructed.
+        """
+        from . import primary_review_input as primary
+        from .assessment_publication import AssessmentOwners
+        with self._lock:
+            if self._closed:
+                raise ValueError("source_foundation_runtime_closed")
+            if getattr(self, "_assessment_owners", None) is None:
+                self._assessment_owners = AssessmentOwners()
+                self._primary_source_observations = {}
+            self._primary_source_module = primary
+        original = self.wrap_review(review_fn)
+        @wraps(original)
+        def selected(ctx, config):
+            from .original_glance_members import (original_full_selected_invocation,
+                capture_original_full_selected_return)
+            with original_full_selected_invocation(self,ctx,config):
+                with primary.selected_original_source_runtime(self,original,ctx):
+                    outcome=original(ctx,config)
+                try:
+                    capture_original_full_selected_return(self,ctx,outcome)
+                except Exception as error:
+                    from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+                    if isinstance(error,(LLMBudgetExceededError,LLMCallAdmissionRefused)):
+                        raise
+                    logging.getLogger(__name__).warning("original Full question observation unavailable",exc_info=True)
+                return outcome
+        return selected
+
     def wrap_review(self, review_fn: Callable) -> Callable:
         """Capture source before a call; keep proposals separate from publication."""
         if getattr(review_fn, "_knowledge_review_owner", None) is self:
@@ -521,6 +905,14 @@ class AuditKnowledgeRuntime:
 
         @wraps(review_fn)
         def review(ctx, config):
+            primary=getattr(self,"_primary_source_module",None)
+            source_selected=(primary is not None
+                and primary.claim_selected_original_source_runtime(self,review,ctx))
+            if self._accounting_config is not None and not source_selected:
+                # A native CORE run cannot silently dispatch a legacy renderer
+                # without the original source/owner/formatter transaction.
+                from .knowledge_calls import KnowledgeCallRefused
+                raise KnowledgeCallRefused("original_native_review_producer_unselected")
             from .binary_review_scope import BinaryModuleSnapshot
             from .review_availability import require_binary_implementation
 
@@ -558,13 +950,57 @@ class AuditKnowledgeRuntime:
                 origin = replace(captured, pass_id=reservation.packet.pass_id)
             else:
                 origin = captured
+            conditional_input = None
+            requested_conditional_specs = [spec for spec in ctx.get("continuation_context_inputs", ())
+                if isinstance(spec, dict) and spec.get("kind") == "conditional_source_model"]
+            selected_conditional_ids = ([cid for cid in reservation.packet.external_context_ids
+                if cid.startswith("context:conditional_source_model:")] if reservation is not None else [])
+            if requested_conditional_specs and (len(selected_conditional_ids) != 1
+                    or len(requested_conditional_specs) != 1
+                    or requested_conditional_specs[0].get("context_id") != selected_conditional_ids[0]):
+                from .knowledge_calls import KnowledgeCallRefused
+                raise KnowledgeCallRefused("conditional_context_not_selected")
+            if reservation is not None:
+                from .conditional_review_context import ConditionalResultContext
+                selected = [cid for cid in reservation.packet.external_context_ids
+                            if cid.startswith("context:conditional_source_model:")]
+                if selected:
+                    conditional_input = ctx.get("conditional_result_context")
+                    with self._lock:
+                        retained = self._conditional_payloads.get((key, selected[0]))
+                    with self._lock:
+                        already_dispatched = self._conditional_dispatched.get(reservation.packet.pass_id)
+                    if (len(selected) != 1 or type(conditional_input) is not ConditionalResultContext
+                            or conditional_input is not retained or not conditional_input.current(ctx)):
+                        raise ValueError("owned conditional context unavailable before review")
+                    if already_dispatched is None and not conditional_input.pending_current(ctx):
+                        # Another member of this same owned panel may have
+                        # admitted and returned while currentness was read.
+                        with self._lock:
+                            admitted = self._conditional_dispatched.get(reservation.packet.pass_id)
+                        if admitted is not conditional_input or not conditional_input.current(ctx):
+                            raise ValueError("owned conditional context unavailable before review")
+                    with self._lock:
+                        previous = self._conditional_dispatched.setdefault(reservation.packet.pass_id, conditional_input)
+                    if previous is not conditional_input:
+                        raise ValueError("conditional context changed within review pass")
             from .binary_initial_type_delivery import capture_initial_type_inventory
             initial_type_inventory = (capture_initial_type_inventory(ctx, origin=origin)
                                       if isinstance(origin, BinaryKnowledgeOrigin) else None)
             from .reference_foundation import foundation_answers, foundation_required_for_file
             owned_references = reservation.packet.references if reservation is not None else ()
             initial_answers: tuple[ReferenceAnswer, ...] = ()
-            if origin.source_identity is not None and foundation_required_for_file(origin.file):
+            from .ordinary_primary_publication import (
+                _FAILED_REFERENCE_INPUT_BINDING, _original_scalar_function_binding_current)
+            if not _original_scalar_function_binding_current(_FAILED_REFERENCE_INPUT_BINDING,None):
+                raise ValueError('failed_recovery_reference_facade_binding_changed')
+            captured_failed_references = _FAILED_REFERENCE_INPUT_BINDING[2](self,config,ctx,origin)
+            if captured_failed_references is not None:
+                if type(owned_references) is not tuple or len(owned_references)!=0:
+                    raise ValueError('failed_recovery_additional_references_unavailable')
+                initial_answers = captured_failed_references
+                owned_references = (*owned_references, *initial_answers)
+            elif origin.source_identity is not None and foundation_required_for_file(origin.file):
                 foundation_id = "foundation:" + uuid5(UUID(self._foundation_namespace),
                     repr((self._key(origin), origin.source_identity))).hex
                 from .orchestrator import _raw_ihv_review_source
@@ -575,8 +1011,39 @@ class AuditKnowledgeRuntime:
             # panel. Shared compatibility fields never establish delivery.
             ctx["language_reference_answers"] = owned_references
             attempt_id = uuid4().hex
+            primary_receipt = primary_owner = None
+            panel_required = False
+            if source_selected:
+                # Actual original attempt identity, before original worker.
+                from .ordinary_primary_publication import original_capture_required
+                from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+                if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                    raise ValueError('original_panel_lookup_binding_changed')
+                panel_required = _PANEL_LOOKUP_BINDING[2]('original_panel_capture_required')(self,config,ctx,origin)
+                from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+                if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                    raise ValueError('original_panel_lookup_binding_changed')
+                primary_owner = (_PANEL_LOOKUP_BINDING[2]('original_panel_member_owner')(self,config,ctx,origin,attempt_id)
+                    if panel_required else self._assessment_owners.begin(origin, attempt_id, config,
+                        primary_input_required=original_capture_required(self,config,ctx,origin)))
+                if primary_owner is None:
+                    raise ValueError("source_foundation_original_owner_unavailable")
+                primary_receipt = primary.capture_primary_review_input(
+                    self, config, ctx, origin, primary_owner)
+                if primary_receipt is None:
+                    raise ValueError("source_foundation_original_input_unavailable")
+                if binary_scope is not None:
+                    from .original_binary_input import bind_original_binary_receipt as bind_original_binary_receipt
+                    if not ((_binary_call_args:=(primary_receipt,binary_scope,origin)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_input','bind_original_binary_receipt') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]:
+                        raise ValueError("binary_foundation_original_receipt_unavailable")
+            opaque=getattr(review_fn,"_knowledge_observed_client_contract",None) is not True
+            if opaque and self._accounting_config is not None:
+                from .knowledge_resume_runtime_hooks import original_controller,reserve_unobserved_review
+                if original_controller(self) is None or not reserve_unobserved_review(self,key,
+                        deadline_monotonic=checkpoint_io_deadline(self)):
+                    raise ValueError("original_opaque_review_floor_unavailable")
             with self._lock:
-                if getattr(review_fn, "_knowledge_observed_client_contract", None) is not True:
+                if opaque and self._accounting_config is None:
                     self._calls[key] = self._calls.get(key, 0) + 1
                     self._study_review_credit(key, attempt_id)
                 if getattr(review_fn, "_knowledge_observed_client_contract", None) is not True:
@@ -587,36 +1054,207 @@ class AuditKnowledgeRuntime:
                 for answer in initial_answers:
                     self._events.append({"event": "initial_reference_answer", "attempt_id": attempt_id,
                                          "origin": asdict(origin), "answer": asdict(answer)})
+            binary_archive_capture = (_begin_original_binary_archive_return(
+                self, ctx, config, origin, binary_scope, attempt_id)
+                if reservation is not None and binary_scope is not None
+                    and self._accounting_config is None else None)
+            from .ordinary_generation_transition import begin_original_child_attempt
+            replacement_member=False
+            if panel_required:
+                from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current
+                if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                    raise ValueError('original_panel_lookup_binding_changed')
+                replacement_member=_PANEL_LOOKUP_BINDING[2]('original_panel_replacement_attempt')(
+                    self,config,ctx,origin,attempt_id,primary_owner,primary_receipt)
+            # Actual issued panel members consume their own native A-F below.
+            # The parent caller generation is not a scalar singleton declaration
+            # for either member's maintained copied context/participant receipt.
+            if not replacement_member and not panel_required:
+                begin_original_child_attempt(self,config,ctx,origin,attempt_id,primary_owner,primary_receipt)
+            from .failed_review_recovery import (before_original_failed_dispatch,
+                record_original_failed_terminal, discard_original_successful_capture)
+            try:
+                failed_input = before_original_failed_dispatch(self,config,ctx,origin,primary_owner,primary_receipt)
+            except Exception as failure_capture_error:
+                from .ordinary_primary_publication import _protected
+                if _protected(failure_capture_error):
+                    raise
+                failed_input = None
             try:
                 from .knowledge_calls import owned_call_scope
                 def review_admit(purpose, method):
+                    if self._accounting_config is not None:
+                        return self._admit_client_key(key,purpose,method,review_attempt_id=attempt_id,
+                            current_assessment=primary_owner,current_input=primary_receipt,
+                            current_context=ctx,current_admission=review_admit,
+                            current_conditional=conditional_input,conditional_reservation=reservation)
                     if self._study_jobs is not None:
-                        return self._admit_client_key(key, purpose, method, review_attempt_id=attempt_id)
+                        return self._admit_client_key(key, purpose, method, review_attempt_id=attempt_id,
+                            current_assessment=primary_owner)
                     return self.admit_client_call(
                         {"file": origin.file, "name": origin.function, "line_start": origin.line_start},
                         purpose, method)
 
+                def review_validity():
+                    if not self.client_lifetime_valid():
+                        return False
+                    if primary_receipt is None:
+                        return self._accounting_config is None
+                    # SDK may invoke this under PreparedAttempt's owner lock.
+                    # No Path.resolve, source read, WAL, formatter, or callback.
+                    from .assessment_publication import _RUN_OWNER_LOCK
+                    with _RUN_OWNER_LOCK,self._assessment_owners.lock,self._lock:
+                        if not (primary.original_primary_admission_current(primary_receipt,ctx)
+                                and self._conditional_dispatch_current(conditional_input,reservation,ctx,physical=False)):
+                            return False
+                        from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
+                            _original_scalar_function_binding_current)
+                        if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                                or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+                            raise ValueError('original_callee_lookup_changed')
+                        callee_dispatch_binding=_CALLEE_LOOKUP_BINDING[2]('original_callee_dispatch_current')
+                        if (type(callee_dispatch_binding) is not tuple or len(callee_dispatch_binding)!=8
+                                or type(callee_dispatch_binding[0]) is not dict
+                                or any(type(key) is not str for key in dict.keys(callee_dispatch_binding[0]))
+                                or type(callee_dispatch_binding[1]) is not str
+                                or callee_dispatch_binding[1]!='original_callee_dispatch_current'
+                                or type(callee_dispatch_binding[2]) is not _CalleeFunctionType
+                                or dict.get(callee_dispatch_binding[0],callee_dispatch_binding[1]) is not callee_dispatch_binding[2]
+                                or callee_dispatch_binding[2].__code__ is not callee_dispatch_binding[3]
+                                or callee_dispatch_binding[2].__globals__ is not callee_dispatch_binding[0]
+                                or callee_dispatch_binding[2].__defaults__ is not None
+                                or callee_dispatch_binding[2].__kwdefaults__ is not None):
+                            raise ValueError('original_callee_endpoint_changed_after_lookup')
+                        callee_current=callee_dispatch_binding[2](self,reservation,ctx,physical=False)
+                        return callee_current is None or callee_current is True
+
+                def review_preparation_validity():
+                    # Called only from original SDK PRE, outside SDK owner lock.
+                    if not ((primary_receipt.dispatch_current(ctx) if primary_receipt is not None
+                            else self._accounting_config is None)
+                            and self._conditional_dispatch_current(conditional_input,reservation,ctx,physical=True)):
+                        return False
+                    from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
+                        _original_scalar_function_binding_current)
+                    if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                            or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+                        raise ValueError('original_callee_lookup_changed')
+                    callee_dispatch_binding=_CALLEE_LOOKUP_BINDING[2]('original_callee_dispatch_current')
+                    if (type(callee_dispatch_binding) is not tuple or len(callee_dispatch_binding)!=8
+                            or type(callee_dispatch_binding[0]) is not dict
+                            or any(type(key) is not str for key in dict.keys(callee_dispatch_binding[0]))
+                            or type(callee_dispatch_binding[1]) is not str
+                            or callee_dispatch_binding[1]!='original_callee_dispatch_current'
+                            or type(callee_dispatch_binding[2]) is not _CalleeFunctionType
+                            or dict.get(callee_dispatch_binding[0],callee_dispatch_binding[1]) is not callee_dispatch_binding[2]
+                            or callee_dispatch_binding[2].__code__ is not callee_dispatch_binding[3]
+                            or callee_dispatch_binding[2].__globals__ is not callee_dispatch_binding[0]
+                            or callee_dispatch_binding[2].__defaults__ is not None
+                            or callee_dispatch_binding[2].__kwdefaults__ is not None):
+                        raise ValueError('original_callee_endpoint_changed_after_lookup')
+                    callee_current=callee_dispatch_binding[2](self,reservation,ctx,physical=True)
+                    return callee_current is None or callee_current is True
+
                 with owned_call_scope(review_admit,
                         work_id="review:" + origin.pass_id, beneficiaries=(origin.pass_id,),
-                        validity=self.client_lifetime_valid,
+                        validity=(review_validity if primary_receipt is not None else self.client_lifetime_valid),
+                        preparation_validity=(review_preparation_validity if primary_receipt is not None else None),
+                        attempt_observer_factory=(None if self._accounting_config is None else
+                            lambda actual_client,scope:self._make_original_unit_observer(key,actual_client,scope)),
                         on_unobserved_attempts=lambda: self._mark_call_key_unknown(
                             key, "opaque_client_attempts")):
-                    outcome = review_fn(ctx, config)
-            except BaseException:
+                    if primary_receipt is None:
+                        if primary is None:
+                            outcome=review_fn(ctx,config)
+                        else:
+                            # Default nested invocation does not inherit outer
+                            # selected source/formatter ownership.
+                            with primary.suspend_primary_input():
+                                outcome=review_fn(ctx,config)
+                    else:
+                        with primary.primary_input_scope(primary_receipt):
+                            outcome = review_fn(ctx, config)
+                        # Pending source-only observation. No native result/
+                        # completion/ACK authority is inferred or published.
+                        # An optional observation fault cannot rerun/suppress
+                        # the already returned original worker result.
+                        from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+                        try:
+                            current_input = primary_receipt.current(ctx)
+                            from .assessment_publication import _RUN_OWNER_LOCK
+                            with _RUN_OWNER_LOCK, self._assessment_owners.lock, self._lock:
+                                if (not self._closed and current_input
+                                        and primary.original_input_lifetime_current(primary_receipt,ctx)
+                                        and primary._original_owner_current(primary_owner)):
+                                    from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+                                    if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                                        raise ValueError('original_panel_lookup_binding_changed')
+                                    if not _PANEL_LOOKUP_BINDING[2]('remember_original_panel_observation')(self,primary_owner,primary_receipt,outcome):
+                                        self._primary_source_observations[primary_owner.occurrence] = (
+                                            primary_owner, primary_receipt, outcome)
+                        except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+                            raise  # Genuine typed owner stops are not optional diagnostics.
+                        except Exception:
+                            pass
+            except BaseException as original_review_error:
+                from .ordinary_primary_publication import (_CALLER_PANEL_LOOKUP_BINDING,
+                    _CALLER_PANEL_PRODUCERS,_original_scalar_function_binding_current)
+                if _CALLER_PANEL_PRODUCERS is not None:
+                    if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                        raise ValueError('original_study_panel_terminal_lookup_changed')
+                    _CALLER_PANEL_LOOKUP_BINDING[2]('record_original_context_panel_terminal')(
+                        self,config,ctx,origin,attempt_id,primary_owner,primary_receipt,original_review_error)
+                from .ordinary_primary_publication import _protected
+                try:
+                    record_original_failed_terminal(failed_input, original_review_error)
+                except BaseException as failure_observation_error:
+                    if _protected(failure_observation_error) and not _protected(original_review_error):
+                        raise
+                    BaseException.add_note(original_review_error, 'Original failed-input observation unavailable')
                 self._study_review_returned(key, attempt_id, success=False)
                 with self._lock:
                     self._events.append({"event": "review_failed", "attempt_id": attempt_id,
                                          "pass_id": origin.pass_id})
                 self.notify()
+                from .ordinary_generation_transition import record_original_child_failure
+                from .ordinary_primary_publication import _protected
+                try:
+                    replacement_failure=False
+                    if replacement_member:
+                        from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current
+                        if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                            raise ValueError('original_panel_lookup_binding_changed')
+                        replacement_failure=_PANEL_LOOKUP_BINDING[2]('original_panel_replacement_failure')(
+                            self,config,ctx,origin,attempt_id,primary_owner,primary_receipt,original_review_error)
+                    if not replacement_failure:
+                        record_original_child_failure(self,config,ctx,origin,attempt_id,
+                            primary_owner,primary_receipt,original_review_error)
+                except BaseException as generation_error:
+                    if _protected(generation_error) and not _protected(original_review_error):
+                        raise
+                    try:
+                        BaseException.add_note(original_review_error,"ordinary failed-generation observation unavailable")
+                    except BaseException:
+                        pass
                 raise
+            _finish_original_binary_archive_return(binary_archive_capture, outcome)
             self._study_review_returned(key, attempt_id, success=True)
             from .review_claims import begin_review
             # Pipeline-owned: a model cannot supply the original source stamp.
+            from .original_glance_members import begin_original_full_runtime_annotation,finish_original_full_runtime_annotation
+            original_full_annotation=begin_original_full_runtime_annotation(self,ctx,config,outcome,origin,attempt_id)
+            from .ordinary_primary_native import begin_original_primary_annotation, finish_original_primary_annotation
+            ordinary_primary_annotation=begin_original_primary_annotation(self,ctx,config,outcome,origin,attempt_id)
+            from .ordinary_warm_cache import begin_original_warm_annotation,finish_original_warm_annotation
+            warm_annotation=begin_original_warm_annotation(self,ctx,config,outcome,origin,attempt_id)
             outcome.review_result = dict(outcome.review_result or {})
             history = begin_review(origin, attempt_id)
             if binary_scope is not None:
                 outcome.binary_publication_scope = binary_scope
-                outcome.review_result["binary_review_binding"] = binary_scope.record()
+                from .original_binary_input import is_binary_source as is_binary_source, binary_runtime_record as binary_runtime_record
+                outcome.review_result["binary_review_binding"] = (((_binary_call_args:=(primary_receipt,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_input','binary_runtime_record') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+                    if primary_receipt is not None and ((_binary_call_args:=(primary_receipt.source,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_input','is_binary_source') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+                    else binary_scope.record())
                 with self._lock:
                     assert isinstance(origin, BinaryKnowledgeOrigin)
                     self._binary_review_scopes[(origin.pass_id, attempt_id)] = (binary_scope, origin)
@@ -630,7 +1268,10 @@ class AuditKnowledgeRuntime:
                     attempt_id=attempt_id, status=outcome.status)
                 if recorded is not None:
                     history = recorded
-            if "caller_context_delivery" in outcome.review_result:
+            callee_only = (reservation is not None
+                and len(reservation.packet.external_context_ids)==1
+                and reservation.packet.external_context_ids[0].startswith('context:callee_contract:'))
+            if "caller_context_delivery" in outcome.review_result and not callee_only:
                 from .review_context_inputs import context_inputs_from_delivery
                 dependencies = context_inputs_from_delivery(outcome.review_result["caller_context_delivery"], origin)
                 if dependencies is not None:
@@ -638,7 +1279,7 @@ class AuditKnowledgeRuntime:
             from .review_context_inputs import context_inputs_from_sources, merge_context_inputs
             from .reference_inputs import reference_inputs_from_delivery
             study_manifest, live_inputs, live_valid = self._capture_delivered_inputs(
-                origin, reservation, outcome.review_result)
+                origin, reservation, outcome.review_result, conditional_input=conditional_input)
             reference_manifest = reference_inputs_from_delivery(
                 outcome.review_result.get("language_reference_delivery"),
                 owned_references)
@@ -659,7 +1300,13 @@ class AuditKnowledgeRuntime:
                     study_manifest = merge_context_inputs(study_manifest, context_inputs_from_sources(
                         [("target", origin.file, origin.source_identity.sha256)]
                         if origin.source_identity is not None else [], complete=False))
-            dependencies = merge_context_inputs(history.get("source_inputs"), study_manifest)
+            if callee_only:
+                if (history.get('source_inputs') is not None or reference_manifest is not None
+                        or reservation.packet.references):
+                    raise ValueError('original_callee_input_capture_mixed_annotation')
+                dependencies = study_manifest
+            else:
+                dependencies = merge_context_inputs(history.get("source_inputs"), study_manifest)
             if dependencies is not None:
                 history["source_inputs"] = dependencies
             outcome.review_result["review_claims"] = history
@@ -667,7 +1314,10 @@ class AuditKnowledgeRuntime:
                 from .review_context_inputs import context_inputs_record_digest
                 record_digest = context_inputs_record_digest(dependencies)
                 if record_digest is not None:
-                    outcome.review_input_scope = ReviewInputScope(origin, record_digest, live_inputs)
+                    from .function_assessment import capture_completed_assessment
+                    decision = (capture_completed_assessment(outcome, origin=origin, attempt_id=attempt_id)
+                                if getattr(review_fn, "_knowledge_observed_client_contract", None) is True else None)
+                    outcome.review_input_scope = ReviewInputScope(origin, record_digest, live_inputs, decision)
             if reservation is not None:
                 with self._lock:
                     self._live_input_sets.setdefault(reservation.packet.pass_id, []).append(live_inputs)
@@ -695,9 +1345,17 @@ class AuditKnowledgeRuntime:
             if reservation is not None and isinstance(origin, BinaryKnowledgeOrigin):
                 from .binary_context_inputs import capture_binary_context_inputs, binary_context_record_digest
                 external = outcome.review_result.get("external_context_delivery")
-                record = (capture_binary_context_inputs(ctx, origin, external)
-                          if getattr(review_fn, "_knowledge_observed_client_contract", None) is True else None)
-                digest = binary_context_record_digest(record)
+                if self._accounting_config is not None:
+                    from .original_binary_callee_continuation import capture_context_record as capture_context_record
+                    record=((_binary_call_args:=(ctx,origin,external)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','capture_context_record') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+                else:
+                    record = (capture_binary_context_inputs(ctx, origin, external)
+                              if getattr(review_fn, "_knowledge_observed_client_contract", None) is True else None)
+                if self._accounting_config is not None:
+                    from .original_binary_callee_continuation import context_record_digest as context_record_digest
+                    digest=((_binary_call_args:=(record,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','context_record_digest') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+                else:
+                    digest = binary_context_record_digest(record)
                 expected = set(reservation.packet.external_context_ids)
                 retained = {row["context_id"] for row in record["contexts"]} if record is not None else set()
                 if record is None or digest is None or retained != expected or binary_scope is None:
@@ -712,6 +1370,12 @@ class AuditKnowledgeRuntime:
                     history["binary_inputs"] = record
                     outcome.review_result["review_claims"] = history
                     bound = replace(binary_scope, context_digest=digest)
+                    if self._accounting_config is not None:
+                        from .original_binary_callee_continuation import context_transition as context_transition
+                        record=((_binary_call_args:=(primary_receipt,binary_scope,bound,origin,outcome,record,reservation)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_callee_continuation','context_transition') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+                        history['binary_inputs']=record
+                        from .original_binary_input import bind_original_binary_context_receipt as bind_original_binary_context_receipt
+                        ((_binary_call_args:=(primary_receipt,bound,origin)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_input','bind_original_binary_context_receipt') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
                     outcome.binary_publication_scope = bound
                     outcome.review_result["binary_review_binding"] = bound.record()
                     with self._lock:
@@ -743,11 +1407,66 @@ class AuditKnowledgeRuntime:
                 outcome.review_result["binary_initial_type_delivery"] = initial_binary_types.records()
             else:
                 outcome.review_result.pop("binary_initial_type_delivery", None)
+            assessment_record = None
+            if reservation is not None:
+                from .assessment_record import ROLE, retain_assessment
+                from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+                try:
+                    assessment_record = retain_assessment(config.out_dir, outcome, origin=origin,
+                        attempt_id=attempt_id, history=history, inputs=live_inputs if live_valid else (),
+                        observed=getattr(review_fn, "_knowledge_observed_client_contract", None) is True,
+                        binary_runtime=(self if self._accounting_config is None else None),
+                        binary_return=binary_archive_capture,
+                        binary_scope=(bound if isinstance(origin, BinaryKnowledgeOrigin)
+                            and record is not None and digest is not None and retained == expected
+                            and binary_scope is not None and binary_current and binary_view_current
+                            and live_valid else None), binary_target=binary_target)
+                except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+                    raise  # Preserve the exact original typed owner stop and traceback.
+                except Exception:
+                    # Optional diagnostic retention cannot repeat or suppress an
+                    # already returned callback. It supplies no SDK authority.
+                    assessment_record = {"state": "unavailable", "role": ROLE,
+                                         "reason": "assessment-retention-unavailable"}
+                if isinstance(history.get("review"), dict):
+                    history["review"]["assessment_record"] = assessment_record
+            # Configured native binary archive is separate from legacy IHV retention.
+            # It observes only an actual still-open original annotation.
+            try:
+                _bc=_BINARY_CHECKER_BINDING
+                _bf=_bc[0]
+                if (type(_bf) is not _BinaryFunctionType or _bf.__code__ is not _bc[1]
+                        or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
+                        or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
+            or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
+                        or type(_bc[2]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[2]))
+                        or dict.get(_bc[2],'binding_current') is not _bf
+                        or type(_bc[5]) is not _BinaryModuleType
+                        or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
+                        or type(_bc[7]) is not dict or any(type(_bk) is not str for _bk in dict.keys(_bc[7]))
+                        or dict.get(_bc[7],'modules') is not _bc[8]
+                        or type(_bc[8]) is not dict or any(type(_bk) is not str for _bk in dict.keys(dict.copy(_bc[8])))
+                        or dict.get(_bc[8],_bc[6]) is not _bc[5]
+                        or type(_BINARY_ENDPOINT_PEERS) is not dict
+                        or any(type(_bk) is not str for _bk in dict.keys(_BINARY_ENDPOINT_PEERS))):
+                    raise ValueError('original_binary_endpoint_checker_changed')
+                if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_archive'),
+                        ('archive_original_binary_return','_bindings_current')):
+                    raise ValueError('binary_archive_endpoint_changed')
+                binary_assessment_record=((_binary_call_args:=(self,config,ctx,outcome,origin,attempt_id,ordinary_primary_annotation,history,primary_receipt)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_archive','archive_original_binary_return') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[2])]) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(_binary_ib[7])]) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and all([type(_binary_ik) is str for _binary_ik in dict.keys(dict.copy(_binary_ib[8]))]) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[4])]) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[0])]) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[6])]) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and all([type(_binary_pk) is str for _binary_pk in dict.keys(_binary_pr[2].__dict__)]) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
+                if binary_assessment_record is not None and type(history.get('review')) is dict:
+                    assessment_record=binary_assessment_record
+                    history['review']['assessment_record']=assessment_record
+            except Exception as archive_error:
+                from .ordinary_primary_publication import _protected
+                if _protected(archive_error):raise
+                pass  # Existing legacy unavailable/recorded DATA remains unchanged.
             with self._lock:
                 self._events.append({"event": "review_assessment", "attempt_id": attempt_id,
                     "pass_id": origin.pass_id, "status": outcome.status,
                     "body": (outcome.body or "")[:4000],
                     "body_omitted_chars": max(0, len(outcome.body or "") - 4000),
+                    **({"assessment_record": assessment_record} if assessment_record is not None else {}),
                     "hypothesis": outcome.hypothesis, "hypotheses": deepcopy(outcome.hypotheses),
                     "model": outcome.model, "cost_usd": outcome.cost_usd,
                     **({"language_reference_delivery": deepcopy(reference_fitting)}
@@ -773,21 +1492,65 @@ class AuditKnowledgeRuntime:
                         "pass_id": origin.pass_id, "domain": "binary", "phase": "post_call", "reason": reason})
                 self.notify()
                 raise KnowledgeCallRefused(reason)
+            finish_original_full_runtime_annotation(self,ctx,config,outcome,origin,attempt_id,
+                original_full_annotation,history)
+            finish_original_primary_annotation(self,ctx,config,outcome,origin,attempt_id,
+                ordinary_primary_annotation,history)
+            finish_original_warm_annotation(self,ctx,config,outcome,origin,attempt_id,
+                warm_annotation,history)
             self._register(origin, ctx, outcome.review_result, delivered_references=reference_manifest,
                            initial_binary_types=initial_binary_types, initial_type_inventory=initial_type_inventory)
             self._register_caller_requests(origin, outcome.review_result, ctx=ctx)
-            if reservation is None and isinstance(outcome.review_input_scope, ReviewInputScope):
+            if isinstance(outcome.review_input_scope, ReviewInputScope):
                 with self._lock:
                     self._source_review_scopes[(origin.pass_id, attempt_id)] = outcome.review_input_scope
+            # Actual G copy producer runs while the genuine unit is active and
+            # BEFORE original conditional binder captures exact outcome identity.
+            # Original SDK/native outcome and dictionaries remain unchanged.
+            from .ordinary_primary_publication import original_derived_outcome
+            try:
+                from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+                if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                    raise ValueError('original_panel_lookup_binding_changed')
+                if not _PANEL_LOOKUP_BINDING[2]('capture_original_member_return')(self,config,ctx,outcome,primary_receipt):
+                    outcome = original_derived_outcome(self,config,ctx,outcome,primary_receipt)
+            except BaseException as original_completion_error:
+                # A returned error DTO is not an actual native completion.
+                # The actual original failure producer may retain known prior
+                # DATA, while preserving this exact binding failure/stop.
+                from .ordinary_generation_transition import record_original_child_failure
+                from .ordinary_primary_publication import _protected
+                try:
+                    record_original_child_failure(self,config,ctx,origin,attempt_id,
+                        primary_owner,primary_receipt,original_completion_error)
+                except BaseException as failure_observation_error:
+                    if _protected(failure_observation_error) and not _protected(original_completion_error):
+                        raise
+                    try:
+                        BaseException.add_note(original_completion_error,
+                            "ordinary failed-native-binding disposition observation unavailable")
+                    except BaseException:
+                        pass
+                raise
             # The run-private conditional grant exists only after a real review
             # return. Persisted history/model fields cannot recreate this grant.
             from .prepared_claim_pipeline import PreparedClaimPipeline
             conditional_pipeline = getattr(config, "prepared_claim_pipeline", None)
             if type(conditional_pipeline) is PreparedClaimPipeline:
+                from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
                 try:
                     conditional_pipeline.bind_conditional_live_review(outcome, origin)
+                except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+                    raise
                 except Exception:
-                    logging.getLogger(__name__).warning("conditional live review binding unavailable", exc_info=True)
+                    try:
+                        logging.getLogger(__name__).warning(
+                            "conditional live review binding unavailable", exc_info=True)
+                    except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+                        raise
+                    except Exception:
+                        pass  # Optional warning cannot replace optional binding failure.
+            discard_original_successful_capture(failed_input)
             self.notify()
             return outcome
 
@@ -795,10 +1558,52 @@ class AuditKnowledgeRuntime:
         return review
 
     def _capture_delivered_inputs(self, origin: KnowledgeOrigin, reservation: KnowledgeReservation | None,
-                                  review: dict) -> tuple[dict | None, tuple[CapturedReviewInput, ...], bool]:
+                                  review: dict, *, conditional_input=None) -> tuple[dict | None, tuple[CapturedReviewInput, ...], bool]:
         """Use owned supplied material bindings, never model dependency guesses."""
         from .review_context_inputs import context_inputs_from_sources
 
+        from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
+            _original_scalar_function_binding_current)
+        if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+            raise ValueError('original_callee_lookup_changed')
+        callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('capture_original_callee_inputs')  # type: tuple | None
+        # No Python delegate returns between this C metadata repeat and the call.
+        if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+                or type(callee_endpoint_binding[0]) is not dict
+                or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+                or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='capture_original_callee_inputs'
+                or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+                or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+                or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]  # type: ignore[union-attr]  # Slot[2] exact FunctionType is guarded above and repeated.
+                or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]  # type: ignore[union-attr]  # Slot[2] exact FunctionType is guarded above and repeated.
+                or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]  # type: ignore[union-attr]  # Slot[2] exact FunctionType is guarded above and repeated.
+                or callee_endpoint_binding[4] is not None
+                or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]  # type: ignore[union-attr]  # Slot[2] exact FunctionType is guarded above and repeated.
+                or callee_endpoint_binding[5] is not None):
+            raise ValueError('original_callee_endpoint_changed_after_lookup')
+        callee_capture=callee_endpoint_binding[2](self,origin,reservation,review)  # type: ignore[misc]  # Slot[2] exact FunctionType is guarded above and repeated.
+        # No Python delegate returns between this C metadata repeat and the call.
+        if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+                or type(callee_endpoint_binding[0]) is not dict
+                or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+                or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='capture_original_callee_inputs'
+                or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+                or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+                or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]  # type: ignore[union-attr]  # Slot[2] exact FunctionType is guarded above and repeated.
+                or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]  # type: ignore[union-attr]  # Slot[2] exact FunctionType is guarded above and repeated.
+                or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]  # type: ignore[union-attr]  # Slot[2] exact FunctionType is guarded above and repeated.
+                or callee_endpoint_binding[4] is not None
+                or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]  # type: ignore[union-attr]  # Slot[2] exact FunctionType is guarded above and repeated.
+                or callee_endpoint_binding[5] is not None):
+            raise ValueError('original_callee_endpoint_changed_after_lookup')
+        if callee_capture is not None:
+            if (type(callee_capture) is not tuple or len(callee_capture)!=2
+                    or type(callee_capture[0]) is not dict or type(callee_capture[1]) is not tuple):
+                raise ValueError('original_callee_input_capture_shape')
+            # The selected original family validates inherited delivery against
+            # prior receipt identity before any generic source constructor.
+            return callee_capture[0],callee_capture[1],True
         captured: list[CapturedReviewInput] = []
         study_seen = False
         valid = True
@@ -860,6 +1665,20 @@ class AuditKnowledgeRuntime:
                 continue
             captured.append(CapturedReviewInput("target", self.target_root.resolve(),
                                                material.file, material.source_identity))
+        conditional_selected = (reservation is not None and any(cid.startswith("context:conditional_source_model:")
+                                for cid in reservation.packet.external_context_ids))
+        if conditional_selected:
+            from .conditional_review_context import ConditionalResultContext
+            study_seen = True
+            expected = (conditional_input.delivery_metadata() if type(conditional_input) is ConditionalResultContext else None)
+            rows = review.get("external_context_delivery", [])
+            if (expected is None or not conditional_input.current(self.target_root)
+                    or not isinstance(rows, list) or not any(isinstance(row, dict)
+                        and row.get("kind") == "conditional_source_model" and row.get("delivered") is True
+                        and all(row.get(key) == value for key, value in expected.items()) for row in rows)):
+                valid = False
+            else:
+                captured.extend(conditional_input.source_inputs())
         manifest = None
         if study_seen or not valid:
             sources = [(source.root_label, source.file, source.source_identity.sha256) for source in captured]
@@ -889,6 +1708,19 @@ class AuditKnowledgeRuntime:
             sources = tuple(dict.fromkeys(
                 source for group in self._live_input_sets.get(reservation.packet.pass_id, ())
                 for source in group))
+        review = history.get("review")
+        origin = review.get("origin") if isinstance(review, dict) else None
+        pass_id = origin.get("pass_id") if isinstance(origin, dict) else None
+        attempt_id = review.get("attempt_id") if isinstance(review, dict) else None
+        owned = None
+        if isinstance(pass_id, str) and isinstance(attempt_id, str):
+            with self._lock:
+                owned = self._source_review_scopes.get((pass_id, attempt_id))
+        # A continuation has a fresh pass ID but the same original physical
+        # input snapshot. Preserve only its actually captured, owner-held origin.
+        if (owned is not None and owned.origin.pass_id == reservation.packet.pass_id
+                and self._same_snapshot(owned.origin, reservation.origin)):
+            return ReviewInputScope(owned.origin, digest, sources, owned.assessment)
         return ReviewInputScope(reservation.origin, digest, sources)
 
     def bind_review_input_scope(self, outcome, *, members=None) -> None:
@@ -977,8 +1809,25 @@ class AuditKnowledgeRuntime:
     def source_roots(self) -> dict[str, Path]:
         return self.bindings.registered_roots()
 
+    @staticmethod
+    def _reference_context(origin: KnowledgeOrigin, ctx: dict) -> ReferenceContext:
+        """Select source reading from the owned file's canonical language.
+
+        The prefilter's coarse language table is not a reference catalogue.
+        Keep extensionless producer metadata as before; a recognised suffix
+        takes precedence. An unresolved .inc remains ambiguous, never C/PHP
+        or assembly merely because one pack could answer its topic.
+        """
+        if type(origin) is not KnowledgeOrigin:
+            return ReferenceContext("binary")
+        from core.inventory.languages import detect_language
+        canonical = detect_language(origin.file)
+        supplied = ctx.get("language")
+        return ReferenceContext(canonical if canonical is not None else
+                                supplied if isinstance(supplied, str) else "")
+
     def _signature(self, request: KnowledgeRequest, ctx: dict) -> tuple:
-        language = ctx.get("language") if isinstance(ctx.get("language"), str) else ""
+        language = self._reference_context(request.origin, ctx).language
         return (self._key(request.origin), origin_input_identity(request.origin), request.kind, request.subject,
                 request.context, request.resolution, request.entry_id, request.source_line,
                 language if request.kind == "language_reference" else "")
@@ -1083,6 +1932,12 @@ class AuditKnowledgeRuntime:
                        "model_call_count_unavailable" if key in self._unknown_calls else "")
         targets = []
         for request in accepted:
+            from .original_glance_members import original_full_request_pending
+            if original_full_request_pending(self,request):
+                with self._lock:
+                    self._pending_sources.add(request.request_id)
+                    self._request_status[request.request_id]={"state":"pending_original_private_publication"}
+                continue
             if request.kind == "language_reference":
                 answer = lookup(request.request_id, request.subject, ReferenceContext("binary"),
                                 entry_id=request.entry_id)
@@ -1148,9 +2003,20 @@ class AuditKnowledgeRuntime:
             offered_ctx["binary_subject_context"] = resolved
             self.offer_context_delta(offered_ctx, kind="binary_target_semantics", version=version)
 
+    def _cycle_with_consumed_floor(self,origin,batch):
+        floor=self._resumed_round_floors.get(self._key(origin),0)
+        if type(floor) is not int or not 0<=floor<=(1<<31)-1:
+            raise ValueError("resume_private_round_floor_invalid")
+        cycle=KnowledgeCycle(origin,batch,deadline=self.deadline,
+            admit_study=self.bindings.admit,admit_caller_context=self._admit_caller_context,**self._policy)
+        cycle.started=floor
+        return cycle
+
     def _register(self, origin: KnowledgeOrigin, ctx: dict, review_result, *, delivered_references=None,
                   initial_binary_types=None, initial_type_inventory=None) -> None:
         batch = register_requests(review_result, origin)
+        from .original_glance_members import _tag_original_full_requests
+        original_full=_tag_original_full_requests(self,origin,ctx,batch.accepted)
         if isinstance(origin, BinaryKnowledgeOrigin):
             self._register_binary_subjects(origin, ctx, batch, initial_delivery=initial_binary_types,
                                             initial_inventory=initial_type_inventory)
@@ -1162,7 +2028,9 @@ class AuditKnowledgeRuntime:
             signature = self._signature(request, ctx)
             with self._lock:
                 duplicate = self._semantic_requests.get(signature)
-            reusable = duplicate is not None and self._duplicate_is_reusable(duplicate)
+            # Original Full questions retain their exact occurrence/ID even
+            # when text collides with another member or question kind.
+            reusable = not original_full and duplicate is not None and self._duplicate_is_reusable(duplicate)
             with self._lock:
                 self._requests[request.request_id] = request
                 if reusable:
@@ -1170,17 +2038,17 @@ class AuditKnowledgeRuntime:
                     self._events.append({"event": "request_duplicate", "request_id": request.request_id,
                                          "duplicate_of": duplicate, "pass_id": origin.pass_id})
                 else:
-                    self._semantic_requests[signature] = request.request_id
+                    if not original_full:
+                        self._semantic_requests[signature] = request.request_id
                     accepted.append(request)
                     self._request_status[request.request_id] = {"state": "registered"}
         # A repeated question about text this exact invocation already saw
         # is not materially new information and must not buy another pass.
-        if (delivered_references is not None and origin.source_identity is not None
+        if (not original_full and delivered_references is not None and origin.source_identity is not None
                 and current == origin.source_identity):
             from .reference_inputs import reference_answer_already_delivered
             unresolved = []
-            language = ctx.get("language")
-            reference_context = ReferenceContext(language if isinstance(language, str) else "")
+            reference_context = self._reference_context(origin, ctx)
             for request in accepted:
                 if request.kind == "language_reference":
                     answer = lookup(request.request_id, request.subject, reference_context, entry_id=request.entry_id)
@@ -1194,6 +2062,10 @@ class AuditKnowledgeRuntime:
                         continue
                 unresolved.append(request)
             accepted = unresolved
+        if self._accounting_config is not None and accepted:
+            from .knowledge_resume_normal import record_original_requests
+            record_original_requests(self,tuple(accepted),
+                deadline_monotonic=checkpoint_io_deadline(self))
         active_batch = KnowledgeBatch(tuple(accepted), batch.rejected)
         with self._lock:
             self._events.append({"event": "requests_registered", "origin": asdict(origin),
@@ -1203,9 +2075,7 @@ class AuditKnowledgeRuntime:
                 return
             cycle = self._cycles.get(key)
             if cycle is None:
-                cycle = KnowledgeCycle(origin, active_batch, deadline=self.deadline,
-                                       admit_study=self.bindings.admit, admit_caller_context=self._admit_caller_context,
-                                       **self._policy)
+                cycle = self._cycle_with_consumed_floor(origin,active_batch)
                 self._cycles[key] = cycle
                 created = True
             else:
@@ -1223,9 +2093,15 @@ class AuditKnowledgeRuntime:
                   "source_changed_during_review" if current != origin.source_identity else
                   "model_call_count_unavailable" if unknown_calls else
                   "study_consumer_closed" if source_closed else "")
-        language = ctx.get("language")
-        context = ReferenceContext(language if isinstance(language, str) else "")
+        context = self._reference_context(origin, ctx)
         for request in accepted:
+            if original_full:
+                # Keep the genuine original decoder objects but do not expose
+                # any Full source/reference task before canonical publication.
+                with self._lock:
+                    self._pending_sources.add(request.request_id)
+                    self._request_status[request.request_id]={"state":"pending_original_private_publication"}
+                continue
             if request.kind == "language_reference":
                 answer = lookup(request.request_id, request.subject, context, entry_id=request.entry_id)
                 cycle.reference(answer, now=monotonic())
@@ -1351,8 +2227,78 @@ class AuditKnowledgeRuntime:
             offered["binary_caller_context"] = resolved
             self.offer_context_delta(offered, kind="binary_callers", version=context_version(rendered))
 
+    def install_original_caller_inventory(self,config,inventory,*,_capture):
+        from .original_glance_members import _original_inventory_capture_current
+        from .knowledge_resume_runtime_hooks import original_controller,selected_original_controller
+        if (type(inventory) is not dict or self._accounting_config is not config
+                or not _original_inventory_capture_current(self,config,inventory,_capture)):
+            raise ValueError("original_caller_inventory_capture_missing")
+        controller=original_controller(self)
+        if controller is None:
+            raise ValueError("original_caller_inventory_controller_missing")
+        target_value=config.target_path
+        out_value=config.out_dir
+        target=Path(target_value).resolve()
+        out=Path(out_value).resolve()
+        if target!=self.target_root.resolve() or out!=controller.owner.lock_path.parent.resolve():
+            raise ValueError("original_caller_inventory_roots_changed")
+        with self._assessment_owners.lock,self._lock:
+            if (self._closed or not self._assessment_owners.active
+                    or monotonic()>=self.deadline or controller._poisoned
+                    or selected_original_controller(self) is not controller
+                    or self._accounting_config is not config
+                    or config.target_path is not target_value or config.out_dir is not out_value
+                    or not _original_inventory_capture_current(self,config,inventory,_capture)):
+                raise ValueError("original_caller_inventory_lifetime_changed")
+            pin=self._original_caller_inventory_pin
+            if pin is not None:
+                if (self._caller_inventory is inventory and pin[0] is config
+                        and pin[1] is inventory and pin[2] is controller
+                        and pin[3]==self._foundation_namespace):
+                    return inventory
+                raise ValueError("original_caller_inventory_replacement")
+            if self._caller_inventory is not None:
+                raise ValueError("original_caller_inventory_not_originally_empty")
+            self._caller_inventory=inventory
+            self._original_caller_inventory_pin=(config,inventory,controller,
+                self._foundation_namespace,target_value,out_value,target,out)
+            return inventory
+
+    def _original_caller_inventory_current(self):
+        from .knowledge_resume_runtime_hooks import selected_original_controller
+        with self._lock:
+            pin=self._original_caller_inventory_pin
+            return (pin is not None and not self._closed and pin[0] is self._accounting_config
+                and pin[1] is self._caller_inventory and pin[2] is selected_original_controller(self)
+                and not pin[2]._poisoned and pin[3]==self._foundation_namespace
+                and pin[0].target_path is pin[4] and pin[0].out_dir is pin[5])
+
     def _register_caller_requests(self, origin: KnowledgeOrigin, review_result, *, ctx: dict | None = None) -> None:
         batch = register_caller_context_requests(review_result, origin)
+        from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
+            _original_scalar_function_binding_current)
+        if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+            raise ValueError('original_callee_lookup_changed')
+        callee_endpoint_binding=_CALLEE_LOOKUP_BINDING[2]('original_callee_requests_registered')  # type: tuple | None
+        # No Python delegate returns between this C metadata repeat and the call.
+        if (type(callee_endpoint_binding) is not tuple or len(callee_endpoint_binding)!=8
+                or type(callee_endpoint_binding[0]) is not dict
+                or any(type(key) is not str for key in dict.keys(callee_endpoint_binding[0]))
+                or type(callee_endpoint_binding[1]) is not str or callee_endpoint_binding[1]!='original_callee_requests_registered'
+                or type(callee_endpoint_binding[2]) is not _CalleeFunctionType
+                or dict.get(callee_endpoint_binding[0],callee_endpoint_binding[1]) is not callee_endpoint_binding[2]
+                or callee_endpoint_binding[2].__code__ is not callee_endpoint_binding[3]  # type: ignore[union-attr]  # Slot[2] exact FunctionType is guarded above and repeated.
+                or callee_endpoint_binding[2].__globals__ is not callee_endpoint_binding[0]  # type: ignore[union-attr]  # Slot[2] exact FunctionType is guarded above and repeated.
+                or callee_endpoint_binding[2].__defaults__ is not callee_endpoint_binding[4]  # type: ignore[union-attr]  # Slot[2] exact FunctionType is guarded above and repeated.
+                or callee_endpoint_binding[4] is not None
+                or callee_endpoint_binding[2].__kwdefaults__ is not callee_endpoint_binding[5]  # type: ignore[union-attr]  # Slot[2] exact FunctionType is guarded above and repeated.
+                or callee_endpoint_binding[5] is not None):
+            raise ValueError('original_callee_endpoint_changed_after_lookup')
+        callee_endpoint_binding[2](self,origin,batch)  # type: ignore[misc]  # Slot[2] exact FunctionType is guarded above and repeated.
+        if ctx is not None:
+            from .original_glance_members import _tag_original_full_requests
+            _tag_original_full_requests(self,origin,ctx,batch.accepted)
         if not batch.accepted and not batch.rejected:
             return
         if isinstance(origin, BinaryKnowledgeOrigin):
@@ -1369,8 +2315,7 @@ class AuditKnowledgeRuntime:
                 return
             cycle = self._cycles.get(key)
             if cycle is None:
-                cycle = KnowledgeCycle(origin, KnowledgeBatch((), ()), deadline=self.deadline,
-                    admit_study=self.bindings.admit, admit_caller_context=self._admit_caller_context, **self._policy)
+                cycle = self._cycle_with_consumed_floor(origin,KnowledgeBatch((),()))
                 self._cycles[key] = cycle
             closed = self._closed
             unknown_calls = key in self._unknown_calls
@@ -1386,6 +2331,8 @@ class AuditKnowledgeRuntime:
             reason = ("runtime_closed" if closed else
                       "binary_context_binding_unavailable" if origin.file.startswith("binary:")
                       or request.caller_file.startswith("binary:") else
+                      "original_caller_inventory_unavailable" if self._accounting_config is not None
+                      and not self._original_caller_inventory_current() else
                       "source_identity_unavailable" if origin.source_identity is None else
                       "source_changed_during_review" if current != origin.source_identity else
                       "model_call_count_unavailable" if unknown_calls else
@@ -1432,8 +2379,15 @@ class AuditKnowledgeRuntime:
         Hidden provider retries remain the budget client's responsibility. A
         shared call contributes once to every unit whose request it contains.
         """
-        packet_reason = ""
-        if self._study_jobs is not None:
+        native=self._accounting_config is not None
+        if native:
+            from .knowledge_resume_runtime_hooks import original_controller
+            if original_controller(self) is None:
+                raise ValueError("selected_original_checkpoint_controller_missing")
+            from .accounting_readiness import continuation_accounting_refusal
+            packet_reason=continuation_accounting_refusal(self._accounting_config) or ""
+        else:packet_reason=""
+        if self._study_jobs is not None or dispatch_lease is not None:
             from .knowledge_calls import KnowledgeCallRefused
             try:
                 self.source_dispatch_valid(dispatch_lease)
@@ -1451,32 +2405,43 @@ class AuditKnowledgeRuntime:
                           r.origin.source_identity is None or current[r.origin.file] != r.origin.source_identity
                           for r in requests) else
                       packet_reason if packet_reason else
-                      "study_dispatch_participants_mismatch" if self._study_jobs is not None and (
+                      "study_dispatch_participants_mismatch" if (self._study_jobs is not None or dispatch_lease is not None) and (
                           type(dispatch_lease) is not StudyDispatchLease
                           or dispatch_lease.request_ids != tuple(r.request_id for r in requests)
                           or self._source_dispatch_units.get(dispatch_lease.lease_id) != tuple(sorted(keys))) else
-                      "model_call_count_unavailable" if keys & self._unknown_calls else
+                      "model_call_count_unavailable" if keys & self._unknown_calls or native and any(
+                          type(self._calls.get(key,0)) is not int or self._calls.get(key,0)<0 for key in keys) else
+                      "model_call_policy_unavailable" if native and any(key in self._cycles and (
+                          type(self._cycles[key].max_model_calls) is not int or self._cycles[key].max_model_calls<0)
+                          for key in keys) else
                       "model_call_limit" if any(
                           key not in self._cycles or self._calls.get(key, 0) >= self._cycles[key].max_model_calls
                           for key in keys) else
                       "review_call_reserve" if self._study_jobs is not None and any(
                           self._calls.get(key, 0) + 1 + self._study_reserved_calls(key)
                           > self._cycles[key].max_model_calls for key in keys) else "")
-            if not reason and self._study_jobs is not None:
-                reason = (self._study_jobs.admission_rejection(dispatch_lease)
-                          if dispatch_lease is not None else "study_job_lease_unavailable") or ""
+            ledger = self._dispatch_ledger(dispatch_lease)
+            if not reason and (self._study_jobs is not None or dispatch_lease is not None):
+                reason = (ledger.admission_rejection(dispatch_lease)
+                          if ledger is not None else "study_job_lease_unavailable") or ""
             if reason:
                 self._events.append({"event": "study_dispatch_refused", "reason": reason,
                                      "request_ids": [r.request_id for r in requests]})
                 return False
-            if self._study_jobs is not None:
-                assert dispatch_lease is not None
-                self._study_jobs.debit(dispatch_lease)
-            for key in keys:
-                self._calls[key] = self._calls.get(key, 0) + 1
-            self._events.append({"event": "study_attempt",
-                                 "request_ids": [r.request_id for r in requests]})
-            return True
+            if native:
+                if not self.original_source_study_dispatch_current(requests,dispatch_lease):
+                    return False
+            else:
+                if self._study_jobs is not None:
+                    assert dispatch_lease is not None
+                    self._study_jobs.debit(dispatch_lease)
+                for key in keys:
+                    self._calls[key]=self._calls.get(key,0)+1
+                self._events.append({"event":"study_attempt","request_ids":[r.request_id for r in requests]})
+                return True
+        from .knowledge_resume_runtime_hooks import reserve_study
+        return reserve_study(self,requests,dispatch_lease,
+            deadline_monotonic=checkpoint_io_deadline(self))
 
     def track_source_job(self, subjects: StudySubjects) -> None:
         """Expose the existing phase's result stream to the owner thread."""
@@ -1498,8 +2463,10 @@ class AuditKnowledgeRuntime:
         self.record_source_answers(subjects.drain_updates())
         with self._lock:
             owner = self._source_job_owners.get(id(subjects))
-            if self._study_jobs is not None and owner is not None:
-                self._study_jobs.owner_finished(owner[1])
+            if owner is not None:
+                self._ordinary_dispatch_custody.owner_finished(owner[1])
+                if self._study_jobs is not None:
+                    self._study_jobs.owner_finished(owner[1])
             if subjects in self._source_jobs:
                 self._source_jobs.remove(subjects)
         self.notify()
@@ -1509,6 +2476,14 @@ class AuditKnowledgeRuntime:
         for answer in answers:
             rejected = False
             cycle = None
+            from .original_glance_members import original_full_request_pending
+            from .original_full_publication import original_full_publication_current,original_full_publication_identity_current
+            with self._lock:
+                candidate=self._requests.get(answer.request_id)
+                full_answer=(candidate is not None and original_full_request_pending(self,candidate)
+                             and answer.status in {'answered','partial'})
+            # Physical source/caller recapture is outside Runtime/owner locks.
+            published=original_full_publication_current(self,candidate) if full_answer else None
             with self._lock:
                 request = self._requests.get(answer.request_id)
                 if request is None or request.kind != "target_study":
@@ -1523,7 +2498,10 @@ class AuditKnowledgeRuntime:
                     self._events.append({"event": "semantic_study_dispatch_still_pending",
                                          "request_id": answer.request_id, "reason": answer.reason})
                     continue
-                if (self._study_jobs is not None and answer.status in {"answered", "partial"}
+                if (full_answer and (request is not candidate or published is None
+                        or not original_full_publication_identity_current(self,published,request))
+                        or (self._study_jobs is not None or self._accounting_config is not None)
+                        and answer.status in {"answered", "partial"}
                         and not self._study_answer_scope_owned(answer)):
                     reason = "semantic_study_attempt_scope_unavailable"
                     self._events.append({"event": "source_answer_rejected", "request_id": answer.request_id,
@@ -1553,6 +2531,10 @@ class AuditKnowledgeRuntime:
                     cycle.explanation(answer, now=monotonic())
                 cycle.finished(answer.request_id)
         if answers:
+            if self._accounting_config is not None:
+                from .knowledge_resume_normal import record_admitted_source_answers
+                record_admitted_source_answers(self,answers,
+                    deadline_monotonic=checkpoint_io_deadline(self))
             self.notify()
 
     def requests(self) -> tuple[KnowledgeRequest, ...]:
@@ -1568,9 +2550,13 @@ class AuditKnowledgeRuntime:
             return tuple(deepcopy(self._events))
 
     def ready_continuations(self, *, admission: Callable[[], bool], now: float | None = None,
-                            required_calls: int = 1) -> tuple[KnowledgeReservation, ...]:
+                            required_calls: int = 1, eligible_keys: frozenset | None = None) -> tuple[KnowledgeReservation, ...]:
         if type(required_calls) is not int or required_calls < 1:
             raise ValueError("a continuation requires a positive known dispatch count")
+        if eligible_keys is not None and (type(eligible_keys) is not frozenset
+                or any(type(key) is not tuple or len(key)!=3 or type(key[0]) is not str
+                       or type(key[1]) is not str or type(key[2]) is not int for key in eligible_keys)):
+            raise ValueError('original_continuation_eligible_keys_changed')
         self.poll_source_updates()
         now = monotonic() if now is None else now
         with self._lock:
@@ -1579,7 +2565,8 @@ class AuditKnowledgeRuntime:
             self._required_calls = required_calls
             candidates = tuple((key, cycle, self._calls.get(key, 0) if key not in self._unknown_calls else None)
                                for key, cycle in self._cycles.items()
-                               if key not in self._busy and key not in self._active_units and key not in self._reserving)
+                               if (eligible_keys is None or key in eligible_keys)
+                               and key not in self._busy and key not in self._active_units and key not in self._reserving)
         ready = []
         for key, cycle, calls in candidates:
             reservation = self._reserve_cycle(key, cycle, calls, now=now,
@@ -1692,19 +2679,32 @@ class AuditKnowledgeRuntime:
             external_payload = field, payload
         elif origin.source_identity is None:
             return False
+        conditional_payload = None
+        if kind == "conditional_source_model":
+            from .conditional_review_context import ConditionalResultContext
+            value = ctx.get("conditional_result_context")
+            if (type(value) is not ConditionalResultContext or not value.owned_by_runtime(self)
+                    or not value.acknowledged()
+                    or not value.pending_current(ctx) or not value.pending_current(self.target_root)):
+                return False
+            conditional_payload = value
         with self._lock:
             if self._closed:
                 return False
             cycle = self._cycles.get(key)
             if cycle is None:
-                cycle = KnowledgeCycle(origin, KnowledgeBatch((), ()), deadline=self.deadline,
-                    admit_study=self.bindings.admit, admit_caller_context=self._admit_caller_context, **self._policy)
+                cycle = self._cycle_with_consumed_floor(origin,KnowledgeBatch((),()))
                 self._cycles[key] = cycle
             if not self._same_snapshot(origin, cycle.origin):
                 return False
             if binary_owned is not None:
                 self._binary_cycle_scopes.setdefault(key, binary_owned)
-            self._context_deltas[(key, spec["context_id"])] = spec
+            if conditional_payload is not None:
+                payload_key = (key, spec["context_id"])
+                self._conditional_payloads.setdefault(payload_key, conditional_payload)
+                self._context_deltas.setdefault(payload_key, spec)
+            else:
+                self._context_deltas[(key, spec["context_id"])] = spec
             if external_payload is not None:
                 # Install the original input before notifying the coordinator.
                 self._binary_external_payloads[(key, spec["context_id"])] = external_payload
@@ -1753,16 +2753,47 @@ class AuditKnowledgeRuntime:
         previous_pass_id = None
         previous_pass_known = False
         try:
+            durable_round=None
+            if self._accounting_config is not None:
+                from .knowledge_resume_runtime_hooks import original_controller,consume_round_floor,reserve_round
+                if original_controller(self) is None:
+                    raise ValueError("selected_original_checkpoint_controller_missing")
+                consume_round_floor(self,key,cycle)
+                io_deadline = checkpoint_io_deadline(self)
+                durable_round=lambda next_round:reserve_round(self,key,cycle,next_round,
+                    deadline_monotonic=io_deadline)
+            original_origin=cycle.origin
+            original_policy=(cycle.deadline,cycle.max_continuations,cycle.max_model_calls,self.deadline)
             previous_pass_id = cycle.state_record()["active_pass_id"]
             previous_pass_known = True
             packet = cycle.reserve(now=now, current_source=capture_source_identity(self.target_root, key[0]),
                                    current_binary=(self._current_binary_cycle_input(cycle.origin)
                                        if isinstance(cycle.origin, BinaryKnowledgeOrigin) else None),
                                    admission=admission, all_model_calls=calls, required_calls=required_calls,
-                                   required_context_ids=required_context_ids)
+                                   required_context_ids=required_context_ids,
+                                   before_round_commit=durable_round)
             if packet is None:
                 return None
+            if durable_round is not None:
+                current_source=capture_source_identity(self.target_root,key[0])
+                with self._lock:
+                    unchanged=(self._cycles.get(key) is cycle and cycle.origin is original_origin
+                        and (cycle.deadline,cycle.max_continuations,cycle.max_model_calls,self.deadline)==original_policy
+                        and not self._closed and key not in self._unknown_calls
+                        and self._calls.get(key,0)==calls
+                        and current_source==original_origin.source_identity)
+                if not unchanged:
+                    cycle.failed(packet.pass_id,reason="original_state_changed_after_durable_round")
+                    return None
             reservation = KnowledgeReservation(cycle.origin, packet)
+            if self._accounting_config is not None:
+                from .ordinary_primary_publication import (_CALLER_PANEL_LOOKUP_BINDING,
+                    _CALLER_PANEL_PRODUCERS,_original_scalar_function_binding_current)
+                if _CALLER_PANEL_PRODUCERS is not None:
+                    if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                        raise ValueError('original_caller_panel_lookup_changed')
+                    _CALLER_PANEL_LOOKUP_BINDING[2]('capture_original_caller_reservation')(
+                        self,reservation,required_calls)
             with self._lock:
                 closed = self._closed
                 if not closed:
@@ -1775,7 +2806,10 @@ class AuditKnowledgeRuntime:
                                          "pass_id": packet.pass_id, "delta_ids": list(packet.delta_ids),
                                          "pending_ids": list(packet.pending_ids), "required_calls": required_calls})
             if closed:
-                cycle.failed(packet.pass_id, reason="runtime_closed")
+                try:
+                    cycle.failed(packet.pass_id, reason="runtime_closed")
+                finally:
+                    self._release(reservation)
                 return None
             return reservation
         except BaseException as error:
@@ -1811,7 +2845,16 @@ class AuditKnowledgeRuntime:
                 for cid in reservation.packet.external_context_ids
                 if (self._key(reservation.origin), cid) in self._context_deltas)
         from .continuation_context import context_spec
+        if not any(spec.get("kind") == "conditional_source_model" for spec in ctx["continuation_context_inputs"]):
+            ctx.pop("conditional_result_context", None)
         for spec in ctx["continuation_context_inputs"]:
+            if spec["kind"] == "conditional_source_model":
+                from .conditional_review_context import ConditionalResultContext
+                with self._lock:
+                    payload = self._conditional_payloads.get((self._key(reservation.origin), spec["context_id"]))
+                if type(payload) is not ConditionalResultContext or not payload.current(ctx):
+                    return False
+                ctx[spec["context_key"]] = payload
             if isinstance(reservation.origin, BinaryKnowledgeOrigin):
                 from .binary_subjects import BinarySubjectContext
                 with self._lock:
@@ -1857,6 +2900,9 @@ class AuditKnowledgeRuntime:
                 missing_answers.append(answer)
         ctx["caller_context_requests"] = caller_requests
         ctx["caller_context_answers"] = (*reservation.packet.caller_contexts, *missing_answers)
+        if self._accounting_config is not None:
+            from .original_full_publication import record_original_full_continuation_context
+            record_original_full_continuation_context(self,ctx,reservation)
         return True
 
     def _binary_selected_payloads_current(self, reservation: KnowledgeReservation,
@@ -1917,9 +2963,21 @@ class AuditKnowledgeRuntime:
                     and not reservation.packet.caller_contexts and bool(reservation.packet.external_context_ids))
         current = capture_source_identity(self.target_root, origin.file)
         reason = ""
+        from .conditional_review_context import ConditionalResultContext
+        conditional_ids = [cid for cid in reservation.packet.external_context_ids
+                           if cid.startswith("context:conditional_source_model:")]
+        if conditional_ids:
+            with self._lock:
+                payload = self._conditional_dispatched.get(reservation.packet.pass_id)
+                if payload is None:
+                    payload = self._conditional_payloads.get((self._key(origin), conditional_ids[0]))
+            if (len(conditional_ids) != 1 or type(payload) is not ConditionalResultContext
+                    or not payload.owned_by_runtime(self) or payload.occurrence != self._key(origin)
+                    or not payload.current(self.target_root)):
+                reason = "conditional_context_source_or_retention_changed"
         if origin.source_identity is None or current != origin.source_identity:
             reason = "review_source_changed"
-        else:
+        elif not reason:
             for answer in reservation.packet.explanations:
                 admitted, why = self.bindings.admit(answer)
                 if not admitted:
@@ -1945,6 +3003,9 @@ class AuditKnowledgeRuntime:
                     if material is None or capture_source_identity(self.target_root, material.file) != material.source_identity:
                         reason = "caller_source_changed_after_admission"
                         break
+            if not reason and conditional_ids and (type(payload) is not ConditionalResultContext
+                    or not payload.current(self.target_root)):
+                reason = "conditional_context_changed_after_admission"
             if not reason and capture_source_identity(self.target_root, origin.file) != current:
                 reason = "review_source_changed"
         if reason:
@@ -2013,9 +3074,17 @@ class AuditKnowledgeRuntime:
                 self._study_review_reservations.pop(key, None)
             self._knowledge_deliveries.pop(reservation.packet.pass_id, None)
             self._external_deliveries.pop(reservation.packet.pass_id, None)
+            self._conditional_dispatched.pop(reservation.packet.pass_id, None)
             self._caller_deliveries.pop(reservation.packet.pass_id, None)
             self._live_input_sets.pop(reservation.packet.pass_id, None)
             self._live_input_errors.discard(reservation.packet.pass_id)
+        if self._accounting_config is not None:
+            from .ordinary_primary_publication import (_CALLER_PANEL_LOOKUP_BINDING,
+                _CALLER_PANEL_PRODUCERS,_original_scalar_function_binding_current)
+            if _CALLER_PANEL_PRODUCERS is not None:
+                if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
+                    raise ValueError('original_caller_panel_lookup_changed')
+                _CALLER_PANEL_LOOKUP_BINDING[2]('retire_original_caller_reservation')(self,reservation)
         self.notify()
 
     def complete(self, reservation: KnowledgeReservation, ctx: dict, *, published_status: str = "",
@@ -2093,6 +3162,7 @@ class AuditKnowledgeRuntime:
     def close_sources(self, reason: str = "source_worker_closed") -> None:
         with self._lock:
             self._sources_closed = True
+            self._ordinary_dispatch_custody.close()
             if self._study_jobs is not None:
                 self._study_jobs.close()
             self._deferred_source_dispatches.clear()
@@ -2102,7 +3172,11 @@ class AuditKnowledgeRuntime:
             request_id, "unavailable", "", reason, (), producer="pipeline") for request_id in pending))
         self.notify()
 
-    def close(self, reason: str = "audit_finished") -> None:
+
+    def _close_original_runtime(self, reason: str = "audit_finished") -> None:
+        owners = getattr(self, "_assessment_owners", None)
+        if owners is not None:
+            owners.close()  # Owner lock is never acquired under runtime lock.
         self.close_sources(reason)
         with self._lock:
             if self._closed:
@@ -2191,7 +3265,288 @@ class AuditKnowledgeRuntime:
     def admit_client_call(self, gap: dict, purpose: str, method: str) -> bool:
         return self._admit_client_key(self._gap_key(gap), purpose, method)
 
-    def _admit_client_key(self, key: tuple[str, str, int], purpose: str, method: str, *,
+    def _prepare_client_debit(self,key,purpose,method):
+        from .knowledge_resume_runtime_hooks import original_controller,checkpoint_preflight_unlocked
+        checkpoint_preflight_unlocked(self)
+        controller=original_controller(self)
+        if controller is None:return None
+        from .knowledge_resume_normal import original_work_blocked,record_review_dispatch_intent
+        if original_work_blocked(self,key):return None
+        if purpose=="review":
+            record_review_dispatch_intent(self,key,deadline_monotonic=checkpoint_io_deadline(self))
+        return controller.prepare_unit_debit(key,deadline_monotonic=checkpoint_io_deadline(self),
+            purpose=purpose,method=method)
+
+    def _commit_client_debit(self,pending,purpose,method,review_attempt_id=None):
+        from .knowledge_resume_journal import _PendingUnitDebit,OriginalJournal
+        if (type(pending) is not _PendingUnitDebit or type(pending.controller) is not OriginalJournal
+                or pending.purpose!=purpose or pending.method!=method):return None
+        receipt=pending.controller.commit_unit_debit(pending)
+        if receipt is None:return None
+        with self._lock:
+            if purpose=="review" and review_attempt_id is not None:
+                self._study_review_credit(pending.key,review_attempt_id)
+            self._events.append({"event":"client_call_attempt","unit":list(pending.key),
+                "purpose":purpose,"method":method})
+        return receipt
+
+    def _finish_client_debit(self,pending,receipt):
+        from .knowledge_resume_journal import _PendingUnitDebit,OriginalJournal
+        if (receipt is None or type(pending) is not _PendingUnitDebit
+                or type(pending.controller) is not OriginalJournal
+                or not pending.controller.consume_unit_receipt(pending,receipt)):return False
+        from .knowledge_resume_normal import remember_current_scope_admission
+        remember_current_scope_admission(self,receipt)
+        return True
+
+    def _retire_client_debit(self,pending):
+        import sys
+        from core.llm.budget_errors import LLMBudgetExceededError
+        primary=sys.exception()
+        try:pending.controller.abandon_unit_debit(pending)
+        except BaseException as error:
+            if primary is None:raise
+            preserve=isinstance(primary,LLMBudgetExceededError) or not isinstance(primary,Exception) or isinstance(error,Exception)
+            selected=primary if preserve else error
+            try:BaseException.add_note(selected,"Pending original debit cleanup failed")
+            except BaseException:pass
+            if selected is not primary:raise
+
+    def _conditional_dispatch_current(self, value, reservation, ctx, *, physical):
+        """Compose advisory dependencies with existing native admission custody.
+
+        Physical calls belong only to PRE or outside-lock debit pre/post WAL.
+        The final original CAS repeats only private owner/registry identity.
+        """
+        if value is None:
+            return True
+        from .conditional_review_context import ConditionalResultContext
+        if (type(value) is not ConditionalResultContext or not isinstance(ctx, dict)
+                or ctx.get("conditional_result_context") is not value
+                or type(reservation) is not KnowledgeReservation):
+            return False
+        selected = tuple(cid for cid in reservation.packet.external_context_ids
+                         if cid.startswith("context:conditional_source_model:"))
+        if len(selected) != 1:
+            return False
+        key = self._key(reservation.origin)
+        with self._lock:
+            selected_here = (self._active.get(reservation.packet.pass_id) is reservation
+                and self._active_units.get(key) is reservation
+                and self._conditional_dispatched.get(reservation.packet.pass_id) is value
+                and self._conditional_payloads.get((key,selected[0])) is value)
+        if not selected_here or not value.dispatch_identity_current(self):
+            return False
+        if not physical:
+            return True
+        return (value.current(ctx) and value.current(self.target_root)
+            and value.acknowledged() and value.dispatch_identity_current(self))
+
+    def _admit_client_key(self,key,purpose,method,*,review_attempt_id=None,current_assessment=None,
+                          current_input=None,current_context=None,current_admission=None,
+                          current_conditional=None,conditional_reservation=None,current_dark=None):
+        if self._accounting_config is None:
+            return self._admit_client_key_legacy(key,purpose,method,review_attempt_id=review_attempt_id)
+        from .knowledge_resume_runtime_hooks import selected_original_controller,checkpoint_preflight_unlocked
+        controller=selected_original_controller(self)
+        if controller is None:
+            raise ValueError("selected_original_checkpoint_controller_missing")
+        checkpoint_preflight_unlocked(self)
+        from .knowledge_resume_normal import original_work_blocked
+        if original_work_blocked(self,key):return False
+        with self._lock:
+            cycle=self._cycles.get(key)
+            limit=cycle.max_model_calls if cycle is not None else self._policy["max_model_calls"]
+            count=self._calls.get(key,0)
+            reason=("runtime_closed" if self._closed else "deadline" if monotonic()>=self.deadline
+                else "model_call_count_unavailable" if key in self._unknown_calls or type(count) is not int or count<0
+                else "model_call_policy_unavailable" if type(limit) is not int or limit<0
+                else "model_call_limit" if count>=limit else "")
+            if reason:
+                self._events.append({"event":"client_call_refused","unit":list(key),
+                    "purpose":purpose,"method":method,"reason":reason})
+                return False
+        original_scope=None
+        if current_assessment is not None:
+            from . import primary_review_input as primary
+            from .knowledge_calls import _current
+            original_scope=_current.get()
+            if (type(current_input) is not primary.PrimaryReviewInput
+                    or current_input.runtime is not self or current_input.owner is not current_assessment
+                    or current_input.context is not current_context
+                    or original_scope is None or original_scope.admit is not current_admission
+                    or not current_input.dispatch_current(current_context)):
+                return False
+        if not self._conditional_dispatch_current(current_conditional,conditional_reservation,
+                current_context,physical=True):
+            return False
+        from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
+            _original_scalar_function_binding_current)
+        if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+            raise ValueError('original_callee_lookup_changed')
+        callee_debit_binding=_CALLEE_LOOKUP_BINDING[2]('original_callee_dispatch_current')
+        if (type(callee_debit_binding) is not tuple or len(callee_debit_binding)!=8
+                or type(callee_debit_binding[0]) is not dict
+                or any(type(name) is not str for name in dict.keys(callee_debit_binding[0]))
+                or type(callee_debit_binding[1]) is not str
+                or callee_debit_binding[1]!='original_callee_dispatch_current'
+                or type(callee_debit_binding[2]) is not _CalleeFunctionType
+                or dict.get(callee_debit_binding[0],callee_debit_binding[1]) is not callee_debit_binding[2]
+                or callee_debit_binding[2].__code__ is not callee_debit_binding[3]
+                or callee_debit_binding[2].__globals__ is not callee_debit_binding[0]
+                or callee_debit_binding[2].__defaults__ is not None
+                or callee_debit_binding[2].__kwdefaults__ is not None):
+            raise ValueError('original_callee_endpoint_changed_after_lookup')
+        callee_current=callee_debit_binding[2](self,conditional_reservation,current_context,physical=True)
+        if callee_current is not None and callee_current is not True:return False
+        if current_dark is not None:
+            from .ordinary_primary_publication import (_DARK_LOOKUP_BINDING,_DARK_ORIGINAL_BINDING,
+                _original_scalar_function_binding_current)
+            if (_DARK_LOOKUP_BINDING is not _DARK_ORIGINAL_BINDING
+                    or not _original_scalar_function_binding_current(_DARK_LOOKUP_BINDING,None)):
+                raise ValueError('original_dark_lookup_changed')
+            dark_endpoint=_DARK_LOOKUP_BINDING[2]('dark_dispatch_current')
+            # Retained immutable binding, checked AFTER the last getter return.
+            if (type(dark_endpoint) is not tuple or len(dark_endpoint)!=6
+                    or type(dark_endpoint[0]) is not dict
+                    or any(type(key) is not str for key in dict.keys(dark_endpoint[0]))
+                    or type(dark_endpoint[1]) is not str or dark_endpoint[1]!='dark_dispatch_current'
+                    or type(dark_endpoint[2]) is not _DarkFunctionType
+                    or dict.get(dark_endpoint[0],dark_endpoint[1]) is not dark_endpoint[2]
+                    or dark_endpoint[2].__code__ is not dark_endpoint[3]
+                    or dark_endpoint[2].__globals__ is not dark_endpoint[0]
+                    or dark_endpoint[2].__defaults__ is not dark_endpoint[4] or dark_endpoint[4] is not None
+                    or dark_endpoint[2].__kwdefaults__ is not dark_endpoint[5] or dark_endpoint[5] is not None):
+                raise ValueError('original_dark_endpoint_changed_after_lookup')
+            if not dark_endpoint[2](current_dark,self,key,physical=True):return False
+        # The existing per-unit WAL gate covers its original counter CAS too.
+        # Waiting occurs before semantic owner locks; release precedes SDK wire.
+        # A pending debit carries no lock/release token and cannot transfer it.
+        with controller.metadata_gate(key):
+            # This exact owner predicate is repeated in the final CAS below.
+            # A known pre-existing mismatch cannot dispatch any SDK attempt;
+            # refuse BEFORE reserving a durable debit, rather than abandoning
+            # a reservation and falsely poisoning this unit's measured count.
+            # Drift AFTER reservation still keeps the existing unknown floor.
+            if current_assessment is None and self._current_issued_unit(key) is None:
+                return False
+            pending=self._prepare_client_debit(key,purpose,method)
+            if pending is None:return False
+            try:
+                # Actual pending Scope and source are remeasured AFTER durable WAL,
+                # outside all owner/runtime locks. A failed final CAS consumes the
+                # original WAL floor; it never refunds/retries the original call.
+                pending.scope.validate()
+                if current_assessment is not None:
+                    if (pending.scope is not original_scope or _current.get() is not original_scope
+                            or not current_input.dispatch_current(current_context)):
+                        return False
+                if not self._conditional_dispatch_current(current_conditional,conditional_reservation,
+                        current_context,physical=True):
+                    return False
+                from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
+                    _original_scalar_function_binding_current)
+                if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                        or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+                    raise ValueError('original_callee_lookup_changed')
+                callee_debit_binding=_CALLEE_LOOKUP_BINDING[2]('original_callee_dispatch_current')
+                if (type(callee_debit_binding) is not tuple or len(callee_debit_binding)!=8
+                        or type(callee_debit_binding[0]) is not dict
+                        or any(type(name) is not str for name in dict.keys(callee_debit_binding[0]))
+                        or type(callee_debit_binding[1]) is not str
+                        or callee_debit_binding[1]!='original_callee_dispatch_current'
+                        or type(callee_debit_binding[2]) is not _CalleeFunctionType
+                        or dict.get(callee_debit_binding[0],callee_debit_binding[1]) is not callee_debit_binding[2]
+                        or callee_debit_binding[2].__code__ is not callee_debit_binding[3]
+                        or callee_debit_binding[2].__globals__ is not callee_debit_binding[0]
+                        or callee_debit_binding[2].__defaults__ is not None
+                        or callee_debit_binding[2].__kwdefaults__ is not None):
+                    raise ValueError('original_callee_endpoint_changed_after_lookup')
+                callee_current=callee_debit_binding[2](self,conditional_reservation,current_context,physical=True)
+                if callee_current is not None and callee_current is not True:return False
+                if current_dark is not None:
+                    from .ordinary_primary_publication import (_DARK_LOOKUP_BINDING,_DARK_ORIGINAL_BINDING,
+                        _original_scalar_function_binding_current)
+                    if (_DARK_LOOKUP_BINDING is not _DARK_ORIGINAL_BINDING
+                            or not _original_scalar_function_binding_current(_DARK_LOOKUP_BINDING,None)):
+                        raise ValueError('original_dark_lookup_changed')
+                    dark_endpoint=_DARK_LOOKUP_BINDING[2]('dark_dispatch_current')
+                    # Retained immutable binding, checked AFTER the last getter return.
+                    if (type(dark_endpoint) is not tuple or len(dark_endpoint)!=6
+                            or type(dark_endpoint[0]) is not dict
+                            or any(type(key) is not str for key in dict.keys(dark_endpoint[0]))
+                            or type(dark_endpoint[1]) is not str or dark_endpoint[1]!='dark_dispatch_current'
+                            or type(dark_endpoint[2]) is not _DarkFunctionType
+                            or dict.get(dark_endpoint[0],dark_endpoint[1]) is not dark_endpoint[2]
+                            or dark_endpoint[2].__code__ is not dark_endpoint[3]
+                            or dark_endpoint[2].__globals__ is not dark_endpoint[0]
+                            or dark_endpoint[2].__defaults__ is not dark_endpoint[4] or dark_endpoint[4] is not None
+                            or dark_endpoint[2].__kwdefaults__ is not dark_endpoint[5] or dark_endpoint[5] is not None):
+                        raise ValueError('original_dark_endpoint_changed_after_lookup')
+                    if not dark_endpoint[2](current_dark,self,key,physical=True):return False
+                from .assessment_publication import _RUN_OWNER_LOCK,AssessmentOwner
+                with _RUN_OWNER_LOCK,self._assessment_owners.lock,self._lock:
+                    if current_dark is not None:
+                        from .ordinary_primary_publication import (_DARK_LOOKUP_BINDING,_DARK_ORIGINAL_BINDING,
+                            _original_scalar_function_binding_current)
+                        if (_DARK_LOOKUP_BINDING is not _DARK_ORIGINAL_BINDING
+                                or not _original_scalar_function_binding_current(_DARK_LOOKUP_BINDING,None)):
+                            raise ValueError('original_dark_lookup_changed')
+                        dark_endpoint=_DARK_LOOKUP_BINDING[2]('dark_dispatch_current')
+                        # Retained immutable binding, checked AFTER the last getter return.
+                        if (type(dark_endpoint) is not tuple or len(dark_endpoint)!=6
+                                or type(dark_endpoint[0]) is not dict
+                                or any(type(key) is not str for key in dict.keys(dark_endpoint[0]))
+                                or type(dark_endpoint[1]) is not str or dark_endpoint[1]!='dark_dispatch_current'
+                                or type(dark_endpoint[2]) is not _DarkFunctionType
+                                or dict.get(dark_endpoint[0],dark_endpoint[1]) is not dark_endpoint[2]
+                                or dark_endpoint[2].__code__ is not dark_endpoint[3]
+                                or dark_endpoint[2].__globals__ is not dark_endpoint[0]
+                                or dark_endpoint[2].__defaults__ is not dark_endpoint[4] or dark_endpoint[4] is not None
+                                or dark_endpoint[2].__kwdefaults__ is not dark_endpoint[5] or dark_endpoint[5] is not None):
+                            raise ValueError('original_dark_endpoint_changed_after_lookup')
+                        if not dark_endpoint[2](current_dark,self,key,physical=False):return False
+                    from .ordinary_primary_publication import (_CALLEE_LOOKUP_BINDING,_CALLEE_ORIGINAL_BINDING,
+                        _original_scalar_function_binding_current)
+                    if (_CALLEE_LOOKUP_BINDING is not _CALLEE_ORIGINAL_BINDING
+                            or not _original_scalar_function_binding_current(_CALLEE_LOOKUP_BINDING,None)):
+                        raise ValueError('original_callee_lookup_changed')
+                    callee_debit_binding=_CALLEE_LOOKUP_BINDING[2]('original_callee_dispatch_current')
+                    if (type(callee_debit_binding) is not tuple or len(callee_debit_binding)!=8
+                            or type(callee_debit_binding[0]) is not dict
+                            or any(type(name) is not str for name in dict.keys(callee_debit_binding[0]))
+                            or type(callee_debit_binding[1]) is not str
+                            or callee_debit_binding[1]!='original_callee_dispatch_current'
+                            or type(callee_debit_binding[2]) is not _CalleeFunctionType
+                            or dict.get(callee_debit_binding[0],callee_debit_binding[1]) is not callee_debit_binding[2]
+                            or callee_debit_binding[2].__code__ is not callee_debit_binding[3]
+                            or callee_debit_binding[2].__globals__ is not callee_debit_binding[0]
+                            or callee_debit_binding[2].__defaults__ is not None
+                            or callee_debit_binding[2].__kwdefaults__ is not None):
+                        raise ValueError('original_callee_endpoint_changed_after_lookup')
+                    callee_current=callee_debit_binding[2](self,conditional_reservation,current_context,physical=False)
+                    if callee_current is not None and callee_current is not True:return False
+                    if not self._conditional_dispatch_current(current_conditional,conditional_reservation,
+                            current_context,physical=False):
+                        return False
+                    if current_assessment is None:
+                        if self._current_issued_unit(key) is not pending.issued:return False
+                    elif (type(current_assessment) is not AssessmentOwner
+                            or pending.scope is not original_scope or _current.get() is not original_scope
+                            or original_scope.admit is not current_admission
+                            or current_input.owner is not current_assessment
+                            or not primary.original_primary_admission_current(current_input,current_context)
+                            or current_assessment.registry is not self._assessment_owners
+                            or not self._assessment_owners.active
+                            or not primary._original_owner_current(current_assessment)
+                            or current_assessment.attempt_id!=review_attempt_id):
+                        return False
+                    receipt=self._commit_client_debit(pending,purpose,method,review_attempt_id)
+                return self._finish_client_debit(pending,receipt)
+            finally:self._retire_client_debit(pending)
+
+    def _admit_client_key_legacy(self, key: tuple[str, str, int], purpose: str, method: str, *,
                           review_attempt_id: str | None = None) -> bool:
         # Ownership and admission use the same scheduled key throughout the
         # unit lifetime, even when helpers annotate the mutable gap object.
@@ -2210,3 +3565,635 @@ class AuditKnowledgeRuntime:
             self._events.append({"event": "client_call_attempt", "unit": list(key),
                                  "purpose": purpose, "method": method})
             return True
+
+
+def _schedule_original_full_publication(runtime,publication):
+    # Only privately issued canonical publication selects its retained exact
+    # original requests. Queue failures consume scheduling, never fake an ACK.
+    from .original_full_publication import original_full_publication_current,original_full_publication_identity_current
+    requests=publication.union.requests
+    originals=tuple(request for request in requests if type(request) is KnowledgeRequest)
+    if not originals:
+        return
+    for request in originals:
+        if original_full_publication_current(runtime,request) is not publication:
+            raise ValueError("original_full_schedule_source_changed")
+    with runtime._lock:
+        if any(not original_full_publication_identity_current(runtime,publication,request) for request in originals):
+            raise ValueError("original_full_schedule_currentness_changed")
+        scheduled=getattr(runtime,"_original_full_scheduled",None)
+        if scheduled is None:
+            scheduled=runtime._original_full_scheduled=set()
+        if publication in scheduled:
+            raise ValueError("original_full_schedule_repeated")
+        key=runtime._key(publication.union.origin)
+        cycle=runtime._cycles.get(key)
+        if cycle is None or any(runtime._requests.get(request.request_id) is not request for request in originals):
+            raise ValueError("original_full_schedule_original_cycle_unavailable")
+        scheduled.add(publication)
+    for request in originals:
+        if request.kind=="language_reference":
+            answer=lookup(request.request_id,request.subject,
+                runtime._reference_context(request.origin,publication.original_input.context),entry_id=request.entry_id)
+            # Source can change during resolver IO; do not deliver stale data.
+            if original_full_publication_current(runtime,request) is not publication:
+                raise ValueError("original_full_reference_source_changed")
+            cycle.reference(answer,now=monotonic())
+            with runtime._lock:
+                runtime._pending_sources.discard(request.request_id)
+                runtime._request_status[request.request_id]={"state":"context_available" if answer.entries else "unavailable",
+                    "answer_status":answer.status,"reason":answer.reason}
+                runtime._events.append({"event":"reference_answer","answer":asdict(answer)})
+        else:
+            with runtime._lock:
+                if not original_full_publication_identity_current(runtime,publication,request):
+                    raise ValueError("original_full_enqueue_currentness_changed")
+                runtime._request_status[request.request_id]={"state":"queued"}
+            if not runtime.study_queue.enqueue_knowledge(request):
+                runtime._defer_source(request,cycle,"study_queue_closed")
+    runtime.notify()
+
+
+
+
+(_begin_original_binary_archive_return, _finish_original_binary_archive_return,
+ _consume_original_binary_archive_return, _original_binary_archive_return_current) = (
+    _bind_original_binary_archive_return_producer())
+del _bind_original_binary_archive_return_producer
+# Definition-epoch original lexical review code, no callback/DTO admission.
+from .ordinary_primary_publication import seal_original_runtime_review as _seal_G_runtime_review
+AuditKnowledgeRuntime.wrap_review = _seal_G_runtime_review(AuditKnowledgeRuntime.wrap_review)  # type: ignore[method-assign]  # Original definition-epoch method seal.
+
+
+def _original_caller_close_definition():
+    """Define the original close with a private, one-shot revocation cell.
+
+    The same public close signature/body is retained; every other module seal
+    observes this actual method at import time. This cell grants no completion,
+    reservation, publication or billing authority.
+    """
+    caller_cleanup_custody=None
+    caller_cleanup_selected=False
+    caller_cleanup_issuer_namespace=None
+    callee_cleanup_custody=None
+    study_failure_cleanup_custody=None
+    study_failure_issuer_namespace=None
+    import sys
+    study_failure_frame_reader=sys._getframe
+    def close(self,reason="audit_finished"):
+        if self._accounting_config is None:
+            return self._close_original_runtime(reason)
+        from core.llm.budget_errors import LLMBudgetExceededError
+        primary=None;faults=[]
+        try:
+            self._close_original_runtime(reason)
+        except BaseException as error:
+            primary=error
+            raise
+        finally:
+            # New native admissions stop even if an original source callback
+            # interrupted close. No actual SDK charge/counter is erased.
+            with self._lock:
+                self._closed=True
+                issued=tuple(self._issued_unit_leases.values())
+            actions=[]
+            for item in issued:actions.extend([item.retired.set,item.lease.closed.set])
+            def retire_callee_metadata():
+                # Original definition-issued revocation; no live callee module,
+                # reader, ContextVar, class facade, helper or lock alias is used.
+                original=callee_cleanup_custody
+                if original is None:return None
+                import sys
+                from types import GetSetDescriptorType
+                if (type(original) is not tuple or len(original)!=7
+                        or type(self) is not original[2]
+                        or sys._getframe().f_back.f_code is not original[5]
+                        or sys._getframe().f_globals is not original[6]):
+                    raise ValueError('original_callee_close_custody_changed')
+                lock,maps,cls,descriptor,runtime_index,_,_=original
+                raw=GetSetDescriptorType.__get__(descriptor,self,cls)
+                closed=False
+                for key,child in dict.items(raw):
+                    if type(key) is str and key=='_closed':closed=child is True;break
+                if not closed:raise ValueError('original_callee_close_requires_closed_runtime')
+                bundles,phases,gaps,fronts,inputs,published,handoffs=maps
+                retained=[]
+                with lock:
+                    # Snapshot retains every key/value before clearing. Never
+                    # hash or compare a foreign key, even to pop a VALID id:
+                    # colliding foreign keys can run __eq__ on that valid pop.
+                    snapshots=tuple(tuple(dict.items(mapping)) for mapping in maps)
+                    retained.extend(snapshots)
+                    for mapping in maps:dict.clear(mapping)
+                    own_inputs=set();own_phases=set()
+                    for key,row in snapshots[4]:
+                        if type(row) is tuple and len(row)==3 and type(row[1]) is dict:
+                            for name,child in dict.items(row[1]):
+                                if type(name) is str and name=='runtime' and child is self:
+                                    set.add(own_inputs,id(row[0]));break
+                    for key,row in snapshots[1]:
+                        if type(row) is tuple and len(row)==9 and row[1] is self:
+                            set.add(own_phases,id(row[0]))
+                    for family,(mapping,rows) in enumerate(zip(maps,snapshots)):
+                        for key,row in rows:
+                            # Malformed keys cannot have original id custody.
+                            # Drop them without __hash__/__eq__, releasing their
+                            # last references only after ALL semantic locks exit.
+                            if type(key) is not int:continue
+                            owned=False
+                            if family==0:
+                                owned=type(row) is tuple and len(row)==8 and row[1] is self
+                            elif family==1:
+                                owned=type(row) is tuple and len(row)==9 and row[1] is self
+                            elif family==2:
+                                owned=type(row) is tuple and len(row)==5 and id(row[0]) in own_phases
+                            elif family==3:
+                                owned=(key in own_inputs or type(row) is tuple and len(row)==2
+                                    and id(row[0]) in own_inputs)
+                            elif family==4:
+                                owned=(key in own_inputs or type(row) is tuple and len(row)==3
+                                    and id(row[0]) in own_inputs)
+                            elif family==5:
+                                owned=type(row) is tuple and len(row)==7 and row[1] is self
+                            elif family==6:
+                                owned=(type(row) is tuple and len(row)==2 and type(row[1]) is tuple
+                                    and len(row[1])>runtime_index and row[1][runtime_index] is self)
+                            if not owned:dict.__setitem__(mapping,key,row)
+                retained.clear()  # Snapshots/loop references also die outside lock.
+            actions.append(retire_callee_metadata)
+            def retire_metadata():
+                from .knowledge_resume_normal import retire_original_normal_metadata
+                retire_original_normal_metadata(self)
+            actions.append(retire_metadata)
+            def retire_binary_archive_metadata():
+                # Revocation-only cleanup uses original captured maps; no live
+                # archive helper or callback is retrieved under semantic locks.
+                import sys
+                from types import ModuleType,CodeType
+                from weakref import ref
+                from threading import RLock
+                modules=sys.modules
+                if type(modules) is not dict:raise ValueError('binary_archive_cleanup_modules_changed')
+                module=next((value for key,value in dict.items(modules)
+                    if type(key) is str and key=='core.audit.original_binary_archive'),None)
+                if type(module) is not ModuleType:raise ValueError('binary_archive_cleanup_module_changed')
+                namespace=ModuleType.__getattribute__(module,'__dict__')
+                if type(namespace) is not dict:raise ValueError('binary_archive_cleanup_namespace_changed')
+                custody=next((value for key,value in dict.items(namespace)
+                    if type(key) is str and key=='_BINARY_ARCHIVE_CLEANUP'),None)
+                frame=sys._getframe()
+                if (type(custody) is not tuple or len(custody)!=5 or type(custody[0]) is not type(RLock())
+                        or type(custody[1]) is not tuple or len(custody[1])!=2
+                        or any(type(mapping) is not dict for mapping in custody[1])
+                        or type(self) is not custody[2] or type(custody[3]) is not tuple
+                        or len(custody[3])!=2 or any(type(code) is not CodeType for code in custody[3])
+                        or frame.f_code is not custody[3][1] or frame.f_globals is not custody[4]):
+                    raise ValueError('binary_archive_cleanup_not_original_close')
+                del frame
+                removed=[]
+                with custody[0]:
+                    for mapping in custody[1]:
+                        snapshot=tuple(dict.items(mapping))
+                        if any(type(key) is not int for key,_ in snapshot):
+                            # Original owned metadata only: discard forged keys
+                            # without hashing/equality, retain genuine other runtimes.
+                            dict.clear(mapping)
+                            for key,row in snapshot:
+                                if (type(key) is int and type(row) is tuple and row
+                                        and type(row[-1]) is ref and row[-1]() is not self):
+                                    dict.__setitem__(mapping,key,row)
+                            removed.append(snapshot)
+                        else:
+                            for key,row in snapshot:
+                                if (type(row) is tuple and row and type(row[-1]) is ref and row[-1]() is self):
+                                    removed.append(dict.pop(mapping,key))
+                removed.clear()  # Never release retained values under locks.
+            actions.append(retire_binary_archive_metadata)
+            def retire_study_failure_metadata():
+                # Revocation follows independent original definition custody,
+                # never a changed selected cell or a newly supplied capsule.
+                issuer=study_failure_issuer_namespace
+                custody=None
+                if type(issuer) is dict:
+                    for name,value in dict.items(issuer):
+                        if type(name) is str and name=='_STUDY_FAILURE_CUSTODY':
+                            if type(value) is tuple and len(value)==13:custody=value[12]
+                if custody is None:
+                    # A removed G namespace key cannot strand original strong
+                    # records; the original method's independent issued tuple
+                    # must still identify the exact definition-captured cell.
+                    from types import FunctionType,GetSetDescriptorType
+                    descriptor=type.__getattribute__(FunctionType,'__dict__')['__dict__']
+                    raw=GetSetDescriptorType.__get__(descriptor,close_function,FunctionType)
+                    issued=None
+                    for name,value in dict.items(raw):
+                        if type(name) is str and name=='original_study_failure_cleanup_issued':issued=value
+                    if (type(issued) is tuple and len(issued)==1
+                            and issued[0] is study_failure_cleanup_custody):custody=issued[0]
+                if custody is None and issuer is None:return
+                from weakref import ref
+                if (type(custody) is not tuple or len(custody)!=8
+                        or type(custody[0]) is not type(RLock())
+                        or any(type(mapping) is not dict for mapping in custody[1:5])
+                        or type(self) is not custody[5] or frame_code is not custody[6]
+                        or close_namespace is not custody[7]):
+                    raise ValueError('original_study_failure_close_custody_changed')
+                removed=[]
+                with custody[0]:
+                    for mapping in custody[1:5]:
+                        if any(type(key) is not int for key in dict.keys(mapping)):
+                            # Closed private tables are not recovered from
+                            # foreign hash/equality-bearing caller aliases.
+                            original_rows=tuple(dict.items(mapping))
+                            removed.extend(original_rows)
+                            dict.clear(mapping)
+                            for identity,row in original_rows:
+                                if type(identity) is not int or type(row) is not tuple:continue
+                                original=(row if mapping is custody[1] else row[0] if row else None)
+                                if (type(original) is tuple and len(original)==15
+                                        and type(original[4]) is ref and original[4]() is not self):
+                                    dict.__setitem__(mapping,identity,row)
+                            del original_rows
+                    for key,row in tuple(dict.items(custody[1])):
+                        if (type(row) is tuple and len(row)==15 and type(row[4]) is ref and row[4]() is self):
+                            removed.append(dict.pop(custody[1],key,None))
+                            removed.append(dict.pop(custody[2],key,None))
+                    for mapping in custody[3:5]:
+                        for key,row in tuple(dict.items(mapping)):
+                            if (type(row) is tuple and len(row)==7 and type(row[0]) is tuple
+                                    and len(row[0])==15 and type(row[0][4]) is ref and row[0][4]() is self):
+                                removed.append(dict.pop(mapping,key,None))
+                removed.clear()
+            actual_study_close_frame=study_failure_frame_reader()
+            frame_code=actual_study_close_frame.f_code
+            close_namespace=actual_study_close_frame.f_globals
+            del actual_study_close_frame
+            actions.append(retire_study_failure_metadata)
+            def retire_caller_panel_metadata():
+                from types import CodeType
+                from weakref import ref
+                import sys
+                # Original definition-time custody survives poisoned/removed G
+                # namespace keys. No import/get/hash/equality of that namespace.
+                frame=sys._getframe()
+                original_close_code=frame.f_back.f_code
+                original_module_globals=frame.f_globals
+                del frame  # Do not create a self-retaining cleanup-frame cycle.
+                # Read the ORIGINAL definition-captured G dictionary through C
+                # dict iteration, never a live module getter or string lookup.
+                # Foreign keys (including a removed custody key's replacement)
+                # are ignored without hashing/equality. Both independently
+                # enrolled strong method bindings must still identify the exact
+                # original issuance and custody before any supplied lock/map.
+                issuer=caller_cleanup_issuer_namespace
+                # The never-enrolled legacy case has no issuer dictionary.
+                # A changed selected cell cannot bypass actual issued cleanup.
+                if issuer is None and caller_cleanup_selected is False:return None
+                original_binding=None;panel_binding=None
+                if type(issuer) is dict:
+                    for key,value in dict.items(issuer):
+                        if type(key) is str:
+                            if key=='_CALLER_PANEL_CLOSE_BINDING':original_binding=value
+                            elif key=='_PANEL_CLOSE_BINDING':panel_binding=value
+                if (type(original_binding) is not tuple or len(original_binding)!=12
+                        or panel_binding is not original_binding
+                        or original_binding[1] is not close_function
+                        or original_binding[2] is not original_close_code
+                        or original_binding[3] is not original_module_globals
+                        or type(original_binding[11]) is not tuple
+                        or len(original_binding[11])!=1
+                        or original_binding[11][0] is not original_binding[10]):
+                    raise ValueError('original_caller_panel_original_close_issuance_changed')
+                # Actual close reads the independently retained ORIGINAL record,
+                # rather than trusting changed selected cells/named metadata.
+                issued=original_binding[11]
+                # Only independently issued identity may reach a lock or map.
+                for custody in issued:
+                    if (type(custody) is not tuple or len(custody)!=7
+                            or type(custody[0]) is not type(RLock())
+                            or type(custody[1]) is not tuple or len(custody[1])!=9
+                            or any(type(mapping) is not dict for mapping in custody[1])
+                            or type(self) is not custody[2] or type(custody[3]) is not CodeType
+                            or original_close_code is not custody[3] or original_module_globals is not custody[4]
+                            or type(custody[5]) is not int or type(custody[6]) is not int
+                            or not 0<=custody[5]<custody[6]<=32):
+                        raise ValueError('original_caller_panel_close_not_original')
+                    scheduled,pins,sessions,session_pins,handoffs,handoff_pins,histories,history_pins,retained_receipts=custody[1]
+                    removed=[]
+                    with custody[0]:
+                        # This ORIGINAL ninth table is independently captured in
+                        # issued close custody, never found through live aliases.
+                        # Revoke its strong original record/fixed/ACK objects
+                        # BEFORE hostile history/key validation can fail cleanup.
+                        # Keep removals alive until after the lock is released.
+                        receipt_rows=tuple(dict.items(retained_receipts))
+                        if any(type(identity) is not int for identity,_ in receipt_rows):
+                            # Never hash/compare foreign colliding ledger keys.
+                            # Clear in C, then preserve only plain-key receipts
+                            # belonging to other runtimes; release outside lock.
+                            removed.extend(receipt_rows)
+                            dict.clear(retained_receipts)
+                            for identity,receipt in receipt_rows:
+                                if (type(identity) is int and type(receipt) is tuple and len(receipt)==7
+                                        and type(receipt[4]) is ref and receipt[4]() is not self):
+                                    dict.__setitem__(retained_receipts,identity,receipt)
+                        else:
+                            for identity,receipt in receipt_rows:
+                                if (type(receipt) is tuple and len(receipt)==7
+                                        and type(receipt[4]) is ref and receipt[4]() is self):
+                                    removed.append(dict.pop(retained_receipts,identity,None))
+                        del receipt_rows
+                        if any(any(type(key) is not int for key in dict.keys(mapping)) for mapping in custody[1][:6]):
+                            raise ValueError('original_caller_panel_close_keys')
+                        for identity,row in tuple(dict.items(pins)):
+                            if type(row) is tuple and len(row)==10 and type(row[0]) is ref and row[0]() is self:
+                                removed.append(dict.pop(scheduled,identity,None))
+                                removed.append(dict.pop(pins,identity,None))
+                        for identity,row in tuple(dict.items(session_pins)):
+                            if type(row) is tuple and len(row)==5 and type(row[4]) is ref and row[4]() is self:
+                                removed.append(dict.pop(sessions,identity,None))
+                                removed.append(dict.pop(session_pins,identity,None))
+                        for identity,row in tuple(dict.items(handoff_pins)):
+                            if (type(row) is tuple and len(row)==2 and type(row[0]) is ref
+                                    and type(row[1]) is tuple and len(row[1])==custody[6]
+                                    and row[1][custody[5]] is self):
+                                removed.append(dict.pop(handoffs,identity,None))
+                                removed.append(dict.pop(handoff_pins,identity,None))
+                        for mapping in (histories,history_pins):
+                            if any(type(key) is not tuple or len(key)!=4 or type(key[0]) is not int
+                                    or type(key[1]) is not str or type(key[2]) is not str or type(key[3]) is not int
+                                    for key in dict.keys(mapping)):
+                                # Invalid live keys cannot strand owned strong
+                                # DATA or trigger foreign hash/equality. Preserve
+                                # only closed rows of other runtimes by C clear
+                                # and primitive-key reinsertion.
+                                history_rows=tuple(dict.items(mapping))
+                                removed.extend(history_rows)
+                                dict.clear(mapping)
+                                for identity,row in history_rows:
+                                    if (type(identity) is tuple and len(identity)==4
+                                            and type(identity[0]) is int and type(identity[1]) is str
+                                            and type(identity[2]) is str and type(identity[3]) is int
+                                            and type(row) is tuple and len(row)==6
+                                            and type(row[5]) is ref and row[5]() is not self):
+                                        dict.__setitem__(mapping,identity,row)
+                                del history_rows
+                        for identity,row in tuple(dict.items(history_pins)):
+                            if type(row) is tuple and len(row)==6 and type(row[5]) is ref and row[5]() is self:
+                                removed.append(dict.pop(histories,identity,None))
+                                removed.append(dict.pop(history_pins,identity,None))
+                    removed.clear()
+            actions.append(retire_caller_panel_metadata)
+            def retire_full_publication_metadata():
+                from .original_full_publication import retire_original_full_publications
+                retire_original_full_publications(self)
+            actions.append(retire_full_publication_metadata)
+            def retire_panel_metadata():
+                # Authority is already revoked above. Drop retained metadata
+                # using original C custody even if a public reader/getter changed.
+                # No changed helper is retrieved or invoked on this path.
+                import sys
+                from types import CodeType
+                from threading import RLock
+                from .ordinary_primary_publication import _PANEL_METADATA_CUSTODY
+                custody = _PANEL_METADATA_CUSTODY
+                frame = sys._getframe()
+                if (type(custody) is not tuple or len(custody) != 5
+                        or type(custody[0]) is not type(RLock())
+                        or type(custody[1]) is not tuple or len(custody[1]) != 14
+                        or any(type(mapping) is not dict for mapping in custody[1])
+                        or type(self) is not custody[2]
+                        or type(custody[3]) is not tuple or len(custody[3]) != 2
+                        or any(type(code) is not CodeType for code in custody[3])
+                        or frame.f_code is not custody[3][1] or frame.f_globals is not custody[4]):
+                    raise ValueError('original_panel_metadata_close_not_original')
+                sessions,pins,members,member_pins,rows,participants,decisions,decision_pins,aggregates,aggregate_pins,sc_bootstraps,handle_sets,handle_pins,adapter_pins = custody[1]
+                removed = []
+                with custody[0]:
+                    # Original pin namespace starts with the actual runtime.
+                    # Never read mutable state or call its getters/equality.
+                    if any(any(type(key) is not int for key in dict.keys(mapping)) for mapping in custody[1]):
+                        raise ValueError('original_panel_metadata_cleanup_keys')
+                    for identity,pin in tuple(dict.items(pins)):
+                        if (type(pin) is not tuple or len(pin) != 11
+                                or type(pin[2]) is not tuple or len(pin[2]) != 12
+                                or pin[2][0] is not self):
+                            continue
+                        if identity != id(pin[0]) or type(pin[4]) is not tuple or len(pin[4]) > 16:
+                            raise ValueError('original_panel_metadata_cleanup_pin')
+                        member_ids = tuple(id(key) for key in pin[4])
+                        for key,row in tuple(dict.items(rows)):
+                            if type(row) is tuple and len(row) == 2 and id(row[1]) in member_ids:
+                                removed.append(dict.pop(rows,key,None))
+                        for key,row in tuple(dict.items(participants)):
+                            if type(row) is tuple and len(row) == 4 and id(row[1]) in member_ids:
+                                removed.append(dict.pop(participants,key,None))
+                        for key in member_ids:
+                            removed.append(dict.pop(members,key,None))
+                            removed.append(dict.pop(member_pins,key,None))
+                        if pin[5] is not None:
+                            key = id(pin[5])
+                            for mapping in (decisions,decision_pins,aggregates,aggregate_pins):
+                                removed.append(dict.pop(mapping,key,None))
+                        # The live state is descriptive, never cleanup
+                        # authority. Do not overwrite a foreign value/key while
+                        # locked: its finalizer/equality could execute here.
+                        if (type(pin[1]) is dict and len(pin[1]) <= 16
+                                and all(type(key) is str for key in dict.keys(pin[1]))
+                                and type(dict.get(pin[1],'closed')) is bool):
+                            dict.__setitem__(pin[1],'closed',True)
+                        for key,row in tuple(dict.items(handle_pins)):
+                            if type(row) is tuple and len(row) == 6 and row[1] is pin[0]:
+                                removed.append(dict.pop(handle_pins,key,None))
+                        removed.append(dict.pop(handle_sets,identity,None))
+                        removed.append(dict.pop(sessions,identity,None))
+                        removed.append(dict.pop(pins,identity,None))
+                    # Failed/late sessions may already be retired. Original
+                    # handle pins keep runtime custody until this real close.
+                    for key,row in tuple(dict.items(handle_pins)):
+                        if type(row) is tuple and len(row) == 6 and row[5] is self:
+                            removed.append(dict.pop(handle_pins,key,None))
+                    for key,row in tuple(dict.items(handle_sets)):
+                        if type(row) is tuple and len(row) == 5 and row[4] is self:
+                            removed.append(dict.pop(handle_sets,key,None))
+                    for key,row in tuple(dict.items(adapter_pins)):
+                        if type(row) is tuple and len(row) == 7 and row[5] is self:
+                            removed.append(dict.pop(adapter_pins,key,None))
+                    removed.append(dict.pop(sc_bootstraps,id(self),None))
+                # Removing the last reference may finalize an original result.
+                # Retain every popped value through the entire critical section;
+                # callbacks/finalizers can run only after original lock release.
+                removed.clear()
+            actions.append(retire_panel_metadata)
+            def retire_panel_lifetime_metadata():
+                # Native/source authority was revoked above. This original C
+                # custody path does not retrieve any changed public reader.
+                from .ordinary_primary_publication import _PANEL_LIFETIME_METADATA_CUSTODY
+                import sys
+                original=_PANEL_LIFETIME_METADATA_CUSTODY
+                if (type(original) is not tuple or len(original)!=7
+                        or type(self) is not original[3]
+                        or sys._getframe().f_code is not original[4]
+                        or sys._getframe().f_globals is not original[5]):
+                    raise ValueError('original_panel_lifetime_close_not_original')
+                lock,maps,index=original[:3]
+                children,child_pins,parents,parent_pins,quiet_children,quiet_sessions=maps
+                removed_lifetimes=[]
+                with lock:
+                    if any(type(mapping) is not dict or len(mapping)>4096
+                            or any(type(key) is not int for key in dict.keys(mapping)) for mapping in maps):
+                        raise ValueError('original_panel_lifetime_close_namespace')
+                    for identity,pin in tuple(dict.items(child_pins)):
+                        if (type(pin) is not tuple or len(pin)!=3
+                                or type(pin[1]) is not tuple or len(pin[1])!=17
+                                or pin[1][1] is not self or identity!=id(pin[0])
+                                or type(pin[2]) is not tuple or len(pin[2])!=8):
+                            continue
+                        state=pin[2]
+                        live=dict.get(children,identity)
+                        removed_lifetimes.extend((live,pin))
+                        # Physical resources remain retained until actual task
+                        # exit AND original WorkItem terminal publication. An
+                        # external early Future result never upgrades this row.
+                        revoked=(pin[0],pin[1],(*state[:5],
+                            state[5] is not False or live is not pin,True,state[7]))
+                        dict.__setitem__(children,identity,revoked)
+                        dict.__setitem__(child_pins,identity,revoked)
+                    for identity,row in tuple(dict.items(quiet_sessions)):
+                        if (type(row) is not tuple or len(row)!=4
+                                or type(row[2]) is not int or row[2]!=id(self)
+                                or type(row[1]) is not tuple or len(row[1])>16):
+                            continue
+                        for key in row[1]:
+                            removed_lifetimes.append(dict.pop(quiet_children,id(key),None))
+                        removed_lifetimes.append(dict.pop(quiet_sessions,identity,None))
+                # No user finalizer can run while the original panel lock is
+                # held; pending rows retain actual resources, not authority.
+                removed_lifetimes.clear()
+                # Physical weak destruction drain uses a retained original
+                # definition, independent of a changed public panel getter.
+                binding=original[6]
+                from .ordinary_primary_publication import _original_scalar_function_binding_current
+                if not _original_scalar_function_binding_current(binding,None):
+                    raise ValueError('original_panel_workitem_retirement_definition_changed')
+                binding[2](self)
+            actions.append(retire_panel_lifetime_metadata)
+            for action in actions:
+                try:action()
+                except BaseException as error:faults.append((error,error.__traceback__))
+            if faults:
+                selected=(primary,primary.__traceback__) if primary is not None else None
+                if selected is None or (isinstance(primary,Exception) and not isinstance(primary,LLMBudgetExceededError)):
+                    selected=next((item for item in faults if not isinstance(item[0],Exception)),selected or faults[0])
+                for error,_ in faults:  # type: ignore[misc]  # Valid Python except-target reuse; retain the reflected local.
+                    try:BaseException.add_note(selected[0],"Original native metadata close failure: "+type(error).__name__)
+                    except BaseException:pass
+                if selected[0] is not primary:
+                    raise BaseException.with_traceback(selected[0],selected[1]) from primary
+
+
+    def bind(custody):
+        nonlocal caller_cleanup_custody,caller_cleanup_selected,caller_cleanup_issuer_namespace
+        import sys
+        from .original_caller_panel_continuation import seal_original_caller_panel
+        frame=sys._getframe(1)
+        parent=frame.f_back
+        if (caller_cleanup_custody is not None
+                or frame.f_code is not seal_original_caller_panel.__code__
+                or frame.f_globals is not seal_original_caller_panel.__globals__
+                or parent is None or parent.f_code.co_name!='<module>'
+                or parent.f_globals.get('_re_review_study_enriched') is not frame.f_locals.get('original')
+                or type(custody) is not tuple or len(custody)!=7
+                or custody[2] is not AuditKnowledgeRuntime or custody[3] is not close.__code__
+                or custody[4] is not close.__globals__):
+            raise ValueError('original_caller_close_binding_not_definition')
+        from types import ModuleType
+        g_module=dict.get(frame.f_globals,'g')
+        if type(g_module) is not ModuleType:
+            raise ValueError('original_caller_close_issuer_not_module')
+        issuer_namespace=ModuleType.__getattribute__(g_module,'__dict__')
+        if type(issuer_namespace) is not dict:
+            raise ValueError('original_caller_close_issuer_not_dict')
+        caller_cleanup_issuer_namespace=issuer_namespace
+        caller_cleanup_custody=custody
+        caller_cleanup_selected=(custody,)
+        from types import FunctionType,GetSetDescriptorType
+        descriptor=type.__getattribute__(FunctionType,'__dict__')['__dict__']
+        raw=GetSetDescriptorType.__get__(descriptor,close,FunctionType)
+        if type(raw) is not dict or raw:
+            raise ValueError('original_caller_close_function_metadata_not_empty')
+        dict.__setitem__(raw,'original_caller_cleanup_custody',custody)
+        dict.__setitem__(raw,'original_caller_cleanup_issued',caller_cleanup_selected)
+        return None
+
+    def bind_study_failure(custody):
+        nonlocal study_failure_cleanup_custody,study_failure_issuer_namespace
+        import sys
+        from types import FunctionType
+        frame=sys._getframe(1);parent=frame.f_back
+        function=frame.f_globals.get('seal_original_study_failure_data')
+        if (study_failure_cleanup_custody is not None or type(function) is not FunctionType
+                or frame.f_code is not function.__code__ or frame.f_globals is not function.__globals__
+                or frame.f_globals.get('__name__')!='core.audit.original_study_failure_data'
+                or parent is None or parent.f_code.co_name!='seal_original_caller_panel'
+                or parent.f_globals.get('__name__')!='core.audit.original_caller_panel_continuation'
+                or type(custody) is not tuple or len(custody)!=8
+                or custody[5] is not AuditKnowledgeRuntime or custody[6] is not close.__code__
+                or custody[7] is not close.__globals__):
+            raise ValueError('original_study_failure_close_not_definition')
+        from types import ModuleType,GetSetDescriptorType
+        original_g=frame.f_globals.get('g')
+        if type(original_g) is not ModuleType:
+            raise ValueError('original_study_failure_close_issuer_changed')
+        study_failure_issuer_namespace=ModuleType.__getattribute__(original_g,'__dict__')
+        study_failure_cleanup_custody=custody
+        descriptor=type.__getattribute__(FunctionType,'__dict__')['__dict__']
+        raw=GetSetDescriptorType.__get__(descriptor,close,FunctionType)
+        if (type(raw) is not dict or any(type(name) is not str for name in dict.keys(raw))
+                or len(raw)!=2 or 'original_caller_cleanup_issued' not in raw
+                or 'original_caller_cleanup_custody' not in raw):
+            raise ValueError('original_study_failure_close_method_custody_changed')
+        dict.__setitem__(raw,'original_study_failure_cleanup_custody',custody)
+        dict.__setitem__(raw,'original_study_failure_cleanup_issued',(custody,))
+        return None
+
+    def bind_callee(custody):
+        nonlocal callee_cleanup_custody
+        import sys
+        from types import FunctionType
+        from . import ordinary_primary_publication as g
+        frame=sys._getframe(1);parent=frame.f_back
+        original=frame.f_globals.get('seal_original_callee')
+        old=g._CALLER_PANEL_CLOSE_BINDING
+        if (callee_cleanup_custody is not None or type(original) is not FunctionType
+                or frame.f_code is not original.__code__ or frame.f_globals is not original.__globals__
+                or frame.f_globals.get('__name__')!='core.audit.original_callee_continuation'
+                or parent is None or parent.f_code.co_name!='<module>'
+                or parent.f_globals.get('_re_review_study_enriched') is not frame.f_locals.get('original')
+                or type(custody) is not tuple or len(custody)!=7
+                or custody[2] is not AuditKnowledgeRuntime or custody[5] is not close.__code__
+                or custody[6] is not close.__globals__ or type(old) is not tuple or len(old)!=12
+                or g._PANEL_CLOSE_BINDING is not old or old[1] is not close
+                or old[2] is not close.__code__ or old[6] is not close.__closure__
+                or any(cell.cell_contents is not value for cell,value in zip(old[6],old[7]))):
+            raise ValueError('original_callee_close_binding_not_definition')
+        callee_cleanup_custody=custody
+        # Definition-epoch only: enroll the new immutable revocation cell before
+        # any run can begin. Every preexisting caller-close witness stays exact.
+        current=(*old[:7],tuple(cell.cell_contents for cell in old[6]),*old[8:])
+        g._CALLER_PANEL_CLOSE_BINDING=current
+        g._PANEL_CLOSE_BINDING=current
+        return None
+
+    close_function=close
+    close.__qualname__='AuditKnowledgeRuntime.close'
+    return close,bind,bind_callee,bind_study_failure
+
+
+AuditKnowledgeRuntime.close,_bind_original_caller_cleanup,_bind_original_callee_cleanup,_bind_original_study_failure_cleanup=_original_caller_close_definition()  # type: ignore[attr-defined]  # Original definition-epoch class installation.
+del _original_caller_close_definition
+
+
+
+AuditKnowledgeRuntime.reserve_original_binary_context=_runtime_binary_round_definition()  # type: ignore[attr-defined]  # Original definition-epoch class installation.
+del _runtime_binary_round_definition

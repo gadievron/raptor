@@ -152,16 +152,14 @@ class TestJournalItemsPrecedence:
             {"path": "src/x.c", "items": [],
              "functions": [{"name": "g", "line_start": 5, "line_end": 9}]},
         ])
-        # No keys anywhere -> the gate accepts the mark as-is.
+        # An explicit empty inventory refuses the legacy name, so it
+        # cannot acquire even a zero-span journal assertion.
         r = _run(str(run), "--mark", "src/x.c:g", operator=True)
         assert r.returncode == 0, r.stderr
-        assert "Marked 1 item" in r.stdout
-        entries = [json.loads(line) for line in
-                   (run / "review-journal.jsonl").read_text().splitlines()
-                   if line.strip()]
-        rows = [e for e in entries if e.get("function") == "g"]
-        # The legacy `functions` range (line_start 5) is never credited.
-        assert rows and rows[0].get("line_start") == 0
+        assert "Marked 0 items as reviewed (1 unmatched)" in r.stdout
+        assert "no checklist item matches src/x.c:g" in r.stderr
+        from core.coverage.journal import load_entries
+        assert not load_entries(run)
 
 
 class TestMarkUnmarkLocking:

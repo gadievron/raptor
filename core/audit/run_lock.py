@@ -124,6 +124,12 @@ class RunLockHandle:
     def __init__(self, fd: int, lock_path: Path) -> None:
         self.fd = fd
         self.lock_path = lock_path
+        # Original-process provenance for durable knowledge metadata only.
+        # Existing fork-shared lock semantics remain unchanged for other users.
+        self._origin_pid = os.getpid()
+        from core.project import sessions as _sessions
+        identity = _sessions._identity_for(self._origin_pid)
+        self._origin_process_identity = tuple(sorted(identity.items())) if identity is not None else None
 
     @property
     def held(self) -> bool:
@@ -203,6 +209,32 @@ def _held_by_this_process(lock_path: Path) -> bool:
             handle.held and os.path.realpath(handle.lock_path) == wanted
             for handle in _HELD
         )
+
+
+def original_process_run_lock(lock_path: Path) -> RunLockHandle | None:
+    """Borrow an actually registered current-process/start owner, not holder JSON.
+
+    A fork inherits the flock and `_HELD`, but cannot acquire this narrower
+    resume-metadata provenance until a genuine fresh normal process owns its lock.
+    No saved record, filename or bare UUID reconstructs a registered handle.
+    """
+    from core.project import sessions as _sessions
+    identity = _sessions._identity_for(os.getpid())
+    if not _HAS_FCNTL or identity is None:
+        return None
+    current = tuple(sorted(identity.items()))
+    wanted = os.path.realpath(lock_path)
+    for handle in tuple(_HELD):
+        if (type(handle) is RunLockHandle and handle.held
+                and handle._origin_pid == os.getpid() and handle._origin_process_identity == current
+                and os.path.realpath(handle.lock_path) == wanted):
+            try:
+                opened, named = os.fstat(handle.fd), os.stat(lock_path, follow_symlinks=False)
+                if stat.S_ISREG(named.st_mode) and (opened.st_dev, opened.st_ino) == (named.st_dev, named.st_ino):
+                    return handle
+            except OSError:
+                pass
+    return None
 
 
 def run_lock_path(out_dir: Path,

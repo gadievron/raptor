@@ -206,9 +206,9 @@ def test_mark_accepts_tool_spelled_paths(tmp_path):
         == {("a.c", "f1"), ("a.c", "f2")}
 
 
-def test_mark_with_zero_key_inventory_stays_unvalidated(tmp_path):
-    # A checklist that yields no (file, item) keys gives the gate nothing
-    # to validate against — marks must be accepted, not all refused.
+def test_mark_with_known_empty_inventory_refuses_unknown_items(tmp_path):
+    # A measured empty item set is still an inventory. A guessed name
+    # must not be reported as reviewed or acquire a durable journal mark.
     d = tmp_path / "scan-1"
     d.mkdir()
     (d / ".raptor-run.json").write_text("{}")
@@ -216,10 +216,10 @@ def test_mark_with_zero_key_inventory_stays_unvalidated(tmp_path):
         {"files": [{"path": "a.c", "lines": 100, "items": []}]}))
     res = _run(str(d), "--mark", "a.c:f1", operator=True)
     assert res.returncode == 0, res.stderr
-    assert "Marked 1 item as reviewed" in res.stdout
-    assert "unmatched" not in res.stdout
+    assert "Marked 0 items as reviewed (1 unmatched)" in res.stdout
+    assert "no checklist item matches a.c:f1" in res.stderr
     rec = json.loads((d / "coverage-llm.json").read_text())
-    assert _pairs(rec) == [("a.c", "f1")]
+    assert _pairs(rec) == []
     from core.coverage.journal import load_entries
     assert not load_entries(d)
     assert "journaled" not in res.stdout

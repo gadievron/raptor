@@ -415,6 +415,9 @@ def _supersede_identity(entry: ReviewJournalEntry) -> tuple | None:
     verdicts are droppable, so a key's presence in ``reviewed_set``
     (which screens by verdict) is preserved exactly.
     """
+    from .ordinary_commit import has_descriptor
+    if has_descriptor(entry):
+        return None
     if entry.verdict not in ("clean", "dormant"):
         return None
     if entry.validate_verdict or entry.lesson or entry.provisional:
@@ -455,6 +458,8 @@ def _spend_carrier_line(entry: ReviewJournalEntry,
     unaffected either way — ``journal_spend_usd`` sums ``cost_usd``
     regardless of stamp tier.
     """
+    from .ordinary_commit import require_no_transform
+    require_no_transform(entry)
     cost = raw.get("cost_usd")
     if not isinstance(cost, (int, float)) or isinstance(cost, bool) \
             or cost == 0:
@@ -516,6 +521,9 @@ def _slim_eligible(entry: ReviewJournalEntry) -> bool:
     * never spend carriers (tiny, reserved identity), never an
       already-slimmed stub (idempotence).
     """
+    from .ordinary_commit import has_descriptor
+    if has_descriptor(entry):
+        return False
     return (
         entry.verdict in ("clean", "dormant")
         and not entry.validate_verdict
@@ -718,6 +726,8 @@ def _slim_stub_line(
       mints over content it
       could not verify.
     """
+    from .ordinary_commit import require_no_transform
+    require_no_transform(entry)
     from dataclasses import replace
 
     from core.coverage import journal_mac

@@ -66,7 +66,7 @@ print("reader-memory-proof-ok")
 """
     with standalone_cli_env() as env:
         result = _run_memory_process(
-            [sys.executable, "-I", "-c", script, str(root), str(tmp_path), owner, method],
+            [sys.executable, "-I", "-B", "-c", script, str(root), str(tmp_path), owner, method],
             timeout=30, env=env, cwd=root,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )

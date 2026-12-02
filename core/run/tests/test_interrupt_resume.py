@@ -234,10 +234,11 @@ class TestResumeRun(unittest.TestCase):
             worker = subprocess.Popen(
                 [sys.executable, "-c", "import time; time.sleep(60)"],
             )
-            other = subprocess.Popen(
-                [sys.executable, "-c", "import time; time.sleep(60)"],
-            )
+            other = None
             try:
+                other = subprocess.Popen(
+                    [sys.executable, "-c", "import time; time.sleep(60)"],
+                )
                 meta_path = out / RUN_METADATA_FILE
                 meta = load_json(meta_path)
                 # Token minted for one live pid, record rewritten to
@@ -258,9 +259,13 @@ class TestResumeRun(unittest.TestCase):
                 self.assertTrue(any(
                     "UNVERIFIED" in line for line in cm.output))
             finally:
-                for proc in (worker, other):
-                    proc.kill()
-                    proc.wait(timeout=10)
+                try:
+                    worker.kill()
+                    worker.wait(timeout=10)
+                finally:
+                    if other is not None:
+                        other.kill()
+                        other.wait(timeout=10)
 
     def test_resume_running_with_dead_worker_allowed(self):
         """The SIGKILL-recovery lane survives the live-worker guard: a
@@ -276,15 +281,20 @@ class TestResumeRun(unittest.TestCase):
             worker = subprocess.Popen(
                 [sys.executable, "-c", "pass"],
             )
-            start = proc_starttime(worker.pid)
-            worker.wait(timeout=10)
-            meta_path = out / RUN_METADATA_FILE
-            meta = load_json(meta_path)
-            meta["tool_pid"] = worker.pid
-            if start is not None:
-                meta["tool_pid_start"] = start
-            save_json(meta_path, meta)
-            self.assertEqual(resume_run(out), 2)
+            try:
+                start = proc_starttime(worker.pid)
+                worker.wait(timeout=10)
+                meta_path = out / RUN_METADATA_FILE
+                meta = load_json(meta_path)
+                meta["tool_pid"] = worker.pid
+                if start is not None:
+                    meta["tool_pid_start"] = start
+                save_json(meta_path, meta)
+                self.assertEqual(resume_run(out), 2)
+            finally:
+                if worker.poll() is None:
+                    worker.kill()
+                worker.wait(timeout=10)
 
     def test_resume_running_own_worker_stamp_allowed(self):
         """A detached orchestrator records ITSELF as the worker; its own

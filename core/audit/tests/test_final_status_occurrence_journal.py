@@ -1,5 +1,8 @@
 """Owned final-status journal identity; no verdict assurance."""
 import pytest
+from copy import deepcopy
+from core.audit.record import append_audit_log, load_verified_audit_log
+from core.audit.corpus.run_corpus import _parse_audit_log_outcomes
 
 from core.audit import collector, orchestrator as orch
 from core.coverage.journal import is_mechanical_echo, load_entries
@@ -94,3 +97,68 @@ def test_unscoped_echo_triggers_refresh_without_masking_real_site_drift(tmp_path
     assert len(rows) == 3 and rows[-1].line_start == rows[-1].line_end == 2
     assert rows[-1].strategies == ["auth"] and rows[-1].verdict == final_status
     assert not is_mechanical_echo(rows[-1])
+
+
+def _case(tmp_path, monkeypatch, *, line=7):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    out = tmp_path / "out"
+    out.mkdir()
+    entry = {"action": "orchestrator_review", "key": f"unit.c:f:{line}",
+             "function_qualified": "f", "status": "suspicious",
+             "hypothesis": "initial caller contract", "cost_usd": 2.0,
+             "duration_s": 3.0}
+    append_audit_log(out, entry)
+    final = orch.ReviewOutcome("unit.c", "f", "suspicious", "final rationale",
+        line=line, hypothesis="different unresolved contract", cost_usd=2.0,
+        duration_s=3.0, review_result={"hypothesis": "model response unchanged"})
+    config = orch.OrchestratorConfig(target_path=tmp_path, out_dir=out)
+    return out, final, config
+
+
+def test_same_status_final_claim_reaches_corpus_reader_once(tmp_path, monkeypatch):
+    out, final, config = _case(tmp_path, monkeypatch)
+    before_review = deepcopy(final.review_result)
+    result = orch.OrchestratorResult(outcomes=[final], suspicious=1)
+    assert orch._relog_final_statuses(result, config) == 1
+    rows = list(load_verified_audit_log(out))
+    assert len(rows) == 2 and rows[-1]["final_status_correction"] is True
+    assert rows[-1]["prior_status"] == rows[-1]["status"] == "suspicious"
+    assert rows[-1]["hypothesis"] == final.hypothesis
+    assert "strategies" not in rows[-1]
+    parsed, _ = _parse_audit_log_outcomes(out / ".audit-log.jsonl")
+    assert parsed["unit.c:f:7"]["hypothesis"] == final.hypothesis
+    assert parsed["unit.c:f:7"]["cost_usd"] == 2.0
+    assert final.review_result == before_review and result.outcomes[0] is final
+    assert orch._relog_final_statuses(result, config) == 0
+
+
+def test_final_empty_claim_and_evidence_clear_stale_material(tmp_path, monkeypatch):
+    out, final, config = _case(tmp_path, monkeypatch)
+    append_audit_log(out, {"action": "orchestrator_review", "key": "unit.c:f:7",
+        "status": "suspicious", "hypothesis": "prior", "evidence_tool": "old-marker"})
+    final.hypothesis = ""
+    final.evidence_tool = ""
+    assert orch._relog_final_statuses(orch.OrchestratorResult(outcomes=[final]), config) == 1
+    parsed, _ = _parse_audit_log_outcomes(out / ".audit-log.jsonl")
+    assert parsed["unit.c:f:7"].get("hypothesis", "") == ""
+    assert parsed["unit.c:f:7"].get("evidence_tool", "") == ""
+
+
+def test_later_sibling_does_not_supply_changed_claim_history(tmp_path, monkeypatch):
+    out, final, config = _case(tmp_path, monkeypatch, line=7)
+    append_audit_log(out, {"action": "orchestrator_review", "key": "unit.c:f:20",
+        "status": "suspicious", "hypothesis": final.hypothesis})
+    assert orch._relog_final_statuses(orch.OrchestratorResult(outcomes=[final]), config) == 1
+    rows = list(load_verified_audit_log(out))
+    assert rows[-1]["key"] == "unit.c:f:7"
+
+
+def test_unverified_row_cannot_hide_final_claim_correction(tmp_path, monkeypatch):
+    out, final, config = _case(tmp_path, monkeypatch)
+    import json
+    with (out / ".audit-log.jsonl").open("a") as stream:
+        stream.write(json.dumps({"action": "orchestrator_review", "key": "unit.c:f:7",
+            "status": "suspicious", "hypothesis": final.hypothesis}) + "\n")
+    assert orch._relog_final_statuses(orch.OrchestratorResult(outcomes=[final]), config) == 1
+    rows = list(load_verified_audit_log(out))
+    assert rows[-1]["hypothesis"] == final.hypothesis

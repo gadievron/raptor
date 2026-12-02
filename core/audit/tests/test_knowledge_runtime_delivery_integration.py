@@ -13,6 +13,7 @@ from core.audit.knowledge_runtime import AuditKnowledgeRuntime
 from core.audit.llm_review import make_review_fn
 from core.audit.tests.test_knowledge_runtime import _consume_source_case
 from core.llm.providers import StructuredResponse
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
 class ScriptedClient:
@@ -703,14 +704,20 @@ def test_failed_study_stays_unavailable_when_other_information_is_published(
         assert recorded["units"][0]["all_model_calls"] == 3
 
 
+@pytest.mark.parametrize("block_admitted_study", [False, True])
 def test_actual_runtime_stays_open_through_deepen_and_closes_afterward(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, sdk_clients, block_admitted_study
 ):
     import json
     import re
+    import sys
 
-    from core.audit import capabilities
+    from core.audit import capabilities, pipeline, knowledge_resume_normal as normal
     from core.audit.continuation_context import context_spec
+    from core.audit.resume import save_run_config
+    from core.audit.run_lock import acquire_run_lock
+    from core.llm import transcript
+    from core.run.metadata import tracked_run, load_run_metadata
     from core.testing.audit_shutdown import isolated_audit_shutdown
     from core.testing.wallclock import wall_deadline
 
@@ -742,27 +749,38 @@ def test_actual_runtime_stays_open_through_deepen_and_closes_afterward(
     )
     instances = []
     timeline = []
-    actual_wrap = AuditKnowledgeRuntime.wrap_review
-    actual_close = AuditKnowledgeRuntime.close
+    actual_initialize = normal.initialize_original_normal_runtime
+    close_code = [None]
 
-    def wrap(self, fn):
-        if not any(item is self for item in instances):
-            instances.append(self)
-        return actual_wrap(self, fn)
+    def initialize(config, *, deadline_monotonic):
+        runtime = actual_initialize(config, deadline_monotonic=deadline_monotonic)
+        assert runtime is normal.original_normal_runtime(config)
+        assert runtime is not None and runtime._closed is False
+        if not any(item is runtime for item in instances):
+            instances.append(runtime)
+        assert len(instances) == 1
+        close_code[0] = runtime.close.__func__.__code__
+        return runtime
 
-    def close(self, *args, **kwargs):
-        timeline.append(
-            ("close", args[0] if args else kwargs.get("reason", "audit_finished"))
-        )
-        return actual_close(self, *args, **kwargs)
+    # Observe the genuine registered object from the unchanged original factory;
+    # no replacement Runtime type, close method, unit issuer or owner is supplied.
+    monkeypatch.setattr(normal, "initialize_original_normal_runtime", initialize)
+    prior_profile = sys.getprofile()
 
-    monkeypatch.setattr(AuditKnowledgeRuntime, "wrap_review", wrap)
-    monkeypatch.setattr(AuditKnowledgeRuntime, "close", close)
+    def profile(frame, event, arg):
+        if (event == "call" and frame.f_code is close_code[0]
+                and len(instances) == 1 and frame.f_locals.get("self") is instances[0]):
+            timeline.append(("close", frame.f_locals.get("reason", "audit_finished")))
+        if prior_profile is not None:
+            prior_profile(frame, event, arg)
+
     seen = []
 
     def deepen(result, *args, **kwargs):
         assert len(instances) == 1
         runtime = instances[0]
+        assert normal.original_normal_runtime(config) is runtime
+        assert runtime._closed is False
         ctx = {
             "file": "owned.c",
             "function": "f",
@@ -781,52 +799,175 @@ def test_actual_runtime_stays_open_through_deepen_and_closes_afterward(
 
     monkeypatch.setattr(orch, "_deepen_suspicious", deepen)
 
-    class Client(ScriptedClient):
-        def generate_structured(self, prompt, schema, **kwargs):
-            admit = kwargs.pop("accounting_attempt_admission", None)
-            if admit is not None:
-                assert admit() is True
-            if kwargs["task_type"] == "study":
-                self.request_ids[:] = [
-                    re.search(r'"request_id"\s*:\s*"([^\"]+)"', prompt).group(1)
-                ]
-            return super().generate_structured(prompt, schema, **kwargs)
+    # Real SDK/factory/lifecycle ownership. Only HTTPX MockTransport is scripted;
+    # the normal runtime, source producer, unit lease and study path stay real.
+    # This newly native control chooses a bounded envelope at construction;
+    # defaults of the shared SDK fixture and the production governors are intact.
+    # Enriched re-review needs more than the observed initial 27k reservation.
+    # Select this fixed envelope before construction; keep .12 USD and 8 calls.
+    token_cap = 40000
+    bundle = sdk_clients(run_dir=None, prepared=False, token_cap=token_cap, max_calls=8)
+    client = bundle.client
+    from threading import Event
+    study_entered, release_study = Event(), Event()
+    drain_polls, budget_poll_trace = [], []
+    original_poll = orch._check_budget
+    def observed_poll(config,start_time,result,kwargs):
+        before = result.terminated_by
+        pending_unknown = len(client.pending_usage_reservations)
+        with client._stats_lock:
+            active = len(client._prepared_resource_reservations)
+        exhausted = original_poll(config,start_time,result,**kwargs)
+        if len(budget_poll_trace) < 128:
+            budget_poll_trace.append({"already_admitted":kwargs.get("already_admitted_drain") is True,
+                "before":before,"after":result.terminated_by,"exhausted":bool(exhausted),
+                "unknown_completed_count":pending_unknown,"active_prepared_count":active})
+        return exhausted
+    def budget_poll(config, start_time, result, **kwargs):
+        if (block_admitted_study and kwargs.get("already_admitted_drain") is True
+                and not drain_polls and study_entered.is_set()):
+            try:
+                # Earlier idle polls must let the producer reach real study
+                # admission. Intercept only its already-entered Mock request.
+                assert study_entered.is_set()
+                assert client._attempt_reservation_store.pending()
+                assert client.pending_usage_reservations == []
+                assert client.is_budget_exhausted() is True
+                assert client.is_budget_exhausted(estimated_cost=0.0) is False
+                exhausted = observed_poll(config,start_time,result,kwargs)
+                drain_polls.append(exhausted)
+                assert not exhausted and result.terminated_by != "llm_budget_exceeded", json.dumps(budget_poll_trace)
+                return exhausted
+            finally:
+                release_study.set()
+        return observed_poll(config,start_time,result,kwargs)
+    monkeypatch.setattr(orch,"_check_budget",budget_poll)
+    monkeypatch.setattr(transcript, "build_llm_client", lambda **kwargs: client)
+    monkeypatch.setenv("RAPTOR_STUDY_MAX_OUTPUT_TOKENS", "1024")
+    calls = []
+    pending_payload = []
 
-    client = Client()
-    monkeypatch.setattr(orch, "_run_llm_client", lambda cfg: client)
-    config = orch.OrchestratorConfig(
-        target_path=target,
-        out_dir=out,
-        max_workers=1,
-        resume=False,
-        prefilter=False,
-        validate=False,
-        immediate_verify=False,
-        sweep_validate_findings=False,
-        max_refinements=0,
-        deepen_suspicious=True,
-        open_discovery=False,
-        sage_recall=False,
-        iris=False,
-        enable_session_context=False,
+    def observe_mock_wire(request):
+        body = json.loads(request.content)
+        user = "\n".join(message["content"] for message in body["messages"]
+                         if message["role"] == "user" and type(message["content"]) is str)
+        tool, = body["tools"]
+        parameters = tool["function"]["parameters"]
+        is_study = "subject_answers" in parameters["properties"]
+        calls.append(("study" if is_study else "audit", user))
+        row, = client._attempt_reservation_store.pending()
+        assert 0 < row["reservation_tokens"] <= token_cap
+        assert 0 <= row["reservation_usd"] <= 0.12
+        if is_study:
+            if block_admitted_study:
+                study_entered.set()
+                assert release_study.wait(60)
+            assert "typedef struct" in user and "return item.length" in user
+            ids = set(re.findall(r'"request_id"\s*:\s*"([^\"]+)"', user))
+            material_ids = list(dict.fromkeys(re.findall(r'"material_id"\s*:\s*"([^\"]+)"', user)))
+            assert len(ids) == 1 and material_ids
+            payload = {"subject_answers": [{
+                "request_id": next(iter(ids)), "status": "partial",
+                "explanation": "The supplied target type carries length.",
+                "reason": "Other users and ownership are not established.",
+                "material_ids": material_ids,
+            }]}
+        else:
+            initial = sum(kind == "audit" for kind, _ in calls) == 1
+            payload = {
+                "status": "suspicious", "body": "Scripted provisional assessment",
+                "reading_list": [{"subject": "foo_t", "resolution": "identifier",
+                                  "context": "role of the target type"}] if initial else [],
+                "language_reference_requests": [{"topic": "integer arithmetic definedness",
+                    "entry_id": "c.integer-definedness",
+                    "needed_for": "Interpret the supplied C integer operations conditionally."}] if initial else [],
+            }
+        pending_payload.append(payload)
+
+    def mock_response(response):
+        payload = pending_payload.pop(0)
+        response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = json.dumps(payload)
+        return response
+
+    bundle.state["handler"] = observe_mock_wire
+    bundle.state["transform"] = mock_response
+    opts = pipeline.AuditPipelineOpts(
+        target_path=target, out_dir=out, models=["gpt-4o"],
+        max_cost_usd=0.12, max_tokens=token_cap, max_calls=8, max_seconds=120,
+        max_workers=1, force=True, triage=False, prefilter_skip=False,
+        validate=False, immediate_verify=False, open_discovery=False,
+        sage_recall=False, iris=False, automatic_witnesses=False,
         joern_overrides={"enabled": False},
-        llm_budget_client=client,
     )
-    with (
-        isolated_audit_shutdown(orch),
-        wall_deadline(
-            30, code_bound_s=float("inf"), what="Runtime lifetime observation"
-        ),
-    ):
-        result = orch.run_orchestrator(
-            config, make_review_fn(client, escalate_clean=False)
-        )
+    schema = {
+        "type": "object", "properties": {
+            "status": {"type": "string", "enum": ["suspicious"]},
+            "body": {"type": "string"},
+            "reading_list": llm_review.REVIEW_SCHEMA["properties"]["reading_list"],
+            "language_reference_requests": llm_review.REVIEW_SCHEMA["properties"]["language_reference_requests"],
+        },
+        "required": ["status", "body", "reading_list", "language_reference_requests"],
+        "additionalProperties": False,
+    }
+    handle = acquire_run_lock(out, "owned-runtime-delivery-control")
+    assert handle is not None and handle.held
+    try:
+        sys.setprofile(profile)
+        with (
+            tracked_run(out, "audit", target=str(target.resolve())),
+            isolated_audit_shutdown(orch),
+            wall_deadline(120, code_bound_s=float("inf"), what="Runtime lifetime observation"),
+        ):
+            save_run_config(out, {
+                "target_path": str(target.resolve()), "models": opts.models,
+                "max_cost_usd": opts.max_cost_usd, "max_tokens": opts.max_tokens,
+                "max_calls": opts.max_calls, "max_seconds": opts.max_seconds,
+                "max_workers": opts.max_workers, "triage": opts.triage,
+                "prefilter_skip": opts.prefilter_skip, "validate": opts.validate,
+                "automatic_witnesses": opts.automatic_witnesses,
+            })
+            actual_client, models, _ = pipeline._make_llm_client(opts)
+            assert actual_client is client
+            config = pipeline._build_orchestrator_config(opts, client, models, opts.mode)
+            assert config._knowledge_checkpoint_requirement == "required"
+            assert config._knowledge_checkpoint_policy == "bc63-core-v1"
+            config.resume = False
+            config.prefilter = False
+            config.sweep_validate_findings = False
+            config.max_refinements = 0
+            config.deepen_suspicious = True
+            # Isolate Runtime lifetime, not end-of-run budget partition policy.
+            # Keeping the original 20% hold leaves .096 < the real SDK's .10
+            # conservative polling estimate, so no review would be admitted.
+            # Supported public fractions select no hold; every actual SDK
+            # admission/quote and the original .12 cap remain enforced.
+            config.deepen_reserve_fraction = 0.0
+            config.study_reserve_fraction = 0.0
+            assert config.deepen_suspicious is True
+            assert config.deepen_reserve_fraction == config.study_reserve_fraction == 0.0
+            assert client.config.max_cost_per_scan == 0.12
+            config.enable_session_context = False
+            result = orch.run_orchestrator(config, make_review_fn(client,
+                system_prompt="Inspect only the supplied source and answer in the selected JSON schema.",
+                schema=schema, escalate_clean=False))
+    finally:
+        release_study.set()
+        try:
+            sys.setprofile(prior_profile)
+        finally:
+            handle.release()
+    assert load_run_metadata(out)["status"] == "completed"
+    if block_admitted_study:
+        assert study_entered.is_set() and drain_polls == [False]
+    assert client._attempt_reservation_store.pending() == []
+    assert client.pending_usage_reservations == []
     assert len(result.outcomes) == 1
-    assert [kind for kind, _ in client.calls] == ["audit", "study", "audit"]
+    assert [kind for kind, _ in calls] == ["audit", "study", "audit"], json.dumps(budget_poll_trace,sort_keys=True,indent=2)
     assert seen == [True]
     close_index = next(i for i, row in enumerate(timeline) if row[0] == "close")
     deepen_index = next(i for i, row in enumerate(timeline) if row[0] == "deepen")
     assert close_index > deepen_index
+    assert instances[0]._closed is True
     final_ctx = {
         "file": "owned.c",
         "function": "f",

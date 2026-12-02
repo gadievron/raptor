@@ -99,8 +99,10 @@ def run_cli(*args: str, operator: bool = False, trusted: bool = True):
         env.pop("_RAPTOR_TRUSTED", None)
         env.pop("CLAUDECODE", None)
     env["RAPTOR_DIR"] = str(REPO_ROOT)
+    # Start isolated and bytecode-free: the production unisolated-route
+    # re-exec adds -I, which ignores an inherited PYTHONDONTWRITEBYTECODE.
     return run_standalone_cli(
-        [sys.executable, str(CLI), *args],
+        [sys.executable, "-I", "-B", str(CLI), *args],
         # The coverage autouse fixture owns this key directory. Share it
         # across CLI calls and the in-process operator/reader paths.
         env=env, data_home=os.environ["XDG_DATA_HOME"],

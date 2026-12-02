@@ -130,7 +130,17 @@ import hashlib
 import hmac
 import os
 import re
+import sys as _existing_sys
+import threading as _existing_threading
+import weakref as _existing_weakref
+from contextlib import contextmanager as _existing_contextmanager
+from contextvars import ContextVar as _ExistingContextVar
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING is True:
+    from typing import NoReturn as NoReturn
+
 from core.hash.text import try_sha256_ascii
 from core.json.utils import dumps_canonical
 from core.logging import get_logger
@@ -196,7 +206,6 @@ _KNOWN_GENERATIONS: frozenset[int] = frozenset({1})
 #: vocabulary is exactly (current dataclass fields | retired names),
 #: never an open-ended pattern.
 RETIRED_ROW_FIELDS: frozenset[str] = frozenset()
-
 #: Per-generation row-field vocabulary: the field names a writer at
 #: that generation could stamp. A frozen LITERAL record independent
 #: of the live dataclass — that independence is the point: the live
@@ -264,7 +273,6 @@ _GENERATION_VOCABULARY: dict[int, frozenset[str]] = {
         "weaknesses",
     }),
 }
-
 #: Attribute the journal loader stashes on entries whose PERSISTED
 #: row carries keys the local dataclass does not know: a
 #: ``(sha256_hex, frozenset(extra_keys))`` pair over the raw
@@ -276,10 +284,7 @@ _GENERATION_VOCABULARY: dict[int, frozenset[str]] = {
 #: entry reconstructed or copied programmatically simply has no raw
 #: form and verifies via the projection like before.
 RAW_FORM_ATTR = "_journal_raw_form"
-
 _HEX64 = re.compile(r"[0-9a-f]{64}")
-
-
 def parse_token(token: object) -> tuple[int, str] | None:
     """``(generation, mac_hex)`` for a well-formed token, else None.
 
@@ -364,6 +369,9 @@ def _load_or_create_key() -> bytes | None:
     mid-write key as suspect (which left the loser's rows unstamped —
     demoted to the no-reuse tier — under a false suspect-key
     warning)."""
+    scope = _verification_context_if_present()
+    if scope is not None:
+        scope._fail(mac_key.ExistingKeyRefused("verification scope cannot load or create keys"))
     return mac_key.load_or_create_key(
         _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
         read_existing=_read_existing_key)
@@ -441,6 +449,9 @@ def _format_token(generation: int, mac_hex: str) -> str:
 def _mint(
     row: dict, domain: bytes, generation: int | None = None,
 ) -> str | None:
+    scope = _verification_context_if_present()
+    if scope is not None:
+        scope._fail(mac_key.ExistingKeyRefused("verification scope cannot mint"))
     gen = GENERATION_CURRENT if generation is None else generation
     try:
         key = _load_or_create_key()
@@ -458,8 +469,11 @@ def _verify_sha(
     sha256_hex: str, mac_hex: str, domain: bytes, generation: int,
 ) -> bool:
     """Constant-time check of one MAC against one exact row hash
-    under one generation. Never raises — any failure is the caller's
-    demote path."""
+    under one generation. Outside an explicit verification scope, failure
+    follows the legacy demote path. Scoped custody faults propagate."""
+    scope = _verification_context_if_present()
+    if scope is not None:
+        return scope._verify_sha(sha256_hex, mac_hex, domain, generation)
     try:
         key = _load_or_create_key()
     except OSError:
@@ -477,6 +491,9 @@ def _verify_sha(
 
 
 def _verify(row: dict, token: str | None, domain: bytes) -> bool:
+    scope = _verification_context_if_present()
+    if scope is not None:
+        return scope._verify_row(row, token, domain)
     if not token:
         return False
     try:
@@ -822,4 +839,305 @@ __all__ = [
     "verify_coverage_row",
     "verify_prep_cache_row",
     "verify_row",
+    "existing_key_verification",
+    "require_existing_key_verification",
 ]
+
+
+# Explicit original read-only verification scope. This is mechanical custody,
+# not a Runtime/Scope issuer, writer fence, immutable-file or migration API.
+_EXISTING_VERIFICATION = _ExistingContextVar("original_journal_existing_key", default=None)
+_EXISTING_VERIFICATION_SEAL = object()
+_EXISTING_VERIFICATIONS: _existing_weakref.WeakSet = _existing_weakref.WeakSet()
+
+
+def _existing_task():
+    # Do not create/import an event loop merely to inspect task ownership.
+    module = _existing_sys.modules.get("asyncio")
+    if module is None:
+        return None
+    try:
+        return module.current_task()
+    except RuntimeError:
+        return None
+
+
+def _existing_environment():
+    values = tuple(os.environ.get(name) for name in ("HOME", "XDG_DATA_HOME"))
+    if any(type(value) is not str or not value.startswith("/") for value in values):
+        raise mac_key.ExistingKeyRefused("explicit original journal environment required")
+    return values
+
+
+def _existing_out(out_dir):
+    path = Path(out_dir)
+    if not path.is_absolute():
+        raise mac_key.ExistingKeyRefused("absolute original journal output required")
+    path = path.resolve(strict=True)
+    if not path.is_dir():
+        raise mac_key.ExistingKeyRefused("original journal output directory required")
+    return path
+
+
+def _existing_protected(error, budget_type):
+    return not isinstance(error, Exception) or isinstance(error, budget_type)
+
+
+def _finish_existing_verification(primary, faults, budget_type):
+    """Select original typed terminals; never classify messages or retry."""
+    selected = primary
+    if primary is None or not _existing_protected(primary[0], budget_type):
+        selected = next((item for item in faults if _existing_protected(item[0], budget_type)),
+                        primary or (faults[0] if faults else None))
+    if selected is None:
+        return
+    if faults:
+        try:
+            selected[0].add_note("original existing-key scope cleanup/validation also failed")
+        except BaseException:
+            pass  # Diagnostics never replace the selected original exception.
+    if primary is not None and selected[0] is primary[0]:
+        raise BaseException.with_traceback(selected[0], selected[1])
+    raise BaseException.with_traceback(selected[0], selected[1]) from (primary[0] if primary else None)
+
+
+class _ExistingJournalVerification:
+    """Process/thread/task-local original reader custody; never public DATA.
+
+    Sampling detects observed object/path/material changes, not every possible
+    mutation between samples. A separately trusted original owner must supply
+    lifetime exclusion where that stronger property is required. Python-private
+    registration and type checks are not protection from hostile in-process code.
+    """
+
+    def __init__(self, seal, expected_data_home, out_dir, budget_type):
+        if seal is not _EXISTING_VERIFICATION_SEAL:
+            raise mac_key.ExistingKeyRefused("original journal scope construction required")
+        self._environment = _existing_environment()
+        self._data_home = Path(expected_data_home)
+        if (not self._data_home.is_absolute()
+                or str(self._data_home) != self._environment[1]):
+            raise mac_key.ExistingKeyRefused("original journal data-root mismatch")
+        self._path = self._data_home / "raptor" / "journal-mac.key"
+        if _key_path() != self._path:
+            raise mac_key.ExistingKeyRefused("original journal key selection mismatch")
+        self._out_request = Path(out_dir)
+        self._out = _existing_out(self._out_request)
+        out_info = os.stat(self._out, follow_symlinks=False)
+        self._out_identity = (out_info.st_dev, out_info.st_ino, out_info.st_mode, out_info.st_uid)
+        if self._path.is_relative_to(self._out) or self._out.is_relative_to(self._path.parent):
+            raise mac_key.ExistingKeyRefused("journal key/output overlap refused")
+        self._pid = os.getpid()
+        self._thread = _existing_threading.get_ident()
+        self._task = _existing_task()
+        self._budget_type = budget_type
+        self._key = None
+        self._failure = None
+        self._state = "new"
+
+    def __repr__(self):
+        return "<original existing-key journal verification>"
+
+    def _fail(self, error):  # type: (...) -> NoReturn
+        if self._failure is None:
+            self._failure = error
+        self._state = "faulted"
+        raise self._failure
+
+    def _acquire(self):
+        # Retain the original object BEFORE its acquisition can fail.
+        self._key = mac_key.prepare_existing_key(self._path, key_len=_KEY_LEN)
+        if not mac_key.is_original_existing_key(self._key):
+            self._fail(mac_key.ExistingKeyRefused("original existing-key handle required"))
+        if self._key.acquire() is not None:
+            self._fail(mac_key.ExistingKeyRefused("invalid original key acquisition acknowledgement"))
+
+    def require_current(self, *, out_dir=None) -> object:
+        try:
+            if (type(self) is not _ExistingJournalVerification
+                    or self not in _EXISTING_VERIFICATIONS
+                    or _EXISTING_VERIFICATION.get() is not self
+                    or self._state != "active"
+                    or os.getpid() != self._pid
+                    or _existing_threading.get_ident() != self._thread
+                    or _existing_task() is not self._task):
+                raise mac_key.ExistingKeyRefused("original journal scope is not current")
+            if self._failure is not None:
+                raise self._failure
+            if (_existing_environment() != self._environment or _key_path() != self._path
+                    or (out_dir is not None and _existing_out(out_dir) != self._out)):
+                raise mac_key.ExistingKeyRefused("original journal environment/output changed")
+            if (_existing_out(self._out_request) != self._out
+                    or _existing_out(self._out) != self._out):
+                raise mac_key.ExistingKeyRefused("original journal output alias changed")
+            out_info = os.stat(self._out, follow_symlinks=False)
+            if (out_info.st_dev, out_info.st_ino, out_info.st_mode, out_info.st_uid) != self._out_identity:
+                raise mac_key.ExistingKeyRefused("original journal output identity changed")
+            if (not mac_key.is_original_existing_key(self._key)
+                    or self._key.require_current() is not None):
+                raise mac_key.ExistingKeyRefused("original existing-key custody unavailable")
+            return None
+        except BaseException as error:
+            self._fail(error)
+
+    def _require_request(self, expected_data_home, out_dir):
+        if Path(expected_data_home) != self._data_home or _existing_out(out_dir) != self._out:
+            self._fail(mac_key.ExistingKeyRefused("nested journal scope association differs"))
+        if self.require_current(out_dir=out_dir) is not None:
+            self._fail(mac_key.ExistingKeyRefused("invalid journal scope acknowledgement"))
+
+    def _verify_sha(self, sha256_hex, mac_hex, domain, generation):
+        if self.require_current() is not None:
+            self._fail(mac_key.ExistingKeyRefused("invalid journal scope acknowledgement"))
+        try:
+            key = self._key._verification_material()
+        except BaseException as error:
+            self._fail(error)
+        if type(key) is not bytes or len(key) != _KEY_LEN:
+            self._fail(mac_key.ExistingKeyRefused("original verification material refused"))
+        try:
+            expected = hmac.new(key, _mac_message(sha256_hex, domain, generation),
+                                hashlib.sha256).hexdigest()
+            result = hmac.compare_digest(expected, mac_hex)
+        except Exception as error:
+            if _existing_protected(error, self._budget_type):
+                raise
+            result = False  # Pure malformed-crypto input, never a key fallback.
+        if self.require_current() is not None:
+            self._fail(mac_key.ExistingKeyRefused("invalid journal scope acknowledgement"))
+        return result
+
+    def _verify_row(self, row, token, domain):
+        if self.require_current() is not None:
+            self._fail(mac_key.ExistingKeyRefused("invalid journal scope acknowledgement"))
+        parsed = None
+        digest = None
+        try:
+            parsed = parse_token(token) if token else None
+            if parsed is not None and parsed[0] in _KNOWN_GENERATIONS:
+                digest = row_sha256(row)
+        except Exception as error:
+            if _existing_protected(error, self._budget_type):
+                raise
+            parsed = None
+        # Key operations deliberately stay OUTSIDE the legacy broad catch.
+        if parsed is not None and digest is not None and parsed[0] in _KNOWN_GENERATIONS:
+            return self._verify_sha(digest, parsed[1], domain, parsed[0])
+        if self.require_current() is not None:
+            self._fail(mac_key.ExistingKeyRefused("invalid journal scope acknowledgement"))
+        return False
+
+
+def _verification_context_if_present():
+    value = _EXISTING_VERIFICATION.get()
+    if value is None:
+        return None
+    if type(value) is not _ExistingJournalVerification or value not in _EXISTING_VERIFICATIONS:
+        raise mac_key.ExistingKeyRefused("original journal verification registration unavailable")
+    if value.require_current() is not None:
+        value._fail(mac_key.ExistingKeyRefused("invalid journal scope acknowledgement"))
+    return value
+
+
+def require_existing_key_verification(*, out_dir):
+    """Fixed readers require this ORIGINAL context, never a caller callback.
+
+    A successful mechanical check authenticates no Runtime, issuer, source,
+    run admission or immutable-file premise. Those remain original-owner inputs.
+    """
+    value = _verification_context_if_present()
+    if value is None:
+        raise mac_key.ExistingKeyRefused("original existing-key verification scope required")
+    if value.require_current(out_dir=out_dir) is not None:
+        value._fail(mac_key.ExistingKeyRefused("invalid journal scope acknowledgement"))
+    return value
+
+
+@_existing_contextmanager
+def existing_key_verification(*, expected_data_home, out_dir):
+    """One existing-only owning scope; nested fixed readers borrow SAME key.
+
+    The caller must independently select a legitimate original key/environment
+    and exclude hostile mutation where required. No key is created or selected
+    by child DATA. Parent verification needs no child Runtime. Validation and
+    cleanup MUST finish before verified return or parent ACK. This API grants
+    no permission to perform any IO in an unadmitted execution profile.
+    """
+    current = _verification_context_if_present()
+    if current is not None:
+        current._require_request(expected_data_home, out_dir)
+        yield current
+        current._require_request(expected_data_home, out_dir)
+        return  # Borrowed scope never closes/reopens or resets the owner token.
+
+    # Exact original terminal type, loaded before any descriptor acquisition.
+    # No LLMClient/provider construction or message-based classification.
+    from core.llm.budget_errors import LLMBudgetExceededError
+    value = _ExistingJournalVerification(
+        _EXISTING_VERIFICATION_SEAL, expected_data_home, out_dir, LLMBudgetExceededError)
+    token = None
+    primary = None
+    faults = []
+    try:
+        value._acquire()
+        _EXISTING_VERIFICATIONS.add(value)
+        token = _EXISTING_VERIFICATION.set(value)
+        value._state = "active"
+        if value.require_current() is not None:
+            value._fail(mac_key.ExistingKeyRefused("invalid journal scope acknowledgement"))
+        yield value
+    except BaseException as error:
+        primary = (error, error.__traceback__)
+
+    if value._state in ("active", "faulted"):
+        try:
+            if value.require_current() is not None:
+                value._fail(mac_key.ExistingKeyRefused("invalid journal scope acknowledgement"))
+        except BaseException as error:
+            faults.append((error, error.__traceback__))
+    # Close known owned resources and restore context independently, even if
+    # one step fails. A close-after-effect fault is UNKNOWN, never retried.
+    value._state = "closed"
+    _EXISTING_VERIFICATIONS.discard(value)
+    if value._key is not None:
+        try:
+            errors = value._key.close_owned()
+            if type(errors) is not list or any(not isinstance(e, BaseException) for e in errors):
+                raise mac_key.ExistingKeyRefused("invalid original key cleanup result")
+            faults.extend((error, error.__traceback__) for error in errors)
+        except BaseException as error:
+            faults.append((error, error.__traceback__))
+    if token is not None:
+        try:
+            _EXISTING_VERIFICATION.reset(token)
+        except BaseException as error:
+            faults.append((error, error.__traceback__))
+    _finish_existing_verification(primary, faults, LLMBudgetExceededError)
+
+
+# Separate artifact domain only: no global generation or legacy row changes.
+_ORDINARY_COMMIT_DOMAIN = b"original-ordinary-g-commit-v2\x00"
+
+
+def _ordinary_commit_domain(run_binding):
+    from .ordinary_commit import ordinary_run_binding_data
+    if not ordinary_run_binding_data(run_binding):
+        raise ValueError("ordinary_commit_run_binding")
+    # Same maintained resolved-path identity as the original writer/reader;
+    # preserve the isolated G domain and all legacy/audit domains unchanged.
+    return _ORDINARY_COMMIT_DOMAIN + run_binding.encode("utf-8", "surrogatepass") + b"\x00"
+
+
+def mint_ordinary_commit(row, run_binding):
+    if type(row) is not dict or row.get("role") != "original-ordinary-g-commit-v2":
+        raise ValueError("ordinary_commit_closed_role")
+    return _mint(row, _ordinary_commit_domain(run_binding))
+
+
+def verify_ordinary_commit(row, token, run_binding):
+    if type(row) is not dict or row.get("role") != "original-ordinary-g-commit-v2":
+        return False
+    try:
+        return _verify(row, token, _ordinary_commit_domain(run_binding))
+    except (TypeError, ValueError):
+        return False

@@ -263,24 +263,49 @@ def booked_spend_usd(breakdown: dict[str, Any] | None) -> float:
 
 
 def journal_spend_usd(out_dir: Path) -> float:
-    """Fallback booked-spend floor: per-entry ``cost_usd`` sums from
-    the review journal. Used when no reconciled ledger exists (the run
-    died before its first reconciliation) — the journal records what
-    each completed review cost, so this is a demonstrable lower bound.
-    """
-    from .journal import load_entries
+    """Booked-spend fallback; incomplete G custody never returns a partial floor.
 
-    total = 0.0
-    try:
-        # fresh=True: this is spend evidence for the resume budget
-        # floor — spend accounting never reads the process-local
-        # journal cache.
-        for entry in load_entries(Path(out_dir), fresh=True):
-            cost = spend_value(entry.cost_usd)
-            if cost is not None:
-                total += cost
-    except Exception:
-        logger.debug("journal spend fallback failed", exc_info=True)
+    Legacy malformed cost DATA keeps its existing compatibility treatment.
+    G is different: only the SAME admitted owned clone's closed descriptor can
+    supply its exact new-spend increment. A failed extraction is uncertainty,
+    never permission to fall back to semantic row cost or a smaller prefix.
+    """
+    from .journal import load_entries_checked,JournalIncomplete
+    from core.coverage.ordinary_commit import has_descriptor,descriptor
+    from core.llm.budget_errors import LLMBudgetExceededError,LLMCallAdmissionRefused
+    loaded=load_entries_checked(Path(out_dir),fresh=True)
+    if not loaded.complete:
+        raise JournalIncomplete(loaded.reason or 'journal spend floor incomplete')
+    total=0.0
+    for entry in loaded.entries:
+        try:
+            is_g=has_descriptor(entry)
+        except (LLMBudgetExceededError,LLMCallAdmissionRefused):
+            raise
+        except Exception as error:
+            raise JournalIncomplete('journal spend family classification unavailable') from error
+        if is_g:
+            try:
+                data=descriptor(entry)
+                if type(data) is not dict:
+                    raise ValueError('admitted G descriptor unavailable')
+                cost=spend_value(data['new_spend_usd'])
+                if cost is None:
+                    raise ValueError('admitted G new-spend unavailable')
+                total+=cost
+            except (LLMBudgetExceededError,LLMCallAdmissionRefused):
+                raise
+            except Exception as error:
+                raise JournalIncomplete('ordinary G spend descriptor unavailable') from error
+        else:
+            try:
+                cost=spend_value(entry.cost_usd)
+                if cost is not None:
+                    total+=cost
+            except (LLMBudgetExceededError,LLMCallAdmissionRefused):
+                raise
+            except Exception:
+                logger.debug('legacy journal cost fallback unavailable',exc_info=True)
     return total
 
 

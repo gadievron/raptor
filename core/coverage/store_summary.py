@@ -21,7 +21,7 @@ from typing import Any, TYPE_CHECKING
 from core.json import loads
 
 from core.inventory.script_handler import script_handler_stamp
-from core.inventory.review_policy import DEFAULT_REVIEWABLE_KINDS, FUNCTION_KINDS, DEFAULT_EXTRA_KINDS, default_extra_kinds
+from core.inventory.review_policy import DEFAULT_REVIEWABLE_KINDS, DEFAULT_EXTRA_KINDS, item_is_reviewable
 
 from .registry import DEPTH_SCANNED, category_of, depth_of
 from .schema import iter_file_entries
@@ -47,7 +47,7 @@ _REVIEWABLE_KINDS = DEFAULT_REVIEWABLE_KINDS
 def _is_reviewable(kind: str, item: dict[str, Any], *, language: str = "", file_path: str = "") -> bool:
     """Unit-by-unit LLM-reviewable: the fixed kinds, plus stamped
     script-handler interstitials (see _REVIEWABLE_KINDS)."""
-    if kind in FUNCTION_KINDS | default_extra_kinds(language, file_path):
+    if item_is_reviewable({**item, "kind": kind}, language=language, file_path=file_path):
         return True
     return kind == "interstitial" and script_handler_stamp(item) is True
 
