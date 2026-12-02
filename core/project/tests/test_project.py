@@ -712,7 +712,7 @@ class TestThreatModelStampRMW(unittest.TestCase):
         # under the same lock every other registry mutator uses.
         with TemporaryDirectory() as td:
             mgr = ProjectManager(Path(td) / "projects")
-            mgr.create("p1", td, resolve_target=False)
+            mgr.create("p1", td, output_dir=str(Path(td) / "out" / "p1"), resolve_target=False)
             mgr.set_trust_marker("p1", "config")
             # Simulate the stale-snapshot writer: a concurrent
             # operator removes the marker mid-flight...
@@ -731,7 +731,7 @@ class TestThreatModelStampRMW(unittest.TestCase):
     def test_stamp_without_path_keeps_existing_path(self):
         with TemporaryDirectory() as td:
             mgr = ProjectManager(Path(td) / "projects")
-            mgr.create("p2", td, resolve_target=False)
+            mgr.create("p2", td, output_dir=str(Path(td) / "out" / "p2"), resolve_target=False)
             mgr.update_threat_model_stamp(
                 "p2", updated_at="t1", path="/x/tm.json")
             mgr.update_threat_model_stamp("p2", updated_at="t2")

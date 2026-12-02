@@ -31,7 +31,7 @@ def _run(args: list[str], timeout: int = 30) -> subprocess.CompletedProcess:
         RAPTOR_SESSION_TOKEN="stale",
     )
     return run_standalone_cli(
-        [sys.executable, str(CLI), *args],
+        [sys.executable, "-I", "-B", str(CLI), *args],
         env=env,
         capture_output=True,
         text=True,

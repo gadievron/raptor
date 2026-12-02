@@ -788,3 +788,23 @@ def test_rewrite_and_default_file_use_the_shared_atomic_writer(tmp_path):
     leftovers = [p.name for p in tmp_path.rglob("*")
                  if p.is_file() and p.suffix != ".json"]
     assert leftovers == [], f"staging litter left behind: {leftovers}"
+
+
+class TestSemgrepNativeJobs(unittest.TestCase):
+    def test_default_is_one_native_job(self):
+        self.assertEqual(load_tuning(Path('/nonexistent/owned-tuning.json')).semgrep_jobs, 1)
+
+    def test_explicit_positive_jobs(self):
+        for value in (1, 2, 8, 4.0):
+            with self.subTest(value=value), TemporaryDirectory() as d:
+                path = Path(d) / 'tuning.json'
+                path.write_text(json.dumps({'semgrep_jobs': value}))
+                self.assertEqual(load_tuning(path).semgrep_jobs, int(value))
+
+    def test_invalid_jobs_warn_and_use_default(self):
+        for value in (0, -1, True, None, 'auto', 'invalid'):
+            with self.subTest(value=value), TemporaryDirectory() as d:
+                path = Path(d) / 'tuning.json'
+                path.write_text(json.dumps({'semgrep_jobs': value}))
+                with self.assertLogs('core.tuning', level='WARNING'):
+                    self.assertEqual(load_tuning(path).semgrep_jobs, 1)

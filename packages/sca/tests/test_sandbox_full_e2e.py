@@ -54,7 +54,7 @@ def _run_agent(
 ) -> subprocess.CompletedProcess:
     """Invoke the SCA agent.py entry directly (where the
     ``--sandbox`` flag lives — CLI wraps but doesn't expose it)."""
-    cmd = [sys.executable, "-m", "packages.sca.agent"] + args
+    cmd = [sys.executable, "-B", "-m", "packages.sca.agent"] + args
     return run_standalone_cli(
         cmd, capture_output=True, text=True,
         cwd=str(REPO_ROOT), timeout=timeout,

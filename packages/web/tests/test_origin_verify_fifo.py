@@ -104,3 +104,24 @@ def test_private_file_whitespace_and_hardlink_remain_supported(tmp_path):
     link = tmp_path / "hardlink"
     os.link(path, link)
     assert read_value(link) == "A" * 64
+
+
+def test_mode_only_policy_does_not_reject_different_owner_hardlink(tmp_path, monkeypatch):
+    path = tmp_path / "verification"
+    path.write_bytes(b"a" * 64)
+    path.chmod(0o600)
+    alias = tmp_path / "alias"
+    os.link(path, alias)
+    original_fstat = os.fstat
+    observed = []
+
+    def different_owner(fd):
+        metadata = list(original_fstat(fd))
+        metadata[4] += 1
+        changed = os.stat_result(metadata)
+        observed.append((changed.st_uid, changed.st_nlink))
+        return changed
+
+    patch_module_attribute(monkeypatch, gated, "os", "fstat", different_owner)
+    assert read_value(alias) == "a" * 64
+    assert observed and all(uid != os.getuid() and links == 2 for uid, links in observed)

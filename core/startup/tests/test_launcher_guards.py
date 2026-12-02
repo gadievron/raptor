@@ -79,6 +79,7 @@ def _launch(
         "HOME": str(home),
         "TMPDIR": str(tmpdir),
         "_RAPTOR_DEP_CHECK": "0",
+        "PYTHONDONTWRITEBYTECODE": "1",
         **(extra_env or {}),
     }
     if term is not None:
@@ -139,7 +140,7 @@ def test_version_fast_path_env_stripped(tmp_path):
     payload.mkdir()
     marker = tmp_path / "marker"
     (payload / "sitecustomize.py").write_text(
-        f"import pathlib\npathlib.Path({str(marker)!r}).write_text('x')\n",
+        f"import pathlib, sys\nassert sys.dont_write_bytecode\npathlib.Path({str(marker)!r}).write_text('x')\n",
         encoding="utf-8",
     )
     env = {
@@ -148,6 +149,7 @@ def test_version_fast_path_env_stripped(tmp_path):
         "TERM": "xterm",
         "PYTHONPATH": str(payload),
         "_RAPTOR_DEP_CHECK": "0",
+        "PYTHONDONTWRITEBYTECODE": "1",
     }
     (tmp_path / "home").mkdir(exist_ok=True)
 

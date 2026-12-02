@@ -79,7 +79,7 @@ class _ScanDirCase(unittest.TestCase):
     def write_call_graph(self, reverse: dict) -> None:
         self.write_json("call_graph.json", {"reverse_call_graph": reverse})
 
-    def write_checkpoint(self, name: str, unit_id: str, verdict: str,
+    def _write_checkpoint(self, name: str, unit_id: str, verdict: str,
                          route_key: str | None = None,
                          code: str = "") -> None:
         self.write_json(f"analyze_checkpoints/{name}", {
@@ -252,7 +252,7 @@ class TestDedupRederivationLane(_ScanDirCase):
         self.write_json("results.json", _results_doc(
             [_row(CALLER), _row(CALLEE)]))
         self.write_call_graph({CALLEE: [CALLER]})
-        self.write_checkpoint("ghost.json", "ghost.py:g", "vulnerable")
+        self._write_checkpoint("ghost.json", "ghost.py:g", "vulnerable")
         with self.assertLogs("raptor", level="WARNING") as logs:
             recovered = recover_dropped_verdicts(
                 self.scan_dir,
@@ -385,7 +385,7 @@ class TestCheckpointFallbackLane(_ScanDirCase):
     def test_falls_back_when_results_unreadable(self):
         (self.scan_dir / "results.json").write_text("{not json",
                                                     encoding="utf-8")
-        self.write_checkpoint("u1.json", CALLEE, "vulnerable",
+        self._write_checkpoint("u1.json", CALLEE, "vulnerable",
                               code="cur.execute(q)")
         with self.assertLogs("raptor", level="WARNING") as logs:
             recovered = recover_dropped_verdicts(
@@ -398,10 +398,10 @@ class TestCheckpointFallbackLane(_ScanDirCase):
 
     def test_checkpoint_two_directions_and_negative_verdicts(self):
         # No results file at all: pure checkpoint-diff lane.
-        self.write_checkpoint("kept.json", CALLER, "vulnerable")
-        self.write_checkpoint("dropped.json", CALLEE, "bypassable")
-        self.write_checkpoint("safe.json", LEAF, "safe")
-        self.write_checkpoint("err.json", "m.py:oops", "error")
+        self._write_checkpoint("kept.json", CALLER, "vulnerable")
+        self._write_checkpoint("dropped.json", CALLEE, "bypassable")
+        self._write_checkpoint("safe.json", LEAF, "safe")
+        self._write_checkpoint("err.json", "m.py:oops", "error")
         recovered = recover_dropped_verdicts(
             self.scan_dir, _pipeline([_finding_for(CALLER)]))
         self.assertEqual([r["metadata"]["route_key"] for r in recovered],
@@ -410,7 +410,7 @@ class TestCheckpointFallbackLane(_ScanDirCase):
                          "bypassable")
 
     def test_corrupt_checkpoint_skipped_loudly_others_recovered(self):
-        self.write_checkpoint("good.json", CALLEE, "vulnerable")
+        self._write_checkpoint("good.json", CALLEE, "vulnerable")
         (self.scan_dir / "analyze_checkpoints" / "bad.json").write_text(
             "\x00garbage", encoding="utf-8")
         with self.assertLogs("raptor", level="WARNING") as logs:
@@ -441,7 +441,7 @@ class TestCheckpointFallbackLane(_ScanDirCase):
         # bound, and files past it are left unread, not just unbuilt.
         from unittest.mock import patch
         for i in range(4):
-            self.write_checkpoint(f"u{i}.json", f"g{i}.py:f", "vulnerable")
+            self._write_checkpoint(f"u{i}.json", f"g{i}.py:f", "vulnerable")
         with patch("packages.openant.recovery.RECOVERED_RECORD_CAP", 2):
             with self.assertLogs("raptor", level="WARNING") as logs:
                 recovered = recover_dropped_verdicts(
@@ -485,7 +485,7 @@ class TestFailOpenAndIdentity(_ScanDirCase):
         # The resume seeder copies the prior run's analyze checkpoints
         # into the new scan dir; once the resumed scan's report carries
         # the unit, the checkpoint's presence must not resurrect it.
-        self.write_checkpoint("seeded.json", CALLER, "vulnerable")
+        self._write_checkpoint("seeded.json", CALLER, "vulnerable")
         recovered = recover_dropped_verdicts(
             self.scan_dir, _pipeline([_finding_for(CALLER)]))
         self.assertEqual(recovered, [])
@@ -507,7 +507,7 @@ class TestFailOpenAndIdentity(_ScanDirCase):
 
     def test_over_cap_route_key_id_carries_hash_suffix(self):
         long_key = "p.py:" + "f" * 400
-        self.write_checkpoint("long.json", long_key, "vulnerable")
+        self._write_checkpoint("long.json", long_key, "vulnerable")
         recovered = recover_dropped_verdicts(self.scan_dir, _pipeline([]))
         self.assertEqual(len(recovered), 1)
         fid = recovered[0]["finding_id"]
@@ -523,8 +523,8 @@ class TestFailOpenAndIdentity(_ScanDirCase):
         # cannot collide.
         k1 = "ev\x1bil.py:fn"
         k2 = "ev\x07il.py:fn"
-        self.write_checkpoint("a.json", k1, "vulnerable")
-        self.write_checkpoint("b.json", k2, "vulnerable")
+        self._write_checkpoint("a.json", k1, "vulnerable")
+        self._write_checkpoint("b.json", k2, "vulnerable")
         recovered = recover_dropped_verdicts(self.scan_dir, _pipeline([]))
         ids = [r["finding_id"] for r in recovered]
         self.assertEqual(len(set(ids)), 2)
@@ -534,7 +534,7 @@ class TestFailOpenAndIdentity(_ScanDirCase):
 
     def test_stored_file_field_is_capped(self):
         long_key = ("F" * 3000) + ":func"
-        self.write_checkpoint("long.json", long_key, "vulnerable")
+        self._write_checkpoint("long.json", long_key, "vulnerable")
         recovered = recover_dropped_verdicts(self.scan_dir, _pipeline([]))
         self.assertEqual(len(recovered), 1)
         self.assertLessEqual(len(recovered[0]["file"]), 500)
@@ -557,7 +557,7 @@ class TestFailOpenAndIdentity(_ScanDirCase):
         # A SARIF finding covering the same (file, CWE) makes the
         # recovered candidate redundant through the SAME dedup gate as
         # any OpenAnt finding — no special-casing, no double report.
-        self.write_checkpoint("u.json", CALLEE, "vulnerable")
+        self._write_checkpoint("u.json", CALLEE, "vulnerable")
         recovered = recover_dropped_verdicts(self.scan_dir, _pipeline([]))
         sarif = [{"file": "app/db.py", "cwe_id": "CWE-89", "tool": "codeql"}]
         merged, dropped = deduplicate_with_sarif(recovered, sarif)

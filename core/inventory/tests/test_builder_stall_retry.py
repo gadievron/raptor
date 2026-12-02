@@ -326,7 +326,7 @@ stalled = [e for e in inv.get("excluded_files", [])
 print("STALLED:" + str(len(stalled)))
 """
     proc = subprocess.run(
-        [sys.executable, "-"], input=code, capture_output=True,
+        [sys.executable, "-B", "-"], input=code, capture_output=True,
         text=True, timeout=300,
         env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin",
              "RAPTOR_DIR": str(Path(builder_mod.__file__).resolve().parents[2])},
@@ -361,7 +361,8 @@ def test_forkserver_pools_leave_process_exit_clean(tmp_path: Path) -> None:
 
     repo = str(Path(builder_mod.__file__).resolve().parents[2])
     proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:xdist",
+        [sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:xdist",
+         "-o", "cache_dir=" + str(tmp_path / "nested-pytest-cache"),
          "core/inventory/tests/test_builder_stall_retry.py::"
          "test_wedge_on_first_drain_recovers_via_retry"],
         capture_output=True, text=True, timeout=600, cwd=repo,

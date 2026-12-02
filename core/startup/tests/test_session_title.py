@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 
 import pytest
 
@@ -178,24 +179,36 @@ def test_independent_sessions_do_not_share_manual_or_pending_state(tmp_path):
     assert policy.request_title(directory, 'claude', 'session-1', 'new', results[1]) == 'new'
 
 
-def test_same_session_parallel_requests_do_not_lose_retry_budget(tmp_path):
+@pytest.mark.parametrize('held_lock', [False, True], ids=['parallel', 'busy-lock'])
+def test_same_session_parallel_requests_do_not_lose_retry_budget(tmp_path, held_lock):
     directory = tmp_path / 'titles'
     def request(_):
         try:
             return policy.request_title(directory, 'claude', 'same', 'raptor · alpha', None)
         except TimeoutError:
             return None  # A contended optional hook may skip this turn.
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(request, range(8)))
-    granted = sum(value is not None for value in results)
-    # Contention may skip any number of turns, but a skipped turn must not
-    # consume budget and the budget itself is never exceeded.
-    assert granted <= 3
-    for _ in range(3 - granted):
-        assert request(None) == 'raptor · alpha'
-    assert request(None) is None
+    initial = [request(None)] if held_lock else []
+    lock = (policy.sidecar_flock(next(directory.glob('*.lock')), required=True,
+                                 subject='owned title contention')
+            if held_lock else nullcontext())
+    with lock:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(request, range(8)))
+    if held_lock:
+        assert initial == ['raptor · alpha']
+        assert results == [None] * 8
+    emitted = sum(value is not None for value in (*initial, *results))
+    assert emitted <= 3
+    state = load_json(next(directory.glob('*.json')), strict=True)
+    assert state['attempts'] == emitted and state['confirmed'] is None
+    # Contention may skip turns under load, but must not spend their retries.
+    # Normal follow-ups still emit exactly the remaining automatic requests.
+    followups = [request(None) for _ in range(3)]
+    assert emitted + sum(value is not None for value in followups) == 3
+    assert followups == ['raptor · alpha'] * (3 - emitted) + [None] * emitted
     state = load_json(next(directory.glob('*.json')), strict=True)
     assert state['attempts'] == 3 and state['confirmed'] is None
+    assert request(None) is None
 
 
 @pytest.mark.parametrize('identity', ['../other', '/tmp/other', 'x' * 129, '', 'bad\nidentity'])
@@ -325,7 +338,7 @@ def test_hook_entrypoint_emits_native_protocol_and_invalid_input_is_optional(tmp
     env = {'HOME': str(home), 'TMPDIR': str(temporary), 'PATH': os.environ['PATH'],
            'RAPTOR_REGISTRY_HOME': str(registry), '_RAPTOR_TRUSTED': '1'}
     for data in (json.dumps(event()), '{bad', 'x' * 65537):
-        result = subprocess.run([sys.executable, str(root / 'libexec/raptor-session-title')],
+        result = subprocess.run([sys.executable, '-B', str(root / 'libexec/raptor-session-title')],
                                 input=data, capture_output=True, text=True,
                                 env=env, timeout=5)
         assert result.returncode == 0, result.stderr
@@ -347,7 +360,7 @@ def test_hook_entrypoint_help_retains_trust_guard(tmp_path):
     root = Path(__file__).resolve().parents[3]
     env = {'HOME': str(tmp_path), 'TMPDIR': str(tmp_path),
            'PATH': os.environ['PATH'], '_RAPTOR_TRUSTED': '1'}
-    command = [sys.executable, str(root / 'libexec/raptor-session-title'), '--help']
+    command = [sys.executable, '-B', str(root / 'libexec/raptor-session-title'), '--help']
     result = subprocess.run(command, input='{bad', capture_output=True,
                             text=True, env=env, timeout=5)
     assert result.returncode == 0, result.stderr

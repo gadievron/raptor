@@ -29,7 +29,7 @@ assert MODEL_BROKERS
 assert 'core.llm.client' not in sys.modules
 '''
     result = subprocess.run(
-        [sys.executable, "-I", "-c", code, str(ROOT)],
+        [sys.executable, "-I", "-B", "-c", code, str(ROOT)],
         capture_output=True, text=True, timeout=10,
     )
     assert result.returncode == 0, result.stdout + result.stderr

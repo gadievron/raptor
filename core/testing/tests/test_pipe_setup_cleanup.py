@@ -226,7 +226,7 @@ def test_ready_pipe_success_transfers_child_ownership(tmp_path, monkeypatch, blo
         )
         try:
             process = subprocess.Popen(
-                [sys.executable, "-I", "-c", code, str(ready_fd)], pass_fds=(ready_fd,)
+                [sys.executable, "-I", "-B", "-c", code, str(ready_fd)], pass_fds=(ready_fd,)
             )
         finally:
             signal.pthread_sigmask(signal.SIG_SETMASK, previous)

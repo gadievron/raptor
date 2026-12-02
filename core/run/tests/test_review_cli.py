@@ -43,6 +43,11 @@ def _load_review_module():
     with pytest.MonkeyPatch.context() as loading:
         # Own the documented test-only dispatch marker for this import only.
         loading.setenv("_RAPTOR_TRUSTED", "1")
+        # Exercise argument dispatch inside this trusted pytest process. The
+        # real launcher refuses interpreter-startup variables before dispatch;
+        # remove only that ambient test-runner environment during this import.
+        for name in ("PYTHONPATH", "PYTHONSTARTUP", "PYTHONHOME", "PYTHONUSERBASE"):
+            loading.delenv(name, raising=False)
         with patch.object(sys, "path", sys.path.copy()):
             loader.exec_module(mod)
     return mod

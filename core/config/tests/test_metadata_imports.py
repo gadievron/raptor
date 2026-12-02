@@ -22,7 +22,7 @@ assert 'OPENAI_API_KEY' not in filtered
 assert filtered['PATH'] == '/usr/bin'
 assert sys.modules['core.llm.model_brokers'] is None
 '''
-    result = subprocess.run([sys.executable, '-I', '-c', program, str(ROOT)],
+    result = subprocess.run([sys.executable, '-I', '-B', '-c', program, str(ROOT)],
                             capture_output=True, text=True, timeout=20)
     assert result.returncode == 0, result.stderr
 
