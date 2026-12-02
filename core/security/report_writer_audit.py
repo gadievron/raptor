@@ -543,6 +543,7 @@ _REPORT_WRITER_FILES = (
     "core/analysis/gadget_reporting.py",
     # Historical basis rows are typed Block data; portable renderers escape cells.
     "core/audit/assessment_basis_reporting.py",
+    "core/audit/assessment_record.py",
     "core/dataflow/corpus_report_completion.py",
     "core/dataflow/parity_report_completion.py",
     "packages/llm_analysis/reporting.py",
@@ -861,6 +862,36 @@ class AllowlistEntry:
 # the heuristic. New entries require the same discipline (enforced by
 # the test suite: empty / TODO notes are rejected).
 _ALLOWLIST: tuple[AllowlistEntry, ...] = (
+    AllowlistEntry(
+        file='core/audit/assessment_basis_reporting.py', func_name='recorded_reasoned_advisory_blocks',
+        kind="unsanitised_llm_value", detail='file',
+        audit_note='Validated historical identifiers are typed Block table cells, not direct text output. core.reporting.renderers routes every table cell through bounded md_inline/literal and HTML escaping; structured JSON/XML encode data. Keep raw domain values in Block and avoid double escaping. Scope this exception to this exact typed-data builder; re-review any direct sink.',
+    ),
+    AllowlistEntry(
+        file='core/audit/assessment_basis_reporting.py', func_name='recorded_reasoned_advisory_blocks',
+        kind="unsanitised_llm_value", detail='row',
+        audit_note='Validated historical identifiers are typed Block table cells, not direct text output. core.reporting.renderers routes every table cell through bounded md_inline/literal and HTML escaping; structured JSON/XML encode data. Keep raw domain values in Block and avoid double escaping. Scope this exception to this exact typed-data builder; re-review any direct sink.',
+    ),
+    AllowlistEntry(
+        file='core/audit/assessment_basis_reporting.py', func_name='recorded_reasoned_advisory_blocks',
+        kind="unsanitised_llm_value", detail='line',
+        audit_note='Validated historical identifiers are typed Block table cells, not direct text output. core.reporting.renderers routes every table cell through bounded md_inline/literal and HTML escaping; structured JSON/XML encode data. Keep raw domain values in Block and avoid double escaping. Scope this exception to this exact typed-data builder; re-review any direct sink.',
+    ),
+    AllowlistEntry(
+        file='core/audit/assessment_basis_reporting.py', func_name='recorded_reasoned_advisory_blocks',
+        kind="unsanitised_llm_value", detail='function',
+        audit_note='Validated historical identifiers are typed Block table cells, not direct text output. core.reporting.renderers routes every table cell through bounded md_inline/literal and HTML escaping; structured JSON/XML encode data. Keep raw domain values in Block and avoid double escaping. Scope this exception to this exact typed-data builder; re-review any direct sink.',
+    ),
+    AllowlistEntry(
+        file='core/audit/assessment_record.py', func_name='returned_panel_assessment_blocks',
+        kind="unsanitised_llm_value", detail='reason',
+        audit_note='This builder returns only paragraph/table/section Block data after closed history-role, flag and bounded-row validation. Its children list is typed Block composition, not rendered Markdown; retained reason is a closed descriptive disposition. Shared portable renderers escape paragraph text and table cells, with explicit encoding for JSON/XML. No raw-markdown Block or direct terminal/file write is used; do not pre-escape the domain data.',
+    ),
+    AllowlistEntry(
+        file='core/audit/assessment_record.py', func_name='returned_panel_assessment_blocks',
+        kind="unsanitised_llm_value", detail='children',
+        audit_note='This builder returns only paragraph/table/section Block data after closed history-role, flag and bounded-row validation. Its children list is typed Block composition, not rendered Markdown; retained reason is a closed descriptive disposition. Shared portable renderers escape paragraph text and table cells, with explicit encoding for JSON/XML. No raw-markdown Block or direct terminal/file write is used; do not pre-escape the domain data.',
+    ),
     AllowlistEntry(
         file="core/audit/assessment_basis_reporting.py",
         func_name="assessment_basis_blocks", kind="unsanitised_llm_value",

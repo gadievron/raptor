@@ -392,9 +392,12 @@ def _journal_marks(run_dir, marked, verdict_by_key):
                     ranges[(f.get("path"), it["name"])] = (
                         it.get("line_start") or 0, it.get("line_end"),
                     )
+        valid_keys = _checklist_item_keys(checklist)
         context_note = _mark_context_note()
         journaled = 0
         for file_path, func_name in marked:
+            if valid_keys is not None and (file_path, func_name) not in valid_keys:
+                continue
             if not project_backed and (file_path, func_name) not in ranges:
                 continue
             lo, hi = ranges.get((file_path, func_name), (0, None))
@@ -436,9 +439,10 @@ def _load_run_checklist(run_dir: Path) -> dict | None:
 
 def _checklist_item_keys(checklist: dict) -> set[tuple[str, str]] | None:
     """(file, item-name) pairs from the inventory, or None when it yields
-    no keys (nothing to validate against — marks then can't be checked
-    and are accepted as-is)."""
+    no file inventory. A known empty inventory accepts no item marks."""
     keys: set[tuple[str, str]] = set()
+    ambiguous: set[tuple[str, str]] = set()
+    observed = False
     for f in checklist.get("files", []) or []:
         if not isinstance(f, dict) or not f.get("path"):
             continue
@@ -447,8 +451,15 @@ def _checklist_item_keys(checklist: dict) -> set[tuple[str, str]] | None:
         # must accept exactly what the fold would credit.
         for it in f.get("items", f.get("functions", [])) or []:
             if isinstance(it, dict) and it.get("name"):
-                keys.add((f["path"], it["name"]))
-    return keys or None
+                observed = True
+                key = (f["path"], it["name"])
+                if key in keys:
+                    ambiguous.add(key)
+                keys.add(key)
+    if ambiguous:
+        _tprint(f"WARNING: {len(ambiguous)} ambiguous inventory item identities; "
+                "rebuild the checklist and use its scoped names before marking.", file=sys.stderr)
+    return keys - ambiguous if observed or "files" in checklist else None
 
 
 def _build_path_normaliser(
@@ -479,6 +490,28 @@ def _build_path_normaliser(
         return _to_inventory_path(p, inv_paths, inv_index)
 
     return valid_keys, normalise_path
+
+
+def _split_item_target(target, valid_keys, normalise_path):
+    """Resolve the separator against inventory identities, including colons.
+
+    Neither qualified symbols nor colon-bearing file paths may acquire a
+    different target because a fixed first/last-colon heuristic guessed wrong.
+    """
+    if valid_keys is not None:
+        matches = set()
+        for position, character in enumerate(target):
+            if character != ":":
+                continue
+            file, name = target[:position], target[position + 1:]
+            key = (normalise_path(file) if normalise_path else file, name)
+            if key in valid_keys:
+                matches.add(key)
+        if len(matches) == 1:
+            return matches.pop()
+        if len(matches) > 1:
+            return None
+    return tuple(target.rsplit(":", 1)) if ":" in target else None
 
 
 def _cmd_mark(mark_targets: list, run_dir: Path | None,
@@ -594,7 +627,11 @@ def _cmd_mark(mark_targets: list, run_dir: Path | None,
                     _tprint(f"WARNING: skipping '{target}' (expected file:function)",
                             preserve_newlines=False, file=sys.stderr)
                     continue
-                file_path, func_name = target.rsplit(":", 1)
+                parsed = _split_item_target(target, valid_keys, normalise_path)
+                if parsed is None:
+                    unmatched.append((target, "<ambiguous>"))
+                    continue
+                file_path, func_name = parsed
             if normalise_path is not None:
                 raw_key = (file_path, func_name)
                 file_path = normalise_path(file_path)
@@ -709,7 +746,11 @@ def _cmd_unmark(unmark_targets, run_dir, map_grade: bool = False):
                 _tprint(f"WARNING: skipping '{target}' (expected file:function)",
                         preserve_newlines=False, file=sys.stderr)
                 continue
-            file_path, func_name = target.rsplit(":", 1)
+            parsed = _split_item_target(target, _valid_keys, normalise_path)
+            if parsed is None:
+                _tprint(f"WARNING: ambiguous item target {target!r}; not unmarked", file=sys.stderr)
+                continue
+            file_path, func_name = parsed
             to_remove.add((file_path, func_name))
             if normalise_path is not None:
                 to_remove.add((normalise_path(file_path), func_name))

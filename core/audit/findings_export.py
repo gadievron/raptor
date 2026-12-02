@@ -390,6 +390,13 @@ def build_graded_finding(
     if secondary:
         finding["secondary_confirmations"] = secondary
 
+    # Preserve the final review's explicit classification separately from the
+    # pipeline-owned class and legacy vuln_type. This is a reviewer claim, not
+    # verification evidence; never infer or repair it from text/history.
+    reviewer_cwe = review_result.get("cwe")
+    if type(reviewer_cwe) is str and re.fullmatch(r"CWE-[1-9][0-9]{0,4}", reviewer_cwe):
+        finding["cwe"] = reviewer_cwe
+
     if review_result.get("cwe_class"):
         finding["cwe_class"] = review_result["cwe_class"]
 
@@ -419,7 +426,10 @@ def build_graded_finding(
     # re-review for this verdict and the stop rails stranded it — the
     # stamp travels with the exported finding so the operator can see
     # the verdict finished the run without its verification lane.
-    deepen_unadjudicated = review_result.get("deepen_unadjudicated")
+    from .deepen_reporting import reporting_annotations
+    deepen_reporting = reporting_annotations(outcome)
+    deepen_unadjudicated = deepen_reporting.get(
+        "deepen_unadjudicated", review_result.get("deepen_unadjudicated"))
     if deepen_unadjudicated:
         finding["deepen_unadjudicated"] = deepen_unadjudicated
 
@@ -429,7 +439,8 @@ def build_graded_finding(
     # repeat hypothesis) — the stamp travels with the exported
     # finding so a suspicious that stayed unverified for the run is
     # distinguishable from one deepen adjudicated.
-    deepen_stranded = review_result.get("deepen_stranded")
+    deepen_stranded = deepen_reporting.get(
+        "deepen_stranded", review_result.get("deepen_stranded"))
     if deepen_stranded:
         finding["deepen_stranded"] = deepen_stranded
 
@@ -523,6 +534,10 @@ def build_graded_finding(
             finding["context"]["entry_point"] = entry_point
 
     finding["verification_trace"] = build_verification_trace(outcome, finding)
+    from .ordinary_primary_publication import current_reasoned_concern_view
+    reasoned = current_reasoned_concern_view(outcome)
+    if reasoned is not None:
+        finding["assessment_publication"] = reasoned
     return finding
 
 
@@ -534,6 +549,8 @@ def export_findings(
     out_dir: Path | None = None,
     run_id: str = "",
     vendor_verdicts: dict[str, Any] | None = None,
+    assessment_target: Path | None = None,
+    recorded_reasoned_export: object = None,
 ) -> dict[str, Any]:
     """Export all findings with evidence chains and attack chains.
 
@@ -597,6 +614,11 @@ def export_findings(
                 file_class=classify_file_class(file_path, vendor_verdicts),
                 tree_class=classify_tree_class(file_path, vendor_verdicts),
             )
+            if recorded_reasoned_export is not None:
+                from .ordinary_primary_publication import recorded_reasoned_concern_view
+                recorded = recorded_reasoned_concern_view(recorded_reasoned_export, outcome)
+                if recorded is not None:
+                    finding['assessment_publication'] = recorded
         except Exception:  # noqa: BLE001 — export must not fail the run
             # Per-finding isolation: one malformed model field must not
             # kill findings-graded.json for every other finding. The
@@ -649,6 +671,11 @@ def export_findings(
         },
     }
 
+    if assessment_target is not None:
+        from .function_assessment import compare_function_assessments
+        result["assessment_policy_comparison"] = compare_function_assessments(
+            outcomes, target_root=assessment_target)
+
     if attack_chains:
         result["attack_chains"] = [
             c.to_dict() if hasattr(c, "to_dict") else c
@@ -670,6 +697,24 @@ def write_graded_findings(
     from .claim_comparison_inputs import write_comparison_inputs
 
     export["claim_comparison_inputs"] = write_comparison_inputs(export, out_dir)
+    from .source_claim_decisions import write_source_claim_decisions, READER_POLICY
+    if prepared_claim_pipeline is None:
+        export["source_claim_decisions"] = {"policy_version": READER_POLICY,
+            "state": "unavailable", "reason": "original_preparation_pipeline_unavailable",
+            "rows": [], "status_authority": False}
+    else:
+        try:
+            export["source_claim_decisions"] = write_source_claim_decisions(out_dir, prepared_claim_pipeline)
+        except (ValueError, OSError):
+            # This additional fact decision cannot discard the established
+            # graded findings or restore a previously saved supported state.
+            export["source_claim_decisions"] = {"policy_version": READER_POLICY,
+                "state": "unavailable", "reason": "original_claim_decision_unavailable",
+                "rows": [], "status_authority": False}
+    from .assessment_record import load_assessment_records
+    export["returned_reviewer_assessments"] = load_assessment_records(out_dir)
+    from .assessment_record import load_returned_panel_assessments
+    export["returned_panel_assessments"] = load_returned_panel_assessments(out_dir)
     path = out_dir / "findings-graded.json"
     save_json(path, export)
     # Execution-confirmed findings also land on the run-local

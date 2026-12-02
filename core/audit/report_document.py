@@ -30,6 +30,80 @@ def finding_block(finding, reference=None):
                  source_refs=[reference[1]] if reference else [])
 
 
+def source_claim_presentation(value):
+    """Bounded display of saved decisions; never adjudicate or change findings."""
+    unavailable = "Per-claim checks unavailable; no supported check or complete coverage is implied."
+    if value is None:
+        return [], []
+    if (type(value) is not dict or value.get("state") == "unavailable"
+            or value.get("version") != 1 or type(value.get("version")) is not int
+            or value.get("policy_version") != "source-claim-export-v1"
+            or value.get("material_policy_version") != "source-claim-material-v1"
+            or value.get("role") != "per-claim-original-publication-decisions"
+            or value.get("status_authority") is not False
+            or value.get("observed_at_export") is not True
+            or value.get("currentness") != "recorded-at-export-not-revalidated-on-report-load"
+            or type(value.get("rows")) is not list or len(value["rows"]) > 64):
+        return [Block("paragraph", title="Per-claim checks", text=unavailable)], [unavailable]
+    rows = []
+    supported = unresolved = 0
+    for row in value["rows"]:
+        if (type(row) is not dict or row.get("state") not in ("recorded", "unresolved")
+                or type(row.get("occurrence")) is not list or len(row["occurrence"]) != 3
+                or any(type(part) is not str or len(part) > 4096 for part in row["occurrence"][:2])
+                or type(row["occurrence"][2]) is not int
+                or type(row.get("claims")) is not list or len(row["claims"]) > 64):
+            return [Block("paragraph", title="Per-claim checks", text=unavailable)], [unavailable]
+        for claim in row["claims"]:
+            if (type(claim) is not dict or claim.get("state") not in ("supported", "unresolved")
+                    or any(type(claim.get(key)) is not str or not claim[key] or len(claim[key]) > 65536
+                           for key in ("claim_id", "revision_id"))):
+                return [Block("paragraph", title="Per-claim checks", text=unavailable)], [unavailable]
+            # An unresolved occurrence cannot advertise a supported child check.
+            state = claim["state"] if row["state"] == "recorded" else "unresolved"
+            supported += state == "supported"
+            unresolved += state == "unresolved"
+            if len(rows) < 128:
+                file, function, line = row["occurrence"]
+                reasons = []
+                for detail in (row.get("reason"), claim.get("reason")):
+                    if detail is None or detail == "":
+                        reasons.append("Not recorded")
+                    elif type(detail) is str and len(detail) <= 65536:
+                        reasons.append(detail[:256] + ("…" if len(detail) > 256 else ""))
+                    else:
+                        reasons.append("Unavailable")
+                missing = claim.get("missing_obligations")
+                if missing is None:
+                    obligations = "Not recorded"
+                elif (type(missing) is not list or len(missing) > 64
+                      or any(type(item) is not str or not item or len(item) > 65536 for item in missing)):
+                    obligations = "Unavailable"
+                elif not missing:
+                    obligations = "None recorded"
+                else:
+                    obligations = "; ".join(item[:128] + ("…" if len(item) > 128 else "") for item in missing[:8])
+                    if len(missing) > 8:
+                        obligations += f"; {len(missing) - 8} more retained in audit-report.json"
+                rows.append([file[:256], function[:256], line,
+                             claim["claim_id"][:256], claim["revision_id"][:256],
+                             *reasons, obligations, state])
+    note = (f"Per-claim checks saved at export: {supported} supported, {unresolved} unresolved. "
+            "These scoped checks are not new findings or whole-function safety results; "
+            "source freshness has not been checked again for this report.")
+    children = [Block("paragraph", text=note), Block("paragraph", text=(
+        "Coverage is limited to the recorded claims below. Missing claims and unresolved checks "
+        "remain unknown; existing findings and review outcomes are unchanged. "
+        "Reasons and missing obligations are saved explanations, not new checks. "
+        "Long details are shortened here; complete recorded details remain in audit-report.json."))]
+    if rows:
+        children.append(Block("table", columns=["File", "Function", "Line", "Claim", "Revision",
+                                              "Occurrence reason", "Claim reason", "Missing obligations", "Saved check"], rows=rows))
+    if supported + unresolved > len(rows):
+        children.append(Block("paragraph", text=f"Showing {len(rows)} of {supported + unresolved} recorded checks; remaining rows retained in audit-report.json."))
+    return [Block("section", title="Per-claim checks (saved at export)", children=children)], [note]
+
+
 def build_audit_document(report, out_dir: Path, *, target_path=None, model="", duration_minutes=0.0,
                          cost_usd=0.0, capabilities=None, suppressions_count=0):
     from .report import (_completeness_lines, _evidence_distribution, _group_findings_by_tree,
@@ -46,12 +120,20 @@ def build_audit_document(report, out_dir: Path, *, target_path=None, model="", d
     total = reviewed + report.get("gaps_remaining", 0)
     if total > 0:
         metadata["Functions reviewed"] = f"{reviewed:,} of {total:,} ({reviewed * 100 / total:.1f}%)"
+    recorded_scope = report.get("audit_scope")
+    initial_binary_scope = (type(recorded_scope) is dict
+        and recorded_scope.get("mode") == "native_binary_initial_only"
+        and recorded_scope.get("selection") == "recorded_run_configuration"
+        and recorded_scope.get("authority") == "scope_disclosure_only")
     completeness = report.get("completeness") or {}
     diagnostics = _completeness_lines(report) + format_residue_lines(report)
+    claim_blocks, claim_notes = source_claim_presentation(report.get("source_claim_decisions"))
     presentation_diagnostics = []
     if len(findings) > MAX_FINDINGS:
         presentation_diagnostics.append(f"Finding presentation truncated to {MAX_FINDINGS} of {len(findings)}; complete domain report retained in report-context.json.")
     diagnostics.extend(presentation_diagnostics)
+    has_completeness_diagnostics = bool(diagnostics)
+    diagnostics.extend(claim_notes)
     artifacts = [{"path": str(out_dir / name)} for name in ("audit-report.json", "findings.json", "findings-graded.json", ".raptor-run.json")]
     if report.get("knowledge_processing") is not None:
         artifacts.append({"path": str(out_dir / "knowledge-results.json")})
@@ -66,8 +148,12 @@ def build_audit_document(report, out_dir: Path, *, target_path=None, model="", d
                                                                       "suppressions_count": suppressions_count},
                                         "raptor.accounting": {"recorded_findings": len(findings), "captured_findings": min(len(findings), MAX_FINDINGS)}})
     from .claim_presentation import claim_presentation_blocks
-    blocks = []
-    if diagnostics:
+    blocks = list(claim_blocks)
+    relations = report.get("relation_assessments")
+    if relations:
+        blocks.extend(result_blocks(relations,
+            title="Advisory flow observations (not function verdicts, current-source proof or member publication ACKs)"))
+    if has_completeness_diagnostics:
         blocks.append(Block("section", title="Run completeness", children=[Block("paragraph", text=line) for line in _completeness_lines(report)]))
     not_attempted = report.get("not_attempted")
     if not_attempted:
@@ -93,6 +179,14 @@ def build_audit_document(report, out_dir: Path, *, target_path=None, model="", d
         blocks.append(Block("table", title="Capabilities used", columns=["Tool", "Available"], rows=[[k, "Yes" if v else "No"] for k, v in sorted(capabilities.items())]))
     production, grouped = _group_findings_by_tree(findings[:MAX_FINDINGS])
     references = {id(f): (f"F{i:05d}", context.findings[i - 1]["occurrence_ref"]) for i, f in enumerate(findings[:MAX_FINDINGS], 1)}
+    if initial_binary_scope:
+        blocks.append(Block("section", title="Recorded audit scope", children=[
+            Block("paragraph", text="Initial binary assessment and guarded final report only."),
+            Block("paragraph", text="Recorded operator selection; scope disclosure only. "
+                  "Clean-check, refinement, deepen, auxiliary generations, Full, panel and resume "
+                  "are outside this selected mode. This selection is not verification evidence "
+                  "or a persistence failure."),
+        ]))
     if findings:
         blocks.append(Block("section", title="Findings", children=[
             *(finding_block(f, references[id(f)]) for f in production),
@@ -144,9 +238,14 @@ def build_audit_document(report, out_dir: Path, *, target_path=None, model="", d
     reads = report.get("unrecorded_reads", [])
     if reads:
         blocks.extend(result_blocks(reads, title=f"Unrecorded reads ({sum(len(u['functions']) for u in reads)} functions in {len(reads)} files)"))
-    from .assessment_basis_reporting import assessment_basis_blocks
+    from .assessment_basis_reporting import assessment_basis_blocks, recorded_reasoned_advisory_blocks
     blocks.extend(assessment_basis_blocks(report))
+    blocks.extend(recorded_reasoned_advisory_blocks(report))
     blocks.extend(claim_presentation_blocks(report))
+    from .assessment_record import assessment_record_blocks
+    blocks.extend(assessment_record_blocks(report))
+    from .assessment_record import returned_panel_assessment_blocks
+    blocks.extend(returned_panel_assessment_blocks(report))
     summary = build_operator_summary(context)
     return context, ReportDocument("Audit Report", "audit", context.snapshot_id, metadata=metadata, blocks=blocks,
                                    diagnostics=presentation_diagnostics,

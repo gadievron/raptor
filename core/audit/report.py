@@ -162,6 +162,34 @@ def _group_findings_by_tree(
     return production, ordered
 
 
+def _recorded_native_binary_scope(out_dir: Path) -> dict[str, Any] | None:
+    """Bounded operator-mode DATA projection; never a custody/coverage grant.
+
+    Missing/invalid selection adds no scope label. It is not classified as a
+    persistence failure or used to change completeness, findings or statistics.
+    """
+    from core.json.bounded import load_json_bounded
+    try:
+        options = load_json_bounded(Path(out_dir) / "audit-run-config.json",
+                                    max_bytes=_MAX_RUN_META_BYTES)
+    except (OSError, ValueError, TypeError):
+        return None
+    if type(options) is not dict or options.get("binary_native_initial_only") is not True:
+        return None
+    backend = options.get("binary_native_backend_path")
+    if (type(backend) is not str or not backend or len(backend) > 4096
+            or "\x00" in backend or not Path(backend).is_absolute()):
+        return None
+    return {
+        "mode": "native_binary_initial_only",
+        "selection": "recorded_run_configuration",
+        "authority": "scope_disclosure_only",
+        "description": "Initial binary assessment and guarded final report only.",
+        "excluded_families": ["clean-check", "refinement", "deepen",
+                              "auxiliary generations", "Full", "panel", "resume"],
+    }
+
+
 def generate_report(
     out_dir: Path,
     *,
@@ -233,6 +261,11 @@ def generate_report(
     segments = _load_segments(out_dir)
 
     audit_data = _load_review_state(out_dir)
+    historical_retention=audit_data.get('historical_retention')
+    if isinstance(historical_retention,dict):
+        completeness['partial']=True
+        completeness['missing']=list(dict.fromkeys([*completeness.get('missing',[]),
+            *historical_retention['limitations']]))
     findings = _load_findings(out_dir)
     # JOIN findings with the journal for current-verdict authority.
     # findings.json is emit-only at /audit run completion; Reflexion
@@ -277,10 +310,34 @@ def generate_report(
         # reflect whatever the journal holds.
         "completeness": completeness,
     }
+    recorded_scope = _recorded_native_binary_scope(out_dir)
+    if recorded_scope is not None:
+        report["audit_scope"] = recorded_scope
+    from .original_flow_members import load_original_flow_observations
+    relation_diagnostics = []  # type: list[str]
+    relations = load_original_flow_observations(out_dir, diagnostics=relation_diagnostics)
+    if relations:
+        report["relation_assessments"] = relations
+    if relation_diagnostics:
+        report["relation_assessment_limitations"] = list(dict.fromkeys(relation_diagnostics))
+        completeness["partial"] = True
+        completeness["missing"] = list(dict.fromkeys([
+            *completeness.get("missing", []), *relation_diagnostics]))
     from .assessment_basis_reporting import assessment_basis_summary
     assessment_bases = assessment_basis_summary(audit_data)
     if assessment_bases is not None:
         report["assessment_bases"] = assessment_bases
+
+    # Read-only historical presentation. Exported DATA never restores a live
+    # source/native issuer and does not change verdicts, confidence or grades.
+    try:
+        from .assessment_basis_reporting import recorded_reasoned_advisory_summary
+        graded = load_json(out_dir / 'findings-graded.json', max_bytes=_MAX_FINDINGS_BYTES)
+        recorded_advisories = recorded_reasoned_advisory_summary(graded)
+        if recorded_advisories is not None:
+            report['recorded_reasoned_advisories'] = recorded_advisories
+    except (OSError, ValueError):
+        pass
     if segments:
         report["segments"] = segments
     if not_attempted_count:
@@ -575,6 +632,14 @@ def generate_report(
     claim_projection = load_claim_presentation(out_dir)
     if claim_projection is not None:
         report["claim_adjudication"] = claim_projection
+    from .assessment_record import load_assessment_records
+    report["returned_reviewer_assessments"] = load_assessment_records(out_dir)
+    from .assessment_record import load_returned_panel_assessments
+    report["returned_panel_assessments"] = load_returned_panel_assessments(out_dir)
+    from .source_claim_decisions import load_source_claim_decisions
+    report["source_claim_decisions"] = load_source_claim_decisions(out_dir)
+    if historical_retention is not None:
+        report['historical_retention']=historical_retention
     report["summary"] = _format_summary(report)
     return report
 
@@ -813,17 +878,34 @@ def _load_review_state(out_dir: Path) -> dict[str, Any]:
         # evicting the other.
         best: dict[tuple, Any] = {}
         best_mech: dict[tuple, Any] = {}
-        for e in load_entries(out_dir):
-            bucket = best_mech if _is_mechanical_echo(e) else best
+        original_entries=list(load_entries(out_dir))
+        from .retained_review_selection import select_retained_review_entries
+        retained,unavailable,retention_limitations=select_retained_review_entries(out_dir,original_entries)
+        for e in original_entries:
+            mechanical=_is_mechanical_echo(e)
+            bucket = best_mech if mechanical else best
             k = (e.file, e.function, e.line_start or 0)
+            if not mechanical and (k in retained or k in unavailable):
+                continue
             prev = bucket.get(k)
             if prev is None or e.ts > prev.ts:
                 bucket[k] = e
+        for site,entry in retained.items():
+            best[site]=entry  # Exact owned admitted snapshot, not a cached DTO.
         entries = list(best.values()) + list(best_mech.values())
     except Exception:  # noqa: BLE001
         return {"functions_analysed": []}
+    retention_meta=({'schema_version':1,'role':'historical-review-selection-not-authority',
+        'flags':{'authoritative':False,'native_sdk_attested':False,
+            'current_source_authority':False,'mechanical_proof':False},
+        'selected_occurrences':[list(site) for site in sorted(retained)],
+        'unavailable_occurrences':[list(site) for site in sorted(unavailable)],
+        'limitations':list(dict.fromkeys([*retention_limitations,
+            *(['Historical model assessment retained without current source authority'] if retained else [])]))}
+        if retained or unavailable or retention_limitations else None)
     if not entries:
-        return {"functions_analysed": []}
+        return {"functions_analysed": [],
+            **({'historical_retention':retention_meta} if retention_meta is not None else {})}
 
     functions: list[dict[str, Any]] = []
     files_examined: set = set()
@@ -847,6 +929,12 @@ def _load_review_state(out_dir: Path) -> dict[str, Any]:
             # counting rule instead of silently inflating "reviewed".
             "mechanical": _is_mechanical_echo(entry),
         }
+        site=(entry.file,entry.function,entry.line_start or 0)
+        if site in retained:
+            # Historical model DATA is visible in completed-review counts,
+            # never a current source refutation or gap-suppression receipt.
+            record['historical_retained']=True
+            record['current_source_authority']=False
         from .assessment_basis_reporting import journal_assessment_basis
         basis = journal_assessment_basis(entry, out_dir)
         if basis is not None:
@@ -858,6 +946,7 @@ def _load_review_state(out_dir: Path) -> dict[str, Any]:
         "tool": "audit",
         "functions_analysed": functions,
         "files_examined": sorted(files_examined),
+        **({'historical_retention':retention_meta} if retention_meta is not None else {}),
     }
 
 
@@ -980,7 +1069,7 @@ def _apply_journal_verdict_overrides(
         f = func.get("file", "")
         fn = func.get("function", "")
         status = func.get("status")
-        if f and fn and status and not func.get("mechanical"):
+        if f and fn and status and not func.get("mechanical") and not func.get('historical_retained'):
             by_name.setdefault((f, fn), []).append(func)
 
     out: list[dict[str, Any]] = []
@@ -1788,7 +1877,7 @@ def _count_remaining_gaps(
         elif "functions_analysed" in audit_data:
             reviewed = sum(
                 1 for func_data in audit_data["functions_analysed"]
-                if not func_data.get("mechanical")
+                if not func_data.get("mechanical") and not func_data.get('historical_retained')
             )
         else:
             reviewed = 0
@@ -1802,7 +1891,7 @@ def _count_remaining_gaps(
     sites: set = set()
     spanless: set = set()
     for rec in audit_data.get("functions_analysed", []):
-        if rec.get("mechanical") or rec.get("status") == "error":
+        if rec.get("mechanical") or rec.get('historical_retained') or rec.get("status") == "error":
             continue
         key = (rec.get("file"), rec.get("function"))
         ls = rec.get("line_start") or 0
@@ -2031,6 +2120,9 @@ def _format_summary(report: dict[str, Any]) -> str:
     mech = stats.get("mechanical", 0)
     mech_s = f" (+{mech} mechanical post-loop)" if mech else ""
     lines = ["## Audit Summary", ""]
+    from .report_document import source_claim_presentation
+    _claim_blocks, claim_notes = source_claim_presentation(report.get("source_claim_decisions"))
+    lines.extend(claim_notes)
     state_lines = _completeness_lines(report)
     if state_lines:
         lines.extend(state_lines)

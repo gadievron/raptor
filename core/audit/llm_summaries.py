@@ -362,9 +362,14 @@ def run_llm_summary_pass(
         return None
 
     from core.llm.concurrency import run_parallel
+    # Honor the same explicit run worker override for this paid fan-out.
+    # Zero/missing retains the transport-derived automatic default.
+    requested_workers = getattr(config, "max_workers", 0)
+    workers = (requested_workers if type(requested_workers) is int and requested_workers > 0
+               else client.recommended_max_workers)
     raw: list[tuple[str, FunctionSummary] | None] = run_parallel(
         items_with_source, _do_one,
-        max_workers=client.recommended_max_workers,
+        max_workers=workers,
         label="llm-summaries",
     )
 

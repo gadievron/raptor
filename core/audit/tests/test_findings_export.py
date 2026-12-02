@@ -254,6 +254,63 @@ class TestBuildGradedFinding:
         assert finding["evidence_chain"] == []
 
 
+class TestExplicitReviewerCweExport:
+    def test_native_schema_cwe_survives_without_legacy_or_pipeline_class(self):
+        review = {"cwe": "CWE-306", "status": "suspicious"}
+        original = json.loads(json.dumps(review))
+        outcome = FakeOutcome(status="suspicious", review_result=review)
+
+        finding = build_graded_finding(outcome)
+
+        assert finding["cwe"] == "CWE-306"
+        assert finding["vuln_type"] == ""
+        assert "cwe_class" not in finding
+        assert finding["status"] == "suspicious"
+        assert finding["verification_tier"] == "speculative"
+        assert outcome.review_result is review
+        assert review == original
+
+    def test_absent_classification_does_not_infer_from_claim_or_history(self):
+        review = {
+            "hypotheses": [{"mechanism": "SQL injection CWE-89", "cwe": "CWE-89"}],
+            "review_claims": {"nested": {"cwe": "CWE-79"}},
+        }
+        original = json.loads(json.dumps(review))
+        finding = build_graded_finding(FakeOutcome(
+            hypothesis="SQL injection CWE-89", review_result=review,
+        ))
+
+        assert "cwe" not in finding
+        assert "cwe_class" not in finding
+        assert finding["vuln_type"] == ""
+        assert review == original
+
+    def test_malformed_classification_remains_unavailable(self):
+        for value in (None, False, 89, ["CWE-89"], {"cwe": "CWE-89"},
+                      "", " ", "89", "cwe-89", "CWE-0", "CWE-089",
+                      "CWE-89 extra", " CWE-89", "CWE-89\n"):
+            review = {"cwe": value}
+            original = json.loads(json.dumps(review))
+            finding = build_graded_finding(FakeOutcome(review_result=review))
+
+            assert "cwe" not in finding, repr(value)
+            assert review == original
+
+    def test_conflicting_representations_remain_distinct_and_unchanged(self):
+        review = {
+            "cwe": "CWE-306", "cwe_class": "CWE-79", "vuln_type": "sql_injection",
+        }
+        original = dict(review)
+        outcome = FakeOutcome(review_result=review)
+        finding = build_graded_finding(outcome)
+
+        assert finding["cwe"] == "CWE-306"
+        assert finding["cwe_class"] == "CWE-79"
+        assert finding["vuln_type"] == "sql_injection"
+        assert outcome.review_result is review
+        assert review == original
+
+
 class TestExportFindings:
     def test_filters_to_findings_suspicious_and_dark(self):
         """dark is the 'needs concrete verification' bucket — it must
