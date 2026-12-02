@@ -2256,11 +2256,14 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
             and call.get("lookup_mode") in ("qualified", "csharp-qualified")
             and scope is not None and scope.get("identity_complete")):
         alias_index = environment[4].get(fr.get("path"))
-        if alias_index is not None:
+        alias_scope_id = call.get("scope_id")
+        alias_call_start = call.get("start_byte")
+        if (alias_index is not None and isinstance(alias_scope_id, str)
+                and type(alias_call_start) is int):
             from core.inventory.qualified_aliases import resolve_qualified_alias
             qualified_alias_target = resolve_qualified_alias(
-                alias_index, chain, scope_id=call.get("scope_id"),
-                call_start=call.get("start_byte"), scope_names=environment[2])
+                alias_index, chain, scope_id=alias_scope_id,
+                call_start=alias_call_start, scope_names=environment[2])
     recover_qualified_alias = qualified_alias_target is not None
     recover_php_alias = php_alias_target is not None
     recover_php_absolute = bool(
