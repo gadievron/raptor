@@ -3404,6 +3404,13 @@ class AuditKnowledgeRuntime:
             if reason:
                 self._events.append({"event":"client_call_refused","unit":list(key),
                     "purpose":purpose,"method":method,"reason":reason})
+                if reason == "model_call_limit":
+                    # Preserve the original native admission classification.
+                    # Returning False would collapse this proven unit limit
+                    # into generic unit_admission at the observed client seam.
+                    # No credit/reservation has been consumed by this refusal.
+                    from .knowledge_calls import KnowledgeCallRefused
+                    raise KnowledgeCallRefused(reason)
                 return False
         original_scope=None
         if current_assessment is not None:

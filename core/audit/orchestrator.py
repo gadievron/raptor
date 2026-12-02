@@ -4801,12 +4801,26 @@ def _review_one_function_impl(
                 ref_prompt = build_refinement_prompt(ctx, ref_ctx)
                 ref_review_ctx = dict(ctx)
                 ref_review_ctx["refinement"] = ref_prompt
+                from .knowledge_calls import KnowledgeCallRefused as _RefinementCallRefused
                 try:
                     from .ordinary_generation_transition import before_original_generation
                     before_original_generation(outcome,ref_review_ctx,"refinement")
                     refined = review_fn(ref_review_ctx, config)
+                except _RefinementCallRefused as refusal:
+                    # Exhausting this unit's allowance declines an optional
+                    # refinement; it does not erase its already-paid predecessor.
+                    # The original failed-generation reader must still validate
+                    # the actual child/source/accounting/floor transaction. This
+                    # selects retained prior DATA, never a fresh native response.
+                    if (type(refusal) is not _RefinementCallRefused
+                            or type(refusal.reason) is not str
+                            or refusal.reason != "model_call_limit"):
+                        raise
+                    from .ordinary_generation_transition import retain_original_after_failed_generation
+                    outcome = retain_original_after_failed_generation(outcome)
+                    break
                 except (LLMBudgetExceededError, LLMCallAdmissionRefused):
-                    raise  # Actual owner stop is never a retained-prior completion.
+                    raise  # Global budget and other owner stops remain terminal.
                 except Exception:
                     from .ordinary_generation_transition import retain_original_after_failed_generation
                     outcome = retain_original_after_failed_generation(outcome)
