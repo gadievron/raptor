@@ -10406,9 +10406,10 @@ def _run_audit_body(
     # corpus) and in Python/Go/Java/JS-TS/Rust/PHP/Kotlin/C#/Swift
     # (via in-process lang_resolve dispatch); reviews of any of those
     # languages may emit reading_list items.
-    from core.concepts.lang_resolve import is_study_supported_path
-    _has_study_files = any(
-        is_study_supported_path(g["file"]) for g in workqueue
+    from core.audit.study_language_routing import has_inventory_study_sources
+    _has_study_files = has_inventory_study_sources(
+        (g["file"] for g in workqueue), checklist,
+        source_root=config.study_root or config.target_path,
     )
     study_queue: StudyQueue | None = None
     study_consumer_thread: _threading.Thread | None = None
@@ -18382,6 +18383,9 @@ def _extract_concept_from_question(question: str) -> str | None:
 
 def _partition_study_batch(
     batch: list[StudyRequest],
+    *,
+    checklist: dict | None = None,
+    source_root: str | Path | None = None,
 ) -> tuple[list[StudyRequest], list[StudyRequest], list[StudyRequest]]:
     """Split a study batch by resolver.
 
@@ -18393,14 +18397,27 @@ def _partition_study_batch(
     Requests without a source file stay on the C path (legacy shape).
     """
     from core.concepts.lang_resolve import language_for_path
+    from core.audit.study_language_routing import InventoryStudyRouting
 
+    routing = (InventoryStudyRouting(checklist, source_root=source_root)
+               if checklist is not None else None)
     c_reqs: list[StudyRequest] = []
     ml_reqs: list[StudyRequest] = []
     unsupported: list[StudyRequest] = []
     for req in batch:
         sf = req.source_file or ""
         suffix = Path(sf).suffix.lower()
-        if not sf or suffix in _C_STUDY_SUFFIXES:
+        if not sf:
+            c_reqs.append(req)
+        elif routing is not None:
+            language = routing.language_for_file(sf)
+            if language in ("c", "cpp"):
+                c_reqs.append(req)
+            elif language:
+                ml_reqs.append(req)
+            else:
+                unsupported.append(req)
+        elif suffix in _C_STUDY_SUFFIXES:
             c_reqs.append(req)
         elif language_for_path(sf):
             ml_reqs.append(req)
@@ -20152,7 +20169,10 @@ def _study_consumer_loop(
         # C#/Swift resolve in-process per batch; languages with no
         # resolver are marked unresolvable up front — never studied,
         # never resolved-clean.
-        c_reqs, ml_reqs, unsupported = _partition_study_batch(fresh)
+        c_reqs, ml_reqs, unsupported = _partition_study_batch(
+            fresh, checklist=checklist,
+            source_root=config.study_root or config.target_path,
+        )
         if unsupported:
             _mark_unsupported_unresolvable(config.out_dir, unsupported)
         if not c_reqs and not ml_reqs:
