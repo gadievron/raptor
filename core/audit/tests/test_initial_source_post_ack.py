@@ -97,14 +97,22 @@ def test_initial_source_replacement_rechecks_original_scope_after_ack(
         "_get_llm_client": lambda *a, **k: None,
         "_proactive_validate": lambda outcome, *a, **k: outcome,
     })
-    original_commit = private._commit_outcome
+    from core.audit.tests._targeted_frame_observer import TargetedFrameObserver
 
-    def commit_then_change(cfg, outcome, actual_gap):
-        return append_then_change(lambda value, item: original_commit(cfg, value, item), outcome, actual_gap)
+    def observe_actual_commit(frame, event, acknowledgement):
+        if (event == "return" and frame.f_locals.get("config") is config
+                and frame.f_locals.get("gap") is gap):
+            outcome = frame.f_locals["outcome"]
+            # This is the actual original committer's returned journal ACK.
+            # Never rerun it or inject a receipt into a copied namespace.
+            append_then_change(lambda _value, _item: acknowledgement, outcome, gap)
 
-    private._commit_outcome = commit_then_change
+    observer = TargetedFrameObserver(observe_actual_commit,
+        ((orch._commit_outcome.__code__, ("return",)),)) if not use_collector else None
     runtime = AuditKnowledgeRuntime(target, orch.StudyQueue(), deadline=float("inf"), window=0)
     try:
+        if observer is not None:
+            observer.start()
         with isolated_audit_shutdown(private):
             final = runtime.wrap_unit(private.review_one_function)(gap,
                 SharedState(checklist=checklist), config,
@@ -136,6 +144,8 @@ def test_initial_source_replacement_rechecks_original_scope_after_ack(
             assert result.suspicious == 1 and result.clean == 0
             assert len(result.publication_failures) == 1
     finally:
+        if observer is not None:
+            observer.close()
         runtime.close("test_complete")
 
 
