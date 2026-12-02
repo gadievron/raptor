@@ -18,7 +18,29 @@ import logging
 import unittest
 
 from core.logging import RaptorLogger
-from core.testing.logging_state import owned_log_handler
+import pytest
+
+from core.testing.logging_state import isolated_cli_logging, owned_log_handler
+
+
+@pytest.fixture(autouse=True)
+def _owned_logger_output(tmp_path):
+    """Keep the real delayed singleton's output inside this test's lifetime."""
+    from core.config import RaptorConfig
+
+    logger = logging.getLogger("raptor")
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    with isolated_cli_logging(logger_names=("raptor",)), pytest.MonkeyPatch.context() as owned:
+        owned.setattr(RaptorConfig, "LOG_DIR", log_dir)
+        owned.setattr(RaptorLogger, "_instance", None)
+        owned.setattr(RaptorLogger, "_initialized", False)
+        owned.setattr(logger, "handlers", [])
+        try:
+            yield
+        finally:
+            for handler in logger.handlers:
+                handler.close()
 
 
 class _CapturingHandler(logging.Handler):
