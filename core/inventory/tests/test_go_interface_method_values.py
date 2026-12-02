@@ -72,7 +72,7 @@ def test_method_value_loss_rebuilds_stale_cache(tmp_path):
     from core.inventory import save_checklist
     first = inventory(tmp_path, "r Runner", "return r.Run", "func()")
     old = deepcopy(first)
-    old["parse_fingerprint"] = old["parse_fingerprint"].replace("|go-quality=7|", "|go-quality=5|")
+    old["parse_fingerprint"] = old["parse_fingerprint"].replace("|go-quality=8|", "|go-quality=5|")
     old["files"][0]["call_graph"]["quality_losses"].pop("interface_method_value")
     save_checklist(str(tmp_path / "inventory"), old)
     second = build_inventory(str(tmp_path / "source"), str(tmp_path / "inventory"), parallel=False)

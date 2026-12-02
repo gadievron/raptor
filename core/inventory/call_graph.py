@@ -3177,6 +3177,11 @@ class _GoCallGraph:
                 for argument in arguments.named_children:
                     if self._interface_method_value(argument):
                         self._loss("interface_method_argument")
+                    if argument.type == self._IDENT_NODE:
+                        name = self._token(argument)
+                        if (name in self._unique_function_values
+                                and not any(name in scope for scope in self._value_bindings)):
+                            self._loss("function_value_argument")
         original_arguments = self._original_identifier_args(node)
         original_caller = self._enclosing[-1] if self._enclosing else None
         original_unknown = bool(self._enclosing) and original_caller is None

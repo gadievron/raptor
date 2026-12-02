@@ -53,7 +53,7 @@ def test_callback_loss_rebuilds_stale_cache(tmp_path):
     from core.inventory import save_checklist
     first = inventory(tmp_path, "register(r.Run)")
     old = deepcopy(first)
-    old["parse_fingerprint"] = old["parse_fingerprint"].replace("|go-quality=7|", "|go-quality=6|")
+    old["parse_fingerprint"] = old["parse_fingerprint"].replace("|go-quality=8|", "|go-quality=6|")
     old["files"][0]["call_graph"]["quality_losses"].pop("interface_method_argument")
     save_checklist(str(tmp_path / "inventory"), old)
     second = build_inventory(str(tmp_path / "source"), str(tmp_path / "inventory"), parallel=False)
