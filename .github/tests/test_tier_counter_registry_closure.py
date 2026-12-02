@@ -51,6 +51,7 @@ with (_path_patch.object(sys, "path", sys.path.copy())
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
     from runtime_universe import EXCLUDED_PARTS, repo_root  # noqa: E402
+    from ast_census import CensusVisitor  # noqa: E402
 
     #: Increment-helper spellings (definition names and the orchestrator's
     #: underscore import aliases).
@@ -129,12 +130,12 @@ def _registered_tiers(tree: ast.Module, path: Path) -> set[str]:
     raise AssertionError(f"{path}: {_REGISTRY_FUNC} not found")
 
 
-class _Collector(ast.NodeVisitor):
+class _Collector(CensusVisitor):
     """Per-module collection with enclosing-function tracking."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
-        self._visitors = {}
+        super().__init__()
         self.func_stack: list[ast.FunctionDef | ast.AsyncFunctionDef] = []
         self.literal_tiers: set[str] = set()
         # (lineno, name_id, enclosing funcdef or None)
@@ -146,16 +147,6 @@ class _Collector(ast.NodeVisitor):
         # every call in the module, keyed by callee name — for
         # tier-parameter resolution across the same module set.
         self.calls_by_name: dict[str, list[ast.Call]] = {}
-
-    def visit(self, node: ast.AST):
-        # Callback selection is stable for this collector. Avoid rebuilding
-        # the method name and resolving it for every node in a large module.
-        kind = type(node)
-        visitor = self._visitors.get(kind)
-        if visitor is None:
-            visitor = getattr(self, "visit_" + kind.__name__, self.generic_visit)
-            self._visitors[kind] = visitor
-        return visitor(node)
 
     def _visit_func(self, node) -> None:
         self.func_stack.append(node)
@@ -367,3 +358,33 @@ def test_collector_keeps_calls_dicts_and_nested_function_scopes():
         "increment_tier_dict": 2, "prepare": 1, "finish": 1, "inner": 1,
     }
     assert collector.unresolvable == []
+
+
+def test_shared_census_traversal_matches_stdlib_for_all_candidate_scopes():
+    class ReferenceCollector(_Collector):
+        visit = ast.NodeVisitor.visit
+        generic_visit = ast.NodeVisitor.generic_visit
+        visit_Attribute = ast.NodeVisitor.generic_visit
+        visit_Subscript = ast.NodeVisitor.generic_visit
+        visit_keyword = ast.NodeVisitor.generic_visit
+        visit_arg = ast.NodeVisitor.generic_visit
+        visit_alias = ast.NodeVisitor.generic_visit
+
+    tree = ast.parse(
+        '@decorate(factory())\n'
+        'def outer(tier: annotation() = default()):\n'
+        '    payload = {"type": "chain", "config": build()}\n'
+        '    async def inner(tier="nested"):\n'
+        '        increment_tier_dict({}, tier)\n'
+        '        return [obj.call(v) for v in values() if check(v)]\n'
+        '    increment_tier_dict({}, "fixed")\n'
+        '    return inner()\n')
+    observed, reference = _Collector(Path("owned.py")), ReferenceCollector(Path("owned.py"))
+    observed.visit(tree)
+    reference.visit(tree)
+    assert observed.literal_tiers == reference.literal_tiers
+    assert observed.chain_types == reference.chain_types
+    assert observed.dynamic_sites == reference.dynamic_sites
+    assert observed.unresolvable == reference.unresolvable
+    assert observed.calls_by_name == reference.calls_by_name
+    assert {"decorate", "factory", "annotation", "default", "build", "call", "values", "check", "inner"} <= observed.calls_by_name.keys()
