@@ -243,7 +243,7 @@ finally:
     env = dict(os.environ, HOME=str(tmp_path), XDG_CONFIG_HOME=str(tmp_path / 'config'),
                XDG_CACHE_HOME=str(tmp_path / 'cache'), XDG_DATA_HOME=str(tmp_path / 'data'))
     result = run_standalone_cli(
-        [sys.executable, '-I', '-c', f'import sys; sys.path.insert(0, {str(root)!r})\n' + code, kind],
+        [sys.executable, '-I', '-B', '-c', f'import sys; sys.path.insert(0, {str(root)!r})\n' + code, kind],
         cwd=tmp_path, env=env, stdin=subprocess.DEVNULL,
         capture_output=True, text=True, timeout=30,
     )

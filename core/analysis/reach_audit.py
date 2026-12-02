@@ -114,6 +114,7 @@ class _ClassifyCtx:
     module: str
     target: object          # reachability.InternalFunction
     class_name: str | None = None   # enclosing class, for method qualnames
+    qualified_name: str | None = None  # parser-owned namespace identity
 
 
 # --- precedence stages: each (ctx, R) -> verdict string | None -------------
@@ -262,10 +263,17 @@ def _stage_one_hop(ctx: _ClassifyCtx, R) -> str | None:
     # bare ``mod.m`` form misses it and reads not_called. Try the class-qualified
     # name first (when the item is a method), then the bare form (top-level
     # functions / where the class-qualified form isn't how the file is indexed).
+    if getattr(ctx.target, "definition_id", ""):
+        callers = R.callers_of(ctx.inventory, ctx.target)
+        if callers.definitive:
+            return "called"
     candidates = []
-    if ctx.class_name:
-        candidates.append(f"{ctx.module}.{ctx.class_name}.{ctx.name}")
-    candidates.append(f"{ctx.module}.{ctx.name}")
+    if ctx.qualified_name:
+        candidates.append(ctx.qualified_name)
+    else:
+        if ctx.class_name:
+            candidates.append(f"{ctx.module}.{ctx.class_name}.{ctx.name}")
+        candidates.append(f"{ctx.module}.{ctx.name}")
     verdicts = []
     for qn in candidates:
         try:
@@ -437,14 +445,22 @@ def classify_reachability(
     """
     from core.analysis import reach_verdict_log
     from core.analysis import reachability as R
+    selected = R._select_item_by_line(_candidate_items(inventory, file_path, name), line)
+    physical = [item for item in selected if item.get("definition_id")]
+    ambiguous = len({item["definition_id"] for item in physical}) > 1
+    item = physical[0] if len(physical) == 1 else None
+    target = R.InternalFunction(file_path=file_path, name=name,
+                                line=int(item["line_start"]) if item else line,
+                                definition_id=item["definition_id"] if item else "")
     ctx = _ClassifyCtx(
         inventory=inventory, file_path=file_path, name=name, line=line,
         module=module,
-        target=R.InternalFunction(file_path=file_path, name=name, line=line),
+        target=target,
         class_name=_lookup_class_name(inventory, file_path, name, line),
+        qualified_name=item.get("qualified_name") if item else None,
     )
     verdict = "uncertain"
-    for stage in PRECEDENCE:
+    for stage in (() if ambiguous else PRECEDENCE):
         result = stage(ctx, R)
         if result:
             verdict = result

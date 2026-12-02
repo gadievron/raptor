@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from core.testing.reachability_state import isolated_reachability_caches
 
+import hashlib
+
 import pytest
 
 from core.inventory.call_graph import (
@@ -258,7 +260,11 @@ def test_syntax_error_returns_empty():
 
 def test_empty_file():
     g = extract_call_graph_javascript("")
-    assert g == FileCallGraph()
+    # Empty semantic graph still carries the extractor's source provenance.
+    assert g == FileCallGraph(
+        unresolved_call_schema=2,
+        unresolved_source_sha256=hashlib.sha256(b"").hexdigest(),
+    )
 
 
 def test_round_trip_through_dict():

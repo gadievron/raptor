@@ -585,13 +585,18 @@ def test_dead_island_no_path_from_entry():
     assert _er(inv, "app.c", "island_b", 5) == "no_path_from_entry"
 
 
-def test_go_exported_is_entry_unexported_orphan_dead():
-    inv = _entry_inv(
-        "svc.go", "go",
-        [_fn("Handler", 1, "exported"), _fn("helper", 5),
-         _fn("orphan", 9)],
-        [{"caller": "Handler", "chain": ["helper"], "line": 2}],
-    )
+def _captured_go_entry_inventory(tmp_path, source, filename="svc.go"):
+    pytest.importorskip("tree_sitter_go")
+    from core.inventory import build_inventory
+    root = tmp_path / "source"
+    root.mkdir()
+    (root / filename).write_text(source)
+    return build_inventory(str(root), str(tmp_path / "inventory"), parallel=False)
+
+
+def test_go_exported_is_entry_unexported_orphan_dead(tmp_path):
+    inv = _captured_go_entry_inventory(tmp_path,
+        "package svc; func Handler(){ helper() }\n\n\n\nfunc helper(){}\n\n\n\nfunc orphan(){}\n")
     assert _er(inv, "svc.go", "Handler", 1) == "reachable"
     assert _er(inv, "svc.go", "helper", 5) == "reachable"
     assert _er(inv, "svc.go", "orphan", 9) == "no_path_from_entry"
@@ -833,13 +838,10 @@ def test_java_plain_method_stays_uncertain():
     assert _er(inv, "P.java", "compute", 1) == "uncertain"
 
 
-def test_go_init_is_entry():
-    # Adversarial FN: Go runs every `func init()` at package load, so init
-    # and its callees are reachable even with no explicit caller.
-    inv = _entry_inv(
-        "p.go", "go", [_fn("init", 1), _fn("setup", 5)],
-        [{"caller": "init", "chain": ["setup"], "line": 2}],
-    )
+def test_go_init_is_entry(tmp_path):
+    # init runs at package load without any explicit caller.
+    inv = _captured_go_entry_inventory(tmp_path,
+        "package svc; func init(){ setup() }\n\n\n\nfunc setup(){}\n", filename="p.go")
     assert _er(inv, "p.go", "init", 1) == "reachable"
     assert _er(inv, "p.go", "setup", 5) == "reachable"
 

@@ -352,7 +352,9 @@ def test_syntax_error_returns_empty_or_partial():
 
 def test_empty_file():
     g = extract_call_graph_go("")
-    assert g == FileCallGraph()
+    assert g.graph_quality_schema == 1
+    assert not g.calls and not g.quality_losses and not g.parse_errors
+    assert FileCallGraph.from_dict(g.to_dict()) == g
 
 
 def test_round_trip_through_dict():

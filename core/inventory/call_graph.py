@@ -156,6 +156,11 @@ INDIRECTION_DYNAMIC_IMPORT = "dynamic_import"   # JS import(<var>) / require(<va
 # still an over-approximation SOURCE, never absence evidence.
 _DISPATCH_TABLE_VALUE_CAP = 64
 INDIRECTION_BRACKET_DISPATCH = "bracket_dispatch"  # JS obj[<var>](...) / Py HANDLERS[k]()
+INDIRECTION_INCOMPLETE_PARSE = "incomplete_parse"  # Missing/recovered parse cannot prove absence.
+INDIRECTION_UNRESOLVED_CALL = "unresolved_call"  # Observed Go call lacks exact identity.
+INDIRECTION_MACRO_EXPANSION = "macro_expansion"  # Rust token trees do not expose expanded calls.
+
+_UNRESOLVED_CALL_CAP = 2000
 INDIRECTION_EVAL = "eval"                        # JS eval / new Function
 
 # --- argument-fact caps ----------------------------------------------------
@@ -411,6 +416,15 @@ class CallSite:
     receiver_class: str | None = None
     argument_identifiers: list[str] = field(default_factory=list)
     receiver_type: str | None = None
+    start_byte: int | None = field(default=None, kw_only=True)
+    end_byte: int | None = field(default=None, kw_only=True)
+    scope_id: str | None = field(default=None, kw_only=True)
+    caller_definition_id: str | None = field(default=None, kw_only=True)
+    lookup_complete: bool = field(default=False, kw_only=True)
+    absolute: bool = field(default=False, kw_only=True)
+    lookup_mode: str = field(default="unknown", kw_only=True)
+    caller_status: str = field(default="legacy", kw_only=True)
+    callee_status: str = field(default="known", kw_only=True)
 
 
 @dataclass(slots=True)
@@ -442,6 +456,20 @@ class DecoratedFunction:
     decorator_args: list[CallArgumentFacts | None] = field(
         default_factory=list,
     )
+
+
+@dataclass(slots=True)
+class UnresolvedCallSite:
+    """An observed call whose identity cannot produce a named graph edge.
+
+    Unknown caller is distinct from module scope (caller=None, unknown=False).
+    Safe known chain/caller components remain advisory context, not edges.
+    """
+    line: int
+    caller: str | None
+    caller_unknown: bool
+    chain: list[str]
+    reasons: list[str]
 
 
 @dataclass(slots=True)
@@ -612,6 +640,11 @@ class IncludeDefine:
 class FileCallGraph:
     """All call-graph data for one Python file.
 
+    ``unresolved_calls`` retains observed Go calls that lack exact identity;
+    their unknown caller is distinct from module scope. Old serialized graphs
+    omit the additive field and deserialize to an empty list. Such old Go
+    records are invalidated by the builder extraction-semantics fingerprint.
+
     ``getattr_targets`` records the literal string second-arguments
     seen in ``getattr(obj, "name")(...)`` calls. The resolver uses
     this to detect "the file is plausibly calling target_func via
@@ -723,6 +756,21 @@ class FileCallGraph:
     # this field, never a stored label).
     direct_access_guard: dict | None = None
 
+    # Appended: older positional FileCallGraph construction retains its order.
+    unresolved_calls: list[UnresolvedCallSite] = field(default_factory=list)
+    graph_quality_schema: int = field(default=0, kw_only=True)
+    quality_losses: dict[str, int] = field(default_factory=dict, kw_only=True)
+    unresolved_call_schema: int = field(default=0, kw_only=True)
+    unresolved_call_observations: list[dict] = field(default_factory=list, kw_only=True)
+    unresolved_calls_omitted: int = field(default=0, kw_only=True)
+    unresolved_parse_incomplete: bool = field(default=False, kw_only=True)
+    unresolved_source_sha256: str = field(default="", kw_only=True)
+    excluded_regions: list[dict] = field(default_factory=list, kw_only=True)
+    symbol_schema: int = field(default=0, kw_only=True)
+    scopes: list[dict] = field(default_factory=list, kw_only=True)
+    definitions: list[dict] = field(default_factory=list, kw_only=True)
+    lookup_complete: bool = field(default=False, kw_only=True)
+
     def to_dict(self) -> dict:
         # Default-None fields (``caller``, ``receiver_class``) are
         # omitted from each call dict — they're set on a small minority
@@ -766,6 +814,14 @@ class FileCallGraph:
                 entry["argument_identifiers"] = [
                     intern(a) for a in c.argument_identifiers
                 ]
+            if self.symbol_schema:
+                entry.update(start_byte=c.start_byte, end_byte=c.end_byte, scope_id=c.scope_id,
+                             caller_definition_id=c.caller_definition_id,
+                             lookup_complete=c.lookup_complete, absolute=c.absolute, lookup_mode=c.lookup_mode)
+            if self.graph_quality_schema:
+                entry.update(caller_status=c.caller_status, callee_status=c.callee_status,
+                             caller_definition_id=c.caller_definition_id,
+                             start_byte=c.start_byte, end_byte=c.end_byte)
             calls.append(entry)
 
         # Intern import keys + values — the same dependency name
@@ -800,6 +856,20 @@ class FileCallGraph:
             ],
             "relative_imports": [list(ri) for ri in self.relative_imports],
         }
+        if self.graph_quality_schema:
+            out.update(graph_quality_schema=self.graph_quality_schema, definitions=self.definitions,
+                       quality_losses=dict(self.quality_losses), parse_errors=self.parse_errors)
+        if self.unresolved_call_schema:
+            out.update(unresolved_call_schema=self.unresolved_call_schema,
+                       unresolved_call_observations=[dict(call) for call in self.unresolved_call_observations],
+                       unresolved_calls_omitted=self.unresolved_calls_omitted,
+                       unresolved_parse_incomplete=self.unresolved_parse_incomplete,
+                       unresolved_source_sha256=self.unresolved_source_sha256)
+        if self.symbol_schema:
+            out["parse_errors"] = self.parse_errors
+            out.update(symbol_schema=self.symbol_schema, scopes=self.scopes,
+                       definitions=self.definitions, lookup_complete=self.lookup_complete,
+                       excluded_regions=self.excluded_regions)
         # Omit ``package_name`` when unset — Python / JS / TS files
         # all carry ``None`` here, which is the majority of any
         # mixed-language repo's files.
@@ -839,6 +909,16 @@ class FileCallGraph:
                  "args": c.args.to_dict()}
                 for c in self.string_ref_calls
             ]
+        if self.unresolved_calls:
+            out["unresolved_calls"] = [
+                {"line": call.line, "caller": call.caller,
+                 "caller_unknown": call.caller_unknown, "chain": list(call.chain),
+                 "reasons": list(call.reasons)} for call in self.unresolved_calls
+            ]
+            out["unresolved_call_count"] = len(self.unresolved_calls)
+            out["indirection"] = sorted(self.indirection | {INDIRECTION_UNRESOLVED_CALL})
+        if self.parse_errors:
+            out["parse_errors"] = True
         # Include layer: keys present exactly when extraction ran
         # (even if empty), so downstream can tell "no includes" from
         # "pre-edge-layer record" and backfill only the latter.
@@ -872,10 +952,22 @@ class FileCallGraph:
                         c.get("argument_identifiers") or []
                     ),
                     receiver_type=c.get("receiver_type"),
+                    start_byte=c.get("start_byte"), end_byte=c.get("end_byte"), scope_id=c.get("scope_id"),
+                    caller_definition_id=c.get("caller_definition_id"),
+                    lookup_complete=c.get("lookup_complete") is True,
+                    absolute=c.get("absolute") is True, lookup_mode=c.get("lookup_mode") or "unknown",
+                    caller_status=c.get("caller_status") or "legacy",
+                    callee_status=c.get("callee_status") or "known",
                 )
                 for c in (d.get("calls") or [])
             ],
-            indirection=set(d.get("indirection") or []),
+            unresolved_calls=[UnresolvedCallSite(
+                line=int(c.get("line") or 0), caller=c.get("caller"),
+                caller_unknown=bool(c.get("caller_unknown", True)),
+                chain=list(c.get("chain") or []), reasons=list(c.get("reasons") or []),
+            ) for c in (d.get("unresolved_calls") or [])],
+            indirection=set(d.get("indirection") or []) | (
+                {INDIRECTION_UNRESOLVED_CALL} if d.get("unresolved_calls") else set()),
             getattr_targets=set(d.get("getattr_targets") or []),
             classes=[
                 ClassDef(
@@ -896,6 +988,18 @@ class FileCallGraph:
                 for df in (d.get("decorated_functions") or [])
             ],
             package_name=d.get("package_name"),
+            graph_quality_schema=int(d.get("graph_quality_schema") or 0),
+            quality_losses=dict(d.get("quality_losses") or {}),
+            unresolved_call_schema=int(d.get("unresolved_call_schema") or 0),
+            unresolved_call_observations=[dict(call) for call in (d.get("unresolved_call_observations") or []) if isinstance(call, dict)],
+            unresolved_calls_omitted=max(0, int(d.get("unresolved_calls_omitted") or 0)),
+            unresolved_parse_incomplete=d.get("unresolved_parse_incomplete") is True,
+            unresolved_source_sha256=d.get("unresolved_source_sha256") or "",
+            excluded_regions=list(d.get("excluded_regions") or []),
+            symbol_schema=int(d.get("symbol_schema") or 0),
+            scopes=list(d.get("scopes") or []),
+            definitions=list(d.get("definitions") or []),
+            lookup_complete=d.get("lookup_complete") is True,
             relative_imports=[
                 (int(r[0] or 0), str(r[1] or ""), str(r[2] or ""),
                  r[3] if len(r) > 3 else None)
@@ -972,6 +1076,48 @@ class FileCallGraph:
         )
 
 
+
+
+def _record_unresolved_call(graph: FileCallGraph, node: Any, caller: str | None,
+                            reason: str, *, offsets: list[int] | None = None) -> None:
+    """Retain a discarded invocation; names are never guessed or evaluated."""
+    graph.indirection.add(INDIRECTION_UNRESOLVED_CALL)
+    if len(graph.unresolved_call_observations) >= _UNRESOLVED_CALL_CAP:
+        graph.unresolved_calls_omitted += 1
+        return
+    if isinstance(node, ast.AST):
+        line = getattr(node, "lineno", 0)
+        end_line = getattr(node, "end_lineno", line)
+        column = getattr(node, "col_offset", 0)
+        end_column = getattr(node, "end_col_offset", column)
+        start = offsets[line - 1] + column if offsets and line else None
+        end = offsets[end_line - 1] + end_column if offsets and end_line else None
+    else:
+        line, column = node.start_point[0] + 1, node.start_point[1]
+        start, end = node.start_byte, node.end_byte
+    graph.unresolved_call_observations.append({"start_byte": start, "end_byte": end,
+        "line": line, "column": column, "caller": caller, "reason": reason})
+
+
+def _stamp_call_extraction(graph: FileCallGraph, content: str, tree: Any = None,
+                           *, python_parsed: bool = False) -> FileCallGraph:
+    """Version the captured static view, retaining unsupported-source loss."""
+    raw = content.encode("utf-8", errors="replace")
+    graph.unresolved_call_schema = 2
+    graph.unresolved_source_sha256 = hashlib.sha256(raw).hexdigest()
+    if not python_parsed:
+        root = tree.root_node if tree is not None else None
+        matching = (root is not None and root.start_byte == 0
+                    and root.end_byte == len(raw) and root.text == raw)
+        graph.unresolved_parse_incomplete = not matching or root is None or bool(root.has_error)
+        if graph.unresolved_parse_incomplete:
+            graph.indirection.add(INDIRECTION_INCOMPLETE_PARSE)
+        if not matching:
+            # Foreign-node offsets cannot be attributed to this source capture.
+            graph.unresolved_call_observations.clear()
+    return graph
+
+
 def _attach_symbol_scopes(graph: FileCallGraph, content: str, language: str, tree: Any) -> FileCallGraph:
     """Bind graph facts to parser-owned lexical regions, without target execution."""
     from core.inventory.symbols import analyse_symbols
@@ -999,6 +1145,8 @@ def _attach_symbol_scopes(graph: FileCallGraph, content: str, language: str, tre
         graph.excluded_regions.extend({"start_byte": r["start_byte"], "end_byte": r["end_byte"],
                                        "reason": "unrepresented_call"} for r in missing)
     return graph
+
+
 def _argument_facts_from(raw: object) -> CallArgumentFacts:
     """Argument facts from a serialised value of unknown shape —
     non-dicts degrade to the empty default."""
@@ -1067,12 +1215,11 @@ def extract_call_graph_python(content: str) -> FileCallGraph:
     """Walk a Python source string and return its
     :class:`FileCallGraph`.
 
-    Returns an empty graph (no imports, no calls, no indirection)
-    on syntax errors — a malformed file shouldn't blow up the
-    inventory build, and the resolver treats "no data" as "no
-    evidence", which collapses to NOT_CALLED for the function in
-    question (correct: a file we can't parse can't demonstrably
-    call anything).
+    Returns a graph with no resolved calls and an incomplete-parse
+    uncertainty flag on syntax errors. A malformed file must neither
+    crash inventory construction nor establish absence. The resolver treats "no data" as "no
+    evidence". Parse failure carries uncertainty: an unavailable graph
+    cannot demonstrate that the source does not call a target.
     """
     try:
         with warnings.catch_warnings():
@@ -1080,18 +1227,73 @@ def extract_call_graph_python(content: str) -> FileCallGraph:
             tree = ast.parse(content)
     except SyntaxError as e:
         logger.debug("call_graph: skip unparseable file (%s)", e)
-        return FileCallGraph()
+        return _stamp_call_extraction(FileCallGraph(), content)
 
-    walker = _PythonCallGraph()
+    walker = _PythonCallGraph(content)
     walker.visit(tree)
-    return walker.graph
+    return _stamp_call_extraction(walker.graph, content, python_parsed=True)
+
+
+def _stable_annotated_dispatch_tables(tree: ast.AST) -> set[str]:
+    """Bounded admission for additional typed-table heuristic observations.
+
+    A table with visible rebinding, shadowing, mutation or escape is not a
+    syntactically closed literal table. Refusing this optimization retains opaque subscript
+    markers; even admitted tables remain heuristic dynamic edges.
+    """
+    nodes: list[ast.AST] = []
+    parents: dict[int, ast.AST | None] = {}
+    candidates: dict[str, list[ast.AnnAssign]] = {}
+    stack: list[tuple[ast.AST, ast.AST | None, bool]] = [(tree, None, False)]
+    while stack:
+        node, parent, nested = stack.pop()
+        if len(nodes) >= 65_536:
+            return set()
+        nodes.append(node)
+        parents[id(node)] = parent
+        if (not nested and isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name) and isinstance(node.value, ast.Dict)):
+            candidates.setdefault(node.target.id, []).append(node)
+        nested = nested or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda))
+        stack.extend((child, node, nested) for child in ast.iter_child_nodes(node))
+    eligible = {name for name, assignments in candidates.items() if len(assignments) == 1}
+    if not eligible:
+        return set()
+    refused: set[str] = set()
+    for node in nodes:
+        if isinstance(node, ast.Name) and node.id in eligible:
+            parent = parents[id(node)]
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                if parent is not candidates[node.id][0] or parent.target is not node:
+                    refused.add(node.id)
+            else:
+                grandparent = parents.get(id(parent))
+                if not (isinstance(parent, ast.Subscript) and parent.value is node
+                        and isinstance(grandparent, ast.Call) and grandparent.func is parent):
+                    refused.add(node.id)
+        name = getattr(node, "name", None)
+        if isinstance(name, str) and name in eligible:
+            refused.add(name)
+        if isinstance(node, ast.arg) and node.arg in eligible:
+            refused.add(node.arg)
+        if isinstance(node, ast.alias):
+            refused.add(node.asname or node.name.split(".")[0])
+        if isinstance(node, (ast.Global, ast.Nonlocal)):
+            refused.update(node.names)
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in ("exec", "eval", "globals", "locals", "vars", "setattr", "delattr")):
+            return set()
+    return eligible - refused
 
 
 class _PythonCallGraph(ast.NodeVisitor):
     """Single-pass AST walk emitting imports + call sites + flags."""
 
-    def __init__(self) -> None:
+    def __init__(self, content: str = "") -> None:
         self.graph = FileCallGraph()
+        self._byte_offsets = [0]
+        for line in content.split("\n")[:-1]:
+            self._byte_offsets.append(self._byte_offsets[-1] + len(line.encode("utf-8")) + 1)
         # Stack of enclosing function names, top is innermost.
         self._enclosing: list[str] = []
         # Stack of enclosing ClassDefs, top is innermost. Used to
@@ -1100,6 +1302,11 @@ class _PythonCallGraph(ast.NodeVisitor):
         # nested classes; we only consider the innermost element
         # when tagging calls.
         self._class_stack: list[ClassDef] = []
+        self._typed_dispatch_tables: set[str] = set()
+
+    def visit_Module(self, node: ast.Module) -> None:
+        self._typed_dispatch_tables = _stable_annotated_dispatch_tables(node)
+        self.generic_visit(node)
 
     # ------------------------------------------------------------------
     # Imports
@@ -1279,15 +1486,7 @@ class _PythonCallGraph(ast.NodeVisitor):
                 and len(node.targets) == 1
                 and isinstance(node.targets[0], ast.Name)
                 and isinstance(node.value, ast.Dict)):
-            chains: list[list[str]] = []
-            for value in node.value.values:
-                if len(chains) >= _DISPATCH_TABLE_VALUE_CAP:
-                    break
-                chain = _attribute_chain(value)
-                if chain is not None:
-                    chains.append(chain)
-            if chains:
-                self.graph.dispatch_tables[node.targets[0].id] = chains
+            self._record_dispatch_table(node.targets[0].id, node.value)
         # Module-scope ``NAME = Chain(...)`` constructor assignments —
         # the object-binding fact behind instance-receiver joins
         # (``app = Flask(__name__)`` types every later ``app.<m>``).
@@ -1303,14 +1502,26 @@ class _PythonCallGraph(ast.NodeVisitor):
         # Annotated form of the constructor assignment
         # (``app: Flask = Flask(__name__)``) — common in typed
         # codebases, same binding semantics as the bare form.
-        # Dispatch-table harvesting stays Assign-only (an annotated
-        # dict-of-functions table is rare enough not to warrant the
-        # extra shape).
+        # Closed annotated literal tables share the existing bounded
+        # heuristic channel; mutable/shadowed/escaping tables stay opaque.
         if (not self._enclosing and not self._class_stack
                 and isinstance(node.target, ast.Name)
                 and node.value is not None):
+            if node.target.id in self._typed_dispatch_tables and isinstance(node.value, ast.Dict):
+                self._record_dispatch_table(node.target.id, node.value)
             self._record_constructed(node.target.id, node.value)
         self.generic_visit(node)
+
+    def _record_dispatch_table(self, name: str, value: ast.Dict) -> None:
+        chains: list[list[str]] = []
+        for item in value.values:
+            if len(chains) >= _DISPATCH_TABLE_VALUE_CAP:
+                break
+            chain = _attribute_chain(item)
+            if chain is not None:
+                chains.append(chain)
+        if chains:
+            self.graph.dispatch_tables[name] = chains
 
     def _record_constructed(self, name: str, value: ast.AST) -> None:
         """Record one module-scope constructor assignment when the
@@ -1344,8 +1555,8 @@ class _PythonCallGraph(ast.NodeVisitor):
             # channel. Without a tail name to narrow, treat it like
             # opaque getattr: any target in the file's reverse
             # closure could be the runtime callee. Other non-name
-            # forms (``(lambda x: …)()``, ``f()()``) carry no
-            # callable-name signal and stay invisible.
+            # forms have no callable-name signal and retain explicit loss.
+            root_chain = None
             if isinstance(node.func, ast.Subscript):
                 self.graph.indirection.add(INDIRECTION_BRACKET_DISPATCH)
                 # Record the subscript ROOT when it has a static name
@@ -1361,6 +1572,15 @@ class _PythonCallGraph(ast.NodeVisitor):
                         caller=(self._enclosing[-1]
                                 if self._enclosing else None),
                     ))
+            modeled = isinstance(node.func, ast.Subscript) and root_chain is not None
+            if isinstance(node.func, ast.Call):
+                inner = _attribute_chain(node.func.func)
+                modeled = bool(inner and _is_builtin_call(inner, "getattr", self.graph.imports)
+                               and len(node.func.args) >= 2)
+            if not modeled:
+                caller = self._enclosing[-1] if self._enclosing else None
+                reason = "call_result" if isinstance(node.func, ast.Call) else "computed_callee"
+                _record_unresolved_call(self.graph, node, caller, reason, offsets=self._byte_offsets)
             self.generic_visit(node)
             return
 
@@ -1608,13 +1828,13 @@ def extract_call_graph_javascript(
         if language in ("typescript", "tsx"):
             ts_ts = _import_grammar("tree_sitter_typescript")
             if ts_ts is None:
-                return FileCallGraph()
+                return _stamp_call_extraction(FileCallGraph(), content)
             language_fn = (ts_ts.language_typescript
                            if language == "typescript" else ts_ts.language_tsx)
         else:
             ts_js = _import_grammar("tree_sitter_javascript")
             if ts_js is None:
-                return FileCallGraph()
+                return _stamp_call_extraction(FileCallGraph(), content)
             language_fn = ts_js.language
 
         try:
@@ -1622,11 +1842,11 @@ def extract_call_graph_javascript(
             tree = parser.parse(content.encode("utf-8", errors="replace"))
         except Exception as e:                          # noqa: BLE001
             logger.debug("call_graph: %s parse failed (%s)", language, e)
-            return FileCallGraph()
+            return _stamp_call_extraction(FileCallGraph(), content)
 
     walker = _JsCallGraph()
     walker.walk(tree.root_node)
-    return walker.graph
+    return _stamp_call_extraction(walker.graph, content, tree)
 
 
 class _JsCallGraph:
@@ -2052,6 +2272,7 @@ class _JsCallGraph:
         """
         callee = self._call_callee(node)
         if callee is None:
+            _record_unresolved_call(self.graph, node, self._enclosing[-1] if self._enclosing else None, "unsupported_expression")
             return
 
         # Dynamic ``import(...)`` — callee is the keyword.
@@ -2069,6 +2290,8 @@ class _JsCallGraph:
             literal = self._subscript_string_literal(callee)
             if literal is not None:
                 self.graph.getattr_targets.add(literal)
+            else:
+                _record_unresolved_call(self.graph, node, self._enclosing[-1] if self._enclosing else None, "computed_callee")
             return
 
         # Bare-name and chain calls.
@@ -2080,6 +2303,8 @@ class _JsCallGraph:
                 cls = self._first_child_of_type(callee, (self._IDENT_NODE,))
                 if cls is not None and cls.text.decode() == "Function":
                     self.graph.indirection.add(INDIRECTION_EVAL)
+                    return
+            _record_unresolved_call(self.graph, node, self._enclosing[-1] if self._enclosing else None, "complex_receiver")
             return
 
         # ``eval('...')`` — bare-name; also flag.
@@ -2450,11 +2675,28 @@ def extract_call_graph_go(
     """
     tree = _ts_tree(content, "tree_sitter_go", "Go", _tree)
     if tree is None:
-        return FileCallGraph()
-
-    walker = _GoCallGraph()
+        return FileCallGraph(graph_quality_schema=1, quality_losses={"parser_unavailable": 1}, indirection={INDIRECTION_INCOMPLETE_PARSE})
+    raw = content.encode("utf-8", errors="replace")
+    root = tree.root_node
+    source_tree_current = (root.start_byte == 0 and root.end_byte == len(raw) and root.text == raw)
+    from core.inventory.extractors import _ts_language
+    expected_language = _ts_language("go")
+    grammar_current = expected_language is not None and tree.language == expected_language
+    walker = _GoCallGraph(raw, grammar_current)
+    if not source_tree_current:
+        walker._loss("source_tree_mismatch")
+    walker.graph.parse_errors = bool(root.has_error)
+    if root.has_error:
+        walker.graph.indirection.add(INDIRECTION_INCOMPLETE_PARSE)
+        walker._loss("parse_error")
     walker.walk(tree.root_node)
-    return walker.graph
+    if tree.root_node.has_error:
+        walker.graph.parse_errors = True
+        walker.graph.indirection.add(INDIRECTION_INCOMPLETE_PARSE)
+    graph = _stamp_call_extraction(walker.graph, content, tree)
+    if not grammar_current:
+        graph.unresolved_parse_incomplete = True
+    return graph
 
 
 class _GoCallGraph:
@@ -2478,45 +2720,204 @@ class _GoCallGraph:
     _METHOD_DECL_NODE = "method_declaration"
     _PKG_CLAUSE_NODE = "package_clause"
 
-    def __init__(self) -> None:
-        self.graph = FileCallGraph()
-        self._enclosing: list[str] = []
+    def __init__(self, source: bytes = b"", grammar_current: bool = True) -> None:
+        self._grammar_current = grammar_current
+        self._source_matches = False
+        self.graph = FileCallGraph(graph_quality_schema=1)
+        self._source = source
+        self._source_sha256 = hashlib.sha256(source).hexdigest()
+        self._caller_ids: list[str | None] = []
+        self._enclosing: list[str | None] = []
+        self._value_bindings: list[set[str]] = []
+        self._package_values: set[str] = set()
+        self._interface_methods: dict[str | None, set[str]] = {}
+        self._parameter_methods: list[dict[str | None, set[str]]] = []
+
+    def _loss(self, reason: str) -> None:
+        self.graph.quality_losses[reason] = self.graph.quality_losses.get(reason, 0) + 1
+
+    def _token(self, node) -> str | None:
+        from core.inventory._go_names import go_token_name
+        return go_token_name(node, self._source) if self._source_matches else None
+
+    def _bound_values(self, declaration) -> set[str]:
+        """Conservatively retain value shadowing before namespace resolution.
+
+        This does not infer function values or receiver types. A complete raw
+        name remains an observation, but a value call has an unknown target.
+        """
+        names: set[str] = set()
+        pending = [declaration]
+        while pending:
+            node = pending.pop()
+            if node is not declaration and node.type in (self._FUNC_DECL_NODE, self._METHOD_DECL_NODE, "func_literal"):
+                continue  # each function owns its bindings; avoid nested rescans
+            candidates = []
+            if node.type in ("parameter_declaration", "variadic_parameter_declaration", "var_spec"):
+                candidates = node.children_by_field_name("name")
+            elif node.type in ("short_var_declaration", "range_clause", "receive_statement"):
+                left = node.child_by_field_name("left")
+                if left is not None:
+                    candidates = [left] if left.type == self._IDENT_NODE else left.named_children
+            for candidate in candidates:
+                if candidate.type == self._IDENT_NODE:
+                    name = self._token(candidate)
+                    if name is not None:
+                        names.add(name)
+            pending.extend(node.named_children)
+        return names
+
+    def _collect_package_values(self, root) -> None:
+        """Capture package declarations, without following initializer scopes.
+
+        These are value bindings, not inferred function targets. Keep physical
+        name spans so the inventory can join package scope across source files.
+        """
+        if not self._source_matches or root.type != "source_file":
+            return
+        from core.inventory._go_names import go_definition_id
+        for declaration in root.named_children:
+            if declaration.type != "var_declaration":
+                continue
+            pending = list(declaration.named_children)
+            while pending:
+                spec = pending.pop()
+                if spec.type == "var_spec_list":
+                    pending.extend(spec.named_children)
+                    continue
+                if spec.type != "var_spec":
+                    continue
+                names = spec.children_by_field_name("name")
+                if not names:
+                    self._loss("package_binding_identity")
+                for token in names:
+                    # A blank declaration does not introduce a usable binding.
+                    if token.type == self._BLANK_IDENT_NODE or token.text == b"_":
+                        continue
+                    name = self._token(token)
+                    if name is None:
+                        self._loss("package_binding_identity")
+                        continue
+                    self._package_values.add(name)
+                    self.graph.definitions.append({
+                        "id": go_definition_id(token, self._source_sha256),
+                        "name": name, "kind": "package_value",
+                        "line_start": token.start_point[0] + 1,
+                        "line_end": token.end_point[0] + 1,
+                        "start_byte": token.start_byte, "end_byte": token.end_byte,
+                    })
+                # Do not recurse into values: a func literal may contain local
+                # declarations whose scope never extends to the package.
+
+    def _collect_interfaces(self, root) -> None:
+        """Only explicit methods on uniquely declared file-local interface types."""
+        if not self._source_matches:
+            return
+        seen: set[str] = set()
+        for declaration in root.named_children:
+            if declaration.type != "type_declaration":
+                continue
+            for spec in declaration.named_children:
+                name = self._token(spec.child_by_field_name("name"))
+                if name is None:
+                    continue
+                if name in seen:
+                    self._interface_methods.pop(name, None)
+                    continue
+                seen.add(name)
+                body = spec.child_by_field_name("type")
+                if (spec.type != "type_spec" or spec.has_error
+                        or spec.child_by_field_name("type_parameters") is not None
+                        or body is None or body.type != "interface_type"):
+                    continue
+                methods = {method for member in body.named_children
+                           if member.type == "method_elem"
+                           and (method := self._token(member.child_by_field_name("name"))) is not None}
+                self._interface_methods[name] = methods
+
+    def _typed_parameter_methods(self, declaration) -> dict[str | None, set[str]]:
+        """A directly typed interface parameter constrains the selected method name.
+
+        Local type declarations or shadowing/rebinding refuse this refinement;
+        arbitrary function-valued fields and unknown receiver types stay opaque.
+        """
+        if (declaration.type != self._FUNC_DECL_NODE or len(self._enclosing) != 1
+                or declaration.child_by_field_name("type_parameters") is not None):
+            return {}  # receiver/outer generic type shadowing is not resolved here
+        parameters = declaration.child_by_field_name("parameters")
+        if parameters is None:
+            return {}
+        result: dict[str | None, set[str]] = {}
+        for parameter in parameters.named_children:
+            typ = parameter.child_by_field_name("type")
+            if typ is None or typ.type != "type_identifier":
+                continue
+            methods = self._interface_methods.get(self._token(typ))
+            if not methods:
+                continue
+            for token in parameter.children_by_field_name("name"):
+                name = self._token(token)
+                if name is not None:
+                    result[name] = methods
+        pending = list(declaration.child_by_field_name("body").named_children) if declaration.child_by_field_name("body") else []
+        while pending:
+            node = pending.pop()
+            if node.type in (self._FUNC_DECL_NODE, self._METHOD_DECL_NODE, "func_literal"):
+                continue
+            if node.type == "type_declaration":
+                return {}  # local type shadowing needs lexical type resolution
+            names = []
+            if node.type in ("var_spec", "parameter_declaration", "variadic_parameter_declaration"):
+                names = node.children_by_field_name("name")
+            elif node.type in ("short_var_declaration", "assignment_statement", "range_clause", "receive_statement"):
+                left = node.child_by_field_name("left")
+                if left is not None:
+                    names = [left] if left.type == self._IDENT_NODE else left.named_children
+            for token in names:
+                result.pop(self._token(token), None)
+            pending.extend(node.named_children)
+        return result
 
     def walk(self, node) -> None:
+        self._source_tree_current = (node.start_byte == 0 and node.end_byte == len(self._source)
+                                     and node.text == self._source)
+        self._source_matches = self._grammar_current and self._source_tree_current
+        if not self._source_matches:
+            self.graph.parse_errors = True
+            self.graph.indirection.add(INDIRECTION_INCOMPLETE_PARSE)
+            self._loss("source_or_grammar_mismatch")
+        self._collect_package_values(node)
+        self._collect_interfaces(node)
         _drive_visit(self, node)
 
     def _visit(self, node):
         """Generator visitor (driven by ``_drive_visit``). Push/pop
         enclosing-function stack so ``CallSite.caller`` carries the
         innermost named function."""
-        if node.type == self._FUNC_DECL_NODE:
-            name = self._first_child_of_type(
-                node, (self._IDENT_NODE,),
-            )
-            self._enclosing.append(
-                name.text.decode() if name else "<anon>"
-            )
+        if node.type in (self._FUNC_DECL_NODE, self._METHOD_DECL_NODE, "func_literal"):
+            from core.inventory._go_names import go_declaration_name, go_definition_id
+            name = (go_declaration_name(node, self._source)
+                    if self._source_matches and node.type != "func_literal" else None)
+            if name is None:
+                self._loss("caller_identity")
+            definition_id = go_definition_id(node, self._source_sha256) if name is not None else None
+            if definition_id is not None:
+                self.graph.definitions.append({"id": definition_id, "name": name, "kind": "function",
+                    "line_start": node.start_point[0] + 1, "line_end": node.end_point[0] + 1,
+                    "start_byte": node.start_byte, "end_byte": node.end_byte,
+                    "method": node.type == self._METHOD_DECL_NODE})
+            self._enclosing.append(name)
+            self._caller_ids.append(definition_id)
+            self._value_bindings.append(self._bound_values(node))
+            self._parameter_methods.append(self._typed_parameter_methods(node))
             try:
                 for child in node.children:
                     yield child
             finally:
                 self._enclosing.pop()
-            return
-
-        if node.type == self._METHOD_DECL_NODE:
-            # ``func (r Recv) Name() {}`` — the function name is a
-            # ``field_identifier`` child, not the receiver's identifier.
-            name = self._first_child_of_type(
-                node, (self._FIELD_IDENT_NODE,),
-            )
-            self._enclosing.append(
-                name.text.decode() if name else "<anon>"
-            )
-            try:
-                for child in node.children:
-                    yield child
-            finally:
-                self._enclosing.pop()
+                self._caller_ids.pop()
+                self._value_bindings.pop()
+                self._parameter_methods.pop()
             return
 
         if node.type == self._IMPORT_DECL_NODE:
@@ -2538,9 +2939,9 @@ class _GoCallGraph:
             )
             if pkg_ident is not None:
                 try:
-                    self.graph.package_name = pkg_ident.text.decode(
-                        "utf-8", errors="replace",
-                    ).strip()
+                    self.graph.package_name = self._token(pkg_ident)
+                    if self.graph.package_name is None:
+                        self._loss("package_identity")
                 except AttributeError:
                     # tree-sitter Node.text is None on a malformed
                     # package clause — keep walking.
@@ -2579,8 +2980,11 @@ class _GoCallGraph:
           * ``. "errors"``      → dot import; flag wildcard.
           * ``_ "x"``           → blank; no binding.
         """
+        if not self._source_matches:
+            return
         path = self._import_path(spec)
         if path is None:
+            self._loss("import_identity")
             return
         # First non-string named child (if any) is the binding hint.
         binding = None
@@ -2604,9 +3008,16 @@ class _GoCallGraph:
                 # no calls of this package will appear in this file.
                 return
             if binding.type == self._PKG_IDENT_NODE:
-                self.graph.imports[binding.text.decode()] = path
+                name = self._token(binding)
+                if name is None or spec.has_error:
+                    self._loss("import_identity")
+                else:
+                    self.graph.imports[name] = path
                 return
 
+        if binding is not None or spec.has_error:
+            self._loss("import_identity")
+            return
         # Bare import: bind the LAST segment plus convention-aware
         # aliases (versioned modules / hyphenated dirs). Don't
         # overwrite existing bindings — Go's "first import wins"
@@ -2636,17 +3047,43 @@ class _GoCallGraph:
 
           * Plain ``foo()`` and ``a.b.c()`` → recorded as CallSite.
           * Anything reaching through ``reflect.*`` → flag.
-          * Type assertions / function values / method-on-value
-            calls — not recorded as CallSites (no statically
-            resolvable qualified name).
+          * Calls without exact caller/callee/argument identity are
+            retained as unresolved events, never named edges.
         """
         callee = self._call_callee(node)
-        if callee is None:
-            return
-
-        chain = self._callee_chain(callee)
+        chain = self._callee_chain(callee) if callee is not None else None
+        original_arguments = self._original_identifier_args(node)
+        original_caller = self._enclosing[-1] if self._enclosing else None
+        original_unknown = bool(self._enclosing) and original_caller is None
+        original_reasons = []
+        if original_unknown:
+            original_reasons.append("caller_identity")
         if chain is None:
-            return
+            original_reasons.append("callee_unresolved")
+        if original_arguments is None:
+            original_reasons.append("argument_identity")
+        if original_reasons:
+            self.graph.unresolved_calls.append(UnresolvedCallSite(
+                node.start_point[0] + 1 if self._source_tree_current else 0,
+                original_caller, original_unknown, chain or [], original_reasons))
+            self.graph.indirection.add(INDIRECTION_UNRESOLVED_CALL)
+            _record_unresolved_call(self.graph, node, original_caller, "+".join(original_reasons))
+            if self.graph.unresolved_call_observations:
+                self.graph.unresolved_call_observations[-1].update(
+                    chain=list(chain or []), caller_status=("unknown" if original_unknown else
+                          "known" if original_caller is not None else "module"),
+                    callee_status="known" if chain else "unknown")
+            if original_unknown or chain is None:
+                self._loss("caller_identity" if original_unknown else "callee_identity")
+                return  # DATA stays in both loss lanes, never a fabricated source edge.
+        value_dispatch = bool(chain and (
+            any(chain[0] in scope for scope in self._value_bindings)
+            or (chain[0] in self._package_values and chain[0] not in self.graph.imports)
+        ))
+        method_candidate = bool(chain and len(chain) == 2 and self._parameter_methods
+                                and chain[1] in self._parameter_methods[-1].get(chain[0], ()))
+        if not chain or (value_dispatch and not method_candidate):
+            self._loss("callee_identity")
 
         # Reflect-based dispatch is Go's analog of Python's getattr.
         # ``reflect.ValueOf(...).MethodByName("name").Call(...)`` —
@@ -2661,9 +3098,13 @@ class _GoCallGraph:
         caller = self._enclosing[-1] if self._enclosing else None
         self.graph.calls.append(CallSite(
             line=node.start_point[0] + 1,
-            chain=chain,
+            chain=chain or [],
             caller=caller,
-            argument_identifiers=self._call_identifier_args(node),
+            caller_definition_id=self._caller_ids[-1] if self._caller_ids else None,
+            caller_status=("known" if caller is not None else "unknown" if self._enclosing else "module"),
+            callee_status="candidate" if method_candidate else "known" if chain and not value_dispatch else "unknown",
+            start_byte=node.start_byte, end_byte=node.end_byte,
+            argument_identifiers=(self._call_identifier_args(node) if original_arguments is not None else []),
         ))
 
     def _call_callee(self, call_node):
@@ -2674,6 +3115,44 @@ class _GoCallGraph:
             if c.is_named:
                 return c
         return None
+
+    def _original_identifier_args(self, call_node) -> list[str] | None:
+        """Bare-identifier argument names at this call site, in order.
+
+        ``http.HandleFunc("/x", handler)`` → ``["handler"]`` (string
+        literal skipped — only identifiers are recorded).
+        ``router.GET("/users", listUsers, authMW)`` →
+        ``["listUsers", "authMW"]``.
+        ``f(struct{}{})`` → ``[]`` (composite literal not an
+        identifier).
+        ``f(obj.Method)`` → ``[]`` (selector_expression not a bare
+        identifier; method values aren't recorded here — the
+        load-bearing case for framework-registration detection is
+        bare function references defined in the file).
+
+        Used by the resolver to detect function-as-argument
+        registration patterns (net/http ``HandleFunc``, gin/echo
+        ``GET/POST/...``, chi ``Get/Post/...``). Empty list when no
+        identifier args present — vast majority of call sites.
+        """
+        args = None
+        for c in call_node.children:
+            if c.type == self._ARG_LIST_NODE:
+                args = c
+                break
+        if args is None:
+            return []
+        out: list[str] = []
+        for c in args.children:
+            if not c.is_named:
+                continue
+            if c.type == self._IDENT_NODE:
+                name = self._identifier(c)
+                if name is None:
+                    return None
+                out.append(name)
+        return out
+
 
     def _call_identifier_args(self, call_node) -> list[str]:
         """Bare-identifier argument names at this call site, in order.
@@ -2706,7 +3185,14 @@ class _GoCallGraph:
             if not c.is_named:
                 continue
             if c.type == self._IDENT_NODE:
-                out.append(c.text.decode())
+                name = self._token(c)
+                if (name is None or any(name in scope for scope in self._value_bindings)
+                        or (name in self._package_values and name not in self.graph.imports)):
+                    self._loss("registration_identity")
+                elif len(out) < _ARG_POSITIONAL_CAP:
+                    out.append(name)
+                else:
+                    self._loss("registration_truncated")
         return out
 
     def _callee_chain(self, callee) -> list[str] | None:
@@ -2714,7 +3200,8 @@ class _GoCallGraph:
         ``foo.Bar`` → ``["foo", "Bar"]``;
         ``foo.Bar.Baz`` → ``["foo", "Bar", "Baz"]``."""
         if callee.type == self._IDENT_NODE:
-            return [callee.text.decode()]
+            name = self._token(callee)
+            return [name] if name is not None else None
         if callee.type == self._SELECTOR_NODE:
             parts: list[str] = []
             cur = callee
@@ -2727,7 +3214,10 @@ class _GoCallGraph:
                 )
                 if field is None:
                     return None
-                parts.append(field.text.decode())
+                name = self._token(field)
+                if name is None:
+                    return None
+                parts.append(name)
                 # Operand is the first named child.
                 operand = None
                 for c in cur.children:
@@ -2736,10 +3226,21 @@ class _GoCallGraph:
                         break
                 cur = operand
             if cur is not None and cur.type == self._IDENT_NODE:
-                parts.append(cur.text.decode())
+                name = self._token(cur)
+                if name is None:
+                    return None
+                parts.append(name)
                 return list(reversed(parts))
             return None
         return None
+
+    def _identifier(self, node) -> str | None:
+        from ._go_names import source_identifier
+
+        name = source_identifier(node, self._source) if self._source_matches else None
+        if name is None:
+            self.graph.indirection.add(INDIRECTION_INCOMPLETE_PARSE)
+        return name
 
     # ------------------------------------------------------------------
     # Helpers (shared shape with the JS extractor — duplicated to
@@ -2810,11 +3311,11 @@ def extract_call_graph_java(
     """
     tree = _ts_tree(content, "tree_sitter_java", "Java", _tree)
     if tree is None:
-        return FileCallGraph()
+        return _stamp_call_extraction(FileCallGraph(), content)
 
     walker = _JavaCallGraph()
     walker.walk(tree.root_node)
-    return walker.graph
+    return _stamp_call_extraction(walker.graph, content, tree)
 
 
 class _JavaCallGraph:
@@ -3174,6 +3675,7 @@ class _JavaCallGraph:
         """
         chain = self._invocation_chain(node)
         if chain is None:
+            _record_unresolved_call(self.graph, node, self._enclosing[-1] if self._enclosing else None, "complex_receiver")
             return
 
         # Reflective dispatch — Java's analog of Python's
@@ -3365,17 +3867,18 @@ def extract_call_graph_rust(
 
     Type-erased dispatch (``Any::downcast{,_ref,_mut}``, ``transmute``)
     hides the concrete target, so a file using it is flagged
-    ``INDIRECTION_REFLECT`` (its functions hedge to UNCERTAIN). Macros are
-    NOT flagged: macro invocations are ubiquitous in Rust and blanket-
-    masking every macro-using file would gut the not_called signal —
-    macro-generated call edges remain a documented limitation.
+    ``INDIRECTION_REFLECT``. Macro invocations carry
+    ``INDIRECTION_MACRO_EXPANSION``: an unexpanded token tree cannot
+    establish that a target has no callers.
     """
     tree = _ts_tree(content, "tree_sitter_rust", "Rust", _tree)
     if tree is None:
-        return FileCallGraph()
+        return FileCallGraph(indirection={INDIRECTION_INCOMPLETE_PARSE})
 
     walker = _RustCallGraph()
     walker.walk(tree.root_node)
+    if tree.root_node.has_error:
+        walker.graph.indirection.add(INDIRECTION_INCOMPLETE_PARSE)
     return walker.graph
 
 
@@ -3427,6 +3930,20 @@ class _RustCallGraph:
         _drive_visit(self, node)
 
     def _visit(self, node: Node):
+        if node.type == "macro_invocation":
+            self.graph.indirection.add(INDIRECTION_MACRO_EXPANSION)
+        if node.type in ("attribute_item", "inner_attribute_item"):
+            attribute = next((c for c in node.named_children if c.type == "attribute"), None)
+            name = attribute.child_by_field_name("name") if attribute is not None else None
+            if name is None and attribute is not None:
+                name = next((c for c in attribute.named_children if c.type in (
+                    "identifier", "scoped_identifier")), None)
+            # Small, closed seed of non-expanding built-in attributes. Unknown
+            # attributes can be procedural macros or alter external linkage.
+            inert = {b"repr", b"allow", b"warn", b"deny", b"forbid", b"inline", b"cold",
+                     b"must_use", b"non_exhaustive"}
+            if name is None or name.text not in inert:
+                self.graph.indirection.add(INDIRECTION_MACRO_EXPANSION)
         if node.type == self._FUNCTION_ITEM:
             name = self._first_child_of_type(node, (self._IDENT,))
             method_name = name.text.decode() if name else "<anon>"
@@ -5809,11 +6326,11 @@ def extract_call_graph_c(
     """
     tree = _ts_tree(content, "tree_sitter_c", "C", _tree)
     if tree is None:
-        return FileCallGraph()
+        return _stamp_call_extraction(FileCallGraph(), content)
 
     walker = _CCallGraph()
     walker.walk(tree.root_node)
-    return walker.graph
+    return _stamp_call_extraction(walker.graph, content, tree)
 
 
 class _CCallGraph:
@@ -6033,10 +6550,12 @@ class _CCallGraph:
                 callee_node = c
                 break
         if callee_node is None:
+            _record_unresolved_call(self.graph, node, self._enclosing[-1] if self._enclosing else None, "unsupported_expression")
             return
 
         chain, is_fn_pointer = self._callee_chain(callee_node)
         if chain is None:
+            _record_unresolved_call(self.graph, node, self._enclosing[-1] if self._enclosing else None, "computed_callee")
             return
 
         if is_fn_pointer or (len(chain) == 1 and chain[0] in self._fn_ptr_vars):
@@ -6970,10 +7489,12 @@ def extract_call_graph_lua(
     """
     tree = _ts_tree(content, "tree_sitter_lua", "Lua", _tree)
     if tree is None:
-        return FileCallGraph()
+        return FileCallGraph(indirection={INDIRECTION_INCOMPLETE_PARSE})
 
     walker = _LuaCallGraph()
     walker.walk(tree.root_node)
+    if tree.root_node.has_error:
+        walker.graph.indirection.add(INDIRECTION_INCOMPLETE_PARSE)
     return walker.graph
 
 
@@ -7195,11 +7716,11 @@ def extract_call_graph_scala(
     """
     tree = _ts_tree(content, "tree_sitter_scala", "Scala", _tree)
     if tree is None:
-        return FileCallGraph()
+        return _stamp_call_extraction(FileCallGraph(), content)
 
     walker = _ScalaCallGraph()
     walker.walk(tree.root_node)
-    return walker.graph
+    return _stamp_call_extraction(walker.graph, content, tree)
 
 
 class _ScalaCallGraph:
@@ -7351,6 +7872,7 @@ class _ScalaCallGraph:
             None,
         )
         if callee is None:
+            _record_unresolved_call(self.graph, node, self._enclosing[-1] if self._enclosing else None, "unsupported_expression")
             return
         chain = _flatten_dotted_chain(
             callee,
@@ -7358,6 +7880,7 @@ class _ScalaCallGraph:
             binary_types=(self._FIELD_EXPR,),
         )
         if chain is None:
+            _record_unresolved_call(self.graph, node, self._enclosing[-1] if self._enclosing else None, "complex_receiver")
             return
         caller = self._enclosing[-1] if self._enclosing else None
         receiver_class: str | None = None
@@ -7458,11 +7981,11 @@ def extract_call_graph_kotlin(
     """
     tree = _ts_tree(content, "tree_sitter_kotlin", "Kotlin", _tree)
     if tree is None:
-        return FileCallGraph()
+        return _stamp_call_extraction(FileCallGraph(), content)
 
     walker = _KotlinCallGraph()
     walker.walk(tree.root_node)
-    return walker.graph
+    return _stamp_call_extraction(walker.graph, content, tree)
 
 
 class _KotlinCallGraph:
@@ -7597,6 +8120,7 @@ class _KotlinCallGraph:
             None,
         )
         if callee is None:
+            _record_unresolved_call(self.graph, node, self._enclosing[-1] if self._enclosing else None, "unsupported_expression")
             return
         chain = _flatten_dotted_chain(
             callee,
@@ -7605,6 +8129,7 @@ class _KotlinCallGraph:
             this_types=(self._THIS_EXPR,),
         )
         if chain is None:
+            _record_unresolved_call(self.graph, node, self._enclosing[-1] if self._enclosing else None, "complex_receiver")
             return
         caller = self._enclosing[-1] if self._enclosing else None
         receiver_class: str | None = None
@@ -7664,11 +8189,11 @@ def extract_call_graph_swift(
     """
     tree = _ts_tree(content, "tree_sitter_swift", "Swift", _tree)
     if tree is None:
-        return FileCallGraph()
+        return _stamp_call_extraction(FileCallGraph(), content)
 
     walker = _SwiftCallGraph()
     walker.walk(tree.root_node)
-    return walker.graph
+    return _stamp_call_extraction(walker.graph, content, tree)
 
 
 class _SwiftCallGraph:
@@ -7818,6 +8343,7 @@ class _SwiftCallGraph:
             None,
         )
         if callee is None:
+            _record_unresolved_call(self.graph, node, self._enclosing[-1] if self._enclosing else None, "unsupported_expression")
             return
         chain = _flatten_dotted_chain(
             callee,
@@ -7827,6 +8353,7 @@ class _SwiftCallGraph:
             member_wrapper="navigation_suffix",
         )
         if chain is None:
+            _record_unresolved_call(self.graph, node, self._enclosing[-1] if self._enclosing else None, "complex_receiver")
             return
         caller = self._enclosing[-1] if self._enclosing else None
         receiver_class: str | None = None
@@ -7866,34 +8393,6 @@ class _SwiftCallGraph:
 # ---------------------------------------------------------------------------
 
 #: Extension → (language label, extractor kwargs) for the loader below.
-_EXT_TO_LANGUAGE: dict[str, tuple[str, dict[str, Any]]] = {
-    ".py": ("python", {}),
-    ".js": ("javascript", {}),
-    ".jsx": ("javascript", {}),
-    ".mjs": ("javascript", {}),
-    ".cjs": ("javascript", {}),
-    ".ts": ("javascript", {"language": "typescript"}),
-    ".tsx": ("javascript", {"language": "tsx"}),
-    ".go": ("go", {}),
-    ".java": ("java", {}),
-    ".rs": ("rust", {}),
-    ".rb": ("ruby", {}),
-    ".cs": ("csharp", {}),
-    ".php": ("php", {}),
-    ".c": ("c", {}),
-    ".h": ("c", {}),
-    ".cc": ("cpp", {}),
-    ".cpp": ("cpp", {}),
-    ".cxx": ("cpp", {}),
-    ".hpp": ("cpp", {}),
-    ".hh": ("cpp", {}),
-    ".hxx": ("cpp", {}),
-    ".lua": ("lua", {}),
-    ".scala": ("scala", {}),
-    ".kt": ("kotlin", {}),
-    ".kts": ("kotlin", {}),
-    ".swift": ("swift", {}),
-}
 
 _LOADER_SKIP_DIRS = frozenset({
     ".git", "node_modules", "__pycache__", ".tox", ".venv", "venv",
@@ -7902,11 +8401,9 @@ _LOADER_SKIP_DIRS = frozenset({
 
 
 def _extractor_for(ext: str):
-    """Extractor callable for a file extension, or None."""
-    entry = _EXT_TO_LANGUAGE.get(ext.lower())
-    if entry is None:
-        return None
-    return _extractor_for_language(entry[0], entry[1])
+    """Use canonical language detection, then the graph's explicit aliases."""
+    from core.inventory.languages import detect_language
+    return _extractor_for_language(detect_language("source" + ext))
 
 
 #: Checklist language label → (extractor suffix, kwargs) when they differ.
@@ -7989,7 +8486,7 @@ _EST_STR_FLOOR = 8             # never below one pointer per reference
 _EST_CALL_SITE_BYTES = 230     # CallSite + two list headers + line int
 _EST_ENTRY_BYTES = 130         # small tuple/dict-entry shaped records
 _EST_RECORD_BYTES = 190        # slots record instances (ClassDef, ...)
-_EST_GRAPH_BASE_BYTES = 700    # empty FileCallGraph + field containers
+_EST_GRAPH_BASE_BYTES = 900    # Includes unresolved-event list/dict capacity conservatively
 #: Base charge for one :class:`CallArgumentFacts` before per-fact
 #: charges — the measured deep size of an EMPTY instance (96 B slots
 #: object + 28 B int + 3 x 56 B empty lists + 4 x 64 B empty dicts =
@@ -8063,6 +8560,8 @@ def _est_symbol_payload(values: "Iterable[object]", seen: set[int] | None = None
         elif type(value) is list or type(value) is tuple or type(value) is set or type(value) is frozenset:
             pending.extend(value)
     return total
+
+
 def _est_call_sites(sites: "Iterable[CallSite]") -> int:
     """Charge one run of :class:`CallSite` records.
 
@@ -8081,9 +8580,17 @@ def _est_call_sites(sites: "Iterable[CallSite]") -> int:
     prev_caller = None
     prev_recv_class = None
     prev_recv_type = None
+    symbol_seen: set[int] = set()
     for c in sites:
         total += (_EST_CALL_SITE_BYTES + _est_strs(c.chain)
                   + _est_strs(c.argument_identifiers))
+        # Seven new slots exist even when a language has no symbol records.
+        # Leaf/header memory is measured separately, without counting the
+        # temporary argument tuple as retained graph storage.
+        total += 9 * 8 + _est_symbol_payload((
+            c.start_byte, c.end_byte, c.scope_id, c.caller_definition_id,
+            c.lookup_complete, c.absolute, c.lookup_mode,
+            c.caller_status, c.callee_status), symbol_seen)
         caller = c.caller
         if caller is not None and caller is not prev_caller:
             total += getsizeof(caller)
@@ -8116,12 +8623,22 @@ def estimate_call_graph_bytes(graph: FileCallGraph) -> int:
     """
     getsizeof = sys.getsizeof
     total = _EST_GRAPH_BASE_BYTES
+    total += _est_symbol_payload((graph.scopes, graph.definitions, graph.excluded_regions))
+    # Additional quality/generalized-loss fields coexist with the original Go API.
+    total += 7 * 8 + _est_symbol_payload((
+        graph.graph_quality_schema, graph.quality_losses,
+        graph.unresolved_call_schema, graph.unresolved_call_observations,
+        graph.unresolved_calls_omitted, graph.unresolved_parse_incomplete,
+        graph.unresolved_source_sha256))
     for k, v in graph.imports.items():
         total += 60 + getsizeof(k) + getsizeof(v)
     total += _est_call_sites(graph.calls)
     total += _est_call_sites(graph.subscript_calls)
     for s in graph.indirection:
         total += 20 + getsizeof(s)
+    for call in graph.unresolved_calls:
+        total += (_EST_CALL_SITE_BYTES + _est_strs(call.chain) + _est_strs(call.reasons)
+                  + (getsizeof(call.caller) if call.caller is not None else 0))
     for s in graph.getattr_targets:
         total += 20 + getsizeof(s)
     for cls_def in graph.classes:
@@ -8218,9 +8735,15 @@ def iter_call_graph_candidates(
             )
             for fname in sorted(filenames):
                 p = Path(dirpath) / fname
-                if p.suffix.lower() in _EXT_TO_LANGUAGE:
+                hint = None
+                extractor = _extractor_for(p.suffix)
+                if extractor is None and not p.suffix:
+                    from core.inventory.languages import detect_language_from_shebang
+                    hint = detect_language_from_shebang(str(p))
+                    extractor = _extractor_for_language(hint)
+                if extractor is not None:
                     candidates.append(
-                        (p.relative_to(root).as_posix(), p, None))
+                        (p.relative_to(root).as_posix(), p, hint))
     return candidates
 
 
@@ -8328,7 +8851,7 @@ def load_call_graphs(
         # fragments to php/asm/c) — honour it first; pure-suffix
         # dispatch is the checklist-less fallback.
         extractor = _extractor_for_language(decl_language)
-        if extractor is None and path.suffix.lower() not in _EXT_TO_LANGUAGE:
+        if extractor is None and _extractor_for(path.suffix) is None:
             continue
         try:
             if path.stat().st_size > max_bytes:

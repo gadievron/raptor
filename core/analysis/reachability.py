@@ -78,7 +78,7 @@ import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Union
+from typing import TYPE_CHECKING, Any, Union
 from collections.abc import Iterable
 
 from . import _reach_cache
@@ -87,6 +87,9 @@ from core.inventory.call_graph import (
     INDIRECTION_DUNDER_IMPORT,
     INDIRECTION_DYNAMIC_IMPORT,
     INDIRECTION_EVAL,
+    INDIRECTION_MACRO_EXPANSION,
+    INDIRECTION_INCOMPLETE_PARSE,
+    INDIRECTION_UNRESOLVED_CALL,
     INDIRECTION_FN_POINTER,
     INDIRECTION_GETATTR,
     INDIRECTION_GETATTR_OPAQUE,
@@ -157,6 +160,9 @@ _MASKING_FLAGS: set[str] = {
     INDIRECTION_BRACKET_DISPATCH,
     INDIRECTION_DYNAMIC_IMPORT,
     INDIRECTION_EVAL,
+    INDIRECTION_MACRO_EXPANSION,
+    INDIRECTION_INCOMPLETE_PARSE,
+    INDIRECTION_UNRESOLVED_CALL,
     INDIRECTION_REFLECT,
     INDIRECTION_FN_POINTER,
 }
@@ -178,6 +184,9 @@ _OPAQUE_MASKING_FLAGS: set[str] = {
     INDIRECTION_BRACKET_DISPATCH,
     INDIRECTION_DYNAMIC_IMPORT,
     INDIRECTION_EVAL,
+    INDIRECTION_MACRO_EXPANSION,
+    INDIRECTION_INCOMPLETE_PARSE,
+    INDIRECTION_UNRESOLVED_CALL,
     INDIRECTION_REFLECT,
     # C/C++ ``(*fp)(...)`` / known-fn-pointer-var calls: the extractor
     # records the POINTER VARIABLE's name in the chain, never the
@@ -239,6 +248,7 @@ class _FunctionCalledIndex:
     # consulted independent of the per-token candidate buckets, because
     # the macro-defining file may not otherwise mention the target.
     macro_targets: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    go_package_values: dict[tuple[str, str], dict[str, frozenset[str]]] = field(default_factory=dict, kw_only=True)
 
 
 # Keyed on ``id(inventory)``; identity-checked on read so a fresh
@@ -329,6 +339,57 @@ def _get_bo_item_index(
 _MAX_IMPORT_BOUND_SEGMENTS = 32
 
 
+def _unresolved_call_loss(cg: dict) -> bool:
+    """Unrepresented calls are loss evidence, never invented graph edges."""
+    return bool(cg.get("unresolved_calls") or cg.get("unresolved_call_observations") or cg.get("unresolved_calls_omitted")
+                or cg.get("unresolved_parse_incomplete")
+                or "unresolved_call" in (cg.get("indirection") or []))
+
+
+def _go_package_key(file_record: dict) -> tuple[str, str] | None:
+    graph = file_record.get("call_graph") or {}
+    package = graph.get("package_name")
+    if graph.get("graph_quality_schema") != 1 or not isinstance(package, str) or not package:
+        return None
+    path = (file_record.get("path") or "").replace("\\", "/")
+    return path.rpartition("/")[0], package
+
+
+def _go_package_value_index(files: list) -> dict:
+    """Captured declarations only; directories with equal package names differ."""
+    values: dict = {}
+    for record in files:
+        if not isinstance(record, dict):
+            continue
+        key = _go_package_key(record)
+        if key is None:
+            continue
+        path = (record.get("path") or "").replace("\\", "/")
+        for definition in (record.get("call_graph") or {}).get("definitions", []):
+            if definition.get("kind") == "package_value":
+                values.setdefault(key, {}).setdefault(definition["name"], set()).add(path)
+    return {key: {name: frozenset(paths) for name, paths in names.items()}
+            for key, names in values.items()}
+
+
+def _go_is_package_value(file_record: dict, name: str, values: dict) -> bool:
+    graph = file_record.get("call_graph") or {}
+    if name in (graph.get("imports") or {}):
+        return False  # imports are file-scoped and shadow sibling package values
+    origins = values.get(_go_package_key(file_record), {}).get(name, ())
+    # _test.go declarations do not enter production builds. Test callers may
+    # see both; production callers must retain their independent direct edges.
+    path = (file_record.get("path") or "").replace("\\", "/")
+    return bool(origins) and (_is_test_file(path)
+                             or any(not _is_test_file(origin) for origin in origins))
+
+
+def _go_package_value_call(file_record: dict, call: dict, values: dict) -> bool:
+    chain = call.get("chain") or []
+    return bool(call.get("callee_status") == "known" and chain
+                and _go_is_package_value(file_record, chain[0], values))
+
+
 def _build_function_called_index(
     inventory: dict[str, Any],
 ) -> _FunctionCalledIndex:
@@ -337,6 +398,7 @@ def _build_function_called_index(
     non_wildcard: set[int] = set()
     wildcard: set[int] = set()
     macro_targets: dict[str, set[str]] = {}
+    go_package_values = _go_package_value_index(files)
 
     def _add(token: str, i: int) -> None:
         if not token:
@@ -346,9 +408,13 @@ def _build_function_called_index(
     for i, fr in enumerate(files):
         if not isinstance(fr, dict):
             continue
+        if fr.get("language") in _NAMESPACE_LANGUAGES or _go_graph_loss(fr, go_package_values):
+            non_wildcard.add(i)
         cg = fr.get("call_graph")
         if not cg:
             continue
+        if _unresolved_call_loss(cg):
+            non_wildcard.add(i)
         # Imports: target_module matches `bound == target_module`,
         # `bound == target_dot_func`, or `bound.startswith(
         # target_module + ".")`. Indexing every dotted prefix of
@@ -404,6 +470,7 @@ def _build_function_called_index(
         macro_targets={
             k: tuple(sorted(v)) for k, v in macro_targets.items()
         },
+        go_package_values=go_package_values,
     )
 
 
@@ -495,6 +562,8 @@ def function_called(
     candidate_idx.update(index.files_with_non_wildcard_masking)
     candidate_idx.update(index.files_with_wildcard_import)
 
+    namespace_environment = None
+    namespace_physical_names = {}
     for i in sorted(candidate_idx):
         file_record = files[i]
         if not isinstance(file_record, dict):
@@ -502,11 +571,49 @@ def function_called(
         path = file_record.get("path") or ""
         if exclude_test_files and _is_test_file(path):
             continue
+        if _go_graph_loss(file_record, index.go_package_values):
+            uncertain_reasons.append((path, "go_graph_identity_loss"))
+            if (file_record.get("call_graph") or {}).get("graph_quality_schema") != 1:
+                continue
         cg = file_record.get("call_graph")
         if not cg:
+            if file_record.get("language") in _NAMESPACE_LANGUAGES:
+                uncertain_reasons.append((path, "namespace_lookup_incomplete"))
+            continue
+        if _unresolved_call_loss(cg):
+            uncertain_reasons.append((path, "unresolved_call"))
+        if file_record.get("language") in _NAMESPACE_LANGUAGES:
+            if namespace_environment is None:
+                namespace_environment = _namespace_environment(
+                    inventory, _get_or_build_index(inventory, exclude_test_files=exclude_test_files))
+                namespace_physical_names = {fn: d["qualified_name"] for records in namespace_environment[1].values()
+                                            for fn, d in records}
+            if _namespace_global_loss(cg):
+                uncertain_reasons.append((path, "namespace_lookup_incomplete"))
+            for call in cg.get("calls", []):
+                targets, complete = _namespace_call_targets(file_record, call, namespace_environment)
+                names = [namespace_physical_names.get(t) if isinstance(t, InternalFunction) else t.qualified_name
+                         for t in targets]
+                if file_record.get("language") == "php":
+                    names = [name.casefold() if name else name for name in names]
+                    requested_name = qualified_name.casefold()
+                else:
+                    requested_name = qualified_name
+                if complete and requested_name in names:
+                    evidence.append((path, int(call.get("line") or 0)))
+                elif not complete and ((call.get("chain") or [])[-1:] == [target_func]
+                        or (file_record.get("language") == "php" and call.get("chain")
+                            and call["chain"][-1].casefold() == target_func.casefold())):
+                    uncertain_reasons.append((path, "namespace_lookup_unresolved"))
             continue
         imports = cg.get("imports") or {}
         calls = cg.get("calls") or []
+        if cg.get("graph_quality_schema") == 1:
+            if any(call.get("callee_status") == "candidate"
+                   and (call.get("chain") or [])[-1:] == [target_func] for call in calls):
+                uncertain_reasons.append((path, "go_interface_method_candidate"))
+            calls = [call for call in calls if call.get("callee_status") == "known"
+                     and not _go_package_value_call(file_record, call, index.go_package_values)]
         flags = set(cg.get("indirection") or [])
 
         getattr_targets = set(cg.get("getattr_targets") or [])
@@ -674,7 +781,8 @@ def function_called(
         # which was the hot path after the imports-fast-path fix.
         if non_wildcard_flags:
             file_mentions_tail = (
-                target_func in getattr_targets
+                bool(flags & {INDIRECTION_MACRO_EXPANSION, INDIRECTION_INCOMPLETE_PARSE, INDIRECTION_UNRESOLVED_CALL})
+                or target_func in getattr_targets
                 or any(
                     (c.get("chain") or [])[-1:] == [target_func]
                     for c in calls
@@ -866,7 +974,7 @@ def _is_test_file(path: str) -> bool:
 
 @dataclass(frozen=True)
 class InternalFunction:
-    """A project-defined function. Identity: ``(file_path, name, line)``.
+    """A project-defined function with optional parser-owned physical identity.
 
     ``line`` is the function's ``line_start`` from the inventory's item
     record. Disambiguates two functions with the same name in the same
@@ -876,6 +984,7 @@ class InternalFunction:
     file_path: str
     name: str
     line: int
+    definition_id: str = field(default="", kw_only=True)
 
     def __str__(self) -> str:
         return f"{self.file_path}:{self.name}@{self.line}"
@@ -914,6 +1023,7 @@ class CallersResult:
     documented method-call policy.
     """
 
+    unresolved_files: tuple[str, ...] = field(default=(), kw_only=True)
     definitive: tuple[InternalFunction, ...] = ()
     uncertain: tuple[InternalFunction, ...] = ()
     method_match_overinclusive: tuple[InternalFunction, ...] = ()
@@ -953,6 +1063,7 @@ class CalleesResult:
     the source's internal callee set as incomplete.
     """
 
+    unresolved_files: tuple[str, ...] = field(default=(), kw_only=True)
     definitive: tuple[FunctionId, ...] = ()
     uncertain: tuple[str, ...] = ()
     has_method_dispatch: bool = False
@@ -997,6 +1108,7 @@ class _AdjacencyIndex:
       whose body has a call resolving to the target.
     """
 
+    unresolved_files: set[str] = field(default_factory=set, kw_only=True)
     forward: dict[InternalFunction, set[FunctionId]] = field(default_factory=dict)
     reverse: dict[FunctionId, set[InternalFunction]] = field(default_factory=dict)
     # Uncertain callers are a PER-FILE property: a file-level masking
@@ -1027,6 +1139,9 @@ class _AdjacencyIndex:
     definitions: dict[tuple[str, str], set[InternalFunction]] = (
         field(default_factory=dict)
     )
+    if TYPE_CHECKING:
+        _namespace_environment: tuple[dict, tuple[dict, dict, set, dict]] = field(init=False)
+
     # ``method → owning class name`` (None when method is module-
     # level rather than inside a class body). Lets ``callers_of``
     # narrow method_match by class hierarchy.
@@ -1176,6 +1291,7 @@ def _get_or_build_index(
         return persisted
 
     idx = _AdjacencyIndex()
+    go_package_values = _get_function_called_index(inventory).go_package_values
     test_paths: set[str] = set()
 
     # Pass 1: gather every project-defined function as an
@@ -1184,8 +1300,23 @@ def _get_or_build_index(
         if not isinstance(file_record, dict):
             continue
         path = file_record.get("path") or ""
+        if _go_graph_loss(file_record, go_package_values):
+            idx.unresolved_files.add(path)
         if _is_test_file(path):
             test_paths.add(path)
+        cg = file_record.get("call_graph") or {}
+        if ((file_record.get("language") in _NAMESPACE_LANGUAGES and cg.get("symbol_schema") == 2)
+                or cg.get("graph_quality_schema") == 1):
+            # The graph's declarations came from this exact captured AST. Keep
+            # their physical identities even when a legacy item view lacks IDs;
+            # this does not grant inventory review or coverage credit.
+            for definition in cg.get("definitions", []):
+                if definition.get("kind") != "function":
+                    continue
+                fn = InternalFunction(path, definition["name"], definition["line_start"],
+                                      definition_id=definition["id"])
+                idx.definitions.setdefault((path, fn.name), set()).add(fn)
+            continue
         for item in file_record.get("items", []) or []:
             if not isinstance(item, dict):
                 continue
@@ -1196,10 +1327,16 @@ def _get_or_build_index(
             if not name:
                 continue
             line = int(item.get("line_start") or 0)
-            fn = InternalFunction(file_path=path, name=name, line=line)
+            fn = InternalFunction(file_path=path, name=name, line=line,
+                                  definition_id=item.get("definition_id") or "")
             idx.definitions.setdefault((path, name), set()).add(fn)
 
     idx.test_paths = frozenset(test_paths)
+    go_methods = {(fr.get("path"), definition.get("id"))
+                  for fr in inventory.get("files", []) if isinstance(fr, dict)
+                  and (fr.get("call_graph") or {}).get("graph_quality_schema") == 1
+                  for definition in (fr.get("call_graph") or {}).get("definitions", [])
+                  if definition.get("method")}
 
     # Pass 1.3: scan decorator metadata for framework-callable
     # functions. A decorator chain like ``@app.route(...)`` /
@@ -1224,7 +1361,7 @@ def _get_or_build_index(
             decorators = df.get("decorators") or []
             if not _decorators_indicate_framework_dispatch(decorators):
                 continue
-            candidates = idx.definitions.get((path, df_name), set())
+            candidates: Iterable[InternalFunction] = idx.definitions.get((path, df_name), set())
             for fn in candidates:
                 if fn.line == df_line:
                     idx.framework_callable.add(fn)
@@ -1259,6 +1396,9 @@ def _get_or_build_index(
         for call in cg.get("calls") or []:
             if not isinstance(call, dict):
                 continue
+            if (file_record.get("language") == "go" and
+                    (cg.get("graph_quality_schema") != 1 or not call.get("chain"))):
+                continue
             chain = call.get("chain") or []
             if len(chain) < 2:
                 continue
@@ -1267,11 +1407,15 @@ def _get_or_build_index(
                 continue
             arg_idents = call.get("argument_identifiers") or []
             for ident in arg_idents:
+                if _go_is_package_value(file_record, ident, go_package_values):
+                    continue
                 candidates = idx.definitions.get((path, ident), set())
                 # Function defined in same file — register all
                 # matching InternalFunctions (only one per
                 # (path, name) typically, unless overloaded).
                 for fn in candidates:
+                    if (path, fn.definition_id) in go_methods:
+                        continue
                     idx.framework_registered.add(fn)
 
     # Pass 1.4: capture class metadata from call_graph data. Maps
@@ -1288,6 +1432,8 @@ def _get_or_build_index(
         path = file_record.get("path") or ""
         cg = file_record.get("call_graph")
         if not cg:
+            continue
+        if file_record.get("language") in _NAMESPACE_LANGUAGES:
             continue
         for cls_data in cg.get("classes") or []:
             cls_name = cls_data.get("name")
@@ -1372,12 +1518,22 @@ def _get_or_build_index(
             continue
         path = file_record.get("path") or ""
         cg = file_record.get("call_graph")
-        if cg:
+        if cg and _unresolved_call_loss(cg):
+            idx.unresolved_files.add(path)
+        if cg and not (file_record.get("language") == "go" and cg.get("graph_quality_schema") != 1):
             pkg = cg.get("package_name")
             if pkg:
                 file_packages[path] = pkg
 
+    namespace_paths = {fr.get("path") for fr in inventory.get("files", [])
+                       if isinstance(fr, dict) and fr.get("language") in _NAMESPACE_LANGUAGES}
+    qualified_candidates: dict[str, set[InternalFunction]] = {}
     for (file_path, fn_name), fns in idx.definitions.items():
+        if file_path in namespace_paths:
+            continue
+        fns = {fn for fn in fns if (file_path, fn.definition_id) not in go_methods}
+        if not fns:
+            continue
         # Pick the lowest-line def as canonical — typically the
         # module-level one, which is the only one externally
         # importable. Same-name nested defs aren't reachable from
@@ -1396,7 +1552,15 @@ def _get_or_build_index(
                 package_name=file_packages.get(file_path),
                 class_name=cls_name,
         ):
-            idx.qualified_to_internal.setdefault(candidate, canonical)
+            qualified_candidates.setdefault(candidate, set()).add(canonical)
+
+    namespace_environment = _namespace_environment(inventory, idx)
+    for (_language, _name), records in namespace_environment[1].items():
+        if all(d.get("lookup_complete") and d.get("linkage") != "internal" for _, d in records):
+            for fn, definition in records:
+                qualified_candidates.setdefault(definition["qualified_name"], set()).add(fn)
+    idx.qualified_to_internal.update({name: next(iter(fns))
+                                      for name, fns in qualified_candidates.items() if len(fns) == 1})
 
     # Pass 1.6: ``__init__.py`` re-export aliasing.
     # ``pkg/__init__.py`` doing ``from .helpers import foo`` makes
@@ -1472,18 +1636,54 @@ def _get_or_build_index(
         has_wildcard = INDIRECTION_WILDCARD_IMPORT in flags
 
         for call in cg.get("calls") or []:
+            if _go_package_value_call(file_record, call, go_package_values):
+                continue
+            if ((file_record.get("language") == "go" or cg.get("graph_quality_schema") == 1) and
+                    (cg.get("graph_quality_schema") != 1 or call.get("caller_status") != "known"
+                     or call.get("callee_status") not in ("known", "candidate"))):
+                continue
             chain = list(call.get("chain") or [])  # type: ignore[no-redef]
             if not chain:
                 continue
             line = int(call.get("line", 0) or 0)
             caller_name: str | None = call.get("caller")
-            caller_node = _resolve_caller(idx, path, caller_name, line)
+            if file_record.get("language") in _NAMESPACE_LANGUAGES:
+                caller_node = namespace_environment[0].get((path, call.get("caller_definition_id")))
+                targets, complete = _namespace_call_targets(file_record, call, namespace_environment)
+                if caller_node is not None:
+                    if complete:
+                        for target in targets:
+                            idx.forward.setdefault(caller_node, set()).add(target)
+                            idx.reverse.setdefault(target, set()).add(caller_node)
+                            _record_call_line(call_lines_acc, caller_node, target, line)
+                    else:
+                        tail = chain[-1]
+                        idx.method_match.setdefault(tail, set()).add((caller_node, None))
+                        idx.uncertain_callees.setdefault(caller_node, set()).add(".".join(chain))
+                        idx.has_method_dispatch[caller_node] = True
+                else:
+                    for fn in fns_by_path.get(path, ()):
+                        idx.method_match.setdefault(chain[-1], set()).add((fn, None))
+                        idx.uncertain_callees.setdefault(fn, set()).add(".".join(chain))
+                continue
+            if cg.get("graph_quality_schema") == 1:
+                candidates = idx.definitions.get((path, caller_name), ()) if caller_name is not None else ()
+                caller_node = next((fn for fn in candidates
+                                    if fn.definition_id and fn.definition_id == call.get("caller_definition_id")), None)
+            else:
+                caller_node = _resolve_caller(idx, path, caller_name, line)
             if caller_node is None:
                 # Module-level call OR enclosing function not in the
                 # inventory's items (rare; could happen for code
                 # extracted from a file the items pass skipped).
                 # Edges from "module level" aren't useful for the
                 # primitives we expose; drop them.
+                continue
+
+            if cg.get("graph_quality_schema") == 1 and call.get("callee_status") == "candidate":
+                idx.method_match.setdefault(chain[-1], set()).add((caller_node, None))
+                idx.uncertain_callees.setdefault(caller_node, set()).add(".".join(chain))
+                idx.has_method_dispatch[caller_node] = True
                 continue
 
             callee = _resolve_callee_chain(chain, imports)
@@ -1583,7 +1783,12 @@ def _get_or_build_index(
         # planted 2000×2000 file). The keys we care about are tail
         # names that appear in (a) call chains tail-side, (b)
         # getattr_targets, (c) imports' tail components.
-        if non_wildcard_masking or has_wildcard:
+        # Original Go quality records retain unknown files separately. A
+        # lost invocation does not identify every declaration as its caller.
+        # Preserve the legacy masking join for other/older graph families.
+        if ((non_wildcard_masking or has_wildcard)
+                and not (file_record.get("language") == "go"
+                         and cg.get("graph_quality_schema") == 1)):
             file_internal_fns = fns_by_path.get(path, ())
             mentioned_tails: set[str] = set(getattr_targets)
             for call in cg.get("calls") or []:
@@ -1912,6 +2117,156 @@ def _method_match_compatible(
         # inheritance, dynamic bases). Stay over-inclusive.
         return True
     return target_class in chain
+
+
+
+def _go_graph_loss(file_record: dict, package_values: dict | None = None) -> bool:
+    graph = file_record.get("call_graph") or {}
+    if file_record.get("language") != "go" and graph.get("graph_quality_schema") != 1:
+        return False
+    if package_values and any(
+            _go_package_value_call(file_record, call, package_values)
+            or any(_go_is_package_value(file_record, name, package_values)
+                   for name in call.get("argument_identifiers", []))
+            for call in graph.get("calls", [])):
+        return True
+    return (graph.get("graph_quality_schema") != 1 or bool(graph.get("quality_losses"))
+            # The old masking join is intentionally not a per-function caller
+            # proof. Its original flags still disclose file-level uncertainty.
+            or bool(set(graph.get("indirection") or ()) & _MASKING_FLAGS)
+            or bool(graph.get("parse_errors"))
+            or any(call.get("caller_status") not in ("known", "module")
+                   or call.get("callee_status") not in ("known", "candidate")
+                   or (call.get("callee_status") == "candidate" and len(call.get("chain") or []) != 2)
+                   for call in graph.get("calls", [])))
+
+
+_NAMESPACE_LANGUAGES = frozenset({"cpp", "csharp", "c_sharp", "php", "ruby"})
+
+
+def _namespace_global_loss(cg: dict) -> bool:
+    """Loss with an unknown target cannot be narrowed to one recorded tail."""
+    return (cg.get("symbol_schema") != 2 or bool(cg.get("parse_errors"))
+            or bool(cg.get("excluded_regions")) or bool(cg.get("indirection"))
+            or any("unmodelled_import" in scope.get("lookup_reasons", [])
+                   for scope in cg.get("scopes", [])))
+
+
+def _namespace_environment(inventory: dict, idx: _AdjacencyIndex) -> tuple[dict, dict, set, dict]:
+    cached = getattr(idx, "_namespace_environment", None)
+    if cached is not None and cached[0] is inventory:
+        return cached[1]
+    physical: dict[tuple[str | None, str | None], InternalFunction] = {(fn.file_path, fn.definition_id): fn
+                for fns in idx.definitions.values() for fn in fns if fn.definition_id}
+    qualified: dict[tuple[str | None, str], list[tuple[InternalFunction, dict]]] = {}
+    scope_names: set[tuple[str | None, str]] = set()
+    scopes_by_path: dict[str | None, dict] = {}
+    for fr in inventory.get("files", []):
+        if not isinstance(fr, dict):
+            continue
+        cg = fr.get("call_graph") or {}
+        if cg.get("symbol_schema") != 2:
+            continue
+        language = "csharp" if fr.get("language") == "c_sharp" else fr.get("language")
+        scopes_by_path[fr.get("path")] = {scope["id"]: scope for scope in cg.get("scopes", [])}
+        for scope in cg.get("scopes", []):
+            if scope.get("kind") in ("namespace", "class"):
+                name = ".".join(scope.get("segments", []))
+                scope_names.add((language, name.casefold() if language == "php" else name))
+        for definition in cg.get("definitions", []):
+            fn = physical.get((fr.get("path"), definition.get("id")))
+            name = definition.get("qualified_name")
+            if fn is not None and name:
+                key = (language, name.casefold() if language == "php" else name)
+                qualified.setdefault(key, []).append((fn, definition))
+    result = physical, qualified, scope_names, scopes_by_path
+    idx._namespace_environment = (inventory, result)
+    return result
+
+
+def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict, set, dict]) -> tuple[list[FunctionId], bool]:
+    """Resolve supported literal lexical lookups; never choose a collision winner."""
+    cg = fr.get("call_graph") or {}
+    chain = call.get("chain") or []
+    if cg.get("symbol_schema") != 2 or not chain or cg.get("parse_errors") or cg.get("indirection"):
+        return [], False
+    receiver = call.get("receiver_class")
+    recover_private = (fr.get("language") in ("csharp", "c_sharp") and receiver
+                       and not call.get("lookup_complete"))
+    if not call.get("lookup_complete") and not recover_private:
+        return [], False
+    if fr.get("language") == "ruby" or call.get("receiver_type"):
+        return [], False
+    scopes = environment[3].get(fr.get("path"), {})
+    scope = scopes.get(call.get("scope_id"))
+    if scope is None:
+        return [], False
+    qualified = environment[1]
+    language = "csharp" if fr.get("language") == "c_sharp" else fr.get("language")
+    suffix = ".".join(chain)
+    check_scope = scope
+    while check_scope is not None:
+        if chain[0] in check_scope.get("value_bindings", []):
+            return [], False
+        check_scope = scopes.get(check_scope.get("parent_id"))
+    if cg.get("indirection"):
+        return [], False
+    prefixes: list[str] = []
+    if receiver:
+        if language not in ("cpp", "csharp"):
+            return [], False
+        class_scope = scope
+        while class_scope is not None and class_scope.get("kind") != "class":
+            class_scope = scopes.get(class_scope.get("parent_id"))
+        if class_scope is None or class_scope.get("segments", [])[-1:] != [receiver]:
+            return [], False
+        if len(chain) == 2 and chain[0] == "this":
+            suffix = chain[-1]
+        elif len(chain) != 1:
+            return [], False
+        prefixes = [".".join(class_scope.get("segments", []))]
+    elif call.get("absolute"):
+        prefixes = [""]
+    else:
+        while scope is not None:
+            if not scope.get("lookup_complete"):
+                return [], False
+            if scope.get("kind") != "function":
+                prefix = ".".join(scope.get("segments", []))
+                if prefix not in prefixes:
+                    prefixes.append(prefix)
+            scope = scopes.get(scope.get("parent_id"))
+    for prefix in prefixes:
+        name = f"{prefix}.{suffix}" if prefix else suffix
+        key = (language, name.casefold() if language == "php" else name)
+        candidates = [(fn, d) for fn, d in qualified.get(key, [])
+                      if d.get("linkage") != "internal" or fn.file_path == fr.get("path")]
+        if candidates:
+            if len(candidates) == 1:
+                definition = candidates[0][1]
+                direct = not receiver or definition.get("dispatch") in ("direct", "private-direct")
+                complete = definition.get("lookup_complete") or (
+                    recover_private and definition.get("dispatch") == "private-direct"
+                    and definition.get("identity_complete"))
+                if direct and complete:
+                    return [candidates[0][0]], True
+            return [fn for fn, _ in candidates], False
+        head = f"{prefix}.{chain[0]}" if prefix else chain[0]
+        head_key = (language, head.casefold() if language == "php" else head)
+        if head_key in environment[2]:
+            # A namespace/type head ends lookup even when the requested member
+            # is unavailable. Bare construction must not bind an outer function.
+            return [], False
+    if call.get("absolute") or (call.get("lookup_mode") == "qualified" and prefixes == [""]):
+        return [ExternalFunction(suffix)], True
+    return [], False
+
+
+def _canonical_internal(idx: _AdjacencyIndex, fn: InternalFunction) -> InternalFunction:
+    if fn.definition_id:
+        return fn
+    candidates = [d for d in idx.definitions.get((fn.file_path, fn.name), ()) if not fn.line or d.line == fn.line]
+    return candidates[0] if len(candidates) == 1 else fn
 
 
 def _resolve_caller(
@@ -2334,6 +2689,8 @@ def callers_of(
     # ``callers_of(InternalFunction(...))``. The index canonicalises
     # forward edges to InternalFunction, so without this lookup the
     # External form would silently return 0.
+    if isinstance(target, InternalFunction):
+        target = _canonical_internal(idx, target)
     if isinstance(target, ExternalFunction):
         aliased = idx.qualified_to_internal.get(target.qualified_name)
         if aliased is not None:
@@ -2357,6 +2714,11 @@ def callers_of(
         fn for (fn, _flag) in uncertain_pairs
         if fn not in definitive_set
     }
+
+    if isinstance(target, InternalFunction) and not target.definition_id:
+        physical = [fn for fn in idx.definitions.get((target.file_path, target.name), ()) if not target.line or fn.line == target.line]
+        if len(physical) > 1:
+            uncertain_set.update(caller for fn in physical for caller in idx.reverse.get(fn, ()))
 
     # Method-match overinclusive: only meaningful when target is
     # internal (we're saying "any unresolved-head ...foo() chain
@@ -2394,6 +2756,8 @@ def callers_of(
                             if fn.file_path not in idx.test_paths}
 
     return CallersResult(
+        unresolved_files=tuple(sorted(path for path in idx.unresolved_files
+                                      if not exclude_test_files or path not in idx.test_paths)),
         definitive=tuple(_sorted_internal(definitive_set)),
         uncertain=tuple(_sorted_internal(uncertain_set)),
         method_match_overinclusive=tuple(_sorted_internal(method_match_set)),
@@ -2416,7 +2780,7 @@ def is_framework_callable(
     See ``_FRAMEWORK_DISPATCH_TAILS`` for the heuristic.
     """
     idx = _get_or_build_index(inventory, exclude_test_files=exclude_test_files)
-    return target in idx.framework_callable
+    return _canonical_internal(idx, target) in idx.framework_callable
 
 
 def is_registered_via_call(
@@ -2442,7 +2806,7 @@ def is_registered_via_call(
     pattern set.
     """
     idx = _get_or_build_index(inventory, exclude_test_files=exclude_test_files)
-    return target in idx.framework_registered
+    return _canonical_internal(idx, target) in idx.framework_registered
 
 
 def module_aborts_on_load(
@@ -2553,10 +2917,8 @@ def _select_item_by_line(
              or line <= int(it.get("line_end") or 0))
     ]
     if enclosing:
-        return [max(
-            enclosing,
-            key=lambda it: int(it.get("line_start") or 0),
-        )]
+        latest = max(int(it.get("line_start") or 0) for it in enclosing)
+        return [it for it in enclosing if int(it.get("line_start") or 0) == latest]
     preceding = [
         it for it in candidates
         if 0 < int(it.get("line_start") or 0) <= line
@@ -3506,6 +3868,7 @@ def _entry_functions(inventory: dict[str, Any]) -> frozenset:
                 entries.add(InternalFunction(
                     file_path=path, name=item.get("name") or "",
                     line=int(item.get("line_start") or 0),
+                    definition_id=item.get("definition_id") or "",
                 ))
     idx = _get_or_build_index(inventory, exclude_test_files=True)
     # Same test-path filter the other public consumers apply: a
@@ -3689,8 +4052,16 @@ def _file_masks_target(
     fr = _files_by_path(inventory).get(file_path.replace("\\", "/"))
     if not fr:
         return False
+    if _go_graph_loss(fr, _get_function_called_index(inventory).go_package_values):
+        return True
     cg = fr.get("call_graph") or {}
+    if cg.get("graph_quality_schema") == 1 and any(
+            call.get("callee_status") == "candidate"
+            and (call.get("chain") or [])[-1:] == [target_name] for call in cg.get("calls", [])):
+        return True
     flags = set(cg.get("indirection") or [])
+    if _unresolved_call_loss(cg):
+        return True
     if flags & _OPAQUE_MASKING_FLAGS:
         return True
     if (INDIRECTION_GETATTR in flags
@@ -3758,6 +4129,11 @@ def entry_reachability(
     "reachable" answer is an O(1) membership test. The reverse-closure walk
     (for the masking check) runs ONLY for the non-reachable minority.
     """
+    idx = _get_or_build_index(inventory, exclude_test_files=True)
+    target = _canonical_internal(idx, target)
+    if not target.definition_id and len([fn for fn in idx.definitions.get((target.file_path, target.name), ())
+                                         if not target.line or fn.line == target.line]) > 1:
+        return "uncertain"
     reachable, truncated = _entry_reachable_set(inventory)
     if target in reachable:
         return "reachable"
@@ -3765,6 +4141,20 @@ def entry_reachability(
         # The closure was depth-capped, so the reachable set may be
         # incomplete — a deep-reachable function could be missing. Don't
         # claim NO_PATH off an incomplete set.
+        return "uncertain"
+    # Both admitted input losses and file-index losses preclude absence.
+    if (idx.unresolved_files - idx.test_paths or any(
+            {INDIRECTION_INCOMPLETE_PARSE, INDIRECTION_UNRESOLVED_CALL}.intersection(
+                (file.get("call_graph") or {}).get("indirection", []))
+            for file in inventory.get("files", []) if isinstance(file, dict))):
+        return "uncertain"
+    namespace_environment = _namespace_environment(inventory, idx)
+    if any(isinstance(fr, dict) and fr.get("language") in _NAMESPACE_LANGUAGES
+           and (not (fr.get("call_graph") or {}).get("lookup_complete")
+                or bool((fr.get("call_graph") or {}).get("indirection"))
+                or any(not _namespace_call_targets(fr, call, namespace_environment)[1]
+                       for call in (fr.get("call_graph") or {}).get("calls", [])))
+           for fr in inventory.get("files", [])):
         return "uncertain"
     # Not reachable from any entry. Decide confident-dead vs uncertain.
     lang = _file_language(inventory, target.file_path)
@@ -3867,6 +4257,7 @@ def callees_of(
         inventory, exclude_test_files=exclude_test_files,
     )
 
+    source = _canonical_internal(idx, source)
     definitive_set: set[FunctionId] = set(idx.forward.get(source, set()))
     uncertain: set[str] = set(idx.uncertain_callees.get(source, set()))
     has_method_dispatch = bool(idx.has_method_dispatch.get(source, False))
@@ -3879,6 +4270,7 @@ def callees_of(
         }
 
     return CalleesResult(
+        unresolved_files=(source.file_path,) if source.file_path in idx.unresolved_files else (),
         definitive=tuple(_sorted_callees(definitive_set)),
         uncertain=tuple(sorted(uncertain)),
         has_method_dispatch=has_method_dispatch,
@@ -3909,12 +4301,15 @@ def call_lines_of(
         aliased = idx.qualified_to_internal.get(callee.qualified_name)
         if aliased is not None:
             callee = aliased
+    caller = _canonical_internal(idx, caller)
+    if isinstance(callee, InternalFunction):
+        callee = _canonical_internal(idx, callee)
     return idx.call_lines.get((caller, callee), ())
 
 
 def _sorted_internal(s: Iterable[InternalFunction]) -> list[InternalFunction]:
     """Stable order: by file path, then name, then line."""
-    return sorted(s, key=lambda fn: (fn.file_path, fn.name, fn.line))
+    return sorted(s, key=lambda fn: (fn.file_path, fn.name, fn.line, fn.definition_id))
 
 
 def _sorted_callees(s: Iterable[FunctionId]) -> list[FunctionId]:
@@ -3922,7 +4317,7 @@ def _sorted_callees(s: Iterable[FunctionId]) -> list[FunctionId]:
     second (by qualified_name)."""
     internals = [c for c in s if isinstance(c, InternalFunction)]
     externals = [c for c in s if isinstance(c, ExternalFunction)]
-    internals.sort(key=lambda fn: (fn.file_path, fn.name, fn.line))
+    internals.sort(key=lambda fn: (fn.file_path, fn.name, fn.line, fn.definition_id))
     externals.sort(key=lambda fn: fn.qualified_name)
     return list(internals) + list(externals)
 
@@ -3983,6 +4378,7 @@ class ClosureResult:
     with a higher ``max_depth``.
     """
 
+    unresolved_files: tuple[str, ...] = field(default=(), kw_only=True)
     nodes: tuple[FunctionId, ...] = ()
     paths: dict[FunctionId, tuple[FunctionId, ...]] = field(
         default_factory=dict,
@@ -4018,6 +4414,8 @@ def reverse_closure(
     idx = _get_or_build_index(
         inventory, exclude_test_files=exclude_test_files,
     )
+    if isinstance(target, InternalFunction):
+        target = _canonical_internal(idx, target)
     if isinstance(target, ExternalFunction):
         aliased = idx.qualified_to_internal.get(target.qualified_name)
         if aliased is not None:
@@ -4054,6 +4452,8 @@ def reverse_closure(
         out_paths[n] = p
     nodes_list.sort(key=_closure_sort_key)
     return ClosureResult(
+        unresolved_files=tuple(sorted(path for path in idx.unresolved_files
+                                      if not exclude_test_files or path not in idx.test_paths)),
         nodes=tuple(nodes_list),
         paths=out_paths,
         truncated=truncated,
@@ -4088,7 +4488,7 @@ def forward_closure(
         inventory, exclude_test_files=exclude_test_files,
     )
 
-    entry_set: set[FunctionId] = set(entries)
+    entry_set: set[FunctionId] = {_canonical_internal(idx, fn) for fn in entries}
     paths: dict[FunctionId, tuple[FunctionId, ...]] = {}
     queue: deque[tuple[FunctionId, int]] = deque()
     for entry in entry_set:
@@ -4128,6 +4528,8 @@ def forward_closure(
         out_paths[n] = p
     nodes_list.sort(key=_closure_sort_key)
     return ClosureResult(
+        unresolved_files=tuple(sorted(path for path in idx.unresolved_files
+                                      if not exclude_test_files or path not in idx.test_paths)),
         nodes=tuple(nodes_list),
         paths=out_paths,
         truncated=truncated,
@@ -4165,10 +4567,13 @@ def shortest_path(
     idx = _get_or_build_index(
         inventory, exclude_test_files=exclude_test_files,
     )
+    if isinstance(target, InternalFunction):
+        target = _canonical_internal(idx, target)
     if isinstance(target, ExternalFunction):
         aliased = idx.qualified_to_internal.get(target.qualified_name)
         if aliased is not None:
             target = aliased
+    source = _canonical_internal(idx, source)
     if source == target:
         return (source,)
 
@@ -4246,6 +4651,9 @@ def all_paths(
     idx = _get_or_build_index(
         inventory, exclude_test_files=exclude_test_files,
     )
+    source = _canonical_internal(idx, source)
+    if isinstance(target, InternalFunction):
+        target = _canonical_internal(idx, target)
     if isinstance(target, ExternalFunction):
         aliased = idx.qualified_to_internal.get(target.qualified_name)
         if aliased is not None:
@@ -4291,7 +4699,7 @@ def _closure_sort_key(fn: FunctionId) -> tuple:
     (path, name, line); External after by qualified_name. Use a
     tuple-with-discriminant so heterogeneous comparison works."""
     if isinstance(fn, InternalFunction):
-        return (0, fn.file_path, fn.name, fn.line, "")
+        return (0, fn.file_path, fn.name, fn.line, fn.definition_id)
     return (1, "", "", 0, fn.qualified_name)
 
 
@@ -4337,6 +4745,7 @@ def enclosing_function(
         return None
 
     best: dict[str, Any] | None = None
+    tied = False
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -4357,8 +4766,11 @@ def enclosing_function(
             continue
         if best is None or item["line_start"] > best["line_start"]:
             best = item
+            tied = False
+        elif best is not None and item["line_start"] == best["line_start"]:
+            tied = True
 
-    if best is None:
+    if best is None or tied:
         return None
     name = best.get("name") or ""
     if not name:
@@ -4367,6 +4779,7 @@ def enclosing_function(
         file_path=file_path,
         name=name,
         line=int(best["line_start"]),
+        definition_id=best.get("definition_id") or "",
     )
 
 

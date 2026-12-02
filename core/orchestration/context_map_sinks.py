@@ -65,6 +65,11 @@ MAX_FRAMEWORK_APIS = 30
 # Bounds for the fidelity-3 expanded-view sink scan.
 EXPANDED_SINK_FILE_CAP = 20
 EXPANDED_SINK_MAX_ADDED = 40
+# Candidate observations are separate from the legacy sink catalog. Bounds
+# cover the complete enrichment operation, not each translation unit alone.
+EXPANDED_OBSERVATION_VIEW_CAP = 8
+EXPANDED_OBSERVATION_CALL_CAP = 4000
+EXPANDED_OBSERVATION_BYTE_CAP = 1024 * 1024
 _C_SUFFIXES = (".c", ".cc", ".cpp", ".cxx")
 # An ALL_CAPS macro invocation with arguments — the textual prefilter
 # for "this file may hide calls behind macros".
@@ -85,6 +90,7 @@ def enrich_with_sink_discovery(
     run_dir: Path | None = None,
     expand_macros: bool = True,
     extra_sinks: Any = None,
+    source_inventory: dict | None = None,
 ) -> int:
     """Enrich a context-map dict in place with sink discovery results.
 
@@ -94,7 +100,10 @@ def enrich_with_sink_discovery(
     "iris"`` provenance so flows through project-specific wrappers are
     visible to the map.
 
-    Returns the number of entries enriched (sinks + entry points).
+    ``source_inventory`` supplies pre-existing source hashes for a separate,
+    bounded candidate-expansion lane. It does not authenticate compiler inputs.
+
+    Returns the number of entries enriched (sinks + entry points + candidate views).
     """
     call_graphs: dict[str, Any] = {}
     result = discover_sinks_for_target(
@@ -128,11 +137,20 @@ def enrich_with_sink_discovery(
         logger.debug("heuristic sink merge failed", exc_info=True)
 
     # 6. Macro-hidden sinks from the fidelity-3 expanded view (C only)
+    previous_expansion = (context_map.get("expanded_observations"),
+                          context_map.get("expanded_observation_loss"))
     if expand_macros:
         try:
-            modified += _merge_expanded_view_sinks(context_map, target_path)
+            modified += _merge_expanded_view_sinks(
+                context_map, target_path, source_inventory=source_inventory)
         except Exception:
             logger.debug("expanded-view sink merge failed", exc_info=True)
+    elif any(value is not None for value in previous_expansion):
+        context_map["expanded_observations"] = []
+        context_map["expanded_observation_loss"] = {"expansion_disabled": 1}
+    if previous_expansion != (context_map.get("expanded_observations"),
+                              context_map.get("expanded_observation_loss")):
+        modified = max(modified, 1)
 
     # 7. Import a sibling audit run's discovered sinks
     if run_dir is not None:
@@ -477,6 +495,8 @@ def _merge_heuristic_sinks(
 def _merge_expanded_view_sinks(
     context_map: dict[str, Any],
     target_path: Path,
+    *,
+    source_inventory: dict | None = None,
 ) -> int:
     """Catalog dangerous calls only visible after macro expansion.
 
@@ -487,6 +507,9 @@ def _merge_expanded_view_sinks(
     (EXPANDED_SINK_FILE_CAP files, EXPANDED_SINK_MAX_ADDED entries);
     degrades silently when the preprocessor toolchain is unavailable.
     """
+    # Replace the previous operation, rather than accumulating stale snapshots.
+    context_map["expanded_observations"] = []
+    context_map["expanded_observation_loss"] = {"no_prepared_views": 1}
     try:
         from core.audit.preprocessor_view import expand_translation_unit
     except ImportError:
@@ -535,6 +558,7 @@ def _merge_expanded_view_sinks(
         rel: raw.splitlines() for rel, raw in candidates
     }
     added = 0
+    capture_remaining = [8 * 1024 * 1024]
 
     for rel, _raw in candidates:
         if added >= EXPANDED_SINK_MAX_ADDED:
@@ -545,9 +569,17 @@ def _merge_expanded_view_sinks(
             )
         except Exception:
             logger.debug("expansion failed for %s", rel, exc_info=True)
+            loss = context_map["expanded_observation_loss"]
+            loss["expanded_view_failed"] = loss.get("expanded_view_failed", 0) + 1
             continue
         if view is None or not view.ok:
+            loss = context_map["expanded_observation_loss"]
+            loss["expanded_view_unavailable"] = loss.get("expanded_view_unavailable", 0) + 1
             continue
+
+        _append_prepared_expansion_observations(
+            context_map, target_path, view, source_inventory=source_inventory,
+            capture_remaining=capture_remaining)
 
         for idx, line in enumerate(view.lines(), start=1):
             if added >= EXPANDED_SINK_MAX_ADDED:
@@ -596,7 +628,93 @@ def _merge_expanded_view_sinks(
             "sink enrichment: added %d macro-hidden sinks from the "
             "expanded view", added,
         )
-    return added
+    return added + len(context_map["expanded_observations"])
+
+
+def _append_prepared_expansion_observations(
+    context_map: dict, target_path: Path, view, *, source_inventory: dict | None,
+    capture_remaining: list[int],
+) -> None:
+    """Observe an existing view without granting source or compiler authority.
+
+    The inventory predates these anchored reads. Matching its hashes can bind
+    candidate source attribution; it cannot prove those bytes were compiler inputs.
+    """
+    from dataclasses import asdict
+
+    from core.audit.preprocessor_view import ExpandedView
+    from core.inventory.expanded_graph import (
+        ExpandedGraphObservations, ExpansionContext, observe_expanded_graph,
+    )
+    from core.json import dumps_canonical
+    from core.source import read_contained_bytes
+
+    envelopes = context_map["expanded_observations"]
+    operation_loss = context_map["expanded_observation_loss"]
+    operation_loss.pop("no_prepared_views", None)
+
+    def lose(reason: str) -> None:
+        operation_loss[reason] = operation_loss.get(reason, 0) + 1
+
+    if len(envelopes) >= EXPANDED_OBSERVATION_VIEW_CAP:
+        lose("consumer_view_budget")
+        return
+
+    def refused(reason: str) -> dict:
+        return asdict(ExpandedGraphObservations(
+            "refused", "", None, None, "", loss=((reason, 1),)))
+
+    if source_inventory is None:
+        envelope = refused("source_inventory_unavailable")
+    elif (not isinstance(view, ExpandedView) or not isinstance(view.file_path, str)
+          or not isinstance(view.source_files, (tuple, list))
+          or len(view.source_files) > 64):
+        envelope = refused("expanded_view_shape")
+    else:
+        try:
+            paths = tuple(dict.fromkeys((view.file_path, *view.source_files)))
+            if len(paths) > 64:
+                envelope = refused("source_capture_budget")
+            else:
+                texts = {}
+                capture_loss = None
+                for path in paths:
+                    # The anchored reader refuses traversal and symlink escape.
+                    if capture_remaining[0] <= 0:
+                        capture_loss = "source_capture_budget"
+                        break
+                    got = read_contained_bytes(
+                        target_path, path, min(1024 * 1024, capture_remaining[0]))
+                    if got is None or got[1]:
+                        capture_loss = "source_capture_unavailable"
+                        break
+                    capture_remaining[0] -= len(got[0])
+                    # Strict decode keeps inventory byte hashes meaningful.
+                    texts[path] = got[0].decode("utf-8")
+                if capture_loss:
+                    envelope = refused(capture_loss)
+                else:
+                    language = "c" if view.file_path.endswith(".c") else "cpp"
+                    envelope = asdict(observe_expanded_graph(
+                        view, language=language, context=ExpansionContext(),
+                        source_inventory=source_inventory, source_texts=texts,
+                    ))
+        except Exception:
+            logger.debug("prepared expansion observation refused", exc_info=True)
+            envelope = refused("consumer_observation_failed")
+
+    remaining = max(0, EXPANDED_OBSERVATION_CALL_CAP - sum(
+        len(row["observations"]) for row in envelopes))
+    omitted = len(envelope["observations"]) - remaining
+    if omitted > 0:
+        envelope["observations"] = envelope["observations"][:remaining]
+        envelope["loss"] = [*envelope["loss"], ("consumer_observation_budget", omitted)]
+        envelope["status"] = "partial"
+    # Bound serialised output across all TUs; even a refusal must fit.
+    if len(dumps_canonical([*envelopes, envelope]).encode()) > EXPANDED_OBSERVATION_BYTE_CAP:
+        lose("consumer_output_budget")
+        return
+    envelopes.append(envelope)
 
 
 def _raw_lines_for(
@@ -840,3 +958,21 @@ def _classify_sink_type(target: str) -> str:
     if target in exec_targets:
         return "process_execution"
     return "dangerous_call"
+
+
+def _merge_prepared_expanded_graph(
+    context_map: dict, view, *, language: str, context, source_inventory: dict, source_texts,
+) -> dict:
+    """Return a map with a separate, bounded prepared-expansion evidence lane.
+
+    Uses only the caller's already prepared view and captured source bytes. No
+    discovery or compiler invocation occurs here. Consumers must explicitly query
+    this envelope; source calls, sink authority and review credit are unchanged.
+    """
+    from core.inventory.expanded_graph import merge_expanded_graph, observe_expanded_graph
+
+    evidence = observe_expanded_graph(
+        view, language=language, context=context,
+        source_inventory=source_inventory, source_texts=source_texts,
+    )
+    return merge_expanded_graph(context_map, evidence)

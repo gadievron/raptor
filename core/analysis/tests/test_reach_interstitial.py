@@ -94,13 +94,32 @@ class TestInterstitialVacuity:
         )
         assert verdict == "uncertain"
 
-    def test_function_items_keep_their_verdicts(self, inventory):
-        # The guard is interstitial-only: the called function still
-        # classifies as called.
+    def test_function_items_keep_their_verdicts(self, tmp_path):
+        # A closed lexical call has a definitive physical edge. The shared
+        # handler fixture has unresolved require imports, which correctly make
+        # namespace lookup uncertain independently of interstitial vacuity.
+        from core.inventory.builder import build_inventory
+
+        target = tmp_path / "closed-target"
+        target.mkdir()
+        (target / "closed.php").write_text(
+            "<?php\n"
+            "function helper($x) { return htmlspecialchars($x); }\n"
+            "function caller() { return helper('x'); }\n"
+            "caller();\n"
+        )
+        inventory = build_inventory(str(target), str(tmp_path / "closed-out"))
+        verdict = classify_reachability(
+            inventory, "closed.php", "helper", 2, "closed",
+        )
+        assert verdict == "called"
+
+    def test_unresolved_include_keeps_function_lookup_uncertain(self, inventory):
+        # Unknown included code is not a definitive namespace call witness.
         verdict = classify_reachability(
             inventory, "mod/save.php", "helper", 4, "mod.save",
         )
-        assert verdict == "called"
+        assert verdict == "uncertain"
 
     def test_sound_module_abort_still_wins(self):
         # A handler span BELOW an unconditional module abort is dead

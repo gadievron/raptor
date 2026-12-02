@@ -3536,13 +3536,20 @@ def _glance_caller_contract_line(digest: dict[str, Any] | None) -> str:
             "enumerate; misuse-contract concerns (\"if called twice\", "
             "\"if a caller passes NULL\") cannot be caller-verified."
         )
+    if total == 0 and digest.get("unresolved_graph_files"):
+        return (
+            "\nCaller note: graph extraction is incomplete in "
+            f"{len(digest['unresolved_graph_files'])} source file(s); no listed "
+            "call sites does not establish absence of callers."
+        )
     if total == 0:
         return (
             "\nCaller note: no in-repo call sites found (external-only "
             "or indirect callers)."
         )
     incomplete = bool(
-        digest.get("scan_capped") or digest.get("uncertain_callers"),
+        digest.get("scan_capped") or digest.get("uncertain_callers")
+        or digest.get("unresolved_graph_files"),
     )
     qualifier = "; enumeration incomplete" if incomplete else ""
     return (
@@ -3696,8 +3703,16 @@ def _format_caller_contract(digest: dict[str, Any]) -> str:
             "this function cannot be caller-verified here.",
         )
         return "\n".join(lines)
+    unresolved_files = digest.get("unresolved_graph_files") or ()
+    if unresolved_files:
+        lines.append(
+            f"Graph extraction is incomplete in {len(unresolved_files)} source file(s); "
+            "listed call sites are observed evidence, not an exhaustive caller set."
+        )
     if total == 0:
-        if digest.get("scan_capped"):
+        if unresolved_files:
+            lines.append("The absence of listed sites is NOT evidence that no callers exist.")
+        elif digest.get("scan_capped"):
             lines.append(
                 f"Bounded tree scan capped at "
                 f"{digest.get('scanned_files', 0)} files before covering "
@@ -4283,6 +4298,8 @@ def _find_callers(
     function_name: str,
     line_start: int = 0,
     context_map: dict[str, Any] | None = None,
+    *,
+    quality: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Find 1-hop callers via reachability API + context map edges."""
     callers: list[dict[str, Any]] = []
@@ -4297,6 +4314,8 @@ def _find_callers(
                 file_path=file_path, name=function_name, line=line_start,
             )
             result = callers_of(inventory, target, exclude_test_files=True)
+            if quality is not None:
+                quality["unresolved_files"] = tuple(result.unresolved_files)
             callers = [
                 {
                     "file": c.file_path,
@@ -4306,6 +4325,8 @@ def _find_callers(
                 for c in result.all_callers
             ]
         except Exception:
+            if quality is not None:
+                quality["query_failed"] = True
             logger.debug(
                 "callers_of failed for %s:%s", file_path, function_name,
                 exc_info=True,
@@ -4336,6 +4357,8 @@ def _find_callees(
     function_name: str,
     line_start: int = 0,
     context_map: dict[str, Any] | None = None,
+    *,
+    quality: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Find 1-hop callees via reachability API.
 
@@ -4359,6 +4382,8 @@ def _find_callees(
                 file_path=file_path, name=function_name, line=line_start,
             )
             result = callees_of(inventory, source, exclude_test_files=True)
+            if quality is not None:
+                quality["unresolved_files"] = tuple(result.unresolved_files)
             for c in result.definitive:
                 if isinstance(c, InternalFunction):
                     out.append({
@@ -4373,6 +4398,8 @@ def _find_callees(
                         "line_start": 0,
                     })
         except Exception:
+            if quality is not None:
+                quality["query_failed"] = True
             logger.debug(
                 "callees_of failed for %s:%s", file_path, function_name,
                 exc_info=True,
@@ -4674,6 +4701,8 @@ def _classify_role(
     callees: list[dict[str, Any]],
     source: str = "",
     has_inventory: bool = False,
+    caller_graph_incomplete: bool = False,
+    callee_graph_incomplete: bool = False,
 ) -> dict[str, Any]:
     """Classify a function's role for reachability-aware review.
 
@@ -4739,7 +4768,7 @@ def _classify_role(
         role = "sink"
     elif _is_sanitizer_name(function_name):
         role = "sanitizer"
-    elif not callees:
+    elif not callees and not callee_graph_incomplete:
         role = "leaf"
     elif dangerous_apis:
         role = "relay"
@@ -4748,6 +4777,8 @@ def _classify_role(
 
     note = _build_reachability_note(
         role, function_name, callers, callees, dangerous_apis, on_flow,
+        caller_graph_incomplete=caller_graph_incomplete,
+        callee_graph_incomplete=callee_graph_incomplete,
     )
 
     return {
@@ -4771,6 +4802,9 @@ def _build_reachability_note(
     _callees: list[dict[str, Any]],
     dangerous_apis: list[str],
     on_flow: bool,
+    *,
+    caller_graph_incomplete: bool = False,
+    callee_graph_incomplete: bool = False,
 ) -> str:
     parts = []
 
@@ -4796,13 +4830,17 @@ def _build_reachability_note(
     if on_flow:
         parts.append("On a traced source→sink flow path")
 
-    if not callers:
+    if caller_graph_incomplete:
+        parts.append("Caller extraction is incomplete; observed callers are a lower bound and cannot establish dead code.")
+    elif not callers:
         parts.append(
             "No callers visible in the inventory. If this function is not an "
             "entry point, it may be dead code."
         )
 
-    if role in ("leaf", "internal") and not dangerous_apis and not on_flow:
+    if callee_graph_incomplete:
+        parts.append("Callee extraction is incomplete; an empty observed set does not establish a leaf or absence of dangerous effects.")
+    if role in ("leaf", "internal") and not dangerous_apis and not on_flow and not callee_graph_incomplete:
         parts.append(
             "This function does not call named dangerous APIs and is not on "
             "a known flow path. Check whether it performs any operation that "

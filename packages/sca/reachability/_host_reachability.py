@@ -192,12 +192,12 @@ def is_host_dead(
     one_hop = callers_of(
         inventory, host, exclude_test_files=exclude_test_files,
     )
-    if one_hop.all_callers:
+    if one_hop.all_callers or one_hop.unresolved_files:
         return False
     transitive = reverse_closure(
         inventory, host, exclude_test_files=exclude_test_files,
     )
-    return not transitive.nodes
+    return not transitive.nodes and not transitive.unresolved_files and not transitive.truncated
 
 
 def all_call_sites_in_dead_code(

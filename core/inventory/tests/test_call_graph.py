@@ -257,10 +257,13 @@ def test_dunder_import_flagged():
 # ---------------------------------------------------------------------------
 
 
-def test_syntax_error_returns_empty_graph():
+def test_syntax_error_returns_incomplete_graph():
     """A malformed file shouldn't blow up the inventory build."""
     g = extract_call_graph_python("def broken(:\n  pass")
-    assert g == FileCallGraph()
+    assert not g.imports and not g.calls
+    assert "incomplete_parse" in g.indirection
+    assert g.unresolved_parse_incomplete
+    assert FileCallGraph.from_dict(g.to_dict()) == g
 
 
 def test_round_trip_through_dict():

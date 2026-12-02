@@ -301,6 +301,7 @@ def compute_caller_context(
             logger.debug("reachability enrichment failed for %s", target, exc_info=True)
             continue
 
+        unresolved_files = sorted(set(one_hop.unresolved_files) | set(closure.unresolved_files))
         direct_callers = one_hop.all_callers
         sorted_names = sorted(str(c) for c in direct_callers)
         computed[(rel_path, name, line_start)] = {
@@ -308,6 +309,9 @@ def compute_caller_context(
             "caller_count_transitive": len(closure.nodes),
             "caller_count_uncertain": len(one_hop.uncertain),
             "direct_caller_names": sorted_names[:max_direct_caller_names],
+            "caller_graph_unresolved_files": unresolved_files,
+            "caller_graph_extraction_incomplete": bool(unresolved_files),
+            "caller_closure_truncated": bool(closure.truncated),
         }
     return computed
 
@@ -333,6 +337,10 @@ def enrich_with_caller_context(
       * ``caller_count_uncertain`` — file-masking-flag uncertain
         callers, surfaced separately because consumers may want
         to discount them.
+      * ``caller_graph_unresolved_files`` — files with unrepresented graph
+        information; counts above remain observed lower bounds.
+      * ``caller_graph_extraction_incomplete`` — recorded extraction loss.
+      * ``caller_closure_truncated`` — reverse walk reached its depth cap.
       * ``direct_caller_names`` — first ``max_direct_caller_names``
         ``"file:name"`` strings, sorted, for the LLM's display.
 

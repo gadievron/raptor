@@ -301,6 +301,11 @@ def is_entry_unreachable(
     if function_name in callee_set:
         return False
 
+    # Expansion-only callers are absent from the source-written edge set.
+    # A candidate or failed expansion cannot establish that none exist.
+    if _expansion_precludes_graph_absence(context_map):
+        return False
+
     if joern_server is not None:
         joern_callers = _joern_find_callers(function_name, joern_server)
         if joern_callers is None:
@@ -733,6 +738,28 @@ def _sink_arg_indices_per_sink_fallback(
 # ─── Composite gate verdicts ─────────────────────────────────────────────────
 
 
+def _expansion_precludes_graph_absence(context_map: dict[str, Any] | None) -> bool:
+    """Candidate expansion evidence cannot certify source-graph absence.
+
+    Keep the positive reachable set unchanged. Even a refused or truncated
+    observation means that this source graph cannot settle the missing calls.
+    Empty default/disabled lanes alone make no claim about an expansion.
+    """
+    if not context_map:
+        return False
+    if "expanded_observations" in context_map:
+        observations = context_map["expanded_observations"]
+        if not isinstance(observations, list) or observations:
+            return True
+    if "expanded_observation_loss" in context_map:
+        loss = context_map["expanded_observation_loss"]
+        if not isinstance(loss, dict):
+            return True
+        if any(reason not in ("no_prepared_views", "expansion_disabled") for reason in loss):
+            return True
+    return False
+
+
 def compute_demotion_verdict(
     function_name: str,
     body: str,
@@ -769,6 +796,7 @@ def compute_demotion_verdict(
     if (
         sink_reachable is not None
         and function_name not in sink_reachable
+        and not _expansion_precludes_graph_absence(context_map)
         and is_conduit_candidate(body)
     ):
         return "[sink-unreachability: no transitive path to any known sink]"
