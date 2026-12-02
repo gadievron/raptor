@@ -126,10 +126,11 @@ class TestRunConfigPersistence:
             no_vendored_triage=False,
             probe_determine_value=False, no_environment_breaker=False,
             deepen_reserve=None, prior_journal=None, prior_claims=3,
-            max_workers=6,
+            max_workers=6, unit_model_call_limit=6,  # Existing public CLI default.
         )
         cfg = mod._run_config_from_args(args, tmp_path)
         assert cfg["max_workers"] == 6
+        assert cfg["unit_model_call_limit"] == 6
         # Round trip through the resume resolution: the persisted
         # value drives the next segment unless overridden.
         assert mod._resume_max_workers(None, cfg) == 6

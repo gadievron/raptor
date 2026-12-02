@@ -5,6 +5,7 @@ Does not seed counters, manufacture a Scope, run native models or prove CLI.
 """
 from contextlib import contextmanager
 import time
+import sys
 import pytest
 from core.audit import orchestrator as orch
 from core.audit import knowledge_runtime
@@ -46,24 +47,31 @@ def actual_native(sdk_clients, tmp_path):
 
 def test_after_inventory_reuses_actual_factory_owner_queue_and_journal(sdk_clients, monkeypatch, tmp_path):
     created = []
-    original = knowledge_runtime.AuditKnowledgeRuntime.__init__
-    def construct(self, *args, **kwargs):
-        original(self, *args, **kwargs)
-        created.append(self)
-    monkeypatch.setattr(knowledge_runtime.AuditKnowledgeRuntime, "__init__", construct)
-    with actual_native(sdk_clients, tmp_path) as (config, runtime, bundle):
-        queue = runtime.study_queue
-        with journal._REGISTRY_LOCK:
-            controller = journal._CONTROLLERS[runtime]
-        before = (dict(runtime._calls), dict(runtime._resumed_round_floors), runtime._study_jobs.snapshot())
-        selected = orch._knowledge_runtime_for_run(config, {}, start_time=time.monotonic())
-        assert selected is runtime and selected.study_queue is queue
-        assert created == [runtime]
-        with journal._REGISTRY_LOCK:
-            assert journal._CONTROLLERS[runtime] is controller
-        assert before == (dict(runtime._calls), dict(runtime._resumed_round_floors), runtime._study_jobs.snapshot())
-        assert bundle.state["requests"] == []
-        assert bundle.client._attempt_reservation_store.pending() == []
+    # Observe the actual constructor without replacing its sealed definition.
+    original_code=knowledge_runtime.AuditKnowledgeRuntime.__init__.__code__
+    previous=sys.getprofile()
+    def observe(frame,event,value):
+        if previous is not None:previous(frame,event,value)
+        if event=='return' and frame.f_code is original_code:
+            created.append(frame.f_locals['self'])
+    try:
+        sys.setprofile(observe)
+        with actual_native(sdk_clients, tmp_path) as (config, runtime, bundle):
+            queue = runtime.study_queue
+            with journal._REGISTRY_LOCK:
+                controller = journal._CONTROLLERS[runtime]
+            before = (dict(runtime._calls), dict(runtime._resumed_round_floors), runtime._study_jobs.snapshot())
+            selected = orch._knowledge_runtime_for_run(config, {}, start_time=time.monotonic())
+            assert selected is runtime and selected.study_queue is queue
+            assert created == [runtime]
+            with journal._REGISTRY_LOCK:
+                assert journal._CONTROLLERS[runtime] is controller
+            assert before == (dict(runtime._calls), dict(runtime._resumed_round_floors), runtime._study_jobs.snapshot())
+            assert bundle.state["requests"] == []
+            assert bundle.client._attempt_reservation_store.pending() == []
+
+    finally:
+        sys.setprofile(previous)
 
 
 def test_actual_native_review_uses_selected_original_primary_wrapper(sdk_clients, monkeypatch, tmp_path):

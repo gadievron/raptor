@@ -704,15 +704,33 @@ def test_failed_study_stays_unavailable_when_other_information_is_published(
         assert recorded["units"][0]["all_model_calls"] == 3
 
 
+# Genuine SDK/factory/study/G lifecycle measured15.1-15.9s under n4.
+# Retain in the explicit slow tier; the default10s guard stays unchanged.
+@pytest.mark.slow
 @pytest.mark.parametrize("block_admitted_study", [False, True])
 def test_actual_runtime_stays_open_through_deepen_and_closes_afterward(
     tmp_path, monkeypatch, sdk_clients, block_admitted_study
+):
+    _exercise_original_runtime_lifecycle(tmp_path,monkeypatch,sdk_clients,block_admitted_study,include_reference=False)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("block_admitted_study", [False, True])
+def test_actual_runtime_mixed_reference_refuses_before_successor_and_retains_prior(
+    tmp_path, monkeypatch, sdk_clients, block_admitted_study
+):
+    _exercise_original_runtime_lifecycle(tmp_path,monkeypatch,sdk_clients,block_admitted_study,include_reference=True)
+
+
+def _exercise_original_runtime_lifecycle(
+    tmp_path, monkeypatch, sdk_clients, block_admitted_study, *, include_reference
 ):
     import json
     import re
     import sys
 
     from core.audit import capabilities, pipeline, knowledge_resume_normal as normal
+    from core.audit import original_source_continuation as scalar
     from core.audit.continuation_context import context_spec
     from core.audit.resume import save_run_config
     from core.audit.run_lock import acquire_run_lock
@@ -766,11 +784,24 @@ def test_actual_runtime_stays_open_through_deepen_and_closes_afterward(
     # no replacement Runtime type, close method, unit issuer or owner is supplied.
     monkeypatch.setattr(normal, "initialize_original_normal_runtime", initialize)
     prior_profile = sys.getprofile()
+    scalar_attempts=[]
+    scalar_code=scalar.prepare_original_scalar.__code__
 
     def profile(frame, event, arg):
+        if event=='call' and frame.f_code is scalar_code:
+            local=frame.f_locals
+            runtime=local['runtime'];prior=local['prior'];reservation=local['reservation']
+            key=runtime._key(reservation.origin)
+            scalar_attempts.append({'prior':prior,'prior_material':(prior.body,prior.hypothesis),
+                'key':key,'owner':runtime._assessment_owners.current.get(key),
+                'reference_ids':tuple(r.request_id for r in reservation.packet.references)})
         if (event == "call" and frame.f_code is close_code[0]
                 and len(instances) == 1 and frame.f_locals.get("self") is instances[0]):
             timeline.append(("close", frame.f_locals.get("reason", "audit_finished")))
+            if include_reference:
+                assert len(scalar_attempts)==1
+                row=scalar_attempts[0]
+                row['owner_unchanged_before_close']=(instances[0]._assessment_owners.current.get(row['key']) is row['owner'])
         if prior_profile is not None:
             prior_profile(frame, event, arg)
 
@@ -880,7 +911,7 @@ def test_actual_runtime_stays_open_through_deepen_and_closes_afterward(
                                   "context": "role of the target type"}] if initial else [],
                 "language_reference_requests": [{"topic": "integer arithmetic definedness",
                     "entry_id": "c.integer-definedness",
-                    "needed_for": "Interpret the supplied C integer operations conditionally."}] if initial else [],
+                    "needed_for": "Interpret the supplied C integer operations conditionally."}] if initial and include_reference else [],
             }
         pending_payload.append(payload)
 
@@ -962,7 +993,28 @@ def test_actual_runtime_stays_open_through_deepen_and_closes_afterward(
     assert client._attempt_reservation_store.pending() == []
     assert client.pending_usage_reservations == []
     assert len(result.outcomes) == 1
-    assert [kind for kind, _ in calls] == ["audit", "study", "audit"], json.dumps(budget_poll_trace,sort_keys=True,indent=2)
+    expected_calls=["audit","study"] if include_reference else ["audit","study","audit"]
+    assert [kind for kind, _ in calls]==expected_calls,json.dumps(budget_poll_trace,sort_keys=True,indent=2)
+    store=client._attempt_reservation_store
+    assert store.gap is None and len(store.reported())==len(expected_calls)
+    assert len({row['attempt_id'] for row in store.reported()})==len(expected_calls)
+    assert client.reported_spend_usd==pytest.approx(sum(row['cost_usd'] for row in store.reported()))
+    assert len(scalar_attempts)==1
+    attempt=scalar_attempts[0]
+    runtime=instances[0]
+    assert runtime._calls[attempt['key']]==len(expected_calls)
+    if include_reference:
+        failed=[event for event in runtime.events() if event.get('event')=='continuation_failed']
+        assert len(failed)==1 and failed[0]['reason']=='reference_continuation_unavailable'
+        assert attempt['reference_ids'] and attempt['owner_unchanged_before_close'] is True
+        assert result.outcomes[0] is attempt['prior']
+        assert (attempt['prior'].body,attempt['prior'].hypothesis)==attempt['prior_material']
+        assert not any(event.get('event')=='continuation_completed' for event in runtime.events())
+    else:
+        assert attempt['reference_ids']==()
+        completed=[event for event in runtime.events() if event.get('event')=='continuation_completed']
+        assert len(completed)==1
+        assert result.outcomes[0] is not attempt['prior']
     assert seen == [True]
     close_index = next(i for i, row in enumerate(timeline) if row[0] == "close")
     deepen_index = next(i for i, row in enumerate(timeline) if row[0] == "deepen")
