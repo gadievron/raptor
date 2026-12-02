@@ -24488,12 +24488,64 @@ def _run_tool_chain(
         _tier_t0 = time.monotonic()
         try:
             if tool_type == "semgrep":
+                # Resolve this exact occurrence from the current inventory,
+                # never the first-name/global line-end cache. Same-named
+                # methods elsewhere in this file are distinct occurrences.
+                _sg_inventory = getattr(config, "inventory", None)
+                _sg_occurrences = []
+                _sg_function_spans = []
+                if isinstance(_sg_inventory, dict):
+                    for _sg_file in _sg_inventory.get("files", []):
+                        if not isinstance(_sg_file, dict) or _sg_file.get("path") != file_path:
+                            continue
+                        for _sg_item in _sg_file.get("items", []):
+                            if (isinstance(_sg_item, dict)
+                                    and _sg_item.get("kind") == "function"):
+                                _sg_function_spans.append(_sg_item)
+                            if (isinstance(_sg_item, dict)
+                                    and _sg_item.get("name") == function_name
+                                    and type(_sg_item.get("line_start")) is int
+                                    and _sg_item["line_start"] == line_start):
+                                _sg_occurrences.append((_sg_item, _sg_file.get("sha256")))
+                _sg_line_end = 0
+                if (len(_sg_occurrences) == 1 and confirmed.source_identity is not None
+                        and _sg_occurrences[0][1] == confirmed.source_identity.sha256):
+                    _sg_target_item = _sg_occurrences[0][0]
+                    _sg_line_end = _sg_target_item.get("line_end")
+                    if (type(_sg_line_end) is int
+                            and any(
+                                _sg_other is not _sg_target_item
+                                and type(_sg_other.get("line_start")) is int
+                                and type(_sg_other.get("line_end")) is int
+                                and _sg_other["line_start"] <= _sg_line_end
+                                and _sg_other["line_end"] >= line_start
+                                for _sg_other in _sg_function_spans
+                            )):
+                        # Line-only scanner/SARIF placement cannot distinguish
+                        # another function sharing any line in this interval.
+                        _sg_line_end = 0
+                if (type(line_start) is not int or type(_sg_line_end) is not int
+                        or not 0 < line_start <= _sg_line_end):
+                    # No exact function window means neither a nearby live
+                    # match nor cached SARIF can adjudicate this occurrence.
+                    # In particular, +50 can include the next function.
+                    _scope_reason = "exact function bounds unavailable; Semgrep did not adjudicate this occurrence"
+                    confirmed.observe(tool_type, "inconclusive", str(tool_cfg.get("rule") or "semgrep"), _scope_reason)
+                    _trace_check("inconclusive", str(tool_cfg.get("rule") or "semgrep"), _scope_reason)
+                    _book_inconclusive(tool_type)
+                    if tier_counters:
+                        _increment_tier_dict(tier_counters, "semgrep", "inconclusive")
+                    _unscoped_rule = tool_cfg.get("rule") or ""
+                    if (tool_cfg.get("keyword")
+                            and os.path.basename(_unscoped_rule).startswith("audit_sweep_")):
+                        with contextlib.suppress(OSError):
+                            os.unlink(_unscoped_rule)
+                    continue
                 if sarif_cache is not None:
                     cached = sarif_cache.lookup(
                         file_path,
                         line_start,
-                        _checklist_line_end(config, file_path, function_name)
-                        or (line_start + 50 if line_start else 0),
+                        _sg_line_end,
                     )
                     correlated = [
                         r for r in (cached or [])
@@ -24578,9 +24630,6 @@ def _run_tool_chain(
                 # (a presence regex cannot refute a class).
                 rule_keyword = tool_cfg.get("keyword") or ""
                 presence_only = bool(tool_cfg.get("presence_only"))
-                _sg_line_end = _checklist_line_end(
-                    config, file_path, function_name,
-                ) or (line_start + 50 if line_start else 0)
                 _sg_hypothesis = hypothesis if rule_keyword else ""
                 _sg_failed = False
                 try:
