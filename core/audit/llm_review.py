@@ -851,11 +851,14 @@ REVIEW_SCHEMA = {
             "type": "array",
             "description": (
                 "Line-by-line walkthrough of the function comparing "
-                "programmer INTENT to actual CODE BEHAVIOUR. Cover "
-                "every logically distinct block (guard, loop, call, "
-                "return). For each block, state what the programmer "
-                "intended AND what the code actually does. When they "
-                "diverge, explain the gap — that gap IS the bug. "
+                "evidenced or explicitly inferred programmer intent to actual "
+                "code behaviour. Cover every logically distinct block "
+                "(guard, loop, call, return). An inferred intent/code mismatch "
+                "is a candidate question, not an established defect or "
+                "requirement. A finding requires a source-supported contract, "
+                "data/control-flow violation and security impact. Preserve "
+                "specific supported anomalies with named unresolved premises "
+                "without treating the mismatch itself as proof or a verdict. "
                 "Omit only for trivial functions (accessors, stubs). "
                 "This trace is the auditable artefact: a future "
                 "reviewer reads it to understand what was checked."
@@ -872,9 +875,10 @@ REVIEW_SCHEMA = {
                     "intent": {
                         "type": "string",
                         "description": (
-                            "What the programmer intended this block to do. "
-                            "Infer from names, comments, control flow, and "
-                            "calling convention."
+                            "The purpose supported by source contracts, names, "
+                            "comments, control flow or calling convention. "
+                            "Label inferred intent as inference; do not turn "
+                            "that inference into a required contract."
                         ),
                     },
                     "actual": {
@@ -887,8 +891,10 @@ REVIEW_SCHEMA = {
                     "diverges": {
                         "type": "boolean",
                         "description": (
-                            "true when intent and actual differ — the gap "
-                            "may be a bug."
+                            "true when observed behaviour differs from supported "
+                            "or explicitly inferred intent. This marks a candidate "
+                            "question only; it does not establish a defect, "
+                            "security impact or the review status."
                         ),
                     },
                 },

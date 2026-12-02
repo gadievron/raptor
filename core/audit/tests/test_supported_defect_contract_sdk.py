@@ -63,7 +63,12 @@ def test_supported_defect_contract_native_sdk_preserves_source_and_response(
             'hypotheses':[] if status=='clean' else [{'mechanism':hypothesis,'confidence':'high'}],
             'verdict_rationale':'Controlled response; applicability remains unestablished.',
             'counter_hypothesis':'','counter_direction':'refutes_vuln',
-            'reading_list':[],'language_reference_requests':[],'caller_context_requests':[]}
+            'reading_list':[],'language_reference_requests':[],'caller_context_requests':[],
+            # Deliberately reports an inferred mismatch with no established
+            # contract. The transport must preserve every controlled status;
+            # the schema is an obligation, not deterministic verdict coercion.
+            'intent_trace':[{'lines':'1-4','intent':'Inferred purpose is unestablished.',
+                'actual':'The supplied source is unchanged.','diverges':True}]}
         def transform(response):
             for block in response['content']:
                 if block['type']=='tool_use':block['input']=supplied.copy()
@@ -96,6 +101,19 @@ def test_supported_defect_contract_native_sdk_preserves_source_and_response(
         assert 'source-supported defect or anomaly' in system and 'source-supported defect or anomaly' in schema
         assert 'evidenced causal path' in system and 'evidenced causal path' in schema
         assert 'genuinely incomplete scope' in system
+        # Assert the actual structured schema reached the genuine SDK wire,
+        # rather than merely inspecting a prompt string or imported constant.
+        tool_schemas=[tool['input_schema']for tool in request['tools']
+            if 'input_schema'in tool and 'intent_trace'in tool['input_schema'].get('properties',{})]
+        actual_schema,=tool_schemas
+        trace=actual_schema['properties']['intent_trace']
+        trace_fields=trace['items']['properties']
+        assert trace['type']=='array'and trace_fields['diverges']['type']=='boolean'
+        assert 'candidate question, not an established defect or requirement' in trace['description']
+        assert 'source-supported contract, data/control-flow violation and security impact' in trace['description']
+        assert 'Label inferred intent as inference' in trace_fields['intent']['description']
+        assert 'does not establish a defect' in trace_fields['diverges']['description']
+        assert 'that gap IS the bug' not in schema
         # Observe unchanged actual source and original response across ALL
         # controlled statuses; source variants carry no expected gold verdict.
         assert (target/file).read_text()==SOURCES[variant]
@@ -103,4 +121,5 @@ def test_supported_defect_contract_native_sdk_preserves_source_and_response(
         assert outcome.review_result['status']==supplied['status']
         assert outcome.review_result['cwe']==supplied['cwe']
         assert outcome.review_result['body']==supplied['body']
+        assert outcome.review_result['intent_trace']==supplied['intent_trace']
         assert bundle.client._attempt_reservation_store.pending()==[]
