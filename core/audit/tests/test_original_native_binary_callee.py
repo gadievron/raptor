@@ -109,8 +109,8 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
             lifetime.enter_context(tracked_run(out,'audit',target=str(target.resolve())))
             bundle=sdk_clients(run_dir=out,max_calls=8,token_cap=30000,usage='known',retries=1)
             body='Actual native callee assessment remains advisory. END-CONTEXTUAL-BINARY'
-            class _OwnedWireAssertion(BaseException):
-                """Fail the controlled transport immediately, outside SDK retry wrapping."""
+            class _OwnedWireFailure(BaseException):
+                """Surface controlled transport failures outside SDK retry wrapping."""
             wire_failures=[]
             def wire(request):
                 receipt=primary._active_primary.get()
@@ -132,13 +132,13 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
             def checked_wire(request):
                 try:
                     return wire(request)
-                except AssertionError as error:
+                except Exception as error:
                     wire_failures.append(error)
-                    # Official SDK wrappers turn transport AssertionError into
+                    # Official SDK wrappers turn ordinary handler exceptions into
                     # APIConnectionError. Preserve this genuine fixture failure
                     # and stop its owner without waiting the scan's 600s clock.
                     # This changes no production owner/receipt or response data.
-                    raise _OwnedWireAssertion('controlled SDK transport invariant failed') from error
+                    raise _OwnedWireFailure('controlled SDK transport invariant failed') from error
             bundle.state['handler']=checked_wire
             def response(value):
                 name=names[-1]
