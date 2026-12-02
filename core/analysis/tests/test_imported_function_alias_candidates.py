@@ -60,10 +60,9 @@ def test_import_rebind_shadow_wildcard_escape_or_reflection_refuses(change):
 
 @pytest.mark.parametrize("source", [
     "ALIAS = leaf\nfrom .helpers import leaf\ndef caller(): ALIAS()\n",
-    "import pkg.helpers as helpers\nALIAS = helpers.leaf\ndef caller(): ALIAS()\n",
     "def caller():\n    from .helpers import leaf\n    ALIAS = leaf\n    ALIAS()\n",
 ])
-def test_forward_module_receiver_and_local_aliases_stay_opaque(source):
+def test_forward_and_local_aliases_stay_opaque(source):
     assert not extract_call_graph_python(source).function_aliases
 
 

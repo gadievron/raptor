@@ -926,7 +926,7 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
     aliases_raw = cg.get("function_aliases")
     if aliases_raw is not None:
         from core.inventory.python_function_aliases import (
-            FUNCTION_ALIAS_CAP, FUNCTION_ALIAS_NAME_CAP,
+            FUNCTION_ALIAS_CAP, FUNCTION_ALIAS_NAME_CAP, FUNCTION_ALIAS_TARGET_CAP,
         )
 
         if not isinstance(aliases_raw, dict):
@@ -940,8 +940,10 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
             for alias, target in aliases_raw.items():
                 if (not isinstance(alias, str) or not isinstance(target, str)
                         or len(alias) > FUNCTION_ALIAS_NAME_CAP
-                        or len(target) > FUNCTION_ALIAS_NAME_CAP
-                        or not alias.isidentifier() or not target.isidentifier()
+                        or len(target) > FUNCTION_ALIAS_TARGET_CAP
+                        or not alias.isidentifier() or not 1 <= len(target.split(".")) <= 2
+                        or any(not part.isidentifier() or len(part) > FUNCTION_ALIAS_NAME_CAP
+                               for part in target.split("."))
                         or alias == target):
                     asm.bump("malformed_facts")
                     continue
@@ -950,16 +952,20 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
                                   if not rec.nested_in_function and rec.class_name is None]
                     target_nodes[target] = candidates[0].node if len(candidates) == 1 else None
                 candidate = target_nodes[target]
-                imported_target = facts.import_table.get(target, "")
+                target_parts = target.split(".")
+                import_head = target_parts[0]
+                imported_target = facts.import_table.get(import_head, "")
+                if imported_target and len(target_parts) == 2:
+                    imported_target += "." + target_parts[1]
                 if (candidate is None and imported_target and len(imported_target) <= 1024
                         and len(imported_target.split(".")) <= 32
                         and all(part.isidentifier() for part in imported_target.split("."))
-                        and target not in facts.defs_by_bare
+                        and import_head not in facts.defs_by_bare
                         and alias not in facts.defs_by_bare and alias not in facts.import_table
                         and alias not in facts.classes):
                     # Cross-file binding is deferred until every physical
                     # declaration has been indexed. Keep the actual alias call.
-                    facts.imported_function_aliases[alias] = facts.import_table[target]
+                    facts.imported_function_aliases[alias] = imported_target
                     continue
                 if (alias in facts.defs_by_bare or alias in facts.import_table
                         or alias in facts.classes or candidate is None):

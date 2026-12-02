@@ -122,7 +122,7 @@ logger = logging.getLogger(__name__)
 # V25: retain atomic comma-separated PHP function-import candidates.
 # V26: retain source-kind guarded PHP namespace-prefix candidates.
 # V27: retain atomic PHP namespace-prefix group and comma candidates.
-_CACHE_VERSION = 28
+_CACHE_VERSION = 29
 
 # Test-override seam: when set (tests monkeypatch a tmp dir here) it
 # wins over the env-derived default. Production leaves it None so

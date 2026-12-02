@@ -1094,12 +1094,16 @@ class FileCallGraph:
 
 def _function_alias_payload_is_valid(value: Any) -> bool:
     """Admit an optional candidate map as a whole, never a hidden prefix."""
-    from core.inventory.python_function_aliases import FUNCTION_ALIAS_CAP, FUNCTION_ALIAS_NAME_CAP
+    from core.inventory.python_function_aliases import (
+        FUNCTION_ALIAS_CAP, FUNCTION_ALIAS_NAME_CAP, FUNCTION_ALIAS_TARGET_CAP,
+    )
 
     return (isinstance(value, dict) and len(value) <= FUNCTION_ALIAS_CAP
             and all(isinstance(name, str) and isinstance(target, str)
-                    and len(name) <= FUNCTION_ALIAS_NAME_CAP and len(target) <= FUNCTION_ALIAS_NAME_CAP
-                    and name.isidentifier() and target.isidentifier()
+                    and len(name) <= FUNCTION_ALIAS_NAME_CAP and len(target) <= FUNCTION_ALIAS_TARGET_CAP
+                    and name.isidentifier() and 1 <= len(target.split(".")) <= 2
+                    and all(part.isidentifier() and len(part) <= FUNCTION_ALIAS_NAME_CAP
+                            for part in target.split("."))
                     for name, target in value.items()))
 
 
