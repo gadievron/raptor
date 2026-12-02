@@ -285,11 +285,6 @@ class _StaticSearches:
         return re.compile(r'\$\w+\s*\[').search
 
     @cached_property
-    def php_command(self) -> _Search:
-        return re.compile(r'\b(?:system|exec|passthru|shell_exec|popen|'
-            r'proc_open|pcntl_exec)\s*\(').search
-
-    @cached_property
     def php_eval_variable(self) -> _Search:
         return re.compile(r'\b(?:eval|assert)\s*\(\s*\$').search
 
@@ -5589,6 +5584,52 @@ def _php_sql_additions(
     return hits
 
 
+_PHP_COMMAND_TOKENS = re.compile(r"\w+|->|::|[^\s]")
+_PHP_COMMAND_NAMES = frozenset({
+    "system", "exec", "passthru", "shell_exec", "popen", "proc_open", "pcntl_exec",
+})
+
+
+def _php_global_command_lines(code: str, line_start: int) -> set[int]:
+    """Find direct global command calls in a same-offset code view.
+
+    Tokenization and line accounting each traverse the input once. Comments
+    and strings are blanked by the shared view when available; the fail-safe
+    raw view still excludes syntactically explicit member/static calls.
+    This is syntax provenance, not resolution of PHP namespace overrides.
+    """
+    lines: set[int] = set()
+    history: list[tuple[str, int, int]] = []
+    pending: int | None = None
+    line = line_start
+    end = 0
+    for match in _PHP_COMMAND_TOKENS.finditer(code):
+        line += code.count("\n", end, match.start())
+        end = match.end()
+        token = match.group()
+        if token == "(" and pending is not None:
+            lines.add(pending)
+        pending = None
+        if token.lower() in _PHP_COMMAND_NAMES:
+            previous = history[-1][0] if history else ""
+            before = history[-2][0] if len(history) > 1 else ""
+            member = previous in {"->", "::", "$"}
+            declaration = previous.lower() == "function" or (
+                previous == "&" and before.lower() == "function"
+            )
+            # A leading namespace separator is global; Foo\exec is not.
+            qualified = previous == "\\" and (
+                bool(before) and history[-2][2] == history[-1][1]
+                and (before[-1].isalnum() or before[-1] in "_\\")
+            )
+            if not (member or declaration or qualified):
+                pending = line
+        history.append((token, match.start(), match.end()))
+        if len(history) > 2:
+            del history[0]
+    return lines
+
+
 def _check_php_patterns(
     result: PrefilterResult,
     source: str,
@@ -5629,6 +5670,9 @@ def _check_php_patterns(
     )
     if view_error:
         raise view_error[0]
+    command_lines = _php_global_command_lines(
+        views.code if views.vouch else source, line_start,
+    )
     for k, line in enumerate(source.splitlines()):
         i = line_start + k
         stripped = line.strip()
@@ -5641,7 +5685,7 @@ def _check_php_patterns(
                 severity="error",
             ))
 
-        if _STATIC_SEARCHES.php_command(stripped):
+        if i in command_lines:
             result.hits.append(PrefilterHit(
                 rule_id="php-command-exec",
                 message="command execution function — injection risk",

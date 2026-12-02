@@ -5818,3 +5818,59 @@ class TestGuardViewRecoveryWithAdditionsFailure:
         assert hits == main
         reran = shape == "with-file-op"   # only the php-path guard asks a view
         assert _rec_counts() == (gvf + reran, sql + 1 + reran)
+
+
+@pytest.mark.parametrize("call", [
+    '$pdo->exec($sql)', '$pdo -> exec ($sql)', '$pdo->\n exec($sql)',
+    '$pdo?->exec($sql)', 'PDO::exec($sql)', 'PDO ::\n exec($sql)',
+    '$pdo-> /* member */ exec($sql)', 'PDO:: /* static */ exec($sql)',
+    '$pdo->EXEC($sql)', 'Vendor\\exec($sql)',
+])
+def test_php_command_provenance_excludes_members(tmp_path, call):
+    result = run_prefilter(target_path=tmp_path, file_path="a.php",
+        function_name="f", source="<?php\n" + call + ";", line_start=1)
+    assert "php-command-exec" not in {hit.rule_id for hit in result.hits}
+
+
+@pytest.mark.parametrize("call", [
+    'exec($cmd)', 'exec \n ($cmd)', 'EXEC($cmd)', '\\exec($cmd)',
+    'system($cmd)', 'passthru($cmd)', 'shell_exec($cmd)', 'popen($cmd, "r")',
+    'proc_open($cmd, [], $pipes)', 'pcntl_exec($cmd)',
+    'exec /* direct */ ($cmd)',
+])
+def test_php_command_provenance_retains_globals(tmp_path, call):
+    result = run_prefilter(target_path=tmp_path, file_path="a.php",
+        function_name="f", source="<?php\n" + call + ";", line_start=17)
+    assert [(hit.rule_id, hit.line) for hit in result.hits
+            if hit.rule_id == "php-command-exec"] == [("php-command-exec", 18)]
+
+
+def test_php_command_provenance_actual_sql_positive(tmp_path):
+    # Exact 306-byte program used by the successful original PHP SQL pilot.
+    source = '<?php\n                    class A {\n                        public function deleteUser(PDO $pdo) : void {\n                            $userId = (string) $_GET["user_id"];\n                            $pdo->exec("delete from users where user_id = " . $userId);\n                        }\n                    }'
+    result = run_prefilter(target_path=tmp_path, file_path="a.php",
+        function_name="deleteUser", source=source, line_start=1)
+    assert "php-command-exec" not in {hit.rule_id for hit in result.hits}
+    assert '$pdo->exec("delete from users where user_id = " . $userId)' in source
+
+
+def test_php_command_provenance_large_whitespace():
+    gap = " \n" * 100_000
+    assert _prefilter._php_global_command_lines("$pdo->" + gap + "exec($x)", 1) == set()
+    assert _prefilter._php_global_command_lines("exec" + gap + "($x)", 1) == {1}
+
+
+def test_php_command_provenance_mixed_calls_and_declarations():
+    code = "function exec($x) {}\nfunction &exec($x) {}\n$o->exec($x); exec($x);"
+    assert _prefilter._php_global_command_lines(code, 1) == {3}
+
+
+@pytest.mark.parametrize("prefix", ["return ", "echo ", "throw ", "$result = "])
+@pytest.mark.parametrize("name", ["exec", "shell_exec"])
+def test_php_command_leading_global_after_expression_prefix(prefix, name):
+    assert _prefilter._php_global_command_lines(prefix + "\\" + name + "($cmd);", 1) == {1}
+
+
+@pytest.mark.parametrize("call", [r"Vendor\exec($cmd)", r"Vendor\Sub\exec($cmd)", r"\Vendor\exec($cmd)"])
+def test_php_command_adjacent_namespace_segments_are_not_global(call):
+    assert _prefilter._php_global_command_lines("return " + call, 1) == set()
