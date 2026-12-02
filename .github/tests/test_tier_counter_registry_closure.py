@@ -273,6 +273,7 @@ def _resolve_param_sites(
     return values
 
 
+@_path_pytest.mark.wall_budget(30)  # Deliberate AST census over the full audit runtime tree.
 def test_tier_counter_registry_closure() -> None:
     files = _audit_runtime_files()
     assert files, "core/audit runtime universe came back empty"

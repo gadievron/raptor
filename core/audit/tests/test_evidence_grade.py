@@ -1223,6 +1223,7 @@ class TestProducerStampClosure:
         fconsts, _ = self._local_bindings(funcs["local_producer"])
         assert fconsts.get("local_tool") == {"semgrep"}
 
+    @pytest.mark.wall_budget(30)  # Deliberate AST census over the full audit runtime tree.
     def test_attribute_stamp_writers_pass_the_firewall(self):
         """Promotion paths that stamp via ``outcome.evidence_tool = X``
         (dynamic sweep, dark-verify) — every constant they can write
