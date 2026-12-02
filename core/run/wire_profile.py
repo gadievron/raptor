@@ -169,6 +169,13 @@ def validate_manual_ua(value: str) -> str:
             "(no control characters, no CR/LF, no non-ASCII)"
         )
         raise WireProfileError(msg)
+    if "FUZZ" in stripped:
+        msg = (
+            "user-agent: manual value must not contain 'FUZZ' — ffuf "
+            "substitutes that keyword anywhere it appears, including "
+            "header values, so the UA would be rewritten per request"
+        )
+        raise WireProfileError(msg)
     return stripped
 
 
@@ -183,6 +190,12 @@ def validate_tag(value: str) -> str:
             "ua-tag: must be 1-64 chars of [A-Za-z0-9 ._/-] — no "
             "parentheses or semicolons (the tag is spliced inside an "
             "existing User-Agent comment)"
+        )
+        raise WireProfileError(msg)
+    if "FUZZ" in stripped:
+        msg = (
+            "ua-tag: must not contain 'FUZZ' — the tag rides in the "
+            "User-Agent, where ffuf substitutes that keyword per request"
         )
         raise WireProfileError(msg)
     return stripped

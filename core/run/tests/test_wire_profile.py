@@ -81,6 +81,18 @@ class TestValidation(unittest.TestCase):
             with self.assertRaises(WireProfileError, msg=repr(bad)):
                 validate_tag(bad)
 
+    def test_fuzz_keyword_rejected_everywhere(self):
+        # ffuf substitutes the FUZZ keyword anywhere it appears —
+        # including -H header values — so a UA or tag carrying it
+        # would be silently rewritten on every fuzzer request.
+        with self.assertRaises(WireProfileError):
+            validate_manual_ua("pentest-FUZZ/1.0")
+        with self.assertRaises(WireProfileError):
+            validate_tag("PT FUZZ 1")
+        # Lowercase is not the keyword; ffuf leaves it alone.
+        self.assertEqual(validate_manual_ua("fuzzcheck/1.0"),
+                         "fuzzcheck/1.0")
+
 
 class TestTagRendering(unittest.TestCase):
     def test_default_mode_splices_into_the_comment(self):
