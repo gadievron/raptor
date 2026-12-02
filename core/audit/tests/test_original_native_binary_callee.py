@@ -508,8 +508,22 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
                         ctx['integer_abi_context']['int_bits']=17
                     else:ctx['binary_callee_assessment_context']=copy(ctx['binary_callee_assessment_context'])
                     seen['injected']=True
+            monitoring_observer=None
             try:
-                sys.setprofile(observe);threading.setprofile(observe)
+                if mode=='healthy':
+                    from core.audit.tests._healthy_binary_frame_observer import HealthyBinaryFrameObserver
+                    from core.audit.tests._targeted_frame_observer import AllThreadMonitoringUnavailable
+                    # Healthy has no c_call/c_return injection or line trace.
+                    # Observe the actual selected frame call/return events;
+                    # keep ALL called Python frames during active billing reads.
+                    targets=[(code,{'call','return'}) for code in profile_interest_codes]
+                    try:
+                        monitoring_observer=HealthyBinaryFrameObserver(
+                            observe,targets,billing_reader_code).start()
+                    except AllThreadMonitoringUnavailable:
+                        monitoring_observer=None
+                if monitoring_observer is None:
+                    sys.setprofile(observe);threading.setprofile(observe)
                 if mode.startswith('round-primary-'):
                     sys.settrace(stop_at_real_WAL);threading.settrace(stop_at_real_WAL)
                 with isolated_audit_shutdown(orch):
@@ -571,8 +585,11 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
                                 assert contained
                             seen['refusal']=True;result=None
             finally:
-                sys.setprofile(previous);threading.setprofile(previous_thread)
-                sys.settrace(previous_trace);threading.settrace(previous_thread_trace)
+                try:
+                    if monitoring_observer is not None:monitoring_observer.close()
+                finally:
+                    sys.setprofile(previous);threading.setprofile(previous_thread)
+                    sys.settrace(previous_trace);threading.settrace(previous_thread_trace)
     if wire_failures:
         raise wire_failures[0]
     assert sorted(names[:2])==['owned_caller','owned_leaf']
