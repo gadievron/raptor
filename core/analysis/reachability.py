@@ -2217,7 +2217,11 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
     scopes = environment[3].get(fr.get("path"), {})
     scope = scopes.get(call.get("scope_id"))
     php_alias_target = None
-    if (fr.get("language") == "php" and not call.get("absolute") and len(chain) == 1
+    php_prefix_alias = (call.get("lookup_mode") == "php-qualified-function"
+                        and 2 <= len(chain) <= 32
+                        and all(isinstance(part, str) and part.isidentifier() for part in chain))
+    if (fr.get("language") == "php" and not call.get("absolute")
+            and (len(chain) == 1 or php_prefix_alias)
             and scope is not None and scope.get("identity_complete")):
         lexical = scope
         for _ in range(128):
@@ -2226,9 +2230,10 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
             if lexical.get("kind") in ("file", "namespace"):
                 imports = lexical.get("imports") or {}
                 imports = imports if isinstance(imports, dict) else {}
-                aliases = imports.get("php_function_aliases") or {}
+                alias_key = "php_namespace_aliases" if php_prefix_alias else "php_function_aliases"
+                aliases = imports.get(alias_key) or {}
                 if (isinstance(aliases, dict) and len(aliases) <= 128
-                        and not imports.get("php_function_aliases_refused")):
+                        and not imports.get(alias_key + "_refused")):
                     fact = aliases.get(chain[0].casefold())
                     if isinstance(fact, dict):
                         target, end = fact.get("target"), fact.get("end_byte")
@@ -2237,7 +2242,9 @@ def _namespace_call_targets(fr: dict, call: dict, environment: tuple[dict, dict,
                                 and 1 <= len(target.split(".")) <= 32
                                 and all(part.isidentifier() for part in target.split("."))
                                 and type(end) is int and type(start) is int and 0 <= end <= start):
-                            php_alias_target = target
+                            expanded = ".".join([target, *chain[1:]]) if php_prefix_alias else target
+                            if len(expanded) <= 1024 and len(expanded.split(".")) <= 32:
+                                php_alias_target = expanded
                 break  # imports belong to this lexical declaration part only
             lexical = scopes.get(lexical.get("parent_id"))
     recover_php_alias = php_alias_target is not None

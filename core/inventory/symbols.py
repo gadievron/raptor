@@ -215,6 +215,45 @@ def analyse_symbols(content: str, language: str, tree: Any) -> dict[str, Any]:
             pending[key] = {"target": target, "end_byte": node.end_byte}
         imports.setdefault("php_function_aliases", {}).update(pending)
 
+    def capture_php_namespace_import(node: Any, current: dict) -> None:
+        """Keep default-kind prefix imports separate from function aliases."""
+        imports = current["imports"]
+        named = node.named_children
+        # Function/constant imports occupy different PHP name spaces.
+        if (any(child.type in ("function", "const") for child in node.children)
+                or (named and any(child.type in ("function", "const")
+                                  for child in named[0].children))):
+            return
+        if imports.get("php_namespace_aliases_refused"):
+            return
+
+        def refuse() -> None:
+            imports.pop("php_namespace_aliases", None)
+            imports["php_namespace_aliases_refused"] = True
+
+        clause = named[0] if len(named) == 1 else None
+        if (not valid_identity[0] or current["kind"] not in ("file", "namespace")
+                or node.has_error or clause is None or clause.type != "namespace_use_clause"):
+            refuse()
+            return
+        alias_node = clause.child_by_field_name("alias")
+        targets = [child for child in clause.named_children if child != alias_node]
+        if len(targets) != 1 or targets[0].type not in ("name", "qualified_name"):
+            refuse()
+            return
+        parts = _parts(_node_text(targets[0]))
+        alias = _node_text(alias_node) if alias_node is not None else (parts[-1] if parts else "")
+        target = ".".join(parts)
+        aliases = imports.get("php_namespace_aliases", {})
+        if (not parts or len(parts) > 31 or any(not part.isidentifier() for part in parts)
+                or not alias.isidentifier() or len(alias) > 256 or len(target) > 1024
+                or len(aliases) >= 128 or alias.casefold() in aliases):
+            refuse()
+            return
+        imports.setdefault("php_namespace_aliases", {})[alias.casefold()] = {
+            "target": target, "end_byte": node.end_byte,
+        }
+
     def walk(node: Any, current: dict, caller: str | None) -> None:
         typ = node.type
         if typ in _VALUE_BINDINGS[language]:
@@ -226,6 +265,7 @@ def analyse_symbols(content: str, language: str, tree: Any) -> dict[str, Any]:
             current["lookup_complete"] = False
             current.setdefault("lookup_reasons", []).append("unmodelled_binding_pattern")
         if language == "php" and typ == "namespace_use_declaration":
+            capture_php_namespace_import(node, current)
             capture_php_function_import(node, current)
         if typ in _IMPORTS:
             # Capture the actual lexical extent of unsupported lookup effects.
@@ -325,13 +365,18 @@ def analyse_symbols(content: str, language: str, tree: Any) -> dict[str, Any]:
                     call_complete = False
                 if function is not None and function.type in {"template_function", "template_method"}:
                     call_complete = False
+            lookup_mode = ("qualified" if language == "cpp" and function is not None
+                           and function.type == "qualified_identifier" else "lexical")
+            if (language == "php" and typ == "function_call_expression"
+                    and function is not None and function.type == "qualified_name"
+                    and not _node_text(function).startswith(("\\", "namespace\\"))):
+                lookup_mode = "php-qualified-function"
             calls.append({"start_byte": node.start_byte, "end_byte": node.end_byte,
                           "line": node.start_point[0] + 1,
                           "caller_definition_id": caller, "scope_id": current["id"],
                           "lookup_complete": call_complete,
                           "absolute": _node_text(function).startswith(("::", "\\")),
-                          "lookup_mode": "qualified" if language == "cpp" and function is not None
-                              and function.type == "qualified_identifier" else "lexical"})
+                          "lookup_mode": lookup_mode})
         walk_children(node, current, caller)
 
     walk_children(root_node, root, None)

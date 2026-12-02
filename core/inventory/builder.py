@@ -863,7 +863,7 @@ def build_inventory(
     # entries parsed under a STALE macro config / TU set (stale
     # ``build_excluded`` marks, stale #ifdef blanking) after
     # compile_commands.json changes.
-    parse_fingerprint = "symbols=5|go-quality=9|unresolved-calls=1|typed-dispatch=1|python-function-alias=1|script-literals=1|script-physical=1|perl-prologue=2|perl-qualified=1|objc-physical=2|objc-signature=1|header-code-probe=1|tu-macros=1|" + cfg_fp + ("|unreachable" if allow_unreachable else "")
+    parse_fingerprint = "symbols=6|go-quality=9|unresolved-calls=1|typed-dispatch=1|python-function-alias=1|script-literals=1|script-physical=1|perl-prologue=2|perl-qualified=1|objc-physical=2|objc-signature=1|header-code-probe=1|tu-macros=1|" + cfg_fp + ("|unreachable" if allow_unreachable else "")
     old_parse_fp = (
         old_inventory.get('parse_fingerprint', '')
         if isinstance(old_inventory, dict) else ''
