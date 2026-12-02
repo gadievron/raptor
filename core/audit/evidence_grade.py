@@ -1048,6 +1048,13 @@ def iter_verification_receipts(ev: str):
             if role == _ROLE_VERIFICATION:
                 yield part
             continue
+        # Reject Coccinelle detection-only/unadmitted receipts through the
+        # existing channel authority before importing the audit coordinator.
+        # Its Coccinelle branch delegates this same installed-role classifier;
+        # a denied receipt cannot become verification evidence later. Keep the
+        # original coordinator and final admission checks for every survivor.
+        if part.startswith("coccinelle:") and not is_tool_evidence(part):
+            continue
         # Import guard only: evidence_grade↔orchestrator is a
         # potential import cycle; _is_detection_only itself is a pure
         # string check (stock-rule role tables). Unknown namespaces
