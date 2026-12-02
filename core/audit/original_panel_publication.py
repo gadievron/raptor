@@ -1073,6 +1073,11 @@ def original_retry_record_current(record):
     if type(held) is not tuple or len(held) not in (6,7):return False
     if len(held)==6:return False
     marker=held[6]
+    # Postloop records carry their postloop object (None on the source path)
+    # in the seventh pin slot, identical to the record's own binary field;
+    # only genuine retry pins carry the marker tuple there.
+    if values['binary'] is not None or marker is None:
+        return None if marker is values['binary'] else False
     if (type(marker) is not tuple or len(marker)!=2 or type(marker[0]) is not str
             or marker[0]!='original-panel-publication-retry' or type(marker[1]) is not ref):return False
     aborted=marker[1]()
@@ -1137,6 +1142,13 @@ def _original_retry_cap(ticket):
     if type(held) is not tuple or len(held) not in (6,7):raise ValueError('original_panel_retry_record_shape')
     if len(held)==6:raise ValueError('original_panel_retry_record_shape')
     marker=held[6]
+    # Postloop records carry their postloop object (None on the source path)
+    # in the seventh pin slot, identical to the record's own binary field;
+    # only genuine retry pins carry the marker tuple there.
+    if values['binary'] is not None or marker is None:
+        if marker is not values['binary']:
+            raise ValueError('original_panel_retry_record_marker')
+        return None
     if (type(marker) is not tuple or len(marker)!=2 or type(marker[0]) is not str
             or marker[0]!='original-panel-publication-retry' or type(marker[1]) is not ref):
         raise ValueError('original_panel_retry_record_marker')
