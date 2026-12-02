@@ -31,6 +31,11 @@ def profile(**fields):
 def test_chunked_reads_round_trip(cache, monkeypatch):
     path = cache / "entry.json"
     path.write_text(json.dumps(profile(proxy_hosts=["example.test"])))
+    # Owner-only, umask-proof: the read path refuses group/other-
+    # writable entries, so a umask-002 host would otherwise turn
+    # every seeded entry into a trust-gate miss before the seam
+    # under test is reached.
+    path.chmod(0o600)
     real_read = os.read
     patch_module_attribute(
         monkeypatch, cal, "os", "read", lambda fd, size: real_read(fd, min(size, 5)),
@@ -43,6 +48,7 @@ def test_chunked_reads_round_trip(cache, monkeypatch):
 def test_oversized_entry_is_rejected_before_read(cache, monkeypatch):
     monkeypatch.setattr(cal, "_MAX_CACHE_BYTES", 64)
     (cache / "entry.json").write_bytes(b"x" * 65)
+    (cache / "entry.json").chmod(0o600)
     read = Mock(side_effect=AssertionError("oversized file must not be read"))
     patch_module_attribute(monkeypatch, cal, "os", "read", read)
     assert cal._load_from_cache("entry") is None
@@ -52,6 +58,7 @@ def test_oversized_entry_is_rejected_before_read(cache, monkeypatch):
 def test_growth_after_stat_is_bounded(cache, monkeypatch):
     monkeypatch.setattr(cal, "_MAX_CACHE_BYTES", 64)
     (cache / "entry.json").write_bytes(b"{}")
+    (cache / "entry.json").chmod(0o600)
     reads = []
 
     def growing_read(fd, size):
@@ -83,6 +90,7 @@ def test_symlink_is_not_followed(cache, tmp_path, operation):
 @pytest.mark.parametrize("stage", ["fstat", "read"])
 def test_read_failure_releases_descriptor(cache, monkeypatch, request, stage):
     (cache / "entry.json").write_text(json.dumps(profile()))
+    (cache / "entry.json").chmod(0o600)
     real_open, real_close = os.open, os.close
     opened, closed, active = [], [], set()
 
@@ -124,6 +132,7 @@ def test_fifo_does_not_block(cache, tmp_path, operation):
     (cache / "valid.json").write_text(json.dumps(
         profile(binary_sha256=cal._sha256_file(binary)),
     ))
+    (cache / "valid.json").chmod(0o600)
     script = """
 import importlib.util, signal, sys
 from pathlib import Path

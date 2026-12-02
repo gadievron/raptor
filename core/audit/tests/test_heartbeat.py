@@ -132,6 +132,11 @@ def test_concurrent_beats_never_tear(tmp_path: Path) -> None:
         except threading.BrokenBarrierError:
             return
         for j in range(50):
+            # release must be able to retire a mid-loop writer: 800
+            # unconditional beats can outlast the cleanup join timeout
+            # on a loaded machine. Normal runs never see stop set.
+            if stop.is_set():
+                return
             hb.beat(done=i * 50 + j, total=n * 50)
 
     def _reader() -> None:
