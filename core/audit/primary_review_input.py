@@ -545,8 +545,8 @@ def _original_owner_retired_current(owner):
 # anchored rejournal call sites can open, spendable only on the thread
 # that opened it. The anchor is single-shot at orchestrator import; the
 # token never leaves the opening call site's frame.
-_REJOURNAL_CUSTODY_ANCHOR = []
-_REJOURNAL_CUSTODY_WINDOWS = {}
+_REJOURNAL_CUSTODY_ANCHOR = []  # type: list[tuple[dict[str, object], _BinaryCodeType, _BinaryCodeType]]
+_REJOURNAL_CUSTODY_WINDOWS = {}  # type: dict[int, tuple[ref[object], object, int]]
 _REJOURNAL_CUSTODY_LOCK = Lock()
 
 
