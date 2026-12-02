@@ -5,7 +5,7 @@ No compiler execution, file discovery, persisted trust or absence authority.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import hashlib
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Mapping
@@ -70,6 +70,90 @@ class ExpandedGraphObservations:
     compiler_input_link_verified: bool = False
     reported_tool: str = ""
     reported_fidelity: int | None = None
+    captured_bundle_id: str = ""
+    captured_input_set_complete: bool = False
+
+
+
+def observe_captured_expansion(
+    view: ExpandedView, *, language: str, context: ExpansionContext,
+    source_inventory: dict, bundle,
+) -> ExpandedGraphObservations:
+    """Observe from stable captured bytes without authenticating a compiler.
+
+    Capture completeness describes only the explicit admitted input set. A
+    successful observation retains line-candidate mapping and cannot establish
+    dependency closure, original byte spans, a build or call absence.
+    """
+    from core.inventory.compiler_inputs import CompilerInputBundle, CapturedCompilerInput, CompilerInputLoss
+
+    def refused(reason: str):
+        return ExpandedGraphObservations(
+            "refused", "", context.configuration_id, context.tool_identity, "",
+            loss=((reason, 1),))
+
+    if not isinstance(bundle, CompilerInputBundle):
+        return refused("captured_input_bundle_shape")
+    if (not isinstance(bundle.inputs, tuple) or not isinstance(bundle.losses, tuple)
+            or len(bundle.losses) > 4098
+            or not isinstance(bundle.bundle_id, str) or len(bundle.bundle_id) != 64
+            or any(char not in "0123456789abcdef" for char in bundle.bundle_id)
+            or not isinstance(bundle.source, str) or len(bundle.source) > 4096
+            or not _relative(bundle.source)
+            or not isinstance(bundle.configuration_id, str) or not bundle.configuration_id
+            or len(bundle.configuration_id) > 256
+            or any(ord(char) < 32 or ord(char) == 127 or 0xD800 <= ord(char) <= 0xDFFF
+                   for char in bundle.configuration_id)):
+        return refused("captured_input_bundle_shape")
+    loss_reasons = {"source-path-invalid", "input-count-limit", "input-path-invalid",
+                    "total-byte-limit", "input-unavailable", "input-byte-limit", "input-changed-during-capture"}
+    if any(not isinstance(item, CompilerInputLoss) or not isinstance(item.reason, str)
+           or item.reason not in loss_reasons
+           or (item.logical_path is not None and (not isinstance(item.logical_path, str)
+               or len(item.logical_path) > 4096 or not _relative(item.logical_path)))
+           for item in bundle.losses):
+        return refused("captured_input_loss_shape")
+    if context.configuration_id != bundle.configuration_id:
+        return refused("captured_configuration_mismatch")
+    if len(bundle.inputs) > 64:
+        return refused("captured_input_file_budget")
+    texts = {}
+    total = 0
+    for item in bundle.inputs:
+        if (not isinstance(item, CapturedCompilerInput)
+                or not isinstance(item.logical_path, str) or len(item.logical_path) > 4096
+                or not _relative(item.logical_path)
+                or item.logical_path in texts
+                or not isinstance(item.data, bytes) or len(item.data) > 2 * 1024 * 1024):
+            return refused("captured_input_shape")
+        total += len(item.data)
+        if total > 8 * 1024 * 1024:
+            return refused("captured_input_byte_budget")
+        if hashlib.sha256(item.data).hexdigest() != item.sha256:
+            return refused("captured_input_hash_mismatch")
+        try:
+            texts[item.logical_path] = item.data.decode("utf-8")
+        except UnicodeError:
+            return refused("captured_input_encoding")
+    if bundle.source not in texts:
+        return refused("captured_source_unavailable")
+    if bundle.source_sha256 != hashlib.sha256(texts[bundle.source].encode("utf-8")).hexdigest():
+        return refused("captured_source_hash_mismatch")
+    identity = {"version": 1, "source": bundle.source, "configuration_id": bundle.configuration_id,
+                "inputs": [[item.logical_path, item.sha256, len(item.data)] for item in bundle.inputs],
+                "losses": [[item.logical_path, item.reason] for item in bundle.losses]}
+    if _digest(identity) != bundle.bundle_id:
+        return refused("captured_bundle_identity_mismatch")
+    result = observe_expanded_graph(view, language=language, context=context,
+                                    source_inventory=source_inventory, source_texts=texts)
+    loss = dict(result.loss)
+    for item in bundle.losses:
+        key = "captured_" + item.reason
+        loss[key] = loss.get(key, 0) + 1
+    return replace(result, captured_bundle_id=bundle.bundle_id,
+                   captured_input_set_complete=bundle.captured_inputs_complete,
+                   loss=tuple(sorted(loss.items())),
+                   status="partial" if bundle.losses and result.status == "observed" else result.status)
 
 
 def _digest(value: object) -> str:
@@ -77,8 +161,8 @@ def _digest(value: object) -> str:
 
 
 def _relative(value: object) -> bool:
-    return (isinstance(value, str) and bool(value) and "\\" not in value
-            and ":" not in value and all(ord(c) >= 32 and ord(c) != 127 for c in value)
+    return (isinstance(value, str) and bool(value) and len(value) <= 4096 and "\\" not in value
+            and ":" not in value and all(ord(c) >= 32 and ord(c) != 127 and not 0xD800 <= ord(c) <= 0xDFFF for c in value)
             and not PurePosixPath(value).is_absolute()
             and all(p not in ("", ".", "..") for p in value.split("/")))
 
@@ -112,7 +196,8 @@ def observe_expanded_graph(
                                          reported_fidelity=view.fidelity if type(view.fidelity) is int else None)
 
     if language not in ("c", "cpp") or any(
-            value is not None and (not isinstance(value, str) or len(value) > 256)
+            value is not None and (not isinstance(value, str) or len(value) > 256
+                                   or any(0xD800 <= ord(char) <= 0xDFFF for char in value))
             for value in (context.configuration_id, context.tool_identity)):
         lose("unadmitted_context")
         return result("refused")
