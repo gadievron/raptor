@@ -2132,6 +2132,17 @@ def format_context_for_prompt(
             "fail_open_leads", "\n".join(lines_fo), 1,
         ))
 
+    from .conditional_review_context import render_conditional_result
+    from .continuation_context import context_spec
+    conditional_specs = [spec for spec in ctx.get("continuation_context_inputs", ())
+                         if isinstance(spec, dict) and spec.get("kind") == "conditional_source_model"]
+    conditional_version = conditional_specs[0].get("version") if len(conditional_specs) == 1 else None
+    if isinstance(conditional_version, str) and context_spec(ctx, kind="conditional_source_model",
+            version=conditional_version) == conditional_specs[0]:
+        conditional_result = render_conditional_result(ctx.get("conditional_result_context"), ctx)
+        if conditional_result:
+            sections.append(PromptSection("conditional_source_model", conditional_result, 0))
+
     from .synthesis_review_context import render_synthesis_review_context
 
     synthesis_context = render_synthesis_review_context(ctx.get("synthesis_review_context"))

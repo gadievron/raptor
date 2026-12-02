@@ -2,7 +2,8 @@
 
 Given source code and a set of sink call lines, extracts the guard
 conditions (if/switch/match) that must hold for each sink to be reached.
-Works across all languages RAPTOR supports via tree-sitter CST traversal.
+Uses an explicit set of language frontends via tree-sitter CST traversal.
+Unsupported sources produce no guard observations, not proof of no guards.
 
 The output tells downstream consumers (prefilter, /validate, /understand)
 not just WHETHER a sink exists but UNDER WHAT CONDITIONS it fires.
@@ -179,38 +180,24 @@ def _get_parser(lang: str) -> Any | None:
 # Language → file extension mapping
 # ---------------------------------------------------------------------------
 
-# Extension → TREE-SITTER GRAMMAR name (not the inventory language:
-# grammar names are what Language()/parser loading accepts). Kept
-# value-aligned with core.inventory.languages.LANGUAGE_MAP where the
-# keys overlap — test_language_map_alignment pins the alignment and
-# the enumerated extras, so drift is a test-visible act.
-_EXT_TO_LANG: dict[str, str] = {
-    ".c": "c", ".h": "c",
-    ".cc": "cpp", ".cpp": "cpp", ".cxx": "cpp",
-    ".hpp": "cpp", ".hh": "cpp", ".hxx": "cpp",
-    ".py": "python", ".pyw": "python",
-    ".go": "go",
-    ".rs": "rust",
-    ".java": "java",
-    ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript",
-    # The tree-sitter javascript grammar parses JSX natively.
-    ".jsx": "javascript",
-    ".ts": "typescript", ".tsx": "tsx",
-    ".rb": "ruby",
-    ".php": "php",
-    ".lua": "lua",
-    ".cs": "csharp",
-    ".kt": "kotlin", ".kts": "kotlin",
-    ".swift": "swift",
-}
+# Supported intraprocedural guard frontends. This capability is narrower
+# than inventory parsing (for example Scala has no guard frontend here).
+_SUPPORTED_GUARD_LANGUAGES = frozenset({
+    "c", "cpp", "python", "go", "rust", "java", "javascript", "typescript", "tsx",
+    "ruby", "php", "lua", "csharp", "kotlin", "swift",
+})
+from core.inventory.languages import LANGUAGE_MAP as _INVENTORY_LANGUAGES
+
+# Compatibility/introspection view, derived rather than independently curated.
+_EXT_TO_LANG = {extension: language for extension, language in _INVENTORY_LANGUAGES.items()
+                if language in _SUPPORTED_GUARD_LANGUAGES}
 
 
 def language_for_file(filepath: str) -> str | None:
-    """Determine tree-sitter language from file extension."""
-    for ext, lang in _EXT_TO_LANG.items():
-        if filepath.endswith(ext):
-            return lang
-    return None
+    """Canonical language if a guard frontend exists, otherwise unknown."""
+    from core.inventory.languages import detect_language
+    language = detect_language(filepath)
+    return language if language in _SUPPORTED_GUARD_LANGUAGES else None
 
 
 # ---------------------------------------------------------------------------
@@ -433,6 +420,7 @@ def _determine_polarity(
     sink_line: int,
     lang: str,
     _source_bytes: bytes,
+    sink_node=None,
 ) -> str:
     """Determine if the sink is in the true-branch or else-branch.
 
@@ -455,8 +443,8 @@ def _determine_polarity(
         return "excluded"
 
     # Find consequence and alternative blocks
-    consequence = None
-    alternative = None
+    consequence = cond_node.child_by_field_name("consequence")
+    alternative = cond_node.child_by_field_name("alternative")
 
     children = list(cond_node.children)
     for i, child in enumerate(children):
@@ -465,7 +453,7 @@ def _determine_polarity(
                           "statements"):
             if consequence is None:
                 consequence = child
-            elif alternative is None:
+            elif alternative is None and child != consequence:
                 alternative = child
             continue
         if child.type in ("else_clause", "alternative", "else_statement"):
@@ -494,6 +482,14 @@ def _determine_polarity(
     is_unless = cond_node.type == "unless"
 
     sink_row = sink_line - 1  # 0-indexed
+
+    # Byte containment distinguishes branches sharing a source line.
+    if sink_node is not None:
+        for branch, polarity in ((consequence, "required"), (alternative, "excluded")):
+            if branch is not None and branch.start_byte <= sink_node.start_byte < branch.end_byte:
+                if is_unless:
+                    return "excluded" if polarity == "required" else "required"
+                return polarity
 
     # Check if sink is in consequence
     if consequence is not None:
@@ -546,6 +542,7 @@ def _find_enclosing_conditionals(
     lang: str,
     source_bytes: bytes,
     max_depth: int = 5,
+    target_node=None,
 ) -> list[tuple[Any, str, str]]:
     """Walk up from the sink line to find all enclosing conditionals.
 
@@ -558,7 +555,8 @@ def _find_enclosing_conditionals(
     """
     sink_row = sink_line - 1  # tree-sitter is 0-indexed
 
-    target_node = _find_node_at_line(root_node, sink_row)
+    if target_node is None:
+        target_node = _find_node_at_line(root_node, sink_row)
     if target_node is None:
         return []
 
@@ -569,8 +567,12 @@ def _find_enclosing_conditionals(
     cur = target_node.parent
     while cur is not None and len(results) < max_depth:
         if cur.type in cond_types:
+            condition = cur.child_by_field_name("condition")
+            if condition is not None and condition.start_byte <= target_node.start_byte < condition.end_byte:
+                cur = cur.parent
+                continue
             cond_text = _extract_condition_text(cur, lang, source_bytes)
-            polarity = _determine_polarity(cur, sink_line, lang, source_bytes)
+            polarity = _determine_polarity(cur, sink_line, lang, source_bytes, target_node)
             results.append((cur, cond_text, polarity))
         # Stop at function boundary
         func_types = _FUNCTION_TYPES.get(lang, ())
@@ -786,18 +788,25 @@ def _extract_call_name(call_node, source_bytes: bytes) -> str:
     return ""
 
 
-def find_sink_calls(
+def find_sink_calls(root_node, source_bytes: bytes, lang: str,
+                    sink_names: frozenset[str]) -> list[tuple[int, str]]:
+    """Find sink call lines while preserving the public line/name API."""
+    return [(_node_line(node), name) for node, name in
+            _find_sink_call_nodes(root_node, source_bytes, lang, sink_names)]
+
+
+def _find_sink_call_nodes(
     root_node,
     source_bytes: bytes,
     lang: str,
     sink_names: frozenset[str],
-) -> list[tuple[int, str]]:
+) -> list[tuple[Any, str]]:
     """Find all call sites in the tree that match a sink name.
 
-    Returns (line_1indexed, matched_sink_name) pairs.
+    Returns (call_node, matched_sink_name) pairs; node identity is retained.
     """
     call_types = _CALL_TYPES.get(lang, ())
-    results: list[tuple[int, str]] = []
+    results: list[tuple[Any, str]] = []
 
     # Explicit-stack pre-order walk — recursion depth would track the
     # source nesting depth and overflow on deeply nested inputs.
@@ -810,7 +819,7 @@ def find_sink_calls(
             # (for dotted names like os.system matching "system")
             matched = _match_sink(name, sink_names)
             if matched:
-                results.append((_node_line(node), matched))
+                results.append((node, matched))
         stack.extend(reversed(node.children))
     return results
 
@@ -870,6 +879,10 @@ def extract_sink_guards(
     if lang is None:
         return []
 
+    from core.inventory.languages import refine_language
+    lang = refine_language(lang, filepath, source)
+    if lang is None:
+        return []
     parser = _get_parser(lang)
     if parser is None:
         return []
@@ -883,7 +896,7 @@ def extract_sink_guards(
     root = tree.root_node
 
     # Determine sink call sites
-    call_sites: list[tuple[int, str]] = []
+    call_sites: list[tuple[int, str, Any]] = []
 
     if sink_lines is not None:
         # Use provided lines — extract call name at each line
@@ -894,12 +907,13 @@ def extract_sink_guards(
                 call_node = _find_call_at_line(root, line - 1, lang)
                 if call_node is not None:
                     name = _extract_call_name(call_node, source_bytes)
-                    call_sites.append((line, name or "<unknown>"))
+                    call_sites.append((line, name or "<unknown>", call_node))
                 else:
-                    call_sites.append((line, "<unknown>"))
+                    call_sites.append((line, "<unknown>", None))
 
     elif sink_names is not None:
-        call_sites = find_sink_calls(root, source_bytes, lang, sink_names)
+        call_sites = [(_node_line(node), name, node) for node, name in
+                      _find_sink_call_nodes(root, source_bytes, lang, sink_names)]
 
     else:
         return []
@@ -909,9 +923,9 @@ def extract_sink_guards(
 
     from .condition_classifier import classify_condition
 
-    for sink_line, sink_api in call_sites:
-        # Find enclosing function
-        target = _find_node_at_line(root, sink_line - 1)
+    for sink_line, sink_api, call_node in call_sites:
+        # Preserve each call's identity even when several share a line.
+        target = call_node if call_node is not None else _find_node_at_line(root, sink_line - 1)
         func_node = _find_enclosing_function_node(
             target, lang) if target else None
         func_name = _get_function_name(func_node, lang, source_bytes)
@@ -919,7 +933,7 @@ def extract_sink_guards(
         # Find enclosing conditionals
         conditionals = _find_enclosing_conditionals(
             root, sink_line, lang, source_bytes,
-            max_depth=max_guard_depth,
+            max_depth=max_guard_depth, target_node=target,
         )
 
         guards: list[GuardCondition] = []
@@ -934,9 +948,6 @@ def extract_sink_guards(
                 line=_node_line(_cond_node),
             ))
 
-        call_node = _find_matching_call_node(
-            root, sink_line, lang, sink_api, source_bytes,
-        )
         sink_args = (
             _call_argument_texts(call_node, source_bytes)
             if call_node is not None else []

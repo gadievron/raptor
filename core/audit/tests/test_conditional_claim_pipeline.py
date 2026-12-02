@@ -348,7 +348,7 @@ def test_schema_exposure_is_bounded_and_never_source_admission(live):
     from core.audit.conditional_claim_pipeline import request_schema_for_context
     schema = request_schema_for_context(live.ctx)
     assert schema and schema["items"]["additionalProperties"] is False
-    for key, value in (("file", "other.c"), ("function", "other"), ("line_start", 26),
+    for key, value in (("file", "../other.c"), ("function", "not a C identifier"), ("line_start", 0),
                        ("language", "python"), ("source", "")):
         assert request_schema_for_context({**live.ctx, key: value}) is None
     assert not live.config.prepared_claim_pipeline._conditional_run
@@ -442,7 +442,7 @@ def test_final_shared_currentness_barrier_withdraws_all_candidates(live, monkeyp
     review(live, [declaration("CWE-680"), declaration("CWE-190")])
     intake(live)
     original, calls = module._units, []
-    def final_change(root):
+    def final_change(root, files):
         calls.append(True)
         if len(calls) == 5:  # two pre/post pairs, then the common final barrier
             if change == "source":
@@ -450,7 +450,7 @@ def test_final_shared_currentness_barrier_withdraws_all_candidates(live, monkeyp
                 path.write_bytes(path.read_bytes() + b"\n")
             else:
                 live.last.review_result[REQUEST_FIELD] = []
-        return original(root)
+        return original(root, files)
     monkeypatch.setattr(module, "_units", final_change)
     assert not supported(publish(live))
     assert len(calls) == 5
@@ -551,7 +551,26 @@ def test_noneligible_actual_schema_and_export_parity(live):
     write_graded_findings(before, live.out, prepared_claim_pipeline=None)
     after = {"findings": []}
     write_graded_findings(after, live.out, prepared_claim_pipeline=live.config.prepared_claim_pipeline)
-    assert after == before
+    assert before["source_claim_decisions"] == {
+        "policy_version": "source-claim-export-v1",
+        "state": "unavailable",
+        "reason": "original_preparation_pipeline_unavailable",
+        "rows": [],
+        "status_authority": False,
+    }
+    assert after["source_claim_decisions"] == {
+        "version": 1,
+        "policy_version": "source-claim-export-v1",
+        "material_policy_version": "source-claim-material-v1",
+        "role": "per-claim-original-publication-decisions",
+        "status_authority": False,
+        "observed_at_export": True,
+        "rows": [],
+        "limitation": "Per-claim source model facts only; no live G, whole-function safety or status mutation.",
+    }
+    assert {key: value for key, value in after.items() if key != "source_claim_decisions"} == {
+        key: value for key, value in before.items() if key != "source_claim_decisions"
+    }
 
 
 @pytest.mark.parametrize("raw", [[declaration()] * 9, [declaration(), declaration()], "not-an-array"])
@@ -639,8 +658,8 @@ def test_native_provider_wire_preserves_conditional_question_and_optional_refusa
     assert not supported(publish(live))
 
 
-@pytest.mark.parametrize("request_state", ["explicit", "omitted", "empty", "null"])
-def test_normal_factory_provider_decode_real_caller_stamp_to_shadow(live, monkeypatch, request_state):
+def run_normal_factory_provider_decode(live, monkeypatch, request_state="explicit", *, expected_support=None, expected_pending=None):
+    """Script only the transport; preserve real context/decoder/caller/intake."""
     from core.audit.llm_review import make_review_fn
     from core.audit.pipeline import ReviewMode
     from core.audit.shared_state import SharedState
@@ -689,29 +708,43 @@ def test_normal_factory_provider_decode_real_caller_stamp_to_shadow(live, monkey
     reviewer = make_review_fn(ScriptedNativeDecode(), task_type="audit",
                               model_name="scripted-local", mode=ReviewMode.SECURITY,
                               out_dir=live.out)
-    item = {"kind": "function", "name": "parse_header", "line_start": 25,
-            "line_end": 50, "sloc": 26}
-    gap = {"file": "protocol/parser.c", **item, "pinned": True}
-    shared = SharedState(checklist={"files": [{"path": "protocol/parser.c", "items": [item]}]})
+    line = live.ctx["line_start"]
+    end_line = line + len(live.source.splitlines()) - 1
+    item = {"kind": "function", "name": live.ctx["function"], "line_start": line,
+            "line_end": end_line, "sloc": end_line - line + 1}
+    gap = {"file": live.ctx["file"], **item, "pinned": True}
+    shared = SharedState(checklist={"files": [{"path": live.ctx["file"], "items": [item]}]})
     final = orch.review_one_function(gap, shared, live.config, reviewer, orch.OrchestratorResult(),
                                      knowledge_runtime=live.runtime)
     assert len(calls) == 1
-    assert final.line == 25  # assigned by the real caller, never by the test
-    assert bool(supported(publish(live))) is (request_state == "explicit")
+    assert final.line == line  # assigned by the real caller, never by the test
+    shadow = publish(live)
+    if expected_support is None:
+        expected_support = request_state == "explicit"
+    assert bool(supported(shadow)) is expected_support
     phases = [row for row in load_verified_audit_log(live.out)
               if row.get("action") == "conditional_phase_diagnostic"]
     returned = next(row for row in phases if row["phase"] == "review-return")
     checked = next(row for row in phases if row["phase"] == "intake")
     expected = {"explicit": "closed-valid", "omitted": "null", "empty": "empty", "null": "null"}
     assert returned["field_state"] == checked["field_state"] == expected[request_state]
-    assert returned["line"] == 0 and checked["line"] == 25
+    assert returned["line"] == 0 and checked["line"] == line
     assert returned["schema_offered"] is True
     assert returned["grant_current"] is (request_state != "empty")
     assert checked["grant_current"] is False
-    assert checked["pending_count"] == (1 if request_state == "explicit" else 0)
+    assert checked["pending_count"] == (int(expected_support) if expected_pending is None else expected_pending)
     for phase in phases:
         assert phase["role"] == "availability-only-not-authority"
         assert not {"body", "source", "request", "hypothesis", "fact_event"} & phase.keys()
+
+    live.last = final
+    return shadow
+
+
+@pytest.mark.parametrize("request_state", ["explicit", "omitted", "empty", "null"])
+def test_normal_factory_provider_decode_real_caller_stamp_to_shadow(live, monkeypatch, request_state):
+    run_normal_factory_provider_decode(live, monkeypatch, request_state)
+
 
 
 def test_request_phase_diagnostics_are_bounded_and_model_spoofing_is_dropped():

@@ -15,7 +15,6 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
-from pathlib import PurePosixPath
 from typing import Any
 
 from .prompt_defence import sanitise_for_prompt
@@ -250,8 +249,7 @@ def _collect_branches_ts(
     if not _TS_AVAILABLE:
         return []
 
-    ext = PurePosixPath(file_path).suffix
-    lang = language_for_file(ext)
+    lang = language_for_file(file_path)
     if not lang:
         return []
     parser = _get_parser(lang)

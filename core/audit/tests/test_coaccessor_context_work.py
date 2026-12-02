@@ -15,12 +15,14 @@ def test_many_locks_preserve_preview_order_and_input_list():
     records = [AccessorRecord(name, 'x.c', 'epoch', lock) for name, lock in entries]
     before = [id(r) for r in records]
     group = CoAccessorGroup('epoch', records, lock_conflict=True)
-    description = ('`epoch` accessed under different locks: '
-                   'a_first, a_second (under A); b_first, b_second (under B); '
-                   'c_first, c_second (under C); d_first (under D)')
+    description = ('`epoch` token occurs with different function-level lock-call hints: '
+                   'a_first, a_second (lock-call hint A); b_first, b_second (lock-call hint B); '
+                   'c_first, c_second (lock-call hint C); d_first (lock-call hint D)')
     assert group.description == description
     assert format_co_accessor_context([group]) == (
-        '[Struct-field co-accessor analysis]\n  - [LOCK CONFLICT] ' + description
+        '[Lexical co-accessor candidates]\n'
+        'Function-level lock-call hints; shared identity and per-access locking are unverified.\n'
+        '  - [LOCK USAGE VARIES] ' + description
     )
     assert group.accessors is records
     assert [id(r) for r in records] == before
@@ -29,7 +31,7 @@ def test_many_locks_preserve_preview_order_and_input_list():
 def test_native_preview_counts_all_accessors_for_suffix():
     records = [AccessorRecord(f'f{i}', 'x.c', 'epoch') for i in range(7)]
     assert CoAccessorGroup('epoch', records).description == (
-        '`epoch` accessed by f0, f1, f2, f3 (+3 more)'
+        '`epoch` token occurs in f0, f1, f2, f3 (+3 more)'
     )
 
 
@@ -53,7 +55,7 @@ def test_group_filtering_retains_first_duplicate_references(same_file_only):
 def test_iterator_description_keeps_original_consumption():
     records = [AccessorRecord(f'f{i}', 'x.c', 'epoch', 'L') for i in range(6)]
     assert CoAccessorGroup('epoch', iter(records)).description == (
-        '`epoch` accessed by f0, f1, f2, f3 (+2 more)'
+        '`epoch` token occurs in f0, f1, f2, f3 (+2 more)'
     )
 
 
@@ -65,7 +67,7 @@ def test_list_subclass_does_not_use_native_preview_slice():
             return super().__getitem__(key)
 
     records = Records([AccessorRecord('first', 'x.c', 'epoch')])
-    assert CoAccessorGroup('epoch', records).description == '`epoch` accessed by first'
+    assert CoAccessorGroup('epoch', records).description == '`epoch` token occurs in first'
 
 
 def test_streamed_dedupe_keeps_first_record():

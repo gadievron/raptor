@@ -7,6 +7,8 @@ these observations as confirmation, refutation or claim-history equivalence.
 """
 from dataclasses import dataclass, field
 import hashlib
+from pathlib import PurePosixPath
+import re
 
 from core.source import open_regular_beneath
 from core.inventory.extractors import _ts_parser_for
@@ -53,6 +55,60 @@ class MemberCopyObservation:
     authority: bool = field(default=False, init=False)
     source_verified: bool = field(default=False, init=False)
     unresolved: tuple[str, ...] = field(default=_UNRESOLVED, init=False)
+
+
+@dataclass(frozen=True)
+class MemberCopyLayout:
+    """Candidate source roles; names never constitute semantic admission."""
+    caller: str
+    callee: str
+    header: str
+    function: str
+
+    @property
+    def files(self):
+        return self.caller, self.callee, self.header
+
+
+def eligible_member_copy_occurrence(file, function, line):
+    """Bound a question's location without treating names as evidence."""
+    return (type(file) is str and 0 < len(file) <= 512
+            and not PurePosixPath(file).is_absolute()
+            and all(part not in {"", ".", ".."} for part in file.split("/"))
+            and re.fullmatch(r"[A-Za-z0-9_./-]+", file) is not None and file.endswith(".c")
+            and type(function) is str and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", function) is not None
+            and type(line) is int and line > 0)
+
+
+def member_copy_layout(root, *, file, function, line, max_file_bytes=32768):
+    """Select one sibling header/implementation, without searching the project.
+
+    This bounded include candidate is rechecked by the exact AST contract. A
+    path, naming convention or regular expression never issues source evidence.
+    """
+    if (not eligible_member_copy_occurrence(file, function, line)
+            or type(max_file_bytes) is not int or not 1 <= max_file_bytes <= 32768):
+        return None
+    try:
+        stream = open_regular_beneath(root, file, "rb")
+        if stream is None:
+            return None
+        with stream:
+            raw = stream.read(max_file_bytes + 1)
+    except (OSError, ValueError):
+        return None
+    if len(raw) > max_file_bytes:
+        return None
+    includes = re.findall(rb'^[^\S\n]*#include\s+"([A-Za-z_][A-Za-z0-9_]*\.h)"[^\S\n]*$', raw, re.MULTILINE)
+    if len(includes) != 1:
+        return None
+    header_name = includes[0].decode("ascii")
+    parent = PurePosixPath(file).parent
+    header = str(parent / header_name)
+    callee = str(parent / (header_name[:-2] + ".c"))
+    if callee == file:
+        return None
+    return MemberCopyLayout(file, callee, header, function)
 
 
 class _Refuse(ValueError):
@@ -112,14 +168,14 @@ def _include(node, raw, path):
         raise _Refuse("include-or-macro-ambiguity")
 
 
-def _translation_units(trees, sources):
+def _translation_units(trees, sources, layout):
     caller, callee, header = (_named(tree.root_node) for tree in trees)
     if ([n.type for n in caller] != ["preproc_include"] * 4 + ["struct_specifier"] * 2
             + ["function_definition"]
             or [n.type for n in callee] != ["preproc_include"] * 4 + ["function_definition"]):
         raise _Refuse("translation-unit-shape-or-ambiguous-definition")
     for nodes, raw in ((caller, sources[0]), (callee, sources[1])):
-        for node, path in zip(nodes[:4], ("<stdint.h>", "<stdlib.h>", "<string.h>", '"message.h"')):
+        for node, path in zip(nodes[:4], ("<stdint.h>", "<stdlib.h>", "<string.h>", '"' + PurePosixPath(layout.header).name + '"')):
             _include(node, raw, path)
     if len(header) != 1 or header[0].type != "preproc_ifdef":
         raise _Refuse("header-guard-or-macro-ambiguity")
@@ -130,22 +186,25 @@ def _translation_units(trees, sources):
     if [n.type for n in parts] != ["identifier", "preproc_def", "preproc_include",
                                  "preproc_include", "declaration"]:
         raise _Refuse("header-guard-or-macro-ambiguity")
-    _expect(parts[0], sources[2], "MESSAGE_H", "header-guard-or-macro-ambiguity")
-    _expect(parts[1], sources[2], "#define MESSAGE_H", "header-guard-or-macro-ambiguity")
+    guard_name = _text(parts[0], sources[2])
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", guard_name) is None:
+        raise _Refuse("header-guard-or-macro-ambiguity")
+    # Only the guard identifier is free; definitions with values/macros refuse.
+    _expect(parts[1], sources[2], "#define " + guard_name, "header-guard-or-macro-ambiguity")
     _include(parts[2], sources[2], "<stdint.h>")
     _include(parts[3], sources[2], "<stdlib.h>")
     return caller[4], caller[5], caller[6], callee[4], parts[4]
 
 
-def _observe_syntax(trees, sources):
-    wide, narrow, caller, callee, prototype = _translation_units(trees, sources)
+def _observe_syntax(trees, sources, layout):
+    wide, narrow, caller, callee, prototype = _translation_units(trees, sources, layout)
     _expect(wide, sources[0], "struct raw_header { uint32_t magic ; uint32_t length ; uint32_t type ; }",
             "record-owner-or-type-ambiguity")
     _expect(narrow, sources[0], "struct parsed_msg { uint16_t length ; uint16_t type ; uint8_t * payload ; }",
             "record-owner-or-type-ambiguity")
     _expect(caller.child_by_field_name("type"), sources[0], "int", "caller-type-mismatch")
     _expect(caller.child_by_field_name("declarator"), sources[0],
-            "parse_header ( const uint8_t * wire , size_t wire_len , struct parsed_msg * out )",
+            layout.function + " ( const uint8_t * wire , size_t wire_len , struct parsed_msg * out )",
             "caller-binding-mismatch")
     callee_decl = "* alloc_message ( uint16_t alloc_len , const uint8_t * src , uint32_t copy_len )"
     _expect(callee.child_by_field_name("type"), sources[1], "uint8_t", "callee-type-mismatch")
@@ -189,18 +248,18 @@ def _observe_syntax(trees, sources):
         memcpy ( buf , src , copy_len ) ; return buf ; }
         """, "callee-guard-alias-or-mutation")
     return caller, (
-        ("wide_record", _FILES[0], wide), ("narrow_record", _FILES[0], narrow),
-        ("caller", _FILES[0], caller), ("callee", _FILES[1], callee),
-        ("prototype", _FILES[2], prototype), ("member_assignment", _FILES[0], statements[4]),
-        ("source_bounds_guard", _FILES[0], statements[6]), ("direct_call", _FILES[0], statements[7]),
-        ("nonzero_alloc_guard", _FILES[1], _named(mbody)[1]),
-        ("allocation", _FILES[1], _named(mbody)[2]),
-        ("allocation_success_guard", _FILES[1], _named(mbody)[3]),
-        ("copy", _FILES[1], _named(mbody)[4]), ("return", _FILES[1], _named(mbody)[5]),
+        ("wide_record", layout.files[0], wide), ("narrow_record", layout.files[0], narrow),
+        ("caller", layout.files[0], caller), ("callee", layout.files[1], callee),
+        ("prototype", layout.files[2], prototype), ("member_assignment", layout.files[0], statements[4]),
+        ("source_bounds_guard", layout.files[0], statements[6]), ("direct_call", layout.files[0], statements[7]),
+        ("nonzero_alloc_guard", layout.files[1], _named(mbody)[1]),
+        ("allocation", layout.files[1], _named(mbody)[2]),
+        ("allocation_success_guard", layout.files[1], _named(mbody)[3]),
+        ("copy", layout.files[1], _named(mbody)[4]), ("return", layout.files[1], _named(mbody)[5]),
     )
 
 
-def _claim_selection(revision, line):
+def _claim_selection(revision, line, layout):
     if revision is None:
         return None, "unavailable:no-pipeline-revision", None
     if type(revision) is not ClaimRevision:
@@ -208,7 +267,7 @@ def _claim_selection(revision, line):
     material = revision.hypothesis
     text = material.get("mechanism")
     if not isinstance(text, str) or not revision.matches_occurrence(
-            file=_FILES[0], function="parse_header", line_start=line, hypothesis=text):
+            file=layout.files[0], function=layout.function, line_start=line, hypothesis=text):
         return None, "unavailable:claim-occurrence-mismatch", None
     cwe = material.get("cwe")
     if (type(cwe) is not str or cwe not in {"CWE-190", "CWE-195", "CWE-680"}
@@ -229,8 +288,14 @@ def observe_member_copy(root, *, claim_revision=None, max_file_bytes=32768,
         return ObservationUnavailable("invalid-budget")
     if max_file_bytes > 32768 or max_nodes > 4096 or max_depth > 64:
         return ObservationUnavailable("budget-outside-contract")
+    layout = MemberCopyLayout(*_FILES, "parse_header")
+    if type(claim_revision) is ClaimRevision:
+        layout = member_copy_layout(root, file=claim_revision.file, function=claim_revision.function,
+                                    line=claim_revision.line_start, max_file_bytes=max_file_bytes)
+        if layout is None:
+            return ObservationUnavailable("source-layout-unavailable")
     captured = []
-    for file in _FILES:
+    for file in layout.files:
         identity = capture_source_identity(root, file)
         if identity is None:
             return ObservationUnavailable("source-unavailable")
@@ -238,7 +303,7 @@ def observe_member_copy(root, *, claim_revision=None, max_file_bytes=32768,
     before = tuple(captured)
     try:
         sources = []
-        for file, identity in zip(_FILES, before):
+        for file, identity in zip(layout.files, before):
             stream = open_regular_beneath(root, file, "rb")
             if stream is None:
                 raise _Refuse("anchored-source-unavailable")
@@ -264,17 +329,17 @@ def observe_member_copy(root, *, claim_revision=None, max_file_bytes=32768,
             tree = parser.parse(raw)
             _check_tree(tree.root_node, max_nodes, max_depth)
             trees.append(tree)
-        caller, selected = _observe_syntax(trees, sources)
-        raw_by_file = dict(zip(_FILES, sources))
+        caller, selected = _observe_syntax(trees, sources, layout)
+        raw_by_file = dict(zip(layout.files, sources))
         spans = tuple(SyntaxSpan(role, file, node.start_byte, node.end_byte,
                                  hashlib.sha256(raw_by_file[file][node.start_byte:node.end_byte]).hexdigest())
                       for role, file, node in selected)
-        cwe, admission, reference = _claim_selection(claim_revision, caller.start_point.row + 1)
-        observation = MemberCopyObservation(tuple(zip(_FILES, before)), spans,
+        cwe, admission, reference = _claim_selection(claim_revision, caller.start_point.row + 1, layout)
+        observation = MemberCopyObservation(tuple(zip(layout.files, before)), spans,
                                             ("uint32_t", "uint16_t"),
                                             ("narrow-member", "wire-plus-header", "wide-member"),
                                             cwe, admission, reference)
-        if tuple(capture_source_identity(root, file) for file in _FILES) != before:
+        if tuple(capture_source_identity(root, file) for file in layout.files) != before:
             raise _Refuse("source-changed")
         return observation
     except ParseBudgetExceeded:

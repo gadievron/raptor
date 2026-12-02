@@ -290,3 +290,28 @@ class TestElseIfWhitespaceNormalisation:
         groups = _collect_branches_regex("f.go", src)
         assert groups, "tab-separated else-if chain must group"
         assert len(groups[0][2]) >= 3
+
+
+@pytest.mark.parametrize("file_path,expected_language", [
+    ("handler.py", "python"),
+    ("handler.pyw", "python"),
+    ("handler.c", "c"),
+    ("handler.C", "cpp"),
+    ("handler.mts", "typescript"),
+    ("handler.cts", "typescript"),
+])
+def test_ts_branch_collection_routes_the_complete_filename(
+    monkeypatch, file_path, expected_language,
+):
+    from core.audit import block_sibling_analysis as analysis
+
+    requested_languages = []
+
+    def unavailable_parser(language):
+        requested_languages.append(language)
+        return None
+
+    monkeypatch.setattr(analysis, "_TS_AVAILABLE", True)
+    monkeypatch.setattr(analysis, "_get_parser", unavailable_parser)
+    assert analysis._collect_branches_ts(file_path, "") == []
+    assert requested_languages == [expected_language]

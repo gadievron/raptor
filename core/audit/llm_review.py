@@ -1551,14 +1551,66 @@ def make_review_fn(
         delivered_caller_context: list[list[dict]] = []
         delivered_knowledge_context: list[dict[str, list[dict]]] = []
         delivered_external_context: list[list[dict]] = []
-        prompt = format_context_for_prompt(
-            ctx, budget_limit=budget,
-            patterns_in_system=patterns_in_system,
-            claim_delivery_sink=delivered_claim_context.append,
-            caller_delivery_sink=delivered_caller_context.append,
-            knowledge_delivery_sink=delivered_knowledge_context.append,
-            external_delivery_sink=delivered_external_context.append,
-        )
+        conditional_specs = [spec for spec in ctx.get("continuation_context_inputs", ())
+                             if isinstance(spec, dict) and spec.get("kind") == "conditional_source_model"]
+        # Panel members may share ctx; bind budget/elision flags to this exact
+        # rendering just as delivery sinks already bind its section receipts.
+        formatting_ctx = dict(ctx) if conditional_specs else ctx
+        if conditional_specs:
+            from copy import deepcopy
+            formatting_ctx["continuation_context_inputs"] = deepcopy(ctx.get("continuation_context_inputs", ()))
+        from .primary_review_input import (native_primary_input,original_primary_formatting,
+            record_primary_delivery)
+        primary_receipt=native_primary_input(ctx)
+        primary_material=primary_receipt.material if primary_receipt is not None else None
+        delivered_primary=[] if primary_receipt is not None else None  # type: list | None
+        if primary_receipt is None:
+            prompt = format_context_for_prompt(
+                formatting_ctx, budget_limit=budget,
+                patterns_in_system=patterns_in_system,
+                claim_delivery_sink=delivered_claim_context.append,
+                caller_delivery_sink=delivered_caller_context.append,
+                knowledge_delivery_sink=delivered_knowledge_context.append,
+                external_delivery_sink=delivered_external_context.append,
+            )
+        else:
+            with original_primary_formatting(primary_receipt,ctx) as original_sink:
+                def receive_original(row):
+                    delivered_primary.append(original_sink(row))
+                prompt = format_context_for_prompt(
+                    formatting_ctx, budget_limit=budget,
+                    patterns_in_system=patterns_in_system,
+                    claim_delivery_sink=delivered_claim_context.append,
+                    caller_delivery_sink=delivered_caller_context.append,
+                    knowledge_delivery_sink=delivered_knowledge_context.append,
+                    external_delivery_sink=delivered_external_context.append,
+                    primary_delivery_sink=receive_original,
+                )
+        if primary_receipt is not None:
+            if (not primary_receipt.dispatch_current(ctx)
+                    or record_primary_delivery(primary_receipt,ctx,prompt,
+                        formatting_ctx=formatting_ctx,format_material=primary_material,
+                        rendered_rows=delivered_primary) is not True):
+                from .knowledge_calls import KnowledgeCallRefused
+                raise KnowledgeCallRefused("original_primary_source_delivery_unavailable")
+        # No conditional premise fragment may reach a provider. The existing
+        # fitter may elide priority-zero tails; refuse BEFORE dispatch unless
+        # the entire original assumption section survived in this invocation.
+        if conditional_specs:
+            for field in ("prompt_budget_event", "cross_entry_rendered", "language_reference_delivery",
+                          "source_study_delivery", "caller_context_delivery"):
+                if field in formatting_ctx:
+                    ctx[field] = deepcopy(formatting_ctx[field])
+                else:
+                    ctx.pop(field, None)
+        delivered_rows = delivered_external_context[0] if delivered_external_context else []
+        conditional_source_elided = any(isinstance(item, dict) and item.get("label") == "source"
+            for item in (formatting_ctx.get("prompt_budget_event") or {}).get("elisions", ()))
+        conditional_over_budget = (formatting_ctx.get("prompt_budget_event") or {}).get("overshoot_tokens", 0) > 0
+        if conditional_specs and (conditional_source_elided or conditional_over_budget or any(not any(row.get("context_id") == spec["context_id"]
+                and row.get("delivered") is True for row in delivered_rows) for spec in conditional_specs)):
+            from .knowledge_calls import KnowledgeCallRefused
+            raise KnowledgeCallRefused("conditional_context_not_fitted")
         t0 = time.monotonic()
 
         kwargs: dict[str, Any] = {}

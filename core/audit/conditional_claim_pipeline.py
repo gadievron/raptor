@@ -6,6 +6,7 @@ No legacy/history decoder can create an active revision or an executed handle.
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from hashlib import sha256
+import re
 from threading import RLock
 from uuid import uuid4
 
@@ -14,12 +15,12 @@ from core.json import dumps_canonical
 from .claims import ClaimRevision
 from .knowledge_requests import KnowledgeOrigin
 from .conditional_member_policy import POLICY_ID, POLICY_VERSION, STATEMENT, conclusion_signature
+from .member_copy_observation import eligible_member_copy_occurrence, member_copy_layout
 from .refutation_source import capture_source_identity
 
 REQUEST_FIELD = "conditional_verification_requests"
 DELIVERY_FIELD = "conditional_request_delivery"
 MECHANISM = "unsigned-member-narrow-alloc-wide-copy-v1"
-_FILES = ("protocol/parser.c", "protocol/message.c", "protocol/message.h")
 _REQUEST_KEYS = {"statement", "mechanism_kind", "declared_cwe", "policy_id", "policy_version"}
 
 
@@ -29,10 +30,18 @@ def request_schema_for_context(ctx):
     Location selects which question can be asked; it confers no source truth,
     class, revision linkage or checker authority. Other schemas stay unchanged.
     """
-    if (type(ctx) is not dict or (ctx.get("file"), ctx.get("function"), ctx.get("line_start"))
-            != ("protocol/parser.c", "parse_header", 25)
+    if (type(ctx) is not dict or not eligible_member_copy_occurrence(
+            ctx.get("file"), ctx.get("function"), ctx.get("line_start"))
             or type(ctx.get("language")) is not str or ctx.get("language") not in {"c", "C"}
             or type(ctx.get("source")) is not str or not 0 < len(ctx["source"]) <= 32768):
+        return None
+    # A cheap question selector keeps unrelated C reviews unchanged. This is
+    # neither AST admission nor class evidence; comments can only request a
+    # question, and the independent rooted three-file validator still decides.
+    source = ctx["source"]
+    if any(re.search(pattern, source) is None for pattern in (
+            r"\b" + re.escape(ctx["function"]) + r"\s*\(",
+            r"\balloc_message\s*\(", r"out\s*->\s*length\s*=\s*hdr\s*\.\s*length")):
         return None
     return {"type": "array", "maxItems": 8,
             "description": "Optional separate conditional source-model requests. Omit unless you "
@@ -103,8 +112,8 @@ def _occurrence(outcome):
     return outcome.file, outcome.function, outcome.line or 0
 
 
-def _units(root):
-    return tuple((name, capture_source_identity(root, name)) for name in _FILES)
+def _units(root, files):
+    return tuple((name, capture_source_identity(root, name)) for name in files)
 
 
 @dataclass
@@ -118,6 +127,7 @@ class _Entry:
     handle: str | None = None
     source_units: tuple = ()
     reason: str = "not-executed"
+    review_context: object = None
 
 
 class ConditionalClaimRun:
@@ -283,7 +293,12 @@ class ConditionalClaimRun:
                 ConditionalMemberValidatorOwner, REGISTRATION_CANDIDATE,
             )
             for entry in entries:
-                units = _units(self.root)
+                layout = member_copy_layout(self.root, file=entry.revision.file,
+                                            function=entry.revision.function, line=entry.revision.line_start)
+                if layout is None:
+                    entry.reason = "conditional-source-unavailable"
+                    continue
+                units = _units(self.root, layout.files)
                 if any(identity is None for _, identity in units):
                     entry.reason = "conditional-source-unavailable"
                     continue
@@ -294,7 +309,7 @@ class ConditionalClaimRun:
                 if type(handle) is not str:
                     entry.reason = "conditional-validator-refused"
                     continue
-                if self._current(entry) is None or _units(self.root) != units:
+                if self._current(entry) is None or _units(self.root, layout.files) != units:
                     entry.reason = "conditional-intake-changed"
                     continue
                 with self._lock:
@@ -305,6 +320,51 @@ class ConditionalClaimRun:
         except BaseException:
             self._withdraw(occurrence, expected_epoch=epoch)
             raise
+
+    def review_contexts(self):
+        """Prepare at most one advisory input per exact active occurrence."""
+        with self._lock:
+            entries = tuple(entry for values in self._active.values() for entry in values)
+        contexts = []
+        for entry in entries:
+            if self._current(entry) is None or entry.owner is None or entry.handle is None:
+                continue
+            context = entry.review_context
+            if context is None:
+                try:
+                    context = entry.owner.context_for_review(entry.handle, root=self.root,
+                        revision=entry.revision, out_dir=self.out_dir)
+                except Exception:
+                    context = None
+                if context is not None and self._current(entry) is not None:
+                    entry.review_context = context
+            if context is not None and context.current(self.root):
+                contexts.append(context)
+        # Several declarations do not select a first CWE/claim or silently
+        # discard a statement. Ambiguous occurrences stay unavailable for review.
+        from collections import Counter
+        counts = Counter(context.occurrence for context in contexts)
+        return tuple(context for context in contexts if counts[context.occurrence] == 1)
+
+    def review_context_for_outcome(self, outcome):
+        contexts = self.review_contexts()
+        with self._lock:
+            matches = [context for context in contexts for entries in self._active.values()
+                       for entry in entries if entry.outcome is outcome and entry.review_context is context
+                       and self._epochs.get(_occurrence(outcome)) == entry.epoch
+                       and self._current(entry) is entry.revision]
+        return matches[0] if len(matches) == 1 else None
+
+    def discard_review_context(self, context):
+        """Abort only this original unpublished preparation, never a newer epoch."""
+        from .conditional_review_context import ConditionalResultContext
+        if type(context) is not ConditionalResultContext:
+            return
+        with self._lock:
+            matches = [entry for entries in self._active.values() for entry in entries
+                       if entry.review_context is context]
+        for entry in matches:
+            self._withdraw(_occurrence(entry.outcome), expected_epoch=entry.epoch)
 
     @staticmethod
     def _indexed(entry, claim_index):
@@ -344,7 +404,7 @@ class ConditionalClaimRun:
                 entry.reason = "conditional-publication-consumed"
                 try:
                     if (self._current(entry) is None or not self._indexed(entry, claim_index)
-                            or _units(self.root) != entry.source_units):
+                            or _units(self.root, (name for name, _ in entry.source_units)) != entry.source_units):
                         reason = "conditional-currentness-or-index-unavailable"
                     else:
                         from .conditional_member_copy import ConditionalMemberValidatorOwner
@@ -354,7 +414,7 @@ class ConditionalClaimRun:
                             issued = entry.owner.shadow_inputs(entry.handle, root=self.root,
                                       revision=entry.revision, out_dir=self.out_dir)
                             if (type(issued) is not tuple or self._current(entry) is None
-                                    or _units(self.root) != entry.source_units):
+                                    or _units(self.root, (name for name, _ in entry.source_units)) != entry.source_units):
                                 reason = "conditional-retention-or-currentness-unavailable"
                             else:
                                 accepted.append((entry, issued))
@@ -376,9 +436,13 @@ class ConditionalClaimRun:
                 entry.owner, entry.handle = None, None
         # Recheck the common three-file baseline after ALL callbacks/retention,
         # so mutation while publishing a later candidate withdraws earlier ones.
-        current_units = _units(self.root) if accepted else ()
+        # Capture the shared union after ALL callbacks. Different occurrences
+        # may own different layouts; none may borrow another layout's pins.
+        names = sorted({name for entry, _ in accepted for name, _ in entry.source_units})
+        current_units = dict(_units(self.root, names))
         for entry, issued in accepted:
-            if self._current(entry) is None or current_units != entry.source_units:
+            if (self._current(entry) is None
+                    or tuple((name, current_units[name]) for name, _ in entry.source_units) != entry.source_units):
                 for row in availability:
                     if row.get("claim_reference") == entry.revision.reference():
                         row["reason"] = "conditional-final-currentness-unavailable"

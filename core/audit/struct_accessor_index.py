@@ -29,17 +29,17 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class AccessorRecord:
-    """One function's access to a struct field."""
+    """A field-token observation; ``lock_held`` is a function-level lexical hint."""
     function: str
     file: str
     field: str
-    lock_held: str = ""    # lock name/type if any, or ""
+    lock_held: str = ""    # legacy name: observed lock-call hint, not pointwise ownership
     line: int = 0
 
 
 @dataclass
 class CoAccessorGroup:
-    """A struct field accessed by multiple functions with different locking."""
+    """A shared field spelling; ``lock_conflict`` only flags differing lexical hints."""
     field: str
     accessors: list = field(default_factory=list)  # type: ignore[operator]
     lock_conflict: bool = False
@@ -55,8 +55,8 @@ class CoAccessorGroup:
             locked_names = ", ".join(a.function for a in locked[:3])
             unlocked_names = ", ".join(a.function for a in unlocked[:3])
             return (
-                f"`{self.field}` accessed under lock by {locked_names} "
-                f"but without lock by {unlocked_names}"
+                f"`{self.field}` token occurs in functions with lock-call hints: {locked_names}; "
+                f"no lock-call hint found in: {unlocked_names}"
             )
         unique_locks = {a.lock_held for a in locked}
         if len(unique_locks) > 1:
@@ -65,7 +65,7 @@ class CoAccessorGroup:
             if len(unique_locks) < 4:
                 for lock in sorted(unique_locks):
                     names = [a.function for a in locked if a.lock_held == lock]
-                    parts.append(f"{', '.join(names[:2])} (under {lock})")
+                    parts.append(f"{', '.join(names[:2])} (lock-call hint {lock})")
             else:
                 # Sort only the private list, preserving encounter order
                 # within each lock and avoiding a scan per distinct lock.
@@ -74,8 +74,8 @@ class CoAccessorGroup:
                 locked.sort(key=lock_key)
                 for lock, accessors in groupby(locked, key=lock_key):
                     names = [a.function for a in islice(accessors, 2)]
-                    parts.append(f"{', '.join(names)} (under {lock})")
-            return f"`{self.field}` accessed under different locks: {'; '.join(parts)}"
+                    parts.append(f"{', '.join(names)} (lock-call hint {lock})")
+            return f"`{self.field}` token occurs with different function-level lock-call hints: {'; '.join(parts)}"
         if funcs is None:
             n = len(self.accessors)
             names_str = ", ".join([a.function for a in self.accessors[:4]])
@@ -83,7 +83,7 @@ class CoAccessorGroup:
             n = len(funcs)
             names_str = ", ".join(funcs[:4])
         suffix = f" (+{n - 4} more)" if n > 4 else ""
-        return f"`{self.field}` accessed by {names_str}{suffix}"
+        return f"`{self.field}` token occurs in {names_str}{suffix}"
 
 
 # \b pins the receiver to a word start: unanchored, every position
@@ -143,7 +143,8 @@ def build_index_from_source(
     """Build struct-field accessor index from function source code.
 
     Scans each function's source for ``->field`` / ``.field`` patterns
-    and determines whether the access happens under a lock.
+    and records a function-level lock-call hint. It does not establish
+    receiver identity, mutability, executable access or lock dominance.
 
     Returns: ``{"field_name": [AccessorRecord, ...]}``
     """
@@ -247,9 +248,10 @@ def format_co_accessor_context(
     if not groups:
         return None
 
-    parts = ["[Struct-field co-accessor analysis]"]
+    parts = ["[Lexical co-accessor candidates]",
+             "Function-level lock-call hints; shared identity and per-access locking are unverified."]
     for g in groups[:max_groups]:
-        prefix = "[LOCK CONFLICT] " if g.lock_conflict else ""
+        prefix = "[LOCK USAGE VARIES] " if g.lock_conflict else ""
         parts.append(f"  - {prefix}{g.description}")
     if len(groups) > max_groups:
         parts.append(f"  - ... and {len(groups) - max_groups} more")
@@ -269,7 +271,7 @@ def _extract_fields(source: str) -> set[str]:
 
 
 def _detect_lock(source: str) -> str:
-    """Detect if the function holds a lock, return the lock name or ""."""
+    """Return the first lexical lock-call hint, not a held-lock guarantee."""
     lock_m = _LOCK_CALL_RE.search(source)
     if not lock_m:
         return ""

@@ -243,7 +243,7 @@ class TestFormatCoAccessorContext:
         )
         result = format_co_accessor_context([group])
         assert result is not None
-        assert "[LOCK CONFLICT]" in result
+        assert "[LOCK USAGE VARIES]" in result
         assert "rdllink" in result
 
     def test_formats_no_conflict(self):
@@ -256,7 +256,7 @@ class TestFormatCoAccessorContext:
             lock_conflict=False,
         )
         result = format_co_accessor_context([group])
-        assert "[LOCK CONFLICT]" not in result
+        assert "[LOCK USAGE VARIES]" not in result
         assert "timeout" in result
 
     def test_max_groups_respected(self):
@@ -289,7 +289,7 @@ class TestFormatCoAccessorContext:
             lock_conflict=True,
         )
         desc = group.description
-        assert "under lock" in desc
-        assert "without lock" in desc
+        assert "functions with lock-call hints" in desc
+        assert "no lock-call hint found" in desc
         assert "writer" in desc
         assert "reader" in desc
