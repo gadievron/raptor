@@ -972,6 +972,33 @@ class FileCallGraph:
         )
 
 
+def _attach_symbol_scopes(graph: FileCallGraph, content: str, language: str, tree: Any) -> FileCallGraph:
+    """Bind graph facts to parser-owned lexical regions, without target execution."""
+    from core.inventory.symbols import analyse_symbols
+
+    symbols = analyse_symbols(content, language, tree)
+    graph.parse_errors = bool(tree.root_node.has_error)
+    graph.symbol_schema = 2
+    graph.excluded_regions = symbols.get("excluded_regions", [])
+    graph.scopes = symbols["scopes"]
+    graph.definitions = symbols["definitions"]
+    graph.lookup_complete = symbols.get("lookup_complete") is True and not graph.indirection
+    regions = {(r["start_byte"], r["end_byte"]): r for r in symbols.get("call_regions", [])}
+    for call in graph.calls:
+        region = regions.get((call.start_byte, call.end_byte))
+        if region is not None:
+            call.scope_id = region["scope_id"]
+            call.caller_definition_id = region.get("caller_definition_id")
+            call.lookup_complete = region.get("lookup_complete") is True
+            call.absolute = region.get("absolute") is True
+            call.lookup_mode = region.get("lookup_mode") or "unknown"
+    represented = {(call.start_byte, call.end_byte) for call in graph.calls}
+    missing = [region for start, region in regions.items() if start not in represented]
+    if missing:
+        graph.lookup_complete = False
+        graph.excluded_regions.extend({"start_byte": r["start_byte"], "end_byte": r["end_byte"],
+                                       "reason": "unrepresented_call"} for r in missing)
+    return graph
 def _argument_facts_from(raw: object) -> CallArgumentFacts:
     """Argument facts from a serialised value of unknown shape —
     non-dicts degrade to the empty default."""
@@ -3823,11 +3850,13 @@ def extract_call_graph_ruby(
     """
     tree = _ts_tree(content, "tree_sitter_ruby", "Ruby", _tree)
     if tree is None:
-        return FileCallGraph()
+        return FileCallGraph(indirection={INDIRECTION_INCOMPLETE_PARSE})
 
     walker = _RubyCallGraph()
     walker.walk(tree.root_node)
-    return walker.graph
+    if tree.root_node.has_error:
+        walker.graph.indirection.add(INDIRECTION_INCOMPLETE_PARSE)
+    return _attach_symbol_scopes(walker.graph, content, "ruby", tree)
 
 
 class _RubyCallGraph:
@@ -4127,7 +4156,7 @@ class _RubyCallGraph:
             receiver_class = self._class_stack[-1].name
         self.graph.calls.append(
             CallSite(
-                line=line, chain=chain, caller=caller,
+                line=line, chain=chain, caller=caller, start_byte=node.start_byte, end_byte=node.end_byte,
                 receiver_class=receiver_class,
             )
         )
@@ -4167,11 +4196,13 @@ def extract_call_graph_csharp(
     """
     tree = _ts_tree(content, "tree_sitter_c_sharp", "C#", _tree)
     if tree is None:
-        return FileCallGraph()
+        return FileCallGraph(indirection={INDIRECTION_INCOMPLETE_PARSE})
 
     walker = _CSharpCallGraph()
     walker.walk(tree.root_node)
-    return walker.graph
+    if tree.root_node.has_error:
+        walker.graph.indirection.add(INDIRECTION_INCOMPLETE_PARSE)
+    return _attach_symbol_scopes(walker.graph, content, "csharp", tree)
 
 
 class _CSharpCallGraph:
@@ -4373,7 +4404,7 @@ class _CSharpCallGraph:
                 )
                 self.graph.calls.append(
                     CallSite(
-                        line=line, chain=chain, caller=caller,
+                        line=line, chain=chain, caller=caller, start_byte=node.start_byte, end_byte=node.end_byte,
                         receiver_class=receiver_class,
                         receiver_type=receiver_type,
                     )
@@ -4661,7 +4692,7 @@ def extract_call_graph_php(
     if tree is None:
         ts_php = _import_grammar('tree_sitter_php')
         if ts_php is None:
-            return FileCallGraph()
+            return FileCallGraph(indirection={INDIRECTION_INCOMPLETE_PARSE})
 
         try:
             # tree-sitter-php exports php_only / php (with HTML mixed).
@@ -4682,10 +4713,12 @@ def extract_call_graph_php(
             tree = parser.parse(content.encode("utf-8", errors="replace"))
         except Exception as e:                              # noqa: BLE001
             logger.debug("call_graph: PHP parse failed (%s)", e)
-            return FileCallGraph()
+            return FileCallGraph(indirection={INDIRECTION_INCOMPLETE_PARSE})
 
     walker = _PhpCallGraph()
     walker.walk(tree.root_node)
+    if tree.root_node.has_error:
+        walker.graph.indirection.add(INDIRECTION_INCOMPLETE_PARSE)
     # Prerequisite for every guarantee-direction consumer: ERROR
     # recovery can re-parent statements, so an ERROR-bearing tree's
     # conditional flags are census/reachability-usable only.
@@ -4693,7 +4726,7 @@ def extract_call_graph_php(
         walker.graph.parse_errors = bool(tree.root_node.has_error)
     except AttributeError:
         walker.graph.parse_errors = True  # unknown ⇒ not guarantee-grade
-    return walker.graph
+    return _attach_symbol_scopes(walker.graph, content, "php", tree)
 
 
 class _PhpCallGraph:
@@ -5079,7 +5112,7 @@ class _PhpCallGraph:
             receiver_class = self._class_stack[-1].name
         self.graph.calls.append(
             CallSite(
-                line=line, chain=chain, caller=caller,
+                line=line, chain=chain, caller=caller, start_byte=node.start_byte, end_byte=node.end_byte,
                 receiver_class=receiver_class,
             )
         )
@@ -6232,11 +6265,13 @@ def extract_call_graph_cpp(
     """
     tree = _ts_tree(content, "tree_sitter_cpp", "C++", _tree)
     if tree is None:
-        return FileCallGraph()
+        return FileCallGraph(indirection={INDIRECTION_INCOMPLETE_PARSE})
 
     walker = _CppCallGraph()
     walker.walk(tree.root_node)
-    return walker.graph
+    if tree.root_node.has_error:
+        walker.graph.indirection.add(INDIRECTION_INCOMPLETE_PARSE)
+    return _attach_symbol_scopes(walker.graph, content, "cpp", tree)
 
 
 class _CppCallGraph(_CCallGraph):
@@ -6655,6 +6690,11 @@ class _CppCallGraph(_CCallGraph):
                     break
             if head is None:
                 return parts
+            if tail is None and head.type == self._QUALIFIED_IDENTIFIER:
+                # Leading global :: wraps the remaining qualified identifier;
+                # it is qualification syntax, not a missing name segment.
+                cur = head
+                continue
             parts.append(self._name_token(head))
             cur = tail
         if cur is None:
@@ -6826,6 +6866,7 @@ class _CppCallGraph(_CCallGraph):
 
         self.graph.calls.append(CallSite(
             line=node.start_point[0] + 1,
+            start_byte=node.start_byte, end_byte=node.end_byte,
             chain=chain,
             caller=caller,
             receiver_class=receiver_class,
@@ -6871,6 +6912,7 @@ class _CppCallGraph(_CCallGraph):
         # enclosing class's method set.
         self.graph.calls.append(CallSite(
             line=node.start_point[0] + 1,
+            start_byte=node.start_byte, end_byte=node.end_byte,
             chain=[name],
             caller=caller,
             receiver_class=None,
@@ -7988,6 +8030,39 @@ def _est_arg_facts(a: CallArgumentFacts) -> int:
     return total
 
 
+def _est_symbol_payload(values: "Iterable[object]", seen: set[int] | None = None) -> int:
+    """Charge retained literal metadata, byte-aware and identity-deduplicated.
+
+    Only exact builtin containers/leaves occur in parser-owned symbol records.
+    Unknown objects cannot buy an unmetered payload or invoke __sizeof__.
+    The worklist and seen set are temporary estimator storage, not retained
+    graph output, and do not enter the returned charge.
+    """
+    if seen is None:
+        seen = set()
+    pending = list(values)
+    total = 0
+    while pending:
+        value = pending.pop()
+        kind = type(value)
+        primitive = (kind is str or kind is bytes or kind is int or kind is bool
+                     or kind is float or kind is type(None))
+        container = (kind is list or kind is tuple or kind is dict
+                     or kind is set or kind is frozenset)
+        if not primitive and not container:
+            raise TypeError("Unsupported nonliteral symbol metadata")
+        identity = id(value)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        total += sys.getsizeof(value)
+        if type(value) is dict:
+            for key, item in value.items():
+                pending.append(key)
+                pending.append(item)
+        elif type(value) is list or type(value) is tuple or type(value) is set or type(value) is frozenset:
+            pending.extend(value)
+    return total
 def _est_call_sites(sites: "Iterable[CallSite]") -> int:
     """Charge one run of :class:`CallSite` records.
 
