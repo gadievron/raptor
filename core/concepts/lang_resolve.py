@@ -226,40 +226,100 @@ _SKIP_DIRS = frozenset({
 })
 
 
+# Bound work on unknown-suffix farms, not only the number of sources found.
+_SOURCE_SCAN_ENTRY_BOUND = 40_000
+_SOURCE_CONTENT_PROBE_BOUND = 4_000
+_SOURCE_CONTENT_PROBE_BYTES = 1024
+
+
+class SourceDiscoveryLimitError(ValueError):
+    """The directory scope could not be completely examined within its budget."""
+
+
 def has_study_sources(root: Path) -> bool:
-    """True when *root* contains at least one non-C study-resolvable
-    source file (vendor dirs excluded)."""
-    return bool(_iter_source_files(Path(root), max_files=1))
+    """True when non-C source exists or bounded discovery cannot rule it out."""
+    try:
+        return bool(_iter_source_files(Path(root), max_files=1))
+    except SourceDiscoveryLimitError:
+        # A startup gate must not turn incomplete discovery into no work.
+        return True
 
 
 def _iter_source_files(
     root: Path, *, max_files: int = 4000,
     suffixes: frozenset[str] | None = None,
 ) -> list[Path]:
-    """Supported-language source files under *root*, vendor dirs skipped."""
+    """Bounded source discovery, including inventory-style content probes.
+
+    Known supported suffixes keep their existing admission. Unknown suffixes
+    and .inc files may additionally carry a leading PHP tag; only extensionless
+    files may use shebang routing. Actual resolution still classifies the fresh
+    captured source, rather than trusting this discovery hint.
+    """
+    import os
+
+    from core.inventory.languages import _language_from_probe
+    from core.source import read_contained_bytes
+    from core.source.beneath import open_dir_beneath
+    from core.source.streams import owned_fd
+
+    root = Path(root)
     wanted = STUDY_SUFFIXES if suffixes is None else suffixes
+    wanted_languages = {LANGUAGE_MAP[suffix] for suffix in wanted if suffix in LANGUAGE_MAP}
+    if max_files <= 0:
+        return []
     out: list[Path] = []
     stack = [root]
+    examined = probes = 0
     while stack and len(out) < max_files:
-        d = stack.pop()
+        directory = stack.pop()
+        entries = []
         try:
-            entries = sorted(d.iterdir())
+            # Re-walk beneath the root without following directory symlinks.
+            # Keep metadata queries inside the fd's lifetime: DirEntry may use
+            # its original directory descriptor for a non-cached stat.
+            fd = open_dir_beneath(root, directory.relative_to(root))
+            with owned_fd(fd, close_fd=os.close):
+                with os.scandir(fd) as scan:
+                    for entry in scan:
+                        examined += 1
+                        if examined > _SOURCE_SCAN_ENTRY_BOUND:
+                            raise SourceDiscoveryLimitError("source discovery entry limit exceeded")
+                        try:
+                            if entry.is_symlink():
+                                continue
+                            entries.append((entry.name,
+                                            entry.is_dir(follow_symlinks=False),
+                                            entry.is_file(follow_symlinks=False)))
+                        except OSError:
+                            continue
         except OSError:
             continue
-        for entry in entries:
+        for name, is_directory, is_file in sorted(entries):
             if len(out) >= max_files:
                 break
-            try:
-                if entry.is_symlink():
-                    continue
-                if entry.is_dir():
-                    if entry.name not in _SKIP_DIRS and not entry.name.startswith("."):
-                        stack.append(entry)
-                    continue
-                if entry.suffix.lower() in wanted and entry.is_file():
-                    out.append(entry)
-            except OSError:
+            entry = directory / name
+            if is_directory:
+                if name not in _SKIP_DIRS and not name.startswith("."):
+                    stack.append(entry)
                 continue
+            if not is_file:
+                continue
+            if entry.suffix.lower() in wanted:
+                out.append(entry)
+                continue
+            language = detect_language(entry)
+            if language is not None and language != "inc":
+                continue  # recognised but unsupported language, never a probe
+            probes += 1
+            if probes > _SOURCE_CONTENT_PROBE_BOUND:
+                raise SourceDiscoveryLimitError("source discovery content-probe limit exceeded")
+            got = read_contained_bytes(root, entry.relative_to(root), _SOURCE_CONTENT_PROBE_BYTES)
+            if got is None or b"\x00" in got[0]:
+                continue
+            language = _language_from_probe(got[0], allow_shebang=not entry.suffix)
+            if language in wanted_languages:
+                out.append(entry)
     return out
 
 
@@ -832,11 +892,19 @@ def resolve_identifiers(
             } for name in identifiers)
             return result
     else:
-        files = _iter_source_files(
-            Path(scope) if scope else root,
-            max_files=max_files,
-            suffixes=suffixes,
-        )
+        try:
+            files = _iter_source_files(
+                Path(scope) if scope else root,
+                max_files=max_files + 1,
+                suffixes=suffixes,
+            )
+            if len(files) > max_files:
+                raise SourceDiscoveryLimitError("directory source candidate limit exceeded")
+        except SourceDiscoveryLimitError as error:
+            result.unresolved.extend({
+                "name": name, "language": "", "reason": str(error),
+            } for name in identifiers)
+            return result
     if not files:
         for name in identifiers:
             result.unresolved.append({

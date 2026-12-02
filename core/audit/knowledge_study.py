@@ -64,12 +64,20 @@ def _safe_resolve(root: Path, names: list[str], **kwargs) -> LangResolution:
     # Resolve each bounded file once so a global-name collision is visible
     # rather than silently choosing whichever file sorted first.
     from core.concepts.lang_resolve import (
-        _C_SUFFIXES, STUDY_SUFFIXES, _iter_source_files, _type_pattern, _const_pattern, language_for_path,
+        _C_SUFFIXES, STUDY_SUFFIXES, SourceDiscoveryLimitError, _iter_source_files,
+        _type_pattern, _const_pattern, language_for_path,
     )
     explicit = kwargs.get("files")
     if explicit is None:
         suffixes = frozenset(STUDY_SUFFIXES | _C_SUFFIXES) if kwargs.get("include_c") else None
-        files = _iter_source_files(Path(kwargs.get("scope") or root), max_files=4000, suffixes=suffixes)
+        try:
+            files = _iter_source_files(Path(kwargs.get("scope") or root), max_files=4001, suffixes=suffixes)
+            if len(files) > 4000:
+                raise SourceDiscoveryLimitError("directory source candidate limit exceeded")
+        except SourceDiscoveryLimitError as error:
+            return LangResolution(unresolved=[
+                {"name": name, "language": "", "reason": str(error)} for name in names
+            ])
     else:
         files = list(explicit)[:4000]
     found = LangResolution()
