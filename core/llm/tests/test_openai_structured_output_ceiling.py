@@ -45,7 +45,9 @@ def test_instructor_uses_the_requested_output_ceiling(monkeypatch, model, limit_
     assert other_key not in actual
     assert actual["model"] == model
     assert actual["messages"] == [{"role": "user", "content": "captured"}]
-    assert actual["max_retries"] == 1
+    # Instructor v2 counts retries after the initial wire. A governed
+    # generation permits exactly one attempt and no hidden re-ask.
+    assert actual["max_retries"] == 0
     if limit_key == "max_completion_tokens":
         assert "temperature" not in actual
     else:

@@ -192,18 +192,76 @@ class TestStructuredInstructorLeg:
                                stream=False)
         assert "stream" not in client.stream_calls[0]
 
-    def test_provider_construction_wires_the_patch(self, monkeypatch):
+    @pytest.mark.parametrize("opt_in", [False, True], ids=["create", "stream"])
+    def test_provider_construction_wires_the_patch(self, monkeypatch, opt_in):
         pytest.importorskip("anthropic")
         pytest.importorskip("instructor")
-        monkeypatch.delenv("RAPTOR_LLM_SOCKET", raising=False)
+        import json
+        import httpx
+        from core.llm import http_pool
         from core.llm.config import ModelConfig
         from core.llm.providers import AnthropicProvider
+
+        monkeypatch.delenv("RAPTOR_LLM_SOCKET", raising=False)
+        monkeypatch.setenv("RAPTOR_LLM_STREAM_TRANSPORT", "1" if opt_in else "0")
+        wire = []
+
+        def respond(request):
+            body = json.loads(request.content)
+            wire.append(body)
+            message = {
+                "id": "owned-message", "type": "message", "role": "assistant",
+                "model": body["model"], "content": [{"type": "text", "text": "pong"}],
+                "stop_reason": "end_turn", "stop_sequence": None,
+                "usage": {"input_tokens": 5, "output_tokens": 3},
+            }
+            if not body.get("stream"):
+                return httpx.Response(200, json=message)
+            events = [
+                ("message_start", {"type": "message_start", "message": {
+                    **message, "content": [], "stop_reason": None,
+                    "usage": {"input_tokens": 5, "output_tokens": 0}}}),
+                ("content_block_start", {"type": "content_block_start", "index": 0,
+                                         "content_block": {"type": "text", "text": ""}}),
+                ("content_block_delta", {"type": "content_block_delta", "index": 0,
+                                         "delta": {"type": "text_delta", "text": "pong"}}),
+                ("content_block_stop", {"type": "content_block_stop", "index": 0}),
+                ("message_delta", {"type": "message_delta", "delta": {
+                    "stop_reason": "end_turn", "stop_sequence": None},
+                    "usage": {"output_tokens": 3}}),
+                ("message_stop", {"type": "message_stop"}),
+            ]
+            payload = "".join("event: " + name + "\ndata: " + json.dumps(event)
+                              + "\n\n" for name, event in events)
+            return httpx.Response(200, headers={"content-type": "text/event-stream"},
+                                  content=payload.encode())
+
+        # Keep the original SDK, pool request hooks, stream parser, strict-tool
+        # adapter and Instructor constructor. Replace only the HTTP leaf.
+        monkeypatch.setattr(http_pool, "_keepalive_transport_and_mounts",
+                            lambda **kwargs: (httpx.MockTransport(respond), {}))
         provider = AnthropicProvider(ModelConfig(
             provider="anthropic", model_name="claude-opus-4-7",
-            api_key="sk-test", timeout=1,
+            api_key="inert", timeout=1,
         ))
-        assert (provider.client.messages.create.__name__
-                == "_create_via_stream_transport")
+        try:
+            assert provider.instructor_client is not None
+            # Exercise the exact create captured by real Instructor. The outer
+            # strict adapter may legitimately change __name__; behavior is the
+            # contract, including absence of an extra retry/wire request.
+            result = provider.instructor_client.messages.create(
+                response_model=None, model="claude-opus-4-7", max_tokens=5,
+                messages=[{"role": "user", "content": "ping"}], max_retries=0,
+            )
+            assert result.content[0].text == "pong"
+            assert result.stop_reason == "end_turn"
+            assert result.usage.input_tokens == 5 and result.usage.output_tokens == 3
+            assert len(wire) == 1
+            assert bool(wire[0].get("stream")) is opt_in
+            assert wire[0]["model"] == "claude-opus-4-7" and wire[0]["max_tokens"] == 5
+            assert wire[0]["messages"] == [{"role": "user", "content": "ping"}]
+        finally:
+            provider.client.close()
 
 
 class TestPerCallOptIn:
