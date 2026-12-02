@@ -1000,8 +1000,15 @@ class TestSubprocessE2E:
                     # PYTHONPATH to ``core/`` (one fewer dirname) would
                     # cause the worker's ``import json`` to resolve to
                     # ``core/json/`` instead of stdlib.
-                    "PYTHONPATH": os.path.dirname(os.path.dirname(os.path.dirname(
-                        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                    "PYTHONPATH": os.pathsep.join(dict.fromkeys((
+                        os.path.dirname(os.path.dirname(os.path.dirname(
+                            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                        ))),
+                        # Preserve the exact import roots already admitted to
+                        # this Python test runtime, including pinned SDK ABI
+                        # layers outside its base venv. No credentials or other
+                        # parent environment variables are forwarded.
+                        *(path for path in sys.path if type(path) is str and path),
                     ))),
                 },
                 stdout=subprocess.PIPE,
