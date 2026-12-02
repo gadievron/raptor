@@ -12,8 +12,8 @@ import re
 
 
 _PACKAGE = re.compile(
-    r"[ \t]*package[ \t]+[A-Za-z_][A-Za-z0-9_]*"
-    r"(?:::[A-Za-z_][A-Za-z0-9_]*)*[ \t]*;[ \t]*"
+    r"[ \t]*package[ \t]+[A-Za-z_][A-Za-z0-9_]*+"
+    r"(?:::[A-Za-z_][A-Za-z0-9_]*+)*+[ \t]*;[ \t]*"
 )
 
 

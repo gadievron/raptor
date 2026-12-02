@@ -1954,7 +1954,7 @@ class PerlExtractor:
     """
 
     _SUB_RE = re.compile(
-        r'^\s*sub\s+([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)'
+        r'^\s*sub\s+([A-Za-z_]\w*+(?:::[A-Za-z_]\w*+)*+)'
         r"(?![\w']|::)"
     )
 
