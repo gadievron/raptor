@@ -49,6 +49,9 @@ def configure(monkeypatch, owned, route, error):
         )
         for name in ["bad.json", "good.json"]:
             (cache / name).write_text(profile.to_json())
+            # Owner-only, umask-proof: the read path refuses
+            # group/other-writable entries.
+            (cache / name).chmod(0o600)
 
         class RefusedEntry(type(cache)):
             def unlink(self, *args, **kwargs):

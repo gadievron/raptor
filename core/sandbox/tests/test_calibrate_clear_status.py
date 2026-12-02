@@ -32,6 +32,10 @@ def seed(root, tool, name, *, other=False):
                                 'env', 'timestamp')
     path = root / name
     path.write_text(profile.to_json())
+    # The read path trusts owner-only entries; a umask-002 host
+    # would otherwise seed group-writable files the production
+    # code (correctly) refuses.
+    path.chmod(0o600)
     return path
 
 
@@ -244,6 +248,7 @@ def test_invalid_and_other_binary_profiles_keep_existing_selection(owned, capsys
     other = seed(root, tool, 'other.json', other=True)
     corrupt = root / 'invalid.json'
     corrupt.write_bytes(b'invalid json')
+    corrupt.chmod(0o600)  # exercise the PARSE failure, not the trust gate
     hidden = seed(root, tool, '.hidden.json')
     uppercase = seed(root, tool, 'uppercase.JSON')
     note = root / 'not-json'

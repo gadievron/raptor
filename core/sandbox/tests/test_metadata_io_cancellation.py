@@ -28,6 +28,7 @@ def owned(tmp_path, monkeypatch, request):
     profile = cal.SandboxProfile('/owned/tool', 'hash', 'env', 'timestamp')
     cache = cal._CACHE_DIR / 'entry.json'
     cache.write_text(profile.to_json())
+    cache.chmod(0o600)
     marker = tmp_path / 'marker.json'
     marker.write_text(json.dumps({'schema': 1, 'owned': 'marker'}))
     marker.chmod(0o600)
