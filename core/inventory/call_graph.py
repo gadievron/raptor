@@ -3035,6 +3035,18 @@ class _GoCallGraph:
                             and not any(name in scope for scope in self._value_bindings)):
                         self._loss("stored_function_value")
 
+        if node.type == "literal_element" and self._source_matches:
+            parent = node.parent
+            is_key = (parent is not None and parent.type == "keyed_element"
+                      and parent.child_by_field_name("key") == node)
+            if not is_key and len(node.named_children) == 1:
+                expression = node.named_children[0]
+                if expression.type == self._IDENT_NODE:
+                    name = self._token(expression)
+                    if (name in self._unique_function_values
+                            and not any(name in scope for scope in self._value_bindings)):
+                        self._loss("composite_function_value")
+
         if node.type == self._CALL_NODE:
             self._visit_call(node)
             # Continue recursion to capture nested calls in args.
