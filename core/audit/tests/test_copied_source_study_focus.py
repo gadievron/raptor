@@ -19,7 +19,10 @@ def test_original_copied_fullfile_focus_with_currentness(
     full.mkdir()
     # The original bounded root scan cannot reach unit.py after these files.
     # This is a real source tree, not a substituted resolver result.
-    for index in range(4001):
+    # Ambiguity needs two actual discovered candidates. An over-limit global
+    # scan now refuses atomically instead of returning a partial candidate set.
+    # All focus/currentness cases retain the original 4001-file challenge.
+    for index in range(0 if mode == "ambiguous" else 4001):
         (full / f"a{index:04}.py").write_text("# bounded unrelated source\n")
     factory = normal.initialize_original_normal_runtime
     def initialize(config, **kwargs):
