@@ -12,19 +12,6 @@
     "helper": null
   },
   {
-    "file": "core/audit/tests/test_budget_terminal.py",
-    "anchor": [
-      "TestBatchedPassBudgetTerminal",
-      "test_exhaustion_with_queued_batches_terminates"
-    ],
-    "line": 584,
-    "target": "concurrent.futures.ThreadPoolExecutor",
-    "old": "monkeypatch.setattr(concurrent.futures, 'ThreadPoolExecutor', _SignalOnCancelDrain)",
-    "new": "patch_module_attribute(monkeypatch, imports, 'concurrent.futures', 'ThreadPoolExecutor', _SignalOnCancelDrain)",
-    "kind": "monkey",
-    "helper": null
-  },
-  {
     "file": "core/audit/tests/test_capabilities.py",
     "anchor": [
       "TestProbeCapabilities",
