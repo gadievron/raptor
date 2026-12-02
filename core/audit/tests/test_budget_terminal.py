@@ -713,6 +713,10 @@ class TestBatchedPassBudgetTerminal:
         gaps = compute_gaps(checklist, [], out_dir=out)
         assert {g["name"] for g in gaps} == set(names) - set(calls)
 
+    # Real SDK/lifecycle bootstrap and retirement also count toward this
+    # deliberate sentinel's call phase. Keep the actual ready-executor drain
+    # deadline at its unchanged 8 seconds; this marker covers the whole body.
+    @pytest.mark.wall_budget(30)
     def test_exhaustion_with_queued_batches_terminates(
         self, tmp_path: Path, monkeypatch, sdk_clients,
     ):
