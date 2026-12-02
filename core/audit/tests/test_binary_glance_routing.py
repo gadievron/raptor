@@ -32,7 +32,12 @@ def test_binary_glance_uses_original_per_unit_route(monkeypatch, workers, identi
         raise AssertionError("binary context reached source batch issuer")
     monkeypatch.setattr(executor, "_get_batch_review_fn", lambda *a: object())
     monkeypatch.setattr(executor, "_process_glance_batch", forbidden_batch)
-    assert executor._is_glance(task, shared)
+    # Eligibility is for the source batch, not merely the triage label.
+    # Prefix-only binary entries are rejected even by the coarse batch gate;
+    # address/explicit binary entries are excluded by the source gate below.
+    if identity.get("file", "").startswith("binary:"):
+        assert not executor._is_glance(task, shared)
+    assert not executor._is_source_glance(task, shared)
     with isolated_audit_shutdown(orchestrator):
         stats = executor.run_executor_sync(graph, object(), shared, MagicMock(),
             _FakeResult(), executor.ExecutorConfig(max_workers=workers),
