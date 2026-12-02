@@ -128,15 +128,15 @@ def collect_function_aliases(tree: ast.Module) -> FunctionAliasFacts:
             continue
         target = declaration.value.id
         functions = definitions.get(target, [])
-        imported = imports.get(target, [])
+        imported_functions = imports.get(target, [])
         local_function = len(functions) == 1 and functions[0].lineno < declaration.lineno
-        imported_function = (not functions and not wildcard and len(imported) == 1
-                             and imported[0][0].lineno < declaration.lineno)
+        imported_function = (not functions and not wildcard and len(imported_functions) == 1
+                             and imported_functions[0][0].lineno < declaration.lineno)
         if (len(alias) <= FUNCTION_ALIAS_NAME_CAP and len(target) <= FUNCTION_ALIAS_NAME_CAP
                 and alias != target and (local_function or imported_function)):
             candidates[alias] = (target, declaration)
             if imported_function:
-                admitted_import_nodes[target] = imported[0][1]
+                admitted_import_nodes[target] = imported_functions[0][1]
     if not candidates:
         return FunctionAliasFacts({}, frozenset(opaque))
 
