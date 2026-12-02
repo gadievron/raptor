@@ -4328,7 +4328,117 @@ _GLOBAL_SCOPE_TYPES = {
 }
 
 
-def _global_scope_nodes(root_node, language: str):
+def _declaration_scope(node) -> str:
+    """Lexical owners, never initializer expressions or an inferred receiver."""
+    parts = []
+    parent = node.parent
+    while parent is not None:
+        if parent.type in {
+            "mod_item", "impl_item", "trait_item", "namespace_definition",
+            "namespace_declaration", "internal_module",
+            "class_declaration", "struct_declaration", "record_declaration",
+            "interface_declaration", "enum_declaration", "class", "module",
+            "object_definition", "class_definition", "trait_definition",
+            "object_declaration", "protocol_declaration", "class_specifier",
+            "struct_specifier", "union_specifier",
+        }:
+            name = parent.child_by_field_name("name")
+            if name is None and parent.type == "impl_item":
+                name = parent.child_by_field_name("type")
+            if name is not None:
+                parts.append(name.text.decode())
+        parent = parent.parent
+    return "::".join(reversed(parts))
+
+
+def _disambiguate_declarations(items: list[CodeItem]) -> None:
+    """Keep unique legacy names, qualify colliding named declarations.
+
+    Same-scope conditional definitions use a source-site suffix. Consumers
+    must never choose the last of several bare-name matches as review authority.
+    """
+    from collections import Counter
+
+    counts = Counter(item.name for item in items)
+    scopes = Counter((item.name, item.scope) for item in items)
+    used = {item.name for item in items}
+    for item in items:
+        if counts[item.name] <= 1 or item.kind not in (KIND_CLASS, KIND_GLOBAL, KIND_DECLARATION):
+            continue
+        name = f"{item.scope}::{item.name}" if item.scope else item.name
+        candidate = name
+        if candidate in used or scopes[item.name, item.scope] > 1:
+            candidate = f"{name}@{item.line_start}"
+        ordinal = 2
+        while candidate in used:
+            candidate = f"{name}@{item.line_start}#{ordinal}"
+            ordinal += 1
+        item.name = candidate
+        used.add(candidate)
+
+
+def _js_binding_names(node):
+    if node.type in ("identifier", "shorthand_property_identifier_pattern"):
+        yield node.text.decode()
+    elif node.type in ("pair_pattern", "assignment_pattern", "object_assignment_pattern"):
+        target = node.child_by_field_name("value" if node.type == "pair_pattern" else "left")
+        if target is not None:
+            yield from _js_binding_names(target)
+    elif node.type in ("array_pattern", "object_pattern", "rest_pattern"):
+        for child in node.named_children:
+            yield from _js_binding_names(child)
+
+
+def _extract_named_types_ts(root_node, language: str) -> list[CodeItem]:
+    """Named layouts/aliases/contracts, separately from method containers."""
+    types = {
+        "cpp": {"alias_declaration": "alias"},
+        "go": {"type_spec": "layout", "type_alias": "alias"},
+        "typescript": {"interface_declaration": "contract", "type_alias_declaration": "alias",
+                       "enum_declaration": "layout", "class_declaration": "container"},
+        "tsx": {"interface_declaration": "contract", "type_alias_declaration": "alias",
+                "enum_declaration": "layout", "class_declaration": "container"},
+        "csharp": {"struct_declaration": "layout", "enum_declaration": "layout",
+                   "record_declaration": "layout", "class_declaration": "container",
+                   "interface_declaration": "contract"},
+        "java": {"enum_declaration": "layout", "record_declaration": "layout",
+                 "class_declaration": "container", "interface_declaration": "contract"},
+        "swift": {"class_declaration": "container", "protocol_declaration": "contract",
+                  "typealias_declaration": "alias"},
+        "kotlin": {"type_alias": "alias", "class_declaration": "container"},
+        "scala": {"type_definition": "alias", "class_definition": "container",
+                  "trait_definition": "contract"},
+    }.get(language, {})
+    out = []
+    for node in _global_scope_nodes(root_node, language, type_scopes=True):
+        role = types.get(node.type)
+        if role is None:
+            continue
+        name = node.child_by_field_name("name")
+        if name is None:
+            name = next((c for c in node.named_children
+                         if c.type in ("type_identifier", "simple_identifier", "identifier")), None)
+        if name is None:
+            continue
+        if language == "swift" and any(c.type in ("struct", "enum") for c in node.children):
+            role = "layout"
+        if language == "kotlin" and any(
+            c.type == "modifiers" and any(m.text in (b"enum", b"data") for m in c.named_children)
+            for c in node.named_children
+        ):
+            role = "layout"
+        if language == "go":
+            value = node.child_by_field_name("type")
+            if value is not None and value.type in ("struct_type", "interface_type"):
+                role = "layout" if value.type == "struct_type" else "contract"
+        out.append(CodeItem(name=name.text.decode(), kind=KIND_CLASS,
+                            line_start=node.start_point[0] + 1,
+                            line_end=node.end_point[0] + 1,
+                            declaration_role=role, scope=_declaration_scope(node)))
+    return out
+
+
+def _global_scope_nodes(root_node, language: str, *, type_scopes: bool = False):
     """Yield file/type-scope declarations in source order, excluding locals."""
     scopes = _GLOBAL_SCOPE_TYPES.get(language, ())
     if type_scopes and language in ("c", "cpp"):
