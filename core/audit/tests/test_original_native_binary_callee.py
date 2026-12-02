@@ -72,9 +72,17 @@ def contextual_executable(tmp_path_factory):
         '__attribute__((noinline)) int owned_unrelated(int n) { return n*3; }\n'
         'int main(void) { return owned_caller(1)+owned_unrelated(2); }\n')
     target=root/'owned'
-    subprocess.run([compiler,'-O0','-g','-o',str(target),str(source)],
-        check=True,capture_output=True,timeout=30)
-    return target.read_bytes()
+    # Only the Linux import-only ELF fixture omits unrelated CRT/libc code.
+    # Other platform compiler/linker arguments retain their existing contract.
+    command = [compiler, '-O0', '-g']
+    if sys.platform == 'linux':
+        command.extend(['-nostdlib', '-no-pie', '-Wl,-e,main'])
+    command.extend(['-o', str(target), str(source)])
+    subprocess.run(command, check=True, capture_output=True, timeout=30)
+    data = target.read_bytes()
+    if sys.platform == 'linux':
+        assert data.startswith(b"\x7fELF"), "native import fixture requires ELF compiler output"
+    return data
 
 
 @pytest.mark.slow
