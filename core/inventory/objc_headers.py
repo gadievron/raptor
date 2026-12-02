@@ -24,6 +24,7 @@ class ObjCHeaderLimits:
     identifier_chars: int = 256
     selector_chars: int = 512
     output_chars: int = 4 * 1024 * 1024
+    physical_lines: int = 262144
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,11 +178,13 @@ def recognise_objc_headers(code: str, *, c_function_starts: Sequence[int] = (),
     limits = limits or ObjCHeaderLimits()
     values = (limits.source_chars, limits.header_chars, limits.nesting,
               limits.methods, limits.events, limits.identifier_chars,
-              limits.selector_chars, limits.output_chars)
+              limits.selector_chars, limits.output_chars, limits.physical_lines)
     if any(type(value) is not int or value < 1 for value in values):
         return ObjCHeaderResult(losses=("objc-header-invalid-limits",))
     if len(code) > limits.source_chars:
         return ObjCHeaderResult(losses=("objc-header-source-limit",))
+    if code.count("\n") + 1 > limits.physical_lines:
+        return ObjCHeaderResult(losses=("objc-header-line-limit",))
     if (len(c_function_starts) > limits.events
             or any(type(pos) is not int or not 0 <= pos <= len(code) for pos in c_function_starts)
             or any(left > right for left, right in zip(c_function_starts, c_function_starts[1:]))):

@@ -1,6 +1,8 @@
 """Balanced physical Objective-C headers reach bounded defended review context."""
 from copy import deepcopy
 
+import pytest
+
 from core.audit.context import _extract_metadata, _read_source, format_context_for_prompt
 from core.inventory import build_inventory, save_checklist
 from core.inventory.extractors import FunctionInfo, ObjCExtractor, extract_items
@@ -80,7 +82,7 @@ def test_balanced_header_semantic_salt_rebuilds_stale_inventory(tmp_path):
     output = tmp_path / "inventory"
     first = build_inventory(str(root), str(output), parallel=False)
     old = deepcopy(first)
-    old["parse_fingerprint"] = old["parse_fingerprint"].replace("|objc-header=2", "")
+    old["parse_fingerprint"] = old["parse_fingerprint"].replace("|objc-header=3", "")
     old["files"][0]["items"] = [item for item in old["files"][0]["items"] if item["name"] != "handlerFor"]
     save_checklist(str(output), old)
     second = build_inventory(str(root), str(output), parallel=False)
@@ -100,3 +102,37 @@ def test_source_limit_refuses_before_full_source_helpers(monkeypatch):
         raise AssertionError("oversized input reached full-source scan")
     monkeypatch.setattr(strip, "blank_c_noncode", forbidden)
     assert ObjCExtractor().extract_with_limitations("owned.m", " " * 17) == ([], ("objc-header-source-limit",))
+
+
+def test_line_flood_refuses_before_blank_and_plain_c_passes(monkeypatch):
+    from core.inventory import objc_headers, extractors
+    from core.source import strip
+    from dataclasses import replace
+    limits = replace(objc_headers.ObjCHeaderLimits(), physical_lines=4)
+    monkeypatch.setattr(objc_headers, "ObjCHeaderLimits", lambda: limits)
+    def forbidden(*args, **kwargs):
+        raise AssertionError("line flood reached allocating source helper")
+    monkeypatch.setattr(strip, "blank_c_noncode", forbidden)
+    monkeypatch.setattr(extractors.CExtractor, "extract", forbidden)
+    assert ObjCExtractor().extract_with_limitations("owned.m", "\n" * 4) == ([], ("objc-header-line-limit",))
+
+
+@pytest.mark.parametrize("separator", ["\n", "\r\n"])
+@pytest.mark.parametrize("trailing", [False, True])
+def test_physical_line_boundary_and_inventory_loss_are_exact(tmp_path, monkeypatch, separator, trailing):
+    from core.inventory import objc_headers
+    from dataclasses import replace
+    limits = replace(objc_headers.ObjCHeaderLimits(), physical_lines=4)
+    monkeypatch.setattr(objc_headers, "ObjCHeaderLimits", lambda: limits)
+    prefix = 2 if trailing else 3
+    admitted = separator * prefix + "- (id)real {}" + (separator if trailing else "")
+    method, = ObjCExtractor().extract("owned.m", admitted)
+    assert (method.line_start, method.line_end) == (prefix + 1, prefix + 1)
+    root = tmp_path / "source"
+    root.mkdir()
+    (root / "owned.m").write_text(separator + admitted)
+    inv = build_inventory(str(root), str(tmp_path / "inventory"), parallel=False)
+    record, = inv["files"]
+    assert not any(item["kind"] == "function" for item in record["items"])
+    assert "objc-header-line-limit" in record["source_limitations"]
+    assert "objc-regex-only" in record["source_limitations"]

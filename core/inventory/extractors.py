@@ -2037,8 +2037,13 @@ class ObjCExtractor:
         from core.source.strip import blank_c_noncode
         from .objc_headers import ObjCHeaderLimits, recognise_objc_headers
 
-        if len(content) > ObjCHeaderLimits().source_chars:
+        limits = ObjCHeaderLimits()
+        if len(content) > limits.source_chars:
             return [], ("objc-header-source-limit",)
+        # Bound line-list and offset-index amplification before blanking or
+        # either plain-C pass; a small newline flood is still hostile input.
+        if content.count("\n") + 1 > limits.physical_lines:
+            return [], ("objc-header-line-limit",)
         code = blank_c_noncode(content)
         lines = code.split("\n")
         line_offsets = []
@@ -2048,7 +2053,7 @@ class ObjCExtractor:
             offset += len(line) + 1
         plain_code_functions = CExtractor().extract(filepath, code)
         c_starts = sorted(line_offsets[fn.line_start - 1] for fn in plain_code_functions)
-        result = recognise_objc_headers(code, c_function_starts=c_starts)
+        result = recognise_objc_headers(code, c_function_starts=c_starts, limits=limits)
         losses = set(result.losses)
         # Match the recogniser's exact opening brace, rather than a brace in a
         # complex return/parameter type on the same physical header line.

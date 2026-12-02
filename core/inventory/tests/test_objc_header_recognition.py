@@ -143,3 +143,13 @@ def test_malformed_header_flood_keeps_bounded_event_budget():
                        limits=replace(ObjCHeaderLimits(), events=128))
     assert result.headers == ()
     assert "objc-header-event-limit" in result.losses
+
+
+def test_physical_line_budget_precedes_event_scanning():
+    limits = replace(ObjCHeaderLimits(), physical_lines=4)
+    admitted = "\n" * 3 + "- (id)real {}"
+    method, = recognise(admitted, limits=limits).headers
+    assert method.line_start == 4
+    result = recognise("\n" + admitted, limits=limits)
+    assert result.headers == () and result.losses == ("objc-header-line-limit",)
+    assert recognise("", limits=replace(limits, physical_lines=True)).losses == ("objc-header-invalid-limits",)
