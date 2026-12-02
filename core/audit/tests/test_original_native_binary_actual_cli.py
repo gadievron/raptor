@@ -3,9 +3,7 @@
 Only SDK MockTransport client creation and bounded review schema selection
 are injected; supported initial-only production configuration is untouched. Real CLI parser, cmd_run, saved config, maintained pipeline,
 fresh backend producer, native/G guards, finalizer and lifecycle children run.
-The real backend and compiler are prerequisites (skip when genuinely
-absent, same as the sibling pipeline fixture); no fabricated
-lifecycle/native witness ever substitutes for them.
+No backend availability skip and no fabricated lifecycle/native witness.
 """
 import json
 from pathlib import Path
@@ -40,11 +38,9 @@ def owned_executable_bytes(tmp_path_factory):
     import shutil
     import subprocess
     backend=Path('/usr/local/bin/analyzeHeadless')
-    if not backend.is_file():
-        pytest.skip('genuine original Ghidra raw-import prerequisite unavailable')
+    assert backend.is_file(), 'selected native binary qualification requires installed analyzeHeadless'
     compiler=shutil.which('cc')
-    if compiler is None:
-        pytest.skip('compiler for owned binary prerequisite unavailable')
+    assert compiler is not None, 'selected owned binary qualification requires real compiler'
     root=tmp_path_factory.mktemp('actual-cli-owned-binary')
     source=root/'owned.c'
     source.write_text('__attribute__((noinline)) int owned_audit_value(int n) { '
@@ -145,13 +141,7 @@ def test_actual_cmd_run_binary_lifecycle_report_and_retirement(
     argv=['raptor-audit','run',str(target),'--out',str(out),
         '--binary-native-backend',str(backend),'--binary-native-initial-only','--integer-abi','unknown',
         '--budget','1','--pin',binary_path_key(target)+':owned_audit_value',
-        # max-time bounds the orchestrator's knowledge-runtime deadline; the
-        # in-orchestrator decompile sweep alone can need >2min on a loaded
-        # parallel CI host, and an expired deadline refuses the review
-        # dispatch (unit_validity) instead of failing loudly. The run returns
-        # as soon as its single review completes, so a generous budget never
-        # slows a passing run; shrinking it reintroduces load-dependent flakes.
-        '--review-passes','1','--max-cost','0.12','--max-time','600',
+        '--review-passes','1','--max-cost','0.12','--max-time','120',
         '--no-supervisor-bound','--no-auto-siblings','--no-binary-oracle',
         '--no-study-lib','--codeql-db',str(out/'unused-codeql-db'),
         '--project','-','--max-workers','1']

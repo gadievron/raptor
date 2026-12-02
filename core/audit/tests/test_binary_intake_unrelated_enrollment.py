@@ -91,12 +91,6 @@ def test_genuine_unrelated_original_binary_claim_allows_actual_source_intake(
             assert held[0]() is held[1][0]() is emitted[0][0]
             assert held[1][1]() is emitted[0][1] and len(held[1][3]) > 9
             paid, = bundle.client._attempt_reservation_store.reported()
-            # Keep archive invoice associations as well as the stronger
-            # committed-descriptor checks below.
-            saved, omitted = archive.load_original_binary_archives(config.out_dir)
-            assert omitted == 0 and len(saved) == 1
-            assert saved[0]['attempt_id'] == receipts[0].owner.attempt_id
-            assert saved[0]['reported_attempt_ids'] == [paid['attempt_id']]
             # Owner attempts identify review lifetimes; SDK attempts identify invoices.
             owner = receipts[0].owner
             assert paid['work_id'] == 'review:' + owner.pass_id
@@ -111,6 +105,13 @@ def test_genuine_unrelated_original_binary_claim_allows_actual_source_intake(
             assert contributor['reported_attempts'] == [{key: paid[key] for key in (
                 'attempt_id', 'call_id', 'provider', 'model', 'cost_usd',
                 'tokens_in', 'tokens_out', 'tokens_total')}]
+            # Stored attempt_id is the primary-owner association; the signed
+            # invoice carries the client-minted accounting attempt id, joined
+            # through the archive's reported_attempt_ids — never the same id.
+            saved, omitted = archive.load_original_binary_archives(config.out_dir)
+            assert omitted == 0 and len(saved) == 1
+            assert saved[0]['attempt_id'] == receipts[0].owner.attempt_id
+            assert saved[0]['reported_attempt_ids'] == [paid['attempt_id']]
             assert bundle.client._attempt_reservation_store.pending() == []
             assert result.total_cost_usd == pytest.approx(bundle.client.reported_spend_usd)
             assert bundle.client.reported_spend_usd > 0
