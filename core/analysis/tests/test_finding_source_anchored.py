@@ -69,7 +69,7 @@ def test_rooted_read_error_precedes_cleanup(tmp_path, monkeypatch, primary):
 
     class Reader(io.BytesIO):
         def read(self, size=-1):
-            assert size == 64 * 1024 * 1024 + 1
+            assert 0 < size <= 64 * 1024
             raise primary
 
         def close(self):

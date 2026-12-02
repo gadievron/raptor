@@ -50,7 +50,9 @@ def owned_source(tmp_path, monkeypatch):
     monkeypatch.setattr(resolver, "Path", OwnedPath)
     try:
         yield str(source), state
-        assert state["reads"] == [(64 * 1024 * 1024 + 1, payload)]
+        assert all(0 < size <= 64 * 1024 for size, _ in state["reads"])
+        assert b"".join(data for _, data in state["reads"]) == payload
+        assert len(state["reads"]) == (1 if state["primary"] is not None else 2)
         assert state["closes"] == len(state["streams"]) == 1
         assert all(stream.closed for stream in state["streams"])
         for fd in state["fds"]:

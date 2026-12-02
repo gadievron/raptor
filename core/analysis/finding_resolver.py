@@ -66,7 +66,7 @@ from core.analysis.cfg_builder_cpp import (
     CPPCFGNode,
     build_cpp_intraproc_cfg,
 )
-from core.source.streams import preserving_stream_error
+from core.source.streams import preserving_stream_error, read_bounded_bytes
 
 if TYPE_CHECKING:                                       # pragma: no cover
     from tree_sitter import Node
@@ -480,7 +480,7 @@ def _read_finding_source(
                     reason=f"cannot read {file}: anchored source open refused",
                 )
         with preserving_stream_error(stream) as fh:
-            raw = fh.read(_MAX + 1)
+            raw = read_bounded_bytes(fh, _MAX + 1)
     except OSError as e:
         return ResolutionFailure(reason=f"cannot read {file}: {e}")
     if len(raw) > _MAX:
