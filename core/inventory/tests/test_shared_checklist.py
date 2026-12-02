@@ -339,12 +339,14 @@ class TestChecklistWriteBudget(unittest.TestCase):
             save_checklist(d, {"files": []})
             # Budget the EXISTING small file still fits (RMW must load
             # it) but the grown transform result does not.
-            self._tiny_budget(400)
+            existing_size = (Path(d) / "checklist.json").stat().st_size
+            self._tiny_budget(existing_size + 64)
+            pad = "x" * (existing_size + 600)
             update_checklist(
                 d, lambda data: {"files": [{"path": "a/f.py"}],
-                                 "pad": "x" * 600})
+                                 "pad": pad})
             self.assertFalse((Path(d) / "checklist.json").exists())
-            self.assertEqual(read_checklist(d)["pad"], "x" * 600)
+            self.assertEqual(read_checklist(d)["pad"], pad)
 
     def test_unshardable_document_fails_fast(self):
         # No 'files' list to shard: the stacked fail-fast still

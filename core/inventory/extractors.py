@@ -8,9 +8,12 @@ in FunctionMetadata.
 """
 
 import ast
+import unicodedata
 import bisect
+import heapq
 import logging
 import re
+import hashlib
 import warnings
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
@@ -18,9 +21,16 @@ from typing import Any, ClassVar
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from typing import TypedDict
     from tree_sitter import Node
 
+    class _ExtractionQuality(TypedDict):
+        backend: str
+        parse_errors: bool
+        failed_phases: list[str]
+
 from core.inventory import _ts_cache
+from core.inventory._go_names import declaration_header_current
 from core.source.lines import split_lines
 
 logger = logging.getLogger(__name__)
@@ -54,16 +64,30 @@ class CodeItem:
     line_start: int = 0
     line_end: int | None = None
     checked_by: list[str] = field(default_factory=list)
+    qualified_name: str = field(default="", kw_only=True)
+    definition_id: str = field(default="", kw_only=True)
+    start_byte: int | None = field(default=None, kw_only=True)
+    end_byte: int | None = field(default=None, kw_only=True)
+    declaration_role: str = field(default="", kw_only=True)
+    scope: str = field(default="", kw_only=True)
 
     def to_dict(self) -> dict:
         """Serialise for checklist.json."""
-        return {
+        result = {
             "name": self.name,
             "kind": self.kind,
             "line_start": self.line_start,
             "line_end": self.line_end,
             "checked_by": list(self.checked_by),
         }
+        if self.definition_id:
+            result.update({"definition_id": self.definition_id, "qualified_name": self.qualified_name,
+                           "start_byte": self.start_byte, "end_byte": self.end_byte})
+        if self.declaration_role:
+            result["declaration_role"] = self.declaration_role
+        if self.scope:
+            result["scope"] = self.scope
+        return result
 
     @classmethod
     def from_dict(cls, d: dict) -> "CodeItem":
@@ -78,6 +102,11 @@ class CodeItem:
             line_start=d.get("line_start", 0),
             line_end=d.get("line_end"),
             checked_by=d.get("checked_by", []),
+            definition_id=d.get("definition_id") or "",
+            qualified_name=d.get("qualified_name") or "",
+            start_byte=d.get("start_byte"), end_byte=d.get("end_byte"),
+            declaration_role=d.get("declaration_role", ""),
+            scope=d.get("scope", ""),
         )
 
 
@@ -109,15 +138,9 @@ class FunctionInfo(CodeItem):
     metadata: FunctionMetadata | None = None
 
     def to_dict(self) -> dict:
-        """Serialise for checklist.json."""
-        d = {
-            "name": self.name,
-            "kind": self.kind,
-            "line_start": self.line_start,
-            "line_end": self.line_end,
-            "signature": self.signature,
-            "checked_by": list(self.checked_by),
-        }
+        """Serialise for checklist.json, including additive declaration identity."""
+        d = super().to_dict()
+        d["signature"] = self.signature
         if self.metadata:
             d["metadata"] = asdict(self.metadata)
         return d
@@ -141,7 +164,12 @@ class FunctionInfo(CodeItem):
             line_end=d.get("line_end"),
             signature=d.get("signature"),
             checked_by=d.get("checked_by", []),
+            definition_id=d.get("definition_id") or "",
+            qualified_name=d.get("qualified_name") or "",
+            start_byte=d.get("start_byte"), end_byte=d.get("end_byte"),
             metadata=metadata,
+            scope=d.get("scope", ""),
+            declaration_role=d.get("declaration_role", ""),
         )
 
 
@@ -1798,6 +1826,42 @@ def _hash_brace_end(lines: list[str], start_idx: int,
     return None
 
 
+def _fill_hash_brace_ends(lines: list[str], functions: list[FunctionInfo],
+                         max_scan: int = 4000) -> None:
+    """Share the bounded hash-language span work across physical headers.
+
+    Keep the reference walker's per-line quote state and hash-comment rule.
+    Only admitted brace tokens reach the existing indexed C span helper, so
+    C-specific comment syntax cannot reinterpret Perl operators or literals.
+    """
+    brace_lines = []
+    for line in lines:
+        braces = []
+        quote = None
+        pos = 0
+        while pos < len(line):
+            char = line[pos]
+            if quote is not None:
+                if char == '\\':
+                    pos += 2
+                    continue
+                if char == quote:
+                    quote = None
+            elif char in ('"', "'"):
+                quote = char
+            elif char == '#' and (pos == 0 or line[pos - 1].isspace()):
+                break
+            elif char in '{}':
+                braces.append(char)
+            pos += 1
+        brace_lines.append(''.join(braces))
+    CExtractor._fill_line_ends(brace_lines, functions)
+    for function in functions:
+        if (function.line_end is not None
+                and function.line_end > function.line_start + max_scan - 1):
+            function.line_end = None
+
+
 class PerlExtractor:
     """Extract Perl subroutines using regex with brace tracking.
 
@@ -2451,6 +2515,7 @@ class TreeSitterExtractor:
         # Amortized seen-name cache for the C recovery helpers;
         # reset at the top of every extract().
         self._seen_cache: tuple[int, set[str]] = (0, set())
+        self.refused_named_spans = False
 
     def extract(
         self, filepath: str, content: str, _tree=None, *, _tree_cache: dict | None = None,
@@ -2461,13 +2526,15 @@ class TreeSitterExtractor:
         Refused named spans also raise when requested. Recovery from syntax
         errors or unnamed nodes remains unchanged.
         """
+        self._source_bytes = content.encode()
+        self._go_source_sha256 = hashlib.sha256(self._source_bytes).hexdigest() if self.language == "go" else ""
         if _tree is None:
             try:
                 # parse_origin: a budget-abandoned parse must name
                 # this file on the run's analysis-gap trail.
                 from core.run.gaps import parse_origin
                 with parse_origin(filepath):
-                    _tree = self.parser.parse(content.encode())
+                    _tree = self.parser.parse(self._source_bytes)
             except Exception as e:  # noqa: BLE001 — caller falls back to regex
                 logger.warning("tree-sitter parse failed for %s: %s", filepath, e)
                 if raise_on_error:
@@ -2479,7 +2546,13 @@ class TreeSitterExtractor:
         # function ends after any string-literal form feed.
         self._source_lines = split_lines(content)
         self._seen_cache = (0, set())
+        self.refused_named_spans = False
         self._php_recovered: list[FunctionInfo] = []
+        self._symbol_definitions = {}
+        if self.language in ("cpp", "csharp", "c_sharp", "php", "ruby"):
+            from core.inventory.symbols import analyse_symbols
+            symbols = analyse_symbols(content, self.language, _tree)
+            self._symbol_definitions = {d["start_byte"]: d for d in symbols["definitions"]}
         functions: list[FunctionInfo] = []
         self._walk(_tree.root_node, functions, class_name=None, class_attributes=(),
                    raise_on_error=raise_on_error)
@@ -2723,9 +2796,43 @@ class TreeSitterExtractor:
                 for i in range(len(pkids) - 1, -1, -1)
             )
 
+        accessor_types = {"accessor_declaration": "", "computed_getter": "get",
+                              "computed_setter": "set", "getter": "get", "setter": "set",
+                              "computed_property": "get"}
+
         while stack:
             (child, class_name, class_attributes, parent_type,
              sibling_ctx) = stack.pop()
+            if child.type in accessor_types and self.language in ("csharp", "swift", "kotlin"):
+                if child.type == "computed_property" and any(
+                    c.type in ("computed_getter", "computed_setter") for c in child.named_children
+                ):
+                    _descend(child, class_name, class_attributes)
+                    continue
+                body = child.child_by_field_name("body")
+                if body is None:
+                    body = next((c for c in child.named_children if c.type in (
+                        "block", "statements", "function_body", "arrow_expression_clause")), None)
+                prop = child.parent
+                while prop is not None and prop.type != "property_declaration":
+                    prop = prop.parent
+                if prop is not None and body is not None:
+                    prop_name = prop.child_by_field_name("name")
+                    if prop_name is None:
+                        variable = next((c for c in prop.named_children if c.type == "variable_declaration"), None)
+                        prop_name = next((c for c in variable.named_children if c.type == "identifier"), None) if variable else None
+                    if prop_name is not None:
+                        direction = accessor_types[child.type] or next(
+                            (c.type for c in child.children if c.type in ("get", "set", "init", "add", "remove")), "access")
+                        owner = _declaration_scope(child)
+                        name: str | None; name = f"{prop_name.text.decode()}.{direction}"
+                        functions.append(FunctionInfo(
+                            name=f"{owner}::{name}" if owner else name,
+                            line_start=child.start_point[0] + 1, line_end=child.end_point[0] + 1,
+                            metadata=FunctionMetadata(class_name=class_name),
+                        ))
+                _descend(child, class_name, class_attributes)
+                continue
             if child.type in self.class_types:
                 cname = self._get_name(child)
                 # Class-level stereotype signal: Java modifier annotations
@@ -2800,10 +2907,23 @@ class TreeSitterExtractor:
                 try:
                     fi = self._extract_function(child, class_name, attrs, class_attributes)
                     if fi:
+                        if self.language == "go":
+                            from core.inventory._go_names import go_definition_id
+                            fi.definition_id = go_definition_id(child, self._go_source_sha256)
+                            fi.start_byte, fi.end_byte = child.start_byte, child.end_byte
+                        definition = self._symbol_definitions.get(child.start_byte)
+                        if definition and definition["name"] == fi.name:
+                            fi.qualified_name = definition["qualified_name"] if definition.get("identity_complete") else ""
+                            fi.definition_id = definition["id"]
+                            fi.start_byte = definition["start_byte"]
+                            fi.end_byte = definition["end_byte"]
                         functions.append(fi)
-                    elif raise_on_error and self._get_name(child):
-                        raise RuntimeError("Named function span was refused")
+                    elif self._get_name(child):
+                        self.refused_named_spans = True
+                        if raise_on_error:
+                            raise RuntimeError("Named function span was refused")
                 except Exception as e:  # noqa: BLE001 — skip one node, keep walking
+                    self.refused_named_spans = True
                     logger.debug("tree-sitter: failed to extract function at line %d: %s", child.start_point[0]+1, e)
                     if raise_on_error:
                         raise
@@ -3199,6 +3319,16 @@ class TreeSitterExtractor:
         name = self._get_name(node)
         if not name:
             return None
+
+        if self.language == "go" and not declaration_header_current(node):
+            return None
+        if self.language == "go":
+            from core.inventory._go_names import go_declaration_name
+            # Share the same source-bound header policy with call graphs.
+            # Errors confined to the body retain their truthful declaration.
+            checked_name = go_declaration_name(node, self._source_bytes)
+            if checked_name is None or checked_name != name:
+                return None
 
         # Reserved-word gate on the tree-sitter MAIN lane (c/cpp only):
         # preprocessor-fragmented parses can leave a statement keyword as
@@ -3948,17 +4078,25 @@ def extract_items(filepath: str, language: str, content: str,
 
     # Try tree-sitter: single parse for functions + globals
     ts_parsed = False
+    parser_loaded = False
+    function_extraction_failed = False
+    quality: _ExtractionQuality = {"backend": "ast" if language == "python" else (
+        "workflow" if language == "yaml" else "regex"), "parse_errors": False, "failed_phases": []}
     tree = None
     if _TS_AVAILABLE:
         try:
             extractor = TreeSitterExtractor(language)
+            parser_loaded = True
             # parse_origin: a budget-abandoned parse must name this
             # file on the run's analysis-gap trail.
             from core.run.gaps import parse_origin
             with parse_origin(filepath):
                 tree = extractor.parser.parse(content.encode())
             ts_parsed = True
+            quality.update({"backend": "tree-sitter", "parse_errors": tree.root_node.has_error})
         except Exception:
+            if parser_loaded:
+                quality["failed_phases"].append("parse")
             logger.debug("tree-sitter parse failed, will use regex", exc_info=True)
 
     if tree is not None:
@@ -3969,39 +4107,62 @@ def extract_items(filepath: str, language: str, content: str,
         # Functions from the parse tree
         try:
             functions = extractor.extract(filepath, content, _tree=tree)
+            if extractor.refused_named_spans:
+                function_extraction_failed = True
+                quality["failed_phases"].append("functions")
             if functions:
                 items.extend(functions)
         except Exception:
+            function_extraction_failed = True
+            quality["failed_phases"].append("functions")
             logger.debug("tree-sitter function extraction failed for %s", filepath, exc_info=True)
 
         # Globals + module-scope executable code from the same parse tree
         try:
             items.extend(_extract_globals_ts(tree.root_node, language))
         except Exception:
+            quality["failed_phases"].append("globals")
             logger.debug("tree-sitter globals extraction failed for %s", filepath, exc_info=True)
         try:
             items.extend(_extract_top_level_ts(tree.root_node, language))
+            items.extend(_extract_initializers_ts(tree.root_node, language))
         except Exception:
+            quality["failed_phases"].append("top_level")
             logger.debug("tree-sitter top-level extraction failed for %s", filepath, exc_info=True)
         try:
             items.extend(_extract_c_types_ts(tree.root_node, language))
             if language == "rust":
                 items.extend(_extract_rust_types_ts(tree.root_node))
+            else:
+                items.extend(_extract_named_types_ts(tree.root_node, language))
         except Exception:
+            quality["failed_phases"].append("types")
             logger.debug("tree-sitter c-types extraction failed for %s", filepath, exc_info=True)
 
     # Fallback: functions from AST/regex if tree-sitter didn't produce any
-    if not ts_parsed or not any(i.kind == KIND_FUNCTION for i in items):
+    if not ts_parsed or (not any(i.kind == KIND_FUNCTION for i in items) and (
+        function_extraction_failed or (tree is not None and tree.root_node.has_error)
+    )):
+        quality["backend"] = ("tree-sitter+fallback" if ts_parsed else quality["backend"])
         if language == "python":
             # PythonExtractor (AST) re-derives functions AND top_level; drop any
             # tree-sitter-derived ones first to avoid duplicates (keep globals).
             items = [i for i in items
-                     if i.kind not in (KIND_FUNCTION, KIND_TOP_LEVEL)]
+                     if i.kind not in (KIND_FUNCTION, KIND_TOP_LEVEL, KIND_GLOBAL)]
             items.extend(PythonExtractor().extract(filepath, content))
         else:
             items = [i for i in items if i.kind != KIND_FUNCTION]
             extractor = _REGEX_EXTRACTORS.get(language, GenericExtractor())  # type: ignore[assignment]
             items.extend(extractor.extract(filepath, content))
+            if _tree_cache is not None and language in ("shell", "perl", "objc", "asm"):
+                limitations = [f"{language}-regex-only"]
+                if language == "shell":
+                    from .shell_lexical import literal_shell_view
+                    limitations.extend(literal_shell_view(content).reasons)
+                elif language == "perl":
+                    from .perl_literal import leading_perl_view
+                    limitations.extend(leading_perl_view(content).reasons)
+                _tree_cache["source_limitations"] = limitations
 
     # C/C++ repair pass: tree-sitter fragmentation from unknown macros
     # (ZEXPORT, ZLIB_INTERNAL, etc.) can leave functions with broken
@@ -4058,20 +4219,28 @@ def extract_items(filepath: str, language: str, content: str,
     if language in ("c", "cpp", "objc"):
         items.extend(_extract_macros_regex(content))
 
+    _disambiguate_declarations(items)
+    if _tree_cache is not None:
+        _tree_cache["extraction"] = quality
     return items
 
 
-_TOP_LEVEL_LANGS = ("python", "javascript", "typescript", "tsx")
+_TOP_LEVEL_LANGS = ("python", "javascript", "typescript", "tsx", "ruby", "lua")
 _CALL_NODE_TYPES = ("call", "call_expression")
 _ASSIGN_NODE_TYPES = ("assignment", "assignment_expression", "augmented_assignment")
 
 
 def _ts_contains_call(node, depth: int = 0) -> bool:
-    if node.type in _CALL_NODE_TYPES:
-        return True
-    if depth > 5:
-        return False
-    return any(_ts_contains_call(c, depth + 1) for c in node.children)
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        if current.type in ("function_definition", "function_declaration", "function_item",
+                            "method", "singleton_method", "method_definition", "lambda", "arrow_function"):
+            continue
+        if current.type in _CALL_NODE_TYPES or current.type in ("function_call", "method_invocation", "invocation_expression"):
+            return True
+        stack.extend(current.named_children)
+    return False
 
 
 def _extract_top_level_ts(root_node, language: str) -> list[CodeItem]:
@@ -4084,7 +4253,11 @@ def _extract_top_level_ts(root_node, language: str) -> list[CodeItem]:
         return []
     out: list[CodeItem] = []
     for child in root_node.children:
-        if child.type != "expression_statement":
+        runtime_container = language == "python" and child.type in ("class_definition", "decorated_definition") or (
+            language == "ruby" and child.type in ("class", "module", "singleton_class"))
+        if not runtime_container and child.type not in ("expression_statement", "call", "function_call", "if_statement",
+                              "try_statement", "for_statement", "while_statement", "with_statement",
+                              "if", "unless", "case", "begin", "for", "while", "repeat_statement"):
             continue
         if any(c.type in _ASSIGN_NODE_TYPES for c in child.children):
             continue
@@ -4098,17 +4271,56 @@ def _extract_top_level_ts(root_node, language: str) -> list[CodeItem]:
     return out
 
 
+def _extract_initializers_ts(root, language):
+    if language not in ("java", "javascript", "typescript", "tsx"):
+        return []
+    result = []
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        initializer = node.type in ("static_initializer", "class_static_block") or (
+            language == "java" and node.type == "block" and node.parent is not None
+            and node.parent.type == "class_body")
+        if initializer:
+            owner = _declaration_scope(node)
+            result.append(CodeItem(name=f"{owner}::initializer:{node.start_point[0] + 1}:{node.start_point[1]}",
+                                   kind=KIND_TOP_LEVEL, line_start=node.start_point[0] + 1,
+                                   line_end=node.end_point[0] + 1))
+        else:
+            stack.extend(reversed(node.named_children))
+    return result
+
+
 # Descend declaration scopes only: never function bodies, initializers, or
 # arbitrary expression trees. In particular C# fields live below namespaces
 # and type bodies, and Rust constants can live inside inline modules/impls.
 _GLOBAL_SCOPE_TYPES = {
-    "rust": ("mod_item", "impl_item", "trait_item", "declaration_list"),
+    "python": ("if_statement", "elif_clause", "else_clause", "for_statement",
+               "while_statement", "try_statement", "except_clause", "finally_clause",
+               "with_statement", "match_statement", "case_clause", "class_definition", "block"),
+    "go": ("type_declaration",),
+    "javascript": ("export_statement", "class_declaration", "class_body"),
+    "typescript": ("export_statement", "internal_module", "module", "statement_block", "class_declaration", "class_body"),
+    "tsx": ("export_statement", "internal_module", "module", "statement_block", "class_declaration", "class_body"),
+    "c": ("linkage_specification", "declaration_list", "preproc_if", "preproc_ifdef",
+          "preproc_else", "preproc_elif", "preproc_elifdef"),
+    "cpp": ("namespace_definition", "linkage_specification", "declaration_list",
+            "preproc_if", "preproc_ifdef", "preproc_else", "preproc_elif", "preproc_elifdef"),
+    "java": ("class_declaration", "interface_declaration", "enum_declaration",
+             "record_declaration", "class_body", "interface_body", "enum_body",
+             "enum_body_declarations"),
+    "rust": ("mod_item", "impl_item", "trait_item", "foreign_mod_item", "declaration_list"),
     "csharp": ("namespace_declaration", "class_declaration", "struct_declaration",
                "interface_declaration", "record_declaration", "declaration_list"),
-    "ruby": ("class", "module", "singleton_class", "body_statement"),
+    "ruby": ("class", "module", "singleton_class", "body_statement",
+             "if", "unless", "then", "elsif", "else", "case", "when",
+             "begin", "rescue", "ensure", "for", "while", "until"),
     "php": ("namespace_definition", "compound_statement", "class_declaration",
             "interface_declaration", "trait_declaration", "enum_declaration",
-            "declaration_list"),
+            "declaration_list", "if_statement", "else_if_clause", "else_clause",
+            "for_statement", "foreach_statement", "while_statement", "do_statement",
+            "switch_statement", "switch_block", "case_statement", "default_statement",
+            "try_statement", "catch_clause", "finally_clause", "declare_statement"),
     "kotlin": ("class_declaration", "object_declaration", "companion_object", "class_body"),
     "swift": ("class_declaration", "protocol_declaration", "class_body", "protocol_body"),
     "scala": ("package_clause", "package_body", "class_definition", "object_definition",
@@ -4119,6 +4331,9 @@ _GLOBAL_SCOPE_TYPES = {
 def _global_scope_nodes(root_node, language: str):
     """Yield file/type-scope declarations in source order, excluding locals."""
     scopes = _GLOBAL_SCOPE_TYPES.get(language, ())
+    if type_scopes and language in ("c", "cpp"):
+        scopes += ("class_specifier", "struct_specifier", "union_specifier",
+                   "field_declaration_list", "template_declaration")
     stack = list(reversed(root_node.named_children))
     while stack:
         node = stack.pop()
@@ -4150,7 +4365,10 @@ def _extract_rust_types_ts(root_node) -> list[CodeItem]:
         if name is not None:
             out.append(CodeItem(name=name.text.decode(), kind=KIND_CLASS,
                                 line_start=_declaration_start_line(node, "rust"),
-                                line_end=node.end_point[0] + 1))
+                                line_end=node.end_point[0] + 1,
+                                declaration_role="alias" if node.type == "type_item" else (
+                                    "contract" if node.type == "trait_item" else "layout"),
+                                scope=_declaration_scope(node)))
     return out
 
 
@@ -4161,9 +4379,9 @@ def _extract_globals_ts(root_node, language: str) -> list[CodeItem]:
     # Node types for global declarations per language
     global_types = {
         "python": ("expression_statement", "assignment"),
-        "javascript": ("lexical_declaration", "variable_declaration"),
-        "typescript": ("lexical_declaration", "variable_declaration"),
-        "tsx": ("lexical_declaration", "variable_declaration"),
+        "javascript": ("lexical_declaration", "variable_declaration", "field_definition"),
+        "typescript": ("lexical_declaration", "variable_declaration", "public_field_definition"),
+        "tsx": ("lexical_declaration", "variable_declaration", "public_field_definition"),
         "c": ("declaration",),
         "cpp": ("declaration",),
         "java": ("field_declaration",),
@@ -4180,30 +4398,7 @@ def _extract_globals_ts(root_node, language: str) -> list[CodeItem]:
 
     target_types = global_types.get(language, ())
 
-    # Java field_declarations live INSIDE class_body, not at the root.
-    # Pre-fix iterating `root_node.children` and matching against
-    # `field_declaration` returned ZERO Java fields — every Java
-    # source's class fields were silently absent from the inventory.
-    # Walk into class/interface bodies to find them. Other languages
-    # (C/C++/Go/Python/JS/TS) declare globals at file scope, so the
-    # default direct-children walk is correct for them.
-    if language == "java":
-        scan_nodes = []
-        for top in root_node.children:
-            if top.type in ("class_declaration", "interface_declaration",
-                             "enum_declaration", "record_declaration"):
-                # Find the body node and walk its children for fields.
-                body = next(
-                    (c for c in top.children if c.type in ("class_body", "interface_body",
-                                                            "enum_body", "record_body")),
-                    None,
-                )
-                if body is not None:
-                    scan_nodes.extend(body.children)
-            else:
-                scan_nodes.append(top)
-    else:
-        scan_nodes = _global_scope_nodes(root_node, language)
+    scan_nodes = _global_scope_nodes(root_node, language)
 
     # C/C++ error recovery can hoist FUNCTION-BODY content to the root:
     # an unparseable construct inside a body (e.g. a block-statement
@@ -4249,6 +4444,7 @@ def _extract_globals_ts(root_node, language: str) -> list[CodeItem]:
                     kind=kind,
                     line_start=_declaration_start_line(child, language),
                     line_end=child.end_point[0] + 1,
+                    scope=_declaration_scope(child),
                 ) for name in names if name)
 
     return globals_found
@@ -4302,10 +4498,17 @@ def _extract_c_types_ts(root_node, language: str) -> list[CodeItem]:
     if language == "cpp":
         specifiers = specifiers + ("class_specifier",)  # type: ignore[assignment]
     out: list[CodeItem] = []
-    for child in root_node.children:
+    for child in _global_scope_nodes(root_node, language, type_scopes=True):
         name = None
         if child.type == "type_definition":
-            name = _typedef_name(child)
+            names = [_c_declarator_name(c) or (c.text.decode() if c.type == "type_identifier" else "")
+                     for c in child.children_by_field_name("declarator")]
+            for alias in filter(None, names):
+                out.append(CodeItem(name=alias, kind=KIND_CLASS,
+                                    line_start=child.start_point[0] + 1,
+                                    line_end=child.end_point[0] + 1, declaration_role="alias",
+                                    scope=_declaration_scope(child)))
+            continue
         elif child.type == "declaration":
             name = next(
                 (_specifier_tag_name(c) for c in child.children
@@ -4315,11 +4518,25 @@ def _extract_c_types_ts(root_node, language: str) -> list[CodeItem]:
         elif child.type in specifiers:
             name = _specifier_tag_name(child)
         if name:
+            spec = child if child.type in specifiers else next(
+                (c for c in child.named_children if c.type in specifiers), None)
+            role = "layout"
+            if spec is not None and spec.type == "class_specifier":
+                body = spec.child_by_field_name("body")
+                members = body.named_children if body is not None else []
+                has_state = any(c.type == "field_declaration" and any(
+                    _c_declarator_entity(d)[0] == "variable"
+                    for d in c.children_by_field_name("declarator")) for c in members)
+                has_base = any(c.type == "base_class_clause" for c in spec.named_children)
+                has_virtual = any(b"virtual" in c.text.split() for c in members)
+                role = "layout" if has_state or has_base or has_virtual else "container"
             out.append(CodeItem(
                 name=name,
                 kind=KIND_CLASS,
                 line_start=child.start_point[0] + 1,
                 line_end=child.end_point[0] + 1,
+                declaration_role=role,
+                scope=_declaration_scope(child),
             ))
     return out
 
@@ -4348,59 +4565,32 @@ def _global_names(node, language: str):
         return
 
     if language == "python":
-        # Unwrap expression_statement → assignment if needed.
         target = node
         if target.type == "expression_statement":
-            target = next(
-                (c for c in target.children if c.type == "assignment"),
-                None,
-            )
-        if target is not None and target.type == "assignment":
-            # Tree-sitter Python represents chained assignment
-            # `A = B = C = 1` as NESTED assignments (NOT flat):
-            #   assignment(identifier "A", "=",
-            #     assignment(identifier "B", "=",
-            #       assignment(identifier "C", "=", integer "1")))
-            #
-            # Pre-fix this code assumed a FLAT shape and only saw
-            # the FIRST identifier. Walk the chain recursively:
-            # at each nesting level, yield the leading identifier
-            # children (the LHS targets), then descend into the
-            # RHS if it's another assignment node. Stops when the
-            # RHS is the actual value (integer / call / etc.).
-            current = target
-            while current is not None and current.type == "assignment":
-                # Collect identifiers BEFORE the first `=` — these
-                # are the LHS targets at THIS nesting level.
-                # Apply the same uppercase/TitleCase filter as
-                # `_global_name` to avoid emitting locals.
-                next_assignment = None
-                for c in current.children:
-                    if c.type == "identifier":
-                        nm = c.text.decode()
-                        if nm and (nm.isupper() or (nm[0].isupper() and not nm.islower())):
-                            yield nm
-                    elif c.type == "assignment":
-                        # Found the nested chain RHS — descend.
-                        next_assignment = c
-                        break
-                current = next_assignment
-            return
+            target = next((c for c in target.named_children if c.type == "assignment"), None)
+        while target is not None and target.type == "assignment":
+            left = target.child_by_field_name("left")
+            if left is not None:
+                yield from _binding_names(left, ("identifier",), (
+                    "pattern_list", "tuple_pattern", "list_pattern", "list_splat_pattern"))
+            target = target.child_by_field_name("right")
+        return
 
     if language in ("c", "cpp"):
         yield from _c_global_names(node)
         return
 
     if language in ("javascript", "typescript", "tsx"):
-        # `const a = 1, b = 2;` is one declaration with multiple
-        # variable_declarators — yield every name, not just the first.
-        # Pre-fix `_global_name` returned only the first, dropping `b`.
-        for child in node.children:
+        if node.type in ("field_definition", "public_field_definition"):
+            name = node.child_by_field_name("property") or node.child_by_field_name("name")
+            if name is not None:
+                yield name.text.decode()
+            return
+        for child in node.named_children:
             if child.type == "variable_declarator":
-                for sub in child.children:
-                    if sub.type in ("identifier", "name"):
-                        yield sub.text.decode()
-                        break
+                pattern = child.child_by_field_name("name")
+                if pattern is not None:
+                    yield from _js_binding_names(pattern)
         return
 
     if language == "rust":
@@ -4409,9 +4599,9 @@ def _global_names(node, language: str):
             yield name.text.decode()
         return
 
-    if language == "csharp":
-        for declaration in node.named_children:
-            if declaration.type == "variable_declaration":
+    if language in ("csharp", "java"):
+        for declaration in ([node] if language == "java" else node.named_children):
+            if declaration.type in ("variable_declaration", "field_declaration"):
                 for declarator in declaration.named_children:
                     if declarator.type == "variable_declarator":
                         name = declarator.child_by_field_name("name")
@@ -4563,15 +4753,35 @@ def _c_global_names(node):
     — a ``function_declarator`` child) declares no variable, so it yields
     nothing; its definition is captured as a function elsewhere.
     """
-    _DECLARATORS = ("identifier", "init_declarator", "array_declarator",
-                    "pointer_declarator", "parenthesized_declarator")
-    if any(c.type == "function_declarator" for c in node.children):
-        return
-    for child in node.children:
-        if child.type in _DECLARATORS:
-            name = _c_declarator_name(child)
-            if name:
-                yield name
+    for child in node.children_by_field_name("declarator"):
+        kind, name = _c_declarator_entity(child)
+        if kind == "variable" and name:
+            yield name
+
+
+def _c_declarator_entity(node):
+    """Identify the binding nearest the declared name, never parameter/RHS names.
+
+    A function-pointer variable has a pointer/array next to its identifier;
+    a prototype (including a function returning a pointer) has a function
+    declarator next to it. Outer wrapper order alone cannot distinguish them.
+    """
+    binding = "variable"
+    for _ in range(128):
+        if node.type in ("identifier", "field_identifier", "type_identifier"):
+            return binding, node.text.decode()
+        if node.type == "function_declarator":
+            binding = "function"
+        elif node.type in ("pointer_declarator", "array_declarator", "reference_declarator"):
+            binding = "variable"
+        child = node.child_by_field_name("declarator")
+        if child is None:
+            child = next((c for c in node.named_children if c.type.endswith("_declarator")
+                          or c.type in ("identifier", "field_identifier", "type_identifier")), None)
+        if child is None:
+            return "", None
+        node = child
+    raise RuntimeError("C declarator nesting exceeds the extraction limit")
 
 
 def _c_declarator_name(node, depth: int = 0) -> str | None:
@@ -4587,10 +4797,10 @@ def _c_declarator_name(node, depth: int = 0) -> str | None:
     guard on the declaration's direct children)."""
     if depth > 6:
         return None
-    if node.type == "identifier":            # the declarator IS the name
+    if node.type in ("identifier", "type_identifier"):            # the declarator IS the name
         return node.text.decode()
     for child in node.children:
-        if child.type == "identifier":
+        if child.type in ("identifier", "type_identifier"):
             return child.text.decode()
         if child.type == "init_declarator":
             decl = child.child_by_field_name("declarator")

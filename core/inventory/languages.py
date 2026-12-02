@@ -10,11 +10,14 @@ from core.source.streams import owned_fd
 
 LANGUAGE_MAP = {
     '.py': 'python',
+    '.pyw': 'python',
     '.js': 'javascript',
     '.jsx': 'javascript',
     '.mjs': 'javascript',
     '.cjs': 'javascript',
     '.ts': 'typescript',
+    '.mts': 'typescript',
+    '.cts': 'typescript',
     '.tsx': 'tsx',
     '.c': 'c',
     '.h': 'c',
@@ -64,13 +67,15 @@ RECORD_ONLY_EXTENSIONS = frozenset({'.y', '.l', '.inl', '.sol'})
 # top-level span is the request handler — not glue between functions.
 # Consumers (gap selection, priority) treat interstitial checklist
 # items in these languages as reviewable code rather than extraction
-# residue. Deliberately a SEED (php only): Python/JS/TS module-scope
+# residue. Shell and Perl also leave executable script bodies as residual
+# spans; their heuristic classifier conservatively includes non-comment code.
+# Python/JS/TS module-scope
 # executable code is already extracted as named ``top_level`` items,
 # so their interstitial remainder really is import/definition residue,
 # and compiled/object languages have no executable file scope at all.
 # Grow this set only with the same evidence — an extractor that leaves
 # the language's executable file scope inside interstitial spans.
-SCRIPT_PER_FILE_LANGUAGES = frozenset({'php'})
+SCRIPT_PER_FILE_LANGUAGES = frozenset({'php', 'shell', 'perl'})
 
 
 @functools.lru_cache(maxsize=64)
@@ -205,6 +210,30 @@ def _php_leads(head: bytes) -> bool:
     return _php_leading_tag(head.decode('latin-1'))
 
 
+def _language_from_probe(head: bytes | None, *, allow_shebang: bool) -> str | None:
+    if not head:
+        return None
+    if head.startswith(b'#!'):
+        return _parse_shebang(head) if allow_shebang else None
+    if _php_leads(head):
+        return 'php'
+    return None
+
+
+def detect_language_from_text(content: str, *, allow_shebang: bool = True) -> str | None:
+    """Probe captured UTF-8 source without rereading a mutable path.
+
+    Uses the same byte bound and interpreter/PHP rules as filesystem
+    discovery. Callers with an unrecognised nonempty suffix must disable
+    shebang detection, just as the inventory walk does for documents.
+    """
+    try:
+        head = content[:_CONTENT_PROBE_BYTES].encode('utf-8')[:_CONTENT_PROBE_BYTES]
+    except UnicodeEncodeError:
+        return None
+    return _language_from_probe(head, allow_shebang=allow_shebang)
+
+
 def detect_language_from_content(
     filepath: str, *, allow_shebang: bool = True,
 ) -> str | None:
@@ -224,13 +253,7 @@ def detect_language_from_content(
     from non-source.
     """
     head = _read_probe_head(filepath, _CONTENT_PROBE_BYTES)
-    if not head:
-        return None
-    if head.startswith(b'#!'):
-        return _parse_shebang(head) if allow_shebang else None
-    if _php_leads(head):
-        return 'php'
-    return None
+    return _language_from_probe(head, allow_shebang=allow_shebang)
 
 
 @functools.lru_cache(maxsize=None)
@@ -252,9 +275,9 @@ def language_extensions(language: str) -> frozenset:
 #     fragments all share the extension.
 # ---------------------------------------------------------------------
 
-# C++-only constructs. tree-sitter-cpp parses plain C fine, so a false
-# positive (C header routed to cpp) is harmless; the miss direction
-# (C++ header parsed as C) is the recall bug this exists to fix.
+# C++ routing hints. Quoted/commented hints are not syntax: routing a
+# C-only header through the C++ grammar can lose valid C constructs.
+# When available, a bounded code-token view filters those prose matches.
 _CPP_HEADER_RE = re.compile(
     # Horizontal-only indent in every ^ branch — the MULTILINE ^\s*
     # idiom is quadratic on blank-line runs in scanned source.
@@ -307,7 +330,10 @@ def refine_language(language: str | None, filepath: str,
     if language == 'c' and ext == '.h':
         head = content[:64 * 1024]
         if _CPP_HEADER_RE.search(head):
-            return 'cpp'
+            from .header_probe import code_probe_view
+            code = code_probe_view(head)
+            if code is None or _CPP_HEADER_RE.search(code):
+                return 'cpp'
         return language
     if language == 'inc':
         head = content[:16 * 1024]
@@ -317,6 +343,11 @@ def refine_language(language: str | None, filepath: str,
         # and lost every C function item.
         if _php_leading_tag(head):
             return 'php'
+        if _INC_ASM_RE.search(head) or _INC_C_RE.search(head):
+            from .header_probe import code_probe_view
+            code = code_probe_view(head)
+            if code is not None:
+                head = code
         if _INC_ASM_RE.search(head):
             return 'asm'
         if _INC_C_RE.search(head):

@@ -1,6 +1,7 @@
 """Coverage tracking with checked_by labels."""
 
 from typing import Any
+from collections import Counter
 
 from .checklist_mac import TOKEN_MAP_KEY, mint_checked_claim
 
@@ -47,12 +48,28 @@ def update_coverage(
     # `{"class": ...}` shape matched NOTHING and silently lost all
     # its marks. Callers without class info fall back to bare-name
     # match (legacy callers keep working; bare names inherently
-    # smear across same-named twins — carry `class` to avoid that).
+    # references are refused when ambiguous; carry `class` to distinguish methods).
+    name_counts: Counter[tuple[Any, Any]] = Counter()
+    class_counts: Counter[tuple[Any, Any, Any]] = Counter()
+    for file in inventory.get('files', []):
+        if not isinstance(file, dict):
+            continue
+        for item in _get_items(file):
+            if not isinstance(item, dict):
+                continue
+            metadata = item.get('metadata')
+            cls = (metadata.get('class_name') if isinstance(metadata, dict) else None) or item.get('class') or ""
+            if not all(isinstance(v, str) for v in (file.get('path'), item.get('name'), cls)):
+                continue
+            name_counts[file.get('path'), item.get('name')] += 1
+            class_counts[file.get('path'), cls, item.get('name')] += 1
     checked_set = set()
     for f in checked_functions:
         if not (isinstance(f, dict) and f.get('file') and f.get('function')):
             continue
         cls = f.get('class') or ""
+        if not all(isinstance(v, str) for v in (f['file'], f['function'], cls)):
+            continue
         checked_set.add((f['file'], cls, f['function']))
 
     for file_info in inventory.get('files', []):
@@ -73,11 +90,14 @@ def update_coverage(
                 or func.get('class')
                 or ""
             )
+            if not all(isinstance(v, str) for v in (path, name, cls)):
+                continue
             # Prefer (path, class, name); fall back to (path, "", name)
             # for legacy callers that didn't carry class info.
             key = (path, cls, name)
             legacy_key = (path, "", name)
-            if key in checked_set or legacy_key in checked_set:
+            if ((cls and key in checked_set and class_counts[key] == 1)
+                    or (legacy_key in checked_set and name_counts[path, name] == 1)):
                 checked_by = func.get('checked_by') or []
                 if source_label not in checked_by:
                     checked_by.append(source_label)

@@ -538,6 +538,17 @@ def php_interstitial_is_handler(source: str | None) -> bool:
     return False
 
 
+def _heuristic_script_body(source: str | None) -> bool:
+    """Keep executable shell/Perl residuals reviewable without claiming a parser.
+
+    Only blank lines and full-line hash comments (including shebangs) are
+    refused. Unknown syntax stays reviewable; over-inclusion is preferable
+    to silently dropping the program body in a regex-only language.
+    """
+    return source is not None and bool(source) and any(line.strip() and not line.lstrip().startswith("#")
+                                for line in source.split("\n"))
+
+
 # Per-language content classifiers. A language belongs in
 # SCRIPT_PER_FILE_LANGUAGES only with an extractor that leaves its
 # executable file scope inside interstitial spans; when one joins the
@@ -547,6 +558,8 @@ def php_interstitial_is_handler(source: str | None) -> bool:
 # false negative writes off the code requests actually execute).
 _CLASSIFIERS = {
     "php": php_interstitial_is_handler,
+    "shell": _heuristic_script_body,
+    "perl": _heuristic_script_body,
 }
 
 

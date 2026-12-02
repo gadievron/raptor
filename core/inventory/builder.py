@@ -1120,24 +1120,28 @@ def build_inventory(
     limitations = []
     from .extractors import _TS_AVAILABLE, _TS_PROBE_LANGUAGES, _ts_language
     if not _TS_AVAILABLE:
-        limitations.append("globals not extracted (tree-sitter was not available)")
+        limitations.append("tree-sitter unavailable — inspect per-file extraction backend and language-specific fallback limits")
         limitations.append("SLOC counts used regex fallback (less accurate)")
     # Per-language honesty: a language the tree-sitter loader knows but
-    # whose grammar isn't importable fell back to regex extraction for
-    # EVERY file of that language. The generic "globals not extracted"
-    # note above only fires when tree-sitter itself is missing, so a
-    # missing single grammar (e.g. tree_sitter_kotlin) previously left
-    # no signal at all — downstream coverage read as trivially complete
-    # over functions the build never saw. Python is exempt (its stdlib
-    # ast fallback is full-fidelity).
+    # whose grammar is unavailable uses reduced extraction. Report
+    # that language explicitly, even when tree-sitter itself loaded.
+    # Python has a dedicated stdlib AST fallback instead of regex;
+    # its actual backend and recovery status are recorded per file.
     for lang in sorted({f.get('language') for f in files_info} - {None}):
         if lang == 'python' or lang not in _TS_PROBE_LANGUAGES:
             continue
         if not _TS_AVAILABLE or _ts_language(lang) is None:
             limitations.append(
                 f"{lang}: tree-sitter grammar not installed — regex "
-                "fallback (reduced function recall, no spans/globals, "
+                "fallback (reduced recall, heuristic spans, globals/types may be missing; "
                 "call graph unavailable)")
+
+    for language in sorted({f.get('language') for f in files_info} - {None}):
+        modes = [f.get('extraction', {}) for f in files_info if f.get('language') == language]
+        if any(mode.get('parse_errors') or mode.get('failed_phases') for mode in modes):
+            limitations.append(f"{language}: parse recovery or extraction failure — named items may be incomplete; see file extraction status")
+        if language not in _TS_PROBE_LANGUAGES and any(mode.get('backend') == 'regex' for mode in modes):
+            limitations.append(f"{language}: regex-only inventory — names and spans are heuristic; no semantic call graph")
 
     inventory = {
         'generated_at': datetime.now(timezone.utc).isoformat(),
@@ -2120,9 +2124,12 @@ def _process_single_file(
             'sha256': sha256,
             '_stat': file_stat,
             'items': [item.to_dict() for item in items],
+            'extraction': tree_cache.get('extraction', {}),
         }
         if _uncorroborated_generated:
             record['generated_marker'] = 'uncorroborated'
+        if tree_cache.get("source_limitations"):
+            record["source_limitations"] = list(tree_cache["source_limitations"])
         # Script-per-file languages: classify each interstitial span
         # (handler vs wiring) ONCE, here, and persist the verdict on
         # the item — the single source of truth every consumer reads

@@ -824,10 +824,8 @@ class TestExtractItems:
         items = extract_items("test.py", "python", code)
         globals_ = [i for i in items if i.kind == KIND_GLOBAL]
         names = [g.name for g in globals_]
-        # MAX_SIZE is ALL_CAPS — should be captured (with tree-sitter)
-        # May be empty without tree-sitter — that's OK
-        if globals_:
-            assert "MAX_SIZE" in names
+        # Both the grammar and Python AST fallback preserve bindings.
+        assert "MAX_SIZE" in names
 
     def test_python_chained_assignment_yields_every_target(self):
         """Regression for IJC-27: chained assignment `A = B = C = 1`
@@ -836,11 +834,6 @@ class TestExtractItems:
         items = extract_items("test.py", "python", code)
         globals_ = [i for i in items if i.kind == KIND_GLOBAL]
         names = [g.name for g in globals_]
-        # Skip if tree-sitter isn't available — the regression test
-        # only matters when the AST extractor is in use.
-        if not globals_:
-            import pytest
-            pytest.skip("tree-sitter not available — chained-assignment test n/a")
         # All three constants should be captured. Pre-fix only the
         # first identifier was emitted.
         assert "MAX_RETRIES" in names
@@ -857,17 +850,20 @@ class TestExtractItems:
         assert kinds.get("MAX") == KIND_MACRO
 
     def test_c_multi_declarator_globals(self):
+        from core.inventory.extractors import _ts_parser_for
+        if _ts_parser_for("c") is None:
+            pytest.skip("c grammar unavailable")
         # `int a, b, c;` declares three globals — pre-fix only `a` was kept,
         # the rest fell to interstitial. Pointer/array declarators too.
         code = "int a, b, c;\nchar *p, q[8];\nvoid f(void) {}\n"
         items = extract_items("test.c", "c", code)
-        names = {g.name for g in items if g.kind == KIND_GLOBAL}
-        if not names:
-            import pytest
-            pytest.skip("tree-sitter not available — C globals are TS-only")
+        names = {g.name for g in items if g.kind == "declaration"}
         assert {"a", "b", "c", "p", "q"} <= names
 
     def test_c_typedef_and_record_defs_are_class_kind(self):
+        from core.inventory.extractors import _ts_parser_for
+        if _ts_parser_for("c") is None:
+            pytest.skip("c grammar unavailable")
         code = (
             "typedef struct { int x; } Foo;\n"
             "struct Bar { int y; };\n"
@@ -876,12 +872,12 @@ class TestExtractItems:
         )
         items = extract_items("test.c", "c", code)
         types = {t.name for t in items if t.kind == KIND_CLASS}
-        if not types:
-            import pytest
-            pytest.skip("tree-sitter not available — C type defs are TS-only")
         assert {"Foo", "Bar", "Color", "myint"} <= types
 
     def test_c_forward_decl_and_prototype_not_captured(self):
+        from core.inventory.extractors import _ts_parser_for
+        if _ts_parser_for("c") is None:
+            pytest.skip("c grammar unavailable")
         # A forward declaration / use-of-existing-type is not a type
         # definition; a prototype is not a global. Neither should be emitted.
         code = (
@@ -891,22 +887,19 @@ class TestExtractItems:
             "void real(void) {}\n"
         )
         items = extract_items("test.c", "c", code)
-        if not any(i.kind in (KIND_GLOBAL, KIND_CLASS) for i in items):
-            import pytest
-            pytest.skip("tree-sitter not available — C globals/types are TS-only")
         types = {t.name for t in items if t.kind == KIND_CLASS}
-        globals_ = {g.name for g in items if g.kind == KIND_GLOBAL}
+        globals_ = {g.name for g in items if g.kind in (KIND_GLOBAL, "declaration")}
         assert "FwdDecl" not in types       # no body -> not a definition
         assert "proto" not in globals_      # prototype is not a global
         assert "use_it" in globals_         # the global IS captured
 
     def test_js_multi_declarator_globals(self):
+        from core.inventory.extractors import _ts_parser_for
+        if _ts_parser_for("javascript") is None:
+            pytest.skip("javascript grammar unavailable")
         code = "const a = 1, b = 2;\nlet x = 3;\n"
         items = extract_items("test.js", "javascript", code)
         names = {g.name for g in items if g.kind == KIND_GLOBAL}
-        if not names:
-            import pytest
-            pytest.skip("tree-sitter not available — JS globals are TS-only")
         assert {"a", "b", "x"} <= names
 
     def test_returns_code_items(self):
@@ -2021,7 +2014,7 @@ class TestCSharpCoverage:
 
         assert verdict("GetAll") == "reachable"     # [HttpGet]
         assert verdict("Create") == "reachable"     # [HttpPost]
-        assert verdict("Fmt") == "called"           # called intra-class by GetAll
+        assert verdict("Fmt") == "reachable"        # physical edge from framework entry GetAll
         assert verdict("DeadHelper") == "not_called"  # private uncalled
         assert verdict("Lonely") == "not_called"    # public, non-stereotype class
 

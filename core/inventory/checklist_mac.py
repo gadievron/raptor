@@ -174,7 +174,7 @@ def checked_claim(
     verify (``import_checked_by`` skips them too) sees it present, so
     a fallback alias here would never fire for a genuine token and
     would only widen the payload preimage."""
-    return {
+    claim = {
         "file": file_entry.get("path", ""),
         "sha256": file_entry.get("sha256") or "",
         "class": _item_class(item),
@@ -184,6 +184,10 @@ def checked_claim(
         "line_end": item.get("line_end"),
         "label": label,
     }
+
+    if item.get("declaration_role"):
+        claim["declaration_role"] = item["declaration_role"]
+    return claim
 
 
 def claim_sha256(claim: dict[str, Any]) -> str:

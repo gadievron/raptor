@@ -1,6 +1,7 @@
 """Tests for function extraction with metadata."""
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -589,19 +590,46 @@ class TestGenericExtractorControlFlowGate:
         assert "if" in GenericExtractor._CONTROL_FLOW_NAMES
 
 
+def _tracked_c_corpus(repo):
+    """Select the maintained corpus without developer output or dependencies."""
+    from core.git import get_safe_git_env, safe_git_readonly_command
+
+    listed = subprocess.run(
+        safe_git_readonly_command('-C', str(repo), 'ls-files', '--cached', '-z',
+                                  '--', '*.c', '*.h', '*.cc', '*.cpp'),
+        capture_output=True, check=True, timeout=30, env=get_safe_git_env(),
+    )
+    names = listed.stdout.decode('utf-8', errors='surrogateescape').split('\0')
+    return sorted(repo / name for name in names if name)
+
+
 class TestNoReservedIdentitiesInTreeCorpus:
+
+    def test_corpus_selection_excludes_generated_and_untracked_sources(self, tmp_path):
+        from core.testing.gitrepo import git_run, init_scratch_repo
+
+        repo = init_scratch_repo(tmp_path)
+        (repo / '.gitignore').write_text('out/\n')
+        expected = []
+        for name in ('fixture.c', 'nested/header.h', 'test/case.cc', 'engine/case.cpp'):
+            path = repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('int tracked(void) { return 1; }\n')
+            expected.append(path)
+        git_run(repo, 'add', '--', '.gitignore', 'fixture.c', 'nested', 'test', 'engine')
+        output = repo / 'out'
+        output.mkdir()
+        (output / 'not-corpus.c').write_text('int if(void) { return 1; }\n')
+        (repo / 'untracked.h').write_text('int while(void) { return 1; }\n')
+        assert _tracked_c_corpus(repo) == sorted(expected)
 
     def test_absolute_zero_reserved_names_over_repo_c_corpus(self):
         # ABSOLUTE assertion, not a BASE-relative diff (a diff is blind
         # to phantoms present on both sides): the full extract_items
-        # path over every C/C++ file in this repository emits zero
+        # path over every tracked C/C++ file in this repository emits zero
         # reserved-word function identities.
         repo = Path(__file__).resolve().parents[3]
-        files = sorted(
-            p for p in repo.rglob("*")
-            if p.name.endswith((".c", ".h", ".cc", ".cpp"))
-            and ".git" not in p.parts
-        )
+        files = _tracked_c_corpus(repo)
         assert len(files) > 50  # the corpus actually loaded
         offenders = []
         for p in files:
