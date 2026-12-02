@@ -59,6 +59,9 @@ _RECEIPT_STAMP_FILES = frozenset({
     "core/audit/frida_observe.py",
     "core/orchestration/frida_validation_bridge.py",
     "core/audit/orchestrator.py",
+    # Diagnostic-only source capture consistency error. It contains this
+    # substring but never reads a Frida key or artifact; exact AST checked below.
+    "core/audit/original_callee_continuation.py",
 })
 
 
@@ -131,3 +134,21 @@ def test_the_evidence_tool_promoter_never_reads_the_artifact():
     assert "receipt_stamp" in orchestrator
     assert "io-correlation" not in orchestrator
     assert "io_correlation" not in orchestrator
+
+
+def test_callee_receipt_stamp_substring_is_only_source_identity_diagnostic():
+    import ast
+
+    source = (_REPO_ROOT / "core/audit/original_callee_continuation.py").read_text()
+    tree = ast.parse(source)
+    stamps = [node for node in ast.walk(tree) if isinstance(node, ast.Constant)
+              and isinstance(node.value, str) and "receipt_stamp" in node.value]
+    assert len(stamps) == 1
+    assert stamps[0].value == "original_callee_input_capture_receipt_stamp"
+    raises = [node for node in ast.walk(tree) if isinstance(node, ast.Raise)
+              and isinstance(node.exc, ast.Call) and isinstance(node.exc.func, ast.Name)
+              and node.exc.func.id == "ValueError" and node.exc.args == stamps
+              and not node.exc.keywords]
+    assert len(raises) == 1
+    # No artifact-originated Frida observation is consumed by this source gate.
+    assert "io-correlation" not in source and "io_correlation" not in source
