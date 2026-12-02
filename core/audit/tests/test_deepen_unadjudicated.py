@@ -5,10 +5,11 @@ verification lane, and deepen is budget-bounded. When the stop rails
 fire mid-phase — or a dispatched re-review dies on an error — the
 announced re-reviews never adjudicate and the prior verdicts stand.
 That stranding must be named: each stranded
-verdict is stamped (``review_result["deepen_unadjudicated"]`` plus an
-appended body marker) and the stamp rides into the graded findings
+verdict receives reporting-only sidecar metadata and the stamp rides into the graded findings
 export.
 """
+from core.audit.deepen_reporting import reporting_annotations
+
 
 import time
 from typing import Any
@@ -102,10 +103,10 @@ class TestDeepenUnadjudicatedStamp:
         for prior in outcomes:
             assert prior.review_result is not None
             assert (
-                prior.review_result["deepen_unadjudicated"]
+                reporting_annotations(prior)["deepen_unadjudicated"]
                 == "budget_exhausted"
             )
-            assert MARKER in prior.body
+            assert prior.body == "review prose"
             # Appended, never prepended: body prefixes are
             # load-bearing provenance.
             assert prior.body.startswith("review prose")
@@ -148,16 +149,14 @@ class TestDeepenUnadjudicatedStamp:
         ]
         assert len(replaced) == 1
         assert MARKER not in (replaced[0].body or "")
-        assert "deepen_unadjudicated" not in (
-            replaced[0].review_result or {}
-        )
+        assert "deepen_unadjudicated" not in reporting_annotations(replaced[0])
         # The stranded tail is stamped.
         assert second.review_result is not None
         assert (
-            second.review_result["deepen_unadjudicated"]
+            reporting_annotations(second)["deepen_unadjudicated"]
             == "budget_exhausted"
         )
-        assert MARKER in second.body
+        assert second.body == "review prose"
 
     def test_booked_rail_reason_rides_the_stamp(
         self, monkeypatch, tmp_path,
@@ -184,10 +183,10 @@ class TestDeepenUnadjudicatedStamp:
 
         assert prior.review_result is not None
         assert (
-            prior.review_result["deepen_unadjudicated"]
+            reporting_annotations(prior)["deepen_unadjudicated"]
             == "llm_budget_exceeded"
         )
-        assert "llm_budget_exceeded" in prior.body
+        assert prior.body == "review prose"
 
     def test_budget_exceeded_dispatch_error_stamps_the_target(
         self, monkeypatch, tmp_path,
@@ -211,10 +210,10 @@ class TestDeepenUnadjudicatedStamp:
 
         assert prior.review_result is not None
         assert (
-            prior.review_result["deepen_unadjudicated"]
+            reporting_annotations(prior)["deepen_unadjudicated"]
             == "budget_exhausted"
         )
-        assert MARKER in prior.body
+        assert prior.body == "review prose"
 
     def test_generic_dispatch_error_stamps_dispatch_error(
         self, monkeypatch, tmp_path,
@@ -238,10 +237,10 @@ class TestDeepenUnadjudicatedStamp:
 
         assert prior.review_result is not None
         assert (
-            prior.review_result["deepen_unadjudicated"]
+            reporting_annotations(prior)["deepen_unadjudicated"]
             == "dispatch_error"
         )
-        assert MARKER in prior.body
+        assert prior.body == "review prose"
         # The stamp reason is a constant class — never the exception's
         # own text.
         assert "transport reset" not in prior.body
@@ -270,7 +269,7 @@ class TestDeepenUnadjudicatedStamp:
         )
 
         for o in result.outcomes:
-            assert "deepen_unadjudicated" not in (o.review_result or {})
+            assert "deepen_unadjudicated" not in reporting_annotations(o)
             assert MARKER not in (o.body or "")
 
     def test_marker_is_idempotent_across_resumed_passes(self):
@@ -281,7 +280,8 @@ class TestDeepenUnadjudicatedStamp:
         once = prior.body
         _mark_deepen_unadjudicated(prior, "budget_exhausted")
         assert prior.body == once
-        assert prior.body.count(MARKER) == 1
+        assert MARKER not in prior.body
+        assert reporting_annotations(prior) == {"deepen_unadjudicated": "budget_exhausted"}
 
 
 class TestKeptPriorNeverStamped:
@@ -333,7 +333,7 @@ class TestKeptPriorNeverStamped:
         assert len(kept) == 1
         assert kept[0] is prior
         assert prior.status == "suspicious"
-        assert "deepen_unadjudicated" not in (prior.review_result or {})
+        assert "deepen_unadjudicated" not in reporting_annotations(prior)
         assert MARKER not in (prior.body or "")
         assert prior.body == "review prose"
         assert "deepen_unadjudicated" not in build_graded_finding(prior)
@@ -367,7 +367,7 @@ class TestKeptPriorNeverStamped:
         # The referee path was actually taken...
         assert "demotion_referee" in prior.review_result
         # ...and an adjudicated retained prior carries no stamp.
-        assert "deepen_unadjudicated" not in prior.review_result
+        assert "deepen_unadjudicated" not in reporting_annotations(prior)
         assert MARKER not in (prior.body or "")
         assert "deepen_unadjudicated" not in build_graded_finding(prior)
 

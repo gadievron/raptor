@@ -40,7 +40,7 @@ class DeepenContinuations:
 
     def __init__(self, runtime: AuditKnowledgeRuntime, review_fn, admission):
         self.runtime = runtime
-        self.review_fn = runtime.wrap_review(review_fn)
+        self.review_fn = review_fn  # Raw factory; select only once config is known.
         self.admission = admission
         self._lock = Lock()
         self._passes: dict[int, tuple[KnowledgeReservation, dict]] = {}
@@ -70,7 +70,14 @@ class DeepenContinuations:
         try:
             if not self.runtime.enrich_context(ctx, reservation):
                 raise KnowledgeCallRefused("deepen_context_stale")
-            return self.review_fn(ctx, config)
+            # Reserve/enrich before taking a native unit: reserving a busy
+            # unit would refuse. The original selector owns source issuance.
+            from .orchestrator import _knowledge_review_for_run, _knowledge_continuation_unit
+            selected = _knowledge_review_for_run(config, self.runtime, self.review_fn)
+            gap = {"file": ctx["file"], "name": ctx["function"],
+                   "line_start": ctx.get("line_start", 0)}
+            return _knowledge_continuation_unit(
+                config, self.runtime, gap, lambda: selected(ctx, config))
         except BaseException:
             self.fail(index, "deepen_review_failed")
             raise

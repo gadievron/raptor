@@ -28399,64 +28399,15 @@ _DEEPEN_DISPATCH_ERROR: str = "dispatch_error"
 
 
 def _mark_deepen_unadjudicated(outcome: ReviewOutcome, reason: str) -> None:
-    """Stamp a deepen target the phase announced but never adjudicated.
-
-    ``reason`` is the stop cause that stranded the re-review (the
-    booked ``result.terminated_by`` when the rails recorded one,
-    ``_DEEPEN_DISPATCH_ERROR`` for a dispatched call that raised a
-    non-budget error, else ``budget_exhausted``). The stamp is the
-    run-output surface for the
-    stranding: the ``review_result`` key rides into the graded
-    findings export, and the body marker names the cause on the
-    verdict itself. The marker is APPENDED, never prepended — body
-    prefixes are load-bearing provenance (counter-escalation and
-    gate-demotion checks read ``startswith``). Idempotent so a resumed
-    run's second deepen pass never stacks duplicate markers.
-    """
-    if outcome.review_result is None:
-        outcome.review_result = {}
-    outcome.review_result["deepen_unadjudicated"] = reason
-    marker = (
-        f"[deepen unadjudicated: {reason} — the announced re-review "
-        "never ran; the verdict stands without deepen adjudication]"
-    )
-    body = outcome.body or ""
-    if marker not in body:
-        outcome.body = f"{body}\n\n{marker}" if body else marker
-
-
-#: Human-readable body markers per deepen-selection stranding reason.
-_DEEPEN_STRANDED_MARKERS: dict[str, str] = {
-    "below_sloc_floor": (
-        f"[deepen stranded: function below the {_MIN_SLOC_FOR_DEEPEN}-SLOC "
-        "deepen floor with no tool evidence — the verdict finishes the "
-        "run without a deepen re-review]"
-    ),
-    "duplicate_hypothesis": (
-        "[deepen stranded: an identical hypothesis for this function "
-        "already went through deepen selection — the verdict finishes "
-        "the run without a deepen re-review]"
-    ),
-}
+    """Record scheduling metadata without changing canonical review material."""
+    from .deepen_reporting import mark_reporting_annotation
+    mark_reporting_annotation(outcome, "deepen_unadjudicated", reason)
 
 
 def _mark_deepen_stranded(outcome: ReviewOutcome, reason: str) -> None:
-    """Stamp a verdict the deepen selection stranded outside the pass.
-
-    ``reason`` is a ``_DEEPEN_STRANDED_MARKERS`` key. Same output
-    surfaces and same append-only body discipline as
-    :func:`_mark_deepen_unadjudicated`: the ``review_result`` key
-    rides into the graded findings export, the marker is appended
-    (body prefixes are load-bearing provenance), and the stamp is
-    idempotent across resumed passes.
-    """
-    if outcome.review_result is None:
-        outcome.review_result = {}
-    outcome.review_result["deepen_stranded"] = reason
-    marker = _DEEPEN_STRANDED_MARKERS[reason]
-    body = outcome.body or ""
-    if marker not in body:
-        outcome.body = f"{body}\n\n{marker}" if body else marker
+    """Record a skipped deepen selection as reporting-only metadata."""
+    from .deepen_reporting import mark_reporting_annotation
+    mark_reporting_annotation(outcome, "deepen_stranded", reason)
 
 
 def _deepen_stop_reason(result: OrchestratorResult) -> str:
@@ -35732,12 +35683,19 @@ def _restore_screen_receipt(
     return outcome
 
 
-def _record_uncorrelated_hits(outcome: ReviewOutcome, hits) -> None:
+def _record_uncorrelated_hits(outcome: ReviewOutcome, hits, *, config=None) -> None:
     """Keep tool hits that don't correlate with the hypothesis as context.
 
     They stay visible for review but never stamp evidence_tool or
     drive status changes.
     """
+    hits = tuple(hits)
+    observations = [{"tool": getattr(hit, "tool", "prefilter"),
+                     "rule_id": getattr(hit, "rule_id", ""),
+                     "line": getattr(hit, "line", 0),
+                     "message": getattr(hit, "message", "")} for hit in hits]
+    if _post_ack_observation(outcome, config, "uncorrelated_tool_hits", observations):
+        return
     if outcome.review_result is None:
         outcome.review_result = {}
     ctx = outcome.review_result.setdefault("uncorrelated_tool_hits", [])
@@ -38798,6 +38756,7 @@ def _submit_dark_probes_early(
     llm_client: Callable | None = None,
     *,
     include_diagnostics: bool = False,
+    attempted: set[int] | None = None,
 ) -> tuple[list[ReviewOutcome], list, Any]:
     """Submit dark probes before Phase I for overlapping execution.
 
@@ -38856,7 +38815,13 @@ def _submit_dark_probes_early(
         allowed = dark_verify_statuses(cwe)
         return allowed is None or o.status in allowed
 
-    dark_outcomes = [o for o in result.outcomes if _eligible(o)]
+    attempted = attempted if attempted is not None else set()
+    candidates = [o for o in result.outcomes if id(o) not in attempted and _eligible(o)]
+    # Ambiguous occurrences cannot own two independent early attempts.
+    dark_outcomes = [o for o in candidates
+                     if sum(item is o for item in result.outcomes) == 1
+                     and sum((item.file, item.function, item.line) == (o.file, o.function, o.line)
+                             for item in result.outcomes) == 1]
     if not dark_outcomes:
         return [], [], None
 
@@ -38911,13 +38876,43 @@ def _submit_dark_probes_early(
     executor = concurrent.futures.ThreadPoolExecutor(
         max_workers=max(1, min(4, len(dark_outcomes))),
     )
+    futures = []
+    primary = None
     try:
-        futures = [executor.submit(_probe, o) for o in dark_outcomes]
-    except Exception:
-        # cancel_futures: probes already queued before the failing
-        # submit must not start (and spend) behind the raise.
-        executor.shutdown(wait=False, cancel_futures=True)
+        from copy import deepcopy
+        fields = ('file', 'function', 'line', 'body', 'hypothesis', 'status',
+                  'evidence_tool', 'review_result', 'cost_usd', 'model',
+                  'hypotheses', 'verification_tier', 'provisional')
+        run = (config.out_dir, getattr(config, 'target_path', None),
+               getattr(config, 'run_deadline_monotonic', None))
+        for outcome in dark_outcomes:
+            state: dict[str, Any] | None = {  # Owned per-probe state, later optional getattr reload.
+                'result': result, 'config': config, 'outcome': outcome,
+                'run': run,
+                'material': deepcopy(tuple(getattr(outcome, name, None) for name in fields)),
+                'scope': (getattr(outcome, 'review_input_scope', None),
+                          getattr(outcome, 'binary_publication_scope', None)),
+                'attempted': True, 'completed': False,
+                'persisted': False, 'applied': False, 'abandoned': False,
+            }
+            # Ownership precedes submit, including an ambiguous submit failure.
+            attempted.add(id(outcome))
+            future = executor.submit(_probe, outcome)
+            futures.append(future)
+            future._raptor_dark_probe_state = state  # type: ignore[attr-defined]  # Owned Future instance intentionally carries per-probe bookkeeping.
+    except BaseException as error:
+        primary = error
         raise
+    finally:
+        if primary is not None:
+            for future in futures:
+                state = getattr(future, '_raptor_dark_probe_state', None)
+                if state is not None:
+                    state['abandoned'] = True
+            try:
+                executor.shutdown(wait=False, cancel_futures=True)
+            except BaseException as cleanup:
+                BaseException.add_note(primary, 'dark early cleanup failed: ' + type(cleanup).__name__)
     logger.info(
         "dark concurrent: submitted %d probes pre-Phase I",
         len(futures),
@@ -38932,94 +38927,151 @@ def _drain_dark_probes(
     futures: list,
     executor: Any,
     timeout: float = 120.0,
+    *,
+    attempted: set[int] | None = None,
 ) -> set[int]:
-    """Drain dark probe futures and apply verdicts serially.
+    """Retain legacy diagnostic DATA before applying a current result.
 
-    Returns the set of outcome ids that were handled (so the later
-    ``_run_dark_verification`` skips them).
+    Return attempted IDs, including failed and unfinished work, so the late
+    pass never repeats submitted work. Raw Future arguments remain supported;
+    direct callers establish their association at first drain admission.
     """
     import concurrent.futures
+    from copy import deepcopy
 
-    if not futures or executor is None:
-        return set()
+    handled = attempted if attempted is not None else set()
+    handled.update(id(outcome) for outcome in dark_outcomes)
+    if executor is None:
+        return handled
+    primary = None
+    admitted = []
+    try:
+        if len(futures) != len(dark_outcomes):
+            raise ValueError('dark early outcome/future count mismatch')
+        if len({id(future) for future in futures}) != len(futures):
+            raise ValueError('dark early duplicate future')
+        fields = ('file', 'function', 'line', 'body', 'hypothesis', 'status',
+                  'evidence_tool', 'review_result', 'cost_usd', 'model',
+                  'hypotheses', 'verification_tier', 'provisional')
+        run = (config.out_dir, getattr(config, 'target_path', None),
+               getattr(config, 'run_deadline_monotonic', None))
 
-    handled: set[int] = set()
-    records: list[dict[str, Any]] = []
+        def current(state):
+            outcome = state['outcome']
+            if state['result'] is not result or state['config'] is not config:
+                return False
+            now_run = (config.out_dir, getattr(config, 'target_path', None),
+                       getattr(config, 'run_deadline_monotonic', None))
+            if now_run != state['run']:
+                return False
+            rows = tuple(result.outcomes)
+            key = state['material'][:3]
+            return (sum(item is outcome for item in rows) == 1
+                    and sum((item.file, item.function, item.line) == key
+                            for item in rows) == 1
+                    and tuple(getattr(outcome, name, None) for name in fields) == state['material']
+                    and getattr(outcome, 'review_input_scope', None) is state['scope'][0]
+                    and getattr(outcome, 'binary_publication_scope', None) is state['scope'][1])
 
-    done, not_done = concurrent.futures.wait(
-        futures, timeout=timeout,
-    )
-    if not_done:
-        logger.warning(
-            "dark concurrent: %d/%d probes timed out after %.0fs — "
-            "abandoning them",
-            len(not_done), len(futures), timeout,
+        for outcome, future in zip(dark_outcomes, futures):
+            state = getattr(future, '_raptor_dark_probe_state', None)
+            if state is None:
+                # Compatibility: a caller supplying an ordinary raw Future
+                # attests this current association, not a historical dispatch.
+                state = {
+                    'result': result, 'config': config, 'outcome': outcome,
+                    'run': run,
+                    'material': deepcopy(tuple(getattr(outcome, name, None) for name in fields)),
+                    'scope': (getattr(outcome, 'review_input_scope', None),
+                              getattr(outcome, 'binary_publication_scope', None)),
+                    'attempted': True, 'completed': False,
+                    'persisted': False, 'applied': False, 'abandoned': False,
+                }
+                future._raptor_dark_probe_state = state
+            if state['outcome'] is not outcome:
+                raise ValueError('dark early future/outcome association changed')
+            admitted.append((future, state))
+        active = [(future, state) for future, state in admitted
+                  if not state['applied'] and not state['abandoned']]
+        if not active:
+            return handled
+        done, not_done = concurrent.futures.wait(
+            [future for future, _ in active], timeout=timeout,
         )
-        for f in not_done:
-            f.cancel()
-
-    for outcome, fut in zip(dark_outcomes, futures):
-        if fut not in done:
-            continue
+        for future, state in active:
+            if future in not_done:
+                state['abandoned'] = True
+                future.cancel()
+        records = []
+        staged = []
+        for future, state in active:
+            if future not in done:
+                continue
+            state['completed'] = True
+            if not current(state):
+                state['abandoned'] = True
+                continue
+            try:
+                verify_result = future.result(timeout=0)
+            except Exception:
+                state['abandoned'] = True
+                continue
+            if verify_result is None or not current(state):
+                state['abandoned'] = True
+                continue
+            outcome = state['outcome']
+            prior = outcome.status
+            status, evidence = prior, outcome.evidence_tool
+            if witness_can_confirm(verify_result, finding_key=f"{outcome.file}:{outcome.function}"):
+                from .evidence_grade import is_tool_evidence
+                if SANITIZER_RECEIPT not in (evidence or ''):
+                    evidence = (f"{evidence}+{SANITIZER_RECEIPT}"
+                                if evidence and is_tool_evidence(evidence)
+                                else SANITIZER_RECEIPT)
+                status = 'finding'
+            records.append({
+                'file': outcome.file, 'function': outcome.function,
+                'status': status, 'evidence_tool': evidence,
+                'verdict': verify_result.verdict,
+                'violation_observed': getattr(verify_result, 'violation_observed', False) is True,
+                'match_detail': getattr(verify_result, 'match_detail', ''),
+            })
+            staged.append((state, prior, status, evidence))
+        if records:
+            save_json(Path(config.out_dir) / 'dark-verify-early-results.json', records)
+            # JSON retention is diagnostic DATA, never an ordinary G ACK.
+            for state, _, _, _ in staged:
+                state['persisted'] = True
+            with result._lock:
+                for state, prior, status, evidence in staged:
+                    if not current(state):
+                        state['abandoned'] = True
+                        continue
+                    outcome = state['outcome']
+                    outcome.status, outcome.evidence_tool = status, evidence
+                    if status == 'finding' and prior != 'finding':
+                        result.findings += 1
+                        counter = {'dark': 'dormant', 'dormant': 'dormant',
+                                   'suspicious': 'suspicious', 'clean': 'clean',
+                                   'error': 'errors'}.get(prior)
+                        if counter is not None:
+                            setattr(result, counter, getattr(result, counter) - 1)
+                    state['applied'] = True
+        return handled
+    except BaseException as error:
+        primary = error
+        raise
+    finally:
+        # An error or timeout never licenses another drain or paid retry.
+        for _, state in admitted:
+            if not state['applied']:
+                state['abandoned'] = True
         try:
-            verify_result = fut.result(timeout=0)
-        except Exception:  # noqa: BLE001
-            continue
-        if verify_result is None:
-            handled.add(id(outcome))
-            continue
-
-        prior = outcome.status
-        if witness_can_confirm(verify_result, finding_key=f"{outcome.file}:{outcome.function}"):
-            from .evidence_grade import is_tool_evidence as _is_tool_ev
-
-            _prior_ev = outcome.evidence_tool or ""
-            if SANITIZER_RECEIPT not in _prior_ev:
-                if _prior_ev and _is_tool_ev(_prior_ev):
-                    outcome.evidence_tool = f"{_prior_ev}+{SANITIZER_RECEIPT}"
-                else:
-                    outcome.evidence_tool = SANITIZER_RECEIPT
-            if outcome.status != "finding":
-                outcome.status = "finding"
-                with result._lock:
-                    result.findings += 1
-                    if prior in ("dark", "dormant"):
-                        result.dormant -= 1
-                    elif prior == "suspicious":
-                        result.suspicious -= 1
-                    elif prior == "clean":
-                        result.clean -= 1
-                    elif prior == "error":
-                        result.errors -= 1
-        elif verify_result.verdict == "confirmed":
-            logger.info("dark witness matched a prediction for %s:%s; no independent violation", outcome.file, outcome.function)
-        elif verify_result.verdict == "refuted":
-            # This refutes one witness prediction, not the vulnerability.
-            # Preserve status, evidence, counters, and learned priors.
-            logger.info("dark witness did not reproduce %s:%s; verdict unchanged",
-                        outcome.file, outcome.function)
-
-        records.append({
-            "file": outcome.file,
-            "function": outcome.function,
-            "status": outcome.status,
-            "evidence_tool": outcome.evidence_tool,
-            "verdict": verify_result.verdict,
-            "violation_observed": getattr(verify_result, "violation_observed", False) is True,
-            "match_detail": getattr(verify_result, "match_detail", ""),
-        })
-        handled.add(id(outcome))
-
-    if records:
-        results_path = Path(config.out_dir) / "dark-verify-early-results.json"
-        save_json(results_path, records)
-        logger.info(
-            "dark concurrent: %d/%d probes applied",
-            len(records), len(dark_outcomes),
-        )
-
-    executor.shutdown(wait=False)
-    return handled
+            executor.shutdown(wait=False)
+        except BaseException as cleanup:
+            if primary is None:
+                raise
+            BaseException.add_note(primary, 'dark early cleanup failed: ' + type(cleanup).__name__)
 
 
 def _run_weakness_chains(result, config) -> None:
@@ -39140,6 +39192,7 @@ def _run_dark_verification(
     max_workers: int = 1,
     dark_handled: set[int] | None = None,
     include_diagnostics: bool = False,
+    knowledge_runtime: Any = None,
 ) -> None:
     """Run dark-verification pass on eligible outcomes.
 
@@ -39174,7 +39227,10 @@ def _run_dark_verification(
     if not getattr(config, "automatic_witnesses", True):
         return
 
-    if llm_client is None:
+    from .knowledge_resume_normal import original_normal_runtime
+    native_dark_runtime=(knowledge_runtime if knowledge_runtime is not None
+        and original_normal_runtime(config) is knowledge_runtime else None)
+    if llm_client is None and native_dark_runtime is None:
         return
 
     from core.witness.sandbox_outcome import (
@@ -39280,8 +39336,32 @@ def _run_dark_verification(
             ),
         )
 
+        from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
         try:
-            llm_response = llm_client(prompt, system)
+            if native_dark_runtime is None:
+                llm_response = llm_client(prompt, system)  # type: ignore[misc]  # Outer None/None return plus this native-runtime None branch requires the captured callable.
+            else:
+                from .ordinary_primary_publication import (_DARK_LOOKUP_BINDING,_DARK_ORIGINAL_BINDING,
+                    _original_scalar_function_binding_current)
+                if (_DARK_LOOKUP_BINDING is not _DARK_ORIGINAL_BINDING
+                        or not _original_scalar_function_binding_current(_DARK_LOOKUP_BINDING,None)):
+                    raise ValueError('original_dark_lookup_changed')
+                dark_endpoint=_DARK_LOOKUP_BINDING[2]('original_late_probe')  # type: tuple[Any, Any, _CalleeFunctionType, Any, Any, Any]
+                # Retained immutable binding, checked AFTER the last getter return.
+                if (type(dark_endpoint) is not tuple or len(dark_endpoint)!=6
+                        or type(dark_endpoint[0]) is not dict
+                        or any(type(key) is not str for key in dict.keys(dark_endpoint[0]))
+                        or type(dark_endpoint[1]) is not str or dark_endpoint[1]!='original_late_probe'
+                        or type(dark_endpoint[2]) is not _DarkFunctionType
+                        or dict.get(dark_endpoint[0],dark_endpoint[1]) is not dark_endpoint[2]
+                        or dark_endpoint[2].__code__ is not dark_endpoint[3]
+                        or dark_endpoint[2].__globals__ is not dark_endpoint[0]
+                        or dark_endpoint[2].__defaults__ is not dark_endpoint[4] or dark_endpoint[4] is not None
+                        or dark_endpoint[2].__kwdefaults__ is not dark_endpoint[5] or dark_endpoint[5] is not None):
+                    raise ValueError('original_dark_endpoint_changed_after_lookup')
+                llm_response = dark_endpoint[2](knowledge_runtime,result,config,outcome,prompt,system)
+        except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+            raise
         # Silent skip is intentional: an LLM failure just drops this
         # outcome from dark verification.
         except Exception:  # noqa: BLE001
@@ -39295,6 +39375,15 @@ def _run_dark_verification(
             language=lang,
         )
         if spec is None:
+            return None
+        if native_dark_runtime is not None:
+            # First slice grants auxiliary attempt custody only. A parsed
+            # witness cannot execute or correct G until retained publication is
+            # independently implemented and qualified.
+            append_audit_log(config.out_dir, {"action":"late_dark_publication_deferred",
+                "file":outcome.file,"function":outcome.function,"line_start":outcome.line,
+                "reason":"original_retained_witness_publication_unavailable",
+                "authoritative":False})
             return None
         if not include_diagnostics and not witness_requests_defect_oracle(spec):
             logger.debug("dark witness skipped %s:%s: prediction requests no defect oracle", outcome.file, outcome.function)

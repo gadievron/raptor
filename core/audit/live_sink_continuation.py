@@ -128,6 +128,15 @@ def retain_unbound_advisory_input_limit(outcome, reservation):
     if isinstance(reservation.origin, BinaryKnowledgeOrigin):
         return
     history = read_history((outcome.review_result or {}).get("review_claims"))
+    from .review_input_scope import ReviewInputScope
+    scope = outcome.review_input_scope
+    conditional_only = (bool(reservation.packet.external_context_ids) and all(
+        cid.startswith("context:conditional_source_model:") for cid in reservation.packet.external_context_ids))
+    if (conditional_only and type(scope) is ReviewInputScope and history is not None
+            and isinstance(history.get("source_inputs"), dict) and history["source_inputs"].get("complete") is True
+            and scope.matches(file=outcome.file, function=outcome.function,
+                              line_start=outcome.line, source_inputs=history["source_inputs"])):
+        return  # already captured from the actual typed conditional payload
     if history is not None:
         origin = reservation.origin
         incomplete = context_inputs_from_sources(

@@ -613,6 +613,66 @@ def validate_spec(
 # ---------------------------------------------------------------------------
 
 
+_ORIGINAL_DIFFERENTIAL_RETURN = contextvars.ContextVar("original_differential_witness_return", default=None)
+_ORIGINAL_DIFFERENTIAL_BINDING = None
+
+
+def _bind_original_differential_return(module):
+    global _ORIGINAL_DIFFERENTIAL_BINDING
+    import sys
+    from types import ModuleType, FunctionType
+    if type(module) is not ModuleType:
+        raise ValueError('differential_original_return_epoch')
+    namespace = ModuleType.__getattribute__(module,'__dict__')
+    binder = dict.get(namespace,'bind_original_differential')
+    callback = dict.get(namespace,'capture_original_differential_witness_return')
+    frame = sys._getframe(1)
+    if (_ORIGINAL_DIFFERENTIAL_BINDING is not None or type(binder) is not FunctionType
+            or type(callback) is not FunctionType or frame.f_code is not binder.__code__
+            or frame.f_globals is not namespace or callback.__globals__ is not namespace
+            or callback.__defaults__ is not None or callback.__kwdefaults__ is not None
+            or callback.__closure__ is not None):
+        raise ValueError('differential_original_return_epoch')
+    _ORIGINAL_DIFFERENTIAL_BINDING = (callback,callback.__code__,namespace)
+
+
+def _original_differential_return(value):
+    from types import FunctionType, ModuleType
+    if type(_ORIGINAL_DIFFERENTIAL_RETURN) is not contextvars.ContextVar:
+        raise ValueError('differential_original_execution_context_changed')
+    selected = _ORIGINAL_DIFFERENTIAL_RETURN.get()
+    if selected is None:
+        return value
+    binding = _ORIGINAL_DIFFERENTIAL_BINDING
+    # The active callback profile comes from the independent original G
+    # enrollment, not a live module tuple that can be jointly rebound with
+    # its function alias. This branch is absent on unselected executions.
+    from .. import ordinary_primary_publication as publication
+    if type(publication) is not ModuleType:
+        raise ValueError('differential_original_return_custody_changed')
+    namespace = ModuleType.__getattribute__(publication,'__dict__')
+    if type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace)):
+        raise ValueError('differential_original_return_custody_changed')
+    custody = dict.get(namespace,'_DIFFERENTIAL_STATE_CUSTODY')
+    if type(custody) is not tuple or len(custody) != 8 or type(custody[2]) is not tuple:
+        raise ValueError('differential_original_return_custody_changed')
+    held = [row[1] for row in custody[2]
+            if type(row) is tuple and len(row) == 2 and type(row[0]) is str and row[0] == '_EXECUTOR_STATE']
+    if (len(held) != 1 or type(held[0]) is not tuple or len(held[0]) != 10
+            or binding is not held[0][9] or _ORIGINAL_DIFFERENTIAL_RETURN is not held[0][4]):
+        raise ValueError('differential_original_return_custody_changed')
+    if (type(binding) is not tuple or len(binding) != 3
+            or type(binding[0]) is not FunctionType or type(binding[2]) is not dict
+            or any(type(key) is not str for key in dict.keys(binding[2]))
+            or dict.get(binding[2],'capture_original_differential_witness_return') is not binding[0]
+            or binding[0].__code__ is not binding[1] or binding[0].__globals__ is not binding[2]
+            or binding[0].__defaults__ is not None or binding[0].__kwdefaults__ is not None
+            or binding[0].__closure__ is not None):
+        raise ValueError('differential_original_return_definition_changed')
+    binding[0](selected,value)
+    return value
+
+
 def execute_witness(
     spec: DarkWitnessSpec,
     target_root: Path,
@@ -634,17 +694,17 @@ def execute_witness(
     token = _DEADLINE.set(deadline)
     try:
         _stage_timeout(timeout_s)
-        return _execute_witness(
+        return _original_differential_return(_execute_witness(
             spec, target_root, timeout_s=timeout_s, audit_run_dir=audit_run_dir,
-        )
+        ))
     except _DeadlineExpired:
-        return DarkVerifyResult(
+        return _original_differential_return(DarkVerifyResult(
             finding_key=spec.finding_key,
             verdict="inconclusive",
             language=spec.language or language_for_file(spec.file) or "",
             match_detail="processing timeout: verification deadline expired",
             oracle_reliability="unavailable",
-        )
+        ))
     finally:
         _DEADLINE.reset(token)
 

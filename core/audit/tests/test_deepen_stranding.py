@@ -4,9 +4,10 @@ The deepen selection skips sub-floor-SLOC functions without tool
 evidence and dedups identical repeat hypotheses per function; a
 withheld all-refuted outcome on a tiny function can therefore stay
 suspicious-unverified for the whole run. Each stranded verdict is
-stamped (``review_result["deepen_stranded"]`` plus an appended body
-marker) and the stamp rides into the graded findings export.
+annotated in reporting-only sidecar metadata and the stamp rides into the graded findings export.
 """
+from core.audit.deepen_reporting import reporting_annotations
+
 
 import time
 from typing import Any
@@ -103,8 +104,8 @@ class TestSlocFloorStranding:
 
         assert calls == []
         assert tiny.review_result is not None
-        assert tiny.review_result["deepen_stranded"] == "below_sloc_floor"
-        assert MARKER in tiny.body
+        assert reporting_annotations(tiny)["deepen_stranded"] == "below_sloc_floor"
+        assert tiny.body == "review prose"
         # Appended, never prepended: body prefixes are load-bearing.
         assert tiny.body.startswith("review prose")
         assert tiny.status == "suspicious"
@@ -123,7 +124,7 @@ class TestSlocFloorStranding:
         )
 
         assert calls == ["foo"]
-        assert "deepen_stranded" not in (backed.review_result or {})
+        assert "deepen_stranded" not in reporting_annotations(backed)
         assert MARKER not in backed.body
 
     def test_large_function_is_not_stamped(self, monkeypatch, tmp_path):
@@ -135,7 +136,7 @@ class TestSlocFloorStranding:
         )
 
         assert calls == ["foo"]
-        assert "deepen_stranded" not in (big.review_result or {})
+        assert "deepen_stranded" not in reporting_annotations(big)
         assert MARKER not in big.body
 
 
@@ -155,10 +156,10 @@ class TestDuplicateHypothesisStranding:
         assert calls == ["foo"]
         assert repeat.review_result is not None
         assert (
-            repeat.review_result["deepen_stranded"]
+            reporting_annotations(repeat)["deepen_stranded"]
             == "duplicate_hypothesis"
         )
-        assert MARKER in repeat.body
+        assert repeat.body == "review prose"
         assert repeat in result.outcomes
 
     def test_distinct_hypotheses_both_deepen(self, monkeypatch, tmp_path):
@@ -174,7 +175,7 @@ class TestDuplicateHypothesisStranding:
 
         assert calls == ["foo", "foo"]
         for o in (first, second):
-            assert "deepen_stranded" not in (o.review_result or {})
+            assert "deepen_stranded" not in reporting_annotations(o)
             assert MARKER not in (o.body or "")
 
 
@@ -225,14 +226,16 @@ class TestStampMechanics:
         once = o.body
         _mark_deepen_stranded(o, "below_sloc_floor")
         assert o.body == once
-        assert o.body.count(MARKER) == 1
+        assert MARKER not in o.body
+        assert reporting_annotations(o) == {"deepen_stranded": "below_sloc_floor"}
 
     def test_marker_names_the_floor(self):
         from core.audit.orchestrator import _mark_deepen_stranded
 
         o = _outcome("a.c", "foo")
         _mark_deepen_stranded(o, "below_sloc_floor")
-        assert f"{_MIN_SLOC_FOR_DEEPEN}-SLOC" in o.body
+        assert o.body == "review prose"
+        assert reporting_annotations(o)["deepen_stranded"] == "below_sloc_floor"
 
 
 class TestExportPassthrough:

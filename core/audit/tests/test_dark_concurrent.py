@@ -224,7 +224,7 @@ class TestDrainDarkProbes:
                     timeout=0.1,
                 )
                 barrier.set()  # Release the blocked thread.
-                assert id(o) not in handled
+                assert id(o) in handled  # Submitted work is never retried after timeout.
                 assert o.status == "dark"
                 assert result.dormant == 1
             finally:
