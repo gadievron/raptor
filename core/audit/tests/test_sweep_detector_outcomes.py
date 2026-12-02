@@ -142,7 +142,7 @@ class TestCheckerWrapperApplicability:
         )
         assert r.outcome == "inconclusive"
 
-    def test_heap_copy_applied_negative_still_refutes(self):
+    def test_heap_copy_applied_negative_is_not_universal_refutation(self):
         from core.audit.sweep import run_heap_copy_sweep
 
         src = (
@@ -156,9 +156,10 @@ class TestCheckerWrapperApplicability:
             file_path="a.c", function_name="f", source=src,
             cwe="CWE-122",
         )
-        assert r.outcome == "refuted"
+        assert r.outcome == "inconclusive"
+        assert r.details["negative_evidence_scope"] == "non-exhaustive-pattern-model"
 
-    def test_integer_truncation_applied_negative_still_refutes(self):
+    def test_integer_truncation_applied_negative_is_not_universal_refutation(self):
         from core.audit.sweep import run_integer_truncation_sweep
 
         # A narrowing site exists (prerequisite matched) but never
@@ -173,7 +174,8 @@ class TestCheckerWrapperApplicability:
             file_path="a.c", function_name="f", source=src,
             cwe="CWE-190",
         )
-        assert r.outcome == "refuted"
+        assert r.outcome == "inconclusive"
+        assert r.details["negative_evidence_scope"] == "non-exhaustive-pattern-model"
 
 
 class TestNegativeOutcomeHelper:

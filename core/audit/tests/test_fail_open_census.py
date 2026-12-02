@@ -332,7 +332,7 @@ def census_prep(tmp_path_factory, _launch_signing_home):
             PYTHONPATH=str(_RAPTOR_DIR),
         )
         r = run_standalone_cli(
-            [sys.executable, _CHECKLIST_CLI, str(target), str(out)],
+            [sys.executable, "-B", _CHECKLIST_CLI, str(target), str(out)],
             env=env, data_home=env["XDG_DATA_HOME"],
             capture_output=True,
             text=True,

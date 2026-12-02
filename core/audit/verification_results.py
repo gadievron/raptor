@@ -22,6 +22,15 @@ class ProbeOutcome:
 
 
 def _non_refuting_probe(check: ProbeOutcome) -> bool:
+    # These built-in pattern detectors do not return a claim-specific safety
+    # proof. A matched prerequisite plus no finding is still only silence.
+    # Reject legacy stored negatives as well as newly produced observations;
+    # source/claim identity alone cannot repair an incomplete checker model.
+    detector_families = {"heap-copy", "integer-truncation", "proto-length", "struct-field"}
+    tool = check.tool.replace("_", "-").lower() if isinstance(check.tool, str) else ""
+    rule = check.rule_id.split(":", 1)[0].replace("_", "-").lower() if isinstance(check.rule_id, str) else ""
+    if tool in detector_families or rule in detector_families:
+        return True
     # Older invariant records use their dispatch type rather than "smt".
     # The rule namespace also keeps diagnostic receipts scoped when a
     # caller records an alias for the originating channel.

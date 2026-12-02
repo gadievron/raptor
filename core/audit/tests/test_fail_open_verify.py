@@ -526,7 +526,7 @@ class TestPythonHandlerAnalyzer:
             h = python_handlers(src, "a.py")[0]
             assert h.outcome_kind == "fail_closed", literal
 
-    def test_deeply_nested_expression_survives(self):
+    def test_deeply_nested_expression_survives(self, monkeypatch):
         # AST depth tracks source nesting; the enclosing-function
         # walker must not recurse per level (regression: a 20k-deep
         # attribute chain raised RecursionError).
@@ -537,9 +537,35 @@ class TestPythonHandlerAnalyzer:
             "    except Exception:\n"
             "        pass\n"
         )
+        # Exercise the walker independently of CPython's parser depth ceiling.
+        import ast
+        from core.audit import fail_open_lang
+        tree = ast.parse(src.replace(".b" * 20000, ""))
+        value = tree.body[0].body[0].body[0].value
+        for _ in range(20000):
+            value = ast.Attribute(value=value, attr="b", ctx=ast.Load(),
+                                  lineno=3, col_offset=12, end_lineno=3,
+                                  end_col_offset=13)
+        tree.body[0].body[0].body[0].value = value
+        original_parse = ast.parse
+
+        def selected_parse(text, *args, **kwargs):
+            return tree if text is src else original_parse(text, *args, **kwargs)
+
+        monkeypatch.setattr(fail_open_lang.ast, "parse", selected_parse)
         handlers = python_handlers(src, "deep.py")
         assert len(handlers) == 1
         assert handlers[0].enclosing_function == "f"
+
+    def test_parser_depth_refusal_never_fabricates_a_handler(self, monkeypatch):
+        from core.audit import fail_open_lang, fail_open_verify
+
+        def refuse(*args, **kwargs):
+            raise RecursionError("owned parser depth refusal")
+
+        monkeypatch.setattr(fail_open_lang.ast, "parse", refuse)
+        assert python_handlers("def f(): pass", "deep.py") == []
+        assert fail_open_verify._python_function_segment("def f(): pass", "f") == ""
 
     def test_contextlib_suppress_classified(self):
         src = (

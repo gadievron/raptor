@@ -14,8 +14,10 @@ removed.
 
 from __future__ import annotations
 
+import ast
 import logging
 import re
+import textwrap
 from dataclasses import dataclass
 from typing import Any, TYPE_CHECKING
 
@@ -225,6 +227,38 @@ _SECURITY_DECISION_PATTERNS = [
 ]
 
 
+def _is_plain_config_getter(source: str) -> bool:
+    """Avoid a duplicate local-decision question for a simple config accessor.
+
+    This is syntax classification, not a purity claim about Python
+    descriptors. Ordinary review and caller analysis remain unchanged.
+    Keep calls, computations, branches, oversized and unparseable sources
+    in the existing conservative check.
+    """
+    if len(source) > 8192:
+        return False
+    try:
+        module = ast.parse(textwrap.dedent(source))
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+    if len(module.body) != 1 or not isinstance(module.body[0], ast.FunctionDef):
+        return False
+    body = module.body[0].body
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str):
+        body = body[1:]
+    if len(body) != 1 or not isinstance(body[0], ast.Return):
+        return False
+    value = body[0].value
+    if not isinstance(value, ast.Subscript) or not isinstance(value.slice, ast.Constant) or not isinstance(value.slice.value, str):
+        return False
+    config = value.value
+    if not isinstance(config, ast.Attribute) or config.attr != "config":
+        return False
+    while isinstance(config, ast.Attribute):
+        config = config.value
+    return isinstance(config, ast.Name) and config.id == "self"
+
+
 def check_config_dependent(
     gaps: Sequence[dict[str, Any]],
     *,
@@ -246,6 +280,9 @@ def check_config_dependent(
             p.search(source) for p in _SECURITY_DECISION_PATTERNS
         )
         if not has_security_decision:
+            continue
+
+        if _is_plain_config_getter(source):
             continue
 
         findings.append(TaintFinding(

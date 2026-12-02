@@ -589,6 +589,172 @@ def _find_events(
     return events
 
 
+
+@dataclass
+class _SourceSyntax:
+    raw: bytes
+    tree: Any
+    calls: dict[int, list[Any]]
+    definitions: dict[str, list[tuple[Any, tuple[str, ...] | None]]]
+    identifiers: dict[tuple[int, int], list[Any]]
+    declarators: set[tuple[int, int]]
+    invalid_functions: set[tuple[int, int]]
+    line_offset: int = 0
+
+
+def _declarator_identifier(node: Any) -> Any:
+    while node is not None:
+        if node.type == "identifier":
+            return node
+        node = node.child_by_field_name("declarator")
+    return None
+
+
+def _build_source_syntax_index(
+    source: str, file_path: str, *, line_offset: int = 0,
+) -> _SourceSyntax | None:
+    """One ephemeral index per file/operation, never a new global cache."""
+    from .callsite_consistency import parse_source_cached
+    try:
+        tree, _ = parse_source_cached(file_path, source)
+    except Exception:
+        return None
+    if tree is None:
+        return None
+    raw = source.encode("utf-8")
+    index = _SourceSyntax(raw, tree, {}, {}, {}, set(), set(), line_offset)
+    text = lambda node: raw[node.start_byte:node.end_byte].decode("utf-8")
+    stack: list[tuple[Any, tuple[int, int] | None]] = [(tree.root_node, None)]
+    while stack:
+        node, owner = stack.pop()
+        if node.type == "function_definition":
+            owner = (node.start_point[0] + 1 + line_offset,
+                     node.end_point[0] + 1 + line_offset)
+            if node.has_error:
+                index.invalid_functions.add(owner)
+            decl = node.child_by_field_name("declarator")
+            name = _declarator_identifier(decl)
+            current = decl
+            while current is not None and current.type != "function_declarator":
+                current = current.child_by_field_name("declarator")
+            plist = current.child_by_field_name("parameters") if current is not None else None
+            params: list[str] = []
+            complete = plist is not None
+            if plist is not None:
+                for parameter in plist.named_children:
+                    if parameter.type == "comment":
+                        continue
+                    identifier = _declarator_identifier(parameter.child_by_field_name("declarator"))
+                    if parameter.type != "parameter_declaration" or identifier is None:
+                        complete = False
+                        break
+                    params.append(text(identifier))
+            if name is not None:
+                index.definitions.setdefault(text(name), []).append(
+                    (node, tuple(params) if complete else None))
+        if node.type == "call_expression":
+            index.calls.setdefault(node.start_point[0] + 1 + line_offset, []).append(node)
+        if node.type.endswith("declarator") or node.type == "parameter_declaration":
+            identifier = _declarator_identifier(node)
+            if identifier is not None:
+                index.declarators.add((identifier.start_byte, identifier.end_byte))
+        if node.type == "identifier":
+            if node.parent is not None and node.parent.type == "declaration":
+                index.declarators.add((node.start_byte, node.end_byte))
+            if owner is not None:
+                index.identifiers.setdefault(owner, []).append(node)
+        stack.extend((child, owner) for child in reversed(node.named_children))
+    return index
+
+
+def _bound_events(
+    events: list[dict[str, Any]], syntax: _SourceSyntax | None,
+) -> list[dict[str, Any]]:
+    """Bind custom multiargument wrappers only through a direct seed call.
+
+    Known unary/seed contracts retain their existing conventions. Custom
+    multiargument names are not parameter contracts: a unique same-file
+    trivial wrapper can prove its formal-to-actual release argument;
+    unknown/complex/ambiguous shapes remain inconclusive, never guessed.
+    """
+    if syntax is None:
+        return []
+    raw = syntax.raw
+    text = lambda node: raw[node.start_byte:node.end_byte].decode("utf-8")
+
+    def callee_name(node):
+        value = text(node)
+        if node.type == "identifier":
+            return value
+        if (node.type == "qualified_identifier" and value in ("std::free", "::free")
+                and not syntax.definitions.get("free")):
+            # Exact existing free contract, not arbitrary namespace/member
+            # spelling. A same-file definition makes this conservative.
+            return "free"
+        return None
+
+    out = []
+    for event in events:
+        matching = []
+        for call in syntax.calls.get(event["line"], ()):
+            fn = call.child_by_field_name("function")
+            if fn is not None and callee_name(fn) == event["verb"]:
+                matching.append(call)
+        if len(matching) != 1:
+            continue
+        call = matching[0]
+        arguments = call.child_by_field_name("arguments")
+        if arguments is None or call.has_error:
+            continue
+        args = [n for n in arguments.named_children if n.type != "comment"]
+        if event["vocab_source"] == "seed" or len(args) == 1:
+            out.append(event)
+            continue
+        owners = syntax.definitions.get(event["verb"], ())
+        if len(owners) != 1:
+            continue
+        owner, params = owners[0]
+        if params is None or len(params) != len(args) or owner.has_error:
+            continue
+        body = owner.child_by_field_name("body")
+        if body is None:
+            continue
+        statements = [n for n in body.named_children if n.type != "comment"]
+        if len(statements) != 1 or statements[0].type != "expression_statement":
+            continue
+        expressions = statements[0].named_children
+        if len(expressions) != 1 or expressions[0].type != "call_expression":
+            continue
+        release = expressions[0]
+        fn = release.child_by_field_name("function")
+        released = release.child_by_field_name("arguments")
+        if (fn is None or callee_name(fn) not in _seed_set()
+                or released is None or not released.named_children):
+            continue
+        formal = released.named_children[0]
+        if formal.type != "identifier" or text(formal) not in params:
+            continue
+        argument_index = params.index(text(formal))
+        actual = text(args[argument_index])
+        target = re.fullmatch(
+            r"\s*(?:&\s*)?([A-Za-z_]\w*)((?:\s*(?:->|\.)\s*[A-Za-z_]\w*){0,32})\s*",
+            actual,
+        )
+        if target is None:
+            continue
+        chain = _EVENT_CHAIN_IDENT_RE.findall(target.group(2))
+        bound = dict(event)
+        bound.update(target=target.group(1),
+                     target_field=chain[-1] if chain else None,
+                     target_expr=_EVENT_SPACE_RE.sub("", target.group(1) + target.group(2)),
+                     release_argument_index=argument_index,
+                     release_binding={"kind": "same-file-direct-seed-wrapper",
+                                      "callee_line": owner.start_point[0] + 1 + syntax.line_offset,
+                                      "parameter": text(formal), "seed": text(fn)})
+        out.append(bound)
+    return out
+
+
 def _invalidation_receipt(
     edge: _AliasEdge,
     event_line: int,
@@ -690,27 +856,39 @@ def _local_post_event_reads(
     lines: list[str],
     function_span: Any,
     event_line: int,
-) -> list[dict[str, Any]]:
-    pattern = re.compile(rf"\b{re.escape(edge.name)}\b")
-    assign = re.compile(rf"\b{re.escape(edge.name)}\s*=(?!=)")
-    out: list[dict[str, Any]] = []
-    # Clamped like _local_alias_escapes: an out-of-span event line
-    # would start the walk at a negative offset (wrap-around reads
-    # from the segment tail — wrong lines, not a crash, but still
-    # garbage receipts).
-    for offset in range(max(event_line - function_span.start + 1, 0),
-                        len(lines)):
-        text = lines[offset]
-        if pattern.search(text) and not assign.search(text):
-            out.append({
-                "line": function_span.start + offset,
-                "function": function_span.name,
-                "context": "expr",
-                "code": text.strip()[:200],
-            })
-            if len(out) == 3:
-                break
-    return out
+    *, file_path: str = "ptr-local-read.c", syntax: _SourceSyntax | None = None,
+) -> list[dict[str, Any]] | None:
+    if event_line < function_span.start or event_line >= function_span.end:
+        return []
+    if syntax is None:
+        # Compatibility for direct helper users; public paths pass the one
+        # whole-file index and never parse separate function fragments.
+        syntax = _build_source_syntax_index(
+            "\n".join(lines), file_path, line_offset=function_span.start - 1,
+        )
+    key = (function_span.start, function_span.end)
+    if syntax is None or key in syntax.invalid_functions or key not in syntax.identifiers:
+        return None
+    raw = syntax.raw
+    matches = []
+    for node in syntax.identifiers[key]:
+        if raw[node.start_byte:node.end_byte].decode("utf-8") != edge.name:
+            continue
+        line = node.start_point[0] + 1 + syntax.line_offset
+        if line <= event_line or (node.start_byte, node.end_byte) in syntax.declarators:
+            continue
+        parent = node.parent
+        if parent is not None and parent.type == "assignment_expression":
+            left = parent.child_by_field_name("left")
+            right = parent.child_by_field_name("right")
+            if (left is not None and right is not None and left.type == "identifier"
+                    and left.start_byte == node.start_byte and left.end_byte == node.end_byte
+                    and raw[left.end_byte:right.start_byte].strip() == b"="):
+                continue
+        matches.append((line, node.start_byte))
+    return [{"line": line, "function": function_span.name, "context": "expr",
+             "code": lines[line - function_span.start].strip()[:200]}
+            for line, _ in sorted(matches)[:3]]
 
 
 def _local_alias_escapes(
@@ -784,8 +962,17 @@ def _adjudicate_alias(
     *,
     inventory: dict[str, Any] | None = None,
     context: Any = None,
+    syntax: _SourceSyntax | None = None,
 ) -> AliasEvidence:
     """Adjudicate one (event, alias-edge) pair."""
+    if edge.kind == "local" and (
+            edge.file != file_path
+            or not function_span.start <= edge.line < event["line"] <= function_span.end):
+        return _inconclusive(
+            REASON_HYPOTHESIS_UNBINDABLE,
+            "local alias assignment is outside this function or not before the event",
+            census_tier=census.tier,
+        )
     segment = _alias_segment(source_texts.get(file_path, ""), function_span)
 
     # 6c parity: rcu-safe deferred free of an rcu-read alias refutes.
@@ -835,8 +1022,13 @@ def _adjudicate_alias(
                 REASON_ALIAS_ESCAPES, escape, census_tier=census.tier,
             )
         reads = _local_post_event_reads(
-            edge, segment, function_span, event["line"],
+            edge, segment, function_span, event["line"], file_path=file_path, syntax=syntax,
         )
+        if reads is None:
+            return _inconclusive(
+                REASON_CENSUS_INCOMPLETE, "local read syntax unavailable",
+                census_tier=census.tier,
+            )
     else:
         reads = _post_event_reads(
             census, edge, function_span.name, event["line"],
@@ -996,12 +1188,13 @@ def run_ptr_lifecycle_check(
         )
 
     segment = _alias_segment(source, span)
-    events = _find_events(segment, span.start, domain_vocab)
+    syntax = _build_source_syntax_index(source, file_path)
+    events = _bound_events(_find_events(segment, span.start, domain_vocab), syntax)
     if not events:
         return _inconclusive(
             REASON_EVENT_VOCAB_UNBOUND,
-            f"no learned/pack/seed deallocator (nor a free-shaped "
-            f"name) is called in {function_name}",
+            f"no lifecycle call has a supported release-argument "
+            f"binding in {function_name}",
             census_tier=census.tier,
         )
 
@@ -1017,7 +1210,7 @@ def run_ptr_lifecycle_check(
         for edge in edges:
             res = _adjudicate_alias(
                 census, source_texts, file_path, span, event, edge,
-                inventory=inventory, context=context,
+                inventory=inventory, context=context, syntax=syntax,
             )
             if res.outcome == "confirmed":
                 return res
@@ -1135,11 +1328,14 @@ def run_ptr_lifecycle_prepass(
                 )
                 census.functions[file_path] = spans
             lines = split_lines(source_texts[file_path])
+            syntax = _build_source_syntax_index(source_texts[file_path], file_path)
             for span in spans:
                 if candidates >= MAX_ALIAS_CANDIDATES:
                     break
                 segment = lines[span.start - 1:span.end]
-                events = _find_events(segment, span.start, domain_vocab)
+                events = _bound_events(
+                    _find_events(segment, span.start, domain_vocab), syntax,
+                )
                 if not events:
                     continue
                 candidates += 1
@@ -1148,7 +1344,7 @@ def run_ptr_lifecycle_prepass(
                         res = _adjudicate_alias(
                             census, source_texts, file_path, span,
                             event, edge, inventory=inventory,
-                            context=context,
+                            context=context, syntax=syntax,
                         )
                         counts[res.outcome] = (
                             counts.get(res.outcome, 0) + 1

@@ -159,6 +159,7 @@ REASON_ASYNC_UNPROVABLE = "async-unprovable"
 REASON_HYPOTHESIS_UNBINDABLE = "hypothesis-unbindable"
 REASON_SPAN_UNRESOLVED = "span-unresolved"
 REASON_MECHANISM_UNSUPPORTED = "mechanism-unsupported"
+REASON_ANALYSIS_INCOMPLETE = "analysis-incomplete"
 
 INCONCLUSIVE_REASONS = frozenset({
     REASON_ROLE_UNBOUND,
@@ -170,6 +171,7 @@ INCONCLUSIVE_REASONS = frozenset({
     REASON_HYPOTHESIS_UNBINDABLE,
     REASON_SPAN_UNRESOLVED,
     REASON_MECHANISM_UNSUPPORTED,
+    REASON_ANALYSIS_INCOMPLETE,
 })
 
 # CWE families the channel joins via the fallback chain. CWE-248
@@ -403,13 +405,21 @@ def _segment_for_span(source: str, span: Any) -> str:
     return "\n".join(lines[span[0] - 1:span[1]])
 
 
-def _python_function_segment(source: str, function_name: str) -> str:
+def _python_function_segment(
+    source: str, function_name: str, *, parse_losses: list[str] | None = None,
+) -> str:
     """Source segment of a Python function including its decorators
     (Tier-B hook-mechanics matching needs the decorator lines)."""
     import ast as _ast
     try:
         tree = _ast.parse(source)
-    except SyntaxError:
+    except (SyntaxError, ValueError, UnicodeError):
+        if parse_losses is not None:
+            parse_losses.append("source-parse-failed")
+        return ""
+    except (RecursionError, MemoryError):
+        if parse_losses is not None:
+            parse_losses.append("parser-resource-limit")
         return ""
     tail = _function_tail(function_name)
     line_split = split_lines
@@ -474,6 +484,14 @@ def _entry_reachability(
     visited: set[tuple[str, str]] = {(file_path, function_name)}
     frontier = [(file_path, function_name)]
     depth = 0
+    unresolved_files: set[str] = set()
+
+    def receipt(status: str, detail: str) -> dict[str, Any]:
+        out: dict[str, Any] = {"status": status, "detail": detail}
+        if unresolved_files:
+            out["unresolved_files"] = sorted(unresolved_files)
+        return out
+
     try:
         while frontier and depth < _REACHABILITY_MAX_DEPTH \
                 and len(visited) < _REACHABILITY_MAX_VISITED:
@@ -483,39 +501,43 @@ def _entry_reachability(
                     inventory,
                     InternalFunction(file_path=fp, name=fn, line=0),
                 )
+                unresolved_files.update(result.unresolved_files)
                 for caller in result.all_callers:
                     key = (caller.file_path, caller.name)
                     if key in visited:
                         continue
                     visited.add(key)
                     if key in entries or caller.name in entry_names:
-                        return {
-                            "status": "entry_reachable",
-                            "detail": (
-                                f"reachable from entry point "
-                                f"{caller.name} ({depth + 1} hop(s))"
-                            ),
-                        }
+                        return receipt(
+                            "entry_reachable",
+                            f"reachable from entry point {caller.name} ({depth + 1} hop(s))",
+                        )
                     next_frontier.append(key)
             frontier = next_frontier
             depth += 1
     except Exception:
         logger.debug("fail_open: reachability walk failed", exc_info=True)
-        return {"status": "unknown", "detail": "reachability walk errored"}
-    return {"status": "unknown",
-            "detail": "no path from a known entry point found"}
+        return receipt("unknown", "reachability walk errored")
+    detail = "no path from a known entry point found"
+    if unresolved_files:
+        detail += (f"; reverse walk incomplete in {len(unresolved_files)} source file(s) "
+                   "with unresolved graph identities or calls")
+    return receipt("unknown", detail)
 
 
 # ── Python leg: handler outcome ─────────────────────────────────────
 
 
 def _python_fallibility(
-    handler: HandlerOutcome, source: str,
+    handler: HandlerOutcome, source: str, *, parse_losses: list[str] | None = None,
 ) -> dict[str, Any] | None:
     """Leg 2b for Python: evidence that the guarded region can raise."""
     caught = set(handler.caught)
+    losses = parse_losses if parse_losses is not None else []
     for callee in handler.try_calls:
-        raised = python_function_raises(source, callee)
+        raised = python_function_raises(source, callee, parse_losses=losses)
+        if losses:
+            return None
         if raised and (handler.broad or (set(raised) & caught)):
             return {
                 "callee": callee,
@@ -547,10 +569,17 @@ def _run_python_check(
     role_context: RoleContext,
     inventory: dict[str, Any] | None,
 ) -> FailOpenResult:
+    parse_losses: list[str] = []
     handlers = [
-        h for h in python_handlers(source, file_path)
+        h for h in python_handlers(source, file_path, parse_losses=parse_losses)
         if _handler_in_function(h, function_name)
     ]
+    if parse_losses:
+        return _inconclusive(
+            REASON_ANALYSIS_INCOMPLETE,
+            f"Python handler analysis unavailable: {parse_losses[0]}",
+            language="python",
+        )
     if not handlers:
         return _inconclusive(
             REASON_HYPOTHESIS_UNBINDABLE,
@@ -608,7 +637,11 @@ def _run_python_check(
             language="python",
         )
 
-    segment = _python_function_segment(source, function_name)
+    segment = _python_function_segment(source, function_name, parse_losses=parse_losses)
+    if parse_losses:
+        return _inconclusive(REASON_ANALYSIS_INCOMPLETE,
+                             f"Python source analysis unavailable: {parse_losses[0]}",
+                             language="python")
     role: RoleEvidence | None = None
     chosen: HandlerOutcome | None = None
     for handler in permissive:
@@ -631,7 +664,11 @@ def _run_python_check(
             language="python",
         )
 
-    fallible = _python_fallibility(chosen, source)
+    fallible = _python_fallibility(chosen, source, parse_losses=parse_losses)
+    if parse_losses:
+        return _inconclusive(REASON_ANALYSIS_INCOMPLETE,
+                             f"Python fallibility analysis unavailable: {parse_losses[0]}",
+                             language="python")
     if fallible is None:
         return _inconclusive(
             REASON_FALLIBILITY_UNRESOLVED,
@@ -1635,25 +1672,37 @@ def _same_file_wur(source: str, tail: str) -> bool:
         from packages.source_intel.aliases import wur_alias_in
     except ImportError:
         return False
-    streaming = (_SEGMENT_TYPE_IMPL(source) is str and str.__len__(source) >= 16 * 1024
-                 and _SEGMENT_TYPE_IMPL(tail) is str and split_lines is _SEGMENT_LINES_IMPL)
-    lines = iter_source_lines(source) if streaming else split_lines(source)
-    preceding: deque[str] | None = deque(maxlen=3) if streaming else None
-    native_match = streaming and re.compile is _WUR_COMPILE_IMPL and re.escape is _WUR_ESCAPE_IMPL
-    decl_re = re.compile(rf"\b{re.escape(tail)}\s*\(")
-    if native_match and tail not in source:
+    def has_raw_candidate(source: str) -> bool:
+        streaming = (_SEGMENT_TYPE_IMPL(source) is str and str.__len__(source) >= 16 * 1024
+                     and _SEGMENT_TYPE_IMPL(tail) is str and split_lines is _SEGMENT_LINES_IMPL)
+        lines = iter_source_lines(source) if streaming else split_lines(source)
+        preceding: deque[str] | None = deque(maxlen=3) if streaming else None
+        native_match = streaming and re.compile is _WUR_COMPILE_IMPL and re.escape is _WUR_ESCAPE_IMPL
+        decl_re = re.compile(rf"\b{re.escape(tail)}\s*\(")
+        if native_match and tail not in source:
+            return False
+        for idx, line in enumerate(lines):
+            if preceding is not None:
+                preceding.append(line)
+            if native_match and tail not in line:
+                continue
+            if not decl_re.search(line):
+                continue
+            window = "\n".join(preceding if preceding is not None else cast(list[str], lines)[max(0, idx - 2):idx + 1])
+            if wur_alias_in(window):
+                return True
         return False
-    for idx, line in enumerate(lines):
-        if preceding is not None:
-            preceding.append(line)
-        if native_match and tail not in line:
-            continue
-        if not decl_re.search(line):
-            continue
-        window = "\n".join(preceding if preceding is not None else cast(list[str], lines)[max(0, idx - 2):idx + 1])
-        if wur_alias_in(window):
-            return True
-    return False
+
+    if not has_raw_candidate(source):
+        return False
+    try:
+        from core.audit.source_view import sanitized_view_with_status
+        view = sanitized_view_with_status(source, "same-file.c")
+    except (ImportError, OSError, ValueError):
+        return False
+    if view.ambiguous:
+        return False
+    return has_raw_candidate(view.text)
 
 
 def _c_fallibility(

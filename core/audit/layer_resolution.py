@@ -82,6 +82,31 @@ class LayerClaim:
     detail: str = ""
 
 
+def mechanical_claim_from_record(record) -> LayerClaim | None:
+    """Only structured sink observations assert a mechanical layer fact.
+
+    Return-flow prose, source inventory, absent alerts and a scope-only
+    sink_unreachable flag do not establish either truth or falsity here.
+    A parameter-to-sink approximation is flow evidence, not a defect proof.
+    """
+    approx = record.taint_approx
+    dangerous = (approx.get("dangerous_flows", {}) if isinstance(approx, dict)
+                 else getattr(approx, "dangerous_flows", {}))
+    def sink_flow(flow):
+        fields = (flow if isinstance(flow, dict) else
+                  {name:getattr(flow,name,None) for name in ("source_param","sink_call","sink_arg_idx")})
+        return (type(fields.get("source_param")) is str and bool(fields["source_param"])
+                and type(fields.get("sink_call")) is str and bool(fields["sink_call"])
+                and type(fields.get("sink_arg_idx")) is int and fields["sink_arg_idx"] >= 0)
+    if (any(bool(paths) for paths in dangerous.values())
+            or any(sink_flow(flow) for flow in (*record.joern_flows, *record.imported_joern_flows))):
+        return LayerClaim(layer=LayerVerdict.MECHANICAL, reachable=True, has_flow=True)
+    if record.binary_sink_edges or record.joern_unguarded_sinks:
+        # A sink call/unguarded sink is present, but no input flow was shown.
+        return LayerClaim(layer=LayerVerdict.MECHANICAL, reachable=True, has_flow=None)
+    return None
+
+
 @dataclass
 class Disagreement:
     """A logged disagreement between analysis layers."""

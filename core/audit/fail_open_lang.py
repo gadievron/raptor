@@ -434,21 +434,40 @@ _ENCLOSING_RANGE_IMPL = range
 _ENCLOSING_NAMES_IMPL = _enclosing_function_names
 
 
-def python_handlers(source: str, file_path: str) -> list[HandlerOutcome]:
-    """All classified exception handlers / suppress blocks in a Python
-    source file. Empty list on syntax errors (never a guess)."""
-    # CPython's ast counts bare \r (and \r\n) as line breaks — the
-    # one \r-BREAKING producer in the line-model family. Normalise
-    # the string BOTH sides consume (ast.parse input AND the split
-    # views below) so their line coordinates always agree, even for
-    # callers that hand over non-universal-newline text.
+def python_handlers(
+    source: str, file_path: str, *, parse_losses: list[str] | None = None,
+) -> list[HandlerOutcome]:
+    """Classify handlers; authority consumers must inspect ``parse_losses``.
+
+    An empty legacy list alone does not distinguish absence from unavailable
+    syntax or exhausted parser resources. No source rewriting or recursion-limit
+    changes are used to recover evidence from a failed parse.
+    """
+    # Preserve the original shared AST/source universal-newline coordinates.
     if "\r" in source:
         source = source.replace("\r\n", "\n").replace("\r", "\n")
     try:
         tree = ast.parse(source)
-    except SyntaxError:
-        logger.debug("fail_open_lang: syntax error in %s", file_path)
+    except (SyntaxError, ValueError, UnicodeError):
+        if parse_losses is not None:
+            parse_losses.append("source-parse-failed")
         return []
+    except (RecursionError, MemoryError):
+        if parse_losses is not None:
+            parse_losses.append("parser-resource-limit")
+        return []
+    try:
+        return _python_handlers_from_tree(source, file_path, tree)
+    except (RecursionError, MemoryError):
+        if parse_losses is not None:
+            parse_losses.append("handler-extraction-resource-limit")
+        return []
+
+
+def _python_handlers_from_tree(
+    source: str, file_path: str, tree: ast.Module,
+) -> list[HandlerOutcome]:
+    """Classify a parsed tree without turning resource failure into absence."""
     from .source_view import sanitized_view
     source_lines = SourceLineSnapshot(source, split_lines)
     view_split = split_lines
@@ -525,7 +544,7 @@ def python_handlers(source: str, file_path: str) -> list[HandlerOutcome]:
 
 
 def python_function_raises(
-    source: str, function_name: str,
+    source: str, function_name: str, *, parse_losses: list[str] | None = None,
 ) -> list[str]:
     """Exception type names a same-file function ``raise``s.
 
@@ -533,8 +552,23 @@ def python_function_raises(
     this returns non-empty for is demonstrably raise-capable."""
     try:
         tree = ast.parse(source)
-    except SyntaxError:
+    except (SyntaxError, ValueError, UnicodeError):
+        if parse_losses is not None:
+            parse_losses.append("source-parse-failed")
         return []
+    except (RecursionError, MemoryError):
+        if parse_losses is not None:
+            parse_losses.append("parser-resource-limit")
+        return []
+    try:
+        return _python_raises_from_tree(tree, function_name)
+    except (RecursionError, MemoryError):
+        if parse_losses is not None:
+            parse_losses.append("raise-extraction-resource-limit")
+        return []
+
+
+def _python_raises_from_tree(tree: ast.AST, function_name: str) -> list[str]:
     tail = function_name.rsplit(".", 1)[-1]
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \

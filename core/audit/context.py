@@ -5413,16 +5413,9 @@ def _resolve_macros(
 # the whole C/C++ family shares c.md and TypeScript shares
 # javascript.md. Divergences from core.inventory.languages are
 # deliberate and pinned by test_language_map_alignment.
-_LANG_PATTERN_EXT_MAP = {
-    ".c": "c", ".h": "c",
-    ".cpp": "c", ".cc": "c", ".cxx": "c", ".hh": "c", ".hpp": "c", ".hxx": "c",
-    ".py": "python",
-    ".go": "go",
-    ".rs": "rust",
-    ".java": "java",
-    ".js": "javascript", ".ts": "javascript",
-    ".jsx": "javascript", ".tsx": "javascript",
-    ".mjs": "javascript", ".cjs": "javascript",
+_LANG_PATTERN_LANGUAGE_MAP: dict[str | None, str] = {
+    "c": "c", "cpp": "c", "python": "python", "go": "go", "rust": "rust",
+    "java": "java", "javascript": "javascript", "typescript": "javascript", "tsx": "javascript",
 }
 
 _TIER1 = {
@@ -5629,6 +5622,7 @@ def _render_pattern_tiers(
 def _load_language_patterns(
     file_path: str,
     source: str = "",
+    language: str = "",
 ) -> dict[str, Any] | None:
     """Load language-specific + common vulnerability patterns for the file.
 
@@ -5636,8 +5630,8 @@ def _load_language_patterns(
     Tier-2 patterns whose trigger keywords appear in source are promoted to
     tier 1 with full examples.
     """
-    ext = Path(file_path).suffix.lower()
-    lang_key = _LANG_PATTERN_EXT_MAP.get(ext)
+    from core.inventory.languages import detect_language
+    lang_key = _LANG_PATTERN_LANGUAGE_MAP.get(language or detect_language(file_path))
     if lang_key is None:
         return None
 

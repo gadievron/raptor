@@ -280,8 +280,8 @@ def check_typestate_violations(
                             violations.append(TypeStateViolation(
                                 type_name=am.type_name,
                                 operation=alloc_name,
-                                current_state="allocated",
-                                required_states={"unallocated"},
+                                current_state="locked" if alloc_name in _LOCK_METHODS else "allocated",
+                                required_states={"unlocked"} if alloc_name in _LOCK_METHODS else {"unallocated"},
                                 location=f"line {line_num}",
                                 path_description=(
                                     f"`{var}` allocated at line "
@@ -289,7 +289,7 @@ def check_typestate_violations(
                                     f"reallocated at line "
                                     f"{line_num} without freeing"
                                 ),
-                                violation_kind="resource_leak",
+                                violation_kind="double_lock" if alloc_name in _LOCK_METHODS else "resource_leak",
                             ))
                         tracked[obj_key] = _TrackedObject(
                             var=var, model=am,
@@ -306,26 +306,30 @@ def check_typestate_violations(
                         obj_key = f"{var}:{fm.type_name}"
                         obj = tracked.get(obj_key)
 
-                        if obj and obj.state == "freed":
+                        is_lock = any(m in _LOCK_METHODS for m in fm.alloc_methods)
+                        released_state = "released" if is_lock else "freed"
+                        if obj and obj.state == released_state:
                             violations.append(TypeStateViolation(
                                 type_name=fm.type_name,
                                 operation=free_name,
-                                current_state="freed",
-                                required_states={"allocated"},
+                                current_state="unlocked" if is_lock else "freed",
+                                required_states={"locked"} if is_lock else {"allocated"},
                                 location=f"line {line_num}",
                                 path_description=(
-                                    f"`{var}` freed at line {obj.freed_line}, "
-                                    f"freed again at line {line_num}"
+                                    f"`{var}` {'released' if is_lock else 'freed'} at line {obj.freed_line}, "
+                                    f"{'released' if is_lock else 'freed'} again at line {line_num}"
                                 ),
-                                violation_kind="double_free",
+                                violation_kind="double_unlock" if is_lock else "double_free",
                             ))
                         elif obj and obj.state == "allocated":
-                            obj.state = "freed"
+                            # Releasing synchronization is not freeing its
+                            # containing object (nor the lock storage).
+                            obj.state = released_state
                             obj.freed_line = line_num
                         elif not obj:
                             tracked[obj_key] = _TrackedObject(
                                 var=var, model=fm,
-                                state="freed",
+                                state=released_state,
                                 alloc_line=0,
                                 freed_line=line_num,
                                 on_error_path=error_path,
@@ -357,7 +361,14 @@ def format_typestate_for_context(
     if not violations:
         return ""
 
-    lines = ["### Type-state violations"]
+    lines = [
+        "### Type-state violations (heuristic candidates)",
+        "This is a source-line lifecycle model, not a path/alias or concurrency proof. "
+        "Its line numbers are relative to the supplied function excerpt. "
+        "Recheck the exact resource, control-flow path and caller ownership; "
+        "a release of one lock or field does not free its containing object. "
+        "An empty candidate list does not prove lifetime safety.",
+    ]
     for v in violations[:8]:
         required = "/".join(sorted(v.required_states)) or "none"
         lines.append(
@@ -465,7 +476,7 @@ def _extract_assigned_var(line: str, func_name: str) -> str:
     first parameter (stripped of &).
     """
     m = re.match(
-        rf"\s*(?:[\w*]+\s+)*(\w+)\s*=\s*{re.escape(func_name)}\s*\(",
+        rf"\s*(?:[A-Za-z_]\w*\s+)*(?:[A-Za-z_]\w*\s*\*+\s*)?([A-Za-z_]\w*)\s*=\s*{re.escape(func_name)}\s*\(",
         line,
     )
     if m:
@@ -478,23 +489,33 @@ def _extract_assigned_var(line: str, func_name: str) -> str:
     if m:
         return m.group(1)
 
-    m = re.search(
-        rf"{re.escape(func_name)}\s*\(\s*&?(\w+)",
+    # Built-in allocation results belong to the lvalue, never their
+    # size/path argument when the result is not bound above.
+    if func_name not in _LOCK_METHODS and any(
+        alloc == func_name for alloc, _free in _LIFECYCLE_PAIRS
+    ):
+        return ""
+    return _resource_argument(line, func_name)
+
+
+def _resource_argument(line: str, func_name: str) -> str:
+    """Bind a simple first-argument access path, never just its owner.
+
+    ``unlock(&obj->mutex)`` releases obj->mutex, not obj. Likewise
+    ``free(obj->buffer)`` does not free obj or its other fields.
+    Computed/indexed/cast arguments need analysis this model lacks.
+    """
+    match = re.search(
+        rf"\b{re.escape(func_name)}\s*\(\s*(?:&\s*)?"
+        r"([A-Za-z_]\w*(?:\s*(?:->|\.)\s*[A-Za-z_]\w*)*)\s*(?=[,)])",
         line,
     )
-    if m:
-        return m.group(1)
-
-    return ""
+    return re.sub(r"\s+", "", match.group(1)) if match else ""
 
 
 def _extract_freed_var(line: str, func_name: str) -> str:
-    """Extract the variable passed to a free/close call."""
-    m = re.search(
-        rf"{re.escape(func_name)}\s*\(\s*&?(\w+)",
-        line,
-    )
-    return m.group(1) if m else ""
+    """Extract the released resource's complete simple access path."""
+    return _resource_argument(line, func_name)
 
 
 def _var_used_after_free(

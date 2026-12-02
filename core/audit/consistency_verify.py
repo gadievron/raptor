@@ -872,9 +872,9 @@ def _caller_guard_walk(
     the deviant's enclosing function, the caller's body is searched
     for a kind-appropriate guard shape preceding its call into the
     walked-from function. Returns ``{"status": "unavailable" |
-    "searched", "searched": [names], "guarding": [{caller, file,
-    line}]}`` — the caller puts the searched set on the receipt
-    either way (the honesty rule the resource_bounds design states:
+    "searched" | "partial", "searched": [names], "guarding": [{caller, file,
+    line}], "unresolved_files": [paths]}`` — the caller puts the searched
+    set on the receipt either way (the honesty rule the resource_bounds design states:
     a negative claim must name how far the search went)."""
     if not inventory or not source_texts:
         return {"status": "unavailable", "searched": [], "guarding": []}
@@ -951,6 +951,7 @@ def _caller_guard_walk(
 
     searched: list[str] = []
     guarding: list[dict[str, Any]] = []
+    unresolved_files: set[str] = set()
     visited: set[tuple[str, str]] = {
         (s.file_path, s.name) for s in seeds
     }
@@ -962,6 +963,7 @@ def _caller_guard_walk(
             next_frontier: list[Any] = []
             for node in frontier:
                 result = callers_of(inventory, node)
+                unresolved_files.update(result.unresolved_files)
                 call_re = re.compile(
                     rf"\b{re.escape(node.name)}\s*\(",
                 )
@@ -1007,13 +1009,18 @@ def _caller_guard_walk(
         logger.debug("guard presence: caller walk failed",
                      exc_info=True)
         return {"status": "unavailable", "searched": searched,
-                "guarding": guarding}
-    return {"status": "searched", "searched": searched,
-            "guarding": guarding}
+                "guarding": guarding, "unresolved_files": sorted(unresolved_files)}
+    return {"status": "partial" if unresolved_files else "searched", "searched": searched,
+            "guarding": guarding, "unresolved_files": sorted(unresolved_files)}
 
 
 def _searched_set_note(walk: dict[str, Any]) -> str:
     names = walk.get("searched") or []
+    unresolved = walk.get("unresolved_files") or []
+    if unresolved:
+        return (f"caller walk incomplete: searched {len(names)} known caller(s) within "
+                f"{GUARD_WALK_MAX_DEPTH} hops; {len(unresolved)} source file(s) have "
+                "unresolved graph identities or calls; no caller-absence conclusion")
     if walk.get("status") != "searched":
         return "caller walk unavailable (no inventory call graph)"
     if not names:
@@ -1087,7 +1094,7 @@ def guard_presence_verdict(
     if deviation.param_derived:
         walk = _caller_guard_walk(deviation, inventory, source_texts)
         walk_note = _searched_set_note(walk)
-        if walk["status"] == "searched" and walk["guarding"]:
+        if walk["status"] in ("searched", "partial") and walk["guarding"]:
             g = walk["guarding"][0]
             result = ConsistencyResult(
                 outcome="inconclusive",
@@ -1116,7 +1123,7 @@ def guard_presence_verdict(
         feasible, witness = None, None
 
     if feasible is False:
-        return ConsistencyResult(
+        result = ConsistencyResult(
             outcome="refuted",
             reason=(
                 f"{REFUTED_PATH_INFEASIBLE}: the guards dominating "
@@ -1127,10 +1134,14 @@ def guard_presence_verdict(
             dimension=DIMENSION_GUARD_PRESENCE,
             callee=deviation.group_key,
         )
+        if walk is not None:
+            result.corroboration.append({"caller_guard_walk": walk})
+        return result
 
     unguarded_note = (
         "genuinely-unguarded within the searched caller set — "
-        f"{walk_note}; " if walk is not None and not walk["guarding"]
+        f"{walk_note}; " if walk is not None and walk["status"] == "searched" and not walk["guarding"]
+        else f"caller guards unresolved — {walk_note}; " if walk is not None and walk.get("unresolved_files")
         else ""
     )
     from .consistency_dimensions import RATIO_PROMOTE
@@ -1768,6 +1779,24 @@ def run_consistency_check(
             "hypothesis names no callee candidate",
         )
 
+    # A callee mention / CWE seed does not bind an arbitrary arithmetic,
+    # lifetime or copy claim to this return-usage census. The predicate
+    # channel above has its own binding. Only a peer-deviation claim or
+    # an explicit return-observation claim can reach the return census.
+    if not (is_consistency_hypothesis(hypothesis) or (
+        re.search(r"\b(?:return(?:ed)?|results?|values?)\b", hypothesis,
+                  re.IGNORECASE)
+        and re.search(
+            r"\b(?:unchecked|unused|check\w*|test\w*|validat\w*|"
+            r"ignor\w*|discard\w*|handl\w*)\b",
+            hypothesis, re.IGNORECASE,
+        )
+    )):
+        return _inconclusive(
+            "return-claim-unbound",
+            "the hypothesis does not assert a return-usage deviation",
+        )
+
     if census is None:
         if source_texts is None:
             source_texts = _gather_source_texts(
@@ -1815,30 +1844,36 @@ def run_consistency_check(
             site = s
             break
     if site is None and local_sites:
-        # Every local site checks/uses the value — the claim is wrong
-        # for this function.
-        return ConsistencyResult(
-            outcome="refuted",
-            reason=(
-                f"{REFUTED_SITE_CHECKS}: every {callee} site in "
-                f"{function_name} consumes the value "
-                f"({', '.join(s.usage for s in local_sites)})"
-            ),
-            callee=callee,
+        # Assignment/propagation proves neither an error check nor the
+        # validity of arithmetic using that value. Only the census's
+        # actual tested class can contradict a missing-check claim.
+        absent_use_claim = re.search(
+            r"\b(?:unchecked\s+(?:return|result|value)|"
+            r"(?:discard\w*|ignor\w*)\s+(?:it|(?:the\s+)?(?:return|result|value))|"
+            r"does\s+not\s+(?:check|test|validat|inspect)|"
+            r"this\s+(?:one|site|caller|function)\s+does\s+not\b)",
+            hypothesis, re.IGNORECASE,
         )
-    if site is None:
-        deviants = entry.deviants
-        if not deviants:
+        if all(s.usage == USAGE_TESTED for s in local_sites) and absent_use_claim:
             return ConsistencyResult(
                 outcome="refuted",
                 reason=(
-                    f"no deviant site of {callee} exists — "
-                    f"{len(entry.conforming)}/{entry.n} sites check, "
-                    f"rest consume the value"
+                    f"{REFUTED_SITE_CHECKS}: every {callee} site in "
+                    f"{function_name} tests the value"
                 ),
                 callee=callee,
             )
-        site = deviants[0]
+        return _inconclusive(
+            "return-value-consumed-not-checked",
+            f"{callee} is used in {function_name}; use/check presence "
+            "does not settle this claim or establish a correct check",
+        )
+    if site is None:
+        # A peer's site cannot stand in for the claimed function.
+        return _inconclusive(
+            "return-site-unbound",
+            f"no {callee} call site is bound to {file_path}:{function_name}",
+        )
 
     return census_verdict(
         entry, site,

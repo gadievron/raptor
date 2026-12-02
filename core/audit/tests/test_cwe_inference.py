@@ -229,3 +229,76 @@ class TestSchemaCweWording:
             REVIEW_SCHEMA_BLIND["properties"]["cwe"]
             is REVIEW_SCHEMA["properties"]["cwe"]
         )
+
+
+@pytest.mark.parametrize("cwe", ["", "CWE-NOINFO"])
+def test_dispatch_only_cwe_inference_preserves_canonical_review(cwe):
+    from copy import deepcopy
+    from core.audit.orchestrator import _effective_cwe, _make_tier_counters
+    outcome = _outcome(cwe=cwe, hypotheses=[{
+        "mechanism": "Integer overflow in right-shift operation.",
+        "confidence": "refuted",
+    }])
+    before = deepcopy(outcome.review_result)
+    counters = _make_tier_counters()
+    assert _effective_cwe(outcome, counters, stamp_review=False) == "CWE-190"
+    assert outcome.review_result == before
+    assert counters["cwe_inference"].confirmed == 1
+    # Existing unsealed producer callers retain their diagnostic stamping.
+    assert _effective_cwe(outcome, stamp_review=True) == "CWE-190"
+    assert outcome.review_result["cwe_inferred"] == "CWE-190"
+
+
+def test_all_cwe_callers_use_central_ack_stamping_policy():
+    """Keep every observational caller read-only; fresh producer defaults stay."""
+    import ast
+    from pathlib import Path
+    from core.audit import orchestrator
+    tree = ast.parse(Path(orchestrator.__file__).read_text())
+    calls = []
+    def walk(node, scope=()):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            scope = (*scope, node.name)
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "_effective_cwe"):
+            calls.append((scope, {k.arg: ast.literal_eval(k.value) for k in node.keywords}))
+        for child in ast.iter_child_nodes(node):
+            walk(child, scope)
+    walk(tree)
+    observed = [keywords for scope, keywords in calls if any(name in scope for name in (
+        "_run_critique", "_promote_suspicious_one", "_resweep_zero_dispatch_suspicious",
+        "_promote_clean_refuted", "_dispatch_secondary_hypotheses"))]
+    fresh = [keywords for scope, keywords in calls if any(name in scope for name in (
+        "_sweep_validate", "_proactive_validate"))]
+    assert len(observed) == 6 and all(row == {} for row in observed)
+    assert fresh == [{}, {}]
+
+
+def test_unenrolled_uncorrelated_hits_keep_legacy_projection():
+    from types import SimpleNamespace
+    from core.audit import orchestrator
+    outcome = _outcome()
+    hit = SimpleNamespace(tool="semgrep", rule_id="owned", line=1, message="detail")
+    orchestrator._record_uncorrelated_hits(outcome, [hit, hit])
+    assert outcome.review_result["uncorrelated_tool_hits"] == [{
+        "tool": "semgrep", "rule_id": "owned", "line": 1, "message": "detail"}]
+
+
+@pytest.mark.parametrize("stage", [None, "processing", "acknowledged"])
+def test_default_cwe_stamping_is_ack_aware_and_explicit_false_is_readonly(monkeypatch, stage):
+    from copy import deepcopy
+    from core.audit import orchestrator, ordinary_primary_publication
+    ticket = {"stage": stage} if stage is not None else None
+    # Pure ticket-shape control only; genuine G authority is tested separately.
+    monkeypatch.setattr(ordinary_primary_publication, "_ticket", lambda outcome: ticket)
+    monkeypatch.setattr(ordinary_primary_publication, "_g_read", lambda row, key: row[key])
+    outcome = _outcome(cwe="CWE-NOINFO", hypothesis="Integer overflow in count arithmetic.")
+    before = deepcopy(outcome.review_result)
+    assert orchestrator._effective_cwe(outcome, stamp_review=False) == "CWE-190"
+    assert outcome.review_result == before
+    assert orchestrator._effective_cwe(outcome) == "CWE-190"
+    if stage == "acknowledged":
+        assert outcome.review_result == before
+    else:
+        assert outcome.review_result["cwe_placeholder"] == "CWE-NOINFO"
+        assert outcome.review_result["cwe_inferred"] == "CWE-190"

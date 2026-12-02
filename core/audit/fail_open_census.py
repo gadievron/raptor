@@ -87,10 +87,10 @@ CENSUS_LANGUAGES = (
 
 
 def _handlers_for(
-    language: str, source: str, file_path: str,
+    language: str, source: str, file_path: str, *, parse_losses: list[str] | None = None,
 ) -> list[HandlerOutcome]:
     if language == "python":
-        return python_handlers(source, file_path)
+        return python_handlers(source, file_path, parse_losses=parse_losses)
     if language == "java":
         return java_handlers(source, file_path) or []
     if language == "kotlin":
@@ -172,6 +172,8 @@ def run_fail_open_census(
         "leads_seeded": 0,
         "by_language": {},
         "budget_exceeded": False,
+        "incomplete_files": 0,
+        "parse_failures": {},
     }
     ctx = RoleContext(
         out_dir=out_dir,
@@ -195,12 +197,20 @@ def run_fail_open_census(
         if language not in CENSUS_LANGUAGES:
             continue
         telemetry["files_scanned"] += 1
+        parse_losses: list[str] = []
         try:
-            handlers = _handlers_for(language, source, file_path)
+            handlers = _handlers_for(language, source, file_path, parse_losses=parse_losses)
         except Exception:
             logger.debug("fail_open census: analyzer failed for %s",
                          file_path, exc_info=True)
+            telemetry["incomplete_files"] += 1
+            failures = telemetry["parse_failures"]
+            failures["analyzer-failed"] = failures.get("analyzer-failed", 0) + 1
             continue
+        if parse_losses:
+            telemetry["incomplete_files"] += 1
+            failures = telemetry["parse_failures"]
+            failures[parse_losses[0]] = failures.get(parse_losses[0], 0) + 1
         telemetry["handlers_seen"] += len(handlers)
         for handler in handlers:
             if not handler.is_permissive:

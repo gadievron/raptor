@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import importlib
 from collections.abc import Callable, Mapping
+from functools import partial
 from typing import Any
 
 from core.analysis.sanitizer_cut_postpass import (
@@ -37,7 +38,7 @@ from core.analysis.sanitizer_cut_postpass import (
 from core.audit.arithmetic_seeds import _EXT_LANG as ARITHMETIC_EXT_LANG
 from core.audit.codeql_dbs import CODEQL_EXT_LANGUAGE
 from core.audit.condition_extraction import _EXT_TO_LANG
-from core.audit.context import _LANG_PATTERN_EXT_MAP
+from core.audit.context import _LANG_PATTERN_LANGUAGE_MAP
 from core.audit.corpus.rule_eval import _EXT_LANG as RULE_EVAL_EXT_LANG
 from core.audit.dark_verify._types import _EXT_TO_LANG as DARK_EXT_LANG
 from core.audit.hypothesis_mapping import _SEMGREP_LANG_BY_EXT
@@ -45,7 +46,7 @@ from core.audit.prefilter import _LANG_EXTENSIONS
 from core.audit.source_view import _C_FAMILY_EXT_LANG, _HASH_COMMENT_EXT_LANG
 from core.concepts.compiler import _EXT_LANGUAGE as CONCEPTS_EXT_LANG
 from core.dataflow.cvefix_loader import _EXT_LANGUAGE as CVEFIX_EXT_LANG
-from core.inventory.call_graph import _EXT_TO_LANGUAGE as CALL_GRAPH_EXT_LANG
+from core.inventory import call_graph
 from core.inventory.languages import LANGUAGE_MAP
 from core.tp_harvest.candidates import _LANG_BY_EXT as TP_HARVEST_EXT_LANG
 from cve_diff.diffing.shape_dynamic import (
@@ -106,22 +107,13 @@ _CANON: dict[str, Callable[[Any], str]] = {
 # ── extra keys: extensions a map may know beyond the inventory ──────
 
 _EXTRA_KEYS: dict[str, dict[str, str]] = {
-    "tree_sitter": {
-        ".pyw": "Windows GUI Python — same grammar as .py",
-    },
+    "tree_sitter": {},
     "pattern_files": {},
     "codeql": {
         ".pyi": "Python stub files — the python extractor reads them",
         ".erb": "Rails templates — the ruby extractor reads them",
-        # Extension-routing additions: the js extractor ingests all
-        # three (TS module variants; .vue is a declared file type of
-        # the extractor). The inventory deliberately does not know
-        # them yet — checklist visibility for these suffixes is a
-        # separate adjudication (they would land as typescript/vue,
-        # not javascript, so a LANGUAGE_MAP addition also needs
-        # _VALUE_DIVERGENCES rows here).
-        ".mts": "TS module variant — the js extractor ingests it",
-        ".cts": "TS module variant — the js extractor ingests it",
+        # Vue SFCs have a CodeQL extractor but no general source-inventory
+        # frontend. TS module variants now use the canonical TS inventory.
         ".vue": "Vue SFC — a declared file type of the js extractor",
     },
     "dark_verify": {
@@ -192,6 +184,8 @@ _VALUE_DIVERGENCES: dict[str, dict[tuple[str, str], str]] = {
         (".hxx", "c"): "C family shares tiers/patterns/c.md",
         (".ts", "javascript"): "TS shares javascript.md",
         (".tsx", "javascript"): "TSX shares javascript.md",
+        (".mts", "javascript"): "TS module shares javascript.md",
+        (".cts", "javascript"): "TS module shares javascript.md",
     },
     "codeql": {
         (".c", "cpp"): "CodeQL's cpp extractor covers C",
@@ -200,6 +194,8 @@ _VALUE_DIVERGENCES: dict[str, dict[tuple[str, str], str]] = {
         (".kts", "java"): "Kotlin analyses under the java extractor",
         (".ts", "javascript"): "TS analyses under the js extractor",
         (".tsx", "javascript"): "TSX analyses under the js extractor",
+        (".mts", "javascript"): "TS module analyses under the js extractor",
+        (".cts", "javascript"): "TS module analyses under the js extractor",
     },
     "dark_verify": {},
     "prefilter": {
@@ -275,7 +271,7 @@ _FALLBACK_SANS_PERL = _FALLBACK_CLASSES - {".pl", ".pm"}
 _C_FAMILY_ROUTED = frozenset({
     ".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx",
     ".rs", ".java", ".go", ".js", ".jsx", ".mjs", ".cjs", ".ts",
-    ".tsx", ".php", ".kt", ".kts", ".swift", ".cs",
+    ".tsx", ".mts", ".cts", ".php", ".kt", ".kts", ".swift", ".cs",
 })
 
 # reason → extensions. Groups must be disjoint and their union must be
@@ -294,11 +290,17 @@ _OMITTED_KEYS: dict[str, dict[str, frozenset[str]]] = {
             }),
     },
     "codeql": {
+        "Windows GUI .pyw lacks maintained suffix-only CodeQL admission; "
+        "an explicit inventory language_hint can route an existing Python "
+        "database, while extraction membership remains a separate check":
+            frozenset({".pyw"}),
         "no CodeQL extractor for these classes": _FALLBACK_CLASSES,
         "no CodeQL extractor for lua/php/scala":
             frozenset({".lua", ".php", ".scala"}),
     },
     "dark_verify": {
+        'TypeScript module suffixes have no maintained witness-runner input admission; canonical source parsing does not establish executable witness support':
+            frozenset({'.cts', '.mts'}),
         "no witness-runner lane for these classes": _FALLBACK_SANS_PERL,
         "no witness lane (language outside _SUPPORTED_LANGS)":
             frozenset({".cs", ".kt", ".kts", ".scala", ".swift"}),
@@ -313,6 +315,8 @@ _OMITTED_KEYS: dict[str, dict[str, frozenset[str]]] = {
             frozenset({".kt", ".kts", ".scala", ".swift"}),
     },
     "hypothesis_semgrep": {
+        'Unadmitted suffixes retain generic regex rules; an inventory-probed Python/TypeScript hint is a separate explicit unknown-extension scan path, not suffix-only engine admission':
+            frozenset({'.cts', '.mts', '.pyw'}),
         "generic fallback already regex-scans these; a language key "
         "would only narrow semgrep's file selection": _FALLBACK_CLASSES,
     },
@@ -333,7 +337,7 @@ _OMITTED_KEYS: dict[str, dict[str, frozenset[str]]] = {
     },
     "c_family_view": {
         "routed by the hash-comment scanner lane":
-            frozenset({".py", ".rb", ".pl", ".pm", ".sh", ".bash",
+            frozenset({".py", ".pyw", ".rb", ".pl", ".pm", ".sh", ".bash",
                        ".yml", ".yaml"}),
         "lua has its own _LUA_EXTS lane": frozenset({".lua"}),
         "no curated string-grammar spec":
@@ -353,6 +357,8 @@ _OMITTED_KEYS: dict[str, dict[str, frozenset[str]]] = {
             frozenset(LANGUAGE_MAP) - frozenset(SANITIZER_CUT_EXT_LANG),
     },
     "tp_harvest": {
+        'No maintained suffix-only Semgrep tag-harvest admission; language_for returns None for these aliases without claiming source parser or engine support':
+            frozenset({'.cts', '.mts', '.pyw'}),
         "no semgrep tag lane for these classes": _FALLBACK_CLASSES,
         "harvest language policy: deliberately small, unmapped "
         "languages skip by name":
@@ -372,21 +378,29 @@ _OMITTED_KEYS: dict[str, dict[str, frozenset[str]]] = {
             }),
     },
     "concepts": {
+        'No maintained checker-synthesis fixture suffix admission; fixture prompt retains the literal-extension fallback instead of claiming a compiler/backend language':
+            frozenset({'.cts', '.mts', '.pyw'}),
         "no checker-synthesis fixture language for these classes":
             _FALLBACK_CLASSES,
     },
     "joern": {
+        'No evidence-earned Joern frontend suffix admission; unknown suffix detection may default to Python but does not add supported_source_extensions membership':
+            frozenset({'.cts', '.mts', '.pyw'}),
         "no evidence-earned Joern profile (admission is "
         "evidence-earned per the map's doc)":
             frozenset({".lua", ".php", ".rb", ".rs", ".scala"}),
         "no Joern frontend lane for these classes": _FALLBACK_CLASSES,
     },
     "semgrep_scanner": {
+        'Pack applicability has no maintained suffix-only target-language evidence for these aliases; empty applicability language list is not an assertion that the scanner cannot inspect the file':
+            frozenset({'.cts', '.mts', '.pyw'}),
         "no semgrep language for perl/objc/asm/inc":
             frozenset({".pl", ".pm", ".m", ".mm", ".s", ".asm",
                        ".inc"}),
     },
     "dataflow_codeql": {
+        'No suffix-only validation adapter inference for these aliases; explicit finding language metadata or legacy default adapter may route separately, while indexed database file membership remains an independent check':
+            frozenset({'.cts', '.mts', '.pyw'}),
         "no CodeQL extractor for these classes": _FALLBACK_CLASSES,
         "no CodeQL extractor for lua/php/scala":
             frozenset({".lua", ".php", ".scala"}),
@@ -399,9 +413,25 @@ _OMITTED_KEYS: dict[str, dict[str, frozenset[str]]] = {
 }
 
 
+def _call_graph_route_map() -> dict[str, tuple[str, dict[str, Any]]]:
+    """Observe maintained routing without invoking any source extractor."""
+    routes = {}
+    for extension in LANGUAGE_MAP:
+        extractor = call_graph._extractor_for(extension)
+        if extractor is None:
+            continue
+        function = extractor.func if isinstance(extractor, partial) else extractor
+        kwargs = dict(extractor.keywords) if isinstance(extractor, partial) else {}
+        assert function.__name__.startswith("extract_call_graph_")
+        routes[extension] = (function.__name__.removeprefix("extract_call_graph_"), kwargs)
+    return routes
+
+
 _MAPS: dict[str, Mapping[str, Any]] = {
     "tree_sitter": _EXT_TO_LANG,
-    "pattern_files": _LANG_PATTERN_EXT_MAP,
+    "pattern_files": {extension: _LANG_PATTERN_LANGUAGE_MAP[language]
+                      for extension, language in LANGUAGE_MAP.items()
+                      if language in _LANG_PATTERN_LANGUAGE_MAP},
     "codeql": CODEQL_EXT_LANGUAGE,
     "dark_verify": DARK_EXT_LANG,
     "prefilter": _LANG_EXTENSIONS,
@@ -412,7 +442,7 @@ _MAPS: dict[str, Mapping[str, Any]] = {
     "arithmetic_seeds": ARITHMETIC_EXT_LANG,
     "sanitizer_cut": SANITIZER_CUT_EXT_LANG,
     "tp_harvest": TP_HARVEST_EXT_LANG,
-    "call_graph": CALL_GRAPH_EXT_LANG,
+    "call_graph": _call_graph_route_map(),
     "cvefix": CVEFIX_EXT_LANG,
     "concepts": CONCEPTS_EXT_LANG,
     "joern": JOERN_EXT_LANG,
@@ -522,3 +552,135 @@ class TestDiscoveryUsesInventoryMap:
         assert not hasattr(discovery, "_LANG_MAP")
         assert discovery._detect_lang("x/y.tsx") == LANGUAGE_MAP[".tsx"]
         assert discovery._detect_lang("x/y.unknownext") == ""
+
+
+class TestCallGraphCanonicalRouting:
+    def test_every_extension_passes_canonical_language_to_consumer(self, monkeypatch):
+        observed = []
+        sentinel = object()
+        def record(language):
+            observed.append(language)
+            return sentinel
+        monkeypatch.setattr(call_graph, "_extractor_for_language", record)
+        for extension, language in LANGUAGE_MAP.items():
+            assert call_graph._extractor_for(extension) is sentinel
+            assert observed[-1] == language
+            assert call_graph._extractor_for(extension.upper()) is sentinel
+            # GNU's case-sensitive .C spelling is C++ before the usual fold.
+            assert observed[-1] == ("cpp" if extension == ".c" else language)
+        assert call_graph._extractor_for(".unknown-extension") is sentinel
+        assert observed[-1] is None
+
+    def test_supported_aliases_select_actual_maintained_extractors(self):
+        assert call_graph._extractor_for(".c") is call_graph.extract_call_graph_c
+        assert call_graph._extractor_for(".C") is call_graph.extract_call_graph_cpp
+        assert call_graph._extractor_for(".pyw") is call_graph.extract_call_graph_python
+        assert call_graph._extractor_for(".jsx") is call_graph.extract_call_graph_javascript
+        for extension, language in ((".mts", "typescript"), (".cts", "typescript"),
+                                    (".tsx", "tsx")):
+            extractor = call_graph._extractor_for(extension)
+            assert isinstance(extractor, partial)
+            assert extractor.func is call_graph.extract_call_graph_javascript
+            assert extractor.args == () and extractor.keywords == {"language": language}
+        assert call_graph._extractor_for(".unknown-extension") is None
+        assert not hasattr(call_graph, "_EXT_TO_LANGUAGE")
+
+
+class TestCodeqlGuiPythonRoutingPolicy:
+    def test_gui_python_requires_explicit_hint_for_known_database(self, tmp_path):
+        from core.audit.codeql_dbs import CodeqlDbRouter
+
+        database = tmp_path / "python-db"
+        database.mkdir()
+        (database / "codeql-database.yml").write_text("primaryLanguage: python\n")
+        router = CodeqlDbRouter([database])
+        assert LANGUAGE_MAP[".pyw"] == "python"
+        assert ".pyw" not in CODEQL_EXT_LANGUAGE
+        assert router.for_file("application.py") == str(database)
+        assert router.for_file("application.pyw") is None
+        assert router.for_file("application.pyw", language_hint="python") == str(database)
+        assert router.for_file("application.pyw", language_hint="cpp") is None
+        assert router.for_file("application.py", language_hint="cpp") == str(database)
+
+
+class TestOptionalToolAliasAdmissionPolicies:
+    """Exercise existing fallback APIs without launching optional tools."""
+
+    def test_dark_module_suffixes_do_not_select_witness_lane(self):
+        from core.audit.dark_verify._types import language_for_file
+
+        assert language_for_file("unit.ts") == "typescript"
+        assert language_for_file("unit.pyw") == "python"
+        for suffix in (".mts", ".cts", ".unknown"):
+            assert language_for_file("unit" + suffix) is None
+
+    def test_hypothesis_generic_and_explicit_inventory_probe_are_distinct(self):
+        from core.audit.hypothesis_mapping import (
+            semgrep_language_for, semgrep_probed_language,
+        )
+
+        for suffix, hint in ((".pyw", "python"), (".mts", "typescript"),
+                             (".cts", "typescript")):
+            path = "unit" + suffix
+            assert semgrep_language_for(path) == "generic"
+            assert semgrep_probed_language(path, None) is None
+            assert semgrep_probed_language(path, hint) == hint
+            assert semgrep_probed_language(path, "unsupported-language") is None
+        assert semgrep_language_for("unit.py") == "python"
+        assert semgrep_probed_language("unit.py", "typescript") is None
+
+    def test_harvest_and_fixture_language_aliases_remain_unadmitted(self):
+        from core.concepts.compiler import _fixture_language
+        from core.tp_harvest.candidates import language_for
+
+        assert language_for("unit.py") == "python"
+        assert _fixture_language(".py") == "Python"
+        for suffix in (".pyw", ".mts", ".cts", ".unknown"):
+            assert language_for("unit" + suffix) is None
+            assert _fixture_language(suffix) is None
+
+    def test_joern_default_is_not_curated_suffix_membership(self, tmp_path):
+        from packages.joern.lang_config import (
+            detect_language, supported_source_extensions,
+        )
+
+        supported = supported_source_extensions()
+        assert ".py" in supported and ".ts" in supported
+        for suffix in (".pyw", ".mts", ".cts", ".unknown"):
+            path = tmp_path / ("unit" + suffix)
+            path.write_text("owned source fixture\n")
+            assert suffix not in supported
+            assert detect_language(str(path)) == "python"
+
+    def test_pack_applicability_unknown_aliases_do_not_invent_language(self, monkeypatch, tmp_path):
+        from types import SimpleNamespace
+        from core.run import target_types
+
+        for suffix in (".pyw", ".mts", ".cts"):
+            monkeypatch.setattr(target_types, "load",
+                                lambda _path, suffix=suffix: SimpleNamespace(file_extensions=[suffix]))
+            assert _scanner._target_semgrep_languages(tmp_path) == []
+        monkeypatch.setattr(target_types, "load",
+                            lambda _path: SimpleNamespace(file_extensions=[".mts", ".py"]))
+        assert _scanner._target_semgrep_languages(tmp_path) == ["python"]
+        assert _scanner._target_semgrep_languages(None) == []
+
+    def test_codeql_language_hint_and_default_are_not_index_membership(self):
+        from packages.llm_analysis.dataflow_validation import (
+            _finding_language, _pick_adapter_for_finding,
+        )
+
+        python_adapter, javascript_adapter, default_adapter = object(), object(), object()
+        adapters = {"python": python_adapter, "javascript": javascript_adapter}
+        for suffix, hint, expected in ((".pyw", "python", python_adapter),
+                                       (".mts", "javascript", javascript_adapter),
+                                       (".cts", "javascript", javascript_adapter)):
+            finding = {"file_path": "unit" + suffix}
+            assert _finding_language(finding) is None
+            assert _pick_adapter_for_finding(finding, adapters) is None
+            hinted = {**finding, "language": hint}
+            assert _finding_language(hinted) == hint
+            assert _pick_adapter_for_finding(hinted, adapters) is expected
+            assert _pick_adapter_for_finding(
+                finding, {**adapters, "_default": default_adapter}) is default_adapter
+        assert _finding_language({"file_path": "unit.py", "language": "javascript"}) == "python"
