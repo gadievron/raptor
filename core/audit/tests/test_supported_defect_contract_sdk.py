@@ -1,0 +1,104 @@
+"""Generic source/response noncoercion through original native SDK pipeline.
+Controlled replies are transport controls, not fixture verdict labels.
+"""
+from contextlib import ExitStack
+import json
+import pytest
+from core.audit import orchestrator as orch, pipeline, primary_review_input as primary
+from core.audit.resume import save_run_config
+from core.audit.run_lock import acquire_run_lock
+from core.audit.tests.test_ordinary_primary_durable_G import closed_optional_metadata as closed_optional_metadata
+from core.inventory import build_inventory, save_checklist
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
+from core.run.metadata import tracked_run
+from core.testing.audit_shutdown import isolated_audit_shutdown
+SOURCES={
+ 'local':'export function inspect_value(value) {\n const local={value};\n}',
+ 'passed':'export function inspect_value(value, consume) {\n const local={value};\n consume(local);\n}',
+ 'returned':'export function inspect_value(value) {\n const local={value};\n return local;\n}',
+}
+@pytest.mark.slow
+@pytest.mark.parametrize('language,suffix',[('javascript','.js'),('typescript','.ts')])
+@pytest.mark.parametrize('variant',list(SOURCES))
+@pytest.mark.parametrize('status',['clean','suspicious','finding'])
+def test_supported_defect_contract_native_sdk_preserves_source_and_response(
+        sdk_clients,tmp_path,monkeypatch,language,suffix,variant,status):
+    target,out=tmp_path/'target',tmp_path/'run'
+    target.mkdir()
+    file='unit'+suffix
+    (target/file).write_text(SOURCES[variant])
+    inv=build_inventory(str(target),str(out),parallel=False,scope=[file])
+    save_checklist(out,inv)
+    model='claude-haiku-4-5-20251001'
+    save_run_config(out,{'target_path':str(target.resolve()),'models':['anthropic/'+model],
+        'scope':[file],'functions':['inspect_value'],'pins':[file+':inspect_value'],'budget':1,
+        'max_cost_usd':2.0,'max_calls':1,'max_tokens':300000,'unit_model_call_limit':1,
+        'max_seconds':600,'max_workers':1,'review_passes':1})
+    # No target tool execution, no proof witnesses. Native reference creation,
+    # context formatting/fit/delivery, source binding and SDK owner stay real.
+    monkeypatch.setattr(orch,'_run_mechanical_detectors',lambda *a,**k: ({},set()))
+    monkeypatch.setattr(orch,'_resolve_joern_evidence_raw',lambda *a,**k: ({},None))
+    monkeypatch.setattr(orch,'_hypothesis_to_tool_chain',lambda *a,**k: [])
+    monkeypatch.setattr(orch,'_sweep_validate',lambda outcome,*a,**k: outcome)
+    monkeypatch.setattr(orch,'_proactive_validate',lambda outcome,*a,**k: outcome)
+    lock=acquire_run_lock(out,'native conditional DOM reference transport regression')
+    assert lock is not None and lock.held
+    with ExitStack() as lifetime:
+        lifetime.callback(lock.release)
+        lifetime.enter_context(tracked_run(out,'audit',target=str(target.resolve())))
+        bundle=sdk_clients('anthropic',run_dir=out,cap=2,max_calls=1,token_cap=300000,
+                           model_name=model,max_output_tokens=8192)
+        captured=[]
+        def wire(request):
+            receipt=primary._active_primary.get()
+            assert receipt is not None and primary.native_primary_input(receipt.context) is receipt
+            assert receipt.owner.occurrence==(file,'inspect_value',1)
+            captured.append(json.loads(request.content))  # body only, never headers
+        # Pure metadata probe: neither diagnosis is claimed correct for any
+        # variant. Inert SDK response stays unchanged by this reference note.
+        hypothesis='Controlled transport candidate, not an adjudicated defect.'
+        supplied={'status':status,'cwe':'' if status=='clean' else 'CWE-20',
+            'body':'Controlled source-independent response metadata.',
+            'hypothesis':'' if status=='clean' else hypothesis,
+            'hypotheses':[] if status=='clean' else [{'mechanism':hypothesis,'confidence':'high'}],
+            'verdict_rationale':'Controlled response; applicability remains unestablished.',
+            'counter_hypothesis':'','counter_direction':'refutes_vuln',
+            'reading_list':[],'language_reference_requests':[],'caller_context_requests':[]}
+        def transform(response):
+            for block in response['content']:
+                if block['type']=='tool_use':block['input']=supplied.copy()
+                elif block['type']=='text':block['text']=json.dumps(supplied)
+            return response
+        bundle.state['handler'],bundle.state['transform']=wire,transform
+        monkeypatch.setattr(pipeline,'_make_llm_client',lambda opts:(bundle.client,[model],model))
+        opts=pipeline.AuditPipelineOpts(target_path=target,out_dir=out,inventory=inv,
+            scope=[file],functions=['inspect_value'],pins=[file+':inspect_value'],budget=1,force=True,
+            models=['anthropic/'+model],max_cost_usd=2,max_calls=1,max_tokens=300000,
+            unit_model_call_limit=1,max_seconds=600,max_workers=1,review_passes=1,batch_sloc_threshold=0,
+            dynamic_validation=False,automatic_witnesses=False,validate=False,no_binary_oracle=True,
+            auto_siblings=False,joern_overrides={'enabled':False},no_study_libraries=True,
+            study_concept_seeding=False,cross_entry='off',open_discovery=False,rank_gaps=False,
+            verdict_reuse=False,iris=False,sage_recall=False,library_replay=False,cross_run_import=False,
+            domain_model_import=False,annotations_read=False,triage=False,vendored_triage=False,
+            prefilter_skip=False,pre_scan=False,on_demand_synthesis=False,immediate_verify=False)
+        with isolated_audit_shutdown(orch):result=pipeline.run_audit_pipeline(opts)
+        request,=captured
+        text='\n'.join(block['text'] for message in request['messages']
+            for block in (message['content'] if isinstance(message['content'],list)
+                          else [{'type':'text','text':message['content']}]) if block.get('type')=='text')
+        assert SOURCES[variant] in text
+        if variant=='passed':assert 'consume(local)' in text
+        elif variant=='returned':assert 'return local' in text
+        system=json.dumps(request.get('system'),ensure_ascii=False)
+        schema=json.dumps(request.get('tools',[]),ensure_ascii=False)
+        assert 'source-supported defect or anomaly' in system and 'source-supported defect or anomaly' in schema
+        assert 'evidenced causal path' in system and 'evidenced causal path' in schema
+        assert 'genuinely incomplete scope' in system
+        # Observe unchanged actual source and original response across ALL
+        # controlled statuses; source variants carry no expected gold verdict.
+        assert (target/file).read_text()==SOURCES[variant]
+        outcome,=result.outcomes
+        assert outcome.review_result['status']==supplied['status']
+        assert outcome.review_result['cwe']==supplied['cwe']
+        assert outcome.review_result['body']==supplied['body']
+        assert bundle.client._attempt_reservation_store.pending()==[]
