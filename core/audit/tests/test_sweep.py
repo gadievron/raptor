@@ -2395,13 +2395,17 @@ class TestSemgrepPatternChainEntry:
         monkeypatch.setattr(
             "core.audit.orchestrator.run_semgrep_sweep", boom,
         )
+        (tmp_path / "a.c").write_text("int f(void) { return 0; }\n")
+        config = OrchestratorConfig(target_path=tmp_path, out_dir=None)
+        _bind_chain_inventory(config, "a.c")
         errored: set = set()
         confirmed = _run_tool_chain(
             [{"type": "semgrep", "config": {}}],
-            config=OrchestratorConfig(target_path=tmp_path, out_dir=None),
+            config=config,
             file_path="a.c",
             function_name="f",
-            source="",
+            source="int f(void) { return 0; }",
+            line_start=1,
             hypothesis="h",
             errored_types=errored,
         )
