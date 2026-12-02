@@ -84,12 +84,27 @@ class ExternalValidatorRunner:
         policy: WebExecutionPolicy,
         reveal_secrets: bool = False,
         nuclei_config: NucleiConfig | None = None,
+        user_agent: str | None = None,
     ) -> None:
         self.base_url = base_url
         self.out_dir = out_dir
         self.policy = policy
         self.reveal_secrets = reveal_secrets
         self.nuclei_config = nuclei_config or NucleiConfig()
+        # The run's wire-profile UA, merged into the nuclei headers
+        # file unless an operator header already names one. Measured:
+        # a -H User-Agent wins over template-set UAs, so one header
+        # covers the whole template run.
+        if user_agent and not any(
+            header.split(":", 1)[0].strip().lower() == "user-agent"
+            for header in self.nuclei_config.headers
+        ):
+            from dataclasses import replace
+            self.nuclei_config = replace(
+                self.nuclei_config,
+                headers=(f"User-Agent: {user_agent}",
+                         *self.nuclei_config.headers),
+            )
 
     def run(
         self,

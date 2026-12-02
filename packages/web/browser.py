@@ -111,6 +111,7 @@ class BrowserEngine:
         cookies: dict[str, str] | None = None,
         extra_headers: dict[str, str] | None = None,
         allow_unsandboxed_chromium: bool = False,
+        user_agent: str | None = None,
     ) -> None:
         self._launch_kwargs = _launch_options(allow_unsandboxed_chromium=allow_unsandboxed_chromium)
         self._driver_scope: AbstractContextManager[Any] | None = None
@@ -120,6 +121,11 @@ class BrowserEngine:
         self._screenshots_dir = screenshots_dir
         self._cookies = dict(cookies or {})
         self._extra_headers = dict(extra_headers or {})
+        # The run's wire-profile UA. None keeps Chromium's own string
+        # (probe paths); the scanner always passes the sealed value so
+        # browser traffic carries the same attribution as library
+        # traffic.
+        self._user_agent = user_agent
         # playwright objects typed Any: the dependency is optional and
         # import-guarded, so its types can't appear in annotations.
         self._pw: Any = None
@@ -164,10 +170,13 @@ class BrowserEngine:
                     cdp.detach()
             # service_workers="block": a worker's fetches bypass page-level
             # routing; nothing the scan renders needs one.
-            self._context = self._browser.new_context(
-                ignore_https_errors=True,
-                service_workers="block",
-            )
+            context_kwargs: dict[str, Any] = {
+                "ignore_https_errors": True,
+                "service_workers": "block",
+            }
+            if self._user_agent:
+                context_kwargs["user_agent"] = self._user_agent
+            self._context = self._browser.new_context(**context_kwargs)
             self._context.set_default_timeout(self._timeout_ms)
             self._context.route("**/*", self._route_gate)
             # WebSocket connections never enter context.route — gate them

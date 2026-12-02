@@ -28,6 +28,7 @@ from typing_extensions import Self
 
 from core.http.hosts import canonical_transport_host
 from core.logging import get_logger
+from core.run.wire_profile import WireProfile, default_wire_profile
 from core.security.redaction import redact_secrets
 
 from packages.web.origin import origin_of
@@ -242,7 +243,8 @@ class WebClient:
     def __init__(self, base_url: str, timeout: int = 30, rate_limit: float = 0.5,
                  verify_ssl: bool = True, reveal_secrets: bool = False,
                  block_private_ips: bool = True,
-                 execution_policy: "WebExecutionPolicy | None" = None) -> None:
+                 execution_policy: "WebExecutionPolicy | None" = None,
+                 wire_profile: "WireProfile | None" = None) -> None:
         self.base_url = base_url.rstrip('/')
         self.timeout = timeout
         self.rate_limit = rate_limit  # Seconds between requests
@@ -274,11 +276,16 @@ class WebClient:
         self.block_private_ips = block_private_ips
         self.execution_policy = execution_policy
 
+        # The run's sealed wire profile drives the session's
+        # presentation headers. Programmatic/test construction without
+        # a profile mints a fresh default-mode one — byte-compatible
+        # with the historic hardcoded UA.
+        self.wire_profile = wire_profile or default_wire_profile()
+
         # Session for cookie management
         self.session = requests.Session()
-        self.session.headers.update({
-            'User-Agent': 'RAPTOR Security Scanner (Authorized Testing)',
-        })
+        self.session.headers.update(
+            dict(self.wire_profile.headers("document")))
 
         # Loopback / private-IP scan targets are on the local segment
         # by definition — routing them through a corporate proxy

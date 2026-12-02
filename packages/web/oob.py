@@ -167,6 +167,17 @@ class OobListener:
             # socket timeout as end-of-conversation.
             timeout = _CONNECTION_TIMEOUT_S
 
+            def send_response(self, code: int,
+                              message: str | None = None) -> None:
+                # Neutral minimal banner: the stock
+                # "Server: BaseHTTP/x Python/3.x" header fingerprints
+                # the listener to anything that can reach the callback
+                # URL. Omit the Server header entirely (common for
+                # LBs/CDNs) rather than impersonate a product.
+                self.log_request(code)
+                self.send_response_only(code, message)
+                self.send_header("Date", self.date_time_string())
+
             def _serve(self) -> None:
                 listener._record(self)
                 body = b"ok"

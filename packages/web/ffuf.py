@@ -178,10 +178,34 @@ class FfufConfig:
 class FfufRunner:
     """Run ffuf against a single in-scope target origin."""
 
-    def __init__(self, base_url: str, out_dir: Path, reveal_secrets: bool = False) -> None:
+    def __init__(self, base_url: str, out_dir: Path, reveal_secrets: bool = False,
+                 user_agent: str | None = None) -> None:
         self.base_url = base_url.rstrip("/")
         self.out_dir = out_dir
         self.reveal_secrets = reveal_secrets
+        # The run's wire-profile UA, merged into every launch unless an
+        # operator header already names one. Without it ffuf announces
+        # its own product string, splitting the scan's attribution on
+        # exactly the discovery phase.
+        self.user_agent = user_agent
+
+    def _with_wire_ua(self, config: FfufConfig) -> FfufConfig:
+        """Merge the wire-profile UA into the config headers.
+
+        An operator-supplied User-Agent header wins (case-insensitive):
+        explicit per-tool input beats the resolved profile. Measured: a
+        -H / TOML header overrides ffuf's default UA in every launch
+        mode, including -request file mode.
+        """
+        if not self.user_agent:
+            return config
+        for header in config.headers:
+            if header.split(":", 1)[0].strip().lower() == "user-agent":
+                return config
+        return replace(
+            config,
+            headers=(f"User-Agent: {self.user_agent}", *config.headers),
+        )
 
     def _origin(self, url: str) -> tuple[str, str, int]:
         return origin_of(url)
@@ -1106,6 +1130,7 @@ class FfufRunner:
                 else None
             ),
         )
+        config = self._with_wire_ua(config)
 
         target_host = (urlparse(self.base_url).hostname or "").lower()
         if not target_host:

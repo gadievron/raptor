@@ -41,6 +41,11 @@ from core.context_guard import build_web_context_guard_report
 from core.json import append_jsonl, save_json
 from core.logging import get_logger
 from core.run.safe_io import safe_run_mkdir
+from core.run.wire_profile import (
+    WireProfile,
+    default_wire_profile,
+    write_wire_profile,
+)
 from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError
 from packages.web.auth import AuthenticationError, make_auth_manager
 from packages.web.checks import registry
@@ -185,6 +190,7 @@ class WebScanner:
         origin_verify: str | None = None,
         allow_unsandboxed_chromium: bool = False,
         report_options=None,
+        wire_profile: WireProfile | None = None,
     ) -> None:
         import time
 
@@ -195,6 +201,12 @@ class WebScanner:
         self.out_dir = out_dir or Path("out") / f"web_scan_{int(time.time())}"
         self.out_dir.parent.mkdir(parents=True, exist_ok=True)
         safe_run_mkdir(self.out_dir)
+        # The run's sealed wire profile: main() passes the resolved
+        # one; programmatic construction mints a fresh default-mode
+        # profile. Persisted immediately as the run's audit/replay
+        # record (sub-stages load it, never re-mint).
+        self.wire_profile = wire_profile or default_wire_profile()
+        write_wire_profile(self.wire_profile, self.out_dir)
         self.auth_manager = auth_manager
         self.reveal_secrets = reveal_secrets
         self.max_depth = max_depth
@@ -259,6 +271,7 @@ class WebScanner:
         # policy as "origin checks only".
         self.client.execution_policy = self.execution_policy
         self.client.rate_limit = rate_limit
+        self._apply_wire_profile(self.client)
         if self.origin_verify is not None:
             from packages.web.origin_verify import HEADER_NAME
             self.client.session.headers[HEADER_NAME] = self.origin_verify
@@ -585,6 +598,7 @@ class WebScanner:
                 self.base_url,
                 self.out_dir,
                 reveal_secrets=self.reveal_secrets,
+                user_agent=self.wire_profile.user_agent,
             ).run(ffuf_config)
             self._external_tool_results.append(result)
             # Wordlist-effectiveness prior for SAGE: name only, never
@@ -1002,6 +1016,17 @@ class WebScanner:
         self._phases_completed.append("auth_checks")
         return findings
 
+    def _apply_wire_profile(self, client: WebClient) -> None:
+        """Stamp the scan's sealed profile onto a client.
+
+        Post-construction, like execution_policy: test doubles that pin
+        the WebClient constructor signature stay valid, and every
+        client in the scan presents the same wire identity.
+        """
+        client.wire_profile = self.wire_profile
+        client.session.headers.update(
+            dict(self.wire_profile.headers("document")))
+
     def _make_principal_client(self) -> WebClient:
         """A fresh client (separate cookie jar) sharing the scan's scope."""
         client = WebClient(
@@ -1012,6 +1037,7 @@ class WebScanner:
         )
         client.execution_policy = self.execution_policy
         client.rate_limit = self._client_rate_limit
+        self._apply_wire_profile(client)
         if self.origin_verify is not None:
             from packages.web.origin_verify import HEADER_NAME
             client.session.headers[HEADER_NAME] = self.origin_verify
@@ -1492,6 +1518,7 @@ class WebScanner:
                     self.base_url,
                     self.out_dir,
                     reveal_secrets=self.reveal_secrets,
+                    user_agent=self.wire_profile.user_agent,
                 ).run(config)
             except (ValueError, OSError) as e:
                 logger.warning(
@@ -1790,6 +1817,7 @@ class WebScanner:
             extra_headers=headers,
             screenshots_dir=screenshots,
             allow_unsandboxed_chromium=self.allow_unsandboxed_chromium,
+            user_agent=self.wire_profile.user_agent,
         )
 
     def _phase_browser_crawl(self, crawl_data: dict) -> None:
@@ -2540,6 +2568,7 @@ class WebScanner:
             policy=self.execution_policy,
             reveal_secrets=self.reveal_secrets,
             nuclei_config=nuclei_config,
+            user_agent=self.wire_profile.user_agent,
         )
         self._external_validation_results = runner.run(
             findings, self.external_validators,
@@ -3010,6 +3039,7 @@ class WebScanner:
 
         result = {
             "target": self.base_url,
+            "wire_profile": self.wire_profile.to_dict(),
             "browser_isolation": {
                 "requested": self.use_browser,
                 "outer_sandbox": "required",
@@ -3240,6 +3270,25 @@ Examples:
     parser.add_argument("--max-depth", type=int, default=3, help="Maximum crawl depth (default: 3)")
     parser.add_argument("--max-pages", type=int, default=100, help="Maximum pages to crawl (default: 100)")
     parser.add_argument("--insecure", action="store_true", help="Skip SSL/TLS certificate verification (INSECURE but you know what you are doing, right?)")
+    parser.add_argument(
+        "--user-agent",
+        default=None,
+        help=(
+            "Wire-profile User-Agent policy: 'default' (the RAPTOR "
+            "scanner banner, announced on every target-facing surface), "
+            "'auto' (Chrome-shaped presentation), or a manual UA string. "
+            "Overrides the project 'user-agent' setting and tuning.json."
+        ),
+    )
+    parser.add_argument(
+        "--ua-tag",
+        default=None,
+        help=(
+            "Engagement tag appended to the User-Agent (never replacing "
+            "it), e.g. 'PT 12345'. 1-64 chars of [A-Za-z0-9 ._/-]. "
+            "Overrides the project 'ua-tag' setting."
+        ),
+    )
     parser.add_argument(
         "--ffuf-wordlist",
         action="append",
@@ -3816,11 +3865,25 @@ def main():
     from core.run.pin import bootstrap_process_pin
     bootstrap_process_pin(out_dir)
 
+    # Resolve and seal the run's wire profile (flag -> project setting
+    # -> tuning.json -> default) after the pin bootstrap so the project
+    # layer reads the RUN's project. A bad operator value is a loud
+    # parse-style error, never a silent fallback.
+    from core.run.wire_profile import WireProfileError, resolve_wire_profile
+    try:
+        wire_profile = resolve_wire_profile(
+            args.user_agent, args.ua_tag, run_dir=out_dir,
+        )
+    except WireProfileError as exc:
+        parser.error(str(exc))
+
     print("\n" + "=" * 70)
     print("RAPTOR WEB APPLICATION SECURITY SCANNER")
     print("=" * 70)
     print(f"Target: {args.url}")
     print(f"Output: {out_dir}")
+    print(f"User-Agent: {wire_profile.user_agent} "
+          f"(mode: {wire_profile.ua_mode})")
     print(f"Max depth: {args.max_depth}")
     print(f"Max pages: {args.max_pages}")
     print("=" * 70 + "\n")
@@ -3881,6 +3944,7 @@ def main():
         origin_verify=origin_verify,
         allow_unsandboxed_chromium=bool(args.allow_unsandboxed_chromium),
         report_options=report_options,
+        wire_profile=wire_profile,
     )
 
     try:
