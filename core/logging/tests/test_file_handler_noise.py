@@ -164,12 +164,34 @@ class TestRaptorLoggerWiring:
         for handler in self._file_handlers():
             assert pattern.search(handler.baseFilename)
 
-    def test_emitted_audit_file_is_owner_only_on_disk(self):
-        raptor = core_logging.RaptorLogger()
-        raptor.info("audit-trail permission probe write")
-        for handler in self._file_handlers():
-            assert os.path.exists(handler.baseFilename)
-            assert _group_other_bits(handler.baseFilename) == 0
+    def test_emitted_audit_file_is_owner_only_on_disk(self, tmp_path):
+        import pytest
+        from core.testing.logging_state import isolated_cli_logging
+
+        # Test the actual constructor with owned output and an explicit file
+        # threshold, independently of the runner's inherited CRITICAL default.
+        log_dir = tmp_path / "logs"
+        log_dir.mkdir()
+        logger = logging.getLogger("raptor")
+        with isolated_cli_logging(logger_names=("raptor",)), pytest.MonkeyPatch.context() as owned:
+            owned.setenv("RAPTOR_LOG_FILE_LEVEL", "INFO")
+            owned.setattr(core_logging.RaptorConfig, "LOG_DIR", log_dir)
+            owned.setattr(core_logging.RaptorLogger, "_initialized", False)
+            owned.setattr(logger, "handlers", [])
+            try:
+                raptor = core_logging.RaptorLogger()
+                handlers = self._file_handlers()
+                assert len(handlers) == 1
+                assert handlers[0].level == logging.INFO
+                assert not os.path.exists(handlers[0].baseFilename)
+                raptor.info("audit-trail permission probe write")
+                for handler in handlers:
+                    assert os.path.dirname(handler.baseFilename) == str(log_dir)
+                    assert os.path.exists(handler.baseFilename)
+                    assert _group_other_bits(handler.baseFilename) == 0
+            finally:
+                for handler in logger.handlers:
+                    handler.close()
 
 
 def test_graph_import_does_not_initialize_analysis_storage(tmp_path):
