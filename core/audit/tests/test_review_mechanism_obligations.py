@@ -35,7 +35,8 @@ def test_original_native_prompt_keeps_independent_premises_and_explicit_source_r
                 context='Understand the observed target declaration used by caller.', priority='normal')]
         _reply(bundle, _encode(payload, schema))
         review = make_review_fn(bundle.client, schema=REVIEW_SCHEMA,
-                                blind_schema=REVIEW_SCHEMA_BLIND, escalate_clean=False)
+                                blind_schema=REVIEW_SCHEMA_BLIND, escalate_clean=False,
+                                model_name=bundle.client.config.primary_model.model_name)
         selected = runtime.wrap_primary_source_review(review)
         def unit(gap):
             issued = runtime._resume_original_issued_unit(runtime._gap_key(gap))
@@ -45,6 +46,7 @@ def test_original_native_prompt_keeps_independent_premises_and_explicit_source_r
         assert result.status == 'clean'  # Guidance never manufactures a positive.
         wire, = bundle.state['requests']
         body = json.loads(wire.content)
+        assert body["max_tokens"] == bundle.client.config.primary_model.max_tokens == 16
         system = _system_text(body)
         assert 'Missing information proves neither safety nor a bug' in system
         assert 'Refuting one mechanism does not refute another' in system
