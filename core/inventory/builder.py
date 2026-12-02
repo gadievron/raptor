@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from core.build.macro_config import extract_build_tus, extract_macro_config
+from core.build.macro_config import extract_build_tus, extract_source_macro_configs
 from core.build.rust_modules import extract_rust_crate_modules
 from core.config import RaptorConfig
 from core.hash import sha256_bytes, sha256_string
@@ -739,10 +739,9 @@ def build_inventory(
     Returns:
         Inventory dict (also saved to ``<output_dir>/checklist.json``).
     """
-    # Build macro config once (compile_commands.json / .config). Drives
-    # config-aware #ifdef resolution in each file's TranslationView. Empty
-    # (and inert) when no build artifacts are present or in isolation mode.
-    macro_config = extract_macro_config(target_path)  # type: ignore[arg-type]
+    # Command flags belong to one translation unit/configuration, never a
+    # project-wide union. Headers without exact rows retain unknown facts.
+    macro_config = extract_source_macro_configs(target_path)  # type: ignore[arg-type]
     if allow_unreachable:
         macro_config = None  # type: ignore[assignment]
     # Translation-unit set (compile_commands membership), built once for the
@@ -2098,10 +2097,12 @@ def _process_single_file(
         # Metrics (sloc, line_count, sha256) and text scanners
         # (detect_dead_scopes / detect_module_load_abort) keep using the
         # real `content`; only the tree-sitter / AST parse uses parse_text.
+        selected_config = (macro_config.for_source(filepath)
+                           if hasattr(macro_config, "for_source") else macro_config)
         view = preprocess_view(
             str(filepath), language, content,  # type: ignore[arg-type]
             allow_unreachable=allow_unreachable,
-            config=macro_config,
+            config=selected_config,
         )
         parse_text = view.parse_text
         tree_cache: dict[str, Any] = {}

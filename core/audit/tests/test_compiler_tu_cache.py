@@ -75,7 +75,7 @@ def sandbox_stub(monkeypatch):
         return SimpleNamespace(
             returncode=state["returncode"],
             stdout="",
-            stderr=json.dumps(state["diags"]),
+            stderr=state.get("stderr", json.dumps(state["diags"])),
         )
 
     monkeypatch.setattr("core.sandbox.context.run", fake_sandbox_run)
@@ -492,3 +492,21 @@ def test_cache_hash_refuses_final_component_symlink(tmp_path):
     alias = tmp_path / 'alias.c'
     alias.symlink_to(source)
     assert compiler_sweep._tu_cache_key([FAKE_GCC, str(alias)], alias) is None
+
+
+@pytest.mark.parametrize("stderr", ["cc1: internal compiler error: aborted", "compiler diagnostic " * 2000])
+def test_signal_error_keeps_bounded_diagnostics_without_evidence_or_cache(
+        tmp_path, sandbox_stub, stderr):
+    target = _target(tmp_path, _UAF_SOURCE)
+    sandbox_stub["returncode"] = -6
+    sandbox_stub["stderr"] = stderr
+    result = _sweep(target)
+    assert result.outcome == "error" and not result.matches
+    assert result.details["termination_signal"] == 6
+    assert result.raw_output and stderr.startswith(result.raw_output)
+    assert len(result.raw_output) <= 20000
+    sandbox_stub["returncode"] = 0
+    sandbox_stub["stderr"] = "[]"
+    second = _sweep(target)
+    assert len(_analysis_calls(sandbox_stub)) == 2
+    assert second.outcome != "error"

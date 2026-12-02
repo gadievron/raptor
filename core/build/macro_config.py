@@ -107,6 +107,108 @@ class MacroConfig:
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
+@dataclass(frozen=True)
+class SourceMacroConfigs:
+    """Data-only macro selection for captured translation-unit variants.
+
+    Missing sources, including headers without their own command row, have no
+    known macro facts. This does not verify a build or grant tool execution.
+    """
+
+    configs: dict[str, MacroConfig] = field(default_factory=dict)
+    capture_fingerprint: str = ""
+    issues: tuple[str, ...] = ()
+    source: str = "compile_commands.json"
+
+    def __bool__(self) -> bool:
+        # Even an unusable database must invalidate prior configured views.
+        return True
+
+    def fingerprint(self) -> str:
+        return self.capture_fingerprint
+
+    def for_source(self, source: str | Path) -> MacroConfig:
+        # Lexical absolute paths only: selecting facts must not open includes
+        # or resolve a target-controlled path outside the captured root.
+        import os
+        key = os.path.normpath(os.path.abspath(source))
+        config = self.configs.get(key)
+        if config is None:
+            return MacroConfig(source="compile_commands.json:unknown")
+        return MacroConfig(dict(config.defined), config.undefined, config.source)
+
+
+def _agreed_macro_config(variants: list[MacroConfig]) -> MacroConfig:
+    """Only facts present with the same meaning in every variant survive."""
+    if not variants:
+        return MacroConfig(source="compile_commands.json:unknown")
+    defined = {name: value for name, value in variants[0].defined.items()
+               if all(other.defined.get(name) == value for other in variants[1:])}
+    undefined = frozenset(name for name in variants[0].undefined
+                          if all(name in other.undefined for other in variants[1:]))
+    return MacroConfig(defined, undefined, "compile_commands.json:translation-unit")
+
+
+def extract_source_macro_configs(target: Path) -> SourceMacroConfigs | MacroConfig:
+    """Read bounded command data and select per-source consensus macro facts.
+
+    A located unusable row vetoes its source. A row whose source cannot be
+    located, an omitted entry or a malformed database vetoes all command facts:
+    silently dropping such a variant could erase a branch that is actually live.
+    No command, compiler, response file or header is executed or opened.
+    """
+    import hashlib
+    from core.inventory.compilation_plans import CompilationLimits, plan_compilation_database
+
+    target = Path(target)
+    candidates = _compile_commands_candidates(target) if target.is_dir() else []
+    if not candidates:
+        # Preserve Kconfig/absent behavior when there is no compile database.
+        return extract_macro_config(target)
+    limits = CompilationLimits()
+    raw = None
+    for path in candidates:
+        try:
+            raw = _read_bounded(path, limits.max_bytes)
+            break
+        except (OSError, ValueError, RecursionError):
+            continue
+    if raw is None:
+        return SourceMacroConfigs(capture_fingerprint="tu-macros:unavailable",
+                                  issues=("database-unavailable",))
+    capture = hashlib.sha256(raw.encode("utf-8", errors="replace")).hexdigest()
+    try:
+        root = str(target.absolute())
+        plans = plan_compilation_database(raw, source_root=root, limits=limits)
+    except (ValueError, RecursionError, UnicodeError):
+        return SourceMacroConfigs(capture_fingerprint="tu-macros:" + capture,
+                                  issues=("database-unusable",))
+    if plans.issues or plans.omitted_entries or any(plan.source is None for plan in plans.plans):
+        return SourceMacroConfigs(capture_fingerprint="tu-macros:" + capture,
+                                  issues=("database-incomplete",))
+    variants: dict[str, list[MacroConfig]] = {}
+    refused: set[str] = set()
+    for plan in plans.plans:
+        assert plan.source is not None  # Established by the full-plan rejection above.
+        # Output destinations do not affect preprocessing. This is the sole
+        # partial-plan exemption; unknown driver/preprocessor controls remain
+        # unusable even when some -D/-U operands were recovered before them.
+        # Forced headers can redefine those facts; their closure is unknown.
+        usable = ((plan.status == "admitted-data"
+                   or (plan.status == "partial" and plan.issues
+                       and set(plan.issues) == {"output-destination-not-admitted"}))
+                  and not any(option in ("-include", "-imacros")
+                              for option, _value in plan.context))
+        if not usable:
+            refused.add(plan.source)
+        else:
+            variants.setdefault(plan.source, []).append(plan.macro_config())
+    configs = {source: _agreed_macro_config(rows) for source, rows in variants.items()
+               if source not in refused}
+    return SourceMacroConfigs(configs, "tu-macros:" + capture,
+                              ("unusable-variants",) if refused else ())
+
+
 # A -D token: ``-DNAME`` | ``-DNAME=value``. Space-separated ``-D NAME`` is
 # handled by the tokenizer (a lone ``-D`` consumes the next token).
 # ASCII identifier class: C preprocessor macro names are ASCII; a
@@ -410,4 +512,5 @@ def extract_build_tus(target: Path) -> frozenset | None:
     return frozenset(tus) if tus else None
 
 
-__all__ = ["MacroConfig", "extract_build_tus", "extract_macro_config"]
+__all__ = ["MacroConfig", "SourceMacroConfigs", "extract_build_tus",
+           "extract_macro_config", "extract_source_macro_configs"]
