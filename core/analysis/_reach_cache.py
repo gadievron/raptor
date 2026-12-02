@@ -113,7 +113,9 @@ logger = logging.getLogger(__name__)
 # both extraction schemas participate in persisted adjacency identity.
 # V18: typed Go loss and generalized observations coexist without schema aliasing.
 # V19: Go file-level loss never synthesizes per-function uncertain callers.
-_CACHE_VERSION = 19
+# V20: regex-only language records retain call loss even without a graph.
+# Language and graph availability are semantic inputs to the persisted index.
+_CACHE_VERSION = 20
 
 # Test-override seam: when set (tests monkeypatch a tmp dir here) it
 # wins over the env-derived default. Production leaves it None so
@@ -138,7 +140,7 @@ def _cache_dir() -> Path:
 # entry of the same name. Also doubles as a cheap "is this a raptor
 # cache file" check before handing bytes to the JSON decoder. The
 # numeric suffix tracks ``_CACHE_VERSION``.
-_HEADER_MAGIC = b"RAPTOR-REACHABILITY-CACHE-V19\n"
+_HEADER_MAGIC = b"RAPTOR-REACHABILITY-CACHE-V20\n"
 
 # Suffix of current-format entries. Legacy ``.pickle`` entries are
 # never loaded, but eviction / clearing still sweeps them so retired
@@ -239,7 +241,7 @@ def compute_fingerprint(inventory: dict[str, Any]) -> str | None:
       * ``_CACHE_VERSION``                         — schema-shape salt
       * extractor identity (available grammars)    — extraction quality
       * inventory parse fingerprint               — producer/configuration
-      * sorted ``(path, sha256, symbol_schema)``    — content and identity shape
+      * sorted source/schema/language/graph state — content and identity shape
 
     Excluding ``mtime`` and other volatile fields is deliberate —
     two builds of the same source tree at different times should
@@ -279,11 +281,18 @@ def compute_fingerprint(inventory: dict[str, Any]) -> str | None:
         if any(not isinstance(value, int) or isinstance(value, bool)
                for value in (quality_schema, unresolved_schema)):
             return None
-        rows.append((path, sha, schema, quality_schema, unresolved_schema))
+        language = fr.get("language", "")
+        if not isinstance(language, str):
+            return None
+        try:
+            language.encode("utf-8")
+        except UnicodeError:
+            return None
+        rows.append((path, sha, schema, quality_schema, unresolved_schema, language, bool(graph)))
     if not rows:
         return None
     rows.sort()
-    for path, sha, schema, quality_schema, unresolved_schema in rows:
+    for path, sha, schema, quality_schema, unresolved_schema, language, graph_present in rows:
         digest.update(path.encode("utf-8"))
         digest.update(b"\0")
         digest.update(sha.encode("ascii"))
@@ -293,6 +302,10 @@ def compute_fingerprint(inventory: dict[str, Any]) -> str | None:
         digest.update(str(quality_schema).encode("ascii"))
         digest.update(b"\0")
         digest.update(str(unresolved_schema).encode("ascii"))
+        digest.update(b"\0")
+        digest.update(language.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(b"1" if graph_present else b"0")
         digest.update(b"\n")
     return digest.hexdigest()
 

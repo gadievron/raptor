@@ -339,6 +339,17 @@ def _get_bo_item_index(
 _MAX_IMPORT_BOUND_SEGMENTS = 32
 
 
+def _regex_source_call_loss(file_record: dict) -> bool:
+    """Current regex-only producers cannot establish call-graph absence.
+
+    Physical names/spans are useful review units, but these languages have
+    no admitted semantic call-graph producer. A legacy or caller-supplied
+    placeholder graph must not upgrade their completeness. Its positive
+    observations can still be considered independently below.
+    """
+    return file_record.get("language") in ("shell", "perl", "objc", "asm")
+
+
 def _unresolved_call_loss(cg: dict) -> bool:
     """Unrepresented calls are loss evidence, never invented graph edges."""
     return bool(cg.get("unresolved_calls") or cg.get("unresolved_call_observations") or cg.get("unresolved_calls_omitted")
@@ -408,7 +419,8 @@ def _build_function_called_index(
     for i, fr in enumerate(files):
         if not isinstance(fr, dict):
             continue
-        if fr.get("language") in _NAMESPACE_LANGUAGES or _go_graph_loss(fr, go_package_values):
+        if (fr.get("language") in _NAMESPACE_LANGUAGES
+                or _go_graph_loss(fr, go_package_values) or _regex_source_call_loss(fr)):
             non_wildcard.add(i)
         cg = fr.get("call_graph")
         if not cg:
@@ -575,6 +587,8 @@ def function_called(
             uncertain_reasons.append((path, "go_graph_identity_loss"))
             if (file_record.get("call_graph") or {}).get("graph_quality_schema") != 1:
                 continue
+        if _regex_source_call_loss(file_record):
+            uncertain_reasons.append((path, "source_call_graph_unavailable"))
         cg = file_record.get("call_graph")
         if not cg:
             if file_record.get("language") in _NAMESPACE_LANGUAGES:
@@ -1300,7 +1314,8 @@ def _get_or_build_index(
         if not isinstance(file_record, dict):
             continue
         path = file_record.get("path") or ""
-        if _go_graph_loss(file_record, go_package_values):
+        if (_go_graph_loss(file_record, go_package_values)
+                or _regex_source_call_loss(file_record)):
             idx.unresolved_files.add(path)
         if _is_test_file(path):
             test_paths.add(path)
