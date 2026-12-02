@@ -758,7 +758,7 @@ def _original_scalar_refusal_snapshot(result,config,outcome,readers):
     selected=None
     for index,args,kwargs in ((5,(dependency,root),{}),(0,(root,),{'fresh':True})):
         namespace,name,function,code,defaults,keywords,default_items,keyword_items,function_globals,closure,closure_items=readers[index]
-        if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+        if (type(namespace) is not dict or not frozenset(map(id, map(type, dict.keys(namespace)))).issubset((id(str),))
                 or type(function) is not _BinaryFunctionType or dict.get(namespace,name) is not function
                 or function.__code__ is not code or function.__globals__ is not function_globals
                 or function.__closure__ is not closure
@@ -784,7 +784,7 @@ def _original_scalar_refusal_snapshot(result,config,outcome,readers):
         served=None;row_descriptor=None;row_raw=None;row_digest=None
         for index,args,kwargs in ((1,(candidate,),{'out_dir':root}),):
             namespace,name,function,code,defaults,keywords,default_items,keyword_items,function_globals,closure,closure_items=readers[index]
-            if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+            if (type(namespace) is not dict or not frozenset(map(id, map(type, dict.keys(namespace)))).issubset((id(str),))
                     or type(function) is not _BinaryFunctionType or dict.get(namespace,name) is not function
                     or function.__code__ is not code or function.__globals__ is not function_globals
                     or function.__closure__ is not closure
@@ -803,7 +803,7 @@ def _original_scalar_refusal_snapshot(result,config,outcome,readers):
         if served is None:continue
         for index in (2,3,4):
             namespace,name,function,code,defaults,keywords,default_items,keyword_items,function_globals,closure,closure_items=readers[index]
-            if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+            if (type(namespace) is not dict or not frozenset(map(id, map(type, dict.keys(namespace)))).issubset((id(str),))
                     or type(function) is not _BinaryFunctionType or dict.get(namespace,name) is not function
                     or function.__code__ is not code or function.__globals__ is not function_globals
                     or function.__closure__ is not closure
@@ -823,7 +823,7 @@ def _original_scalar_refusal_snapshot(result,config,outcome,readers):
             elif index==3:row_raw=returned
             else:row_digest=returned
         if (type(row_descriptor) is not dict or len(row_descriptor)>128
-                or any(type(key) is not str for key in dict.keys(row_descriptor))):
+                or not frozenset(map(id, map(type, dict.keys(row_descriptor)))).issubset((id(str),))):
             raise ValueError('ordinary_scalar_history_row_descriptor_keys_changed')
         if (type(row_descriptor.get('commit_id')) is str
                 and type(row_digest) is str and row_descriptor['commit_id']==values[8]
@@ -860,7 +860,7 @@ def _original_scalar_refusal_snapshot(result,config,outcome,readers):
                 or dictionary is None):
             raise ValueError('ordinary_scalar_history_application_layout_changed')
         raw=GetSetDescriptorType.__get__(dictionary,child,cls)
-        if type(raw) is not dict or len(raw)>512 or any(type(key) is not str for key in dict.keys(raw)):
+        if type(raw) is not dict or len(raw)>512 or not frozenset(map(id, map(type, dict.keys(raw)))).issubset((id(str),)):
             raise ValueError('ordinary_scalar_history_application_storage_changed')
         if child is result:
             if (dict.get(raw,'_lock') is not result_snapshot[0]
@@ -1314,7 +1314,7 @@ def postprocessing_current(ticket, *, physical):
             if type(value) is not kind:return False
             if kind is dict:
                 if (type(expected) is not tuple or len(value)!=len(expected)
-                        or any(type(key) is not str for key in dict.keys(dict.copy(value)))):return False
+                        or not frozenset(map(id, map(type, dict.keys(dict.copy(value))))).issubset((id(str),))):return False
                 return all(type(key) is str and dict.__contains__(value,key)
                     and same(dict.__getitem__(value,key),child,depth+1) for key,child in expected)
             if kind is tuple or kind is list:

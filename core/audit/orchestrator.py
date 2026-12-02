@@ -38897,7 +38897,7 @@ def _define_original_study_controller():
                                     if (scalar_history_g._SCALAR_REFUSAL_BINDING is not scalar_refusal_binding
                                             or type(scalar_refusal_binding) is not tuple or len(scalar_refusal_binding)!=6
                                             or type(scalar_refusal_binding[0]) is not dict
-                                            or any(type(key) is not str for key in dict.keys(scalar_refusal_binding[0]))
+                                            or not frozenset(map(id, map(type, dict.keys(scalar_refusal_binding[0])))).issubset((id(str),))
                                             or type(scalar_refusal_binding[2]) is not _CalleeFunctionType
                                             or dict.get(scalar_refusal_binding[0],'retain_original_scalar_refusal') is not scalar_refusal_binding[2]
                                             or scalar_refusal_binding[2].__code__ is not scalar_refusal_binding[3]
@@ -38985,7 +38985,7 @@ def _define_original_study_controller():
                                     if (scalar_history_g._SCALAR_REFUSAL_BINDING is not scalar_refusal_binding
                                             or type(scalar_refusal_binding) is not tuple or len(scalar_refusal_binding)!=6
                                             or type(scalar_refusal_binding[0]) is not dict
-                                            or any(type(key) is not str for key in dict.keys(scalar_refusal_binding[0]))
+                                            or not frozenset(map(id, map(type, dict.keys(scalar_refusal_binding[0])))).issubset((id(str),))
                                             or type(scalar_refusal_binding[2]) is not _CalleeFunctionType
                                             or dict.get(scalar_refusal_binding[0],'retain_original_scalar_refusal') is not scalar_refusal_binding[2]
                                             or scalar_refusal_binding[2].__code__ is not scalar_refusal_binding[3]

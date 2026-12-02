@@ -91,7 +91,7 @@ def _r(value,name):
                 or not 0<=raw['address']<raw['address']+raw['size']<=2**64
                 or type(raw['context_digest']) not in (str,type(None))
                 or type(raw['view_context']) is not dict
-                or any(type(key) is not str for key in dict.keys(raw['view_context']))):
+                or not frozenset(map(id, map(type, dict.keys(raw['view_context'])))).issubset((id(str),))):
             raise ValueError('original_binary_callee_scope_shape')
     elif name=='origin':
         if (type(raw['pass_id']) is not str or not 0<len(raw['pass_id'])<=256
@@ -126,10 +126,10 @@ def _r(value,name):
     elif name=='packet':
         if (any(type(raw[key]) is not tuple or len(raw[key])>256
                 for key in ('references','explanations','caller_contexts','external_context_ids'))
-                or any(type(value) is not str for value in raw['external_context_ids'])):
+                or not frozenset(map(id, map(type, raw['external_context_ids']))).issubset((id(str),))):
             raise ValueError('original_binary_callee_packet_shape')
     elif name=='contributor':
-        if (type(raw['assumptions']) is not tuple or any(type(item) is not str for item in raw['assumptions'])
+        if (type(raw['assumptions']) is not tuple or not frozenset(map(id, map(type, raw['assumptions']))).issubset((id(str),))
                 or type(raw['sites']) is not tuple or not raw['sites'] or any(type(item) is not int for item in raw['sites'])
                 or type(raw['material_json']) is not str):
             raise ValueError('original_binary_callee_contributor_shape')
