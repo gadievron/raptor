@@ -41,6 +41,7 @@ def run_child(tmp_path, case, deny):
     argv = [
         sys.executable,
         "-I",
+        "-B",
         "-m",
         "pytest",
         "--noconftest",
