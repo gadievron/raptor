@@ -127,16 +127,16 @@ def _fields(value, cls):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_layouts_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -146,7 +146,7 @@ def _fields(value, cls):
         if known is cls and descriptor is not None:
             result = GetSetDescriptorType.__get__(descriptor, value, cls)
             return (result if type(result) is dict
-                and frozenset(map(id, map(type, result))).issubset((id(str),)) else None)
+                and frozenset(map(id,map(type,result))).issubset((id(str),)) else None)
     return None
 
 
@@ -158,16 +158,16 @@ def _path_literal(value):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_layouts_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -190,7 +190,7 @@ def _code_current(pin):
     return (pin is not None and type(pin) is tuple and len(pin) == 4
         and type(pin[0]) is FunctionType and pin[0].__code__ is pin[1]
         and pin[0].__globals__ is pin[2]
-        and type(pin[2]) is dict and frozenset(map(id, map(type, pin[2]))).issubset((id(str),))
+        and type(pin[2]) is dict and frozenset(map(id,map(type,pin[2]))).issubset((id(str),))
         and dict.get(pin[2],pin[3]) is pin[0])
 
 
@@ -201,16 +201,16 @@ def seal_original_binary_producer(original, definitions, bindings):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_definition',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -231,16 +231,16 @@ def seal_original_binary_producer(original, definitions, bindings):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_definition',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -254,16 +254,16 @@ def seal_original_binary_assembler(original):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_definition',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -282,16 +282,16 @@ def seal_original_binary_assembler(original):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_definition',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -302,16 +302,16 @@ def seal_original_binary_assembler(original):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_definition',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -323,16 +323,16 @@ def seal_original_binary_assembler(original):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_definition',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -343,16 +343,16 @@ def seal_original_binary_assembler(original):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_definition',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -369,16 +369,16 @@ def seal_original_binary_primary(original):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_definition',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -397,16 +397,16 @@ def seal_original_binary_primary(original):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_definition',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -422,22 +422,22 @@ def _producer_current():
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_code_current', '_layouts_current')):
         raise ValueError('original_binary_endpoint_definition_changed')
     pin = _PRODUCER
     if (pin is None or type(pin[0]) is not FunctionType or type(pin[2]) is not dict
-            or not frozenset(map(id, map(type, pin[2]))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,pin[2]))).issubset((id(str),))):
         return False
     exposed = pin[2].get('original_raw_binary_cache')
     _bc=_BINARY_CHECKER_BINDING
@@ -446,16 +446,16 @@ def _producer_current():
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_code_current', '_layouts_current')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -464,7 +464,7 @@ def _producer_current():
         and pin[2].get('_DEFINITIONS') is pin[3] and pin[2].get('_BINDINGS') is pin[4]
         and all(type(fn) is FunctionType and fn.__code__ is code and fn.__globals__ is namespace
                 for fn,code,namespace in pin[3])
-        and all(type(namespace) is dict and frozenset(map(id, map(type, namespace))).issubset((id(str),))
+        and all(type(namespace) is dict and frozenset(map(id,map(type,namespace))).issubset((id(str),))
                 and dict.get(namespace,name) is original for namespace,name,original in pin[4])
         and ((_binary_call_args:=(_ASSEMBLER,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_input','_code_current') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[2])))).issubset((id(str),)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[7])))).issubset((id(str),)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(id, map(type, dict.keys(dict.copy(_binary_ib[8]))))).issubset((id(str),)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[4])))).issubset((id(str),)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[0])))).issubset((id(str),)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(id, map(type, dict.keys(_binary_pr[6])))).issubset((id(str),)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[2].__dict__)))).issubset((id(str),)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4] and all(((_binary_call_args:=(item,)),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.original_binary_input','_code_current') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[2])))).issubset((id(str),)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[7])))).issubset((id(str),)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(id, map(type, dict.keys(dict.copy(_binary_ib[8]))))).issubset((id(str),)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[4])))).issubset((id(str),)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[0])))).issubset((id(str),)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(id, map(type, dict.keys(_binary_pr[6])))).issubset((id(str),)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[2].__dict__)))).issubset((id(str),)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4] for item in _ASSEMBLER_GUARDS)
         and dict.get(_SANITIZE.__globals__,'_CONTROL_CHAR_RE') is _SANITIZER_REGEX
@@ -478,16 +478,16 @@ def _module_pin(module):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -510,16 +510,16 @@ def _module_pin_current(module, original):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_module_pin',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -535,16 +535,16 @@ def _literal(value):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -603,16 +603,16 @@ def _literal(value):
                         or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                         or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                        or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                        or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                         or dict.get(_bc[2],'binding_current') is not _bf
                         or type(_bc[5]) is not _BinaryModuleType
                         or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                        or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                        or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                         or dict.get(_bc[7],'modules') is not _bc[8]
-                        or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                        or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                         or dict.get(_bc[8],_bc[6]) is not _bc[5]
                         or type(_BINARY_ENDPOINT_PEERS) is not dict
-                        or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                        or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
                     raise ValueError('original_binary_endpoint_checker_changed')
                 if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
                     raise ValueError('original_binary_endpoint_definition_changed')
@@ -643,16 +643,16 @@ def _literal(value):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or (not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),)))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or (not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),)))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or (not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),)))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -666,16 +666,16 @@ def _abi_pin(owner):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -685,16 +685,16 @@ def _abi_pin(owner):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields', '_literal')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -708,16 +708,16 @@ def _abi_pin(owner):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -730,16 +730,16 @@ def _abi_pin(owner):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_literal',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -754,16 +754,16 @@ def _identity_pin(identity):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -789,16 +789,16 @@ def _context_pin(ctx):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_abi_pin', '_literal')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -815,16 +815,16 @@ def _read_pin(read):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -841,16 +841,16 @@ def _read_pin_current(read, original):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_read_pin',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -866,16 +866,16 @@ def original_binary_pipeline(module, copy_module, export_read, cache_read, backe
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields', '_literal', '_module_pin', '_producer_current', '_read_pin')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -886,16 +886,16 @@ def original_binary_pipeline(module, copy_module, export_read, cache_read, backe
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_producer_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -911,16 +911,16 @@ def original_binary_pipeline(module, copy_module, export_read, cache_read, backe
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_module_pin',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -931,16 +931,16 @@ def original_binary_pipeline(module, copy_module, export_read, cache_read, backe
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -957,16 +957,16 @@ def original_binary_pipeline(module, copy_module, export_read, cache_read, backe
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_literal', '_read_pin')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1003,16 +1003,16 @@ def _pipeline_pure(record):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields', '_literal', '_module_pin_current', '_producer_current', '_read_pin_current')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1023,16 +1023,16 @@ def _pipeline_pure(record):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields', '_literal', '_module_pin_current', '_producer_current', '_read_pin_current')):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -1056,16 +1056,16 @@ def _pipeline_physical(record):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_pipeline_pure',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1076,16 +1076,16 @@ def _pipeline_physical(record):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_pipeline_pure',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -1100,16 +1100,16 @@ def _pipeline_physical(record):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_pipeline_pure',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -1124,16 +1124,16 @@ def binary_dependency_snapshot(target, files):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('binary_occurrence_label',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1143,16 +1143,16 @@ def binary_dependency_snapshot(target, files):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_pipeline_physical', 'binary_occurrence_label')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1166,16 +1166,16 @@ def binary_dependency_snapshot(target, files):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_pipeline_physical',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1197,16 +1197,16 @@ def capture_original_binary_view(ctx, database):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.binary_review_scope'),('binary_view_anchor', 'capture_binary_input_identity', 'capture_binary_publication_scope')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1221,16 +1221,16 @@ def capture_original_binary_view(ctx, database):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_code_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1247,16 +1247,16 @@ def capture_original_binary_view(ctx, database):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_pipeline_physical',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1271,16 +1271,16 @@ def capture_original_binary_view(ctx, database):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_module_pin', 'binary_occurrence_label')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1297,16 +1297,16 @@ def capture_original_binary_view(ctx, database):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.binary_review_scope'),('capture_binary_publication_scope',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1317,16 +1317,16 @@ def capture_original_binary_view(ctx, database):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.binary_review_scope'),('capture_binary_input_identity',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1339,16 +1339,16 @@ def capture_original_binary_view(ctx, database):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1363,16 +1363,16 @@ def capture_original_binary_view(ctx, database):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1383,16 +1383,16 @@ def capture_original_binary_view(ctx, database):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1419,16 +1419,16 @@ def capture_original_binary_view(ctx, database):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.prompt_defence'),('sanitise_for_prompt',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1449,16 +1449,16 @@ def capture_original_binary_view(ctx, database):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_identity_pin',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1472,16 +1472,16 @@ def capture_original_binary_view(ctx, database):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_context_pin',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -1494,16 +1494,16 @@ def capture_original_binary_view(ctx, database):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.binary_review_scope'),('binary_view_anchor',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1519,16 +1519,16 @@ def capture_original_binary_view(ctx, database):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_pipeline_pure',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -1545,16 +1545,16 @@ def _view(source):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_layouts_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1564,16 +1564,16 @@ def _view(source):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_context_pin', '_layouts_current', '_module_pin_current', '_path_literal', '_pipeline_pure')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1586,16 +1586,16 @@ def _view(source):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_module_pin_current', '_path_literal', '_pipeline_pure')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1607,7 +1607,7 @@ def _view(source):
             for slot, value in zip(_SOURCE_SLOTS, row[3])):
         return None
     ctx = row[0]
-    if not frozenset(map(id, map(type, ctx))).issubset((id(str),)):
+    if not frozenset(map(id,map(type,ctx))).issubset((id(str),)):
         return None
     if (dict.get(ctx,'_binary_module_snapshot') is not row[9]
             or dict.get(ctx,'_binary_analysis_database') is not row[8][7]
@@ -1622,16 +1622,16 @@ def _view(source):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_context_pin',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -1644,7 +1644,7 @@ def _view(source):
             for value, expected in zip(material, row[4])):
         return None
     metadata = dict.get(ctx, 'metadata')
-    if (type(metadata) is not dict or not frozenset(map(id, map(type, metadata))).issubset((id(str),))
+    if (type(metadata) is not dict or not frozenset(map(id,map(type,metadata))).issubset((id(str),))
             or type(dict.get(metadata,'address')) is not int
             or type(dict.get(metadata,'size')) is not int
             or (metadata['address'], metadata['size']) != row[5][3:]):
@@ -1663,16 +1663,16 @@ def _binary_input_primitive(source):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1683,16 +1683,16 @@ def _binary_input_primitive(source):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -1708,16 +1708,16 @@ def binary_primary_primitive(receipt):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_reasoned_owner_data',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1729,16 +1729,16 @@ def binary_primary_primitive(receipt):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_reasoned_owner_data',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1748,16 +1748,16 @@ def binary_primary_primitive(receipt):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_binary_input_primitive',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1768,16 +1768,16 @@ def binary_primary_primitive(receipt):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_reasoned_owner_data',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1793,16 +1793,16 @@ def binary_primary_primitive(receipt):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_path_literal',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1820,16 +1820,16 @@ def binary_input_target(source):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1840,16 +1840,16 @@ def binary_input_target(source):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -1864,16 +1864,16 @@ def binary_input_current(source, ctx, *, physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.binary_review_scope'),('capture_binary_input_identity', 'capture_binary_publication_scope')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -1886,16 +1886,16 @@ def binary_input_current(source, ctx, *, physical):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -1909,16 +1909,16 @@ def binary_input_current(source, ctx, *, physical):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_pipeline_physical',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -1930,16 +1930,16 @@ def binary_input_current(source, ctx, *, physical):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.binary_review_scope'),('capture_binary_publication_scope',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -1950,16 +1950,16 @@ def binary_input_current(source, ctx, *, physical):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.binary_review_scope'),('capture_binary_input_identity',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -1970,16 +1970,16 @@ def binary_input_current(source, ctx, *, physical):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_identity_pin',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -1992,16 +1992,16 @@ def binary_input_current(source, ctx, *, physical):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -2015,16 +2015,16 @@ def original_binary_source(runtime, config, ctx, origin, owner):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_code_current', '_identity_pin', 'binary_input_current')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2035,16 +2035,16 @@ def original_binary_source(runtime, config, ctx, origin, owner):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_code_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2060,16 +2060,16 @@ def original_binary_source(runtime, config, ctx, origin, owner):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('binary_input_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2081,16 +2081,16 @@ def original_binary_source(runtime, config, ctx, origin, owner):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_identity_pin',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2114,16 +2114,16 @@ def bind_original_binary_receipt(receipt, scope, origin):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields', '_identity_pin', '_view')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2133,16 +2133,16 @@ def bind_original_binary_receipt(receipt, scope, origin):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2157,16 +2157,16 @@ def bind_original_binary_receipt(receipt, scope, origin):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -2181,16 +2181,16 @@ def bind_original_binary_receipt(receipt, scope, origin):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -2201,16 +2201,16 @@ def bind_original_binary_receipt(receipt, scope, origin):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -2221,16 +2221,16 @@ def bind_original_binary_receipt(receipt, scope, origin):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_identity_pin',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -2284,16 +2284,16 @@ def binary_native_current(receipt, outcome, *, physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_native'),('_closed_fields',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2307,16 +2307,16 @@ def binary_native_current(receipt, outcome, *, physical):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -2328,16 +2328,16 @@ def binary_native_current(receipt, outcome, *, physical):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_fields',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -2352,16 +2352,16 @@ def binary_native_current(receipt, outcome, *, physical):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_identity_pin',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -2373,16 +2373,16 @@ def binary_native_current(receipt, outcome, *, physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_native'),('_closed_fields',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2393,16 +2393,16 @@ def binary_native_current(receipt, outcome, *, physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_native'),('_closed_fields',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2415,16 +2415,16 @@ def binary_native_current(receipt, outcome, *, physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('binary_input_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2441,16 +2441,16 @@ def binary_entry_anchor(receipt):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2461,16 +2461,16 @@ def binary_entry_anchor(receipt):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -2488,16 +2488,16 @@ def binary_runtime_record(receipt):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2508,16 +2508,16 @@ def binary_runtime_record(receipt):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -2538,16 +2538,16 @@ def seal_original_binary_rejournal(original):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_definition',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2566,16 +2566,16 @@ def seal_original_binary_rejournal(original):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_definition',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2589,16 +2589,16 @@ def _postloop_caller(kind):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_generation_transition'),('_record_field',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2620,16 +2620,16 @@ def _postloop_row(token):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_layouts_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2639,16 +2639,16 @@ def _postloop_row(token):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_layouts_current', '_view')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2664,16 +2664,16 @@ def _postloop_row(token):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2690,16 +2690,16 @@ def _postloop_site_money(outcome):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2709,16 +2709,16 @@ def _postloop_site_money(outcome):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2729,16 +2729,16 @@ def _postloop_site_money(outcome):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2760,16 +2760,16 @@ def _postloop_plain(ticket,outcome,*,physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read', '_native_pure')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2781,16 +2781,16 @@ def _postloop_plain(ticket,outcome,*,physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2801,16 +2801,16 @@ def _postloop_plain(ticket,outcome,*,physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2822,16 +2822,16 @@ def _postloop_plain(ticket,outcome,*,physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2857,16 +2857,16 @@ def _postloop_plain(ticket,outcome,*,physical):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -2878,16 +2878,16 @@ def _postloop_plain(ticket,outcome,*,physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2899,21 +2899,21 @@ def _postloop_plain(ticket,outcome,*,physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
     review=((_binary_call_args:=(outcome,'review_result')),(_binary_call_kwargs:={}),(_binary_ib:=_BINARY_ACCESSOR_BINDING),(_binary_profiles:=(_binary_ib[0]('core.audit.ordinary_primary_publication','_g_read') if (type(_binary_ib) is tuple and len(_binary_ib)==11 and type(_binary_ib[0]) is _BinaryFunctionType and type(_binary_ib[2]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[2])))).issubset((id(str),)) and type(_binary_ib[5]) is _BinaryModuleType and _BinaryModuleType.__getattribute__(_binary_ib[5],'__dict__') is _binary_ib[2] and type(_binary_ib[7]) is dict and frozenset(map(id, map(type, dict.keys(_binary_ib[7])))).issubset((id(str),)) and dict.get(_binary_ib[7],'modules') is _binary_ib[8] and type(_binary_ib[8]) is dict and frozenset(map(id, map(type, dict.keys(dict.copy(_binary_ib[8]))))).issubset((id(str),)) and dict.get(_binary_ib[8],_binary_ib[6]) is _binary_ib[5] and _binary_ib[0].__closure__ is _binary_ib[9] and tuple([id(_binary_ic.cell_contents) for _binary_ic in _binary_ib[9]])==_binary_ib[10] and dict.get(_binary_ib[2],'get_original_endpoint') is _binary_ib[0] and _binary_ib[0].__code__ is _binary_ib[1] and _binary_ib[0].__globals__ is _binary_ib[2] and _binary_ib[0].__defaults__ is _binary_ib[3] and _binary_ib[0].__kwdefaults__ is _binary_ib[4]) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_accessor_changed')))),(_binary_profiles[0][2](*_binary_call_args,**_binary_call_kwargs) if (type(_binary_profiles) is tuple and 0<len(_binary_profiles)<=16 and all([(type(_binary_pr) is tuple and len(_binary_pr)==11 and type(_binary_pr[2]) is _BinaryFunctionType and type(_binary_pr[4]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[4])))).issubset((id(str),)) and (_binary_pr[0] is None or (type(_binary_pr[0]) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[0])))).issubset((id(str),)) and dict.get(_binary_pr[0],_binary_pr[1]) is _binary_pr[2])) and (_binary_pr[6] is None or (type(_binary_pr[6]) is dict and len(_binary_pr[6])==len(_binary_pr[7]) and frozenset(map(id, map(type, dict.keys(_binary_pr[6])))).issubset((id(str),)) and all([dict.__contains__(_binary_pr[6],_binary_pk) and dict.__getitem__(_binary_pr[6],_binary_pk) is _binary_pv for _binary_pk,_binary_pv in _binary_pr[7]]))) and (_binary_pr[8] is None or (len(_binary_pr[8])==len(_binary_pr[9]) and all([_binary_pc.cell_contents is _binary_pv for _binary_pc,_binary_pv in zip(_binary_pr[8],_binary_pr[9])]))) and type(_binary_pr[2].__dict__) is dict and frozenset(map(id, map(type, dict.keys(_binary_pr[2].__dict__)))).issubset((id(str),)) and dict.get(_binary_pr[2].__dict__,'__wrapped__') is _binary_pr[10] and _binary_pr[2].__code__ is _binary_pr[3] and _binary_pr[2].__globals__ is _binary_pr[4] and _binary_pr[2].__defaults__ is _binary_pr[5] and _binary_pr[2].__kwdefaults__ is _binary_pr[6] and _binary_pr[2].__closure__ is _binary_pr[8]) for _binary_pr in _binary_profiles])) else (_ for _ in ()).throw(ValueError('original_binary_endpoint_definition_changed'))))[4]
-    if type(review) is not dict or not frozenset(map(id, map(type, review))).issubset((id(str),)):
+    if type(review) is not dict or (not frozenset(map(id, map(type, review))).issubset((id(str),))):
         return False
     history=dict.get(review,'review_claims')
     # A committed binary callee-continuation re-review always records the
@@ -2921,7 +2921,7 @@ def _postloop_plain(ticket,outcome,*,physical):
     # capture never publishes), so with the validated projection that key is
     # required; without it every retained-input key stays refused. Source-
     # family retained inputs are never plain for the binary postloop.
-    if (type(history) is not dict or not frozenset(map(id, map(type, history))).issubset((id(str),))
+    if (type(history) is not dict or not frozenset(map(id,map(type,history))).issubset((id(str),))
             or any(name in history for name in ('source_inputs','reference_inputs'))
             or ('binary_inputs' in history)!=(projection is not None)):
         return False
@@ -2931,16 +2931,16 @@ def _postloop_plain(ticket,outcome,*,physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read', '_native_pure')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2959,16 +2959,16 @@ def begin_original_binary_postloop(outcome,ticket,committed,dependency):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_caller',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -2978,16 +2978,16 @@ def begin_original_binary_postloop(outcome,ticket,committed,dependency):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_generation_transition'),('_commit_dependency_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3003,16 +3003,16 @@ def begin_original_binary_postloop(outcome,ticket,committed,dependency):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3023,16 +3023,16 @@ def begin_original_binary_postloop(outcome,ticket,committed,dependency):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3047,16 +3047,16 @@ def begin_original_binary_postloop(outcome,ticket,committed,dependency):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read', '_ticket', 'require_original_completion_or_publication')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3072,16 +3072,16 @@ def begin_original_binary_postloop(outcome,ticket,committed,dependency):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_generation_transition'),('_commit_dependency_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3091,16 +3091,16 @@ def begin_original_binary_postloop(outcome,ticket,committed,dependency):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_reasoned_owner_data',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3111,16 +3111,16 @@ def begin_original_binary_postloop(outcome,ticket,committed,dependency):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_generation_transition'),('_commit_dependency_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3132,16 +3132,16 @@ def begin_original_binary_postloop(outcome,ticket,committed,dependency):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_material',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3152,16 +3152,16 @@ def begin_original_binary_postloop(outcome,ticket,committed,dependency):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_copy_outcome',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3172,16 +3172,16 @@ def begin_original_binary_postloop(outcome,ticket,committed,dependency):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_material',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3192,16 +3192,16 @@ def begin_original_binary_postloop(outcome,ticket,committed,dependency):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_same_material',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3217,16 +3217,16 @@ def begin_original_binary_postloop(outcome,ticket,committed,dependency):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_builtin_pin', '_g_read')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3240,16 +3240,16 @@ def begin_original_binary_postloop(outcome,ticket,committed,dependency):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_view',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -3266,16 +3266,16 @@ def original_binary_postloop_snapshot(token):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_caller',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3285,16 +3285,16 @@ def original_binary_postloop_snapshot(token):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_caller', '_postloop_row')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3307,16 +3307,16 @@ def original_binary_postloop_snapshot(token):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_row',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -3333,16 +3333,16 @@ def retire_original_binary_postloop(token):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_caller', '_postloop_row')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3354,16 +3354,16 @@ def retire_original_binary_postloop(token):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_caller',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3377,16 +3377,16 @@ def retire_original_binary_postloop(token):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_row',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -3403,16 +3403,16 @@ def prepare_original_binary_postloop(token,before,after,parent,committed,depende
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_caller',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3422,16 +3422,16 @@ def prepare_original_binary_postloop(token,before,after,parent,committed,depende
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_generation_transition'),('_commit_dependency_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3447,16 +3447,16 @@ def prepare_original_binary_postloop(token,before,after,parent,committed,depende
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3468,16 +3468,16 @@ def prepare_original_binary_postloop(token,before,after,parent,committed,depende
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_row',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -3488,16 +3488,16 @@ def prepare_original_binary_postloop(token,before,after,parent,committed,depende
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read', '_same_material')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3517,16 +3517,16 @@ def prepare_original_binary_postloop(token,before,after,parent,committed,depende
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_generation_transition'),('_commit_dependency_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3536,16 +3536,16 @@ def prepare_original_binary_postloop(token,before,after,parent,committed,depende
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_generation_transition'),('_commit_dependency_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3557,16 +3557,16 @@ def prepare_original_binary_postloop(token,before,after,parent,committed,depende
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_material',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3577,16 +3577,16 @@ def prepare_original_binary_postloop(token,before,after,parent,committed,depende
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_copy_outcome',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3597,16 +3597,16 @@ def prepare_original_binary_postloop(token,before,after,parent,committed,depende
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_same_material',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3620,16 +3620,16 @@ def prepare_original_binary_postloop(token,before,after,parent,committed,depende
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_row',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -3646,16 +3646,16 @@ def bind_original_binary_postloop(token,ticket,value):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_caller',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3665,16 +3665,16 @@ def bind_original_binary_postloop(token,ticket,value):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read', '_material', '_material_values', '_native_result_witness', '_same_material')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3688,16 +3688,16 @@ def bind_original_binary_postloop(token,ticket,value):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3710,16 +3710,16 @@ def bind_original_binary_postloop(token,ticket,value):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_row',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -3730,16 +3730,16 @@ def bind_original_binary_postloop(token,ticket,value):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read', '_same_material')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3754,16 +3754,16 @@ def bind_original_binary_postloop(token,ticket,value):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_material_values',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3775,16 +3775,16 @@ def bind_original_binary_postloop(token,ticket,value):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -3799,16 +3799,16 @@ def bind_original_binary_postloop(token,ticket,value):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_material', '_native_result_witness')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3825,16 +3825,16 @@ def bind_original_binary_postloop(token,ticket,value):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_row',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -3851,16 +3851,16 @@ def original_binary_postloop_current(token,ticket,*,physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_generation_transition'),('_commit_dependency_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3874,16 +3874,16 @@ def original_binary_postloop_current(token,ticket,*,physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3895,16 +3895,16 @@ def original_binary_postloop_current(token,ticket,*,physical):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_row',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -3915,16 +3915,16 @@ def original_binary_postloop_current(token,ticket,*,physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read', '_same_material')):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -3947,16 +3947,16 @@ def original_binary_postloop_current(token,ticket,*,physical):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_generation_transition'),('_commit_dependency_current',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -3966,16 +3966,16 @@ def original_binary_postloop_current(token,ticket,*,physical):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_generation_transition'),('_commit_dependency_current',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -3988,16 +3988,16 @@ def original_binary_postloop_current(token,ticket,*,physical):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_row',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -4011,16 +4011,16 @@ def original_binary_postloop_gap(outcome,gap):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_generation_transition'),('_record_field',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -4035,16 +4035,16 @@ def original_binary_postloop_gap(outcome,gap):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -4055,16 +4055,16 @@ def original_binary_postloop_gap(outcome,gap):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_generation_transition'),('_record_field',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -4075,16 +4075,16 @@ def original_binary_postloop_gap(outcome,gap):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_ticket',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -4097,16 +4097,16 @@ def original_binary_postloop_gap(outcome,gap):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_primary_publication'),('_g_read',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -4119,16 +4119,16 @@ def original_binary_postloop_gap(outcome,gap):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.ordinary_generation_transition'),('_record_field',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -4141,16 +4141,16 @@ def original_binary_postloop_gap(outcome,gap):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_code_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -4163,16 +4163,16 @@ def original_binary_postloop_gap(outcome,gap):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('original_binary_postloop_current',)):
         raise ValueError('original_binary_endpoint_definition_changed')
@@ -4185,16 +4185,16 @@ def original_binary_postloop_gap(outcome,gap):
                 or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
                 or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-                or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+                or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
                 or dict.get(_bc[2],'binding_current') is not _bf
                 or type(_bc[5]) is not _BinaryModuleType
                 or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-                or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+                or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
                 or dict.get(_bc[7],'modules') is not _bc[8]
-                or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+                or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
                 or dict.get(_bc[8],_bc[6]) is not _bc[5]
                 or type(_BINARY_ENDPOINT_PEERS) is not dict
-                or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+                or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
             raise ValueError('original_binary_endpoint_checker_changed')
         if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),('_postloop_row',)):
             raise ValueError('original_binary_endpoint_definition_changed')
@@ -4217,16 +4217,16 @@ def original_binary_archive_facts(receipt, *, physical):
             or _bf.__globals__ is not _bc[2] or _bf.__defaults__ is not None
             or _bf.__kwdefaults__ is not None or _bf.__closure__ is not _bc[9]
             or tuple(id(_bcell.cell_contents) for _bcell in _bc[9])!=_bc[10]
-            or type(_bc[2]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[2])))).issubset((id(str),))
+            or type(_bc[2]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[2])))).issubset((id(str),))
             or dict.get(_bc[2],'binding_current') is not _bf
             or type(_bc[5]) is not _BinaryModuleType
             or _BinaryModuleType.__getattribute__(_bc[5],'__dict__') is not _bc[2]
-            or type(_bc[7]) is not dict or not frozenset(map(id, map(type, dict.keys(_bc[7])))).issubset((id(str),))
+            or type(_bc[7]) is not dict or not frozenset(map(id,map(type,dict.keys(_bc[7])))).issubset((id(str),))
             or dict.get(_bc[7],'modules') is not _bc[8]
-            or type(_bc[8]) is not dict or not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),))
+            or type(_bc[8]) is not dict or (not frozenset(map(id, map(type, dict.keys(dict.copy(_bc[8]))))).issubset((id(str),)))
             or dict.get(_bc[8],_bc[6]) is not _bc[5]
             or type(_BINARY_ENDPOINT_PEERS) is not dict
-            or not frozenset(map(id, map(type, dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
+            or not frozenset(map(id,map(type,dict.keys(_BINARY_ENDPOINT_PEERS)))).issubset((id(str),))):
         raise ValueError('original_binary_endpoint_checker_changed')
     if not _bf(dict.get(_BINARY_ENDPOINT_PEERS,'core.audit.original_binary_input'),
             ('_view','_fields','_context_pin','_identity_pin','binary_input_current')):
