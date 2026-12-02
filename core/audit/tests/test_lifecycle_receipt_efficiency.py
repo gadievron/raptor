@@ -23,11 +23,11 @@ def test_census_receipts_keep_first_three_eligible_reads():
 def test_local_receipts_keep_coordinates_and_assignment_filter():
     edge = lifecycle._AliasEdge("local", "alias", "obj", "port")
     span = FunctionSpan("event", 10, 17)
-    lines = ["alias = value;", "use(alias);", "alias == other;",
-             "alias_more;", "return alias;", "use(alias);"]
-    receipts = lifecycle._local_post_event_reads(edge, lines, span, 0)
+    lines = ["void event(void) {", "alias = value;", "use(alias);",
+             "alias == other;", "alias_more;", "return alias;", "use(alias);", "}"]
+    receipts = lifecycle._local_post_event_reads(edge, lines, span, 10)
     assert [(r["line"], r["code"]) for r in receipts] == [
-        (11, "use(alias);"), (12, "alias == other;"), (14, "return alias;")]
+        (12, "use(alias);"), (13, "alias == other;"), (15, "return alias;")]
     assert all(r["function"] == "event" and r["context"] == "expr"
                for r in receipts)
     assert lifecycle._local_post_event_reads(edge, lines, span, 20) == []
@@ -38,13 +38,18 @@ def test_receipt_collection_has_bounded_temporary_allocation(local):
     if tracemalloc.is_tracing():
         pytest.skip("requires ownership of allocation tracing")
     edge = lifecycle._AliasEdge("local" if local else "field", "alias", "obj", "port")
-    lines = ["use(alias);"] * 20000
+    lines = ["void event(void) {"] + ["use(alias);"] * 20000 + ["}"]
     read = FieldRead("a.c", 2, "other", "child")
     census = SimpleNamespace(fields={"alias": FieldRecord("alias", reads=[read] * 20000)})
     span = FunctionSpan("event", 1, len(lines))
+    # Public paths build this one whole-file index before collecting receipts;
+    # measure discarded receipt work, not the parser/index's retained source.
+    syntax = lifecycle._build_source_syntax_index("\n".join(lines), "owned.c") if local else None
+    if local:
+        assert syntax is not None and (span.start, span.end) in syntax.identifiers
     try:
         tracemalloc.start()
-        receipts = (lifecycle._local_post_event_reads(edge, lines, span, 0) if local
+        receipts = (lifecycle._local_post_event_reads(edge, lines, span, 1, syntax=syntax) if local
                     else lifecycle._post_event_reads(census, edge, "event", 1))
         _, peak = tracemalloc.get_traced_memory()
     finally:
@@ -76,3 +81,17 @@ def test_release_classification_and_status_order():
     assert release_order._status_bindings(
         ["noise", "ok = finish(ctx);", "ok = finish(ctx);", "other = finish(ctx);"],
         7, "finish") == (["finish", "ok", "other"], 8)
+
+
+def test_local_receipts_keep_earliest_three_when_index_iteration_is_reversed():
+    lines = ["void event(void) {", "alias = value;", "use(alias);",
+             "alias == other;", "alias_more;", "return alias;", "use(alias);", "}"]
+    span = FunctionSpan("event", 1, len(lines))
+    edge = lifecycle._AliasEdge("local", "alias", "obj", "port")
+    syntax = lifecycle._build_source_syntax_index("\n".join(lines), "owned.c")
+    assert syntax is not None
+    syntax.identifiers[(span.start, span.end)].reverse()
+    receipts = lifecycle._local_post_event_reads(edge, lines, span, 1, syntax=syntax)
+    assert receipts is not None
+    assert [(row["line"], row["code"]) for row in receipts] == [
+        (3, "use(alias);"), (4, "alias == other;"), (6, "return alias;")]

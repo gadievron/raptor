@@ -885,7 +885,11 @@ def _local_post_event_reads(
                     and left.start_byte == node.start_byte and left.end_byte == node.end_byte
                     and raw[left.end_byte:right.start_byte].strip() == b"="):
                 continue
+        # Keep the exact earliest-three ordering without retaining every
+        # discarded match from a large, already indexed function.
         matches.append((line, node.start_byte))
+        matches.sort()
+        del matches[3:]
     return [{"line": line, "function": function_span.name, "context": "expr",
              "code": lines[line - function_span.start].strip()[:200]}
             for line, _ in sorted(matches)[:3]]
