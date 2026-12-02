@@ -81,22 +81,36 @@ def test_callee_windows_preserve_total_budget_and_empty_ranges(tmp_path):
         expected = deepcopy(callees)
         used = 0
         for callee in expected:
-            if used >= total:
+            if span <= 0 or used >= total:
                 break
             first = callee["line_start"]
-            end = final if first else None
+            known_end = final if first else None
             start = max(0, first - 1) if first else 0
-            end = min(end or min(start + span, len(lines)), start + span, len(lines))
-            if used + end - start > total:
-                remaining = total - used
-                if remaining < 3:
-                    break
-                end = start + remaining
-            snippet = "\n  ".join(f"{j + 1:4d}  {lines[j]}"
-                                    for j in range(start, end))
-            if snippet:
-                callee["source_snippet"] = snippet
-                used += end - start
+            budget = min(span, total - used)
+            if isinstance(known_end, int) and known_end > start + budget and budget >= 5:
+                # Exact measured end permits a disclosed head/tail excerpt.
+                # Missing physical tail refuses the entire guessed excerpt.
+                head = budget // 2
+                tail = budget - head - 1
+                head_lines = lines[start:start + head]
+                tail_lines = lines[known_end - tail:known_end]
+                if len(head_lines) != head or len(tail_lines) != tail:
+                    continue
+                rows = [f"{index + 1:4d}  {line}"
+                        for index, line in enumerate(head_lines, start)]
+                rows.append(f"      [... lines {start + head + 1}-{known_end - tail} omitted; bounded excerpt ...]")
+                rows.extend(f"{index + 1:4d}  {line}"
+                            for index, line in enumerate(tail_lines, known_end - tail))
+            else:
+                # Remaining capacity of one/two lines is still usable. No
+                # unmeasured suffix or three-line minimum is invented.
+                end = min(known_end or start + budget, start + budget)
+                rows = [f"{index + 1:4d}  {line}"
+                        for index, line in enumerate(lines[start:max(start, end)], start)]
+            if rows:
+                callee["source_snippet"] = "\n  ".join(rows)
+                used += len(rows)
+        assert used <= max(0, total)
         context._enrich_callees_with_source(callees, tmp_path, checklist, span, total)
         assert callees == expected, (final, span, total)
 
