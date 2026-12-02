@@ -206,6 +206,21 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
                 return runtime_exit_observer
             def observe(frame,event,value):
                 if previous is not None:previous(frame,event,value)
+                if (mode=='healthy' and event=='return' and frame.f_code is render_code
+                        and value and not seen.get('public_bundle_currentness_checked')):
+                    # Observe the actual original issuer's bundle AFTER its
+                    # successful rendering, then exercise the public currentness
+                    # method through the real sealed endpoint registry. No
+                    # constructor, endpoint, Runtime or issuance is substituted.
+                    actual_bundle=frame.f_locals['bundle']
+                    actual_context=frame.f_locals['ctx']
+                    assert actual_context['binary_callee_assessment_context'] is actual_bundle
+                    assert actual_bundle._current_outcomes is None
+                    assert actual_bundle._owned_observation is None
+                    assert actual_bundle.is_current(actual_context) is True
+                    # Equal copied material cannot replace the original context.
+                    assert actual_bundle.is_current(dict(actual_context)) is False
+                    seen['public_bundle_currentness_checked']=True
                 if (mode.startswith('round-primary-') and event=='c_call' and seen.get('primary_injected')
                         and frame.f_code is __import__('core.audit.knowledge_runtime',fromlist=['AuditKnowledgeRuntime']).AuditKnowledgeRuntime.reserve_original_binary_context.__code__
                         and frame.f_locals.get('primary') is primary_stop and not seen.get('secondary_injected')):
@@ -528,6 +543,8 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
                 sys.setprofile(previous);threading.setprofile(previous_thread)
                 sys.settrace(previous_trace);threading.settrace(previous_thread_trace)
     assert sorted(names[:2])==['owned_caller','owned_leaf']
+    if mode=='healthy':
+        assert seen.get('public_bundle_currentness_checked') is True
     if mode=='healthy-no-deadline':
         assert config.max_seconds==0 and config.run_deadline_monotonic is None
     assert bundle.client.config.max_calls_per_scan==8 and bundle.client.config.max_tokens_per_scan==30000
