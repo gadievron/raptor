@@ -5,14 +5,14 @@
     "note": "closed toolchain-module taxonomy: the tree-sitter grammar modules the call-graph extractors probe (mirrors the _import_grammar call sites in core/inventory/call_graph.py); availability is folded into the cache fingerprint so extraction-quality changes invalidate cached indices \u2014 infrastructure module names, not a learned name vocabulary"
   },
   "core/analysis/_reach_cache.py::_MANDATORY_INDEX_FIELDS": {
-    "count": 16,
+    "count": 17,
     "kind": "literal",
-    "note": "mandatory-field manifest for the reachability adjacency cache decode gate (same persistence schema keys as _index_to_jsonable; an index missing any of them is a cache miss, not a vocabulary)"
+    "note": "mandatory-field manifest for the reachability adjacency cache decode gate (same persistence schema keys as _index_to_jsonable; an index missing any of them is a cache miss, not a vocabulary) V15 also requires unresolved_files so cached empty graphs retain extraction loss."
   },
   "core/analysis/_reach_cache.py::_index_to_jsonable": {
-    "count": 16,
+    "count": 17,
     "kind": "literal",
-    "note": "serializer field manifest for the reachability adjacency cache JSON format (persistence schema keys, not a learned name vocabulary; must stay in lockstep with _index_from_jsonable)"
+    "note": "serializer field manifest for the reachability adjacency cache JSON format (persistence schema keys, not a learned name vocabulary; must stay in lockstep with _index_from_jsonable) V15 serialises unresolved_files independently of known caller nodes; reviewed against the decoder and source-loss roundtrip controls."
   },
   "core/analysis/binary_oracle.py::_BOILERPLATE_NAMES": {
     "count": 10,
@@ -300,6 +300,36 @@
     "kind": "literal",
     "note": "structured finding-dict field names (line refs, counter reg, CWE) for the asm zero-length-loop check - not a name vocabulary"
   },
+  "core/audit/assessment_basis_reporting.py::_RECORDED_ADVISORY_KEYS": {
+    "count": 11,
+    "kind": "literal",
+    "note": "historical advisory JSON exact-key schema; recorded_advisory validator binds policy/scope and false authority flags; Source244 scoped review of _RECORDED_ADVISORY_KEYS at core/audit/assessment_basis_reporting.py:125. Behavior and authority checks unchanged."
+  },
+  "core/audit/assessment_record.py::_panel_history_member": {
+    "count": 14,
+    "kind": "literal",
+    "note": "signed assessment/member history serializer and strict loader/projection fields; record admission and selected/unadopted DATA rendering consume these keys; Source244 scoped review of _panel_history_member at core/audit/assessment_record.py:499. Behavior and authority checks unchanged."
+  },
+  "core/audit/assessment_record.py::load_assessment_records": {
+    "count": 15,
+    "kind": "literal",
+    "note": "signed assessment/member history serializer and strict loader/projection fields; record admission and selected/unadopted DATA rendering consume these keys; Source244 scoped review of load_assessment_records at core/audit/assessment_record.py:423. Behavior and authority checks unchanged."
+  },
+  "core/audit/assessment_record.py::load_returned_panel_assessments": {
+    "count": 11,
+    "kind": "literal",
+    "note": "Closed partial-generation report record schema: occurrence/generation, configured and returned slots, known cost and explicit incomplete-billing/authority limitations. These are serializer field keys, not learned function or domain names."
+  },
+  "core/audit/assessment_record.py::payload": {
+    "count": 15,
+    "kind": "literal",
+    "note": "signed assessment/member history serializer and strict loader/projection fields; record admission and selected/unadopted DATA rendering consume these keys; Source244 scoped review of payload at core/audit/assessment_record.py:252. Behavior and authority checks unchanged."
+  },
+  "core/audit/assessment_record.py::projection": {
+    "count": 10,
+    "kind": "literal",
+    "note": "signed assessment/member history serializer and strict loader/projection fields; record admission and selected/unadopted DATA rendering consume these keys; Source244 scoped review of projection at core/audit/assessment_record.py:691. Behavior and authority checks unchanged."
+  },
   "core/audit/binary_callee_assessments.py::_assessment": {
     "count": 24,
     "kind": "literal",
@@ -366,9 +396,9 @@
     "note": "deviation-record serializer field keys (conforming, cwe, deviant, ...) consumed verbatim by the prepass fold \u2014 a serialization schema like consistency_dimensions.py::d, not a learned name vocabulary"
   },
   "core/audit/caller_contract.py::digest": {
-    "count": 10,
+    "count": 11,
     "kind": "literal",
-    "note": "result-dict field names of the caller-contract digest (identity, render caps, enumeration-honesty fields), not an API-name vocabulary \u2014 call sites are enumerated from the call graph / tree scan, never name-matched against this list"
+    "note": "result-dict field names of the caller-contract digest (identity, render caps, enumeration-honesty fields), not an API-name vocabulary \u2014 call sites are enumerated from the call graph / tree scan, never name-matched against this list unresolved_graph_files retains lost-source uncertainty separately from uncertain physical callers; files are not caller relationships."
   },
   "core/audit/caller_lock.py::_C_CALL_KEYWORDS": {
     "count": 12,
@@ -457,6 +487,12 @@
     "count": 15,
     "kind": "literal"
   },
+  "core/audit/condition_extraction.py::_SUPPORTED_GUARD_LANGUAGES": {
+    "count": 15,
+    "kind": "literal",
+    "note": "Closed grammar frontend language taxonomy, separate from inventory support; unsupported frontends remain excluded. Canonical extension routing tests cover this boundary.",
+    "reviewed": "2026-11-28"
+  },
   "core/audit/condition_extraction_python.py::_PY_SINKS": {
     "count": 25,
     "kind": "literal"
@@ -514,6 +550,11 @@
     "kind": "literal",
     "note": "unsigned C/kernel integer type names for declared-signedness evidence (language taxonomy, not target API names)"
   },
+  "core/audit/conditional_member_copy.py::shapes": {
+    "count": 12,
+    "kind": "literal",
+    "note": "original typed dataclass field layouts for bounded MemberCopyObservation snapshot validation; no callable-name matching; Source244 scoped review of shapes at core/audit/conditional_member_copy.py:127. Behavior and authority checks unchanged."
+  },
   "core/audit/consistency_dimensions.py::d": {
     "count": 11,
     "kind": "literal",
@@ -528,6 +569,11 @@
     "count": 48,
     "kind": "literal",
     "note": "English stopword list for hypothesis-text parsing (not API vocabulary)"
+  },
+  "core/audit/consistency_verify.py::absent_use_claim": {
+    "count": 16,
+    "kind": "alternation",
+    "note": "Detector false positive: English missing-return-check claim grammar (return/result/value, discard/ignore, does-not-check/test/validate/inspect, this-site/caller/function); contains no project/library API function-name vocabulary. This regex only recognizes the claim wording. The actual claimed file/function callee sites must independently exist and ALL have USAGE_TESTED before missing-check refutation; consumed/propagated values and wrong-comparison claims remain inconclusive. See test_return_consistency_claim_scope tests for arithmetic/unrelated claims, consumption/propagation, real-tested positive, peer-site mismatch and wrong-cap cases. Keep the original census conjunction and grammar behavior unchanged; no function taxonomy or learned semantic API exemption is granted."
   },
   "core/audit/context.py::_BUILTIN_TYPES": {
     "count": 29,
@@ -560,6 +606,11 @@
   "core/audit/context.py::trace_entry": {
     "count": 10,
     "kind": "literal"
+  },
+  "core/audit/continuation_context.py::_CONTEXT_INPUTS": {
+    "count": 10,
+    "kind": "literal",
+    "note": "closed producer-kind to maintained prompt-input/section dispatch mapping consumed by context_spec; values identify existing producer fields, not inferred target API behavior; Source244 scoped review of _CONTEXT_INPUTS at core/audit/continuation_context.py:8. Behavior and authority checks unchanged."
   },
   "core/audit/cost_tracker.py::_KNOWN_PHASES": {
     "count": 16,
@@ -603,6 +654,11 @@
   "core/audit/cwe_dispatch.py::CWE_TO_TOOL_DISPATCH": {
     "count": 10,
     "kind": "literal"
+  },
+  "core/audit/dark_review_ownership.py::groups": {
+    "count": 11,
+    "kind": "literal",
+    "note": "Original definition-enrolled C-layout fields for runtime/config/owner/unit/Scope custody. Exact owned classes and field descriptors are checked before reads; these are infrastructure record fields, not inferred target API vocabulary. Original source, lease, SDK accounting and currentness guards remain independent."
   },
   "core/audit/dark_verify/_execute.py::_DANGEROUS_INTERP_FUNCS": {
     "count": 32,
@@ -790,6 +846,41 @@
     "kind": "literal",
     "note": "English stopword list for hypothesis-text parsing (not API vocabulary)"
   },
+  "core/audit/failed_review_recovery.py::_DYNAMIC": {
+    "count": 20,
+    "kind": "literal",
+    "note": "original failed-input custody/receipt layouts, exact replay context role admission and collector constructor/field comparisons; field additions do not supply new source/dependency authority; Source244 scoped review of _DYNAMIC at core/audit/failed_review_recovery.py:40. Behavior and authority checks unchanged."
+  },
+  "core/audit/failed_review_recovery.py::_FIXED": {
+    "count": 28,
+    "kind": "literal",
+    "note": "original failed-input custody/receipt layouts, exact replay context role admission and collector constructor/field comparisons; field additions do not supply new source/dependency authority; Source244 scoped review of _FIXED at core/audit/failed_review_recovery.py:37. Behavior and authority checks unchanged."
+  },
+  "core/audit/failed_review_recovery.py::expected": {
+    "count": 31,
+    "kind": "literal",
+    "note": "original failed-input custody/receipt layouts, exact replay context role admission and collector constructor/field comparisons; field additions do not supply new source/dependency authority; Source244 scoped review of expected at core/audit/failed_review_recovery.py:936. Behavior and authority checks unchanged."
+  },
+  "core/audit/failed_review_recovery.py::names": {
+    "count": 15,
+    "kind": "literal",
+    "note": "original failed-input custody/receipt layouts, exact replay context role admission and collector constructor/field comparisons; field additions do not supply new source/dependency authority; Source244 scoped review of names at core/audit/failed_review_recovery.py:206. Behavior and authority checks unchanged."
+  },
+  "core/audit/failed_review_recovery.py::original_failed_collector_entry": {
+    "count": 10,
+    "kind": "literal",
+    "note": "original failed-input custody/receipt layouts, exact replay context role admission and collector constructor/field comparisons; field additions do not supply new source/dependency authority; Source244 scoped review of original_failed_collector_entry at core/audit/failed_review_recovery.py:954. Behavior and authority checks unchanged."
+  },
+  "core/audit/failed_review_recovery.py::special": {
+    "count": 11,
+    "kind": "literal",
+    "note": "Python object protocol/magic-method set used to reject foreign attribute/hash/equality/finalizer behavior while sealing original pathlib layout; structural class metadata, not library API semantics; Source244 scoped review of special at core/audit/failed_review_recovery.py:94. Behavior and authority checks unchanged."
+  },
+  "core/audit/failed_review_recovery.py::supported": {
+    "count": 31,
+    "kind": "literal",
+    "note": "Bounded original failed-context key whitelist consumed by _supported_failed_context: only named existing prompt roles or exact empty unsupported values accepted; does not grant underlying source/dependency ownership; Source244 scoped review of supported at core/audit/failed_review_recovery.py:410. Behavior and authority checks unchanged."
+  },
   "core/audit/findings_export.py::_MECHANISM_STOPWORDS": {
     "count": 23,
     "kind": "literal",
@@ -812,6 +903,16 @@
     "count": 12,
     "kind": "literal",
     "note": "forecast result-document field names (an artifact schema forecast.json persists and the report embeds), not a learned name vocabulary"
+  },
+  "core/audit/function_assessment.py::_compare": {
+    "count": 11,
+    "kind": "literal",
+    "note": "comparison/unavailable report result dictionary schema consumed by assessment reporting; explicitly reasoned/unavailable authority flags remain unchanged; Source244 scoped review of _compare at core/audit/function_assessment.py:123. Behavior and authority checks unchanged."
+  },
+  "core/audit/function_assessment.py::_unavailable": {
+    "count": 10,
+    "kind": "literal",
+    "note": "comparison/unavailable report result dictionary schema consumed by assessment reporting; explicitly reasoned/unavailable authority flags remain unchanged; Source244 scoped review of _unavailable at core/audit/function_assessment.py:71. Behavior and authority checks unchanged."
   },
   "core/audit/goconc.py::_GO_BUILTIN_TYPES": {
     "count": 21,
@@ -873,6 +974,36 @@
     "count": 42,
     "kind": "literal"
   },
+  "core/audit/knowledge_checkpoint.py::_CHECKPOINT_FIELDS": {
+    "count": 15,
+    "kind": "literal",
+    "note": "checkpoint request/status/commit field protocol used by validated persistence, digest identity and readback; closed lifecycle states and storage keys, not target API names; Source244 scoped review of _CHECKPOINT_FIELDS at core/audit/knowledge_checkpoint.py:44. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_checkpoint.py::_COMMIT_FIELDS": {
+    "count": 13,
+    "kind": "literal",
+    "note": "checkpoint request/status/commit field protocol used by validated persistence, digest identity and readback; closed lifecycle states and storage keys, not target API names; Source244 scoped review of _COMMIT_FIELDS at core/audit/knowledge_checkpoint.py:385. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_checkpoint.py::_REQUEST_FIELDS": {
+    "count": 22,
+    "kind": "literal",
+    "note": "checkpoint request/status/commit field protocol used by validated persistence, digest identity and readback; closed lifecycle states and storage keys, not target API names; Source244 scoped review of _REQUEST_FIELDS at core/audit/knowledge_checkpoint.py:38. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_checkpoint.py::_STATUSES": {
+    "count": 12,
+    "kind": "literal",
+    "note": "Closed persisted request lifecycle status taxonomy consumed by checkpoint validators and replay; no function names or learned API behavior; Source244 scoped review of _STATUSES at core/audit/knowledge_checkpoint.py:30. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_checkpoint.py::request_identity": {
+    "count": 11,
+    "kind": "literal",
+    "note": "checkpoint request/status/commit field protocol used by validated persistence, digest identity and readback; closed lifecycle states and storage keys, not target API names; Source244 scoped review of request_identity at core/audit/knowledge_checkpoint.py:137. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_checkpoint.py::row": {
+    "count": 13,
+    "kind": "literal",
+    "note": "checkpoint request/status/commit field protocol used by validated persistence, digest identity and readback; closed lifecycle states and storage keys, not target API names; Source244 scoped review of row at core/audit/knowledge_checkpoint.py:647. Behavior and authority checks unchanged."
+  },
   "core/audit/knowledge_reporting.py::load_knowledge_processing": {
     "count": 14,
     "kind": "literal",
@@ -883,10 +1014,110 @@
     "kind": "alternation",
     "note": "Closed interrogative-prefix refusal grammar for rejecting question-shaped source-study subjects. Tokens are English grammatical auxiliaries/interrogatives, not target function/API names, source-fact vocabulary or paid model routing. Preserve anchored .match use and bounded subject admission; does not assert completeness of semantic question detection."
   },
+  "core/audit/knowledge_resume_auxiliary.py::required": {
+    "count": 11,
+    "kind": "literal",
+    "note": "signed original auxiliary SDK-attempt observation row schema checked by source journal reader; authority/source_verified remain false; Source244 scoped review of required at core/audit/knowledge_resume_auxiliary.py:351. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_auxiliary.py::row": {
+    "count": 11,
+    "kind": "literal",
+    "note": "signed original auxiliary SDK-attempt observation row schema checked by source journal reader; authority/source_verified remain false; Source244 scoped review of row at core/audit/knowledge_resume_auxiliary.py:531. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_batch_attempts.py::_row": {
+    "count": 13,
+    "kind": "literal",
+    "note": "signed batch attempt observation serializer/validator exact field protocol; actual original SDK attempt identities remain separately required; Source244 scoped review of _row at core/audit/knowledge_resume_batch_attempts.py:337. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_batch_attempts.py::fields": {
+    "count": 13,
+    "kind": "literal",
+    "note": "signed batch attempt observation serializer/validator exact field protocol; actual original SDK attempt identities remain separately required; Source244 scoped review of fields at core/audit/knowledge_resume_batch_attempts.py:92. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_event_storage.py::row": {
+    "count": 12,
+    "kind": "literal",
+    "note": "MAC-bound resume event envelope fields for persistence/readback; execution authority remains explicitly absent; Source244 scoped review of row at core/audit/knowledge_resume_event_storage.py:144. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_journal.py::_INTENT_FIELDS": {
+    "count": 16,
+    "kind": "literal",
+    "note": "resume intent/event/root/archive-reference serializer and exact validator field protocol; archive API qualification and conservative raw retention are unaffected; Source244 scoped review of _INTENT_FIELDS at core/audit/knowledge_resume_journal.py:36. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_journal.py::_compress_owned_source": {
+    "count": 11,
+    "kind": "literal",
+    "note": "resume intent/event/root/archive-reference serializer and exact validator field protocol; archive API qualification and conservative raw retention are unaffected; Source244 scoped review of _compress_owned_source at core/audit/knowledge_resume_journal.py:1213. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_journal.py::_validate_stored_record": {
+    "count": 10,
+    "kind": "literal",
+    "note": "resume intent/event/root/archive-reference serializer and exact validator field protocol; archive API qualification and conservative raw retention are unaffected; Source244 scoped review of _validate_stored_record at core/audit/knowledge_resume_journal.py:584. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_journal.py::fields": {
+    "count": 11,
+    "kind": "literal",
+    "note": "resume intent/event/root/archive-reference serializer and exact validator field protocol; archive API qualification and conservative raw retention are unaffected; Source244 scoped review of fields at core/audit/knowledge_resume_journal.py:1221. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_journal.py::root": {
+    "count": 11,
+    "kind": "literal",
+    "note": "resume intent/event/root/archive-reference serializer and exact validator field protocol; archive API qualification and conservative raw retention are unaffected; Source244 scoped review of root at core/audit/knowledge_resume_journal.py:464. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_journal.py::stage": {
+    "count": 10,
+    "kind": "literal",
+    "note": "resume intent/event/root/archive-reference serializer and exact validator field protocol; archive API qualification and conservative raw retention are unaffected; Source244 scoped review of stage at core/audit/knowledge_resume_journal.py:250. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_normal.py::_intent_for_original_request": {
+    "count": 12,
+    "kind": "literal",
+    "note": "actual original request intent, configuration fingerprint and persisted dispatch/answer event fields; consumers digest/validate these records without granting source credit; Source244 scoped review of _intent_for_original_request at core/audit/knowledge_resume_normal.py:429. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_normal.py::configuration_fingerprint": {
+    "count": 10,
+    "kind": "literal",
+    "note": "actual original request intent, configuration fingerprint and persisted dispatch/answer event fields; consumers digest/validate these records without granting source credit; Source244 scoped review of configuration_fingerprint at core/audit/knowledge_resume_normal.py:245. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_normal.py::record_admitted_source_answers": {
+    "count": 10,
+    "kind": "literal",
+    "note": "actual original request intent, configuration fingerprint and persisted dispatch/answer event fields; consumers digest/validate these records without granting source credit; Source244 scoped review of record_admitted_source_answers at core/audit/knowledge_resume_normal.py:662. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_normal.py::record_dispatch_intent": {
+    "count": 10,
+    "kind": "literal",
+    "note": "actual original request intent, configuration fingerprint and persisted dispatch/answer event fields; consumers digest/validate these records without granting source credit; Source244 scoped review of record_dispatch_intent at core/audit/knowledge_resume_normal.py:467. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_normal.py::value": {
+    "count": 14,
+    "kind": "literal",
+    "note": "actual original request intent, configuration fingerprint and persisted dispatch/answer event fields; consumers digest/validate these records without granting source credit; Source244 scoped review of value at core/audit/knowledge_resume_normal.py:390. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_runtime_hooks.py::declared": {
+    "count": 12,
+    "kind": "literal",
+    "note": "Closed binary_round_reserved WAL declaration field manifest. Reconstructed from the independently original pre-round issuance and compared to the actual writer body; keys must match _round_data_body and the journal closed-schema/fold contract. These are persisted protocol fields, not analyzed project/API names; DATA never issues a live reservation."
+  },
+  "core/audit/knowledge_resume_work_observations.py::_responses": {
+    "count": 11,
+    "kind": "literal",
+    "note": "signed work response row serializer/validator protocol carrying actual issuer identity; authority/source_verified remain false; Source244 scoped review of _responses at core/audit/knowledge_resume_work_observations.py:47. Behavior and authority checks unchanged."
+  },
+  "core/audit/knowledge_resume_work_observations.py::row": {
+    "count": 11,
+    "kind": "literal",
+    "note": "signed work response row serializer/validator protocol carrying actual issuer identity; authority/source_verified remain false; Source244 scoped review of row at core/audit/knowledge_resume_work_observations.py:289. Behavior and authority checks unchanged."
+  },
   "core/audit/knowledge_runtime.py::review": {
     "count": 11,
     "kind": "literal",
     "note": "review_assessment event field manifest carrying original pass/attempt IDs, bounded body and omission accounting, hypotheses/model/cost and source identity confirmation. Persistence schema fields consumed by lifecycle/journal, not a function-name taxonomy."
+  },
+  "core/audit/late_observation.py::_STORAGE_DEFINITIONS": {
+    "count": 11,
+    "kind": "literal",
+    "note": "Reviewed exact11 framework-storage binding manifest for definition-issued late observation custody: hashing/JSON/filesystem/path/stat/lock/function-type modules and classes, atomic writer module, content bound, private reservation class and original constructor. Each name pins an actual storage dependency or fixed local definition repeated before storage calls; no target/library API vocabulary, sink list, learned names, semantic classifier, fee grant or G authority. Source286 sole finding; no runtime policy change."
   },
   "core/audit/layer_resolution.py::_LANGUAGE_PROFILES": {
     "count": 12,
@@ -1043,10 +1274,20 @@
     "kind": "literal",
     "note": "study_reassessment journal schema preserving prior claims/evidence, unverified adjudication, scoped refutations, source hash, bounded body/omission accounting and model cost. Field names do not classify target function identities or confer clean verdicts. Current role review (previous baseline count 19; reviewed count 20): The flagged literal is a study_reassessment event schema retaining unverified/prior-retained claims, reasons, source, receipts and accounting plus guarded model-withdrawal judgment. This exception covers that literal only: the surrounding function can separately admit scoped withdrawals, so it is not wholly diagnostic or receipt-free."
   },
+  "core/audit/orchestrator.py::fields": {
+    "count": 13,
+    "kind": "literal",
+    "note": "Exact ReviewOutcome material field schema for ordinary legacy dark Future association snapshots; checked before and after retrieval and retention, not a function-name vocabulary."
+  },
   "core/audit/orchestrator.py::log_entry": {
     "count": 10,
     "kind": "literal",
     "note": "adversarial critique audit-event schema: identity, proposed verdict, unverified adjudication, retained critique and unchanged status; fixed persistence keys, not target function/API names or a detection vocabulary. The payload records model judgment and grants no refutation authority."
+  },
+  "core/audit/orchestrator.py::state": {
+    "count": 11,
+    "kind": "literal",
+    "note": "Ordinary legacy dark Future ownership state record schema: result/config/outcome/run/material/scope plus attempted/completed/persisted/applied/abandoned transitions; bookkeeping fields, not a learned name vocabulary."
   },
   "core/audit/orchestrator.py::study_consumer_thread": {
     "count": 15,
@@ -1057,6 +1298,256 @@
     "count": 10,
     "kind": "literal",
     "note": "Fixed Semgrep sweep-memo key schema passed to _memoized_sweep_step: rule/source hashes, path/function/range, hypothesis hash, keyword, presence-only mode and language hint distinguish executed analyses. These are cache protocol field names, not target function-name vocabulary; retaining language prevents reuse across different scanner commands."
+  },
+  "core/audit/ordinary_generation_transition.py::retain_original_after_clean_check": {
+    "count": 11,
+    "kind": "literal",
+    "note": "explicit numeric cost/token/tool/refutation field transfer for original clean-check retained-prior projection; no vocabulary-based name inference; Source244 scoped review of retain_original_after_clean_check at core/audit/ordinary_generation_transition.py:478. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_primary_native.py::_ORIGINAL_BINARY_ENDPOINT_BINDINGS": {
+    "count": 16,
+    "kind": "literal",
+    "note": "Definition-epoch original binary endpoint enrollment catalogue for this module. Fixed maintained Python symbols are individually identity/code/default/closure pinned by the private issuer; a taxonomy or learned name set cannot authorize additional producer/read endpoints."
+  },
+  "core/audit/ordinary_primary_native.py::_OUTCOME_FIELDS": {
+    "count": 26,
+    "kind": "literal",
+    "note": "original StructuredResponse/ReviewOutcome C-layout and material witness field manifests; original SDK provenance/currentness gates remain independent; Source244 scoped review of _OUTCOME_FIELDS at core/audit/ordinary_primary_native.py:134. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_primary_native.py::_RESPONSE_FIELDS": {
+    "count": 12,
+    "kind": "literal",
+    "note": "original StructuredResponse/ReviewOutcome C-layout and material witness field manifests; original SDK provenance/currentness gates remain independent; Source244 scoped review of _RESPONSE_FIELDS at core/audit/ordinary_primary_native.py:131. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_primary_native.py::fields": {
+    "count": 12,
+    "kind": "literal",
+    "note": "original StructuredResponse/ReviewOutcome C-layout and material witness field manifests; original SDK provenance/currentness gates remain independent; Source244 scoped review of fields at core/audit/ordinary_primary_native.py:413. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_primary_native.py::original_open_binary_archive": {
+    "count": 24,
+    "kind": "literal",
+    "note": "Exact original native producer/helper definition-name manifest checked before reading an original binary return. Names refer to this maintained module's fixed code/currentness/custody entrypoints, not a learned project/library API vocabulary; replacement/code drift must refuse rather than select a taxonomy alternative."
+  },
+  "core/audit/ordinary_primary_publication.py::_CALLEE_STATE_CUSTODY": {
+    "count": 10,
+    "kind": "literal",
+    "note": "original receipt/publication schema, collector constructor fields and closed original module endpoint/map custody enrollment; names bind maintained original implementations and storage, not learned target APIs; Source244 scoped review of _CALLEE_STATE_CUSTODY at core/audit/ordinary_primary_publication.py:2820. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_primary_publication.py::_COLLECTOR_ENTRY_KEYS": {
+    "count": 43,
+    "kind": "literal",
+    "note": "original receipt/publication schema, collector constructor fields and closed original module endpoint/map custody enrollment; names bind maintained original implementations and storage, not learned target APIs; Source244 scoped review of _COLLECTOR_ENTRY_KEYS at core/audit/ordinary_primary_publication.py:1453. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_primary_publication.py::_DARK_STATE_CUSTODY": {
+    "count": 14,
+    "kind": "literal",
+    "note": "Exact original Dark module state and callback/layout alias enrollment used by retained definition checks. Names bind maintained infrastructure objects and immutable code witnesses, not target function semantics; this note grants no execution, source or publication authority."
+  },
+  "core/audit/ordinary_primary_publication.py::_ORIGINAL_BINARY_ENDPOINT_BINDINGS": {
+    "count": 11,
+    "kind": "literal",
+    "note": "Original publication bridge endpoint enrollment catalogue: fixed maintained C-data/material/ticket/native currentness reader symbols. Exact code-family metadata contract, not names of analyzed user functions; no extension or native/G authority may be inferred from these descriptive names."
+  },
+  "core/audit/ordinary_primary_publication.py::expected": {
+    "count": 10,
+    "kind": "literal",
+    "note": "original receipt/publication schema, collector constructor fields and closed original module endpoint/map custody enrollment; names bind maintained original implementations and storage, not learned target APIs; Source244 scoped review of expected at core/audit/ordinary_primary_publication.py:950. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_primary_publication.py::maps": {
+    "count": 14,
+    "kind": "literal",
+    "note": "Exact original panel metadata dictionary alias enrollment for callback-independent cleanup and currentness; no function-name classification; Source244 scoped review of maps at core/audit/ordinary_primary_publication.py:2109. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_primary_publication.py::names": {
+    "count": 12,
+    "kind": "literal",
+    "note": "Closed definition-epoch caller-panel producer endpoint registry; actual original module/frame/function-code bindings govern invocation, not inferred target API vocabulary; Source244 scoped review of names at core/audit/ordinary_primary_publication.py:2571. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_primary_publication.py::recorded_reasoned_concern_view": {
+    "count": 11,
+    "kind": "literal",
+    "note": "original receipt/publication schema, collector constructor fields and closed original module endpoint/map custody enrollment; names bind maintained original implementations and storage, not learned target APIs; Source244 scoped review of recorded_reasoned_concern_view at core/audit/ordinary_primary_publication.py:2009. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_primary_publication.py::state": {
+    "count": 27,
+    "kind": "literal",
+    "note": "Reviewed closed original-differential definition-custody field manifest: exactly24 owned state/profile/registry/lock/seal aliases captured by bind_original_differential_definition and identity-repeated by original_differential_definition_current, including the independent _G_HELPERS reader profiles. These are framework storage names, not target/API vocabulary; no threshold or general exemption changes. Successor:25 aliases after adding only _PRIMARY_INPUT_READER, the original explicit PrimaryReviewInput C-layout/reader definition witness. This is read-only projection metadata; primary receipts remain absent from global G._LAYOUTS and no dispatch/currentness authority is added. Successor:26 aliases after adding only _MATERIAL_CUSTODY, independent original G map and C-layout witnesses for exact postprocessing material repeats. Closed framework definition metadata; no target vocabulary or general exemption. Successor:27 aliases after only _COPY_CACHE_CUSTODY, immutable original CPython copy-cache names and original list/MRO identity; strict whole-class dictionaries remain checked, no __slotnames__ exemption or target vocabulary."
+  },
+  "core/audit/ordinary_primary_publication.py::value": {
+    "count": 12,
+    "kind": "literal",
+    "note": "original receipt/publication schema, collector constructor fields and closed original module endpoint/map custody enrollment; names bind maintained original implementations and storage, not learned target APIs; Source244 scoped review of value at core/audit/ordinary_primary_publication.py:779. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_verdict_reuse.py::_state_proof": {
+    "count": 10,
+    "kind": "literal",
+    "note": "original import/reuse state layout, collector fields and signed descriptor schema; typed receipt/currentness guards independently govern reuse; Source244 scoped review of _state_proof at core/audit/ordinary_verdict_reuse.py:306. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_verdict_reuse.py::expected": {
+    "count": 10,
+    "kind": "literal",
+    "note": "original import/reuse state layout, collector fields and signed descriptor schema; typed receipt/currentness guards independently govern reuse; Source244 scoped review of expected at core/audit/ordinary_verdict_reuse.py:460. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_verdict_reuse.py::value": {
+    "count": 15,
+    "kind": "literal",
+    "note": "original import/reuse state layout, collector fields and signed descriptor schema; typed receipt/currentness guards independently govern reuse; Source244 scoped review of value at core/audit/ordinary_verdict_reuse.py:618. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_verdict_reuse.py::values": {
+    "count": 13,
+    "kind": "literal",
+    "note": "original import/reuse state layout, collector fields and signed descriptor schema; typed receipt/currentness guards independently govern reuse; Source244 scoped review of values at core/audit/ordinary_verdict_reuse.py:116. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_warm_cache.py::_LINK_KEYS": {
+    "count": 13,
+    "kind": "literal",
+    "note": "original StructuredResponse layout and strict signed cache link serializer/validator field protocol; no cached DATA authority expansion; Source244 scoped review of _LINK_KEYS at core/audit/ordinary_warm_cache.py:340. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_warm_cache.py::_RESPONSE_NAMES": {
+    "count": 14,
+    "kind": "literal",
+    "note": "original StructuredResponse layout and strict signed cache link serializer/validator field protocol; no cached DATA authority expansion; Source244 scoped review of _RESPONSE_NAMES at core/audit/ordinary_warm_cache.py:202. Behavior and authority checks unchanged."
+  },
+  "core/audit/ordinary_warm_cache.py::link": {
+    "count": 13,
+    "kind": "literal",
+    "note": "original StructuredResponse layout and strict signed cache link serializer/validator field protocol; no cached DATA authority expansion; Source244 scoped review of link at core/audit/ordinary_warm_cache.py:321. Behavior and authority checks unchanged."
+  },
+  "core/audit/original_binary_archive.py::load_original_binary_archives": {
+    "count": 10,
+    "kind": "literal",
+    "note": "Historical binary archive/report projection field manifest including original intake correspondence and explicit authoritative/native_sdk_attested false flags. Fixed report DATA schema; does not select new claims, analyzed function names or current source/native authority."
+  },
+  "core/audit/original_binary_archive.py::payload": {
+    "count": 17,
+    "kind": "literal",
+    "note": "Versioned returned-review-assessment archive JSON payload keys (full original body, attempt/origin, bounded model candidates, delivered binary/ABI inputs and explicit advisory flags). Schema and reader correspondence fields, not a domain vocabulary or verification evidence catalogue."
+  },
+  "core/audit/original_binary_callee_continuation.py::_round_data_body": {
+    "count": 12,
+    "kind": "literal",
+    "note": "Closed binary_round_reserved signed DATA serializer field manifest. Same finite schema as the original WAL declaration checker and replay fold; source/native authority comes only from separate original custody, never the declaration field names."
+  },
+  "core/audit/original_binary_callee_continuation.py::_row": {
+    "count": 24,
+    "kind": "literal",
+    "note": "Closed rendered binary-callee advisory assessment row field manifest. Keys identify original module/view/material/ABI/body/assumption/call-site fields and retained assessment attribution; values remain advisory. Fixed serializer schema, not a list of callee names or learned domain APIs."
+  },
+  "core/audit/original_binary_callee_continuation.py::cycle_full": {
+    "count": 19,
+    "kind": "literal",
+    "note": "Exact KnowledgeCycle field-name layout for final original binary round custody/CAS, including request/context/deadline/governor/current packet state. Fixed original implementation fields, not categories of analyzed APIs; must remain aligned with pure final observation."
+  },
+  "core/audit/original_binary_callee_continuation.py::layouts": {
+    "count": 13,
+    "kind": "literal",
+    "note": "Definition-captured typed-record layout role map for the original binary callee family (input/bundle/contributor/outcome/receipt/runtime/config/result/scope/identity/origin/reservation/packet). Fixed implementation record roles used for C field reads, not a project naming taxonomy."
+  },
+  "core/audit/original_binary_callee_continuation.py::runtime_full": {
+    "count": 18,
+    "kind": "literal",
+    "note": "Exact AuditKnowledgeRuntime field-name layout for final original binary round custody/CAS. Captures lock/map/policy/currentness pointer identities and counts; dropping or adding fields changes a security-relevant storage contract, not a learned vocabulary."
+  },
+  "core/audit/original_binary_callee_continuation.py::seal_original_binary_callee": {
+    "count": 14,
+    "kind": "literal",
+    "note": "Exact ordinary_primary_native._State field-name manifest captured at original binary callee definition epoch. Producer/normalization/return/material/evidence state layout, not an API vocabulary; retained class/layout metadata must match before observation."
+  },
+  "core/audit/original_binary_callee_continuation.py::view_layouts": {
+    "count": 21,
+    "kind": "literal",
+    "note": "Exact KnowledgeCycle C-layout field manifest for the bounded original binary dependency observer. Context/request/completion/admission state names are implementation storage fields whose identity is rechecked after delegates; no analyzed domain vocabulary is encoded."
+  },
+  "core/audit/original_binary_input.py::_ORIGINAL_BINARY_ENDPOINT_BINDINGS": {
+    "count": 49,
+    "kind": "literal",
+    "note": "Definition-epoch original binary input/postloop/archive/context endpoint catalogue. Exact maintained module symbols are enrolled and individually code/global/default/closure pinned; not a project/library API vocabulary and cannot be extended from mutable public peer tables."
+  },
+  "core/audit/original_callee_continuation.py::late_names": {
+    "count": 19,
+    "kind": "literal",
+    "note": "definition-time original callee function/layout/counter/close custody alias manifest used to seal exact maintained source endpoints; Source244 scoped review of late_names at core/audit/original_callee_continuation.py:1186. Behavior and authority checks unchanged."
+  },
+  "core/audit/original_differential_ownership.py::_WITNESS_TYPES": {
+    "count": 13,
+    "kind": "literal",
+    "note": "Reviewed closed original DarkWitnessSpec constructor/storage schema: exactly13 source-defined fields captured with the original class dictionary at enrollment and read through its original C dictionary descriptor. The companion DarkVerifyResult schema has9 fields. This manifest binds actual spec storage for returned witness correspondence; it supplies no verification, completion or publication authority and is not target vocabulary."
+  },
+  "core/audit/original_differential_ownership.py::functions": {
+    "count": 11,
+    "kind": "literal",
+    "note": "Reviewed finite original differential framework-function endpoint inventory in bind_original_differential: exactly11 maintained classifier/parser/prompt/spec/family functions whose actual function/code/globals/defaults/closure metadata is captured and repeated. Names select original implementation definitions, never learned target/API spellings or a domain classifier."
+  },
+  "core/audit/original_flow_members.py::payload": {
+    "count": 15,
+    "kind": "literal",
+    "note": "original Flow observation advisory JSON schema; actual native member ACK remains independently required and relation DATA is not a verdict; Source244 scoped review of payload at core/audit/original_flow_members.py:1002. Behavior and authority checks unchanged."
+  },
+  "core/audit/original_flow_publication.py::pairs": {
+    "count": 15,
+    "kind": "literal",
+    "note": "original Flow dataclass C-layout field manifest enrolled against actual maintained classes and consumed by original publication validation; Source244 scoped review of pairs at core/audit/original_flow_publication.py:71. Behavior and authority checks unchanged."
+  },
+  "core/audit/original_glance_members.py::fields": {
+    "count": 26,
+    "kind": "literal",
+    "note": "exact ReviewOutcome field material snapshot for original normalized member return; no semantic API-name classification; Source244 scoped review of fields at core/audit/original_glance_members.py:1149. Behavior and authority checks unchanged."
+  },
+  "core/audit/original_panel_handoff.py::_MEMBER_ALLOWED": {
+    "count": 14,
+    "kind": "literal",
+    "note": "original panel session/member/adapter namespace C-custody and signed member/contributor JSON schemas; exact source/model/slot/invoice and actual G conditions remain independently required; Source244 scoped review of _MEMBER_ALLOWED at core/audit/original_panel_handoff.py:441. Behavior and authority checks unchanged."
+  },
+  "core/audit/original_panel_handoff.py::_SESSION_NAMES": {
+    "count": 12,
+    "kind": "literal",
+    "note": "original panel session/member/adapter namespace C-custody and signed member/contributor JSON schemas; exact source/model/slot/invoice and actual G conditions remain independently required; Source244 scoped review of _SESSION_NAMES at core/audit/original_panel_handoff.py:437. Behavior and authority checks unchanged."
+  },
+  "core/audit/original_panel_handoff.py::contributor": {
+    "count": 10,
+    "kind": "literal",
+    "note": "original panel session/member/adapter namespace C-custody and signed member/contributor JSON schemas; exact source/model/slot/invoice and actual G conditions remain independently required; Source244 scoped review of contributor at core/audit/original_panel_handoff.py:1075. Behavior and authority checks unchanged."
+  },
+  "core/audit/original_panel_handoff.py::names": {
+    "count": 19,
+    "kind": "literal",
+    "note": "Exact original self-consistency adapter/MRO method and special-method namespace custody manifest; validator pins owned original functions or inherited absence, not semantic target function names; Source244 scoped review of names at core/audit/original_panel_handoff.py:114. Behavior and authority checks unchanged."
+  },
+  "core/audit/original_panel_handoff.py::payload": {
+    "count": 14,
+    "kind": "literal",
+    "note": "original panel session/member/adapter namespace C-custody and signed member/contributor JSON schemas; exact source/model/slot/invoice and actual G conditions remain independently required; Source244 scoped review of payload at core/audit/original_panel_handoff.py:3538. Behavior and authority checks unchanged."
+  },
+  "core/audit/original_panel_publication.py::_payload": {
+    "count": 11,
+    "kind": "literal",
+    "note": "signed publication disposition serializer/validator and definition-epoch original dependency alias enrollment; pending/aborted/committed classification is not a target API-name vocabulary; Source244 scoped review of _payload at core/audit/original_panel_publication.py:212. Behavior and authority checks unchanged."
+  },
+  "core/audit/original_panel_publication.py::constants": {
+    "count": 18,
+    "kind": "literal",
+    "note": "Definition-time original publication dependency/module/lock/layout/descriptor aliases retained for sealed reader metadata checks; names identify actual infrastructure objects; Source244 scoped review of constants at core/audit/original_panel_publication.py:784. Behavior and authority checks unchanged."
+  },
+  "core/audit/original_panel_publication.py::payload": {
+    "count": 11,
+    "kind": "literal",
+    "note": "signed publication disposition serializer/validator and definition-epoch original dependency alias enrollment; pending/aborted/committed classification is not a target API-name vocabulary; Source244 scoped review of payload at core/audit/original_panel_publication.py:1206. Behavior and authority checks unchanged."
+  },
+  "core/audit/original_panel_publication.py::required": {
+    "count": 11,
+    "kind": "literal",
+    "note": "signed publication disposition serializer/validator and definition-epoch original dependency alias enrollment; pending/aborted/committed classification is not a target API-name vocabulary; Source244 scoped review of required at core/audit/original_panel_publication.py:919. Behavior and authority checks unchanged."
+  },
+  "core/audit/original_study_failure_data.py::payload": {
+    "count": 10,
+    "kind": "literal",
+    "note": "Closed signed original-study historical-DATA event schema. Exact occurrence/prior IDs/observed bindings and explicit non-authority flags are validated by the retained-selection consumer; serializer keys, not a name vocabulary."
+  },
+  "core/audit/original_study_failure_data.py::row": {
+    "count": 18,
+    "kind": "literal",
+    "note": "Fixed original partial-terminal handoff field manifest read from the original producer C-layout; runtime/config/result/lease/epoch references are identity-pinned, not learned identifiers or callable-name discovery."
   },
   "core/audit/path_symmetry.py::d": {
     "count": 12,
@@ -1075,6 +1566,11 @@
   "core/audit/pipeline.py::HYPOTHESIS_CLASS_KW": {
     "count": 11,
     "kind": "literal"
+  },
+  "core/audit/pipeline.py::run_audit_pipeline": {
+    "count": 20,
+    "kind": "literal",
+    "note": "Fixed OrchestratorConfig feature-switch manifest explicitly disabled for the persisted initial-only native binary pipeline contract. These are maintained configuration attributes, not analyzed function/API/domain names; changes require workflow policy review and do not silently enable unsupported generations."
   },
   "core/audit/postcondition_verify.py::_ENCODER_PATTERNS": {
     "count": 10,
@@ -1155,6 +1651,11 @@
     "kind": "literal",
     "note": "argument-shape table for the procedural SQL executors php-sql-injection parses (which positional argument is the SQL, the connection, options or bound parameters); a closed PHP-runtime API surface keyed like _DANGEROUS_PHP_CALLEES, read by a parser rather than matched as a learned name vocabulary"
   },
+  "core/audit/prefilter.py::_PREFILTER_RULE_LANGUAGES": {
+    "count": 14,
+    "kind": "literal",
+    "note": "Closed canonical language identifiers selecting the existing prefilter mechanical rule buckets, not function/API names. All14 are values of core.inventory.languages.LANGUAGE_MAP; _LANG_EXTENSIONS derives extensions from that canonical map and retains the existing tsx-to-typescript rule bucket. This records the fixed parser/rule-support domain only, not permission to add project-specific API vocabulary."
+  },
   "core/audit/prefilter.py::_SECURITY_SENSITIVE_NAMES": {
     "count": 22,
     "kind": "literal"
@@ -1177,6 +1678,16 @@
   "core/audit/preprocessor_view.py::_C_KEYWORDS": {
     "count": 50,
     "kind": "literal"
+  },
+  "core/audit/primary_review_input.py::_issue_original_input": {
+    "count": 11,
+    "kind": "literal",
+    "note": "original primary receipt snapshot and issued-input lifecycle field protocol; formatter/delivery/source/unit custody remains enforced; Source244 scoped review of _issue_original_input at core/audit/primary_review_input.py:115. Behavior and authority checks unchanged."
+  },
+  "core/audit/primary_review_input.py::_snapshot_input": {
+    "count": 15,
+    "kind": "literal",
+    "note": "original primary receipt snapshot and issued-input lifecycle field protocol; formatter/delivery/source/unit custody remains enforced; Source244 scoped review of _snapshot_input at core/audit/primary_review_input.py:46. Behavior and authority checks unchanged."
   },
   "core/audit/promotion_alarm.py::record": {
     "count": 10,
@@ -1275,6 +1786,26 @@
   "core/audit/sink_heuristics.py::_SIDE_EFFECT_TARGETS": {
     "count": 34,
     "kind": "literal"
+  },
+  "core/audit/source_claim_decisions.py::bind_original_source_claim_reader": {
+    "count": 17,
+    "kind": "literal",
+    "note": "Closed original source-claim reader protocol role order: export/commit/journal/snapshot/source/read_fields/save/reduce/project/pin/decision/writer/loader/descriptor/plain/report/load_json. Exact positional ABI labels checked against original enrolled reader bindings; not a project API-name vocabulary or learned symbol list."
+  },
+  "core/audit/source_claim_decisions.py::decide_source_claim_material": {
+    "count": 17,
+    "kind": "literal",
+    "note": "Closed original source-claim reader protocol role order: export/commit/journal/snapshot/source/read_fields/save/reduce/project/pin/decision/writer/loader/descriptor/plain/report/load_json. Exact positional ABI labels checked against original enrolled reader bindings; not a project API-name vocabulary or learned symbol list."
+  },
+  "core/audit/source_claim_decisions.py::load_source_claim_decisions": {
+    "count": 17,
+    "kind": "literal",
+    "note": "Closed original source-claim reader protocol role order: export/commit/journal/snapshot/source/read_fields/save/reduce/project/pin/decision/writer/loader/descriptor/plain/report/load_json. Exact positional ABI labels checked against original enrolled reader bindings; not a project API-name vocabulary or learned symbol list."
+  },
+  "core/audit/source_claim_decisions.py::write_source_claim_decisions": {
+    "count": 17,
+    "kind": "literal",
+    "note": "Closed original source-claim reader protocol role order: export/commit/journal/snapshot/source/read_fields/save/reduce/project/pin/decision/writer/loader/descriptor/plain/report/load_json. Exact positional ABI labels checked against original enrolled reader bindings; not a project API-name vocabulary or learned symbol list."
   },
   "core/audit/source_observation_sidecar.py::ROLES": {
     "count": 13,
@@ -1552,6 +2083,16 @@
     "kind": "literal",
     "note": "shipped-generation schema manifest for the journal-row MAC verifier: the enumerated extra-key vocabulary each provenance generation is allowed to carry (covered-additive-field invariant - a row with keys outside its generation's set never verifies via the raw form); persistence schema keys in lockstep with the row writers, not a learned name vocabulary Current role review (previous baseline count 55; reviewed count 56): Persisted security-schema raw-form extra-key allowlist, including review_claims history, used by authenticated generation verification. This role is distinct from target function vocabulary. The count/note does not certify generation or migration compatibility, current producer/loader lockstep, authentication, or any new verification authority; those require their own affected controls."
   },
+  "core/coverage/ordinary_commit.py::_DESCRIPTOR_KEYS": {
+    "count": 15,
+    "kind": "literal",
+    "note": "strict G descriptor field protocol and original class special-method custody guards before C-layout use; no target function semantics inferred; Source244 scoped review of _DESCRIPTOR_KEYS at core/coverage/ordinary_commit.py:28. Behavior and authority checks unchanged."
+  },
+  "core/coverage/ordinary_commit.py::special": {
+    "count": 10,
+    "kind": "literal",
+    "note": "Python original class magic-method custody protocol used before callback-free C-slot reads; rejection of foreign hooks, not a function semantics list; Source244 scoped review of special at core/coverage/ordinary_commit.py:427. Behavior and authority checks unchanged."
+  },
   "core/coverage/registry.py::_REGISTRY": {
     "count": 26,
     "kind": "literal"
@@ -1703,6 +2244,17 @@
     "count": 16,
     "kind": "literal"
   },
+  "core/inventory/extractors.py::_GLOBAL_SCOPE_TYPES": {
+    "count": 15,
+    "kind": "literal",
+    "note": "Closed inventory language routing table for declaration-only traversal. Values are parser scope-node tags; function bodies and initializer expressions are excluded. Grammar-backed declaration and local-binding controls cover the boundary.",
+    "reviewed": "2026-11-28"
+  },
+  "core/inventory/extractors.py::_KEYWORDS": {
+    "count": 25,
+    "kind": "literal",
+    "note": "Closed Go lexical keyword set from https://go.dev/ref/spec#Keywords: these reserved tokens cannot be function, receiver-variable or receiver-type identifiers. GoExtractor validates captured candidates against this syntax set after Unicode-category checks. This is language grammar, not a target-specific API or security vocabulary; predeclared names remain legal shadowing identifiers."
+  },
   "core/inventory/extractors.py::_REGEX_EXTRACTORS": {
     "count": 18,
     "kind": "literal"
@@ -1715,6 +2267,18 @@
   "core/inventory/extractors.py::_TS_PROBE_LANGUAGES": {
     "count": 16,
     "kind": "literal"
+  },
+  "core/inventory/extractors.py::_declaration_scope": {
+    "count": 21,
+    "kind": "literal",
+    "note": "Closed parser scope-node taxonomy used to derive lexical declaration ownership, not a project symbol vocabulary. Scoped-twin extraction and marking regressions exercise identity preservation.",
+    "reviewed": "2026-11-28"
+  },
+  "core/inventory/extractors.py::_extract_top_level_ts": {
+    "count": 15,
+    "kind": "literal",
+    "note": "Closed parser node taxonomy for executable file-scope statements, excluding function definitions. Not target API vocabulary; grammar-backed script/conditional execution controls cover the boundary.",
+    "reviewed": "2026-11-28"
   },
   "core/inventory/extractors.py::global_types": {
     "count": 16,
@@ -1781,6 +2345,11 @@
   "core/inventory/sink_discovery.py::_get_call_graph_extractors": {
     "count": 16,
     "kind": "literal"
+  },
+  "core/inventory/symbols.py::record": {
+    "count": 14,
+    "kind": "literal",
+    "note": "Physical symbol definition schema: source-bound ID, display name, kind, lexical scope, exact byte/line spans, qualified identity, separate lookup/identity completeness, declaration dispatch, owner and linkage. Parser evidence fields consumed by namespace lookup and source-study binding, not a function-name vocabulary; reviewed exact keys with same-line collision, virtual/private method and incomplete-identity controls."
   },
   "core/inventory/translation_view.py::_C_NON_CALL_KW": {
     "count": 15,

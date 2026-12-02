@@ -3101,6 +3101,12 @@ def _scoped_helper_import_path(monkeypatch):
 
 class RedosIdiomCensus(unittest.TestCase):
 
+    def test_census_keys_preserve_repository_relative_identity(self) -> None:
+        inside = _REPO / "nested" / "owned-probe.py"
+        outside = _REPO.parent / "nested" / "outside-probe.py"
+        self.assertEqual(_census_key(inside, "", "PAT"), ("nested/owned-probe.py", "PAT"))
+        self.assertEqual(_census_key(outside, "", "PAT"), ("outside-probe.py", "PAT"))
+
     def test_detector_catches_the_idiom(self) -> None:
         """Self-check: the detector recognises the known spellings
         (guards against the census silently going vacuous)."""
@@ -3156,7 +3162,7 @@ class RedosIdiomCensus(unittest.TestCase):
         finally:
             probe.unlink()
         self.assertEqual([key for key, _ in members],
-                         [(probe.name, "pat")])
+                         [_census_key(probe, "", "pat")])
 
     def test_scan_catches_every_multiline_spelling(self) -> None:
         """Scan-level self-check for the raw-text gate: a planted
@@ -3230,7 +3236,7 @@ class RedosIdiomCensus(unittest.TestCase):
             finally:
                 probe.unlink()
             self.assertEqual([key for key, _ in members],
-                             [(probe.name, name)], source)
+                             [_census_key(probe, "", name)], source)
 
     def test_extract_worker_roundtrip_matches_serial(self) -> None:
         """Self-check for the extraction fan-out's wire format: one
@@ -3779,7 +3785,7 @@ class TrailingSpanCensus(unittest.TestCase):
             finally:
                 probe.unlink()
             self.assertEqual(
-                [key for key, _ in members], [(probe.name, "PAT")],
+                [key for key, _ in members], [_census_key(probe, "", "PAT")],
                 f"{description} must be a member",
             )
         # Position-awareness: an int literal in a NON-flags position

@@ -63,9 +63,21 @@
   },
   "core/analysis/typestate.py\u001fm": {
    "digests": [
-    "75748d939026"
+    "d19785db94d5"
    ],
    "exp": 1.0,
+   "note": "Focused original trailing-span classifier measured the current declaration-assignment pattern at digest d19785db94d5, flags=0 and anchored match mode: synthesized=True, worst exponent 1.0 on its existing bounded lanes. This new measured identity replaces obsolete digest 75748d939026; no equivalence to that old pattern or transfer of its verdict is claimed. The original nightly re-check remains independent.",
+   "rules": [
+    "C"
+   ],
+   "verdict": "linear"
+  },
+  "core/analysis/typestate.py\u001fmatch": {
+   "digests": [
+    "e51504923947"
+   ],
+   "exp": 1.0,
+   "note": "Focused original trailing-span classifier measured this current pattern/flags/mode digest e51504923947 with synthesized=True and worst exponent 1.0 (rounded to 1.0 by the original pin schema). This bounded-lane observation is not a universal complexity proof; the original nightly re-check remains independent.",
    "rules": [
     "C"
    ],
@@ -541,6 +553,17 @@
    "exp": 1.0,
    "rules": [
     "C"
+   ],
+   "verdict": "linear"
+  },
+  "core/audit/member_copy_observation.py\u001fincludes": {
+   "digests": [
+    "e1a3fac54f33"
+   ],
+   "exp": 1.0,
+   "note": "Focused original trailing-span classifier measured this current pattern/flags/mode digest e1a3fac54f33 with synthesized=True and worst exponent 0.9950068554273667 (rounded to 1.0 by the original pin schema). This bounded-lane observation is not a universal complexity proof; the original nightly re-check remains independent.",
+   "rules": [
+    "R"
    ],
    "verdict": "linear"
   },
@@ -1119,16 +1142,6 @@
    ],
    "verdict": "linear"
   },
-  "core/inventory/extractors.py\u001f_GLOBL_RE": {
-   "digests": [
-    "f3e03c4a6ada"
-   ],
-   "exp": 1.0,
-   "rules": [
-    "R"
-   ],
-   "verdict": "linear"
-  },
   "core/inventory/extractors.py\u001fmatch": {
    "digests": [
     "dcf6ad671c98"
@@ -1389,6 +1402,17 @@
    "exp": 1.0,
    "rules": [
     "R"
+   ],
+   "verdict": "linear"
+  },
+  "packages/coccinelle/runner.py\u001f_NAMED_RULE_HEADER_RE": {
+   "digests": [
+    "807c71ff69e4"
+   ],
+   "exp": 1.0,
+   "note": "Focused original trailing-span pump classifier measured the unchanged flags=264/search pattern (digest 807c71ff69e4): synthesized=True, worst exponent 1.0 on its existing bounded lanes. This is an observed linear disposition, not a universal complexity proof; the original nightly re-check remains independent.",
+   "rules": [
+    "C"
    ],
    "verdict": "linear"
   },

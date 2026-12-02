@@ -643,6 +643,14 @@
    "exp": 1.0,
    "verdict": "linear"
   },
+  "core/audit/consistency_verify.py\u001fabsent_use_claim": {
+   "digests": [
+    "f8b825c2ed4f"
+   ],
+   "exp": 1.0,
+   "note": "Focused original scan-restart classifier measured this unchanged pattern/flags/mode digest f8b825c2ed4f with synthesized=True and worst exponent 1.0; both lanes were within the original cap 64 and neither was starved. This bounded-lane observation is not a universal complexity proof; the original nightly re-check remains independent.",
+   "verdict": "linear"
+  },
   "core/audit/context.py\u001f_TYPE_NAME_RE": {
    "digests": [
     "eadcab2d1110"

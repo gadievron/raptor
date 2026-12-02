@@ -79,7 +79,7 @@
     ".github/tests/test_codeql_source_scope.py": "c7cea753e0570e8648e9035007d5d4d139b8a8a85a8e9d468ba82d11c7d57426",
     ".github/tests/test_collect_native_notices.py": "897b9da3b2d9b9ae597c11578f01e0f7f0db47fde66f5d597e871dd3c46b308f",
     ".github/tests/test_collect_npm_native_notices.py": "9f4e02bf08cc38441bb71abc83a6973ce5271a1453246cd63a7db37ab2fcb746",
-    ".github/tests/test_conftest_backend_env_scrub.py": "1bfea23ba0b81793924da41f7197ca9ba5d5591890c90ca3b709ef82a421ec3e",
+    ".github/tests/test_conftest_backend_env_scrub.py": "dc4020e787b7bf3d91efd17f323ede046311c1c93337df52c951d1c80b01ee0c",
     ".github/tests/test_contact_gate_tiers.py": "7ca537f71667e8c23623e5be9cabf29cf1e62d8e8ba2c43169dc056cc8ee9cd8",
     ".github/tests/test_container_chromium.py": "82d35b9b1abc2ca0e4f190876b8cbb30ae497c45e7aa98efe10843df44be205c",
     ".github/tests/test_container_npm_notices.py": "8432196c4380b70fb73d28fdcd4a6cc949916b075921317668b5b1e3eaf78132",
@@ -115,7 +115,7 @@
     ".github/tests/test_prune_windows_helpers.py": "e6dd60b0caa621eca0e9301092aade4608e0ccef7da0133001162b475c0094fb",
     ".github/tests/test_pytest_workers.py": "784ca12d665f1fb59d185dcb8c815923987b17b8e8fce8324f5b7f68e57047ab",
     ".github/tests/test_red_green_glyph_census.py": "447413e7641b01347863a8f79088c62675ca680349b00ea3df76da53f7042d7c",
-    ".github/tests/test_redos_idiom_census.py": "09672b6224831724f3dda286cfe662d8b68bb0c760a4f7f20ac28333c4df5302",
+    ".github/tests/test_redos_idiom_census.py": "4336058f546594ba67ee3735a9117e47e3299ca9f49b7681f5534ebc222d9147",
     ".github/tests/test_redos_member_variants.py": "694b8f75ebd811bd053b43523f08b7df47c1c62839bfaae0ebf931723e692bb7",
     ".github/tests/test_redos_oracle_protocol.py": "e91ad8046488457d889fb43d68a0ead90bacf4dc8b4795e2bd0d2b158222a57b",
     ".github/tests/test_redos_pin_review_notes.py": "ab505246170032085db56197f65ac56c8bd7f2e4ab9b905910d4a60c6a0078a4",
@@ -162,27 +162,27 @@
     "core/analysis/tests/test_binary_oracle_e2e.py": "9e4703f92a1a7f3bcfab65b066dea82fb086eb5d0b3c6e9db4ede37572728dec",
     "core/analysis/tests/test_binary_oracle_edges.py": "f9534cc5ca5768d533a21de041f520e0a0f4e8b6996e505c358d2fcc42456399",
     "core/analysis/tests/test_binary_oracle_floor.py": "6a0c10740b8885fd858744e56db8f3178375802cec732dca3538d51081355dfe",
-    "core/analysis/tests/test_binary_oracle_output.py": "42583e13c76a665e2445f933de759e30435726bb06e6eef176b17c721a3e81a6",
+    "core/analysis/tests/test_binary_oracle_output.py": "66ee2a29270d595eaf46caa5c6c5db07608d77d26d32fd21815fecc389544a84",
     "core/analysis/tests/test_binary_provenance.py": "e85f322c62803a06e9fde092670bbd0e55408bc098cb472d7131c5b60d157314",
     "core/analysis/tests/test_java_source_summaries.py": "c8979ee1ebe4222b04a3bf8f556ec31de3ab9d22d2e9855eb3e66404bdc1ee33",
     "core/analysis/tests/test_peer_groups.py": "d37cab2b1aad5e67629ea588ed78a7469f8c1a3bfeb069efbd9321a0a1883001",
-    "core/analysis/tests/test_peer_groups_sort_reuse.py": "19041d0f31e7b86c3c575ea56908c1a849a708cc7524994ef596270f8651a01e",
+    "core/analysis/tests/test_peer_groups_sort_reuse.py": "d8edb954eb259c84be83980fb8b8873d24d5c9eb2b46a79f3f2d942b1df36736",
     "core/analysis/tests/test_reach_verdict_log.py": "58cdc62f493df6fc78edad6b3e8fbbdad0a290e5411a6172ecd02d6af5122b10",
     "core/analysis/tests/test_run_feasibility_cli.py": "621c2910bec0461013095d614d0271a99a495977e83fc8ef3785d4e1fb93bf9a",
     "core/annotations/tests/test_cli.py": "b934d2eb9a75c0e03e9df98f1d4d6dd34dd05fb93a915f71e3d0e5e8e6158b3b",
-    "core/annotations/tests/test_cli_add_validation_order.py": "e9ed10931084046be65f4f733a47036648c263f7a379dd9c26f7eebd324eb3bd",
+    "core/annotations/tests/test_cli_add_validation_order.py": "d1872c98de965c277d7fc9be8749096ad18889703eeb50d6d7912fb4063fffd9",
     "core/annotations/tests/test_provenance.py": "768a2eb20b35cb01db644d6e693f9f2805892cd0d336cf1f3d58f97849c9a619",
     "core/ast/tests/test_raptor_enrich_context_map_ast_view.py": "0f2a6b78cd6174a5d0ed8416c3737dceca7550ebd27fdc05eec414f58f5b4b69",
     "core/ast/tests/test_raptor_enrich_flow_trace_ast_view.py": "05d75768c309663bfc4246c3fa2c844f5ef7290bca9e84088fa7802115923a84",
     "core/atomic_fs/tests/test_fs_lock_bounded.py": "8e9220b0da3139502462686ad9304a98e86e18f2b1e080f15cebe899e697e78c",
     "core/audit/corpus/tests/test_lint.py": "096b64e94076003ae85a14b6cbef9b2d63d4316fc6043e5507f8228e452126c0",
     "core/audit/corpus/tests/test_run_budget.py": "c5338d8c6dd9a994f4e1a786efe2b57dbaee09e4208d14e0180f4dfbe746e64b",
-    "core/audit/corpus/tests/test_run_corpus.py": "2d3539acf1636c785ce2847c812e7e37584b4497244e8b4bd0351c955ac09030",
+    "core/audit/corpus/tests/test_run_corpus.py": "a2f3be9fca01b281104d4b903cf94f9b73fdd5fbab4ad9441cab66de303dc09f",
     "core/audit/corpus/tests/test_sources.py": "179b6b727cb7eebf83c6988d6a2ea7c25c22114f5c36ba1719050c15459cf65e",
     "core/audit/tests/_compiler_walk_memory.py": "4438b69e8c3fea0bf9df089841d1ac7fddef6e5dc3513ff96ff2061031ab6c68",
     "core/audit/tests/_live_transport.py": "a412810cd49586c089135eb229bc3353ce8c3b3475b914c2cb41e6366f210fb8",
     "core/audit/tests/_marker_sites.py": "3fa09c3f1cb75db46dcb8b74991d811852225ea6e2660005f6544dbc0296320f",
-    "core/audit/tests/_review_keys.py": "f4d108218782f8f131ea73d120cd9bff514b73ffd5faee4ec68f7f9891fb039a",
+    "core/audit/tests/_review_keys.py": "c806ab37c4bd611fa0f85a365ed2994d77da7ffbb9f250181a666b7b48644157",
     "core/audit/tests/checklist_corpus.py": "9b128263f07150ec75f765601963b2d14dac2897ba0cab67c5b6ec0c13de941c",
     "core/audit/tests/codeql_catalogue.py": "9d403557466776342bf0e0933004e29a1b8cd8cb9019df1fbd6cdb7e669d558f",
     "core/audit/tests/conftest.py": "a0525f7e57762c7f10142994f91643b7786135e589bd961b731b4a044f7a5266",
@@ -192,7 +192,7 @@
     "core/audit/tests/test_audit_cli_terminal_scrub.py": "0d6506fd16b9f0aabfd461ca20f2e097e9b0ba43954fc1490fbf5db8a16d33ef",
     "core/audit/tests/test_audit_exit_code.py": "a2f750723189af0d26aa577af42bbc21d595976fc06f43cb4e8db2b997104a5c",
     "core/audit/tests/test_audit_forecast_cli.py": "96950f8a48bfe3bcabac0fb2b178ad50a06c60bde77dd477ed30f7e377bb403d",
-    "core/audit/tests/test_audit_log_authority.py": "5a67b44b257d7dfad1ce58097e30c0b15302cd37d3603544e300a0379768e647",
+    "core/audit/tests/test_audit_log_authority.py": "90da63e2ff481f1bba9b2e22978ce94e8651f5b1c5a7559eb628f51d69d61028",
     "core/audit/tests/test_audit_log_rotate_remedy.py": "b885a7ca27880870fa469e50516b7259132cef780bfc3949996159f3caaca045",
     "core/audit/tests/test_audit_target_message.py": "e8d7448e836d18b4c82f2dda9126de9a8667d8f53d9ad1c18c4d8e60b7b52793",
     "core/audit/tests/test_auto_siblings.py": "e029fd18d5f577f2fcb829dc4b466725b6bd678535b152c926ee599f05a0721a",
@@ -204,9 +204,9 @@
     "core/audit/tests/test_build_checklist_strict_args.py": "4ff338d57b79fa6952061f4bf2dec1fdcc47dbea6481e4c9bc37bbed2822930a",
     "core/audit/tests/test_checklist_build_timeout.py": "3fb82878f01f1d917861b55ca66c12a6dafea982e23e63a5c1e4ad217c8beac7",
     "core/audit/tests/test_checklist_target_mismatch.py": "a799f4da44796ed6baaf11da9d9a153cd78dcae0597abeefbd934a3b3ca78d63",
-    "core/audit/tests/test_compiler_sweep.py": "fcfd1fd4100756f1cb14371a7fbc247593c6a51eebdc119dfcc6e3242ea6853e",
+    "core/audit/tests/test_compiler_sweep.py": "0793abf4d3a4a400212b744eb6dbd071812fb0c6d5b0bfaf0281c37a23514c80",
     "core/audit/tests/test_consistency_wiring.py": "58e2c360eb9bac1eb88e11c0231d49be98d52e792dc380f94a3dc5b55d9b6724",
-    "core/audit/tests/test_context_key_closure.py": "bea1ad4b8ce31197068838ba64cba02022361594d5f475bc477724988d29d228",
+    "core/audit/tests/test_context_key_closure.py": "4ef4bb5776a3ba141a67e12dc4da7ab007b46ce070ba1bcbaf647ba9481504a8",
     "core/audit/tests/test_corpus_fetch_git_safety.py": "f6d35d4549a366e7d00bf2f99b9c23042f7c9f3946d5d5fc293a80d2f3ffe582",
     "core/audit/tests/test_cwe_dispatch_encoding.py": "adce91a4b7c5caaca2680468a316c5ae49798c9248733781d4d57c550b011b7f",
     "core/audit/tests/test_cwe_dispatch_php.py": "39dd611ad736a9d7554037d1057e7133eff144eeac17bed3c4fdf6c794e777ba",
@@ -216,13 +216,13 @@
     "core/audit/tests/test_disasm_xcheck.py": "8207d1f2a18281269d4bd4d08dfd1dd510158090be2c35cf6d95d6ba1369560f",
     "core/audit/tests/test_discovery.py": "7e1339f4017493d0b44cb3d7106270e954fabef7a6c0fdd9ed6fb3b8389fbe37",
     "core/audit/tests/test_e2e.py": "c469fdf6acf6d0a3665720aa8226497972986ca5ade7af35093500f3f01a440c",
-    "core/audit/tests/test_e2e_orchestrator_signals.py": "bc95f1ca5b948144714b05b0778faaa96f7253c231f1a03f592f444b93d622c1",
+    "core/audit/tests/test_e2e_orchestrator_signals.py": "84c815355699b7b14c7fcf8c5dc4ace8fe7c64acb51583524691b93d9e0a479b",
     "core/audit/tests/test_edge_review.py": "dcb382cb6f6cba9b55fa0ba37c008ffb161cb601f877e812dd6722cbb15f9387",
     "core/audit/tests/test_empty_inventory_guard.py": "9bf6eb5c54ba6cc6bfbfea51a905aa5f4e2cbaeb6ca9ff17ab5e588eaa65876d",
     "core/audit/tests/test_encoding_rules_c.py": "3a9aebc6626fbfef312a692e311d05a2a3de23b7a4c45562a7e544ed1f55b10d",
     "core/audit/tests/test_executor_imports.py": "4c8d144bbd6c723e013addd953e864eed1f1e330b12e1ede400028abe34be77a",
     "core/audit/tests/test_expanded_semgrep.py": "39a6108ca8740a476a29e933f09608340d024d45e851bef74d8edbb0b0688080",
-    "core/audit/tests/test_fail_open_census.py": "9ac74189870176e31ad0c99016b0a77c92a3bda49cfd2aed9b98d40f14c0d711",
+    "core/audit/tests/test_fail_open_census.py": "44f9f642037656257c0e311d7999912878241b1080acd2296de9dea06960baed",
     "core/audit/tests/test_feedback_cli_output.py": "d1f10af51bba57304b95bd461c64c4ae444a3614bdd8c346785034253d37d445",
     "core/audit/tests/test_finalize_interrupt_lifecycle.py": "5694aea988c87d359ace4d2621680c9db85e0e81da384232b26a3bc2927ab39e",
     "core/audit/tests/test_fix_history.py": "e5bf83ecacf5d3449ce5dae38d985b367f2f0f48b59c04a63e82b45f4947e4dd",
@@ -233,7 +233,7 @@
     "core/audit/tests/test_guess_target_corroboration.py": "74901661a10033149c63333a693cf79f1542cafb205115bc26e879baefea1ba9",
     "core/audit/tests/test_hypothesis_intake.py": "3b1cc2bec67414e6075c201737e08b3f431775d0f49f60ebfbb6256c741177ef",
     "core/audit/tests/test_initial_publication_failure.py": "5bbd8f17ce85fd9f0e1db26790de99da39a89b09fd0feff6816201f7a4df3e03",
-    "core/audit/tests/test_integer_abi_binary.py": "88ee3697cd6a25668d9f72132d396f41b0f4bdc02c187b1d9af739c894dfe69b",
+    "core/audit/tests/test_integer_abi_binary.py": "353ff91abd311477d8670caac707f2537cca084b54cb67849293217ed044dfef",
     "core/audit/tests/test_joern_verify_live.py": "b2f9a0c3811d53df9b582c63237c8a80bb288dfeab0e85ff5fe36f5c85afb43c",
     "core/audit/tests/test_journal.py": "d1c4c21aa6d0eae894f25f9573ce30c864fc79236e58f9327a7d6feab240549b",
     "core/audit/tests/test_knowledge_finalization_console.py": "be7ec269d483c40da1ac1f38481333704749b32ce7909b1813851b392ee2b4c5",
@@ -242,7 +242,7 @@
     "core/audit/tests/test_lifecycle_call_timeouts.py": "78e6822a199bde5aecc5d9441ddfbf6655231cd480d62060a9cefa03c5a19c3a",
     "core/audit/tests/test_live_transport_guards.py": "5a1b0e2e474c4508747372bfb180509eb3b81ea49871716b6e1a99082f62d34b",
     "core/audit/tests/test_max_workers_flag.py": "2822ad2c540f781bf533568e4bdf702b4ec89190427e855906fecb3ba5535ef6",
-    "core/audit/tests/test_model_body_markers.py": "5367fe671fe291ed72b58cff8c5739aceeedca6fbbb3a713acf10a44b2f11b4a",
+    "core/audit/tests/test_model_body_markers.py": "25961c76edef129749ae752c0f20a864e3a1cc9999ac89c87319cf283ab81937",
     "core/audit/tests/test_peer_group_domain_wiring.py": "04849ebe15b4bc1dff72ad585948238c69d88b867329c3d982afa918fa7369fe",
     "core/audit/tests/test_peer_group_l1_l4_wiring.py": "bbe8b6fa6bd67d1756e4aaa876104085f59b3ccd2ee53decf4de05eac6276687",
     "core/audit/tests/test_peer_group_route_wiring.py": "b388d720d2f49ce6db639e465c19431044e28d4131bfa1bc2438adad2633f4ba",
@@ -271,7 +271,7 @@
     "core/audit/tests/test_sanwit_channel.py": "94afd2a5eb8c856f221f1b251b5e8573ba3fbad3d61534692872f81ade2162f0",
     "core/audit/tests/test_sanwit_live.py": "7ff4476f49064c6970347074bfabdcd6cd0ec0435b81b0521257f3dfaf2cddc9",
     "core/audit/tests/test_semantic_consistency_routing.py": "4f9a98f85e14e02afdb7ad2033546f75a3c5211e291f6691891d011540c51aef",
-    "core/audit/tests/test_sigterm_grace.py": "602a3fbfa0662de723a0922158901f7cc298626108e03ad13ab26788c87e6c8c",
+    "core/audit/tests/test_sigterm_grace.py": "35c4584426660a022f23009ca8789b0439cada82d31779173371d263da300bb5",
     "core/audit/tests/test_source_fingerprint_reuse.py": "d49a48d13d59491afa0ce0058418e2ecbd1ae2d7c7466c44142358a2f4ca6225",
     "core/audit/tests/test_source_view.py": "69271e9954b33e8d8aaaf3935e27244f6ccc049f0fcc1523ed6097da94866c80",
     "core/audit/tests/test_stale_writer_keys.py": "a034609168dc54a17424a5ad1530c0d72055c6002cbdd86d9bf403b876420c9a",
@@ -318,13 +318,13 @@
     "core/concepts/tests/test_study_prep_focus_vet.py": "f08710bb8318fa1383879499fbd3beb7080d276daea75894b3865989cd8a3ea0",
     "core/concepts/tests/test_study_prep_redb.py": "794e23fac1686c797e494d1e5e9705dbd858bff00caf3d0c89d05f6703abe32a",
     "core/concepts/tests/test_study_prep_scoping.py": "2e81d54da289544702c7d3d52858a2384870f1bb7edfd13e39f659ac94460896",
-    "core/config/tests/test_metadata_imports.py": "85e1553e357b8afc8106897b6a371f6739df32477a90dee1bf5627a791231763",
+    "core/config/tests/test_metadata_imports.py": "ba18c27368c092a37aee939ed7124001f0ad771acfc8ff0318c6341c8aa2f32d",
     "core/config/tests/test_raptor_dir_pin.py": "22261dcef1ba27f0a5d1f3b0ef8e42cb836cbbba36a63d6213011c5a392bc823",
     "core/container/tests/conftest.py": "a9ad45f61e5ed42195c4ba291e9dbc96f4a47eb93cf3cc3ca5563c58976fc846",
     "core/container/tests/test_compose_sanitize.py": "a46e59e29c4a21f1c05524237f373bb7df65c1fbd128a12561a521ae5db2c3a4",
     "core/coverage/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/coverage/tests/conftest.py": "3267dab2134345a413736e2e9adde78fc0c36d760aa70d3783d2819ffba82e81",
-    "core/coverage/tests/summary_cli_support.py": "1a0342698b034a1c95e9192f284fc735047714f2a529dbc81e66565ce31e917e",
+    "core/coverage/tests/summary_cli_support.py": "d0da65a498a20e745454dcbdcdd16e265f9961e4e09379ae6dacdd5e1a782fb3",
     "core/coverage/tests/test_collect.py": "4ff49fcbd3bf235f518e4b33f50877e5698d09fc0965f7d941c632a3f0360ecd",
     "core/coverage/tests/test_hook_json_helper.py": "2a7393f813791e9f97cc684f97f190d4b0d3ca94ec39b589075bca107d8b719d",
     "core/coverage/tests/test_hook_read_symlink.py": "c2083cfac7a1fd188a83adef3025a9a6763353ee637774ab2b3ada40942b5cbd",
@@ -336,8 +336,8 @@
     "core/coverage/tests/test_journal_reindex_sweep.py": "679d5f684aa8ac4ab922334d39e4d19b3c08dc638202d1aa648c87ddfa43c744",
     "core/coverage/tests/test_journal_supersede.py": "9e71b99767ff24d1bcc077dbaa9d5d84b9ed0fc50f50d2072725f1f9fff42acf",
     "core/coverage/tests/test_migrate_journal_script.py": "5f3c69ec3212ea2e82ee9f6ea9532f0adc99e326b01f43e0846da74980c62fa2",
-    "core/coverage/tests/test_reader_budgets.py": "f34103f982f503e939546d741fef57a09df1a99e42f2b1d98a8ca4739e707c28",
-    "core/coverage/tests/test_reader_fd_discipline.py": "b2134c6ea016f81b26d59d267667c953886a1883018abc5401930a42a08d9882",
+    "core/coverage/tests/test_reader_budgets.py": "327c5d91df2a372cc5b4bafd731f04319f01f932c3b07fd72ad61f25cfcb231f",
+    "core/coverage/tests/test_reader_fd_discipline.py": "b6ba5f7ad43e8017df6998010b0921a90884e8c52a49ce0ac7255d56c4759ef3",
     "core/coverage/tests/test_record_subdir_policy.py": "8e30e88c855b2cc3c789dbe6d59c73a78d205afb41df2814fc1a8999cc5a23aa",
     "core/coverage/tests/test_review_cli_project_dir.py": "7e9eab014bd097a75e343001fd7a4775d80c4181efa9b5a7557ed564525bb47e",
     "core/coverage/tests/test_run_attribution.py": "7de28c618b4901f115e881680a505a6f12f8276ac93decda953aba7edefa4dc1",
@@ -345,9 +345,9 @@
     "core/coverage/tests/test_scanner_overlay_views.py": "79ee7d57bcbd72a3db7a407d26f09dd884b53b3567aa1579d37137d8180cb7c0",
     "core/coverage/tests/test_store.py": "b065e31c6754395eb273ee97aac4d7f5455f1a9014bd79f5d001eff5a9eb2225",
     "core/coverage/tests/test_store_budget.py": "d5309fc89a011266f50f44e8f3119eec32240e534f6f00664c03aa80b3d82a34",
-    "core/coverage/tests/test_summary_cli.py": "9d412493b3b03671b9ed046172adc5bd0b764696fad9b11f4d0c3f83a5f6bd3a",
+    "core/coverage/tests/test_summary_cli.py": "9facab29ee787516b8861924b8daf8d051c66603eb68a6d22678d1fcb508a992",
     "core/coverage/tests/test_summary_map_grade.py": "24d44aca71a747452489ea73fffa6a819ef673dd3909bb4f2afcb830e5d7ee8f",
-    "core/coverage/tests/test_summary_mark_unmark_paths.py": "46073020db034d079a3ca36c7eb25c39cd19b53277b8d36bf7a7b1f56b041ab2",
+    "core/coverage/tests/test_summary_mark_unmark_paths.py": "e7cc6b7257e8aae6babe8d96378e4de87879b502f6238200e9acaa94cf34c40b",
     "core/coverage/tests/test_track_read_session.py": "9911063837c9388378c258d84479d2a8040859a2528304fc0854a6ca62f51f20",
     "core/cve/tests/test_cve_diff_systemexit_failrun.py": "f269d1050b8470768e6e5e65a6d656263ce66d6124525941b79cf9f4a2350751",
     "core/dataflow/tests/conftest.py": "b03fc55399963c9a5bc6b57efce4cc6219641d98284de4ef26261f64a3a4c837",
@@ -385,7 +385,7 @@
     "core/inventory/tests/conftest.py": "6a1412ddd21108efb4e3658192313ad3b2a703f5f861ee82b4c10cf954898888",
     "core/inventory/tests/test_build_checklist_diff_priority.py": "82450eebb90f01121c9f12cda8b2994507161e225b9b0d723d356c4777a28cbf",
     "core/inventory/tests/test_build_checklist_script_io.py": "e01b391eb765fb15856a59395630da671e063395d2bc87ee747d22d39fb102e3",
-    "core/inventory/tests/test_builder_stall_retry.py": "c0301b330bb4a01484683b37c8b0fd20bc69abf9cc1bcb31bae444918d3b9ec8",
+    "core/inventory/tests/test_builder_stall_retry.py": "09991f0d98bc696bc3a9cc33f9ee5699cacbee76f493a2fcb09f19ab025e44d7",
     "core/inventory/tests/test_pool_teardown.py": "67414cd1174eb4e7ecdaf0dcfd8450e65dc9a9dc1ad2c4fc64313cd2bc351cc7",
     "core/iris/tests/conftest.py": "edef0ff7cba3c20393d2f6de69e65fc89d27b7c14593b87b5bcb6c146203a2dd",
     "core/iris/tests/test_codeql_e2e.py": "e595e9fd294331a89f449d385949ccb3fb9c170c123e38746a21116067560290",
@@ -402,7 +402,7 @@
     "core/llm/dispatcher/tests/test_orphan_cancel.py": "1381aaab3195e48e93680ce159dccdc603ae769b6adf7fe1f483b223c68109de",
     "core/llm/dispatcher/tests/test_socket_scope_unwind.py": "f1986b969ce2e6e850e6c3141cbe2a8c25b9a1d844a39a74dad0030d0c68e2fd",
     "core/llm/dispatcher/tests/test_usage_scan_jail.py": "26db8592c57e9d80cd72fe1f9f0e290740e13a1992b7f717bfa36e62d8274164",
-    "core/llm/model_brokers/tests/test_registry.py": "67255908a925633596780db8fa2ead6d43c8ca07bd69f3ac0111c5dc52650877",
+    "core/llm/model_brokers/tests/test_registry.py": "92dad7d967b67fc1c7bd2e99af77cfbc1a6055a81b60cd5f8f8d752c6282cad6",
     "core/llm/scorecard/tests/conftest.py": "d570edd0128440c26dd92f32b602a015ec6f5a5ce48691b50b07bf15cfc695b0",
     "core/llm/scorecard/tests/test_cli.py": "cce74f183697c136e936689047e0d57b0252c0fb145f5a5413f68708d284a368",
     "core/llm/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -446,7 +446,7 @@
     "core/project/tests/test_merge_publication_transaction.py": "7750f75175dbd18ba60e743bd1f3516d234960684d4a2312f8eb9f9b25b7b50a",
     "core/project/tests/test_operation_lock_lifecycle.py": "7ee83b0033844f408c804cff4c3669fe1209ca49037827276155609ed17eeb44",
     "core/project/tests/test_package_exports.py": "8bdeae5acbc67eb46187159a6285853d13904b78f5d321332cdd6dc5d72804b6",
-    "core/project/tests/test_sessions.py": "70e4c1c36e7d1bea0fbbe9f204d8652077319783b5af48e3c536a9768d12184a",
+    "core/project/tests/test_sessions.py": "137a8dfabdbe5e634a2650db718c6d7758f099ff8b2d1e74ed2b4ccac4128c55",
     "core/project/tests/test_startup_check_display.py": "0a3c663abbf818d33d8a6308bfbbc22019af275c35a0f14cd067c7b96cff9a5f",
     "core/recall/tests/conftest.py": "ccb85a03ff630f9fada66e406450a892cd859f7e2bbffd3d3301bd5fb2bc1e58",
     "core/recall/tests/test_cvefix_manifest.py": "1b5a9243345f8ec1edc2168c5936bb3c589c30b0abf52f28958f7b836dc12f5b",
@@ -460,7 +460,7 @@
     "core/run/tests/test_frida_wrapper_project_pin.py": "703bafff3787653601bbcc65944660f8c477bac7479874f4eb207a35a434b875",
     "core/run/tests/test_frida_wrapper_signals.py": "f74f17f0c81afe12cb887a4c9328b770665a4cbbba487cd82bd955077d688976",
     "core/run/tests/test_hook_finalize_precedence.py": "dd20928c4e85f57d7870be4c3ae6b23355703079446b862a555386e426ec0e8f",
-    "core/run/tests/test_interrupt_resume.py": "c570bfa3c3fbdd515c23db34cd0c15245877d7519883b460baf4ee792b302804",
+    "core/run/tests/test_interrupt_resume.py": "19820437259eeaa450824c560e021d50b8f5596c9c379e145234f91cc1144391",
     "core/run/tests/test_launcher_import_paths.py": "f3c0f2becac9a9cae1dfec3385ad55b701fa5f5c4aaf41bf0d0bd511d14b7dbb",
     "core/run/tests/test_lifecycle_cost_gate.py": "c58a7297c91c671f7b24289f773837f4ecfc40a67620abf005d48b3d56ed5da4",
     "core/run/tests/test_lifecycle_hook.py": "cfd7d5fe583f283524fb14e071b90cda4bb70b294027ebdfd2d4320eeac99a33",
@@ -468,8 +468,8 @@
     "core/run/tests/test_parent_liveness.py": "378ed7a5ab742f38e45456a8256b74a93f557d117a4a4e26b11069cd2a21430f",
     "core/run/tests/test_provenance.py": "39ed0c758ac947b990a7ffb546266144b98ddc55cbde1a0aaeac34564f0874e2",
     "core/run/tests/test_readjudication_refresh_hook.py": "eb3d32b1fdd539772cdde8a77fa38f66279b81b3855d1fdb556bb7a26b3e16b6",
-    "core/run/tests/test_resume.py": "ec2d83ff0abda1b0e2630bb5ff4e3de945e5d9c205826b1a7d3b7645a49d27de",
-    "core/run/tests/test_review_cli.py": "22582d66c51ae5b36b627ca782c1a4538823c347fc6b615215bbae1127a54dd1",
+    "core/run/tests/test_resume.py": "3d4a38aebbfbf2c8b200fb544ccf0439a2ce35f0433ae344e5b5b8459f96e887",
+    "core/run/tests/test_review_cli.py": "b89146943f21e12e6ba215a522bf59113f5a9cec65ccf8ab5ef19c3fe5785c70",
     "core/run/tests/test_review_cli_digest.py": "396ec3b8c1b813fdda360d2790ff25b3d22fbdc73bfe69e303ed99fea6eb7eff",
     "core/run/tests/test_review_cli_readjudication.py": "54bd172de3b82b26af9372c8ee0abb8a8ea66120dc919e4a71185e404f42f25f",
     "core/run/tests/test_review_cli_suppressions_loader.py": "30b6206374daf164eb26d37504071008e0d2d2bb52bfc4697ac175f69ce8f021",
@@ -628,9 +628,9 @@
     "core/sandbox/tests/test_stdin_default_locale.py": "effe682f5d10cc8c825b503263e3e75585a078e45581f15fd7adbc74f9bf5a28",
     "core/sandbox/tests/test_stdin_text_errors.py": "3500d2bb9f495847be241828fcde9781d9cef70f12f0849e7a17b3ee588faafe",
     "core/sandbox/tests/test_stdio_capabilities.py": "b566c710ee4a7f655a1d13b3574f79d8d7d924e13d9aefbc0b92d16558d18c62",
-    "core/sandbox/tests/test_supervised.py": "dc1164194cba710c50021fb2dfa4888cd22b2f977c15db14e90e93c37706e9a3",
+    "core/sandbox/tests/test_supervised.py": "d10697d7604963e489f40e3c751a43f681d6d08f9a7f81b2340eb77955c3ed7e",
     "core/sandbox/tests/test_supervised_invariants.py": "38a567343586acd87c4202a520e47105145e0248dac18f703b2eb47eb5218c56",
-    "core/sandbox/tests/test_supervised_scan_churn_live.py": "d4811765736563961920663575735895734804470423c9905feb7fa96aa56983",
+    "core/sandbox/tests/test_supervised_scan_churn_live.py": "dc9f9ada1743076ad1da238207527ea4a3e8f79cae58a291258814aef0689d45",
     "core/sandbox/tests/test_supervised_waiter_contract.py": "ec0884ea025d2907759d08688a5554c777882eba45750c674cf565fe95d1be1f",
     "core/sandbox/tests/test_supervisor_pipe_ownership.py": "f4631507471f5042e1ced99baf42d956d5ac457593c68570edf5a65bc48f7aeb",
     "core/sandbox/tests/test_sysv_ipc_deny.py": "cf62e72ae9aa7fd400a3084b57c42f50a919947ccf0c0544a50ab6c7eab07e7e",
@@ -640,7 +640,7 @@
     "core/sandbox/tests/test_telemetry_marker_io.py": "baba5aef2b4df59812218233c516227194a638d2575d2efef6aeb07b6e72550c",
     "core/sandbox/tests/test_timeout_snapshot_encoding.py": "519828b5506fe0ccbf90a82e500cd0e02ad4906345ecc23715816df4728c4840",
     "core/sandbox/tests/test_tracer.py": "4cb85c6c71c49b5b562ea11d451ce905cdf286ada7c3057bf33f8d8d2c298dcc",
-    "core/sandbox/tests/test_tracer_startup_identity.py": "56806bf17b06f45b8df15d7aab99385b1a855284f5355a66bfdfb6ce1017bbd0",
+    "core/sandbox/tests/test_tracer_startup_identity.py": "08c66dcde1136a025efa43ce2849cb1b79ef5c90d6955d96f927d02b687ee0e9",
     "core/sandbox/tests/test_tracer_wait_loop.py": "51e32833a6a4d75c2e93ca25a30a57e1e13b826f0efd68dfdc3d133638c2d140",
     "core/sandbox/tests/test_wsl_consent_cli.py": "38e48bdd748a707bc79ad73c4df6acd7e713b67d7be6d46a13a0de642eaaf378",
     "core/sandbox/tests/test_wstat_frame_channel.py": "b433f54bc7355cb35631cf3fcaaa5a213335c8aaffdba35f492d66c48845e0fc",
@@ -660,7 +660,7 @@
     "core/security/tests/test_launch_scratch.py": "b54617565538e357d33524dd58576d29319e35b85ad739ceb39f066ea92f9a9b",
     "core/security/tests/test_launcher_env_strip.py": "a39acc6d713e7247f1a9b937590a2fe462bc8e52f1ca75efa61f9c4c7a2ee792",
     "core/security/tests/test_python_imports.py": "430ab0305fd14ddfae18be7f911331a2a0cd68a6aede65e8b4f9c5f179f3256e",
-    "core/security/tests/test_python_probe.py": "b0116617110f71d652ff469cc08b4121a1f5f8ac5e5020efee3f7f04833ca8d0",
+    "core/security/tests/test_python_probe.py": "3ac352342ca7111798b528a9035ca0c1eba0bbd22a0cfba9572d4e9054e064f4",
     "core/security/tests/test_reader_migrations.py": "fb5c84399bd2bf74b06cb15ddf945515492ed8d761c7307fa6d6522c8dbd8ada",
     "core/security/tests/test_scratch_lifecycle.py": "56abba1339ceb85b220ac32aaba4aab406798d04bce504f9417c1c8553450d7f",
     "core/security/tests/test_scratch_supervisor.py": "139a01c7715f05b378c0ebd3009c972a84da37741ae8011d3114968dbc9aa2fc",
@@ -679,12 +679,12 @@
     "core/startup/tests/test_install_launcher.py": "f38c628fbd239fd03edb66b6a29d7a3aa41bdce2f4d9f6b8dec9504e482a3a6d",
     "core/startup/tests/test_install_mount_acceptance.py": "77d49f4d03af34ac3e424956d87e0f370795657285829adbe1c3d8772ed5a75d",
     "core/startup/tests/test_install_namespace.py": "1a1f5c87f4973f0b9f2866ee63b6da67030474e4c74382b3287f7b9a7315997a",
-    "core/startup/tests/test_launcher_guards.py": "e5a77162c67b7b5dc5516bfef4a469f135cb8552b77ab57a89530a545ebc9beb",
+    "core/startup/tests/test_launcher_guards.py": "1e396896d9436210ee7c3ecffaa3171d0517fd07ac9c8b75c8f046e51fa4e810",
     "core/startup/tests/test_launcher_hardening.py": "65da6f163356b70e33a05fa3bc6ca0204481e499920a7c54611c04a49ee8555e",
     "core/startup/tests/test_process_init.py": "a01f6792c013064007a57110d850f82334cbd882c6fba92221411a7e390ac03a",
     "core/startup/tests/test_python_import_acceptance.py": "f9bd347d9e9717c5f34fc7f5ee2e228017e6055d748413626784de7cd6a406e2",
     "core/startup/tests/test_session_init_env_file.py": "6d3174466144d270a7869c2cfd2c5bec46d41fff7c6f3561ae3cead891f08f39",
-    "core/startup/tests/test_session_title.py": "d53c36bded531c3421359e5a3c3899c73d1225aced624b98e32772dcd0bafaa0",
+    "core/startup/tests/test_session_title.py": "94a596332fcdd9e0c9d706b835f64e932c0099ce23ab01736c32ef03375ebbbc",
     "core/symbolic/tests/conftest.py": "92c8ec2ba36928b0dabf2bb1808b1cfcd1fcc85850c1fb2a7aef4ff96f276c9b",
     "core/symbolic/tests/test_availability.py": "6fcbd4156bcb41d619b8e3d0d5e2d904e96bc66d8f3083466ca84c8ec3457210",
     "core/symbolic/tests/test_constraints.py": "e22ddd48773f41937f554736cd204c9db2ab649ba7410a8371ee7adb72e542fe",
@@ -829,7 +829,7 @@
     "core/testing/tests/test_lifecycle_timeout_recorder_scope.py": "47d6b085d874aa4f6e69f2915a0da7377c1105231060b3b99678789be0b2bfed",
     "core/testing/tests/test_live_runner_home_ownership.py": "d7b8d67abaa26db829625a3cee62c519fbc636811facba207baa136338c4fdda",
     "core/testing/tests/test_llm_hosts_tripwire.py": "0cc3c90db38b1d2dfa9d3ec13e3837c0a6be87168d3abaa982b911693a3d4a48",
-    "core/testing/tests/test_llm_tripwire.py": "8870f5c4aba18bfbd19bfbebf7494fb57dc5faa9064f075c42e9368cad13f7d3",
+    "core/testing/tests/test_llm_tripwire.py": "245ba6aabd05a6fa5e21503731b56e0b3aa666338b67efb4ce2dbf73a1a57994",
     "core/testing/tests/test_local_lock_clock_fixture_scope.py": "fccf2ddf6e47213dcf1d2f9e9da9b0f8905c5fbff99ef4d479f9c70ece44c734",
     "core/testing/tests/test_local_lookup_fixture_scope.py": "93f324ce29696d640844a38e154f3bf2c587eeebc4131d23a59f7edffddcdc6e",
     "core/testing/tests/test_log_capture_setup_ownership.py": "8df2f8e17f40d134ddeacb27a96842720b9424c053ffeda42c2292b5ced9a3e9",
@@ -850,7 +850,7 @@
     "core/testing/tests/test_parser_proxy_fixture_state.py": "e0f44e0e3055304f5ea54b80628e2e7fb2177443d354d849a5621e49eceff009",
     "core/testing/tests/test_perlasm_fifo_worker_ownership.py": "402cae0e595f043a7f34315a7ae519bfd8880661373fc1c9da7da796bd7cce5c",
     "core/testing/tests/test_pipe_binding_acquisition_setup_ownership.py": "bb70f5d502c1f8cb3cf799f9ed2f2c11f7f0cbb5497df1da7bdec3e82b8138e9",
-    "core/testing/tests/test_pipe_setup_cleanup.py": "f0eedc04731915c1b64a9ef8e29dbff74793c2c10bc9fe390c0197456e4907d2",
+    "core/testing/tests/test_pipe_setup_cleanup.py": "c6e1996ef01012111802694601d012089c127dbe91d54f581675da7da91b9e3d",
     "core/testing/tests/test_pipe_setup_observer_metadata_ownership.py": "2f05d8cb6b49b3c4ac1900736fbdd9294f5053299ac0918b8d0a5641dc500359",
     "core/testing/tests/test_pipe_unwind_observer_setup_ownership.py": "a3c6d2d26adf48d25eec204aa84723bbf57f407e73d09086d4a65c74903d6ddd",
     "core/testing/tests/test_poc_security_fixture_scope.py": "cd3694a40b1a704468285d149c2b9d3af513911b713a704ed6f4bbd1ee24a2f5",
@@ -907,7 +907,7 @@
     "core/testing/tests/test_storage_thread_ownership.py": "7617cf03df59282e4ba1174a60e155b0338d6a68f6baaf1aca1d8576b6928028",
     "core/testing/tests/test_stream_fixture_metadata_setup_ownership.py": "3c91d2d664a4732106d2c816248686529e4f12207db748a2580c9a2cae6d08cf",
     "core/testing/tests/test_stream_pair_observer_setup_ownership.py": "922c34bf3c3c8d3cdf6ad9be662bf52c73232fc9665777684d6fe951b8594f95",
-    "core/testing/tests/test_summary_fifo_worker_ownership.py": "effe3252a6ac6622220ec457e78990eb05c31b2358d52cc20f6b55d59df66aac",
+    "core/testing/tests/test_summary_fifo_worker_ownership.py": "dad03e07e569f63ac0e5046eb93ecb3bd9634837e4caf3a0b8b947dc5f3920d4",
     "core/testing/tests/test_summary_thread_worker_ownership.py": "f68ef95e45181e5b48a9d8f816ef6d3828db6231d64773dc7cd7d6b6862be3e3",
     "core/testing/tests/test_summary_writer_fixture_activation_ownership.py": "55784fa4ccd701172173daaa0e98973b32cbd5dd8fec25c61a6f423927173986",
     "core/testing/tests/test_telemetry_append_opener_ownership.py": "1c2d00cb496ebceb9bf5d07c45e22b4fc596dca0134e7a32cdafdd80d7ac9263",
@@ -1081,7 +1081,7 @@
     "packages/codeql/tests/conftest.py": "a403258e513fe9a3e89bfe5c6fadcd091786eccb5e992291241c85b685719d89",
     "packages/codeql/tests/test_buildless_mode.py": "fe8cc2fc8ca2c6c3f5e943e4cbbd6bc5240d68ccc0bce643cd46ff99d364555a",
     "packages/codeql/tests/test_curated_queries.py": "3dcfc6109ad850ed35ffbf54b07b3296c6c0618d3dbc680cc4e7855ff7228ceb",
-    "packages/codeql/tests/test_database_manager.py": "9a4eab4ce7c2783e4f3b3f879ce65f7340218d225db412481dec6f875869b64e",
+    "packages/codeql/tests/test_database_manager.py": "17376d77a3889691bfe9250afcfe33de3b8a611a23b0ec8e377cbe15719a5fb8",
     "packages/codeql/tests/test_e2e_refine_harness.py": "bf48c4dd63b31306f0d5b1fb602d077417b50ef2cdf6aba6ee16d341a1d6bb63",
     "packages/codeql/tests/test_first_use_install.py": "44ddab98974e6feaf8d83cb44d7821c4775ab2d32611f9de33c0aa529d49d19e",
     "packages/codeql/tests/test_import_paths.py": "55bed8ce6a85136c0d9b10db922a43a6984f21a4a27fb8a97cbe90f3625ebfee",
@@ -1194,7 +1194,7 @@
     "packages/ghidra/tests/test_ghidra_cli_fallback_write.py": "02a67d5660e226927aaf42d50d55a0c56f408f9217c77c56421ef930d598fcf3",
     "packages/ghidra/tests/test_java_scripts_comment_api.py": "9d07be9f3300868819bd2516e176f1d1f1ce177f84c44be3d5926554621a4d12",
     "packages/ghidra/tests/test_redb_ceiling.py": "77122c79484b3aed3a66d1c4c0352078931e27805ac8a1c7c2bb125aeb994ae2",
-    "packages/ghidra/tests/test_server.py": "06b59f908d2d495608e53c964411ac50125638726c2761ce68acab783c4d1c4e",
+    "packages/ghidra/tests/test_server.py": "f492943bcdcb4bc6b6483ae6f3c436a8b9581c5d146f0c17452b910571e060bc",
     "packages/ghidra/tests/test_worker_lifetime.py": "02eb40a2012f1e6497dc61602ed71996a8aead353f0c8bdc401e24f709f2abde",
     "packages/joern/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "packages/joern/tests/broker_server.py": "5b2ba81e9adbc75d6eaba33eba329518a5efa170f9e397bb9e859c923ad79f90",
@@ -1286,7 +1286,7 @@
     "packages/sca/tests/test_raptor_sca_run.py": "a15eddf239dc510b2f2b7950eb5cd64fe76f7eab01a1173a553722d0cce89b86",
     "packages/sca/tests/test_refresh_typosquat_lists.py": "63706243efb25a2951801025764991a859111312e503d63b4871f8556d9312c9",
     "packages/sca/tests/test_requirements_memory_trace_ownership.py": "ab0fd157bf33b2a905de3fb8bea0367789ca527119744cd3afad482527cf190e",
-    "packages/sca/tests/test_sandbox_full_e2e.py": "61759b93294065fa198de3d087cf7d340083020262d0f3eb5274ad098e100d4c",
+    "packages/sca/tests/test_sandbox_full_e2e.py": "b60fa8e650716f515a27d4f1d212864cd72c7a5814ea670acb2e6b0669b9572c",
     "packages/sca/tests/test_sbom.py": "a12ea182d7ff133c3863d6a2463f65160d13a23f6fb58d367bd49cbf77c3c933",
     "packages/sca/tests/test_sbom_document.py": "a7db28c8b355efd2760390b1ff871d948e5cb7fe99c2d38702685b76514c564e",
     "packages/sca/tests/test_sbom_import.py": "6e682d0c9e4a54925133fbf04e07df0e5dfaa1aa22dfa89bf6d44196239ab018",
@@ -1300,9 +1300,9 @@
     "packages/sca/wheel_compat/tests/conftest.py": "5363c2ffcf1245d4d70756b8529d0475603574509ad8b0c351a942ceb0cd7416",
     "packages/semgrep/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "packages/semgrep/tests/conftest.py": "fc5831245c09b45a7903c0b61dd639f4b006c1bd67673fc7c2f6249a8e757b80",
-    "packages/semgrep/tests/test_nosemgrep.py": "da2ad6579708a6185dd3b18db6fd22f0974ee7400492d668f57d9fd650a93a25",
+    "packages/semgrep/tests/test_nosemgrep.py": "d3fc96b5038a848da8f541d27d713469a76cdb06ad9891066c41914c260ed6e6",
     "packages/semgrep/tests/test_offline.py": "490f2e85123b7a090f05b91c47b83f2c9db49380a6ed82cff7d6051db23ded4c",
-    "packages/semgrep/tests/test_runner.py": "7a2b6258e5aaf61de982d76c799f88bbd18f0c19114f11e17b654b5bc5132f58",
+    "packages/semgrep/tests/test_runner.py": "de356f25e23e621e72d52e414aaa96abbe2b9d8ca69faa12aa414ba6fffdc071",
     "packages/semgrep/tests/test_snap_launcher_identity.py": "647a954ebbc4b308d915df42162f1a5cda5d5339ea1064a563156f43afc5c91d",
     "packages/source_intel/tests/conftest.py": "bd166089da676ebede19f5a61e6122fc4b7b8bbb1c639a186457428e39d8fbfe",
     "packages/source_intel/tests/test_crypto_packs.py": "065a2f0cef9146e56c965457743c555544fa4f663af276d974dbe2c11d2ac5d1",
@@ -1324,7 +1324,7 @@
     "packages/static-analysis/tests/test_scanner_expanded_semgrep.py": "27b8fac7802a845086ae0a05c16c1d48d688830c756a993bae285e3ee39f63fa",
     "packages/static-analysis/tests/test_scanner_graduated_rules.py": "adebf1dc2af686431959d837fe5a5495b1655852abedcf0713a01a0ecfcd1b0a",
     "packages/static-analysis/tests/test_scanner_semgrep.py": "17202a67c0c9348e0977d67b835a7f101125dec6f1298f6084f35a3b0b2b3c49",
-    "packages/static-analysis/tests/test_scanner_semgrep_parallel.py": "4c34532ccd32ae8db20578e9a264452b69ed6cc2d849fdff6c853a1ed623918e",
+    "packages/static-analysis/tests/test_scanner_semgrep_parallel.py": "3fd7fe8d2e3212925bf0aaf0b93ed6bc69126a1d287cffb730212a673569c8c1",
     "packages/static-analysis/tests/test_scanner_source_wrappers.py": "562ce453380849c76ad6ede5ed65826fafbe18a5992307cda1ce29a900bfbc89",
     "packages/static-analysis/tests/test_scanner_verification.py": "8ea5f8f0f348971a4531807af95a53a191422a72df774c301002b698761e6280",
     "packages/static-analysis/tests/test_stage_lanes.py": "56b2dfd6bdc46d4a509f35720937da80e21eaaab46b0794505128a14c5567917",
@@ -1336,11 +1336,34 @@
     "packages/web/tests/test_ffuf_live.py": "09fb3fdc5ae03dd8bd47fdf1881aa9754345f5105b57fd084784bfe4bd55736d",
     "packages/web/tests/test_file_reader_migrations.py": "ba2e2b52d2f7d907a9cc207f86e2c64fe231e19e9428a95a2b16e3188fc1ac13",
     "packages/web/tests/test_nuclei_live.py": "32ec449bad2ed8827453757b520ca5c354014f0d1c73cc9baf97654771f8b686",
-    "packages/web/tests/test_origin_verify_fifo.py": "f54d28ee5102fe89eaab14823f2002608365f2cbffd9f9abe41f5388de61f2b4",
+    "packages/web/tests/test_origin_verify_fifo.py": "8d93667af112b13b47536a1fbf1c87a46893a36678cb7237d3323460d0153116",
     "packages/web/tests/test_poc.py": "ea6315d58681dd2916b17b68683d53df66cf907ae3c8eaee3c34dfb1a3398170",
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
-    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b"
+    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
+    "core/coverage/tests/test_scoped_declaration_workflow.py": "1be012c1b11cfb284de1b5fe7f2df8e2e19dbcd649f5e1c5803b99f867b1d212",
+    "core/audit/tests/_targeted_frame_observer.py": "d4a85a3bcfdd5948f33226ddf07b26308057cb0d4f7146b8fe9db9d87ad09fa7",
+    "core/audit/tests/test_original_native_binary_callee.py": "a291c15e27202f1c513fd362552ecfce96ef474440d4f7d4e75125b2a85116f6",
+    "packages/web/tests/test_target_proxy_integration.py": "f41f214eef7e817fa7a1472d8e728ad67b4427b166225b6b041cf2d89e4d1527",
+    "core/audit/tests/test_original_native_binary_actual_cli.py": "0283daf333ae5ca54a158ff1263571e8f06bdc795900de05c8953c90c2ea534d",
+    "core/audit/corpus/tests/test_original_corpus_lifecycle.py": "b3071e6cb9c4bca53a3b832de0592a305f5ae5620d6061f4582ff20f4b847cb1",
+    "core/sarif/tests/test_sarif_read_allocation.py": "b7ca2d50af2cc72bfb1323b988c579b873ab28d028bd4d484df1255db0d3bebf",
+    "core/audit/tests/test_original_primary_source_foundation.py": "894eaee5a67adb8fa12066efdcefd3ae2787d705871275762702a6aff8ea89ae",
+    "core/audit/tests/test_ordinary_primary_durable_G.py": "2d1b55bfe28bcf494b4b313a723c536b4e2abb3600074ed86837dca6192b94be",
+    "core/orchestration/tests/test_prepared_expansion_consumer.py": "869574c1dbcf27814fd87f73ad5d10ac29b5099c414fde9bcc8305d9ac09ab5d",
+    "core/audit/tests/test_original_primary_admission_currentness.py": "386e33e4fb93197a8595c6adccee395912d8e246272c62d73bd69d14790a54c8",
+    "core/inventory/tests/test_extractors.py": "e58463f44b6cd510caddd8ad8ca4894977527828948a873ba42f7a1cc8025ff1",
+    "packages/ghidra/tests/test_original_raw_binary_pipeline.py": "d7bb8b61e2b5ae776bd77ec13b5f3d5077e46dc5b84eaa741b916571fc58c4b5",
+    "core/testing/treesitter.py": "979e65bb7915619aba8aa9f38ce4dd2d4daa7a06358dda678c65b9bfc7118e81",
+    "core/llm/tests/test_prepared_attempt_reservation.py": "422e8349f0e7d3fddb565a93d9791b8ea951851b77a07cea212d99a92702d8f4",
+    "core/audit/tests/test_original_native_binary_pipeline.py": "a059ec67c12d074cf679ac0d1929f2eaf9eae1de3799d0dbc1dd5ef562ca6e20",
+    "core/audit/tests/test_original_ordinary_source_producer.py": "d29ed4b3df86e85658221a59e0d4f1a2e0b54764d1479d137b9d60cf5b4ad833",
+    "core/detectors/tests/test_compiler.py": "bbf0bc3eb113594a9d6a6cc64a7e3264835a360570a9d8b99999fef9002270df",
+    "core/audit/tests/test_original_source_callee_followup.py": "0d976d65bf0944e0e9270947e66bd3730b4965263bc387efed632ec63c12460e",
+    "core/sandbox/tests/test_stack_limits.py": "440171f07fc6d0e3c535d13eb8a64250bdd4a9eea79e5d0f511ae2d59602aec5",
+    "core/sandbox/tests/test_python_child_bytecode_policy.py": "85f479734024fea5019d33dd44de8d4779a2a98ffa089a5917ea6b989101529e",
+    "core/audit/tests/test_original_binary_bootstrap.py": "e7435c89d417dbeed532d5f53c919080cd16d6b6bd408362b852e2b9d9d84877",
+    "core/audit/tests/test_finalize_report_delivery.py": "e5970ccdbb4f0f1f49d0755400c071153261d424041b097d6cb8b56f0188e982"
   },
   "sites": [
     {
@@ -1758,54 +1781,6 @@
       "count": 6,
       "contract": "non-cli-probe",
       "purpose": ".devcontainer/test_devcontainer.py:run_all_tests: delegates through reviewed helper(s) check_binary; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/scripts/check_launch_contracts.py",
-      "scope": "",
-      "signature": "612de6187c097f49a7c6002bfa6b205845dac081e9c3dc6b160fd9a6f584c826",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": ".github/scripts/check_launch_contracts.py:<module>: delegates through reviewed helper(s) main; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/scripts/check_launch_contracts.py",
-      "scope": "_load_inventory_module",
-      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/check_launch_contracts.py:_load_inventory_module: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/scripts/check_launch_contracts.py",
-      "scope": "closure_failures",
-      "signature": "d171e52ea0927a599c65dc65cc247f77f95ccd3e0fd1d21d81abb9e723f3ea13",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/check_launch_contracts.py:closure_failures: delegates through reviewed helper(s) _load_inventory_module; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/scripts/check_launch_contracts.py",
-      "scope": "main",
-      "signature": "27fb9bff698c3d3aaa56c18e4e72c64dffe8b6b0617aec855b6e2b4fa0e2c8e1",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/check_launch_contracts.py:main: delegates through reviewed helper(s) closure_failures; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/scripts/check_launch_contracts.py",
-      "scope": "main",
-      "signature": "b501aa61d12a5a6611c6e8410587540375c91047ef2ea6e5eea4be2ef97b58f3",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": ".github/scripts/check_launch_contracts.py:main: delegates through reviewed helper(s) tracked_paths; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/scripts/check_launch_contracts.py",
-      "scope": "tracked_paths",
-      "signature": "fe4b03d4a4077454f07815dc56a6950fdc27ed19d57c8a79a35913ef93760403",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": ".github/scripts/check_launch_contracts.py:tracked_paths: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/scripts/check_mypy_universe.py",
@@ -2758,14 +2733,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/scripts/tests/test_check_env_docs.py:det: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/scripts/tests/test_check_launch_contracts.py",
-      "scope": "gate",
-      "signature": "a6c9739e4e9dd3a0f8c2990e62e208c611ac5bd09ea892f357b3901fd398da2e",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": ".github/scripts/tests/test_check_launch_contracts.py:gate: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
       "path": ".github/scripts/tests/test_check_miswiring_detector.py",
@@ -5166,14 +5133,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_collect_npm_native_notices.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": ".github/tests/test_conftest_backend_env_scrub.py",
-      "scope": "_env_after_conftest_import",
-      "signature": "2ee91f5dba2cbd25719f03b0aeaeaafa47f027143a8297bc776363d243c16fd5",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_conftest_backend_env_scrub.py:_env_after_conftest_import: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/tests/test_conftest_backend_env_scrub.py",
@@ -9056,14 +9015,6 @@
       "purpose": "core/analysis/tests/test_binary_oracle_floor.py:binaries: delegates through reviewed helper(s) _build; producer source and this exact caller are pinned."
     },
     {
-      "path": "core/analysis/tests/test_binary_oracle_output.py",
-      "scope": "test_delegated_output_stays_above_closed_stdio",
-      "signature": "e63d5ed6323865f7c55f08e15b01d4e910746fd84bdd7b1103ae7488ced4cfdf",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "core/analysis/tests/test_binary_oracle_output.py:test_delegated_output_stays_above_closed_stdio: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
       "path": "core/analysis/tests/test_binary_provenance.py",
       "scope": "TestCompiledFixture.test_dwarf_build_probes_dwarf_and_build_id",
       "signature": "dada70f43fa182620465e86ffb475f84001dc9ee7783137da9abb85d4c590845",
@@ -9182,14 +9133,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/analysis/tests/test_peer_groups.py:TestPairedOperationGroups.test_pairing_stable_across_hash_seeds: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": "core/analysis/tests/test_peer_groups_sort_reuse.py",
-      "scope": "test_builtin_metadata_adapters_are_not_compared_during_import",
-      "signature": "84d46cbd853a140d831cf0a38a448ae04195bd9a7f74733f9a3585c6c95928cc",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "Owned -I run_standalone_cli child imports the actual checkout after deriving its root, confines builtins.sorted metadata mutation to the child and restores it in finally, pins HOME/XDG/cwd and checks grouping without equality callbacks under timeout30."
     },
     {
       "path": "core/analysis/tests/test_reach_verdict_log.py",
@@ -10046,14 +9989,6 @@
       "count": 1,
       "contract": "standalone",
       "purpose": "core/annotations/tests/test_cli_add_validation_order.py:TestAddValidatesPathFirst.test_valid_relative_path_still_writes: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
-    },
-    {
-      "path": "core/annotations/tests/test_cli_add_validation_order.py",
-      "scope": "_run",
-      "signature": "3439da234f1069e3a3e48d44484cb5f36d42807b76289d138db027911506e9e3",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "core/annotations/tests/test_cli_add_validation_order.py:_run: standard launch owner; custom signing homes are explicit where artefacts cross processes."
     },
     {
       "path": "core/annotations/tests/test_provenance.py",
@@ -11728,14 +11663,6 @@
       "purpose": "core/audit/tests/test_consistency_wiring.py:prep_without_contract: delegates through reviewed helper(s) _prep_for; producer source and this exact caller are pinned."
     },
     {
-      "path": "core/audit/tests/test_context_key_closure.py",
-      "scope": "context_key_inventory",
-      "signature": "3e8e32860d59f266f122a7bb0f488221f100ea93aaa4134e48ab29fe74ff951b",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "core/audit/tests/test_context_key_closure.py:context_key_inventory: standard launch owner; custom signing homes are explicit where artefacts cross processes."
-    },
-    {
       "path": "core/audit/tests/test_cwe_dispatch_encoding.py",
       "scope": "TestCliDispatchability.test_sweep_cli_dispatches_encoding_residual",
       "signature": "41e530e146bb019bd1d7d137fc92e38741fb1e92b4d073c3292daf732690602c",
@@ -12464,14 +12391,6 @@
       "purpose": "core/audit/tests/test_e2e.py:_run: standard launch owner; custom signing homes are explicit where artefacts cross processes."
     },
     {
-      "path": "core/audit/tests/test_e2e_orchestrator_signals.py",
-      "scope": "out_dir",
-      "signature": "0284db56d16d64470d46fb3370dec3f7d82e9b1a557ddc8628276716ef72dbf6",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "core/audit/tests/test_e2e_orchestrator_signals.py:out_dir: standard launch owner; custom signing homes are explicit where artefacts cross processes."
-    },
-    {
       "path": "core/audit/tests/test_empty_inventory_guard.py",
       "scope": "audit_cli",
       "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
@@ -12518,14 +12437,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/audit/tests/test_expanded_semgrep.py:test_e2e_real_semgrep_finds_macro_hidden_strcpy: delegates through reviewed helper(s) _skip_unless_semgrep_runnable; producer source and this exact caller are pinned."
-    },
-    {
-      "path": "core/audit/tests/test_fail_open_census.py",
-      "scope": "census_prep",
-      "signature": "593243bcee99f8cfb377aaa3cb43682cca992b74060aa11b8feb953281c257b9",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "core/audit/tests/test_fail_open_census.py:census_prep: standard launch owner; custom signing homes are explicit where artefacts cross processes."
     },
     {
       "path": "core/audit/tests/test_feedback_cli_output.py",
@@ -12798,14 +12709,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "core/audit/tests/test_hypothesis_intake.py:_load_cli: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": "core/audit/tests/test_integer_abi_binary.py",
-      "scope": "test_binary_abi_refuses_fifo_without_waiting_for_a_writer",
-      "signature": "3fe3cc47932ed065c4b63d2de1ac1d9a46f005e7854a12e88daa241f04eb27c3",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "core/audit/tests/test_integer_abi_binary.py:test_binary_abi_refuses_fifo_without_waiting_for_a_writer: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": "core/audit/tests/test_joern_verify_live.py",
@@ -13312,46 +13215,6 @@
       "purpose": "core/audit/tests/test_record_file_inputs.py:_load_cli: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
-      "path": "core/audit/tests/test_record_g2_classifier_fallback.py",
-      "scope": "_load_cli",
-      "signature": "1de2aefa433cf02bb91846b70701969ec61265772a0a8451bf71d49cf946de54",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Loads the raptor-audit CLI in-process through the scoped SourceFileLoader with a copied sys.path; G2 receipt grading is then exercised natively against test-owned run and target directories. No child process is launched."
-    },
-    {
-      "path": "core/audit/tests/test_record_g2_classifier_fallback.py",
-      "scope": "_load_cli",
-      "signature": "2c79422b7e37350183534bda507f8a515c716f82fd1df1453d569ebfc14b1c54",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Loads the raptor-audit CLI in-process through the scoped SourceFileLoader with a copied sys.path; G2 receipt grading is then exercised natively against test-owned run and target directories. No child process is launched."
-    },
-    {
-      "path": "core/audit/tests/test_record_g2_classifier_fallback.py",
-      "scope": "test_detection_receipt_rejected_when_classifier_unavailable",
-      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Delegates through the reviewed in-file _load_cli loader; asserts a detection-grade sweep receipt is refused when the channel classifier module is unimportable (fallback string heuristics, fail closed)."
-    },
-    {
-      "path": "core/audit/tests/test_record_g2_classifier_fallback.py",
-      "scope": "test_detection_receipt_rejected_with_classifier_available",
-      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Delegates through the reviewed in-file _load_cli loader; asserts healthy-install grading is unchanged \u2014 the channel classifier itself demotes the detection-grade spelling."
-    },
-    {
-      "path": "core/audit/tests/test_record_g2_classifier_fallback.py",
-      "scope": "test_verification_receipt_still_records_when_classifier_unavailable",
-      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Delegates through the reviewed in-file _load_cli loader; asserts the classifier-unavailable fallback does not over-close \u2014 a verification-grade receipt still records on a degraded install."
-    },
-    {
       "path": "core/audit/tests/test_record_g7_inventory.py",
       "scope": "TestG7ChecklistInventory.test_function_with_caller_passes",
       "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
@@ -13854,22 +13717,6 @@
       "count": 1,
       "contract": "standalone",
       "purpose": "core/audit/tests/test_resume_max_cost.py:TestResumeParserAcceptsMaxCost.test_negative_value_refused_at_parse_time: standard launch owner; custom signing homes are explicit where artefacts cross processes."
-    },
-    {
-      "path": "core/audit/tests/test_resume_max_cost.py",
-      "scope": "TestRunParserValidatesMaxCost.test_non_finite_or_negative_cap_refused_at_parse_time",
-      "signature": "26bd76fa84526e23e68cc7d430166eab70d2a87786cef99afaa3d67b2587ba5a",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "Launches the raptor-audit run surface through run_standalone_cli against a test-owned missing target to pin the parse-time (exit 2) refusal of nan/inf/negative --max-cost spellings before any run state exists."
-    },
-    {
-      "path": "core/audit/tests/test_resume_max_cost.py",
-      "scope": "TestZeroCapSemantics.test_run_zero_cap_warns_uncapped",
-      "signature": "fd5d7578bab8f4a173bf5d590d3a439af81190934bba7fb498f80eb51076a787",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "Launches the raptor-audit run surface through run_standalone_cli against a test-owned missing target to pin that --max-cost 0 prints the loud UNCAPPED warning before the missing-target refusal (exit 1)."
     },
     {
       "path": "core/audit/tests/test_resume_max_cost.py",
@@ -16008,14 +15855,6 @@
       "purpose": "core/concepts/tests/test_study_prep_scoping.py:test_main_runner_propagates_failures_and_closes_owned_streams.load: delegates through reviewed helper(s) _load_prep; producer source and this exact caller are pinned."
     },
     {
-      "path": "core/config/tests/test_metadata_imports.py",
-      "scope": "test_metadata_configuration_and_filters_do_not_import_broker_registry",
-      "signature": "aabdbe1dd8888caf815d717d0d1de1026a4d11572706ddf54bf3406699ea100d",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "core/config/tests/test_metadata_imports.py:test_metadata_configuration_and_filters_do_not_import_broker_registry: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
       "path": "core/config/tests/test_raptor_dir_pin.py",
       "scope": "TestSmtChildTwoTreeLayout.test_named_child_ignores_poisoned_env",
       "signature": "ac38d5d1bc8046c945c43b2745475f1299d90f52f584456593603632d90c5489",
@@ -16078,14 +15917,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "core/coverage/tests/summary_cli_support.py:run_cli: delegates through reviewed helper(s) _run_inprocess_operator; producer source and this exact caller are pinned."
-    },
-    {
-      "path": "core/coverage/tests/summary_cli_support.py",
-      "scope": "run_cli",
-      "signature": "fe26ab86b2e3e9c1fdf96f9905683138cab35a8d091659bc0014f52f31beef5f",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "core/coverage/tests/summary_cli_support.py:run_cli: standard launch owner; custom signing homes are explicit where artefacts cross processes."
     },
     {
       "path": "core/coverage/tests/test_collect.py",
@@ -16658,14 +16489,6 @@
     {
       "path": "core/coverage/tests/test_reader_budgets.py",
       "scope": "_run_reader_memory_proof",
-      "signature": "312c0cb1e4cb246e4dfdd7a316d99c80908cd707f6b355943add1b36fc99229b",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Own isolated Python memory-proof environment and bounded process-group execution for bounded coverage, outcome and trajectory readers; require successful completion marker."
-    },
-    {
-      "path": "core/coverage/tests/test_reader_budgets.py",
-      "scope": "_run_reader_memory_proof",
       "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
       "count": 1,
       "contract": "owned-custom-launch",
@@ -16678,14 +16501,6 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Delegate journal memory proof only when borrowing active tracemalloc"
-    },
-    {
-      "path": "core/coverage/tests/test_reader_fd_discipline.py",
-      "scope": "_run_journal_memory_proof",
-      "signature": "9fc3408ec932eb41038af8e10383cf49b85ec16f56a0b073e0bac046e43f86d3",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "Launch isolated Python journal reader memory proof in owned process group"
     },
     {
       "path": "core/coverage/tests/test_reader_fd_discipline.py",
@@ -17062,14 +16877,6 @@
       "count": 1,
       "contract": "standalone",
       "purpose": "core/coverage/tests/test_summary_cli.py:test_mark_skips_unmatched_and_reports_count: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
-    },
-    {
-      "path": "core/coverage/tests/test_summary_cli.py",
-      "scope": "test_mark_with_zero_key_inventory_stays_unvalidated",
-      "signature": "5a56d844f6892d03acf958c3c51c4ac63aa7dd0cca30e1e0fed9980679ba133f",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "core/coverage/tests/test_summary_cli.py:test_mark_with_zero_key_inventory_stays_unvalidated: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
     },
     {
       "path": "core/coverage/tests/test_summary_cli.py",
@@ -18738,7 +18545,7 @@
     {
       "path": "core/inventory/tests/test_builder_stall_retry.py",
       "scope": "test_build_inventory_survives_fileless_main",
-      "signature": "bc7e35d86ada2937b3621f43dbff4cbb40f6869e5fe07338cd23a105f9acaf7d",
+      "signature": "d8a928eb6ebccdee025150d272d2ea816954ea2b3aa3879f0a8794ce846498dc",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/inventory/tests/test_builder_stall_retry.py:test_build_inventory_survives_fileless_main: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
@@ -18746,7 +18553,7 @@
     {
       "path": "core/inventory/tests/test_builder_stall_retry.py",
       "scope": "test_forkserver_pools_leave_process_exit_clean",
-      "signature": "a259b748914f7485359dd8cc8d496d3727ff668e8d5dc65de540e9344e8e8b4d",
+      "signature": "bbc79f158b1ee8bde607578729f46a732dc91bc2cc44527624fbb11e23817cb5",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/inventory/tests/test_builder_stall_retry.py:test_forkserver_pools_leave_process_exit_clean: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
@@ -19321,27 +19128,11 @@
     },
     {
       "path": "core/llm/model_brokers/tests/test_registry.py",
-      "scope": "test_broken_catalog_does_not_block_native_default_selection",
-      "signature": "6a8c148685a6c3c0d9130e6e7a7fbe5e38d6f927e3fb40cb3170ea6160d48831",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "core/llm/model_brokers/tests/test_registry.py:test_broken_catalog_does_not_block_native_default_selection: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": "core/llm/model_brokers/tests/test_registry.py",
       "scope": "test_broken_catalog_leaves_native_providers_available",
       "signature": "bbe7a32de457c9c208222f23fdd30f2e1e50ff85a88bc11c2ad0af27a4bc2fde",
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "core/llm/model_brokers/tests/test_registry.py:test_broken_catalog_leaves_native_providers_available: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
-    },
-    {
-      "path": "core/llm/model_brokers/tests/test_registry.py",
-      "scope": "test_registry_imports_without_sdk_initialisation_or_cycles",
-      "signature": "f37ae5a10de90f9b3f438411588c841660136b40f5d6ce51ec7af9b7f5ca5aba",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "core/llm/model_brokers/tests/test_registry.py:test_registry_imports_without_sdk_initialisation_or_cycles: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": "core/llm/scorecard/tests/test_cli.py",
@@ -20401,14 +20192,6 @@
     },
     {
       "path": "core/project/tests/test_sessions.py",
-      "scope": "_LauncherMixin._launch",
-      "signature": "38065d909649f6e0d42843845932a2a91e09557e4b90ec4b19815fd5b7478799",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "core/project/tests/test_sessions.py:_LauncherMixin._launch: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": "core/project/tests/test_sessions.py",
       "scope": "_LauncherMixin._launch_projectless_at",
       "signature": "f378e999fe7b8ad2a60fb93947bde107abdbe40f1b282eff4a9bca26bf432744",
       "count": 1,
@@ -21432,46 +21215,6 @@
       "purpose": "core/run/tests/test_hook_finalize_precedence.py:TestForcedDeadWorkerWindow.test_stop_skips_without_marker: delegates through reviewed helper(s) self._start_run_with_dead_worker; producer source and this exact caller are pinned."
     },
     {
-      "path": "core/run/tests/test_interrupt_resume.py",
-      "scope": "TestResumeRun.test_resume_interrupted_ignores_stale_worker_stamp",
-      "signature": "1433c2f1da95102121ef95e755a920ec98615a7d45b5d8c55245b57301d04d81",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Spawns a short sys.executable sleeper as a still-live stale worker stamp on an interrupted run; resume_run must ignore it (the live-worker guard applies to running only). The child is killed and waited in the test's finally block."
-    },
-    {
-      "path": "core/run/tests/test_interrupt_resume.py",
-      "scope": "TestResumeRun.test_resume_running_live_worker_without_stamp_proceeds",
-      "signature": "1433c2f1da95102121ef95e755a920ec98615a7d45b5d8c55245b57301d04d81",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Spawns a short sys.executable sleeper recorded as the live worker pid WITHOUT a provenance stamp; resume_run must demote the record to unverified liveness, warn, and proceed instead of refusing. The child is killed and waited in the test's finally block."
-    },
-    {
-      "path": "core/run/tests/test_interrupt_resume.py",
-      "scope": "TestResumeRun.test_resume_running_tampered_stamp_proceeds",
-      "signature": "1433c2f1da95102121ef95e755a920ec98615a7d45b5d8c55245b57301d04d81",
-      "count": 2,
-      "contract": "non-cli-probe",
-      "purpose": "Spawns two short sys.executable sleepers: one whose pid mints a valid worker stamp, and one recorded as the live worker pid under that mismatching token; resume_run must treat the token as unverified liveness and proceed. Both children are killed and waited in the test's finally block."
-    },
-    {
-      "path": "core/run/tests/test_interrupt_resume.py",
-      "scope": "TestResumeRun.test_resume_running_with_dead_worker_allowed",
-      "signature": "dbbf2d3e5218d615d1ae8fe10122d4b43ec52012ce9711fb616d5587878bb852",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Spawns a sys.executable no-op child and waits for it so the recorded worker pid is genuinely dead \u2014 the SIGKILL-recovery shape resume_run must still allow."
-    },
-    {
-      "path": "core/run/tests/test_interrupt_resume.py",
-      "scope": "TestResumeRun.test_resume_running_with_live_worker_refused",
-      "signature": "1433c2f1da95102121ef95e755a920ec98615a7d45b5d8c55245b57301d04d81",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Spawns a short sys.executable sleeper as the live recorded worker pid; resume_run must refuse the in-flight run without mutating its metadata. The child is killed and waited in the test's finally block."
-    },
-    {
       "path": "core/run/tests/test_launcher_import_paths.py",
       "scope": "test_direct_cli_bootstraps_from_another_directory",
       "signature": "96f334eff5540d4e093ea109db25bf73b2772d2606951560312aa063dc0447a1",
@@ -21942,14 +21685,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/run/tests/test_resume.py:TestEligibility.test_reopen_with_live_worker_refused: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": "core/run/tests/test_resume.py",
-      "scope": "TestEligibility.test_reopen_with_unverified_live_worker_proceeds",
-      "signature": "99d6f6ca718a37eb0df351950ba12ec742b29a55832518a2efd239dd12de19e0",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Spawns a short sys.executable sleeper recorded as a live worker with no provenance stamp; resume_ineligibility must demote the unverified record (warning, no refusal) rather than block reopen. The child is killed and waited in the test's finally block."
     },
     {
       "path": "core/run/tests/test_review_cli.py",
@@ -28920,14 +28655,6 @@
       "purpose": "core/sandbox/tests/test_stdio_capabilities.py:TestPtyReadbackPlugged.test_child_cannot_read_operator_terminal: Native descriptor/terminal capability refusal fixture."
     },
     {
-      "path": "core/sandbox/tests/test_supervised.py",
-      "scope": "TestGroupTier.test_group_natural_exit_overmounted_member_refuses",
-      "signature": "9d23a5898288a04e525883330c0071ff6ba0e4dafe30e42be9119746f5c0795f",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "core/sandbox/tests/test_supervised.py:TestGroupTier.test_group_natural_exit_overmounted_member_refuses: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
       "path": "core/sandbox/tests/test_supervised_invariants.py",
       "scope": "TestPidnsCollapseProof._external_kill_handle",
       "signature": "67ecd757b95e076db8476a5fa02e198b19df2008e3688f82a65fde6e3ca5e89c",
@@ -28998,14 +28725,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/sandbox/tests/test_supervised_scan_churn_live.py:_mount_userns_available: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": "core/sandbox/tests/test_supervised_scan_churn_live.py",
-      "scope": "_run_probe",
-      "signature": "1533bd560afe77e83d69c1afaf31790a07d2980cc520fbf3bb99eb331a071eca",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "core/sandbox/tests/test_supervised_scan_churn_live.py:_run_probe: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": "core/sandbox/tests/test_supervised_scan_churn_live.py",
@@ -29118,14 +28837,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/sandbox/tests/test_tracer.py:TestSeizeAndDetachLifecycle.test_seize_interrupt_detach_against_sleeping_child: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": "core/sandbox/tests/test_tracer_startup_identity.py",
-      "scope": "test_interpreter_excludes_cwd_and_user_site_without_discarding_checkout",
-      "signature": "efbea5d63243d6f65f7c893b2ffbc5a3bf9b2970dad4d604d2c9749d48de3ffa",
-      "count": 1,
-      "contract": "standalone",
-      "purpose": "core/sandbox/tests/test_tracer_startup_identity.py:test_interpreter_excludes_cwd_and_user_site_without_discarding_checkout: standard launch owner; custom signing homes are explicit where artefacts cross processes."
     },
     {
       "path": "core/sandbox/tests/test_tracer_wait_loop.py",
@@ -29742,14 +29453,6 @@
       "count": 1,
       "contract": "owned-session-or-refusal",
       "purpose": "core/security/tests/test_python_imports.py:test_forged_marker_in_fresh_helper_fails_with_actionable_message: Protected import/path admission and forged-namespace refusal."
-    },
-    {
-      "path": "core/security/tests/test_python_probe.py",
-      "scope": "test_probe_ignores_target_cwd_and_startup_environment",
-      "signature": "4e00e964f72ae9c0f3e46a335595c449dbd1e25bae76e8bb678b622cc90fe852",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "core/security/tests/test_python_probe.py:test_probe_ignores_target_cwd_and_startup_environment: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": "core/security/tests/test_reader_migrations.py",
@@ -31198,14 +30901,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/startup/tests/test_session_init_env_file.py:test_hostile_checkout_path_does_not_execute: delegates through reviewed helper(s) _source_and_read; producer source and this exact caller are pinned."
-    },
-    {
-      "path": "core/startup/tests/test_session_title.py",
-      "scope": "test_hook_entrypoint_emits_native_protocol_and_invalid_input_is_optional",
-      "signature": "bd98bc9b8f9c57553014239c0492ea02f2dfc6ac1b11c9ec273be323657bb21c",
-      "count": 1,
-      "contract": "owned-custom-launch",
-      "purpose": "core/startup/tests/test_session_title.py:test_hook_entrypoint_emits_native_protocol_and_invalid_input_is_optional: Fresh literal HOME/scratch/registry; missing session is deliberately a no-op."
     },
     {
       "path": "core/startup/tests/test_session_title.py",
@@ -33937,14 +33632,6 @@
     },
     {
       "path": "core/testing/tests/test_llm_tripwire.py",
-      "scope": "test_plugin_import_does_not_initialize_sdk_or_console_handlers",
-      "signature": "1a91852d9faff09db2a5566003afb7c4b68b79173e4f0bb25c733712be14d77b",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "core/testing/tests/test_llm_tripwire.py:test_plugin_import_does_not_initialize_sdk_or_console_handlers: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": "core/testing/tests/test_llm_tripwire.py",
       "scope": "test_swallowed_child_request_fails_session",
       "signature": "0fe0aeae6382f226c42bfecf9d0375ea5a6274cc7b123d4caceb8d7168e3f1d5",
       "count": 1,
@@ -34534,14 +34221,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "core/testing/tests/test_pipe_setup_cleanup.py:test_ready_pipe_success_transfers_child_ownership: delegates through reviewed helper(s) packages.joern.tests.test_netns_forwarder_boot.test_sigterm_at_ready_line_is_honoured; producer source and this exact caller are pinned."
-    },
-    {
-      "path": "core/testing/tests/test_pipe_setup_cleanup.py",
-      "scope": "test_ready_pipe_success_transfers_child_ownership.spawn",
-      "signature": "24a975e93d27d782b9185c0ec89e1f495e6f3870cf45eee2861983aed0441a63",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "core/testing/tests/test_pipe_setup_cleanup.py:test_ready_pipe_success_transfers_child_ownership.spawn: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": "core/testing/tests/test_pipe_setup_observer_metadata_ownership.py",
@@ -35794,10 +35473,10 @@
     {
       "path": "core/testing/tests/test_summary_fifo_worker_ownership.py",
       "scope": "test_summary_fifo_reader_is_retired",
-      "signature": "149e9734b3f8b0bff78d2bc9998655e4ee7848901ad22d78f83323b926232958",
+      "signature": "94b4ec5c44f2fd65532978dfec13fb5edf07e239cd0eeb36514f2e7214763e25",
       "count": 1,
       "contract": "owned-custom-launch",
-      "purpose": "summary fifo reader is retired: Launches fixed sys.executable -I owned Python proof child through process-group owner with explicit timeout and return/success-token assertions. Child source(s): core/testing/tests/_summary_fifo_workers.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
+      "purpose": "summary fifo reader is retired: Launches fixed sys.executable -I -B owned Python proof child through process-group owner with explicit timeout and return/success-token assertions. Child source(s): core/testing/tests/_summary_fifo_workers.py. Exact launch arguments/timeout, child guard/source hashes and predecessor owner subjects are retained in Herm217 mapping; no product/native/provider/whole-test acceptance is inferred merely from this catalogue label."
     },
     {
       "path": "core/testing/tests/test_summary_fifo_worker_ownership.py",
@@ -44336,14 +44015,6 @@
       "purpose": "packages/cve_diff/tests/unit/test_diff_extractor.py:test_extract_diff_produces_text: delegates through reviewed helper(s) _init_two_commit_repo; producer source and this exact caller are pinned."
     },
     {
-      "path": "packages/cve_diff/tests/unit/test_diff_extractor.py",
-      "scope": "test_run_git_bounded_records_clip_out_of_band",
-      "signature": "3599408bfa3ba3be0ccd8ee7ac8104c07932162e23da9403c942bf42b448224f",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "packages/cve_diff/tests/unit/test_diff_extractor.py:test_run_git_bounded_records_clip_out_of_band: delegates through reviewed helper(s) _init_two_commit_repo; producer source and this exact caller are pinned."
-    },
-    {
       "path": "packages/cve_diff/tests/unit/test_extractor_tier1.py",
       "scope": "_git",
       "signature": "8a5ef5e3dc0c375005a35a15a1d5c22513b64d5ec932b48e4f1097e2ce768b54",
@@ -45518,14 +45189,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "packages/exploit_feasibility/tests/test_sandboxed_probes.py:TestPostureSupervisorNative.test_filterless_child_reports_baseline_equality: delegates through reviewed helper(s) self._run_supervisor; producer source and this exact caller are pinned."
-    },
-    {
-      "path": "packages/exploit_feasibility/tests/test_sandboxed_probes.py",
-      "scope": "TestUntracedSurvivorEndToEnd.test_clone_untraced_survivor_is_refused",
-      "signature": "4afa997bc0596df18046c65166ee39575c3d120b698d6541c6e033e3a39721a0",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "packages/exploit_feasibility/tests/test_sandboxed_probes.py:TestUntracedSurvivorEndToEnd.test_clone_untraced_survivor_is_refused: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": "packages/exploit_feasibility/tests/test_smt_path.py",
@@ -48008,14 +47671,6 @@
       "purpose": "packages/ghidra/tests/test_server.py:TestServerTransportSelection.test_pathname_eperm_boot_falls_back_to_socketpair._lane_denied_run: delegates through reviewed helper(s) self._fake_sandbox_run; producer source and this exact caller are pinned."
     },
     {
-      "path": "packages/ghidra/tests/test_server.py",
-      "scope": "test_worker_cases_in_private_process",
-      "signature": "b2bcde915883a23429b62bb4acaa164fb89cb125d4f1e42f4f7f6fffd6b0a11c",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "packages/ghidra/tests/test_server.py:test_worker_cases_in_private_process: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
       "path": "packages/ghidra/tests/test_worker_lifetime.py",
       "scope": "_check_main_lifetime",
       "signature": "55d7ddb1ee009207f2cf406bc15327a57ad745dd56a5102f02814a9ba7d6e82a",
@@ -48342,14 +47997,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "packages/joern/tests/test_netns_forwarder_parent_death.py:TestOrphanReap.test_failed_setup_reclaims_owned_processes.start: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
-      "path": "packages/joern/tests/test_netns_forwarder_parent_death.py",
-      "scope": "TestOrphanReap.test_non_leader_escalation_spares_group_siblings",
-      "signature": "f9bf8c119fde56a6bc182109a0f03cc5ca312c5bcf25182ee4cfe6887e8e9eb0",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Spawns the parent+sibling+supervisor probe tree (sys.executable -c, own session) and SIGKILLs the parent to pin that the orphan watchdog re-verifies group leadership at kill time and spares the unrelated same-group sibling; the whole tree is reaped via the class _reap_all helper."
     },
     {
       "path": "packages/joern/tests/test_netns_forwarder_parent_death.py",
@@ -52216,14 +51863,6 @@
       "purpose": "packages/static-analysis/tests/test_scanner_verification.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
-      "path": "packages/static-analysis/tests/test_stage_lanes.py",
-      "scope": "",
-      "signature": "55cc5699d3e95479918c9a6a7f1e81c70a737682a6d4b46f1498c0547ee670cb",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "packages/static-analysis/tests/test_stage_lanes.py:<module>: scoped test loader/library entry; loads scanner.py via importlib to exercise the stage-lane pool with in-thread callables; no subprocess launched."
-    },
-    {
       "path": "packages/strategy_eval/tests/test_libexec_shim.py",
       "scope": "TestEfficacyArgs.test_efficacy_without_corpus_errors",
       "signature": "5a07c6553824478becace61087488785c6f3f7f2445357ec0c3b1d0dd9f86b33",
@@ -52480,6 +52119,638 @@
       "purpose": "test/data/python_sql_injection.py:convert_file: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
+      "path": ".github/scripts/check_launch_contracts.py",
+      "scope": "",
+      "signature": "612de6187c097f49a7c6002bfa6b205845dac081e9c3dc6b160fd9a6f584c826",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Guarded __main__ entry calls this exact local launch-closure checker; not a provider/backend launch or standalone sandbox claim."
+    },
+    {
+      "path": ".github/scripts/check_launch_contracts.py",
+      "scope": "_load_inventory_module",
+      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Loads only root/core/testing/cli_launch_inventory.py through an unpublished path-based module object. Deliberate gate-under-check source execution; does not mutate sys.path or sys.modules, and does not claim a pytest authorization fixture."
+    },
+    {
+      "path": ".github/scripts/check_launch_contracts.py",
+      "scope": "closure_failures",
+      "signature": "d171e52ea0927a599c65dc65cc247f77f95ccd3e0fd1d21d81abb9e723f3ea13",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Read-only closure compares original inventory rows/counts, permitted contract/purpose, source-witness keyset/hash and shell-router keyset/hash against the selected catalogue. Its only module loader is the separately reviewed fixed inventory path."
+    },
+    {
+      "path": ".github/scripts/check_launch_contracts.py",
+      "scope": "main",
+      "signature": "27fb9bff698c3d3aaa56c18e4e72c64dffe8b6b0617aec855b6e2b4fa0e2c8e1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Fixed checker CLI resolves --root, verifies catalogue exists, obtains bounded read-only git file listing, and invokes reviewed closure_failures; diagnostics bounded20 and no subprocess fallback."
+    },
+    {
+      "path": ".github/scripts/check_launch_contracts.py",
+      "scope": "main",
+      "signature": "b501aa61d12a5a6611c6e8410587540375c91047ef2ea6e5eea4be2ef97b58f3",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Fixed checker CLI resolves --root, verifies catalogue exists, obtains bounded read-only git file listing, and invokes reviewed closure_failures; diagnostics bounded20 and no subprocess fallback."
+    },
+    {
+      "path": ".github/scripts/check_launch_contracts.py",
+      "scope": "tracked_paths",
+      "signature": "fe4b03d4a4077454f07815dc56a6950fdc27ed19d57c8a79a35913ef93760403",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Owned subprocess.run executes literal git ls-files --cached --others --exclude-standard at the checked root, captures output with check=True and timeout60. Read-only repository listing; no refs/index mutation or provider/backend."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_launch_contracts.py",
+      "scope": "gate",
+      "signature": "a6c9739e4e9dd3a0f8c2990e62e208c611ac5bd09ea892f357b3901fd398da2e",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Module-scoped fixture loads the exact local closure checker by importlib.util into an unpublished module object; synthetic trees and copied inventory source remain under tmp_path and all closure calls are in-process. No child/provider/backend or standalone isolation claim."
+    },
+    {
+      "path": ".github/tests/test_conftest_backend_env_scrub.py",
+      "scope": "_env_after_conftest_import",
+      "signature": "a5ed801f694150b39734903cce6a694ce3adcb52945f7f173b13db24989a0c60",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_conftest_backend_env_scrub.py:_env_after_conftest_import: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation. Reviewed successor adds -B to this same isolated owned child so importing the root conftest preserves frozen source bytes; backend scrub/live opt-in assertions and original -I isolation remain unchanged."
+    },
+    {
+      "path": "core/analysis/tests/test_binary_oracle_output.py",
+      "scope": "test_delegated_output_stays_above_closed_stdio",
+      "signature": "e82507dd2b102e5ae3b157f4d64f1a54ba06d3b9ea0a2e38976e843949cee7bb",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/analysis/tests/test_binary_oracle_output.py:test_delegated_output_stays_above_closed_stdio: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation. Reviewed exact successor: The only command delta adds explicit -B to real isolated CPython. The child closes stdio and executes the real binary-oracle stream owner; only sandbox.run sink is replaced by an owned descriptor writer. Existing fd/stdio and content assertions remain."
+    },
+    {
+      "path": "core/analysis/tests/test_peer_groups_sort_reuse.py",
+      "scope": "test_builtin_metadata_adapters_are_not_compared_during_import",
+      "signature": "353936a6523d6918cea570f7a7fdd0285a857ca6804c2ea900fa2ab744b758c4",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Owned -I run_standalone_cli child imports the actual checkout after deriving its root, confines builtins.sorted metadata mutation to the child and restores it in finally, pins HOME/XDG/cwd and checks grouping without equality callbacks under timeout30. Reviewed exact successor: Add -B to the same owned -I standalone child. Actual peer_groups code still imports and compiles; child alone mutates/restores builtins.sorted metadata; no parent shared metadata mutation. Same equality-callback negative and group-output controls."
+    },
+    {
+      "path": "core/annotations/tests/test_cli_add_validation_order.py",
+      "scope": "_run",
+      "signature": "9e1b2f6b416ad0db6391271a2ac3596e7a83623b131464d9063b70dde12074f2",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "core/annotations/tests/test_cli_add_validation_order.py:_run: standard launch owner; custom signing homes are explicit where artefacts cross processes."
+    },
+    {
+      "path": "core/audit/corpus/tests/test_original_corpus_lifecycle.py",
+      "scope": "test_foreign_original_run_lock_refuses_before_metadata",
+      "signature": "91b23e5ca1ccd612d106d2deefcd68cf8715a47e2cfec32473c3eecfba4d53b2",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "core/audit/corpus/tests/test_original_corpus_lifecycle.py:test_foreign_original_run_lock_refuses_before_metadata: Calls existing test_run_lock._spawn with source-declared holder script; actual Python child acquires the original run lock, signals READY and remains live until stdin closes. Caller verifies foreign lock refusal before metadata/config/pipeline work, confirms holder still live, and always calls _finish to close stdin/wait/close stdout. No CLI/provider work is authorized by this helper contract."
+    },
+    {
+      "path": "core/audit/tests/test_context_key_closure.py",
+      "scope": "context_key_inventory",
+      "signature": "167075e05a0660d21ab86d45ae2b967c4ab9e849dea42c795ca2cf4d0db6c579",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "core/audit/tests/test_context_key_closure.py:context_key_inventory: standard launch owner; custom signing homes are explicit where artefacts cross processes. Reviewed exact successor: Add -B to the same owned -I child running _scan AST analysis. Real child heap is isolated and parsed JSON made immutable in parent; no target CLI/provider execution in this AST scan."
+    },
+    {
+      "path": "core/audit/tests/test_e2e_orchestrator_signals.py",
+      "scope": "out_dir",
+      "signature": "3a8ac4a46d088e20ccfa99fe2fd9ebb2fd04e3f77bf5acd0e015bf2966b28d91",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "core/audit/tests/test_e2e_orchestrator_signals.py:out_dir: standard launch owner; custom signing homes are explicit where artefacts cross processes. Reviewed exact successor: Add -B to original actual build-checklist CLI. run_standalone_cli retains explicit signing data_home, owned registry/output and successful checklist assertion; this is a real CLI child, not a mocked probe."
+    },
+    {
+      "path": "core/audit/tests/test_fail_open_census.py",
+      "scope": "census_prep",
+      "signature": "bff34e009ad674b2847e2c323cc2397150c8a615cadb20e77e9d5c6df485eb40",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "core/audit/tests/test_fail_open_census.py:census_prep: standard launch owner; custom signing homes are explicit where artefacts cross processes. Reviewed exact successor: Add -B to original actual build-checklist CLI with explicit owned signing data_home/registry and target/output. In-process prep still restores scoped mechanical-detector and Joern observation stubs; actual CLI/checklist assertion remains."
+    },
+    {
+      "path": "core/audit/tests/test_finalize_report_delivery.py",
+      "scope": "test_report_capture_failure_keeps_analysis_and_finishes_lifecycle",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "core/audit/tests/test_finalize_report_delivery.py:test_report_capture_failure_keeps_analysis_and_finishes_lifecycle: Loads actual private libexec/raptor-audit module through existing _load_cli loader and scopes _finalize_run subprocess lookup with _private_finalize_run to fake lifecycle replies. Actual finalizer/report writer/error handling remains exercised; owned output and retained analysis/lifecycle/report-failure assertions remain. No external lifecycle/CLI process is executed by this loader call."
+    },
+    {
+      "path": "core/audit/tests/test_finalize_report_delivery.py",
+      "scope": "test_successful_report_delivery_keeps_completed_exit_status",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "core/audit/tests/test_finalize_report_delivery.py:test_successful_report_delivery_keeps_completed_exit_status: Loads actual private libexec/raptor-audit module through existing _load_cli loader and scopes _finalize_run subprocess lookup with _private_finalize_run to fake lifecycle replies. Actual finalizer/report writer/error handling remains exercised; owned output and retained analysis/lifecycle/report-failure assertions remain. No external lifecycle/CLI process is executed by this loader call."
+    },
+    {
+      "path": "core/audit/tests/test_integer_abi_binary.py",
+      "scope": "test_binary_abi_refuses_fifo_without_waiting_for_a_writer",
+      "signature": "da04816bcbe1895e0f0eab160fe563fe26ae855cabf641e4498551c32eec8d78",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/audit/tests/test_integer_abi_binary.py:test_binary_abi_refuses_fifo_without_waiting_for_a_writer: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": "core/audit/tests/test_original_binary_bootstrap.py",
+      "scope": "test_original_binary_cold_import_order_preserves_definition_checks",
+      "signature": "7f321ab0d4181e612990105879e396f9ae19e56bf72f90a17795059e09e01195",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Fresh sys.executable -B child executes only literal cold-import/definition-refusal script with one of three fixed import-order names, cwd repository, captured text streams and timeout180. subprocess.run owns/reaps timeout child; script restores mutated code/catalogue in finally and asserts foreign callback0. No SDK/model/provider call or standalone-isolation claim; inherited outer mandatory tripwire and frozen inputs still required."
+    },
+    {
+      "path": "core/audit/tests/test_original_native_binary_actual_cli.py",
+      "scope": "owned_executable_bytes",
+      "signature": "5d104dc2d24bef1ba308051ef3a81be15a8c8a3523c6f73730dd014f1c76f58a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Pytest module fixture compiles its own fixed C text under tmp_path_factory using the actual cc resolved from the admitted PATH; argument-vector subprocess.run has check=True, captured streams and timeout30, retains only owned executable bytes. No shell, model/provider call or claim of standalone/environment isolation; inherited QA scope/tripwire/toolchain guards remain required."
+    },
+    {
+      "path": "core/audit/tests/test_original_native_binary_actual_cli.py",
+      "scope": "test_actual_cmd_resume_native_selection_preserves_lifecycle_and_no_wire",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Loads the maintained extensionless audit CLI through existing _load_cli in-process helper. Helper temporarily owns _RAPTOR_TRUSTED, restores sys.path/loading environment; pytest owns sys.argv/monkeypatch/out paths. Test uses actual parser/native selection and original lifecycle/run-lock cleanup; positive uses SDK MockTransport and original native producer, negative factories are refusal tripwires. Original production lifecycle children remain governed by their existing launch contracts and operation outer timeout/resource/input guards. This contract is loader ownership only, not native runtime/provider qualification."
+    },
+    {
+      "path": "core/audit/tests/test_original_native_binary_actual_cli.py",
+      "scope": "test_actual_cmd_run_binary_lifecycle_report_and_retirement",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Loads the maintained extensionless audit CLI through existing _load_cli in-process helper. Helper temporarily owns _RAPTOR_TRUSTED, restores sys.path/loading environment; pytest owns sys.argv/monkeypatch/out paths. Test uses actual parser/native selection and original lifecycle/run-lock cleanup; positive uses SDK MockTransport and original native producer, negative factories are refusal tripwires. Original production lifecycle children remain governed by their existing launch contracts and operation outer timeout/resource/input guards. This contract is loader ownership only, not native runtime/provider qualification."
+    },
+    {
+      "path": "core/audit/tests/test_original_native_binary_actual_cli.py",
+      "scope": "test_actual_cmd_run_unsupported_native_selection_has_no_lifecycle_or_wire",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Loads the maintained extensionless audit CLI through existing _load_cli in-process helper. Helper temporarily owns _RAPTOR_TRUSTED, restores sys.path/loading environment; pytest owns sys.argv/monkeypatch/out paths. Test uses actual parser/native selection and original lifecycle/run-lock cleanup; positive uses SDK MockTransport and original native producer, negative factories are refusal tripwires. Original production lifecycle children remain governed by their existing launch contracts and operation outer timeout/resource/input guards. This contract is loader ownership only, not native runtime/provider qualification."
+    },
+    {
+      "path": "core/audit/tests/test_original_native_binary_callee.py",
+      "scope": "contextual_executable",
+      "signature": "45fb45cc439c31275b729f25511c51da813ec82953c604deacdcdaa4a8ae5c13",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Pytest module fixture compiles fixed owned leaf/caller/unrelated C under tmp_path_factory with actual cc, argument-vector subprocess.run check=True/captured streams/timeout30; returns owned binary bytes. Requires installed original backend, never fabricates native receipts or executes target itself. Inherits approved QA resource/environment/toolchain guards."
+    },
+    {
+      "path": "core/audit/tests/test_original_native_binary_pipeline.py",
+      "scope": "owned_executable_bytes",
+      "signature": "45fb45cc439c31275b729f25511c51da813ec82953c604deacdcdaa4a8ae5c13",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Pytest module fixture compiles its own fixed C text under tmp_path_factory using the actual cc resolved from the admitted PATH; argument-vector subprocess.run has check=True, captured streams and timeout30, retains only owned executable bytes. No shell, model/provider call or claim of standalone/environment isolation; inherited QA scope/tripwire/toolchain guards remain required."
+    },
+    {
+      "path": "core/audit/tests/test_record_g2_classifier_fallback.py",
+      "scope": "_load_cli",
+      "signature": "1de2aefa433cf02bb91846b70701969ec61265772a0a8451bf71d49cf946de54",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Fresh unpublished audit CLI SourceFileLoader/library call with sys.path copied/restored in context; existing hermetic pytest session provides trust marker and audit autouse owns per-test MAC keys/scratch. Test-owned target/run and original cmd_record classify detection/verification receipts; classifier monkeypatch and cache cleanup scoped to fixture. No model/backend/process or standalone-isolation claim."
+    },
+    {
+      "path": "core/audit/tests/test_record_g2_classifier_fallback.py",
+      "scope": "_load_cli",
+      "signature": "2c79422b7e37350183534bda507f8a515c716f82fd1df1453d569ebfc14b1c54",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Fresh unpublished audit CLI SourceFileLoader/library call with sys.path copied/restored in context; existing hermetic pytest session provides trust marker and audit autouse owns per-test MAC keys/scratch. Test-owned target/run and original cmd_record classify detection/verification receipts; classifier monkeypatch and cache cleanup scoped to fixture. No model/backend/process or standalone-isolation claim."
+    },
+    {
+      "path": "core/audit/tests/test_record_g2_classifier_fallback.py",
+      "scope": "test_detection_receipt_rejected_when_classifier_unavailable",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Fresh unpublished audit CLI SourceFileLoader/library call with sys.path copied/restored in context; existing hermetic pytest session provides trust marker and audit autouse owns per-test MAC keys/scratch. Test-owned target/run and original cmd_record classify detection/verification receipts; classifier monkeypatch and cache cleanup scoped to fixture. No model/backend/process or standalone-isolation claim."
+    },
+    {
+      "path": "core/audit/tests/test_record_g2_classifier_fallback.py",
+      "scope": "test_detection_receipt_rejected_with_classifier_available",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Fresh unpublished audit CLI SourceFileLoader/library call with sys.path copied/restored in context; existing hermetic pytest session provides trust marker and audit autouse owns per-test MAC keys/scratch. Test-owned target/run and original cmd_record classify detection/verification receipts; classifier monkeypatch and cache cleanup scoped to fixture. No model/backend/process or standalone-isolation claim."
+    },
+    {
+      "path": "core/audit/tests/test_record_g2_classifier_fallback.py",
+      "scope": "test_verification_receipt_still_records_when_classifier_unavailable",
+      "signature": "f753d2d64dedd8b5a1490da5e7c12516ce774ad6fc40f7fc8c681e762bae4ef9",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Fresh unpublished audit CLI SourceFileLoader/library call with sys.path copied/restored in context; existing hermetic pytest session provides trust marker and audit autouse owns per-test MAC keys/scratch. Test-owned target/run and original cmd_record classify detection/verification receipts; classifier monkeypatch and cache cleanup scoped to fixture. No model/backend/process or standalone-isolation claim."
+    },
+    {
+      "path": "core/audit/tests/test_resume_max_cost.py",
+      "scope": "TestRunParserValidatesMaxCost.test_non_finite_or_negative_cap_refused_at_parse_time",
+      "signature": "26bd76fa84526e23e68cc7d430166eab70d2a87786cef99afaa3d67b2587ba5a",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Existing run_standalone_cli owner launches fixed sys.executable/audit CLI argv against a test-owned missing target. Values are fixed parametrized invalid cap spellings or literal zero; captured streams/timeout120/checkFalse plus exact parse/refusal assertions; inherited session trust marker explicit in copied env. Helper owns private home/scratch and process cleanup. No paid/model invocation or successful run claim."
+    },
+    {
+      "path": "core/audit/tests/test_resume_max_cost.py",
+      "scope": "TestZeroCapSemantics.test_run_zero_cap_warns_uncapped",
+      "signature": "fd5d7578bab8f4a173bf5d590d3a439af81190934bba7fb498f80eb51076a787",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Existing run_standalone_cli owner launches fixed sys.executable/audit CLI argv against a test-owned missing target. Values are fixed parametrized invalid cap spellings or literal zero; captured streams/timeout120/checkFalse plus exact parse/refusal assertions; inherited session trust marker explicit in copied env. Helper owns private home/scratch and process cleanup. No paid/model invocation or successful run claim."
+    },
+    {
+      "path": "core/config/tests/test_metadata_imports.py",
+      "scope": "test_metadata_configuration_and_filters_do_not_import_broker_registry",
+      "signature": "fc809ec38cca81bc07d713bc0732c89f8bb535a92f841e0d7bf91e951ff7d726",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/config/tests/test_metadata_imports.py:test_metadata_configuration_and_filters_do_not_import_broker_registry: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation. Reviewed exact successor: Add -B to real isolated CPython config/filter import probe. Child explicitly makes broker registry import unavailable and asserts fake credential keys stripped; no external model request or mock result substituted for child."
+    },
+    {
+      "path": "core/coverage/tests/summary_cli_support.py",
+      "scope": "run_cli",
+      "signature": "1f145f614408e4ad1c45ba863f286158402d2020efbb0dba51323ed4fc773355",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "core/coverage/tests/summary_cli_support.py:run_cli: standard launch owner; custom signing homes are explicit where artefacts cross processes. Starts actual maintained coverage CLI with -I -B: isolation applies from first instruction, and bytecode suppression survives the CLI isolation guard without source/runtime cache writes; operator injection path is unchanged."
+    },
+    {
+      "path": "core/coverage/tests/test_reader_budgets.py",
+      "scope": "_run_reader_memory_proof",
+      "signature": "5d2c2809659e61b54a20bcdada6e219ee6b9f221a31b9fdcc7634c6dc4aaa1fe",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own isolated Python memory-proof environment and bounded process-group execution for bounded coverage, outcome and trajectory readers; require successful completion marker."
+    },
+    {
+      "path": "core/coverage/tests/test_reader_fd_discipline.py",
+      "scope": "_run_journal_memory_proof",
+      "signature": "ad7984645ce83185f0758dd4d5bcd4496fc16dce479f65ff7b2bb7de3739b4d4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Launch isolated Python journal reader memory proof in owned process group"
+    },
+    {
+      "path": "core/coverage/tests/test_scoped_declaration_workflow.py",
+      "scope": "test_ambiguous_legacy_marks_never_choose_last_source_span",
+      "signature": "e08b2aeeab273f72afda16ad3cebef785f621acd3c0231fa06fda7876ff6b244",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Exercise ambiguous legacy --mark-file refusal through maintained summary_cli_support.run_cli(operator=True) with tmp_path-authored marks; no last-source-span choice or production granting invocation is introduced."
+    },
+    {
+      "path": "core/coverage/tests/test_scoped_declaration_workflow.py",
+      "scope": "test_qualified_cli_marks_and_withdrawals_target_one_declaration",
+      "signature": "347a5a7f1fef8db3f3a6d454678e823a56e8f62863cbcfb9717ca6562e062dd6",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Exercise qualified Rust declaration marks through maintained summary_cli_support.run_cli(operator=True), using tmp_path inventory/journal state and the existing finally-restored invocation context, argv and streams."
+    },
+    {
+      "path": "core/coverage/tests/test_scoped_declaration_workflow.py",
+      "scope": "test_qualified_cli_marks_and_withdrawals_target_one_declaration",
+      "signature": "b47a441ef15ddd83f9dc3b4de54d369936bdf543153d8c2e3b31169aadd9b47b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Exercise one qualified declaration withdrawal through maintained summary_cli_support.run_cli(operator=True); sibling declarations remain separately inventoried and existing helper owns invocation context, argv and streams restoration."
+    },
+    {
+      "path": "core/coverage/tests/test_summary_cli.py",
+      "scope": "test_mark_with_known_empty_inventory_refuses_unknown_items",
+      "signature": "5a56d844f6892d03acf958c3c51c4ac63aa7dd0cca30e1e0fed9980679ba133f",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Exercise unknown-item refusal against a known empty inventory through the maintained _run(operator=True) in-process helper; invocation context, argv and streams are restored by summary_cli_support, and the test requires no durable journal mark."
+    },
+    {
+      "path": "core/detectors/tests/test_compiler.py",
+      "scope": "test_actual_gcc_can_create_temporaries_with_private_parent_tmp",
+      "signature": "c77c9ddcd0488b04bf1418bf3e44fb6a302e5afaac68f6900eefd02387a81a7d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "core/detectors/tests/test_compiler.py:test_actual_gcc_can_create_temporaries_with_private_parent_tmp: Real Python child reproduces startup-captured TMPDIR and calls original compiler-analysis producer plus real sandbox.context.run with actual installed GCC on an owned tiny C source. It asserts child compiler env TMPDIR equals private output, successful compile, empty owned parent scratch and unchanged source. GCC-unavailable prerequisite stays explicit; this is native compiler work, not fake or confinement proof by catalogue."
+    },
+    {
+      "path": "core/inventory/tests/test_extractors.py",
+      "scope": "TestNoReservedIdentitiesInTreeCorpus.test_absolute_zero_reserved_names_over_repo_c_corpus",
+      "signature": "bcfae2df90d817c2284cdb4e6f1e2ef5167f09d5ba15b0de06b29c87729373e6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Enumerate the owned source corpus through the bounded local-only Git index helper; ignored output and untracked fixtures are excluded."
+    },
+    {
+      "path": "core/inventory/tests/test_extractors.py",
+      "scope": "TestNoReservedIdentitiesInTreeCorpus.test_corpus_selection_excludes_generated_and_untracked_sources",
+      "signature": "439934b03519b60c9877b93590a99535e32bc9c24f2f4f4af5a00a2672059765",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Initialise a private tmp_path Git fixture with the existing hermetic branch, HOME and configuration controls."
+    },
+    {
+      "path": "core/inventory/tests/test_extractors.py",
+      "scope": "TestNoReservedIdentitiesInTreeCorpus.test_corpus_selection_excludes_generated_and_untracked_sources",
+      "signature": "61cd82a55091658af177ee8eba6a5fdb639cb9f5779f58338dab486c82a722e4",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Stage only RAPTOR-authored corpus selector fixtures in their private temporary Git repository."
+    },
+    {
+      "path": "core/inventory/tests/test_extractors.py",
+      "scope": "TestNoReservedIdentitiesInTreeCorpus.test_corpus_selection_excludes_generated_and_untracked_sources",
+      "signature": "bcfae2df90d817c2284cdb4e6f1e2ef5167f09d5ba15b0de06b29c87729373e6",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Enumerate the owned source corpus through the bounded local-only Git index helper; ignored output and untracked fixtures are excluded."
+    },
+    {
+      "path": "core/inventory/tests/test_extractors.py",
+      "scope": "_tracked_c_corpus",
+      "signature": "b45ddca862b528d1632050a49c882c963f5550c0019d325e7940e804ca8b803b",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Read the RAPTOR checkout Git index with strict local-only argv, sanitised environment and a 30-second timeout; no target content, hooks, filters or CLI startup is executed."
+    },
+    {
+      "path": "core/llm/model_brokers/tests/test_registry.py",
+      "scope": "test_broken_catalog_does_not_block_native_default_selection",
+      "signature": "ada4c5b188b715f8d4dc7cf1733ed640e040c0a71b1840257d9dc98b0e23aa1a",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/llm/model_brokers/tests/test_registry.py:test_broken_catalog_does_not_block_native_default_selection: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": "core/llm/model_brokers/tests/test_registry.py",
+      "scope": "test_registry_imports_without_sdk_initialisation_or_cycles",
+      "signature": "74ab0287b97454bbbc594e37dd0f0b791c7b70b52798c14fa4b925f33c8c8154",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/llm/model_brokers/tests/test_registry.py:test_registry_imports_without_sdk_initialisation_or_cycles: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": "core/orchestration/tests/test_prepared_expansion_consumer.py",
+      "scope": "test_cli_hands_existing_inventory_to_sink_stage",
+      "signature": "67ef4563ad357a02f60809c4f58d724111ca8c601d40935be014fd19bb1e1e30",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Actual reviewed _run helper executes owned libexec enrich-context-map in-process with isolated sys.argv/sys.path and monkeypatch cleanup; all heavy analysis stubbed; asserts exact original inventory object reaches sink stage. No subprocess/compiler/provider call."
+    },
+    {
+      "path": "core/project/tests/test_sessions.py",
+      "scope": "_LauncherMixin._launch",
+      "signature": "a414c7924c42b6f7db826fdd025c9e9bc778e61b7c019ca1357ded4e74d96ea4",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/project/tests/test_sessions.py:_LauncherMixin._launch: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation. Owned explicit environment adds only PYTHONDONTWRITEBYTECODE=1; argv, trust flags, target/cwd, timeout and output contracts are unchanged."
+    },
+    {
+      "path": "core/run/tests/test_interrupt_resume.py",
+      "scope": "TestResumeRun.test_resume_interrupted_ignores_stale_worker_stamp",
+      "signature": "1433c2f1da95102121ef95e755a920ec98615a7d45b5d8c55245b57301d04d81",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Owned direct sys.executable -c fixed sleep60 worker, no shell/descendants; test-owned temporary run metadata stamps real PID/starttime and original resume behavior. try/finally kills the exact Popen child then wait(timeout10) on assertion/failure. Probe inherits admitted runtime/env/limits and makes no standalone-isolation or model/backend claim."
+    },
+    {
+      "path": "core/run/tests/test_interrupt_resume.py",
+      "scope": "TestResumeRun.test_resume_running_live_worker_without_stamp_proceeds",
+      "signature": "1433c2f1da95102121ef95e755a920ec98615a7d45b5d8c55245b57301d04d81",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Owned fixed Python sleeper(s) exercise exact original run-directory-bound provenance/unstamped/tampered worker semantics in private temporary runs. Reviewed companion puts second Popen inside first-child protection and uses nested finally kill/reap(timeout10) for every successfully started owned child; all Popen call signatures and trust/refusal assertions preserved. No standalone isolation or provider claim."
+    },
+    {
+      "path": "core/run/tests/test_interrupt_resume.py",
+      "scope": "TestResumeRun.test_resume_running_tampered_stamp_proceeds",
+      "signature": "1433c2f1da95102121ef95e755a920ec98615a7d45b5d8c55245b57301d04d81",
+      "count": 2,
+      "contract": "non-cli-probe",
+      "purpose": "Owned fixed Python sleeper(s) exercise exact original run-directory-bound provenance/unstamped/tampered worker semantics in private temporary runs. Reviewed companion puts second Popen inside first-child protection and uses nested finally kill/reap(timeout10) for every successfully started owned child; all Popen call signatures and trust/refusal assertions preserved. No standalone isolation or provider claim."
+    },
+    {
+      "path": "core/run/tests/test_interrupt_resume.py",
+      "scope": "TestResumeRun.test_resume_running_with_dead_worker_allowed",
+      "signature": "dbbf2d3e5218d615d1ae8fe10122d4b43ec52012ce9711fb616d5587878bb852",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Owned direct sys.executable -c literal pass worker under TemporaryDirectory; original bounded wait10/PID-start stamp/resume assertions retained. Reviewed finally polls same owned Popen, kills only if still live, and always wait(timeout10) reaps on body/timeout/error; no shell/descendants or standalone-isolation claim. Exact source hash includes reviewed narrow cleanup, not uncorrected published body."
+    },
+    {
+      "path": "core/run/tests/test_interrupt_resume.py",
+      "scope": "TestResumeRun.test_resume_running_with_live_worker_refused",
+      "signature": "1433c2f1da95102121ef95e755a920ec98615a7d45b5d8c55245b57301d04d81",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Owned direct sys.executable -c fixed sleep60 worker, no shell/descendants; test-owned temporary run metadata stamps real PID/starttime and original resume behavior. try/finally kills the exact Popen child then wait(timeout10) on assertion/failure. Probe inherits admitted runtime/env/limits and makes no standalone-isolation or model/backend claim."
+    },
+    {
+      "path": "core/run/tests/test_resume.py",
+      "scope": "TestEligibility.test_reopen_with_unverified_live_worker_proceeds",
+      "signature": "99d6f6ca718a37eb0df351950ba12ec742b29a55832518a2efd239dd12de19e0",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Owned literal sleep300 Popen supplies a genuinely live unstamped PID in a private TemporaryDirectory. Original warning/reopen/trust assertions remain; finally kills exactly that child and reviewed wait(timeout10) bounds reaping. Does not authenticate an unstamped worker or authorize concurrent production work."
+    },
+    {
+      "path": "core/sandbox/tests/test_python_child_bytecode_policy.py",
+      "scope": "test_original_child_prefix_never_rewrites_owned_pth_bytecode",
+      "signature": "061498b94cc28bd0132596c03d0f4a4f8cb48e825dbe70ea7f15757117f79a08",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "core/sandbox/tests/test_python_child_bytecode_policy.py:test_original_child_prefix_never_rewrites_owned_pth_bytecode: Actual source-declared owned venv/interpreter/PTH/cache controls: site-disabled -I/-S/-B lookup pins cache under fixture; intentional pre-fix isolated child executes same owned PTH and writes cache; original symbolic/tracer command-prefix child must include -B and preserve owned cache/source bytes. Symbolic route replaces only sandbox execution leaf with real CPython prefix/body probe and asserts original policy fields; no symbolic solver body or native confinement is exercised by that substituted leaf. All parent sys/producer/sandbox bindings restore."
+    },
+    {
+      "path": "core/sandbox/tests/test_python_child_bytecode_policy.py",
+      "scope": "test_original_child_prefix_never_rewrites_owned_pth_bytecode",
+      "signature": "4339e153f47267fa0f4f410ae87dfae24b76be568a4c818cf207c58a06c6bc5e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "core/sandbox/tests/test_python_child_bytecode_policy.py:test_original_child_prefix_never_rewrites_owned_pth_bytecode: Actual source-declared owned venv/interpreter/PTH/cache controls: site-disabled -I/-S/-B lookup pins cache under fixture; intentional pre-fix isolated child executes same owned PTH and writes cache; original symbolic/tracer command-prefix child must include -B and preserve owned cache/source bytes. Symbolic route replaces only sandbox execution leaf with real CPython prefix/body probe and asserts original policy fields; no symbolic solver body or native confinement is exercised by that substituted leaf. All parent sys/producer/sandbox bindings restore."
+    },
+    {
+      "path": "core/sandbox/tests/test_python_child_bytecode_policy.py",
+      "scope": "test_original_child_prefix_never_rewrites_owned_pth_bytecode",
+      "signature": "945b92e4560b1345103b3222070acf7db9c5a3223bab9f6506da4e33ac0cc9ad",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "core/sandbox/tests/test_python_child_bytecode_policy.py:test_original_child_prefix_never_rewrites_owned_pth_bytecode: Actual source-declared owned venv/interpreter/PTH/cache controls: site-disabled -I/-S/-B lookup pins cache under fixture; intentional pre-fix isolated child executes same owned PTH and writes cache; original symbolic/tracer command-prefix child must include -B and preserve owned cache/source bytes. Symbolic route replaces only sandbox execution leaf with real CPython prefix/body probe and asserts original policy fields; no symbolic solver body or native confinement is exercised by that substituted leaf. All parent sys/producer/sandbox bindings restore."
+    },
+    {
+      "path": "core/sandbox/tests/test_python_child_bytecode_policy.py",
+      "scope": "test_original_child_prefix_never_rewrites_owned_pth_bytecode.original_run_leaf",
+      "signature": "6d1db42b63f0ae886f6c4872e3cbcecbce8ebbf773c58ce4d0ce80a7156f6c1c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "core/sandbox/tests/test_python_child_bytecode_policy.py:test_original_child_prefix_never_rewrites_owned_pth_bytecode.original_run_leaf: Actual source-declared owned venv/interpreter/PTH/cache controls: site-disabled -I/-S/-B lookup pins cache under fixture; intentional pre-fix isolated child executes same owned PTH and writes cache; original symbolic/tracer command-prefix child must include -B and preserve owned cache/source bytes. Symbolic route replaces only sandbox execution leaf with real CPython prefix/body probe and asserts original policy fields; no symbolic solver body or native confinement is exercised by that substituted leaf. All parent sys/producer/sandbox bindings restore."
+    },
+    {
+      "path": "core/sandbox/tests/test_stack_limits.py",
+      "scope": "test_real_child_backend_applies_stack_ceiling",
+      "signature": "c0f20c39b761c3568beb791188b231efa705a4c1e15464d9bddc6c2b8557df9f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "core/sandbox/tests/test_stack_limits.py:test_real_child_backend_applies_stack_ceiling: Real bounded Python child tests original preexec/_spawn stack-limit producers against inherited hard limits, or injects owned stack-setup refusal and requires exit99/status record before TARGET_MUST_NOT_RUN. Child-only resource/producer changes and owned status file preserve parent rlimit; actual child/OS resource calls, not a fake launch or target containment attestation."
+    },
+    {
+      "path": "core/sandbox/tests/test_stack_limits.py",
+      "scope": "test_spawn_stack_setup_failure_reports_refusal_before_exec",
+      "signature": "c0f20c39b761c3568beb791188b231efa705a4c1e15464d9bddc6c2b8557df9f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "core/sandbox/tests/test_stack_limits.py:test_spawn_stack_setup_failure_reports_refusal_before_exec: Real bounded Python child tests original preexec/_spawn stack-limit producers against inherited hard limits, or injects owned stack-setup refusal and requires exit99/status record before TARGET_MUST_NOT_RUN. Child-only resource/producer changes and owned status file preserve parent rlimit; actual child/OS resource calls, not a fake launch or target containment attestation."
+    },
+    {
+      "path": "core/sandbox/tests/test_supervised.py",
+      "scope": "TestGroupTier.test_group_natural_exit_overmounted_member_refuses",
+      "signature": "05bcef16a04411d0cf426b29c2f753fe1d6927de9029faa8cfaf9b94be9d5b87",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/sandbox/tests/test_supervised.py:TestGroupTier.test_group_natural_exit_overmounted_member_refuses: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": "core/sandbox/tests/test_supervised_scan_churn_live.py",
+      "scope": "_run_probe",
+      "signature": "da36302dc1fbc5c9f4b10b9ede675f89e19a486b105e3877839394e0045fe212",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/sandbox/tests/test_supervised_scan_churn_live.py:_run_probe: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": "core/sandbox/tests/test_tracer_startup_identity.py",
+      "scope": "test_interpreter_excludes_cwd_and_user_site_without_discarding_checkout",
+      "signature": "c6bbb4e826a8e1ab569d59c27c8293f27d24e12993f6e4edbeccf67465637eef",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "core/sandbox/tests/test_tracer_startup_identity.py:test_interpreter_excludes_cwd_and_user_site_without_discarding_checkout: standard launch owner; custom signing homes are explicit where artefacts cross processes. Reviewed exact successor: Replace fixed argv[:3] with argv[:argv.index(-m)] so the original tracer producer complete prefix, including newly added -B, is tested. Actual standalone child inspects startup identity/cwd/user-site exclusion only; native tracer/confinement remains separate."
+    },
+    {
+      "path": "core/sarif/tests/test_sarif_read_allocation.py",
+      "scope": "test_tiny_sarif_loads_with_less_headroom_than_maximum_report",
+      "signature": "6c305bc3fcdf9a4a3d44498b8502c8ac17f1453d231102213da8c43e07db0b80",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "core/sarif/tests/test_sarif_read_allocation.py:test_tiny_sarif_loads_with_less_headroom_than_maximum_report: Real -B CPython child applies RLIMIT_AS relative to its actual /proc/self/statm allocation, reads owned tiny SARIF through original parser, and returns exact digest/size metadata. Owned file, fixed cwd, captured output and timeout60 retained. This is actual child resource/read behavior, not a maximum-size payload allocation or generic native confinement proof."
+    },
+    {
+      "path": "core/security/tests/test_python_probe.py",
+      "scope": "test_probe_ignores_target_cwd_and_startup_environment",
+      "signature": "f936b17df3b30cbcfde9d40a61cce35004c3f9369a08a78289345610f0c3464c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/security/tests/test_python_probe.py:test_probe_ignores_target_cwd_and_startup_environment: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation. Reviewed exact successor: Add -B to same real hostile-owned-cwd negative CPython import. It must execute the planted fixture and fail before actual run_python_probe proves startup/env isolation; adding -B does not erase the negative marker or site/credential assertions."
+    },
+    {
+      "path": "core/security/tests/test_python_probe.py",
+      "scope": "test_real_probe_preserves_owned_site_startup_without_bytecode_writes",
+      "signature": "8825ffe29be90b69cfac21bbc6517a3383bd0034f065cde7f3e3ec9c2d7ead1a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "core/security/tests/test_python_probe.py:test_real_probe_preserves_owned_site_startup_without_bytecode_writes: Actual source-declared owned venv/PTH/cache controls: -I/-S/-B cache-path lookup excludes site, deliberate pre-fix -E child executes owned PTH and writes/refreshes only owned cache, then original run_python_probe must preserve same PTH behavior while forcing no bytecode writes. Test restores only owned cache, preserves source/PTH bytes and parent environment, and checks original isolated producer result; real CPython/PTH execution, not mocked Popen or external provider."
+    },
+    {
+      "path": "core/security/tests/test_python_probe.py",
+      "scope": "test_real_probe_preserves_owned_site_startup_without_bytecode_writes",
+      "signature": "c108bfa4047114058336e06d86c0243ff58328e28c5679e8e6f723538406e5fb",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "core/security/tests/test_python_probe.py:test_real_probe_preserves_owned_site_startup_without_bytecode_writes: Actual source-declared owned venv/PTH/cache controls: -I/-S/-B cache-path lookup excludes site, deliberate pre-fix -E child executes owned PTH and writes/refreshes only owned cache, then original run_python_probe must preserve same PTH behavior while forcing no bytecode writes. Test restores only owned cache, preserves source/PTH bytes and parent environment, and checks original isolated producer result; real CPython/PTH execution, not mocked Popen or external provider."
+    },
+    {
+      "path": "core/startup/tests/test_session_title.py",
+      "scope": "test_hook_entrypoint_emits_native_protocol_and_invalid_input_is_optional",
+      "signature": "31574182e64f75ed54ae5841a2f2c6a5307a313fe26a381d901dbc8f89f7cfaa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "core/startup/tests/test_session_title.py:test_hook_entrypoint_emits_native_protocol_and_invalid_input_is_optional: Fresh literal HOME/scratch/registry; missing session is deliberately a no-op. Interpreter -B prevents bytecode writes; source/state/no-op contract unchanged."
+    },
+    {
+      "path": "core/testing/tests/test_llm_tripwire.py",
+      "scope": "test_plugin_import_does_not_initialize_sdk_or_console_handlers",
+      "signature": "777abad5b1b93cf95a22514c79ed2709a6c7e03c3a8f9421af30f51672b8c693",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/testing/tests/test_llm_tripwire.py:test_plugin_import_does_not_initialize_sdk_or_console_handlers: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": "core/testing/tests/test_pipe_setup_cleanup.py",
+      "scope": "test_ready_pipe_success_transfers_child_ownership.spawn",
+      "signature": "1aec40b4ce63c8338acb3b872b416f67fc4fde7b112ee06570b57084bcf0858c",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/testing/tests/test_pipe_setup_cleanup.py:test_ready_pipe_success_transfers_child_ownership.spawn: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": "packages/cve_diff/tests/unit/test_diff_extractor.py",
+      "scope": "test_run_git_bounded_records_clip_out_of_band",
+      "signature": "3599408bfa3ba3be0ccd8ee7ac8104c07932162e23da9403c942bf42b448224f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Uses the existing reviewed _init_two_commit_repo helper in tmp_path, then original bounded git show/rev-parse to distinguish actual out-of-band capture_truncated flags; timeout15 and byte caps16/1MiB. Literal local git operations, no network/provider or standalone isolation claim."
+    },
+    {
+      "path": "packages/exploit_feasibility/tests/test_sandboxed_probes.py",
+      "scope": "TestUntracedSurvivorEndToEnd.test_clone_untraced_survivor_is_refused",
+      "signature": "4afa997bc0596df18046c65166ee39575c3d120b698d6541c6e033e3a39721a0",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Compiles test-owned C with literal cc arguments using subprocess.run capture/check=False timeout60, then calls original existing seccomp sandbox probe and requires quiescence refusal plus elapsed<25. Optional actual compiler/seccomp/spawn prerequisites may skip; no new backend/authority or standalone guarantee is claimed by this catalogue row."
+    },
+    {
+      "path": "packages/ghidra/tests/test_original_raw_binary_pipeline.py",
+      "scope": "raw_pipeline_fixture",
+      "signature": "fb3c8e193b40ca91adf15d70f7ee95f4e5071d72f44908721dff4596e5357de2",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Pytest module fixture resolves actual compiler/backend, compiles fixed owned C under tmp_path_factory using argument-vector subprocess.run check=True/captured streams/timeout30, returns owned binary/path/backend. Backend-unavailable skip is prerequisite evidence only, never native qualification. Inherits QA environment/resource/toolchain bounds."
+    },
+    {
+      "path": "packages/ghidra/tests/test_server.py",
+      "scope": "test_worker_cases_in_private_process",
+      "signature": "9d9bcceff835356417205db68630f609292681044a3df644d6dc95a5f184fa8d",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "packages/ghidra/tests/test_server.py:test_worker_cases_in_private_process: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
+    },
+    {
+      "path": "packages/joern/tests/test_netns_forwarder_parent_death.py",
+      "scope": "TestOrphanReap.test_non_leader_escalation_spares_group_siblings",
+      "signature": "f9bf8c119fde56a6bc182109a0f03cc5ca312c5bcf25182ee4cfe6887e8e9eb0",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Fixed literal Python supervisor/sibling scripts in a new session via start_new_session=True; ready/sibling PID files owned by tmp_path. Bounded readiness/exit waits and finally existing _reap_all killpg/wait reclaim created group, including intentional surviving sibling. Native POSIX lifecycle probe inherits admitted runtime/env/limits; no standalone/namespace/provider qualification claim."
+    },
+    {
+      "path": "packages/static-analysis/tests/test_stage_lanes.py",
+      "scope": "",
+      "signature": "55cc5699d3e95479918c9a6a7f1e81c70a737682a6d4b46f1498c0547ee670cb",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Loads exact adjacent scanner.py by importlib.util into an unpublished module object because package directory has a hyphen. Tests original stage-lane order, cancellation and failures with local function lanes; no subprocess/provider/backend or sys.path mutation."
+    },
+    {
+      "path": "packages/web/tests/test_target_proxy_integration.py",
+      "scope": "tls_target",
+      "signature": "82d1ec226d6ba549a2c19c029b430c4a00c0de74a0fee994f50bda5d7a9d40b0",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Owned openssl self-signed localhost TLS fixture certificate only; sanitized PATH, timeout15 and process-group helper reap; no external network, model calls or production certificate changes."
+    },
+    {
       "path": ".github/tests/test_ubuntu_apt_fallback.py",
       "scope": "test_acquisition_deadline_reaches_fallback_without_installing_primary",
       "signature": "366f5152b5c31eef80263b1b3893e57a0329b48746a4221a014d328b3945bb25",
@@ -52531,16 +52802,16 @@
   "shell_routers": {
     "bin/cve-diff": "33cebeb2c4ccfbce1ba55688cf4719d67d4e3b473d2cfb696985d677b954217c",
     "bin/cve-env": "c064893159f3db1315913836dfb772cdca1723bf9598c776085b9fbebf6bc7f8",
-    "bin/raptor": "615d14f584ab83c1c1ec5d2db194b8aaea894ffe20703114f21b4acdec9e10b3",
+    "bin/raptor": "973b75941ca0458d2e38700ca4a6e8b63d9a93167028e58d47ae6c3e5b7b3aa5",
     "bin/raptor-sca": "800e3c8cc1c5a77f30418f5d5a535f23c52d8d6e260567eeece35fcf1711f203",
-    "libexec/raptor-agentic": "de31e5705171c407b4e7d21f5c470d2c8765cebbd4984e558d2640c49badc1b9",
-    "libexec/raptor-cc-trust-check": "57dc7c4613039877969debf24e81e63b550d5127aa144f96d059aa8e1ffdf520",
+    "libexec/raptor-agentic": "6959f1df127ebe15107150ebbd120966b4eaa81f8ee01974eda8f787aac228b5",
+    "libexec/raptor-cc-trust-check": "266fc600c33b65296cd790738bb8c82e97db49f52b51b157e1e7721c064757fb",
     "libexec/raptor-frida": "c81287ec7a084c550a77876a77b77b181002e60ca283bd46b2c3120d78e34095",
     "libexec/raptor-frida-patch-verify": "455dc10d0b172b93a68c3dbe83481f955935d8ccec7b8a51f3949525e9fea3d5",
     "libexec/raptor-llm-scorecard": "df99a022dedfe257cf0c282d07e860efa8c2454549a160f713cf42638fc47cc1",
     "libexec/raptor-openant": "0d6d29934ecf77f02a510b1da7577b8af87ff94afb7e50a727824f799b0f6627",
     "libexec/raptor-sage-mcp": "172942da085fb332d5fcf0adec73b133dd3d2a16683e13f614a22ed51cd5ad66",
     "libexec/raptor-sage-setup": "649c3e6b30d5546a5d7872fb18a73b85b8bc08316ee697ae531cfd6362711de3",
-    "libexec/raptor-threat-model": "e30d8dc71a5dbdcd6c4d91068791b88406451a82a48640485ab30d5d87b74d30"
+    "libexec/raptor-threat-model": "344baa9ac2f5bfbff571a0f5e5265b178a1189735e7886cdeddc0d7aa66a17f2"
   }
 }

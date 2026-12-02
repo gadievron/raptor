@@ -40,7 +40,7 @@ def _env_after_conftest_import(extra_env: dict[str, str]) -> dict[str, str | Non
             env[passthrough] = os.environ[passthrough]
     env.update(extra_env)
     result = subprocess.run(
-        [sys.executable, "-I", "-c", _PROBE, str(REPO)],
+        [sys.executable, "-I", "-B", "-c", _PROBE, str(REPO)],
         env=env, capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 0, result.stdout + result.stderr

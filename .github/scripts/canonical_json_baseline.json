@@ -2,6 +2,9 @@
  "_comment": "Accepted canonical-JSON findings. Keys are rule:file:symbol (no line numbers). Every entry is a deliberately-raw json.dumps site whose byte form is frozen (MAC canonical form, persisted hash identity, digest-keyed cache, byte-stability contract) or a display/artifact site inside a canonical module whose writer surface has not been migrated. Add an entry ONLY with a note; check_canonical_json.py fails CI on any finding not listed here and warns on stale entries.",
  "version": 1,
  "entries": {
+  "dumps_flows_to_hash:core/audit/knowledge_resume_event_storage.py:append_authenticated_data_event": {
+   "note": "Strict signed resume-event wire bytes: SHA256 covers the exact ASCII compact sorted-key JSONL record written, fsynced and read back, including its newline. Body admits only bounded plain integer/bool/string/container values and this serializer deliberately rejects nonfinite floats and unsupported objects (allow_nan=False, no default=str). Generic dumps_canonical permits NaN/default=str, so replacement would change refusal/callback behavior. Preserve exact persisted wire bytes and strict admission; this site grants no resume, retry, billing or execution authority."
+  },
   "dumps_flows_to_hash:core/dataflow/adapters/codeql.py:make_finding_id": {
    "note": "Frozen CodeQL finding-ID v2 protocol: delimiter-bearing components use the ordered producer/rule/source-file/source-line/sink-file/sink-line array, stdlib ASCII escapes and compact separators before SHA-256[:12] with the v2_ marker; ordinary IDs retain their legacy bytes. Current dumps_canonical byte-matches declared string/integer payloads. Keep this explicit persisted-ID encoder rather than coupling its admission and bytes to generic sort_keys/default=str behavior for non-string runtime producer objects."
   },
