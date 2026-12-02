@@ -51,7 +51,7 @@ _EVENT = re.compile(
 )
 _IDENTIFIER = re.compile(r"[^\W\d]\w*", re.UNICODE)
 _IMPLEMENTATION = re.compile(
-    r"[ \t]+([^\W\d]\w*)(?:[ \t]*\([ \t]*([^\W\d]\w*)?[ \t]*\))?[ \t\r]*$",
+    r"[ \t]+([^\W\d]\w*+)(?:[ \t]*\([ \t]*(?:([^\W\d]\w*+)[ \t]*)?\))?[ \t\r]*$",
     re.UNICODE,
 )
 _ATTRIBUTES = frozenset({
