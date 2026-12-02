@@ -24527,7 +24527,7 @@ def _run_tool_chain(
                                     and type(_sg_item.get("line_start")) is int
                                     and _sg_item["line_start"] == line_start):
                                 _sg_occurrences.append((_sg_item, _sg_file.get("sha256")))
-                _sg_line_end = 0
+                _sg_line_end = 0  # type: object
                 if (len(_sg_occurrences) == 1 and confirmed.source_identity is not None
                         and _sg_occurrences[0][1] == confirmed.source_identity.sha256):
                     _sg_target_item = _sg_occurrences[0][0]
@@ -40430,7 +40430,7 @@ def _run_dark_verification(
                 if (_DARK_LOOKUP_BINDING is not _DARK_ORIGINAL_BINDING
                         or not _original_scalar_function_binding_current(_DARK_LOOKUP_BINDING,None)):
                     raise ValueError('original_dark_lookup_changed')
-                dark_endpoint=_DARK_LOOKUP_BINDING[2]('original_late_fold')
+                dark_endpoint=_DARK_LOOKUP_BINDING[2]('original_late_fold')  # type: tuple[dict[str, object], str, _DarkFunctionType, object, None, None]
                 # Retained immutable binding, checked AFTER the last getter return.
                 if (type(dark_endpoint) is not tuple or len(dark_endpoint)!=6
                         or type(dark_endpoint[0]) is not dict
