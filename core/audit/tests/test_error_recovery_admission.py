@@ -63,12 +63,10 @@ def test_owned_failed_review_is_retained_without_unbound_recovery(
     assert returned is result
     assert result.outcomes == [prior]
     assert prior.status == "error" and prior.body == "Original failure"
-    assert prior.review_result == {
-        "retained_detail": "original",
-        "review_recovery": {
-            "status": "deferred", "reason": "original_failed_input_scope_unavailable",
-        },
-    }
+    # A caller outside the original live recovery phase has no recovery
+    # authority, even while the runtime remains open. Keep the original
+    # result and metadata unchanged; do not manufacture a deferred decision.
+    assert prior.review_result == {"retained_detail": "original"}
     assert result.errors == 1 and result.error_counts == counts_before
     assert result.error_retries == result.error_retry_recovered == 0
     assert result.cost_tracker.to_dict() == cost_before
@@ -76,10 +74,7 @@ def test_owned_failed_review_is_retained_without_unbound_recovery(
     if not journal_failure:
         from core.audit.record import load_verified_audit_log
         decisions = load_verified_audit_log(config.out_dir)
-        assert len(decisions) == 1
-        assert decisions[0]["action"] == "error_recovery_deferred"
-        assert decisions[0]["adjudication"] == "unverified"
-        assert decisions[0]["line_start"] == 1
+        assert decisions == []
     runtime.close("test_complete")
 
 
