@@ -469,8 +469,11 @@ def run_parallel(
     Exception contract
     ------------------
     EVERY exception from *fn* is converted into the item's *on_error*
-    result — the pool never re-raises. That INCLUDES the typed
-    terminal ``LLMBudgetExceededError``, whose own contract says loop
+    result by the worker. An explicit typed budget/admission stop escaping
+    that worker/on_error handler propagates from Future.result just as it
+    already does in the serial route. That is not automatic classification of
+    fn errors: a typed stop caught and converted to an on_error result remains
+    that result. The terminal ``LLMBudgetExceededError`` contract says loop
     dispatchers must stop when they see it: a caller that needs
     budget-stop semantics must classify it inside *fn* or *on_error*
     (the way ``core/iris/synthesise.py`` does; ``core/llm/ranking.py``
@@ -518,6 +521,8 @@ def run_parallel(
 
     result: list[Any] = [None] * len(items)
     harvest_failures = 0
+    primary=None
+    primary_tb=None
     try:
         with ThreadPoolExecutor(max_workers=max_workers,
                                 thread_name_prefix=label) as pool:
@@ -534,7 +539,13 @@ def run_parallel(
                 idx = idx_to_future[fut]
                 try:
                     result[idx] = fut.result()
-                except Exception as exc:
+                except BaseException as error:
+                    from .budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+                    if (not isinstance(error,Exception)
+                            or isinstance(error,(LLMBudgetExceededError,LLMCallAdmissionRefused))):
+                        primary=error
+                        primary_tb=BaseException.__traceback__.__get__(error)  # type: ignore[union-attr]  # Native traceback getset; typeshed models instance value.
+                        raise  # Same actual Future payload; no retry or replacement.
                     # ``_do`` already converts *fn* failures through
                     # *on_error*, so a raise HERE means the error path
                     # itself failed (an *on_error* raise, a throttle
@@ -547,16 +558,43 @@ def run_parallel(
                     logger.warning(
                         "%s: item %d result LOST in parallel harvest "
                         "(%s: %s) — slot left None",
-                        label, idx, type(exc).__name__, exc,
+                        label, idx, type(error).__name__, error,
                     )
                     logger.debug(
                         "%s: item %d harvest failure", label, idx,
                         exc_info=True,
                     )
+    except BaseException as error:
+        if primary is not None and error is not primary:
+            # Pool shutdown still ran; its failure cannot replace the already
+            # selected original protected Future payload or change its cause.
+            try:BaseException.add_note(primary,'Parallel pool shutdown also failed')
+            except BaseException:pass
+            raise BaseException.with_traceback(primary,primary_tb)
+        primary=error
+        raise
     finally:
-        final_effective = throttle.effective_workers
-        final_signals = throttle.signal_count
-        throttle.close()
+        # Preserve an escaping protected stop while independently completing
+        # the original metrics/unregister obligations after pool shutdown.
+        from .budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+        faults=[]
+        try:final_effective=throttle.effective_workers
+        except BaseException as error:faults.append((error,BaseException.__traceback__.__get__(error)))  # type: ignore[union-attr]  # Native traceback getset; typeshed models instance value.
+        try:final_signals=throttle.signal_count
+        except BaseException as error:faults.append((error,BaseException.__traceback__.__get__(error)))  # type: ignore[union-attr]  # Native traceback getset; typeshed models instance value.
+        try:throttle.close()
+        except BaseException as error:faults.append((error,BaseException.__traceback__.__get__(error)))  # type: ignore[union-attr]  # Native traceback getset; typeshed models instance value.
+        def protected(value):
+            return not isinstance(value,Exception) or isinstance(value,(LLMBudgetExceededError,LLMCallAdmissionRefused))
+        if faults:
+            selected=None if primary is not None and protected(primary) else next(
+                (item for item in faults if protected(item[0])),None)
+            if selected is None and primary is None:selected=faults[0]
+            if selected is not None:
+                raise BaseException.with_traceback(selected[0],selected[1]) from primary
+            for error,_ in faults:  # type: ignore[misc]  # Legal Python rebinding; mypy retains DeletedType from except target.
+                try:BaseException.add_note(primary,'Parallel throttle cleanup was also uncertain')  # type: ignore[arg-type]  # Nonempty faults+primary None forces selected fault raise above.
+                except BaseException:pass
 
     logger.info(
         "%s: %d/%d non-null (throttle: %d signals, concurrency %d→%d%s)",

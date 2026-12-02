@@ -592,3 +592,41 @@ def test_transport_unrelated_429_numeric_routes_fallback() -> None:
     # Genuine shapes keep the quota route.
     assert LLMProvider._instructor_exception_route(
         _transport_exc("429 RESOURCE_EXHAUSTED")) == "quota"
+
+
+@pytest.mark.parametrize("stop_kind", ["budget", "admission"])
+def test_owner_stop_route_uses_real_causal_types_and_does_not_mutate_them(stop_kind):
+    from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+    stop = (LLMBudgetExceededError if stop_kind == "budget" else LLMCallAdmissionRefused)("owned")
+    wrapper = RuntimeError("opaque connection wrapper")
+    wrapper.__cause__ = stop
+    assert LLMProvider._instructor_exception_route(wrapper) == "owner_stop"
+    assert wrapper.__cause__ is stop and stop.__traceback__ is None
+
+
+@pytest.mark.parametrize("barrier_kind", ["json", "schema", "validation"])
+def test_owner_stop_route_respects_response_validation_barrier(barrier_kind):
+    import json
+    from core.llm.budget_errors import LLMBudgetExceededError
+    from core.llm.response_validation import SchemaUnknownFieldError
+    class ValidationError(ValueError):
+        pass
+    barrier = {"json": lambda: json.JSONDecodeError("invalid", "", 0),
+               "schema": lambda: SchemaUnknownFieldError("unknown field"),
+               "validation": lambda: ValidationError("model content")}[barrier_kind]()
+    barrier.__cause__ = LLMBudgetExceededError("stale exception context")
+    wrapper = RuntimeError("opaque wrapper")
+    wrapper.__cause__ = barrier
+    assert LLMProvider._instructor_exception_route(wrapper) == "fallback"
+
+
+def test_owner_stop_route_refuses_text_spoof_and_suppressed_context():
+    from core.llm.budget_errors import LLMBudgetExceededError
+    assert LLMProvider._instructor_exception_route(
+        RuntimeError("LLMGovernorExceededError owner_stop budget exceeded")) == "fallback"
+    wrapper = RuntimeError("opaque wrapper")
+    wrapper.__context__ = LLMBudgetExceededError("suppressed")
+    wrapper.__suppress_context__ = True
+    assert LLMProvider._instructor_exception_route(wrapper) == "fallback"
+    wrapper.__cause__ = wrapper
+    assert LLMProvider._instructor_exception_route(wrapper) == "fallback"

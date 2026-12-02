@@ -898,6 +898,19 @@ class LLMProvider(ABC):
             is_auth_error_text,
             is_content_filter_text,
         )
+        # SDKs can wrap a local prepared-admission refusal as a connection
+        # error. It is neither a provider outage nor an Instructor strike.
+        # Only causal exception types count; model-chosen text never does.
+        from core.llm.budget_errors import (
+            LLMBudgetExceededError, LLMCallAdmissionRefused, _exception_chain,
+        )
+        from core.llm.response_validation import SchemaUnknownFieldError
+        for error in _exception_chain(exc):
+            if isinstance(error, (LLMBudgetExceededError, LLMCallAdmissionRefused)):
+                return "owner_stop"
+            if (isinstance(error, (SchemaUnknownFieldError, json.JSONDecodeError))
+                    or type(error).__name__ == "ValidationError"):
+                break
         text = str(exc)
         if is_content_filter_text(text):
             return "blocked"
@@ -1272,6 +1285,9 @@ class LLMProvider(ABC):
         return ToolCall(id=call_id, name=name, input=inp), StopReason.NEEDS_TOOL_CALL
 
 
+_RAW_AUDIT_COORDINATE = "x-raptor-preserve-raw-audit-coordinate"
+
+
 def _coerce_to_schema(data: dict[str, Any], schema: dict[str, Any]) -> dict[str, Any]:
     """Coerce LLM output values to match schema types before Pydantic validation.
 
@@ -1291,6 +1307,12 @@ def _coerce_to_schema(data: dict[str, Any], schema: dict[str, Any]) -> dict[str,
         if field_name not in coerced:
             continue
 
+        # Audit locations are observational coordinates, not numeric counts.
+        # Keep malformed values intact for per-row rejection; never repair a
+        # boolean/string/float into a different, apparently valid location.
+        if (field_spec.get(_RAW_AUDIT_COORDINATE) is True
+                and field_spec.get("type") == "integer"):
+            continue
         value = coerced[field_name]
         raw_type = field_spec.get("type", "string")
 
@@ -1564,7 +1586,19 @@ def _dict_schema_to_pydantic(schema: dict[str, Any] | type['BaseModel'], _model_
             field_type = non_null[0] if non_null else "string"
 
         enum_values = field_spec.get("enum")
-        if enum_values:
+        if (field_spec.get(_RAW_AUDIT_COORDINATE) is True
+                and field_spec.get("type") == "integer"):
+            from typing import Annotated
+            from pydantic import WithJsonSchema
+
+            # Provider instructions remain the original integer JSON Schema.
+            # Local Any deliberately preserves ALL decoded JSON value types;
+            # the original audit registrar owns type/range/identity rejection.
+            # StrictInt would reject the whole payload and lose valid siblings.
+            wire_spec = {key: value for key, value in field_spec.items()
+                         if key != _RAW_AUDIT_COORDINATE}
+            python_type = Annotated[Any, WithJsonSchema(wire_spec)]  # type: Any
+        elif enum_values:
             from typing import Literal
             python_type = Literal[tuple(enum_values)]  # type: ignore[valid-type]
         elif field_type == "object" and "properties" in field_spec:
@@ -1912,7 +1946,9 @@ class OpenAICompatibleProvider(LLMProvider):
                 t_start = time.monotonic()
                 result, completion = self.instructor_client.chat.completions.create_with_completion(
                     **_prepared_wire_kwargs(kwargs),
-                    **({"max_retries": 1} if governed else {}),
+                    # Instructor v2 counts retries AFTER the initial wire.
+                    # The outer client owns each newly admitted generation.
+                    **({"max_retries": 0} if governed else {}),
                     model=self.config.model_name,
                     response_model=pydantic_model,
                     messages=messages,
@@ -3185,6 +3221,7 @@ class AnthropicProvider(LLMProvider):
             self, prompt: str, schema: dict[str, Any],
             system_prompt: str | None = None,
             **kwargs) -> StructuredResponse:
+        native_strict = kwargs.pop("_native_strict_selected", False) is True
         governed = kwargs.pop("_governed_single_attempt", False) is True
         pydantic_model = _dict_schema_to_pydantic(schema)
         # See OpenAI provider — caller-supplied temperature must
@@ -3234,7 +3271,9 @@ class AnthropicProvider(LLMProvider):
 
                 t_start = time.monotonic()
                 result, completion = self.instructor_client.messages.create_with_completion(
-                    **({"max_retries": 1} if governed else {}),
+                    # Instructor v2 counts retries AFTER the initial wire.
+                    # The outer client owns each newly admitted generation.
+                    **({"max_retries": 0} if governed or native_strict else {}),
                     **create_kwargs,
                 )
                 duration = time.monotonic() - t_start
@@ -3293,6 +3332,10 @@ class AnthropicProvider(LLMProvider):
                 # A completed-but-invalid generation still spent money.
                 self._book_instructor_failure_usage(
                     e, time.monotonic() - t_start)
+                if self._instructor_exception_route(e) == "owner_stop":
+                    # Preserve prior completed-response usage above. The outer
+                    # prepared client restores the exact original refusal.
+                    raise
                 refusal = _instructor_refusal_stop(e)
                 if refusal is not None:
                     # Hard refusal surfaced through the tool-use leg as
@@ -3347,6 +3390,11 @@ class AnthropicProvider(LLMProvider):
                         "%s/%s — skipping JSON fallback re-send",
                         route, self.config.provider, self.config.model_name,
                     )
+                    raise
+                # Selected native requests never silently resend through
+                # the unconstrained JSON-in-prompt fallback. The original
+                # outer governed retry retains sole attempt/accounting authority.
+                if native_strict:
                     raise
                 self._note_instructor_failure(e)
 

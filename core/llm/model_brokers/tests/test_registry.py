@@ -50,7 +50,7 @@ assert LLMClient.__name__ == "LLMClient"
 assert ModelConfig.__name__ == "ModelConfig"
 '''
     result = subprocess.run(
-        [sys.executable, "-c", program],
+        [sys.executable, "-B", "-c", program],
         cwd=Path(__file__).resolve().parents[4],
         env=RaptorConfig.get_safe_env(),
         capture_output=True, text=True, timeout=30,
@@ -342,7 +342,7 @@ with patch.object(broker_registry, "BROKER_REGISTRY_ERROR", "malformed catalog")
         assert config.model_config_from_entry(entry).provider == "anthropic"
 '''
     result = subprocess.run(
-        [sys.executable, "-c", program, json.dumps(entry)],
+        [sys.executable, "-B", "-c", program, json.dumps(entry)],
         cwd=Path(__file__).resolve().parents[4],
         env=RaptorConfig.get_safe_env(), capture_output=True, text=True, timeout=30,
     )

@@ -112,6 +112,7 @@ class AuditPipelineOpts:
     study_libraries: tuple[tuple[str, str], ...] = ()
     no_study_libraries: bool = False
     study_job_call_limit: int | None = field(default=None, kw_only=True)
+    unit_model_call_limit: int = field(default=6, kw_only=True)
     study_concept_seeding: bool = True
     mode: ReviewMode = ReviewMode.SECURITY
     max_workers: int = 0
@@ -275,6 +276,8 @@ class AuditPipelineOpts:
     prior_claim_excerpt_chars: int = 600
 
     def __post_init__(self) -> None:
+        if type(self.unit_model_call_limit) is not int or self.unit_model_call_limit <= 0:
+            raise ValueError("unit_model_call_limit must be a positive integer")
         if (self.study_job_call_limit is not None
                 and (type(self.study_job_call_limit) is not int or self.study_job_call_limit < 1)):
             raise ValueError("study_job_call_limit must be a positive integer or None")
@@ -453,6 +456,11 @@ def _build_orchestrator_config(
     """
     from core.audit.orchestrator import OrchestratorConfig
 
+    if (type(opts.source_claim_material_policy) is not str
+            or opts.source_claim_material_policy not in ('source-claim-material-v1', 'unresolved-v1')):
+        raise ValueError('source_claim_material_policy must be source-claim-material-v1 or unresolved-v1')
+    if type(opts.unit_model_call_limit) is not int or opts.unit_model_call_limit <= 0:
+        raise ValueError("unit_model_call_limit must be a positive integer")
     if (opts.study_job_call_limit is not None
             and (type(opts.study_job_call_limit) is not int or opts.study_job_call_limit < 1)):
         raise ValueError("study_job_call_limit must be a positive integer or None")
@@ -518,6 +526,7 @@ def _build_orchestrator_config(
         study_libraries=opts.study_libraries,
         no_study_libraries=opts.no_study_libraries,
         study_job_call_limit=opts.study_job_call_limit,
+        unit_model_call_limit=opts.unit_model_call_limit,
         study_concept_seeding=opts.study_concept_seeding,
         mode=mode,
         max_workers=opts.max_workers,

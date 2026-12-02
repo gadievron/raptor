@@ -24,10 +24,11 @@ import time
 from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import replace
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import uuid4
 
 from core.hash import sha256_string
+from core.json import dumps_display
 from core.logging import get_logger
 
 from .config import DEFAULT_CACHE_MAX_ENTRIES, LLMConfig, ModelConfig
@@ -60,6 +61,42 @@ except ImportError as _e:
     _ANTHROPIC_AVAILABLE = False
 
 logger = get_logger()
+
+_STRUCTURED_FORMAT_RETRY_REMINDER = (
+    "[Structured output format retry]\n"
+    "Return a complete response matching the declared output schema. "
+    "Include every required field and no undeclared fields. "
+    "Do not change or infer source facts to repair the output format."
+)
+
+def _structured_required_field_names(schema: object) -> str:
+    """Bounded names from the caller's schema, never model/error text.
+
+    Capture once before dispatch so a failed completion cannot introduce or
+    refresh repair instructions. Only short ASCII identifiers are admitted;
+    descriptions, values and provider validation diagnostics are never copied.
+    """
+    if type(schema) is not dict or len(schema) > 256:
+        return ""
+    owned = dict.copy(schema)
+    if len(owned) > 256 or any(type(key) is not str for key in owned):
+        return ""
+    required = owned.get("required")
+    properties = owned.get("properties")
+    if (type(required) is not list or not 1 <= len(required) <= 64
+            or type(properties) is not dict or len(properties) > 256):
+        return ""
+    names = tuple(list.copy(required))
+    property_snapshot = dict.copy(properties)
+    property_keys = tuple(property_snapshot)
+    if not 1 <= len(names) <= 64 or len(property_snapshot) > 256 or any(type(key) is not str for key in property_keys):
+        return ""
+    if (any(type(name) is not str or not 1 <= len(name) <= 64
+            or not name.isascii() or not name.isidentifier() for name in names)
+            or len(set(names)) != len(names) or any(name not in property_keys for name in names)):
+        return ""
+    return "\nRequired top-level fields (names only): " + dumps_display(names, indent=None).replace('","', '", "') + "."
+
 
 _MODEL_BANNER_SHOWN = False
 
@@ -188,6 +225,24 @@ def _budget_remedy(cap: float) -> str:
         f"(raptor.py pipelines) / --max-cost {suggested:.2f} (/audit, "
         f'study CLIs), or set "default_max_cost_usd" in tuning.json.'
     )
+
+
+class _AttemptResponseObservation(NamedTuple):
+    """Detached bounded response metadata; never the native result or content."""
+
+    response_kind: str
+    tokens_used: int | None
+    cost: float | None
+
+
+def _attempt_response_observation(response, response_kind: str) -> _AttemptResponseObservation:
+    tokens = response.tokens_used
+    cost = response.cost
+    # Provider content, parsed objects, metadata and native handles are omitted.
+    # Invalid optional metadata is unavailable rather than coerced by callbacks.
+    bounded_tokens = tokens if type(tokens) is int and 0 <= tokens <= (1 << 63) - 1 else None
+    bounded_cost = cost if type(cost) in (int, float) and math.isfinite(cost) and 0 <= cost <= 1e12 else None
+    return _AttemptResponseObservation(response_kind, bounded_tokens, bounded_cost)
 
 
 class MidResponseDeathError(RuntimeError):
@@ -698,6 +753,33 @@ def _sanitize_log_message(msg: str) -> str:
     return redact_secrets(msg)
 
 
+def _instructor_typed_causes(error: Exception) -> tuple[Exception, ...] | None:
+    """Exclude completed model/validation text from transport classification.
+
+    None means the original non-Instructor classifier still applies. A tuple
+    (possibly empty) contains only genuine typed transport or terminal causes,
+    never Instructor's rendered completion or Pydantic input-value diagnostics.
+    """
+    try:
+        from instructor.core.exceptions import InstructorRetryException
+    except ImportError:
+        return None
+    if not isinstance(error, InstructorRetryException):
+        return None
+    import subprocess
+    import httpx
+
+    causal_types = (OSError, subprocess.TimeoutExpired, httpx.HTTPError,
+                    LLMBudgetExceededError, LLMCallAdmissionRefused)  # type: tuple[type[Exception], ...]
+    if _OPENAI_AVAILABLE:
+        causal_types += (_openai_module.APIError,
+                         _openai_module.ContentFilterFinishReasonError)
+    if _ANTHROPIC_AVAILABLE:
+        causal_types += (_anthropic_module.APIError,)
+    return tuple(item for item in _exception_chain(error)
+                 if item is not error and isinstance(item, causal_types))
+
+
 def _is_auth_error(error: Exception) -> bool:
     """
     Detect authentication/authorization errors from LLM providers.
@@ -715,6 +797,10 @@ def _is_auth_error(error: Exception) -> bool:
     Returns:
         True if error appears to be an auth/key error
     """
+    causes = _instructor_typed_causes(error)
+    if causes is not None:
+        return any(_is_auth_error(cause) for cause in causes)
+
     if _OPENAI_AVAILABLE:
         try:
             if isinstance(error, _openai_module.AuthenticationError):
@@ -745,6 +831,13 @@ def _is_quota_error(error: Exception) -> bool:
     Returns:
         True if error appears to be quota/rate limit related
     """
+    causes = _instructor_typed_causes(error)
+    if causes is not None:
+        if any(isinstance(cause, (LLMBudgetExceededError, LLMCallAdmissionRefused))
+               for cause in causes):
+            return False
+        return any(_is_quota_error(cause) for cause in causes)
+
     if _OPENAI_AVAILABLE:
         try:
             if isinstance(error, _openai_module.RateLimitError):
@@ -822,6 +915,13 @@ def _is_daily_quota_error(error: Exception) -> bool:
     ``_is_quota_error``'s transport gate: a non-transport exception —
     however quota-shaped its message — never latches.
     """
+    causes = _instructor_typed_causes(error)
+    if causes is not None:
+        if any(isinstance(cause, (LLMBudgetExceededError, LLMCallAdmissionRefused))
+               for cause in causes):
+            return False
+        return any(_is_daily_quota_error(cause) for cause in causes)
+
     error_str = str(error).lower()
     return _is_quota_error(error) and any(
         marker in error_str
@@ -902,6 +1002,18 @@ def _failure_disposition(error: Exception) -> str:
     refusal message never mislabels; it is non-retryable like fatal,
     but the distinct label keeps model-boundary failures separable
     from transport failures in the telemetry rollup."""
+    causes = _instructor_typed_causes(error)
+    if causes is not None:
+        if any(isinstance(cause, LLMBudgetExceededError) for cause in causes):
+            return "budget"
+        if any(isinstance(cause, LLMCallAdmissionRefused) for cause in causes):
+            return "fatal"
+        dispositions = {_failure_disposition(cause) for cause in causes}
+        for disposition in ("quota", "blocked", "auth", "budget", "timeout", "retryable"):
+            if disposition in dispositions:
+                return disposition
+        return "fatal"
+
     if _is_quota_error(error):
         return "quota"
     from core.llm.structured_call import is_content_filter_error
@@ -962,6 +1074,32 @@ def _billed_failure_usage(error: BaseException) -> tuple[float, int, int]:
     return 0.0, 0, 0
 
 
+def _is_governed_structured_shape_retry(error: Exception) -> bool:
+    """A single completed Instructor sample failed typed response validation.
+
+    Retry only through the outer attempt loop, with a new prepared owner,
+    quote and durable accounting identity. Error text grants no retry scope.
+    """
+    try:
+        from instructor.core.exceptions import (
+            InstructorRetryException, ValidationError as InstructorValidationError,
+        )
+        from pydantic import ValidationError as PydanticValidationError
+    except ImportError:
+        return False
+    if (not isinstance(error, InstructorRetryException)
+            or type(error.n_attempts) is not int or error.n_attempts != 1
+            or error.last_completion is None):
+        return False
+    chain = tuple(_exception_chain(error))
+    if any(isinstance(item, (LLMBudgetExceededError, LLMCallAdmissionRefused))
+           for item in chain):
+        return False
+    return any(isinstance(item, (PydanticValidationError,
+                                 InstructorValidationError, json.JSONDecodeError))
+               for item in chain)
+
+
 def _is_response_shape_failure(error: Exception) -> bool:
     """True when a failed structured attempt points at the RESPONSE
     SHAPE (parse failure / schema mismatch / validation) — the only
@@ -986,6 +1124,17 @@ def _is_response_shape_failure(error: Exception) -> bool:
         return True
     if _failure_disposition(error) != "fatal":
         return False
+    causes = _instructor_typed_causes(error)
+    if causes is not None:
+        # A genuine transport/terminal cause is not model schema evidence,
+        # including a fatal HTTP 400 that carries a completed wrapper.
+        if causes:
+            return False
+        # Instructor renders the model payload in its message. A completed,
+        # typed validation failure is schema evidence even when that payload
+        # discusses HTTP 400 or empty content in the reviewed program.
+        if _is_governed_structured_shape_retry(error):
+            return True
     err = str(error).lower()
     # A fatal HTTP 400 is a request/transport boundary outcome (bad
     # request parameters, oversized payload), not evidence about the
@@ -1066,6 +1215,13 @@ def is_timeout_error(error: Exception) -> bool:
     text is a quota signal, not a timeout, and keeps its own retry
     policy.
     """
+    causes = _instructor_typed_causes(error)
+    if causes is not None:
+        if any(isinstance(cause, (LLMBudgetExceededError, LLMCallAdmissionRefused))
+               for cause in causes):
+            return False
+        return not _is_quota_error(error) and any(is_timeout_error(cause) for cause in causes)
+
     if _is_quota_error(error):
         return False
     if isinstance(error, TimeoutError):
@@ -1091,6 +1247,13 @@ def _is_retryable_error(error: Exception) -> bool:
     Non-retryable: schema validation, auth errors (401/403), bad request (400),
     Instructor failures, Pydantic validation errors.
     """
+    causes = _instructor_typed_causes(error)
+    if causes is not None:
+        if any(isinstance(cause, (LLMBudgetExceededError, LLMCallAdmissionRefused))
+               for cause in causes):
+            return False
+        return any(_is_retryable_error(cause) for cause in causes)
+
     # Credit exhaustion / billing cap — no amount of retrying will fix
     from core.llm.providers import is_credit_exhausted
     if is_credit_exhausted(error):
@@ -1506,6 +1669,7 @@ class LLMClient:
     _attempt_accounting_protocol = 1
     _attempt_admission_protocol = 1
     _attempt_validity_protocol = 1
+    _attempt_preparation_protocol = 1
     _run_deadline_protocol = 1
 
 
@@ -3381,7 +3545,8 @@ class LLMClient:
 
     def _dispatch_prepared_attempt(self, provider, method: str, args: tuple,
                                     kwargs: dict[str, Any], identity: dict[str, Any],
-                                    hold: dict[str, Any], attempt_admission=None, attempt_validity=None):
+                                    hold: dict[str, Any], attempt_admission=None, attempt_validity=None,
+                                    attempt_observer=None, attempt_preparation=None):
         hold.update(active=False, settled=False, failure_handled=False, committed=False,
                     identity=identity, usd=0.0, tokens=0, tracking=False)
         if getattr(provider, "_prepared_wire_admission_protocol", None) != 1:
@@ -3422,9 +3587,48 @@ class LLMClient:
                 hold["refusal"] = refusal
                 raise
 
+        def before_admit(request):
+            # Before original native counter/SDK accounting mutation, and
+            # outside PreparedAttempt/registry locks. External code receives
+            # actual accepted identity data, never mutable HTTPX request.
+            from types import MappingProxyType
+            try:
+                if attempt_validity is not None and attempt_validity() is not True:
+                    raise LLMCallAdmissionRefused("owned pre-admission validity refused")
+                attempt_preparation(self, MappingProxyType(dict(identity)))
+                self._clamp_prepared_timeout(request, kwargs.get("timeout_s"))
+                if attempt_validity is not None and attempt_validity() is not True:
+                    raise LLMCallAdmissionRefused("owned pre-admission validity changed")
+            except Exception as error:
+                if isinstance(error, (LLMBudgetExceededError, LLMCallAdmissionRefused)):
+                    hold["refusal"] = error
+                    raise
+                refusal = LLMCallAdmissionRefused("owned pre-admission reservation not committed")
+                hold["refusal"] = refusal
+                raise refusal from error
+
+        def after_admit(request):
+            # Called by the prepared owner only AFTER its original admission
+            # gate lock is released, before this exact HTTPX request proceeds.
+            from types import MappingProxyType
+            try:
+                attempt_observer("accepted", self, MappingProxyType(dict(identity)), None)
+                self._clamp_prepared_timeout(request, kwargs.get("timeout_s"))
+                if attempt_validity is not None and attempt_validity() is not True:
+                    raise LLMCallAdmissionRefused("owned model attempt validity refused after observation")
+            except Exception as error:
+                if isinstance(error, (LLMBudgetExceededError, LLMCallAdmissionRefused)):
+                    hold["refusal"] = error
+                    raise
+                refusal = LLMCallAdmissionRefused("owned attempt observation not committed")
+                hold["refusal"] = refusal
+                raise refusal from error
+
         primary = None
         try:
-            with prepared_attempt(admit) as state:
+            with prepared_attempt(admit,
+                    before_admit=before_admit if attempt_preparation is not None else None,
+                    after_admit=after_admit if attempt_observer is not None else None) as state:
                 hold["state"] = state
                 try:
                     result = getattr(provider, method)(*args, **{**kwargs, "_governed_wire_token": state.token})
@@ -3650,6 +3854,12 @@ class LLMClient:
         accounting_call_id = uuid4().hex
         accounting_attempt_admission = kwargs.pop("accounting_attempt_admission", None)
         accounting_attempt_validity = kwargs.pop("accounting_attempt_validity", None)
+        accounting_attempt_preparation = kwargs.pop("accounting_attempt_preparation", None)
+        if accounting_attempt_preparation is not None and not callable(accounting_attempt_preparation):
+            raise TypeError("attempt preparation must be callable")
+        accounting_attempt_observer = kwargs.pop("accounting_attempt_observer", None)
+        if accounting_attempt_observer is not None and not callable(accounting_attempt_observer):
+            raise TypeError("attempt observer must be callable")
         kwargs.pop("_governed_wire_token", None)
         if accounting_attempt_admission is not None and not callable(accounting_attempt_admission):
             raise TypeError("attempt admission must be callable")
@@ -3835,6 +4045,8 @@ class LLMClient:
                         # models, max_cost=inf audit runs). Terminal, like
                         # the dollar budget; raised before any reservation.
                         prepared_mode = getattr(self, "_prepared_admission_enabled", False)
+                        if (accounting_attempt_observer is not None or accounting_attempt_preparation is not None) and not prepared_mode:
+                            raise LLMCallAdmissionRefused("original attempt observation requires prepared admission")
                         if not prepared_mode:
                             if accounting_attempt_validity is not None and accounting_attempt_validity() is not True:
                                 raise LLMCallAdmissionRefused("owned model attempt validity refused")
@@ -3851,7 +4063,9 @@ class LLMClient:
                             response, reservation = self._dispatch_prepared_attempt(provider, "generate",
                                 (prompt, system_prompt), kwargs, identity, prepared_hold,
                                 attempt_admission=accounting_attempt_admission,
-                                attempt_validity=accounting_attempt_validity)
+                                attempt_validity=accounting_attempt_validity,
+                                attempt_observer=accounting_attempt_observer,
+                                attempt_preparation=accounting_attempt_preparation)
                         else:
                             reservation = self._attempt_cost_reservation(call_class, provider, kwargs)
                             if not self._acquire_budget(reservation):
@@ -3979,6 +4193,18 @@ class LLMClient:
                                 attempt + 1,
                             )
 
+                        if accounting_attempt_observer is not None:
+                            from types import MappingProxyType
+                            try:
+                                accounting_attempt_observer("response", self, MappingProxyType(dict(identity)),
+                                    _attempt_response_observation(response, "generation"))
+                            except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+                                # Preserve the original typed stop after already-settled usage.
+                                raise
+                            except Exception:
+                                # Native return/accounting already succeeded:
+                                # optional DATA retention cannot trigger retry.
+                                logger.debug("owned response observation unavailable", exc_info=True)
                         return response
 
                     except (LLMBudgetExceededError, LLMCallAdmissionRefused) as error:
@@ -4210,7 +4436,7 @@ class LLMClient:
                         "failure), not API keys. Verify `claude -p` works."
                     )
                 else:
-                    error_msg += "\n→ Check API keys and network connectivity"
+                    error_msg += "\n→ Inspect the reported cause and selected model configuration"
             else:
                 error_msg += "\nNo enabled models available in this tier."
                 if tier == "local (Ollama)":
@@ -4222,7 +4448,7 @@ class LLMClient:
                         "failure), not API keys. Verify `claude -p` works."
                     )
                 else:
-                    error_msg += "\n→ Check API keys and network connectivity"
+                    error_msg += "\n→ Inspect the reported cause and selected model configuration"
 
             logger.error(error_msg)
             # ``from last_error`` preserves the causal chain: consumers
@@ -4286,6 +4512,9 @@ class LLMClient:
 
         Thread-safe: stats tracking uses _stats_lock for concurrent access.
         """
+        # Immutable repair metadata from THIS caller-owned schema, captured
+        # before any provider attempt; never from a completed model response.
+        format_retry_required_fields = _structured_required_field_names(schema)
         # Cost-ceiling resolution — same first-dispatch seam as
         # ``generate`` above.
         self._ensure_cost_ceiling()
@@ -4323,6 +4552,12 @@ class LLMClient:
         accounting_call_id = uuid4().hex
         accounting_attempt_admission = kwargs.pop("accounting_attempt_admission", None)
         accounting_attempt_validity = kwargs.pop("accounting_attempt_validity", None)
+        accounting_attempt_preparation = kwargs.pop("accounting_attempt_preparation", None)
+        if accounting_attempt_preparation is not None and not callable(accounting_attempt_preparation):
+            raise TypeError("attempt preparation must be callable")
+        accounting_attempt_observer = kwargs.pop("accounting_attempt_observer", None)
+        if accounting_attempt_observer is not None and not callable(accounting_attempt_observer):
+            raise TypeError("attempt observer must be callable")
         kwargs.pop("_governed_wire_token", None)
         if accounting_attempt_admission is not None and not callable(accounting_attempt_admission):
             raise TypeError("attempt admission must be callable")
@@ -4423,7 +4658,7 @@ class LLMClient:
                     cost_usd=0.0,
                     duration_s=0.0,
                 )
-                return StructuredResponse(
+                cached_response = StructuredResponse(
                     result=cached_result,
                     raw=cached_raw,
                     cost=0.0,
@@ -4442,6 +4677,12 @@ class LLMClient:
                     duration=0.0,
                     cached=True,
                 )
+                # This hook can authenticate a prior original G commit, but
+                # cannot infer a provider attempt from a cache hit. Unlinked
+                # historical cache DATA remains ineligible; no forced replay.
+                from core.audit.ordinary_warm_cache import original_cached_structured_return
+                original_cached_structured_return(self,cache_key,cached_response)
+                return cached_response
 
             # Try models in order (same tier only: local→local, cloud→cloud)
             models_to_try = [model_config]
@@ -4483,6 +4724,7 @@ class LLMClient:
 
                 timeout_failures = 0
                 last_safe_e = ""
+                format_retry_reminder = False
                 # Clamp to at least one attempt — ``max_retries=0``
                 # means "single attempt, no retries"; see ``generate``
                 # above for the convention and the UnboundLocalError
@@ -4511,6 +4753,8 @@ class LLMClient:
                         # by one call's estimate error.
                         # Non-dollar governor first (see generate()).
                         prepared_mode = getattr(self, "_prepared_admission_enabled", False)
+                        if (accounting_attempt_observer is not None or accounting_attempt_preparation is not None) and not prepared_mode:
+                            raise LLMCallAdmissionRefused("original attempt observation requires prepared admission")
                         if not prepared_mode:
                             if accounting_attempt_validity is not None and accounting_attempt_validity() is not True:
                                 raise LLMCallAdmissionRefused("owned model attempt validity refused")
@@ -4550,17 +4794,28 @@ class LLMClient:
                         # monotonic() — wall clock can jump under NTP/DST.
                         t_start = time.monotonic()
                         provider_kwargs = dict(kwargs)
+                        attempt_system_prompt = system_prompt
+                        if format_retry_reminder:
+                            # Preserve the original formatter's USER prompt and
+                            # source digest. Only fixed machine-owned format
+                            # metadata enters SYSTEM; quote this actual body.
+                            attempt_system_prompt = (
+                                (system_prompt + "\n\n" if system_prompt else "")
+                                + _STRUCTURED_FORMAT_RETRY_REMINDER
+                                + format_retry_required_fields)
                         if isinstance(provider, LLMProvider):
                             provider_kwargs["_governed_single_attempt"] = True
                         if prepared_mode:
                             result_tuple, reservation = self._dispatch_prepared_attempt(provider, "generate_structured",
-                                (prompt, schema, system_prompt), provider_kwargs, identity, prepared_hold,
+                                (prompt, schema, attempt_system_prompt), provider_kwargs, identity, prepared_hold,
                                 attempt_admission=accounting_attempt_admission,
-                                attempt_validity=accounting_attempt_validity)
+                                attempt_validity=accounting_attempt_validity,
+                                attempt_observer=accounting_attempt_observer,
+                                attempt_preparation=accounting_attempt_preparation)
                         else:
                             self._persist_attempt_admission(reservation, **identity)
                             try:
-                                result_tuple = provider.generate_structured(prompt, schema, system_prompt, **provider_kwargs)
+                                result_tuple = provider.generate_structured(prompt, schema, attempt_system_prompt, **provider_kwargs)
                             except Exception as error:
                                 attempt_response_started = self._fail_budget_attempt(reservation, error, **identity)
                                 raise
@@ -4756,6 +5011,15 @@ class LLMClient:
                         # a fallback's output is filed under the original
                         # request's identity — matches generate()'s behaviour.
                         self._save_structured_to_cache(cache_key, structured_response)
+                        try:
+                            from core.audit.ordinary_warm_cache import original_uncached_cache_written
+                            original_uncached_cache_written(self,cache_key,structured_response)
+                        except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+                            raise
+                        except Exception:
+                            # Optional association DATA cannot retry an
+                            # already-settled original SDK completion.
+                            logger.debug("original cache association unavailable",exc_info=True)
                         if attempt > 0:
                             logger.info(
                                 "%s/%s recovered after %d attempt(s) "
@@ -4763,6 +5027,18 @@ class LLMClient:
                                 model.provider, model.model_name,
                                 attempt + 1,
                             )
+                        if accounting_attempt_observer is not None:
+                            from types import MappingProxyType
+                            try:
+                                accounting_attempt_observer("response", self, MappingProxyType(dict(identity)),
+                                    _attempt_response_observation(structured_response, "structured"))
+                            except (LLMBudgetExceededError, LLMCallAdmissionRefused):
+                                # Preserve the original typed stop after already-settled usage.
+                                raise
+                            except Exception:
+                                # Native return/accounting already succeeded:
+                                # optional DATA retention cannot trigger retry.
+                                logger.debug("owned response observation unavailable", exc_info=True)
                         return structured_response
 
                     except (LLMBudgetExceededError, LLMCallAdmissionRefused) as error:
@@ -4918,7 +5194,8 @@ class LLMClient:
                             last_error = _veto
                             break
 
-                        if not _is_retryable_error(e):
+                        if not (_is_retryable_error(e) or (prepared_mode
+                                and _is_governed_structured_shape_retry(e))):
                             logger.info("Non-retryable error — skipping remaining retries for %s/%s", model.provider, model.model_name)
                             break
 
@@ -4932,6 +5209,15 @@ class LLMClient:
                                     model.provider, model.model_name,
                                 )
                                 break
+
+                        # A completed typed shape failure may buy only an
+                        # already-governed next attempt, never an SDK re-ask.
+                        # No completion, exception text or source field is copied.
+                        format_retry_reminder = (
+                            prepared_mode is True
+                            and _is_governed_structured_shape_retry(e)
+                            and _instructor_typed_causes(e) == ()
+                            and (system_prompt is None or type(system_prompt) is str))
 
                         if attempt < self.config.max_retries - 1:
                             delay = min(self.config.retry_delay * (2 ** attempt), 30)
@@ -4972,7 +5258,7 @@ class LLMClient:
                         "failure), not API keys. Verify `claude -p` works."
                     )
                 else:
-                    error_msg += "\n→ Check API keys and network connectivity"
+                    error_msg += "\n→ Inspect the reported cause and selected model configuration"
             else:
                 error_msg += "\nNo enabled models available in this tier."
                 if tier == "local (Ollama)":
@@ -4984,7 +5270,7 @@ class LLMClient:
                         "failure), not API keys. Verify `claude -p` works."
                     )
                 else:
-                    error_msg += "\n→ Check API keys and network connectivity"
+                    error_msg += "\n→ Inspect the reported cause and selected model configuration"
 
             logger.error(error_msg)
             # ``from last_error`` preserves the causal chain: consumers
@@ -5064,3 +5350,27 @@ class LLMClient:
                 stats["cache_tamper_events"] = self.cache_tamper_events
             return stats
 
+
+
+def _capture_original_native_generation_delegates():
+    # Captured by the actual SDK module loader, before user callbacks can
+    # replace public instance/class methods. This is not a reflection sandbox.
+    from types import MethodType
+    native_class=LLMClient
+    generate=native_class.generate
+    structured=native_class.generate_structured
+    def original_delegate(client,method):
+        if type(client) is not native_class or type(method) is not str:
+            raise LLMCallAdmissionRefused("original native SDK client unavailable")
+        function=generate if method=="generate" else structured if method=="generate_structured" else None
+        if function is None or native_class.__dict__.get(method) is not function:
+            raise LLMCallAdmissionRefused("original native SDK class delegate changed")
+        state=object.__getattribute__(client,"__dict__")
+        if (type(state) is not dict or any(type(key) is not str for key in state)
+                or method in state):
+            raise LLMCallAdmissionRefused("original native SDK instance delegate changed")
+        return MethodType(function,client)
+    return original_delegate
+
+_original_native_generation_delegate=_capture_original_native_generation_delegates()
+del _capture_original_native_generation_delegates

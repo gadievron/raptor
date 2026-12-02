@@ -235,3 +235,35 @@ def test_dispatcher_factory_resets_spend_state_before_admission(monkeypatch):
             hook(request)
         assert state.admitted and admission.WIRE_HEADER not in request.headers
     assert len(calls) == 1
+
+
+def test_missing_private_pre_callback_preserves_consumed_type_error():
+    calls = []
+    with admission.prepared_attempt(lambda request: calls.append(request)) as state:
+        request = _request(state.token)
+        with pytest.raises(TypeError, match="'NoneType' object is not callable") as caught:
+            state._prepare_admission(request)
+        assert state._failure is caught.value
+        assert state._pre_issued is True and state._pre_ready is False
+        assert state._pre_request is request and not state.admitted
+        assert calls == []
+        with pytest.raises(TypeError) as repeated:
+            state._admit(request)
+        assert repeated.value is caught.value
+    assert state._closed.is_set() and state._pre_request is None
+
+
+def test_missing_private_post_callback_preserves_admitted_type_error():
+    calls = []
+    with admission.prepared_attempt(lambda request: calls.append(request)) as state:
+        request = _request(state.token)
+        state._admit(request)
+        with pytest.raises(TypeError, match="'NoneType' object is not callable") as caught:
+            state._after_admit(request)
+        assert state._failure is caught.value
+        assert state._post_issued is True and state.admitted
+        assert calls == [request]
+        with pytest.raises(TypeError) as repeated:
+            state._admit(request)
+        assert repeated.value is caught.value
+    assert state._closed.is_set() and state._pre_request is None

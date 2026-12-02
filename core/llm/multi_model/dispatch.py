@@ -47,7 +47,10 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from concurrent.futures import TimeoutError as FuturesTimeoutError
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING is True:
+    from core.audit.original_panel_handoff import _PanelDispatchCleanup
 
 from core.llm.multi_model.types import (
     Aggregator,
@@ -82,6 +85,7 @@ def run_multi_model(
     # it bounds the stall but discards slow-yet-live results. Consumers
     # with known-long tasks should size it per call.
     timeout: float = 600.0,
+    original_panel_session=None,
 ) -> MultiModelResult:
     """Run a task across N models in parallel and merge results.
 
@@ -137,11 +141,29 @@ def run_multi_model(
     # would be consumed by validation and leave dispatch with nothing.
     models = list(models)
     reviewers = list(reviewers or ())
-    _validate_inputs(task, models, adapter, reviewers, aggregator, cost_gate)
+    original_dispatch_keys = None
+    if original_panel_session is not None:
+        from core.audit.ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+        if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+            raise ValueError('original_panel_lookup_binding_changed')
+        original_dispatch_keys = _PANEL_LOOKUP_BINDING[2]('original_panel_dispatch_keys')(original_panel_session,models)
+    _validate_inputs(task,models,adapter,reviewers,aggregator,cost_gate,
+        original_dispatch_keys=original_dispatch_keys)
 
-    per_model_raw, failed_models = _dispatch_parallel(
-        task, models, max_parallel, timeout=timeout,
-    )
+    if original_panel_session is None:
+        # Preserve the maintained legacy private call shape and timeout seam.
+        per_model_raw,failed_models=_dispatch_parallel(task,models,max_parallel,timeout=timeout)
+    else:
+        per_model_raw, failed_models = _dispatch_parallel(
+            task,models,max_parallel,timeout=timeout,original_dispatch_keys=original_dispatch_keys,
+        original_panel_session=original_panel_session,
+        )
+    if original_panel_session is not None:
+        from core.audit.ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+        if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+            raise ValueError('original_panel_lookup_binding_changed')
+        if _PANEL_LOOKUP_BINDING[2]('original_panel_adapter_current')(original_panel_session,adapter) is not True:
+            raise ValueError('original_panel_adapter_instance_changed')
     # Sort for deterministic adapter input regardless of completion order.
     per_model_raw = dict(sorted(per_model_raw.items()))
     failed_models = sorted(failed_models)
@@ -154,6 +176,12 @@ def run_multi_model(
             "All %s model(s) failed: %s. Adapter will receive empty per-model results.", len(models), failed_models
         )
 
+    if original_panel_session is not None:
+        from core.audit.ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+        if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+            raise ValueError('original_panel_lookup_binding_changed')
+        if _PANEL_LOOKUP_BINDING[2]('original_panel_adapter_current')(original_panel_session,adapter) is not True:
+            raise ValueError('original_panel_adapter_instance_changed')
     merged = adapter.merge(per_model_filtered)
     if not isinstance(merged, list):
         msg = (
@@ -161,7 +189,39 @@ def run_multi_model(
             f"{type(merged).__name__}. Adapter is buggy."
         )
         raise TypeError(msg)
-    _check_unique_ids(merged, adapter)
+    if original_panel_session is not None:
+        from core.audit.ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+        if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+            raise ValueError('original_panel_lookup_binding_changed')
+        if _PANEL_LOOKUP_BINDING[2]('original_panel_adapter_current')(original_panel_session,adapter) is not True:
+            raise ValueError('original_panel_adapter_instance_changed')
+    if original_panel_session is None:
+        _check_unique_ids(merged,adapter)
+    else:
+        # Keep the original unique-id contract in the native frame, without
+        # invoking a replaceable dispatch helper between validation/call.
+        ids = []
+        for idx,item in enumerate(merged):
+            if original_panel_session is not None:
+                from core.audit.ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+                if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                    raise ValueError('original_panel_lookup_binding_changed')
+                if _PANEL_LOOKUP_BINDING[2]('original_panel_adapter_current')(original_panel_session,adapter) is not True:
+                    raise ValueError('original_panel_adapter_instance_changed')
+            item_id = adapter.item_id(item)
+            if not isinstance(item_id,str) or not item_id:
+                raise TypeError('adapter.item_id() must return a non-empty str')
+            ids.append(item_id)
+        counts = Counter(ids)
+        dupes = sorted(value for value,count in counts.items() if count > 1)
+        if dupes:
+            raise ValueError('adapter.merge() returned duplicate item_id(s)')
+    if original_panel_session is not None:
+        from core.audit.ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+        if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+            raise ValueError('original_panel_lookup_binding_changed')
+        if _PANEL_LOOKUP_BINDING[2]('original_panel_adapter_current')(original_panel_session,adapter) is not True:
+            raise ValueError('original_panel_adapter_instance_changed')
     correlation = adapter.correlate(merged, per_model_filtered)
     if not isinstance(correlation, dict):
         msg = (
@@ -248,7 +308,7 @@ def run_multi_model(
             )
         else:
             try:
-                result = aggregator.aggregate(merged, correlation)
+                aggregator_result = aggregator.aggregate(merged, correlation)
             except Exception as exc:
                 logger.warning(
                     "Aggregator raised %s: %s", type(exc).__name__, exc,
@@ -256,22 +316,29 @@ def run_multi_model(
                 )
                 aggregation = {}
             else:
-                if result is None:
+                if aggregator_result is None:
                     aggregation = {}
-                elif not isinstance(result, dict):
+                elif not isinstance(aggregator_result, dict):
                     logger.warning(
-                        "Aggregator returned %s, expected dict — treating as empty per the documented contract", type(result).__name__)
+                        "Aggregator returned %s, expected dict — treating as empty per the documented contract", type(aggregator_result).__name__)
                     aggregation = {}
                 else:
-                    aggregation = result
+                    aggregation = aggregator_result
 
-    return MultiModelResult(
+    result = MultiModelResult(
         items=merged,
         correlation=correlation,
         aggregation=aggregation,
         per_model_raw=per_model_raw,
         failed_models=failed_models,
     )
+    if original_panel_session is not None:
+        from core.audit.ordinary_primary_publication import _PANEL_LOOKUP_BINDING, _original_scalar_function_binding_current
+        if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+            raise ValueError('original_panel_lookup_binding_changed')
+        _PANEL_LOOKUP_BINDING[2]('capture_original_panel_decision')(original_panel_session, per_model_filtered,
+            failed_models, merged, correlation, result, reviewers=reviewers, aggregator=aggregator)
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -321,6 +388,7 @@ def _validate_inputs(
     reviewers: Sequence[Reviewer],
     aggregator: Aggregator | None,
     cost_gate: CostGate | None,
+    *, original_dispatch_keys=None,
 ) -> None:
     if not callable(task):
         msg = f"task must be callable; got {type(task).__name__}"
@@ -334,23 +402,28 @@ def _validate_inputs(
     if not models:
         msg = "models must be non-empty"
         raise ValueError(msg)
-    for i, m in enumerate(models):
-        if not hasattr(m, "model_name") or not isinstance(m.model_name, str):
-            msg = (
-                f"models[{i}] does not implement ModelHandle "
-                f"(needs str-typed model_name); got {type(m).__name__}"
-            )
-            raise TypeError(msg)
-        if not m.model_name:
-            msg = f"models[{i}].model_name must be non-empty"
+    if original_dispatch_keys is None:
+        for i, m in enumerate(models):
+            if not hasattr(m, "model_name") or not isinstance(m.model_name, str):
+                msg = (
+                    f"models[{i}] does not implement ModelHandle "
+                    f"(needs str-typed model_name); got {type(m).__name__}"
+                )
+                raise TypeError(msg)
+            if not m.model_name:
+                msg = f"models[{i}].model_name must be non-empty"
+                raise ValueError(msg)
+        names = [m.model_name for m in models]
+        counts = Counter(names)
+        dupes = sorted(name for name, c in counts.items() if c > 1)
+        if dupes:
+            msg = f"duplicate model_name(s): {dupes}"
             raise ValueError(msg)
-    names = [m.model_name for m in models]
-    counts = Counter(names)
-    dupes = sorted(name for name, c in counts.items() if c > 1)
-    if dupes:
-        msg = f"duplicate model_name(s): {dupes}"
-        raise ValueError(msg)
-    _warn_same_weights(names)
+        _warn_same_weights(names)
+    elif (type(original_dispatch_keys) is not tuple or len(original_dispatch_keys) != len(models)
+            or any(type(key) is not str or not key for key in original_dispatch_keys)
+            or len(set(original_dispatch_keys)) != len(original_dispatch_keys)):
+        raise ValueError('original panel dispatch namespace unavailable')
     for i, r in enumerate(reviewers):
         if not isinstance(r, Reviewer):
             msg = (
@@ -420,6 +493,8 @@ def _dispatch_parallel(
     models: Sequence[ModelHandle],
     max_parallel: int,
     timeout: float = 600.0,
+    original_dispatch_keys=None,
+    original_panel_session=None,
 ) -> tuple[dict[str, list[dict[str, Any]]], list[str]]:
     """Run task in parallel across models. Returns (per_model_raw, failed).
 
@@ -437,6 +512,9 @@ def _dispatch_parallel(
     the very hang the timeout had just recorded.
     """
     per_model_raw: dict[str, list[dict[str, Any]]] = {}
+    dispatch_keys = (tuple(model.model_name for model in models)
+        if original_dispatch_keys is None else original_dispatch_keys)
+    names = {id(model):name for model,name in zip(models,dispatch_keys)}
     failed: list[str] = []
 
     def _ingest_done_future(name: str, future: Any) -> None:
@@ -446,6 +524,11 @@ def _dispatch_parallel(
         try:
             results = future.result(timeout=0)
         except Exception as exc:
+            # The selected original session supplied these protected classes
+            # before enqueue. Preserve the actual Future's primary stop; the
+            # existing outer finally still retires dispatcher/task custody.
+            if original_panel_session is not None and isinstance(exc, dispatch_cleanup[4]):
+                raise
             logger.warning(
                 "Model %r task raised: %s", name, exc,
                 exc_info=True,
@@ -478,14 +561,45 @@ def _dispatch_parallel(
         if results and all(_is_error(r) for r in results):
             failed.append(name)
 
+    dispatch_cleanup: _PanelDispatchCleanup | Any  = None
+    _original_panel_deadline=None
+    if original_panel_session is not None:
+        import math
+        if type(timeout) not in (int,float) or not math.isfinite(timeout) or timeout<0:
+            raise ValueError('original_panel_dispatch_deadline_shape')
+        _original_panel_deadline=time.monotonic()+timeout; _PANEL_LOOKUP_BINDING: Any
+    if original_panel_session is not None:
+        from core.audit.ordinary_primary_publication import _PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current
+        if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+            raise ValueError('original_panel_lookup_binding_changed')
+        if _PANEL_LOOKUP_BINDING[2]('original_panel_executor_current')() is not True:
+            raise ValueError('original_panel_executor_definition_changed')
+    if original_panel_session is not None:
+        dispatch_cleanup=_PANEL_LOOKUP_BINDING[2]('original_panel_dispatch_cleanup')(original_panel_session)
     workers = max(1, min(max_parallel, len(models)))
     ex = ThreadPoolExecutor(max_workers=workers)
     try:
-        futures = {ex.submit(task, m): m for m in models}
+        from contextvars import copy_context
+        # Each worker receives its own Context while retaining the genuine
+        # original outer unit/lease; no fabricated participant units.
+        if original_panel_session is None:
+            futures = {ex.submit(copy_context().run,task,m):m for m in models}
+        else:
+            futures={}
+            for m in models:
+                if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                    raise ValueError('original_panel_lookup_binding_changed')
+                copied=copy_context();runner=copied.run
+                submitted=_PANEL_LOOKUP_BINDING[2]('capture_original_panel_submission')(
+                    original_panel_session,task,m,copied,runner)
+                _PANEL_LOOKUP_BINDING[2]('bind_original_panel_dispatch_submission')(original_panel_session,submitted)
+                future=ex.submit(runner,task,m)
+                _PANEL_LOOKUP_BINDING[2]('bind_original_panel_future')(submitted,future)
+                futures[future]=m
         try:
             completed = as_completed(futures, timeout=timeout)
             for future in completed:
-                _ingest_done_future(futures[future].model_name, future)
+                _ingest_done_future(names[id(futures[future])],future)
         except (TimeoutError, FuturesTimeoutError):
             # Both classes: ``as_completed`` raises
             # ``concurrent.futures.TimeoutError``, which only became an
@@ -500,7 +614,7 @@ def _dispatch_parallel(
             # whose future is genuinely not done (the hung workers
             # the documented abandonment targets) are marked failed.
             for future, model in futures.items():
-                name = model.model_name
+                name = names[id(model)]
                 if name in per_model_raw:
                     continue
                 if future.done():
@@ -515,7 +629,140 @@ def _dispatch_parallel(
         # Never wait on hung workers (see docstring) — cancel what's
         # still queued and return; on the happy path everything has
         # already completed so this is a no-op.
-        ex.shutdown(wait=False, cancel_futures=True)
+        if original_panel_session is None:
+            ex.shutdown(wait=False,cancel_futures=True)
+        else:
+            # Keep the original operation/exception, and mark actual dispatcher
+            # return even when a finalization substrate became unavailable.
+            lock,states,pins,exception,protected_types,physical_cleanup=dispatch_cleanup
+            primary=exception()
+            removed=[]
+            try:
+                # Definition validation is mandatory before invoking the
+                # original concrete executor shutdown; no fallback executor.
+                if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                    raise ValueError('original_panel_lookup_binding_changed')
+                if _PANEL_LOOKUP_BINDING[2]('original_panel_executor_current')() is not True:
+                    raise ValueError('original_panel_executor_definition_changed')
+                ex.shutdown(wait=False,cancel_futures=True)
+            except BaseException as cleanup_error:
+                if primary is None:
+                    raise
+                cleanup_protected=(not isinstance(cleanup_error,Exception)
+                    or isinstance(cleanup_error,protected_types))
+                primary_protected=(not isinstance(primary,Exception)
+                    or isinstance(primary,protected_types))
+                if cleanup_protected and not primary_protected:
+                    raise
+                try:
+                    BaseException.add_note(primary,'Original panel dispatcher cleanup failed')
+                except BaseException:
+                    pass
+            finally:
+                # The original C containers are captured BEFORE enqueue. A
+                # changed live getter cannot leave a fake still-running parent.
+                with lock:
+                    pin=dict.get(pins,id(original_panel_session))
+                    live=dict.get(states,id(original_panel_session))
+                    removed.append(live)
+                    if (type(pin) is tuple and len(pin)==3 and pin[0] is original_panel_session
+                            and type(pin[1]) is tuple and len(pin[1])==4
+                            and type(pin[2]) is tuple and len(pin[2])==4
+                            and type(pin[2][0]) is tuple
+                            and all(type(flag) is bool for flag in pin[2][1:])):
+                        tokens,returned,revoked,poisoned=pin[2]
+                        updated=(original_panel_session,pin[1],(tokens,True,revoked,
+                            poisoned or live is not pin))
+                        dict.__setitem__(states,id(original_panel_session),updated)
+                        dict.__setitem__(pins,id(original_panel_session),updated)
+                # Inline original cleanup. Caller supplies retained tuple physical_cleanup
+                # and original_panel_session; no live module helper/lookup is invoked.
+                lock,states,pins,children,child_pins,quiet_children,quiet_sessions,lifetime_index,physical_lock_type,physical_setters=physical_cleanup
+                removed_physical: list[object] = []
+                with lock:
+                    physical_namespaces=(states,pins,children,child_pins,quiet_children,quiet_sessions)
+                    physical_maps_ok=all(type(mapping) is dict and len(mapping)<=4096
+                        and all(type(k) is int for k in dict.keys(mapping)) for mapping in physical_namespaces)
+                    physical_index_ok=(type(lifetime_index) is dict and len(lifetime_index)<=4096
+                        and all(type(k) is tuple and len(k)==4 and type(k[0]) is int
+                            and type(k[1]) is str and type(k[2]) is str and type(k[3]) is int
+                            for k in dict.keys(lifetime_index)))
+                    physical_parent=dict.get(pins,id(original_panel_session)) if physical_maps_ok else None  # type: Any
+                    physical_live=dict.get(states,id(original_panel_session)) if physical_maps_ok else None
+                    physical_snapshot=[]
+                    physical_valid=(physical_maps_ok and physical_index_ok and type(physical_parent) is tuple and len(physical_parent)==3
+                        and physical_parent is physical_live and physical_parent[0] is original_panel_session  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                        and type(physical_parent[1]) is tuple and len(physical_parent[1])==4  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                        and type(physical_parent[1][2]) is tuple and len(physical_parent[1][2])==3  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                        and type(physical_parent[1][2][0]) is str and type(physical_parent[1][2][1]) is str  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                        and type(physical_parent[1][2][2]) is int  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                        and type(physical_parent[2]) is tuple and len(physical_parent[2])==4  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                        and physical_parent[2][1] is True and type(physical_parent[2][0]) is tuple  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                        and 0<len(physical_parent[2][0])<=3)  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                    if physical_valid:
+                        for physical_token in physical_parent[2][0]:
+                            physical_child=dict.get(child_pins,id(physical_token))  # type: Any
+                            if (type(physical_child) is not tuple or len(physical_child)!=3
+                                    or physical_child is not dict.get(children,id(physical_token))
+                                    or physical_child[0] is not physical_token  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                                    or type(physical_child[1]) is not tuple or len(physical_child[1])!=17  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                                    or physical_child[1][0] is not original_panel_session  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                                    or type(physical_child[2]) is not tuple or len(physical_child[2])!=8  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                                    or (physical_child[2][3] is not True and physical_child[2][1] is not None)  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                                    or type(physical_child[2][7]) is not tuple or len(physical_child[2][7])!=4  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                                    or physical_child[2][7][0] is not physical_child[2][0]  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                                    or type(physical_child[2][7][2]) is not physical_lock_type):  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                                physical_valid=False
+                                break
+                            physical_snapshot.append(physical_child)
+                # Never acquire a Future condition while holding semantic owners. The actual
+                # C dictionary and original lock were retained before worker dispatch.
+                if physical_valid:
+                    for physical_child in physical_snapshot:
+                        physical_state=physical_child[2]
+                        physical_metadata=physical_state[7]
+                        physical_witness=physical_state[4]
+                        physical_observed=(type(physical_witness) is tuple and len(physical_witness)==3
+                            and physical_witness[0] is physical_state[0] and type(physical_witness[1]) is int
+                            and (physical_witness[2] is physical_setters[0] or physical_witness[2] is physical_setters[1]))
+                        with physical_metadata[2]:
+                            physical_raw=physical_metadata[3]
+                            if (type(physical_raw) is not dict or len(physical_raw)>32
+                                    or any(type(k) is not str for k in dict.keys(physical_raw))
+                                    or dict.get(physical_raw,'_condition') is not physical_metadata[1]
+                                    or type(dict.get(physical_raw,'_state')) is not str
+                                    or dict.get(physical_raw,'_state') not in ('FINISHED','CANCELLED','CANCELLED_AND_NOTIFIED')
+                                    or (not physical_observed and not (physical_state[1] is None
+                                        and dict.get(physical_raw,'_state') in ('CANCELLED','CANCELLED_AND_NOTIFIED')))):
+                                physical_valid=False
+                                break
+                if physical_valid:
+                    with lock:
+                        if (dict.get(pins,id(original_panel_session)) is physical_parent
+                                and dict.get(states,id(original_panel_session)) is physical_parent
+                                and all(dict.get(child_pins,id(row[0])) is row  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                                    and dict.get(children,id(row[0])) is row for row in physical_snapshot)):  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                            for physical_child in physical_snapshot:
+                                physical_token=physical_child[0]
+                                physical_state=physical_child[2]
+                                closed=(physical_token,(id(original_panel_session),id(physical_child[1][1]),physical_child[1][3]),
+                                    (True,True,physical_state[5] is True,physical_state[6] is True,physical_observed))
+                                dict.__setitem__(quiet_children,id(physical_token),closed)
+                                removed_physical.extend((dict.pop(children,id(physical_token),None),
+                                    dict.pop(child_pins,id(physical_token),None)))
+                            physical_runtime=physical_parent[1][0]  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                            dict.__setitem__(quiet_sessions,id(original_panel_session),
+                                (original_panel_session,physical_parent[2][0],id(physical_runtime),  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                                    all(row[2][5] is False and type(row[2][4]) is tuple for row in physical_snapshot)))  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                            removed_physical.extend((dict.pop(states,id(original_panel_session),None),
+                                dict.pop(pins,id(original_panel_session),None)))
+                            physical_runtime=physical_parent[1][0]  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                            physical_occurrence=physical_parent[1][2]  # type: ignore[index]  # physical_valid retains original exact tuple/slot guards.
+                            physical_index=(id(physical_runtime),*physical_occurrence)
+                            if dict.get(lifetime_index,physical_index) is original_panel_session:
+                                removed_physical.append(dict.pop(lifetime_index,physical_index,None))
+                removed_physical.clear()
+                removed.clear()
 
     return per_model_raw, failed
 

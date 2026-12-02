@@ -237,10 +237,10 @@ def quote_prepared_request(request, provider, *, track_cost: bool = True) -> Pre
     from .model_data import resolve_model_costs
     rates = resolve_model_costs(provider.config.model_name)
     fallback = provider.config.cost_per_1k_tokens
-    if rates is None and (isinstance(fallback, bool) or not isinstance(fallback, (int, float))
-                          or not math.isfinite(fallback) or fallback <= 0):
-        _unavailable("model pricing missing")
     try:
+        if rates is None and (isinstance(fallback, bool) or not isinstance(fallback, (int, float))
+                              or not math.isfinite(fallback) or fallback <= 0):
+            _unavailable("model pricing missing")
         components = [provider._calculate_cost_split(body_len, 0),
                       provider._calculate_cost_split(0, 0, cache_write_tokens=body_len),
                       provider._calculate_cost_split(0, output)]

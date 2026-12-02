@@ -37,7 +37,8 @@ def sdk_clients(monkeypatch, tmp_path):
                         lambda **kwargs: (httpx.MockTransport(factory["respond"]), {}))
 
     def make(kind="openai", *, cap=0.12, token_cap=10000, run_dir=None, resume=False,
-             usage="known", prepared=True, max_calls=20, retries=1):
+             usage="known", prepared=True, max_calls=20, retries=1, model_name=None, enable_caching=False, additional_model_names=(), max_output_tokens=16):
+        assert type(max_output_tokens) is int and 0 < max_output_tokens <= 16384
         if kind == "anthropic":
             pytest.importorskip("anthropic")
         state = {"requests": [], "usage": usage, "handler": None, "cache_read": 0, "cache_write": 0}
@@ -76,10 +77,14 @@ def sdk_clients(monkeypatch, tmp_path):
             return httpx.Response(200, request=request, json=response)
 
         factory["respond"] = respond
-        model = ModelConfig(provider=kind, model_name="gpt-4o" if kind == "openai" else "claude-sonnet-4-6",
-            api_key="inert", api_base="https://scripted.invalid/v1", max_tokens=16)
+        model = ModelConfig(provider=kind, model_name=(model_name if model_name is not None else
+            "gpt-4o" if kind == "openai" else "claude-sonnet-4-6"),
+            api_key="inert", api_base="https://scripted.invalid/v1", max_tokens=max_output_tokens)
+        specialized = {name:ModelConfig(provider=kind,model_name=name,api_key="inert",
+            api_base="https://scripted.invalid/v1",max_tokens=max_output_tokens) for name in additional_model_names}
         client = LLMClient(LLMConfig(primary_model=model, fallback_models=[], enable_fallback=False,
-            max_retries=retries, enable_caching=False, max_cost_per_scan=cap,
+            specialized_models=specialized,
+            max_retries=retries, enable_caching=enable_caching, max_cost_per_scan=cap,
             max_tokens_per_scan=token_cap, max_calls_per_scan=max_calls, scorecard_enabled=False,
             cache_dir=tmp_path / "unused-cache", scorecard_path=tmp_path / "unused-scorecard"))
         provider = client.primary_provider
@@ -390,13 +395,15 @@ def test_late_overrun_preserves_actual_usage_and_allows_existing_holds_to_drain(
 
 @pytest.mark.parametrize("failure", ["malformed", "truncated"])
 def test_consumed_invalid_generation_keeps_one_prepared_charge(sdk_clients, tmp_path, monkeypatch, failure):
+    """Each admitted generation books once; malformed samples may retry."""
     import core.llm.client as consumer
     from core.testing.module_bindings import patch_module_attribute
 
     clock = [100.0]
     patch_module_attribute(monkeypatch, consumer, "time", "monotonic", lambda: clock[0])
+    patch_module_attribute(monkeypatch, consumer, "time", "sleep", lambda _: None)
     b = sdk_clients(run_dir=tmp_path / "run", retries=2)
-    b.state["handler"] = lambda request: clock.__setitem__(0, 100.125)
+    b.state["handler"] = lambda request: clock.__setitem__(0, clock[0] + 0.125)
     def invalid(response):
         choice = response["choices"][0]
         if failure == "truncated":
@@ -407,54 +414,81 @@ def test_consumed_invalid_generation_keeps_one_prepared_charge(sdk_clients, tmp_
     b.state["transform"] = invalid
     with pytest.raises(RuntimeError):
         _generate(b, structured=True)
-    assert len(b.state["requests"]) == 1
-    assert b.client._governed_tokens == 6
+    attempts = 2 if failure == "malformed" else 1
+    assert len(b.state["requests"]) == attempts
+    assert b.client._governed_tokens == 6 * attempts
     paid = b.provider._calculate_cost_split(3, 3)
-    assert b.client.reported_spend_usd == pytest.approx(paid)
+    assert b.client.reported_spend_usd == pytest.approx(paid * attempts)
     assert b.client.pending_usage_reservations == []
     projection = b.sink.attempt_projection()
-    row, = projection["attempts"]
-    assert projection["conflicts"] == []
-    assert row["event"] == "attempt_failed" and row["billing_state"] == "reported"
-    assert row["cost_usd"] == pytest.approx(paid)
-    assert row["tokens_in"] + row["tokens_out"] == 6
-    assert row["duration_s"] == 0.125
-    terminal, = [entry for entry in load_verified_audit_log(tmp_path / "run")
-                 if entry.get("stage") == "reported"]
-    assert terminal["attempt"]["attempt_id"] == row["attempt_id"]
+    rows = projection["attempts"]
+    assert len(rows) == attempts and projection["conflicts"] == []
+    assert len({row["attempt_id"] for row in rows}) == attempts
+    assert len({row["call_id"] for row in rows}) == 1
+    for row in rows:
+        assert row["event"] == "attempt_failed" and row["billing_state"] == "reported"
+        assert row["cost_usd"] == pytest.approx(paid)
+        assert row["tokens_in"] + row["tokens_out"] == 6
+        assert row["duration_s"] == 0.125
+    journal = load_verified_audit_log(tmp_path / "run")
+    admitted = [entry["attempt"] for entry in journal if entry.get("stage") == "admitted"]
+    terminals = [entry["attempt"] for entry in journal if entry.get("stage") == "reported"]
+    assert len(admitted) == len(terminals) == attempts
+    assert {entry["attempt_id"] for entry in admitted} == {row["attempt_id"] for row in rows}
+    assert {entry["attempt_id"] for entry in terminals} == {row["attempt_id"] for row in rows}
     ledger = PhaseCostLedger()
-    ledger.project_attempts(b.sink.attempt_projection(), authoritative_spend=b.client.reported_spend_usd)
-    assert ledger.total_spend_usd == pytest.approx(paid)
-    assert ledger.total_failed_attempts_cost_usd == pytest.approx(paid)
-
+    ledger.project_attempts(projection, authoritative_spend=b.client.reported_spend_usd)
+    assert ledger.total_spend_usd == pytest.approx(paid * attempts)
+    assert ledger.total_failed_attempts_cost_usd == pytest.approx(paid * attempts)
 
 
 @pytest.mark.parametrize("secondary", [KeyboardInterrupt, SystemExit])
-def test_paid_refusal_survives_secondary_telemetry_cancellation(sdk_clients, tmp_path, monkeypatch, secondary):
-    b = sdk_clients(run_dir=tmp_path / "run", retries=2)
+@pytest.mark.parametrize("usage", ["known", "missing"])
+def test_paid_validation_preserves_protected_telemetry_cancellation(
+        sdk_clients, tmp_path, monkeypatch, secondary, usage):
+    """A real validation failure is ordinary; protected telemetry stop wins.
+
+    The removed internal token-reuse refusal was not an intended primary.
+    These callbacks interrupt AFTER the first actual paid sample is settled
+    or held unknown; no second purchase or invented zero usage may follow.
+    """
+    b = sdk_clients(run_dir=tmp_path / "run", retries=2, usage=usage)
     def malformed(response):
         response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = "{"
         return response
     b.state["transform"] = malformed
     original_emit = telemetry.emit
     observed = []
+    protected = secondary("secondary observer cancellation")
     def fail_observer(**fields):
         if fields.get("event") == "attempt_failed":
             observed.append(fields)
-            raise secondary("secondary observer cancellation")
+            raise protected
         return original_emit(**fields)
     monkeypatch.setattr(telemetry, "emit", fail_observer)
-    with pytest.raises(LLMCallAdmissionRefused):
+    with pytest.raises(secondary) as caught:
         _generate(b, structured=True)
+    assert caught.value is protected
+    assert any(frame.name == "fail_observer" for frame in caught.traceback)
     assert len(observed) == len(b.state["requests"]) == 1
-    assert b.client._governed_tokens == 6
-    paid = b.provider._calculate_cost_split(3, 3)
-    assert b.client.reported_spend_usd == pytest.approx(paid)
-    assert b.client.pending_usage_reservations == []
-    terminal, = [entry for entry in load_verified_audit_log(tmp_path / "run")
-                 if entry.get("stage") == "reported"]
-    assert terminal["cost_usd"] == pytest.approx(paid)
     assert b.sink.attempt_projection()["attempts"] == []
+    if usage == "known":
+        assert b.client._governed_tokens == 6
+        paid = b.provider._calculate_cost_split(3, 3)
+        assert b.client.reported_spend_usd == pytest.approx(paid)
+        assert b.client.pending_usage_reservations == []
+        terminal, = [entry for entry in load_verified_audit_log(tmp_path / "run")
+                     if entry.get("stage") == "reported"]
+        assert terminal["cost_usd"] == pytest.approx(paid)
+        assert observed[0]["billing_state"] == "reported"
+    else:
+        assert b.client._governed_tokens == 0 and b.client.reported_spend_usd == 0
+        pending, = b.client.pending_usage_reservations
+        assert pending["reservation_usd"] > 0 and pending["reservation_tokens"] > 0
+        assert pending["outcome_event"] == "attempt_failed"
+        assert observed[0]["billing_state"] == "unknown"
+        assert not [entry for entry in load_verified_audit_log(tmp_path / "run")
+                    if entry.get("stage") == "reported"]
 
 
 def test_outer_retry_keeps_unknown_hold_and_reconciles_each_attempt_once(sdk_clients, tmp_path, monkeypatch):
@@ -965,3 +999,40 @@ def test_runtime_validity_healthy_sdk_attempt_charges_once(sdk_clients, tmp_path
         assert reported["cost_usd"] == projected["cost_usd"] == pytest.approx(response.cost_usd)
     finally:
         runtime.close()
+
+
+@pytest.mark.parametrize("kind", ["openai", "anthropic"])
+def test_actual_structured_hook_governor_preserves_exact_stop_without_wire_or_strike(
+        sdk_clients, tmp_path, monkeypatch, kind):
+    bundle = sdk_clients(kind, run_dir=tmp_path / "hook-stop", token_cap=1,
+                         cap=0.12, max_calls=8, retries=2)
+    original = bundle.client._acquire_prepared_budget
+    raised = []
+    acquisitions = []
+
+    def observe_acquisition(quote, identity, hold):
+        acquisitions.append(identity["attempt_id"])
+        try:
+            return original(quote, identity, hold)
+        except LLMGovernorExceededError as error:
+            raised.append(error)
+            raise
+
+    monkeypatch.setattr(bundle.client, "_acquire_prepared_budget", observe_acquisition)
+    strikes = bundle.provider._instructor_consec_failures
+    with pytest.raises(LLMGovernorExceededError) as caught:
+        _generate(bundle, structured=True, prompt="Owned no-wire token admission control")
+    assert len(raised) == len(acquisitions) == 1
+    assert caught.value is raised[0]
+    frames = []
+    tb = caught.value.__traceback__
+    while tb is not None:
+        frames.append(tb.tb_frame.f_code)
+        tb = tb.tb_next
+    assert original.__func__.__code__ in frames
+    assert bundle.state["requests"] == []
+    assert bundle.provider._instructor_consec_failures == strikes
+    assert bundle.client.reported_spend_usd == 0
+    assert bundle.client.pending_usage_reservations == []
+    assert bundle.client._prepared_resource_reservations == {}
+    assert bundle.client._attempt_reservation_store.pending() == []
