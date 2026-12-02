@@ -52,7 +52,7 @@ class ForeignDefault:
         return True
 
 
-@pytest.mark.parametrize('traffic',['ordinary','binary'])
+@pytest.mark.parametrize('traffic',['ordinary',pytest.param('binary',marks=pytest.mark.slow)])
 @pytest.mark.parametrize('endpoint',['is_binary_source','binary_native_current','original_binary_postloop_current'])
 @pytest.mark.parametrize('mutation',['replacement','code','kwdefaults'])
 def test_actual_paid_source_read_endpoint_drift_never_executes_callback_or_ACK(
@@ -162,7 +162,7 @@ def test_actual_paid_source_read_endpoint_drift_never_executes_callback_or_ACK(
                 primary._require_completion_or_publication(outcome)
 
 
-@pytest.mark.parametrize('traffic',['ordinary','binary'])
+@pytest.mark.parametrize('traffic',['ordinary',pytest.param('binary',marks=pytest.mark.slow)])
 @pytest.mark.parametrize('window',['checker-return','accessor-return'])
 @pytest.mark.parametrize('mutation',['replacement','code','kwdefaults','joint-profile'])
 def test_actual_paid_original_endpoint_return_window_rejects_replacement_and_joint_catalog(
@@ -173,7 +173,7 @@ def test_actual_paid_original_endpoint_return_window_rejects_replacement_and_joi
         sdk_clients,tmp_path,owned_executable_bytes,traffic,'is_binary_source',mutation,window)
 
 
-@pytest.mark.parametrize('traffic',['ordinary','binary'])
+@pytest.mark.parametrize('traffic',['ordinary',pytest.param('binary',marks=pytest.mark.slow)])
 @pytest.mark.parametrize('mutation',['accessor-alias','accessor-code','accessor-kwdefaults'])
 def test_actual_paid_checker_return_revalidates_original_accessor_before_invocation(
         sdk_clients,tmp_path,owned_executable_bytes,traffic,mutation):
