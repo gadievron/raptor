@@ -317,11 +317,21 @@ class TestMint(unittest.TestCase):
             "path_segment": rf"\A{token}-[a-z0-9]{{10}}\Z",
             "js_ident": rf"\A__{token}_[a-z0-9]{{10}}\Z",
             "username": rf"\A{token}_[a-z0-9]{{10}}\Z",
-            "password": rf"\A{token}_[a-z0-9]{{20}}\Z",
+            "password": rf"\A{token}_[a-z0-9]{{10}}A1!\Z",
         }
         self.assertEqual(set(cases), set(MINT_KINDS))
         for kind, pattern in cases.items():
             self.assertRegex(self.p.mint(kind), pattern)
+
+    def test_password_keeps_the_complexity_class(self):
+        # Upper/lower/digit/symbol: target-side password-format
+        # validators must behave as they did with the retired
+        # constants.
+        value = self.p.mint("password")
+        self.assertTrue(any(c.isupper() for c in value))
+        self.assertTrue(any(c.islower() for c in value))
+        self.assertTrue(any(c.isdigit() for c in value))
+        self.assertTrue(any(not c.isalnum() for c in value))
 
     def test_no_semantic_words(self):
         # "canary"/"probe"/"raptor" in a minted value is a signature.

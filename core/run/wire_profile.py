@@ -335,7 +335,11 @@ class WireProfile:
         if kind == "username":
             return f"{token}_{fresh}"
         if kind == "password":
-            return f"{token}_{fresh}{_fresh_entropy()}"
+            # Fixed "A1!" tail preserves the retired probe constants'
+            # complexity class (upper/lower/digit/symbol): target-side
+            # password-format validators behave exactly as before, and
+            # the value still always fails authentication.
+            return f"{token}_{fresh}A1!"
         msg = f"unknown mint kind {kind!r} (valid: {', '.join(MINT_KINDS)})"
         raise ValueError(msg)
 
