@@ -181,6 +181,7 @@
     "core/audit/corpus/tests/test_run_corpus.py": "a2f3be9fca01b281104d4b903cf94f9b73fdd5fbab4ad9441cab66de303dc09f",
     "core/audit/corpus/tests/test_sources.py": "179b6b727cb7eebf83c6988d6a2ea7c25c22114f5c36ba1719050c15459cf65e",
     "core/audit/tests/_compiler_walk_memory.py": "4438b69e8c3fea0bf9df089841d1ac7fddef6e5dc3513ff96ff2061031ab6c68",
+    "core/audit/tests/_healthy_binary_frame_observer.py": "48e392595138d923ebc9237aef123e5a504e67cbf3c550a39efe5d416bf5de8a",
     "core/audit/tests/_live_transport.py": "a412810cd49586c089135eb229bc3353ce8c3b3475b914c2cb41e6366f210fb8",
     "core/audit/tests/_marker_sites.py": "3fa09c3f1cb75db46dcb8b74991d811852225ea6e2660005f6544dbc0296320f",
     "core/audit/tests/_review_keys.py": "c806ab37c4bd611fa0f85a365ed2994d77da7ffbb9f250181a666b7b48644157",
