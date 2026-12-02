@@ -95,8 +95,27 @@ def test_both_pipeline_bundle_owners_forward_original_declarations(owner):
     captures = [node for node in ast.walk(body) if isinstance(node, ast.Assign)
                 and any(isinstance(target, ast.Name) and target.id == "original_declarations" for target in node.targets)]
     assert len(captures) == 1
-    assert isinstance(captures[0].value, ast.Call) and captures[0].value.func.id == "snapshot_callee_declarations"
-    assert isinstance(captures[0].value.args[0], ast.Name) and captures[0].value.args[0].id == "checklist"
+    captured = captures[0].value
+    if owner == "ready_frames":
+        # The source-caller lane intentionally omits generic callee bundles.
+        # Snapshot and consumer must share exactly the same exclusion guard.
+        assert isinstance(captured, ast.IfExp)
+        assert isinstance(captured.body, ast.Constant) and captured.body.value is None
+        bundle_assignment = next(node for node in ast.walk(body)
+            if isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == "bundle" for target in node.targets))
+        assert isinstance(bundle_assignment.value, ast.IfExp)
+        assert isinstance(bundle_assignment.value.body, ast.Constant)
+        assert bundle_assignment.value.body.value is None
+        assert ast.dump(captured.test) == ast.dump(bundle_assignment.value.test)
+        expected_guard = ast.parse("source_caller_keys is not None", mode="eval").body
+        assert ast.dump(captured.test) == ast.dump(expected_guard)
+        assert bundle_assignment.value.orelse is calls[0]
+        captured = captured.orelse
+    assert isinstance(captured, ast.Call) and isinstance(captured.func, ast.Name)
+    assert captured.func.id == "snapshot_callee_declarations"
+    assert len(captured.args) == 1 and not captured.keywords
+    assert isinstance(captured.args[0], ast.Name) and captured.args[0].id == "checklist"
 
 
 def test_declaration_index_owns_primitives_and_bundle_uses_name_lookups_only():
