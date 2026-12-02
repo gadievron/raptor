@@ -325,7 +325,7 @@ def test_pin_survives_body_undo(monkeypatch, tmp_path):
     assert sessions.ENV_SESSION_TOKEN not in os.environ
     assert (base / 'projects' / 'owned-after-undo.json').is_file()
     code = "import json; import core.startup as s; from core.project import project as p, sessions as x; print(json.dumps([str(p.PROJECTS_DIR), str(s.PROJECTS_DIR), str(s.ACTIVE_LINK), str(x.SESSIONS_DIR)]))"
-    reader = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=30)
+    reader = subprocess.run([sys.executable, '-B', '-c', code], capture_output=True, text=True, timeout=30)
     assert reader.returncode == 0, reader.stderr
     assert json.loads(reader.stdout) == [str(base / 'projects'), str(base / 'projects'), str(base / 'projects' / '.active'), str(base / 'sessions.d')]
 
@@ -348,7 +348,7 @@ def test_next_pin_is_fresh():
         directory.mkdir()
         env[key] = str(directory)
     env["PYTHONPATH"] = str(job) + os.pathsep + str(root)
-    args = [sys.executable, "-m", "pytest", "--noconftest", "-c", str(root / "pytest.ini"),
+    args = [sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "--noconftest", "-c", str(root / "pytest.ini"),
             "-p", "core.testing.llm_tripwire"]
     for name, _ in sources:
         args += ["-p", name]

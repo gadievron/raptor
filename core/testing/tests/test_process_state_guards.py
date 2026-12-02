@@ -464,7 +464,7 @@ def test_next_scope_is_private():
         directory.mkdir()
         env[key] = str(directory)
     env["PYTHONPATH"] = str(job) + os.pathsep + str(ROOT)
-    args = [sys.executable, "-m", "pytest", "--noconftest", "-c", str(ROOT / "pytest.ini"),
+    args = [sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "--noconftest", "-c", str(ROOT / "pytest.ini"),
             "-p", "core.testing.llm_tripwire"]
     for name, _ in sources:
         args += ["-p", name]
