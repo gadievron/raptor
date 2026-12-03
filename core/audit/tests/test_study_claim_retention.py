@@ -1,6 +1,7 @@
 """Study context does not grant authority to withdraw prior claims."""
 
 from time import monotonic
+import sys
 
 import pytest
 
@@ -597,12 +598,29 @@ def test_status_change_retally_cancellation_rolls_back_without_double_spend(stud
                 case["result"].reviewed, case["result"].reused_from_prior)
     name = "_untally_outcome_unlocked" if stage == "untally" else "_tally_outcome_unlocked"
     original = getattr(orch, name)
-    def interrupt(*args, **kwargs):
-        original(*args, **kwargs)
-        raise KeyboardInterrupt("owned retally cancellation")
-    monkeypatch.setattr(orch, name, interrupt)
-    with pytest.raises(KeyboardInterrupt, match="owned retally cancellation"):
-        _knowledge_reassess(case, _new_suspicion())
+    counter_code = original.__code__
+    publication_code = orch._publish_study_outcome.__code__
+    previous_profile = sys.getprofile()
+    observed = []
+
+    def interrupt(frame, event, value):
+        if previous_profile is not None:
+            previous_profile(frame, event, value)
+        if (event == "return" and frame.f_code is counter_code
+                and frame.f_back is not None and frame.f_back.f_code is publication_code
+                and frame.f_locals.get("result") is case["result"]):
+            # Interrupt AFTER the real counter mutation, without replacing an
+            # original producer whose identity is an admission dependency.
+            observed.append((stage, case["result"].suspicious))
+            raise KeyboardInterrupt("owned retally cancellation")
+
+    sys.setprofile(interrupt)
+    try:
+        with pytest.raises(KeyboardInterrupt, match="owned retally cancellation"):
+            _knowledge_reassess(case, _new_suspicion())
+    finally:
+        sys.setprofile(previous_profile)
+    assert observed == [(stage, 1 if stage == "tally" else 0)]
     assert case["result"].outcomes[0] is case["prior"]
     assert case["result"].suspicious == 0
     assert (case["result"].clean, case["result"].errors, case["result"].error_counts,
