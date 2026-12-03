@@ -118,8 +118,18 @@ def run_refused(runtime, config, result, leads):
 
 
 @contextmanager
-def original_return_observer(callback):
+def original_return_observer(callback, *, targets=None):
     previous = sys.getprofile()
+    if targets is not None and previous is None:
+        from core.audit.tests._targeted_frame_observer import TargetedFrameObserver
+        targeted = TargetedFrameObserver(callback, targets).start()
+        try:
+            yield
+        finally:
+            targeted.close()
+        return
+    # Preserve the original profiler chain/order and broad API when a prior
+    # profiler exists or the caller has not explicitly supplied exact targets.
     def observe(frame, event, value):
         if previous is not None:
             previous(frame, event, value)
@@ -262,7 +272,7 @@ def test_actual_return_window_changes_cannot_publish(sdk_clients, tmp_path, faul
                 destination.parent.mkdir(parents=True)
                 destination.write_text('{}\n')
         before_rows = native_rows(config)
-        with original_return_observer(actual_return):
+        with original_return_observer(actual_return, targets=[(code, {'call', 'return'})]):
             run_refused(runtime, config, result, [lead])
         assert len(calls) == 1, 'the real original Python witness must have returned'
         assert len(bundle.state['requests']) == 5
@@ -290,7 +300,7 @@ def test_actual_consumption_WAL_failure_retains_unknown_floor_without_new_sdk(sd
                     raise OSError('genuine differential WAL appended; return receipt lost')
                 path = config.target_path/'unit.py'
                 path.write_text(path.read_text()+'# after durable reservation\n')
-        with original_return_observer(after_real_append):
+        with original_return_observer(after_real_append, targets=[(code, {'call', 'return'})]):
             run_refused(runtime, config, result, [lead])
         keys = {(outcome.file,outcome.function,outcome.line) for outcome in originals}
         assert len(fired) == 1 and len(bundle.state['requests']) == 4
@@ -355,7 +365,7 @@ def test_known_post_ACK_refusal_keeps_signed_history_without_visible_or_current_
                     and not fired):
                 fired.append(value)
                 object.__setattr__(owner,'generation',owner.generation+1)
-        with original_return_observer(actual_ack):
+        with original_return_observer(actual_ack, targets=[(code, {'call', 'return'})]):
             run_refused(runtime, config, result, [lead])
         assert len(fired) == 1 and len(bundle.state['requests']) == 5
         assert result.outcomes[0] is originals[0] and originals[0].status == 'clean'
@@ -381,7 +391,7 @@ def test_other_original_occurrence_progresses_after_differential_source_refusal(
                 fired.append(value)
                 path = config.target_path/'unit.py'
                 path.write_text(path.read_text()+'# genuine post-execution drift\n')
-        with original_return_observer(actual_return):
+        with original_return_observer(actual_return, targets=[(code, {'call', 'return'})]):
             run_refused(runtime, config, result, [lead])
         assert len(fired) == 1 and len(bundle.state['requests']) == 5
         context = {'file':'other.py','function':'independent','line_start':1,'line_end':2,
@@ -438,7 +448,7 @@ def test_actual_diagnostic_write_failure_precedes_visible_native_mutation(sdk_cl
                 if path is not None and str(path).endswith('/differential-results.json'):
                     observed.append(frame)
                     raise failure
-        with original_return_observer(stop_original_write), pytest.raises(OSError) as caught:
+        with original_return_observer(stop_original_write, targets=[(code, {'call', 'return'})]), pytest.raises(OSError) as caught:
             run_native(runtime, config, result, [lead])
         assert caught.value is failure and len(observed) == 1
         assert len(bundle.state['requests']) == 5
@@ -463,7 +473,7 @@ def test_original_cancellation_after_actual_WAL_is_primary_and_never_refunded(sd
                     and frame.f_locals.get('body',{}).get('work_id','').startswith('differential:') and not fired):
                 fired.append(value)
                 raise cancellation
-        with original_return_observer(cancel_after_append), pytest.raises(KeyboardInterrupt) as caught:
+        with original_return_observer(cancel_after_append, targets=[(code, {'call', 'return'})]), pytest.raises(KeyboardInterrupt) as caught:
             run_native(runtime, config, result, [lead])
         assert caught.value is cancellation and len(fired) == 1
         assert len(bundle.state['requests']) == 4
@@ -489,7 +499,7 @@ def test_original_copy_return_cannot_supply_new_report_material(sdk_clients, tmp
             if event == 'return' and frame.f_code is code and frame.f_back.f_code is parent and not fired:
                 fired.append(value)
                 value.body += ' forged at the actual clone return'
-        with original_return_observer(changed_copy):
+        with original_return_observer(changed_copy, targets=[(code, {'call', 'return'})]):
             run_refused(runtime,config,result,[lead])
         assert len(fired) == 1 and len(bundle.state['requests']) == 5
         assert all(result.outcomes[index] is originals[index] for index in range(4))
@@ -518,7 +528,7 @@ def test_actual_executor_return_joint_callback_profile_substitution_is_never_cal
                 differential.capture_original_differential_witness_return = fake
                 execution._ORIGINAL_DIFFERENTIAL_BINDING = (fake,fake.__code__,vars(differential))
         try:
-            with original_return_observer(actual_return):
+            with original_return_observer(actual_return, targets=[(fake.__code__, {'call', 'return'}), (code, {'call', 'return'})]):
                 run_refused(runtime,config,result,[lead])
             assert len(fired) == 1 and foreign_calls == []
             assert len(bundle.state['requests']) == 5
@@ -547,7 +557,7 @@ def test_actual_executor_return_rechecks_original_inventory_kind_and_containers(
                 if fault=='kind':config.inventory['files'][0]['items'][0]['kind']='class'
                 elif fault=='files-container':config.inventory['files']=list(config.inventory['files'])
                 else:config.inventory['files'][0]['items']=list(config.inventory['files'][0]['items'])
-        with original_return_observer(actual_return):
+        with original_return_observer(actual_return, targets=[(code, {'call', 'return'})]):
             run_refused(runtime,config,result,[lead])
         assert len(fired)==1 and len(bundle.state['requests'])==5
         assert result.cost_tracker.phases['differential'].calls==1
@@ -573,7 +583,7 @@ def test_actual_executor_return_G_reader_replacement_never_invokes_foreign_callb
                 fired.append(value)
                 setattr(publication,alias,foreign)
         try:
-            with original_return_observer(actual_return):
+            with original_return_observer(actual_return, targets=[(foreign.__code__, {'call', 'return'}), (code, {'call', 'return'})]):
                 run_refused(runtime,config,result,[lead])
             assert len(fired)==1 and foreign_calls==[]
             assert len(bundle.state['requests'])==5
@@ -608,7 +618,7 @@ def test_actual_executor_return_missing_custody_foreign_key_is_refused_before_eq
                 namespace[key]=object()
                 comparisons.clear()  # Exclude deliberate test insertion.
         try:
-            with original_return_observer(actual_return):
+            with original_return_observer(actual_return, targets=[(code, {'call', 'return'})]):
                 run_refused(runtime,config,result,[lead])
             assert len(fired)==1 and comparisons==[]
             assert len(bundle.state['requests'])==5
@@ -653,7 +663,7 @@ def test_actual_primary_reader_return_cannot_rebind_differential_member(sdk_clie
                 elif fault=='receipt-context':object.__setattr__(receipt,'context',dict(original_context))
                 else:setattr(primary.PrimaryReviewInput,'context',property(forbidden_context))
         try:
-            with original_return_observer(actual_return):
+            with original_return_observer(actual_return, targets=[(reader_code, {'call', 'return'})]):
                 run_refused(runtime,config,result,[lead])
             assert len(fired)==1 and callbacks==[]
             assert len(bundle.state['requests'])==4
@@ -687,7 +697,7 @@ def test_actual_primary_projection_reader_substitution_is_not_called(sdk_clients
                 if fault=='alias':publication._read_g_fields=foreign
                 else:reader.__code__=foreign.__code__
         try:
-            with original_return_observer(actual_return):
+            with original_return_observer(actual_return, targets=[(foreign.__code__, {'call', 'return'}), (original_code, {'call', 'return'})]):
                 run_refused(runtime,config,result,[lead])
             assert len(fired)==1 and foreign_calls==[]
         finally:
@@ -715,7 +725,7 @@ def test_copied_primary_receipt_is_not_a_differential_member_grant(sdk_clients,t
                 fired.append(value)
                 publication._g_write(ticket,'receipt',copy(receipt))
         try:
-            with original_return_observer(actual_return):
+            with original_return_observer(actual_return, targets=[(ack_code, {'call', 'return'})]):
                 run_refused(runtime,config,result,[lead])
             assert len(fired)==1 and len(bundle.state['requests'])==4
             assert all(result.outcomes[index] is originals[index] for index in range(4))
