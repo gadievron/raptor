@@ -124,16 +124,19 @@ def test_actual_panel_canonical_retry_uses_new_G_after_only_confirmed_durable_ab
         from core.audit import original_panel_handoff as binding_panel
         binding_capture=binding_panel.capture_original_panel_report.__code__
         binding_write=binding_panel.write_original_panel_report.__code__
-        profile_code_ids={id(code) for code in (canonical,begin,reader,writer,artifact_code,readback_code)}
-        if binding_tamper is not None:profile_code_ids.update((id(binding_capture),id(binding_write)))
+        profile_codes=[canonical,begin,reader,writer,artifact_code,readback_code]
+        if binding_tamper is not None:profile_codes.extend((binding_capture,binding_write))
         if issuance_observations is not None:
             from core.audit import ordinary_generation_transition as generation
             issued_code=generation._register_postprocessing_issuance.__code__
-            profile_code_ids.add(id(issued_code))
+            profile_codes.append(issued_code)
         if live_retry_checks is not None:
             from core.audit import ordinary_generation_transition as generation
             retry_return_code=generation._install_original_panel_retry.__code__
-            profile_code_ids.add(id(retry_return_code))
+            profile_codes.append(retry_return_code)
+        # Strong code references plus identity keys, never CodeType hashing.
+        profile_targets={id(code):code for code in profile_codes}
+        profile_code_ids=set(profile_targets)
         codes=(canonical,same_material)
         def trace(frame,event,value):
             if event=='call':
@@ -309,7 +312,21 @@ def test_actual_panel_canonical_retry_uses_new_G_after_only_confirmed_durable_ab
         # line events outside the exact original canonical writer.
         assert previous is None and previous_threads is None
         assert previous_profile is None and previous_thread_profile is None
-        sys.setprofile(profile);threading.setprofile(profile)
+        targeted_profile=None
+        # These three deliberate profile exceptions depend on CPython disabling
+        # that thread's profile hook on raise. Keep their exact original path.
+        if fault not in ('abort-record-unavailable','postwrite-before-G-CAS','lost-artifact-ACK'):
+            from core.audit.tests._targeted_frame_observer import (
+                AllThreadMonitoringUnavailable, TargetedFrameObserver,
+            )
+            try:
+                targeted_profile=TargetedFrameObserver(profile,
+                    [(code,{'call','return'}) for code in profile_targets.values()],
+                    all_threads=True).start()
+            except AllThreadMonitoringUnavailable:
+                pass
+        if targeted_profile is None:
+            sys.setprofile(profile);threading.setprofile(profile)
         sys.settrace(trace);threading.settrace(trace)
         try:
             if fault=='protected-abort':
@@ -320,7 +337,10 @@ def test_actual_panel_canonical_retry_uses_new_G_after_only_confirmed_durable_ab
                 with isolated_audit_shutdown(orch):result=orch.run_orchestrator(config,review)
         finally:
             sys.settrace(previous);threading.settrace(previous_threads)
-            sys.setprofile(previous_profile);threading.setprofile(previous_thread_profile)
+            if targeted_profile is None:
+                sys.setprofile(previous_profile);threading.setprofile(previous_thread_profile)
+            else:
+                targeted_profile.close()
             if fault=='foreign-owner-lock' and owner_alias:
                 actual_assessment._RUN_OWNER_LOCK=owner_alias[0]
     assert not profile_errors,profile_errors
