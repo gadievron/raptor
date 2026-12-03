@@ -27,6 +27,7 @@ def _no_ack(issued, observation):
         publication._require_original_flow_advisory_ack(issued, observation)
 
 
+@pytest.mark.slow
 def test_original_actual_SDK_advisory_ACK_is_live_distinct_and_not_JSON(sdk_clients, tmp_path):
     with original_two_member_flow(sdk_clients, tmp_path) as (
             runtime, config, bundle, checklist, trace, assemble, owners, quotes):
