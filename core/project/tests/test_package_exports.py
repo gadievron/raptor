@@ -21,7 +21,7 @@ def _python(program, tmp_path):
     env = dict(os.environ, HOME=str(home), XDG_DATA_HOME=str(home / "data"),
                XDG_CACHE_HOME=str(home / "cache"))
     result = subprocess.run(
-        [sys.executable, "-I", "-c",
+        [sys.executable, "-I", "-B", "-c",
          f"import sys\nsys.path.insert(0, {str(ROOT)!r})\n" + textwrap.dedent(program)],
         cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
         capture_output=True, text=True, timeout=30,
@@ -135,3 +135,24 @@ def test_reload_refreshes_cached_public_exports(tmp_path):
                 reload(package)
                 assert getattr(package, name) is original
     """, tmp_path)
+
+
+def test_isolated_public_export_child_preserves_stale_owned_bytecode(tmp_path, monkeypatch):
+    import py_compile
+
+    owned_root = tmp_path / "owned-import-root"
+    owned_root.mkdir()
+    probe = owned_root / "owned_export_probe.py"
+    probe.write_text("value = 1\n", encoding="utf-8")
+    cache = Path(py_compile.compile(
+        str(probe), doraise=True,
+        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH,
+    ))
+    original_cache = cache.read_bytes()
+    probe.write_text("value = 2\n", encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", owned_root)
+    # -I ignores this inherited environment variable. The helper must supply
+    # -B explicitly while still importing the current source, not stale code.
+    monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
+    _python("import owned_export_probe; assert owned_export_probe.value == 2", tmp_path)
+    assert cache.read_bytes() == original_cache
