@@ -464,6 +464,10 @@ def assemble_context(
         "callee_unresolved_files": list(callee_quality.get("unresolved_files", ())),
         "caller_query_failed": bool(caller_quality.get("query_failed")),
         "callee_query_failed": bool(callee_quality.get("query_failed")),
+        "uncertain_callers": bool(caller_quality.get("uncertain_callers")),
+        "callee_method_dispatch": bool(callee_quality.get("has_method_dispatch")),
+        "uncertain_callee_mentions": list(callee_quality.get("uncertain_callee_mentions", ())),
+        "uncertain_callee_mentions_omitted": callee_quality.get("uncertain_callee_mentions_omitted", 0),
     }
     _enrich_callees_with_source(ctx["callees"], target_path, checklist)
     if caller_contract:
@@ -1748,13 +1752,24 @@ def format_context_for_prompt(
                             else "recorded address unavailable")
                 cp.append(f"- `{ident}` ({location}; recorded relation, not execution proof)")
             else:
-                cp.append(f"- `{ident}` (line {line})")
+                relation = c.get("relation_kind")
+                label = ("statically resolved call" if relation == "definitive" else
+                         "possible caller only; dispatch unresolved")
+                cp.append(f"- `{ident}` (line {line}; {label})")
             if c.get("caller_entry"):
                 cp.append("Caller signature and initial setup:")
                 cp.append(_fenced(c["caller_entry"]))
             if c.get("call_site"):
                 cp.append(_fenced(c["call_site"]))
         sections.append(PromptSection("callers", "\n".join(cp), 1))
+
+    graph_quality = ctx.get("call_graph_quality") or {}
+    if graph_quality.get("callee_method_dispatch") or graph_quality.get("uncertain_callee_mentions"):
+        sections.append(PromptSection("callee_dispatch_uncertainty",
+            "\n### Unresolved callee dispatch\nReceiver or lookup dispatch remains unresolved. "
+            "The resolved callee list is incomplete; absence of an implementing body is not "
+            "evidence that a consumer is safe, unsafe, or unavailable. Physical source "
+            "candidates, when supplied, do not establish which implementation executes.", 1))
 
     if ctx.get("callees"):
         cp = ["\n### Callees (1-hop)",
@@ -4528,14 +4543,20 @@ def _find_callers(
             result = callers_of(inventory, target, exclude_test_files=True)
             if quality is not None:
                 quality["unresolved_files"] = tuple(result.unresolved_files)
-            callers = [
-                {
-                    "file": c.file_path,
-                    "name": c.name,
-                    "line_start": c.line,
-                }
-                for c in result.all_callers
-            ]
+            callers = []
+            seen_callers: set[tuple[str, str, int]] = set()
+            for relation, group in (("definitive", result.definitive),
+                                    ("uncertain", result.uncertain),
+                                    ("method_match_overinclusive", result.method_match_overinclusive)):
+                for c in group:
+                    key = (c.file_path, c.name, c.line)
+                    if key in seen_callers:
+                        continue
+                    seen_callers.add(key)
+                    callers.append({"file": c.file_path, "name": c.name,
+                                    "line_start": c.line, "relation_kind": relation})
+            if quality is not None:
+                quality["uncertain_callers"] = bool(result.uncertain or result.method_match_overinclusive)
         except Exception:
             if quality is not None:
                 quality["query_failed"] = True
@@ -4558,6 +4579,7 @@ def _find_callers(
                         "file": edge.get("caller_file", ""),
                         "name": edge.get("caller", ""),
                         "line_start": 0,
+                        "relation_kind": "context_map_candidate",
                     })
 
     return callers
@@ -4596,6 +4618,10 @@ def _find_callees(
             result = callees_of(inventory, source, exclude_test_files=True)
             if quality is not None:
                 quality["unresolved_files"] = tuple(result.unresolved_files)
+            if quality is not None:
+                quality["has_method_dispatch"] = result.has_method_dispatch
+                quality["uncertain_callee_mentions"] = list(result.uncertain[:64])
+                quality["uncertain_callee_mentions_omitted"] = max(0, len(result.uncertain) - 64)
             for c in result.definitive:
                 if isinstance(c, InternalFunction):
                     out.append({
