@@ -475,10 +475,22 @@ def test_original_source_callee_ACK_then_fresh_scalar_caller_actual_outer_run(
                 elif fault in _GUARD_FAULTS:
                     try:result=orch.run_orchestrator(config,reviewer)
                     except (ValueError,primary.SourceFoundationUnavailable) as refusal:
-                        if (fault not in ('scope-final-checker-absent-magic','scope-delivery-foreign','scope-source-class','scope-source-constructor','scope-source-constructor-code','scope-return-class','scope-return-constructor-code','scope-checker-allocator')
-                                or type(refusal) is not primary.SourceFoundationUnavailable
-                                or str(refusal)!='original_ordinary_G_completion_or_publication_unavailable'):
-                            if not str(refusal).startswith('original_callee_'):raise
+                        exact_layout_refusal = (fault in ('class-init','class-setattr')
+                            and type(refusal) is ValueError
+                            and str(refusal)=='ordinary_G_original_layout_changed')
+                        exact_owner_refusal = (fault=='counter-owner'
+                            and type(refusal) is primary.SourceFoundationUnavailable
+                            and str(refusal)=='original_ordinary_G_completion_or_publication_unavailable'
+                            and getattr(refusal,'__notes__',[])==['ordinary_publication_gate_v1:native_not_current'])
+                        exact_issued_refusal = (fault=='counter-issued-row'
+                            and type(refusal) is primary.SourceFoundationUnavailable
+                            and str(refusal)=='original_ordinary_G_durable_commit_unavailable'
+                            and not getattr(refusal,'__notes__',[]))
+                        if not (exact_layout_refusal or exact_owner_refusal or exact_issued_refusal):
+                            if (fault not in ('scope-final-checker-absent-magic','scope-delivery-foreign','scope-source-class','scope-source-constructor','scope-source-constructor-code','scope-return-class','scope-return-constructor-code','scope-checker-allocator')
+                                    or type(refusal) is not primary.SourceFoundationUnavailable
+                                    or str(refusal)!='original_ordinary_G_completion_or_publication_unavailable'):
+                                if not str(refusal).startswith('original_callee_'):raise
                         seen['guard_refusal']=str(refusal)
                 else:result=orch.run_orchestrator(config,reviewer)
         finally:
@@ -516,7 +528,17 @@ def test_original_source_callee_ACK_then_fresh_scalar_caller_actual_outer_run(
         assert receipts[3].owner.generation>receipts[2].owner.generation
         assert all(receipt.unit_lease.closed.is_set() for receipt in receipts)
         selected=next(item for item in result.outcomes if item.function=='caller')
-        assert selected.body==body and selected.status=='suspicious'
+        assert selected.status=='suspicious'
+        if fault=='finding-intake':
+            # The finding intake is reachability-demoted before the fourth
+            # suspicious reply. Same-status candidate publication retains the
+            # selected prior claim/body while joining the new real caller G.
+            assert callee_rows[0].verdict=='suspicious'
+            assert selected.body==callee_rows[0].body==caller_rows[0].body
+            assert 'Actual callee assessment requests its real recursive caller code.' in selected.body
+            assert selected.body.startswith('[reachability gate:')
+        else:
+            assert selected.body==body
         assert selected.evidence_tool=='' and not selected.claim_refutations
         assert seen.get('actual_incomplete_scope') is not None
         assert selected.review_result['review_claims']['source_inputs']['complete'] is False
@@ -531,7 +553,19 @@ def test_original_source_callee_ACK_then_fresh_scalar_caller_actual_outer_run(
         if fault=='scope-checker-allocator':assert seen.get('scope_allocator_denied') is True
         assert callbacks==[]
         assert 1<=len(names)<=2 if fault in ('request-hook-initial','getter-request-return') else len(names)==3
-        assert not callee_rows and not caller_rows
+        assert not caller_rows
+        if fault in ('counter-slot','counter-handoff-stage','counter-ticket-material','counter-descriptor'):
+            # The original durable G ACK precedes the counter/CAS guard fault.
+            # Paid acknowledged DATA survives; the later caller is never admitted.
+            assert len(callee_rows)==1
+            assert callee_rows[0].body.startswith('[reachability gate:')
+            assert 'Actual callee assessment requests its real recursive caller code.' in callee_rows[0].body
+            with pytest.raises(primary.SourceFoundationUnavailable) as unavailable:
+                g.require_original_completion_or_publication(seen['callee_return'])
+            assert type(unavailable.value) is primary.SourceFoundationUnavailable
+            assert str(unavailable.value)=='original_ordinary_G_completion_or_publication_unavailable'
+        else:
+            assert not callee_rows
         assert all(receipt.unit_lease.closed.is_set() for receipt in receipts)
         assert bundle.client.reported_spend_usd>0
         store=bundle.client._attempt_reservation_store
