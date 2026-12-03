@@ -148,10 +148,18 @@ def test_actual_scalar_retry_admission_refusal_retains_prior_DATA_for_final_reso
             else:
                 assert len(issued_markers) == 1
                 assert issued_markers[0][3] is original_failure
-            if fault == 'observe':
+            if fault in ('observe', 'joint-endpoint'):
+                # With no issued refusal marker the final resolver can leave
+                # historical model-clean DATA unchanged. It neither blesses
+                # the foreign retainer nor creates a current native result.
                 orch._resolve_gate_demoted(result, config, None, config.inventory,
                                            available_tools={})
-                assert injected == []
+                assert injected == ([] if fault == 'observe' else [fault])
+                if fault == 'joint-endpoint':
+                    assert callbacks == [] and issued_markers == []
+                    from core.audit.verdict_reuse import outcome_from_entry
+                    with pytest.raises(ValueError, match='ordinary_G_zero_cost_reuse_and_reemission_unsupported'):
+                        outcome_from_entry(initial_row)
             else:
                 with pytest.raises((ValueError, SourceFoundationUnavailable)):
                     orch._resolve_gate_demoted(result, config, None, config.inventory,
