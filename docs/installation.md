@@ -108,7 +108,7 @@ Mounting the release checkout selects the RAPTOR version; the image digest pins
 the tools environment separately. The `latest` image tag refers to that tools
 environment, not to a RAPTOR release. You can pull it with:
 ```bash
-docker pull docker.io/danielcuthbert/raptor:latest@sha256:90a462ba15419745d202ab3116a6ed166874c182548c28710432e634a785a7bf
+docker pull docker.io/danielcuthbert/raptor:latest@sha256:17bb8901dc688e1d5aff75f4e02f2d958019647ce5e9ea8da998225cb5338546
 ```
 
 or build it locally using the included `Dockerfile`:
@@ -143,7 +143,7 @@ To start the published image:
 ```bash
 docker run -it \
   -v "$(pwd):/workspaces/raptor" \
-  docker.io/danielcuthbert/raptor:latest@sha256:90a462ba15419745d202ab3116a6ed166874c182548c28710432e634a785a7bf
+  docker.io/danielcuthbert/raptor:latest@sha256:17bb8901dc688e1d5aff75f4e02f2d958019647ce5e9ea8da998225cb5338546
 ```
 
 To mount a target folder as well:
@@ -151,7 +151,7 @@ To mount a target folder as well:
 docker run -it \
   -v "$(pwd):/workspaces/raptor" \
   -v "/path/to/target-folder:/workspaces/target" \
-  docker.io/danielcuthbert/raptor:latest@sha256:90a462ba15419745d202ab3116a6ed166874c182548c28710432e634a785a7bf
+  docker.io/danielcuthbert/raptor:latest@sha256:17bb8901dc688e1d5aff75f4e02f2d958019647ce5e9ea8da998225cb5338546
 ```
 
 For a locally built image, replace the published image reference in these commands
