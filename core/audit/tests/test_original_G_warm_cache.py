@@ -58,6 +58,7 @@ def cross_run_case(sdk_clients,tmp_path,provider='openai',damage=None):
         assert (target/'unit.py').read_bytes()==before
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('provider',['openai','anthropic'])
 def test_actual_sdk_cache_hit_is_past_DATA_with_zero_new_invoice(sdk_clients,tmp_path,provider):
     with cross_run_case(sdk_clients,tmp_path,provider) as (prior,current):
@@ -97,6 +98,7 @@ def test_actual_cache_hit_without_current_typed_parent_never_forces_paid_replay(
         assert journal.load_entries(config.out_dir,fresh=True)==[]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('field,value',[('body','foreign source callback body'),('status','finding')])
 def test_actual_warm_annotation_physical_callback_cannot_rebaseline_model_DATA(sdk_clients,tmp_path,monkeypatch,field,value):
     from core.audit import ordinary_warm_cache as warm,refutation_source
@@ -120,6 +122,7 @@ def test_actual_warm_annotation_physical_callback_cannot_rebaseline_model_DATA(s
         assert not bundle.client._attempt_reservation_store.pending()
 
 
+@pytest.mark.slow
 def test_actual_warm_constructor_refuses_body_normalizer_epoch_change_after_normalized(sdk_clients,tmp_path,monkeypatch):
     from core.audit import ordinary_warm_cache as warm,evidence_grade
     with cross_run_case(sdk_clients,tmp_path) as (prior,current):
