@@ -2991,9 +2991,9 @@ def _original_panel_bound(name):
             raise ValueError('original_panel_worker_context_definition_changed')
         _check_g_layout(worker_custody[1])
         _check_g_layout(worker_custody[7])
-        for cls,name,descriptor,fn,code,defaults,keywords,namespace,keyword_pin in worker_custody[4]:
+        for cls,prepare_name,descriptor,fn,code,defaults,keywords,namespace,keyword_pin in worker_custody[4]:
             if (type(cls) is not type or type(descriptor) is not classmethod
-                    or type.__getattribute__(cls,'__dict__').get(name) is not descriptor
+                    or type.__getattribute__(cls,'__dict__').get(prepare_name) is not descriptor
                     or descriptor.__func__ is not fn or type(fn) is not FunctionType
                     or fn.__code__ is not code or fn.__defaults__ is not defaults
                     or fn.__kwdefaults__ is not keywords or fn.__globals__ is not namespace
