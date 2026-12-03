@@ -14,6 +14,7 @@ from core.audit import primary_review_input as primary
 from core.audit import findings_export
 from core.audit.llm_review import make_review_fn
 from core.audit.tests.test_original_ordinary_source_producer import SOURCE_ONLY_REVIEW_SCHEMA
+from core.audit.tests._targeted_frame_observer import TargetedFrameObserver
 from core.inventory import save_checklist
 from core.json import save_json
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
@@ -142,12 +143,24 @@ def test_actual_full_run_records_reasoned_advisory_after_final_freeze(
             except BaseException as error:
                 seen.setdefault('observer_errors', []).append((
                     type(error).__name__, str(error)[:320], frame.f_code.co_name))
-        sys.setprofile(observe)
+        frame_observer = None
+        if previous is None:
+            frame_observer = TargetedFrameObserver(observe, (
+                (publication.capture_original_reasoned_export.__code__, {'call'}),
+                (findings_export.export_findings.__code__, {'call'}),
+            )).start()
+        else:
+            # Keep the original all-event chaining semantics for a prior hook.
+            sys.setprofile(observe)
         try:
             with isolated_audit_shutdown(orch):
                 result = orch.run_orchestrator(config, review)
         finally:
-            sys.setprofile(previous)
+            if frame_observer is None:
+                sys.setprofile(previous)
+            else:
+                frame_observer.close()
+        assert sys.getprofile() is previous
     assert not seen.get('observer_errors'), seen.get('observer_errors')
     assert seen.get('observer_conditions'), 'Original final capture/export observer did not run'
     assert all(value for _, value in seen['observer_conditions']), seen['observer_conditions']
