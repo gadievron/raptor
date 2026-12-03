@@ -19,6 +19,7 @@ from core.audit.tests.test_original_ordinary_source_producer import original_nat
 from core.audit.tests.test_original_scalar_continuation_G import seed_and_study, run_actual
 from core.audit.tests.test_ordinary_primary_durable_G import closed_optional_metadata  # noqa: F401
 from core.audit.tests.test_native_ordinary_continuation_producer import actual_json
+from core.audit.tests._targeted_frame_observer import TargetedFrameObserver
 from core.coverage import journal
 from core.coverage.ordinary_commit import row_admitted
 from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
@@ -125,8 +126,18 @@ def test_actual_scalar_retry_admission_refusal_retains_prior_DATA_for_final_reso
                 previous(frame, event, value)
 
         original_failure = None
+        frame_observer = None
         try:
-            sys.setprofile(observe)
+            if previous is None:
+                frame_observer = TargetedFrameObserver(observe, (
+                    *((function.__code__, {'return'}) for function in endpoints),
+                    (marker_code, {'return'}),
+                    (reader_code, {'call'}),
+                    (foreign.__code__, {'call'}),
+                )).start()
+            else:
+                # Callback already chains the prior hook; retain all events.
+                sys.setprofile(observe)
             with pytest.raises((LLMCallAdmissionRefused, LLMBudgetExceededError)) as refusal:
                 run_actual(runtime, config, bundle, result, reservation)
             original_failure = refusal.value
@@ -171,7 +182,11 @@ def test_actual_scalar_retry_admission_refusal_retains_prior_DATA_for_final_reso
                 primary._require_completion_or_publication(prior)
             assert (config.out_dir / 'review-journal.jsonl').read_bytes() == original_journal
         finally:
-            sys.setprofile(previous)
+            if frame_observer is None:
+                sys.setprofile(previous)
+            else:
+                frame_observer.close()
+            assert sys.getprofile() is previous
             endpoint_patch.undo()
             assert callbacks == []
             for value, name, original in reversed(restores):
