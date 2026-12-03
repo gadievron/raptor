@@ -30,6 +30,7 @@ def original_processing_observer(callback):
         sys.setprofile(old)
 
 
+@pytest.mark.slow
 def test_actual_source_only_sdk_has_no_extra_scope_but_real_target_ACK(sdk_clients,tmp_path):
     seen=[]
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
@@ -89,6 +90,7 @@ def test_none_extra_scope_still_rechecks_actual_target_source(sdk_clients,tmp_pa
 
 
 @pytest.mark.parametrize('phase',['refinement','clean-check'])
+@pytest.mark.slow
 def test_real_target_only_generations_seal_without_reviving_old_owner(sdk_clients,tmp_path,monkeypatch,phase):
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
         configure=refinement if phase=='refinement' else clean_check(monkeypatch)
@@ -109,6 +111,7 @@ def test_real_target_only_generations_seal_without_reviving_old_owner(sdk_client
         assert bundle.client._attempt_reservation_store.pending()==[]
 
 
+@pytest.mark.slow
 def test_actual_target_only_postprocessor_keeps_source_proof_and_dependency(sdk_clients,tmp_path):
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
         # No explicit raw concern: retain the actual fallback postprocessor,
@@ -129,6 +132,7 @@ def test_actual_target_only_postprocessor_keeps_source_proof_and_dependency(sdk_
         assert bundle.client._attempt_reservation_store.pending()==[]
 
 
+@pytest.mark.slow
 def test_changed_real_projection_cannot_fall_back_to_target_only(sdk_clients,tmp_path):
     touched=[]
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
