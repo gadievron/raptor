@@ -439,7 +439,8 @@ def test_study_preserves_requested_review_mode(study_case, monkeypatch, multi_mo
     monkeypatch.setattr(orch, "_multi_pass_review", panel_dispatch)
     _knowledge_reassess(case, _new_suspicion())
     assert len(dispatched) == expected
-    assert not dispatched or dispatched == [passes]
+    width = len(case["config"].models) if multi_model else passes
+    assert not dispatched or dispatched == [width]
 
 
 def test_status_change_requires_journal_acknowledgement(study_case, monkeypatch):
