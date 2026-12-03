@@ -931,6 +931,7 @@ class TestOrchestratedRunBinding:
 
     def test_disabled_scorecard_suppresses_the_write(self, tmp_path, sdk_clients) -> None:
         from core.audit.orchestrator import run_orchestrator
+        from core.audit.resume import save_run_config
 
         target, out = self._setup_target(tmp_path)
         # A supplied client requires genuine SDK/accounting bootstrap even
@@ -938,11 +939,15 @@ class TestOrchestratedRunBinding:
         # supplies that owner with scorecard_enabled=False and MockTransport.
         bundle = sdk_clients(run_dir=out, max_calls=1)
         assert bundle.client.config.scorecard_enabled is False
-        result = run_orchestrator(
-            self._config(target, out, llm_client=bundle.client,
-                         llm_budget_client=bundle.client),
-            self._review_fn,
-        )
+        config = self._config(target, out, llm_client=bundle.client,
+                              llm_budget_client=bundle.client)
+        # Persist ordinary current-run dependency options through the same
+        # supported writer used by the CLI before genuine SDK bootstrap.
+        save_run_config(out, {
+            "target_path": str(config.target_path.resolve()),
+            "checkpoint_io_timeout_s": config.checkpoint_io_timeout_s,
+        })
+        result = run_orchestrator(config, self._review_fn)
         assert result.errors == 0
         assert bundle.state["requests"] == []
         assert bundle.client._governed_calls == 0
