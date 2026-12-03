@@ -57,6 +57,9 @@ def captured(tmp_path, monkeypatch):
                 payload = {"status": status, "body": "Owned source review; destination extent is not established.",
                            "hypothesis": concern, "hypotheses": [], "cwe": "CWE-120",
                            "counter_hypothesis": "", "counter_direction": "refutes_vuln",
+                           # This default response asks for no additional material.
+                           # Preserve explicit malformed request controls elsewhere.
+                           "reading_list": [], "language_reference_requests": [],
                            "verdict_rationale": "A model assessment, with no mechanical verification."}
                 parsed = _dict_schema_to_pydantic(schema).model_validate(payload).model_dump()
                 calls.append(status)
