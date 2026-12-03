@@ -248,7 +248,7 @@
     "core/audit/tests/test_max_workers_flag.py": "e70a347a4756c738edb4f04c3bd3d6eb23afb4370aeebb2d87602f5e6b76c3ae",
     "core/audit/tests/test_model_body_markers.py": "71e2fddff844b781705ea5a3441b6cde24e59b04aa360e0d4bf1682301a80ed7",
     "core/audit/tests/test_ordinary_primary_durable_G.py": "04f808f3bb70c581bbd9846ffbeea1695a8c8a49256d181f1a7c1e480d4a97e0",
-    "core/audit/tests/test_original_binary_bootstrap.py": "e7435c89d417dbeed532d5f53c919080cd16d6b6bd408362b852e2b9d9d84877",
+    "core/audit/tests/test_original_binary_bootstrap.py": "1f392c67ec693b25bdd0eef5db378b4a13e3cbfa103ddb46ed89a6e4541d10fb",
     "core/audit/tests/test_original_native_binary_actual_cli.py": "2a37cce67f63f67c43738f633dcd6b3fd44bf72851136c0d95bc9c9e29b5cdf0",
     "core/audit/tests/test_original_native_binary_callee.py": "d65164c882b5d1d2bf67c5086bd4b5a63b7d603320f0492d12d4da6640228918",
     "core/audit/tests/test_original_native_binary_pipeline.py": "c6653dc1181ce2fabd2c61249879e6a2212bd58e9abcbb448bb2d14b0184f73e",
