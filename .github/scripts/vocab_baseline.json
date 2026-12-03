@@ -257,6 +257,16 @@
     "count": 12,
     "kind": "literal"
   },
+  "core/audit/_php_query_slot.py::_FORBIDDEN_FILE_NODES": {
+    "count": 11,
+    "kind": "literal",
+    "note": "Closed tree-sitter PHP syntax-node taxonomy whose presence refuses this limited captured-source observation (namespaces/imports, dynamic variables, globals, include/require/eval); every match demotes to no observation, never grants binding or a verdict. Grammar structure names, not target-name heuristics."
+  },
+  "core/audit/_php_query_slot.py::_record": {
+    "count": 26,
+    "kind": "literal",
+    "note": "Fixed serialization keys of the private captured-source query-operand observation: source hash and physical span/name, assignment/call/operand coordinates, conditional builtin-domain premise, explicit limitations, and four false authority/type/CFG flags. The formatter consumes native producer fields, not this serialized DTO as admission; no expected-label or learned target vocabulary."
+  },
   "core/audit/_util.py::_SECURITY_SINK_TYPES": {
     "count": 12,
     "kind": "literal"
