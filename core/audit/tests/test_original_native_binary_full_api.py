@@ -25,6 +25,7 @@ from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_
 from core.testing.audit_shutdown import isolated_audit_shutdown
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('field',['language','line_start'])
 def test_actual_original_assembler_foreign_baseline_never_calls_comparison(
         sdk_clients,tmp_path,owned_executable_bytes,monkeypatch,field):
@@ -63,6 +64,7 @@ def test_actual_original_assembler_foreign_baseline_never_calls_comparison(
         caps(bundle)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('status',['clean','finding'],ids=['unchanged-gate','actual-gate-correction'])
 def test_actual_raw_binary_full_API_report_and_retirement(
         sdk_clients,tmp_path,owned_executable_bytes,monkeypatch,status):

@@ -53,6 +53,7 @@ def owned_executable_bytes(tmp_path_factory):
     return binary.read_bytes()
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('status',['clean','finding'],ids=['unchanged-gate','actual-gate-correction'])
 def test_actual_cmd_run_binary_lifecycle_report_and_retirement(
         sdk_clients,tmp_path,owned_executable_bytes,monkeypatch,status):

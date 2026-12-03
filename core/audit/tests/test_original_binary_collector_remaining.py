@@ -39,6 +39,7 @@ from core.llm.budget_errors import LLMBudgetExceededError
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('disposition', ['abort', 'owner-conflict'])
 def test_original_binary_pending_abort_or_actual_new_owner(
         sdk_clients, tmp_path, owned_executable_bytes, disposition):
@@ -90,6 +91,7 @@ def test_original_binary_pending_abort_or_actual_new_owner(
         assert module.current() and read.current()
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('disposition', ['wrong-run', 'unsigned'])
 def test_original_binary_actual_returned_ACK_requires_run_and_signature(
         sdk_clients, tmp_path, owned_executable_bytes, disposition):
@@ -126,6 +128,7 @@ def test_original_binary_actual_returned_ACK_requires_run_and_signature(
         assert module.current() and read.current()
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('newer_owner', [False, True], ids=['original-owner', 'preserve-newer-owner'])
 def test_original_binary_failed_preparation_releases_only_its_resource_hold(
         sdk_clients, tmp_path, owned_executable_bytes, newer_owner):
@@ -244,6 +247,7 @@ def two_original_binary_units(sdk_clients, tmp_path, owned_executable_bytes):
                 handle.release()
 
 
+@pytest.mark.slow
 def test_original_binary_pending_collector_allows_unrelated_unit_ACK(
         sdk_clients, tmp_path, owned_executable_bytes):
     with two_original_binary_units(sdk_clients, tmp_path, owned_executable_bytes) as case:

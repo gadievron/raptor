@@ -70,6 +70,7 @@ def paid_once(runtime, bundle, gap):
     caps(bundle)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('disposition', [
     'healthy', 'postappend-material-change', 'artifact-before-write', 'artifact-after-write',
     'wrong-ACK-material',
@@ -146,6 +147,7 @@ def test_original_binary_collector_transaction(
                     journal.require_complete_entries(config.out_dir)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('mutation', ['unsigned-artifact', 'wrong-run'])
 def test_original_binary_commit_data_cannot_supply_foreign_or_unsigned_ACK(
         sdk_clients, tmp_path, owned_executable_bytes, mutation):

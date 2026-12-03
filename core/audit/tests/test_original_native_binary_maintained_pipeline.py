@@ -30,6 +30,7 @@ from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_
 from core.testing.audit_shutdown import isolated_audit_shutdown
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('status',['clean','finding'],ids=['unchanged-gate','actual-gate-correction'])
 def test_actual_maintained_binary_pipeline_report_and_retirement(
         sdk_clients,tmp_path,owned_executable_bytes,monkeypatch,status):
