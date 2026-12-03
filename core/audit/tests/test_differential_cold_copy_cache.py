@@ -58,6 +58,7 @@ def test_late_copy_cache_mutation_is_refused_without_foreign_callbacks(fault):
     assert g._original_differential_definition_current() is True
 
 
+@pytest.mark.slow
 def test_actual_benign_copy_preserves_definition_and_next_sdk_but_not_capability(sdk_clients,tmp_path):
     with native_family(sdk_clients,tmp_path) as case:
         runtime,config,bundle,result,originals,lead,quotes,text=case

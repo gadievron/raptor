@@ -14,6 +14,7 @@ from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_
 from core.coverage.ordinary_commit import KEY
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault',['none','descriptor-copy','review-body','qualification',
     'weaknesses','verification-tier','ticket-copy','reader-alias','processor-alias','collector-alias'])
 def test_actual_G_owned_differential_material_is_not_arbitrary_data(sdk_clients,tmp_path,fault):
@@ -83,6 +84,7 @@ def _local_original_ticket_returns(callback):
         monitoring.free_tool_id(tool)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('phase',['completed','processing','collector'])
 def test_actual_original_ticket_return_cannot_jointly_rebaseline_material(sdk_clients,tmp_path,phase):
     with native_family(sdk_clients,tmp_path) as case:

@@ -137,6 +137,7 @@ def native_rows(config):
     return rows
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('long_body,prior_status', [(False,'clean'), (True,'clean'), (False,'finding')])
 def test_actual_differential_directional_successor_and_once_only_billing(sdk_clients, tmp_path, long_body, prior_status):
     with native_family(sdk_clients, tmp_path, long_body=long_body, prior_status=prior_status) as case:
@@ -184,6 +185,7 @@ def test_actual_differential_directional_successor_and_once_only_billing(sdk_cli
         assert not runtime._reserving
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault', ['copied-outcome', 'missing-ACK', 'source-drift', 'owner-generation', 'unknown', 'governor'])
 def test_original_selection_refuses_before_new_sdk(sdk_clients, tmp_path, fault):
     with native_family(sdk_clients, tmp_path) as case:
@@ -211,6 +213,7 @@ def test_original_selection_refuses_before_new_sdk(sdk_clients, tmp_path, fault)
         assert execution._ORIGINAL_DIFFERENTIAL_RETURN.get() is None
 
 
+@pytest.mark.slow
 def test_original_configured_call_exhaustion_is_not_refunded_or_raised(sdk_clients, tmp_path):
     with native_family(sdk_clients, tmp_path, unit_limit=1) as case:
         runtime, config, bundle, result, originals, lead, quotes, text = case
@@ -222,6 +225,7 @@ def test_original_configured_call_exhaustion_is_not_refunded_or_raised(sdk_clien
         assert not runtime._reserving
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault', ['witness-status', 'witness-body', 'vector', 'source', 'material', 'primary', 'policy', 'proposal-file', 'witness-file'])
 def test_actual_return_window_changes_cannot_publish(sdk_clients, tmp_path, fault):
     with native_family(sdk_clients, tmp_path) as case:
@@ -270,6 +274,7 @@ def test_actual_return_window_changes_cannot_publish(sdk_clients, tmp_path, faul
         assert not runtime._reserving
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault', ['source', 'lost-ACK'])
 def test_actual_consumption_WAL_failure_retains_unknown_floor_without_new_sdk(sdk_clients, tmp_path, fault):
     with native_family(sdk_clients, tmp_path) as case:
@@ -296,6 +301,7 @@ def test_actual_consumption_WAL_failure_retains_unknown_floor_without_new_sdk(sd
         assert not runtime._reserving
 
 
+@pytest.mark.slow
 def test_public_copied_and_foreign_proofs_never_get_authority_or_callbacks(sdk_clients, tmp_path):
     with native_family(sdk_clients, tmp_path) as case:
         runtime, config, bundle, result, originals, lead, quotes, text = case
@@ -311,6 +317,7 @@ def test_public_copied_and_foreign_proofs_never_get_authority_or_callbacks(sdk_c
         assert callbacks == [] and len(bundle.state['requests']) == 4
 
 
+@pytest.mark.slow
 def test_actual_family_validated_relation_gets_distinct_synchronous_G(sdk_clients, tmp_path):
     with native_family(sdk_clients, tmp_path, relation=True) as case:
         runtime, config, bundle, result, originals, lead, quotes, text = case
@@ -334,6 +341,7 @@ def test_actual_family_validated_relation_gets_distinct_synchronous_G(sdk_client
         assert not store.pending() and not runtime._unknown_calls and not runtime._reserving
 
 
+@pytest.mark.slow
 def test_known_post_ACK_refusal_keeps_signed_history_without_visible_or_current_grant(sdk_clients, tmp_path):
     from core.audit.primary_review_input import SourceFoundationUnavailable
     with native_family(sdk_clients, tmp_path) as case:
@@ -360,6 +368,7 @@ def test_known_post_ACK_refusal_keeps_signed_history_without_visible_or_current_
         assert records[0]['fold']['applied'] == 'none'
 
 
+@pytest.mark.slow
 def test_other_original_occurrence_progresses_after_differential_source_refusal(sdk_clients, tmp_path):
     with native_family(sdk_clients, tmp_path) as case:
         runtime, config, bundle, result, originals, lead, quotes, text = case
@@ -388,6 +397,7 @@ def test_other_original_occurrence_progresses_after_differential_source_refusal(
         assert not bundle.client._attempt_reservation_store.pending()
 
 
+@pytest.mark.slow
 def test_actual_sdk_unknown_usage_keeps_hold_and_durable_floor(sdk_clients, tmp_path):
     import httpx
     with native_family(sdk_clients, tmp_path) as case:
@@ -415,6 +425,7 @@ def test_actual_sdk_unknown_usage_keeps_hold_and_durable_floor(sdk_clients, tmp_
         assert not runtime._reserving and execution._ORIGINAL_DIFFERENTIAL_RETURN.get() is None
 
 
+@pytest.mark.slow
 def test_actual_diagnostic_write_failure_precedes_visible_native_mutation(sdk_clients, tmp_path):
     with native_family(sdk_clients, tmp_path) as case:
         runtime, config, bundle, result, originals, lead, quotes, text = case
@@ -439,6 +450,7 @@ def test_actual_diagnostic_write_failure_precedes_visible_native_mutation(sdk_cl
         assert execution._ORIGINAL_DIFFERENTIAL_RETURN.get() is None
 
 
+@pytest.mark.slow
 def test_original_cancellation_after_actual_WAL_is_primary_and_never_refunded(sdk_clients, tmp_path):
     with native_family(sdk_clients, tmp_path) as case:
         runtime, config, bundle, result, originals, lead, quotes, text = case
@@ -463,6 +475,7 @@ def test_original_cancellation_after_actual_WAL_is_primary_and_never_refunded(sd
         assert not runtime._reserving and differential._ACTIVE_DIFFERENTIAL.get() is None
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("boundary",["stage","installer"])
 def test_original_copy_return_cannot_supply_new_report_material(sdk_clients, tmp_path, boundary):
     with native_family(sdk_clients, tmp_path) as case:
@@ -485,6 +498,7 @@ def test_original_copy_return_cannot_supply_new_report_material(sdk_clients, tmp
         assert result.cost_tracker.phases['differential'].calls == 1
 
 
+@pytest.mark.slow
 def test_actual_executor_return_joint_callback_profile_substitution_is_never_called(sdk_clients, tmp_path):
     from types import FunctionType
     with native_family(sdk_clients, tmp_path) as case:
@@ -520,6 +534,7 @@ def test_actual_executor_return_joint_callback_profile_substitution_is_never_cal
             execution._ORIGINAL_DIFFERENTIAL_BINDING = original_binding
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault',['kind','files-container','items-container'])
 def test_actual_executor_return_rechecks_original_inventory_kind_and_containers(sdk_clients,tmp_path,fault):
     with native_family(sdk_clients,tmp_path) as case:
@@ -542,6 +557,7 @@ def test_actual_executor_return_rechecks_original_inventory_kind_and_containers(
         assert not runtime._reserving and execution._ORIGINAL_DIFFERENTIAL_RETURN.get() is None
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('alias',['_original_differential_member_ack_matches','_original_differential_member_ack_current','_original_differential_definition_current'])
 def test_actual_executor_return_G_reader_replacement_never_invokes_foreign_callback(sdk_clients,tmp_path,alias):
     with native_family(sdk_clients,tmp_path) as case:
@@ -570,6 +586,7 @@ def test_actual_executor_return_G_reader_replacement_never_invokes_foreign_callb
             setattr(publication,alias,original)
 
 
+@pytest.mark.slow
 def test_actual_executor_return_missing_custody_foreign_key_is_refused_before_equality(sdk_clients,tmp_path):
     with native_family(sdk_clients,tmp_path) as case:
         runtime,config,bundle,result,originals,lead,quotes,text=case
@@ -605,6 +622,7 @@ def test_actual_executor_return_missing_custody_foreign_key_is_refused_before_eq
             namespace['_DIFFERENTIAL_STATE_CUSTODY']=original
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault',['snapshot-context','snapshot-source','snapshot-runtime','receipt-context','class-property'])
 def test_actual_primary_reader_return_cannot_rebind_differential_member(sdk_clients,tmp_path,fault):
     from core.audit import primary_review_input as primary
@@ -649,6 +667,7 @@ def test_actual_primary_reader_return_cannot_rebind_differential_member(sdk_clie
             object.__setattr__(receipt,'context',original_context)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault',['alias','code'])
 def test_actual_primary_projection_reader_substitution_is_not_called(sdk_clients,tmp_path,fault):
     from core.audit import primary_review_input as primary
@@ -681,6 +700,7 @@ def test_actual_primary_projection_reader_substitution_is_not_called(sdk_clients
         assert not bundle.client._attempt_reservation_store.pending()
 
 
+@pytest.mark.slow
 def test_copied_primary_receipt_is_not_a_differential_member_grant(sdk_clients,tmp_path):
     from core.audit import primary_review_input as primary
     with native_family(sdk_clients,tmp_path) as case:
