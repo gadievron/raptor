@@ -89,6 +89,9 @@ class TestCapValue:
 
 
 class TestMegaRunFullRows:
+    # Real 22k-row end-to-end scale check; small merge/conservation cases
+    # remain in the default tier (test_index_aggregates.py).
+    @pytest.mark.slow
     def test_self_audit_scale_run_merges_as_full_rows(
         self, tmp_path: Path,
     ) -> None:
