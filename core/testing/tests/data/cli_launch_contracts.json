@@ -249,7 +249,7 @@
     "core/audit/tests/test_model_body_markers.py": "71e2fddff844b781705ea5a3441b6cde24e59b04aa360e0d4bf1682301a80ed7",
     "core/audit/tests/test_ordinary_primary_durable_G.py": "04f808f3bb70c581bbd9846ffbeea1695a8c8a49256d181f1a7c1e480d4a97e0",
     "core/audit/tests/test_original_binary_bootstrap.py": "e7435c89d417dbeed532d5f53c919080cd16d6b6bd408362b852e2b9d9d84877",
-    "core/audit/tests/test_original_native_binary_actual_cli.py": "f17309c19cf98ae615a7fab8cee3d1ca266fd072b232c5394c8ecd8e87b6481f",
+    "core/audit/tests/test_original_native_binary_actual_cli.py": "2a37cce67f63f67c43738f633dcd6b3fd44bf72851136c0d95bc9c9e29b5cdf0",
     "core/audit/tests/test_original_native_binary_callee.py": "3fb625c154bb4ef536b5307668547bcbd8f682b3661d38e0cf7d8c55487608cd",
     "core/audit/tests/test_original_native_binary_pipeline.py": "c6653dc1181ce2fabd2c61249879e6a2212bd58e9abcbb448bb2d14b0184f73e",
     "core/audit/tests/test_original_ordinary_source_producer.py": "d29ed4b3df86e85658221a59e0d4f1a2e0b54764d1479d137b9d60cf5b4ad833",
