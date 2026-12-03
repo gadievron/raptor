@@ -12,7 +12,7 @@ from core.build.tests import test_build_artifact_lifecycle as native
 @pytest.mark.parametrize("after,error", [(after, error) for after in (False, True)
                                         for error in (OSError, KeyboardInterrupt, SystemExit)]
                          + [(None, None)])
-def test_native_socket_node_closes_on_bind_failure(tmp_path, after, error):
+def test_native_socket_node_closes_on_bind_failure(tmp_path, after, error, short_socket_dir):
     sockets, closed = [], []
     failure = error("owned native bind failure") if error else None
 
@@ -48,10 +48,10 @@ def test_native_socket_node_closes_on_bind_failure(tmp_path, after, error):
     try:
         if error:
             with pytest.raises(error) as caught:
-                invoke(tmp_path, "socket")
+                invoke(tmp_path, "socket", short_socket_dir)
             assert caught.value is failure
         else:
-            invoke(tmp_path, "socket")
+            invoke(tmp_path, "socket", short_socket_dir)
         assert len(sockets) == 1 and sockets[0].fileno() == -1
         assert closed == sockets
         assert socket.socket is borrowed_factory

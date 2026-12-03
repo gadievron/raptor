@@ -110,7 +110,7 @@ def test_failed_build_reclaims_restricted_output(
 @pytest.mark.parametrize(
     "kind", ["file", "directory", "symlink", "dangling", "fifo", "socket", "missing"]
 )
-def test_cleanup_handles_each_owned_node_without_following_links(tmp_path, kind):
+def test_cleanup_handles_each_owned_node_without_following_links(tmp_path, kind, short_socket_dir):
     import socket
     from core.build.artifacts import cleanup_build_paths
 
@@ -118,7 +118,9 @@ def test_cleanup_handles_each_owned_node_without_following_links(tmp_path, kind)
     outside.mkdir()
     payload = outside / "keep"
     payload.write_text("keep")
-    owned = tmp_path / "owned"
+    # Real AF_UNIX nodes need the maintained short private path, even when
+    # the ordinary owned fixture state is beneath a long TMPDIR.
+    owned = (short_socket_dir if kind == "socket" else tmp_path) / "owned"
     sock = None
     try:
         if kind == "file":
