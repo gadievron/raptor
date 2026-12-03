@@ -1755,7 +1755,7 @@ def format_context_for_prompt(
                 relation = c.get("relation_kind")
                 label = ("statically resolved call" if relation == "definitive" else
                          "possible caller only; dispatch unresolved")
-                cp.append(f"- `{ident}` (line {line}; {label})")
+                cp.append(f"- `{ident}` (line {line}) — {label}")
             if c.get("caller_entry"):
                 cp.append("Caller signature and initial setup:")
                 cp.append(_fenced(c["caller_entry"]))
