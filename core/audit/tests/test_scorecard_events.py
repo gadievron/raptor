@@ -37,6 +37,8 @@ from typing import Any
 
 import pytest
 
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
+
 from core.audit.scorecard_events import (
     buffer_confirmed_findings,
     buffer_event,
@@ -927,18 +929,24 @@ class TestOrchestratedRunBinding:
         cell = next(s for s in stats if s.model == "test-model")
         assert cell.events["self_consistency"].incorrect >= 1
 
-    def test_disabled_scorecard_suppresses_the_write(self, tmp_path) -> None:
+    def test_disabled_scorecard_suppresses_the_write(self, tmp_path, sdk_clients) -> None:
         from core.audit.orchestrator import run_orchestrator
 
         target, out = self._setup_target(tmp_path)
-        disabled_client = SimpleNamespace(
-            scorecard=None,
-            config=SimpleNamespace(scorecard_enabled=False),
-        )
+        # A supplied client requires genuine SDK/accounting bootstrap even
+        # when this callback never calls a model.  The maintained fixture
+        # supplies that owner with scorecard_enabled=False and MockTransport.
+        bundle = sdk_clients(run_dir=out, max_calls=1)
+        assert bundle.client.config.scorecard_enabled is False
         result = run_orchestrator(
-            self._config(target, out, llm_client=disabled_client),
+            self._config(target, out, llm_client=bundle.client,
+                         llm_budget_client=bundle.client),
             self._review_fn,
         )
+        assert result.errors == 0
+        assert bundle.state["requests"] == []
+        assert bundle.client._governed_calls == 0
+        assert bundle.client.reported_spend_usd == 0
         # Events still buffer (cheap, in-memory) …
         assert result.scorecard_events
         # … but the disabled client config suppresses the sidecar
