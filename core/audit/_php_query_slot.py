@@ -102,14 +102,14 @@ def _span(node) -> tuple[int, int]:
     return node.start_byte, node.end_byte
 
 
-def _text(source: bytes, node) -> bytes:
+def _node_bytes(source: bytes, node) -> bytes:
     return source[node.start_byte:node.end_byte]
 
 
 def _variable(source: bytes, node) -> bytes | None:
     if node is None or node.type != "variable_name":
         return None
-    value = _text(source, node)
+    value = _node_bytes(source, node)
     return value if _IDENTIFIER.fullmatch(value) and value not in _RESERVED_LOCALS else None
 
 
@@ -131,7 +131,7 @@ def _parameters(source: bytes, node) -> dict[bytes, bytes] | None:
     for child in children:
         if child.type != "simple_parameter":
             return None
-        raw = _text(source, child)
+        raw = _node_bytes(source, child)
         if b"&" in raw or b"..." in raw or b"=" in raw:
             return None
         name = child.child_by_field_name("name")
@@ -139,7 +139,7 @@ def _parameters(source: bytes, node) -> dict[bytes, bytes] | None:
         variable = _variable(source, name)
         if variable is None or typed is None or variable in result:
             return None
-        result[variable] = _text(source, typed)
+        result[variable] = _node_bytes(source, typed)
     return result
 
 
@@ -147,7 +147,7 @@ def _physical_name(source: bytes, node) -> str | None:
     name = node.child_by_field_name("name")
     if name is None or name.type != "name":
         return None
-    spelling = _text(source, name).decode("ascii")
+    spelling = _node_bytes(source, name).decode("ascii")
     parent = node.parent
     owner = None
     while parent is not None:
@@ -161,7 +161,7 @@ def _physical_name(source: bytes, node) -> str | None:
             field = parent.child_by_field_name("name")
             if field is None or field.type != "name":
                 return None
-            owner = _text(source, field).decode("ascii")
+            owner = _node_bytes(source, field).decode("ascii")
         parent = parent.parent
     return owner + "." + spelling if owner is not None else spelling
 
@@ -169,7 +169,7 @@ def _physical_name(source: bytes, node) -> str | None:
 def _fixed_sql_prefix(source: bytes, node) -> bool:
     if node is None or node.type not in ("string", "encapsed_string"):
         return False
-    raw = _text(source, node)
+    raw = _node_bytes(source, node)
     if len(raw) < 3 or raw[:1] not in (b"'", b'"') or raw[-1:] != raw[:1]:
         return False
     body = raw[1:-1]
@@ -239,7 +239,7 @@ def _observe_numeric_query_slot(
         declarations = [node for node in nodes if node.type in _DECLARATIONS]
         for declaration in declarations:
             name = declaration.child_by_field_name("name")
-            if name is not None and _text(source, name).lower() == b"strlen":
+            if name is not None and _node_bytes(source, name).lower() == b"strlen":
                 return None
         # PHP class/function/method spelling is case-insensitive. A differing
         # case declaration is an ambiguity, not a second unrelated owner.
@@ -277,7 +277,7 @@ def _observe_numeric_query_slot(
             return None
         call = _named(helper)
         if (len(call) != 2 or call[0].type != "name"
-                or _text(source, call[0]).lower() != b"strlen"
+                or _node_bytes(source, call[0]).lower() != b"strlen"
                 or call[1].type != "arguments"):
             return None
         arguments = _named(call[1])
@@ -286,7 +286,7 @@ def _observe_numeric_query_slot(
         input_node = _argument(arguments[0])
         argument = _variable(source, input_node)
         if (argument is None or parameters.get(argument) != b"string"
-                or _text(source, arguments[0]).strip() != argument):
+                or _node_bytes(source, arguments[0]).strip() != argument):
             return None
         if query.type != "member_call_expression":
             return None
@@ -294,7 +294,7 @@ def _observe_numeric_query_slot(
         if len(call) != 3 or call[1].type != "name" or call[2].type != "arguments":
             return None
         receiver = _variable(source, call[0])
-        method = _text(source, call[1]).lower()
+        method = _node_bytes(source, call[1]).lower()
         if receiver is None or parameters.get(receiver) != b"PDO" or method not in (b"exec", b"query"):
             return None
         arguments = _named(call[2])
