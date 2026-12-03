@@ -17,6 +17,7 @@ from core.coverage.ordinary_commit import row_admitted
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
+@pytest.mark.slow
 def test_actual_flow_blocked_wire_allows_unrelated_original_G_ACK(sdk_clients, tmp_path):
     with original_two_member_flow(sdk_clients, tmp_path, include_unrelated=True) as (
             runtime, config, bundle, checklist, trace, assemble, owners, quotes):
