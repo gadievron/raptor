@@ -59,6 +59,7 @@ print('original-binary-cold-bootstrap-and-drift-denial-PASS')
 '''
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('first',[
     'core.audit.orchestrator',
     'core.audit.primary_review_input',
