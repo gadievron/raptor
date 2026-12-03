@@ -46,6 +46,7 @@ def test_wrapper_is_a_caller_in_audit_context_and_both_graph_directions():
     assert helper in callees_of(data, proxy).definitive
     assert _find_callers(data, helper.file_path, helper.name, helper.line) == [{
         "file": "locking/api.c", "name": "proxy", "line_start": 20,
+        "relation_kind": "definitive",
     }]
 
 
