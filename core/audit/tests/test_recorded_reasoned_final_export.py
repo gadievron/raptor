@@ -24,6 +24,7 @@ from core.audit.run_lock import acquire_run_lock
 from core.run import tracked_run, load_run_metadata
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault', [None, 'source-before-capture', 'material-after-capture', 'copy-after-capture'])
 def test_actual_full_run_records_reasoned_advisory_after_final_freeze(
         sdk_clients, tmp_path, monkeypatch, fault):
