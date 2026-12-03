@@ -726,7 +726,8 @@ def test_original_source_callee_never_looks_up_binary_billing(sdk_clients,tmp_pa
     # Run all original healthy source callee/scalar assertions and genuine four
     # SDK requests unchanged; only observe whether the binary endpoint is asked.
     from core.audit.tests.test_original_source_callee_followup import (
-        test_original_source_callee_ACK_then_fresh_scalar_caller_actual_outer_run as original_source_case)
+        test_original_source_callee_ACK_then_fresh_scalar_caller_actual_outer_run as original_source_case,
+        _start_callee_frame_observer)
     calls=[]
     previous=sys.getprofile();previous_thread=threading.getprofile()
     getter_code=publication._original_callee_bound.__code__
@@ -735,11 +736,19 @@ def test_original_source_callee_never_looks_up_binary_billing(sdk_clients,tmp_pa
         if (event=='call' and frame.f_code is getter_code
                 and frame.f_locals.get('name')=='read_original_binary_callee_billing'):
             calls.append(frame.f_locals['name'])
+    # This negative observes the exact retained original getter, not an open
+    # namespace/name family of arbitrary future binary billing functions.
+    # With no prior profiler, use all-thread local events so the delegated
+    # source case can keep its own maintained targeted observer as well.
+    targeted = _start_callee_frame_observer(
+        observe, [(getter_code, {'call'})], previous, previous_thread)
     try:
-        sys.setprofile(observe);threading.setprofile(observe)
         original_source_case(sdk_clients,tmp_path,monkeypatch,None)
     finally:
-        sys.setprofile(previous);threading.setprofile(previous_thread)
+        if targeted is None:
+            sys.setprofile(previous);threading.setprofile(previous_thread)
+        else:
+            targeted.close()
     assert calls==[]
 
 
