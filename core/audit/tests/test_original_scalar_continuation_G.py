@@ -4,6 +4,7 @@ Only model JSON and optional metadata are fixtures. These controls construct no
 lease, owner, completion, generation, reservation or publication receipt.
 """
 from copy import copy
+from core.audit.tests._targeted_frame_observer import TargetedFrameObserver
 import sys
 from time import monotonic
 from pathlib import Path
@@ -25,6 +26,24 @@ from core.coverage import journal
 from core.coverage.ordinary_commit import KEY, row_admitted
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefused
+
+
+def _start_scalar_frame_observer(callback, *, targets, previous):
+    """Keep the original callback/prior chain; bound only the no-prior path.
+
+    Callers retain their own prior-profiler chaining verbatim. Consequently
+    an existing profiler uses the original direct sys.setprofile path rather
+    than chaining it again through TargetedFrameObserver._legacy.
+    """
+    if sys.getprofile() is not previous:
+        raise RuntimeError('scalar observer profile changed before enrollment')
+    if previous is None:
+        observer = TargetedFrameObserver(callback, targets).start()
+        return observer.close
+    sys.setprofile(callback)
+    def close_original_profile():
+        sys.setprofile(previous)
+    return close_original_profile
 
 
 def seed_and_study(runtime, config, bundle, monkeypatch):
@@ -100,11 +119,12 @@ def test_actual_scalar_live_native_completion_then_main_thread_signed_ACK(
                 assert runtime._resume_original_issued_unit(('unit.py','caller',3)) is None
                 assert bundle.client._attempt_reservation_store.pending() == []
                 main_writes.append(ticket)
-        sys.setprofile(observe_main_writer)
+        _stop_observer = _start_scalar_frame_observer(observe_main_writer,
+            targets=[(publication.original_collector_fields.__code__, {'call'})], previous=before_profile)
         try:
             run_actual(runtime,config,bundle,result,reservation)
         finally:
-            sys.setprofile(before_profile)
+            _stop_observer()
         assert main_writes
         outcome, = result.outcomes
         assert outcome is not prior and outcome.status == prior.status == 'clean'
@@ -194,12 +214,13 @@ def test_actual_return_cannot_enrol_copied_or_changed_main_thread_handoff(
                 else:
                     object.__setattr__(reservation.packet,'pass_id',Foreign())
                 changed.append(value)
-        sys.setprofile(observe)
+        _stop_observer = _start_scalar_frame_observer(observe,
+            targets=[(scalar.invoke_original_scalar.__code__, {'return'})], previous=previous_profile)
         try:
             with pytest.raises(ValueError,match='original_scalar_'):
                 run_actual(runtime,config,bundle,result,reservation)
         finally:
-            sys.setprofile(previous_profile)
+            _stop_observer()
             if mutation=='foreign-packet-field':
                 object.__setattr__(reservation.packet,'pass_id',original_pass)
             runtime.fail(reservation,'negative-control-ended')
@@ -365,11 +386,12 @@ def test_actual_closed_unit_main_thread_preCAS_fault_cannot_publish_successor(
                     assert runtime._active.pop(pass_id) is reservation
                 else:
                     (config.target_path/'unit.py').write_bytes(actual_source+b'# after SDK return\n')
-        sys.setprofile(observe)
+        _stop_observer = _start_scalar_frame_observer(observe,
+            targets=[(publication.original_collector_fields.__code__, {'call'})], previous=before)
         try:
             run_actual(runtime,config,bundle,result,reservation)
         finally:
-            sys.setprofile(before)
+            _stop_observer()
             # Restore only original scheduling DATA after observing denial.
             # No owner, unit, completion, invoice or counters are constructed.
             if fault=='lost-result-slot':
@@ -407,12 +429,13 @@ def test_actual_scalar_epoch_copied_storage_cannot_replace_original_enrollment(
                 object.__setattr__(arg,'reasoned_storage',copy(storage))
                 assert publication._reasoned_storage_record(arg) is None
                 seen.append(arg)
-        sys.setprofile(observe)
+        _stop_observer = _start_scalar_frame_observer(observe,
+            targets=[(publication.begin_original_scalar_epoch.__code__, {'return'})], previous=before)
         try:
             with pytest.raises(ValueError,match='original_scalar_original_enrollment_storage_changed'):
                 run_actual(runtime,config,bundle,result,reservation)
         finally:
-            sys.setprofile(before)
+            _stop_observer()
             runtime.fail(reservation,'copied-storage-control-ended')
         assert seen and len(bundle.state['requests'])==2
         assert result.outcomes==[prior] and result.reviewed==result.clean==1
@@ -455,11 +478,12 @@ def test_actual_scalar_post_G_pure_property_denied_without_getter(
                         name='occurrence' if field=='owner-occurrence' else 'registry'
                     local_patch.setattr(target,name,property(getter),raising=False)
                     changed.append((target,name))
-            sys.setprofile(observe)
+            _stop_observer = _start_scalar_frame_observer(observe,
+                targets=[(publication._processed_pure.__code__, {'return'})], previous=before)
             try:
                 run_actual(runtime,config,bundle,result,reservation)
             finally:
-                sys.setprofile(before)
+                _stop_observer()
         # Restore class metadata before unrelated runtime cleanup; this never
         # replaces an issued owner, counter, receipt, lease or physical source.
         runtime.fail(reservation,'post-pure-property-control-ended')
@@ -508,11 +532,12 @@ def test_actual_changed_status_scalar_uses_original_counter_producers(
             if event=='call' and frame.f_code in (original_tally.__code__,original_untally.__code__):
                 assert frame.f_back.f_code is scalar.publish_original_scalar.__code__
                 observed.append(frame.f_code)
-        sys.setprofile(observe)
+        _stop_observer = _start_scalar_frame_observer(observe,
+            targets=[(original_tally.__code__, {'call'}), (original_untally.__code__, {'call'})], previous=before)
         try:
             run_actual(runtime,config,bundle,result,reservation,reviewer=reviewer)
         finally:
-            sys.setprofile(before)
+            _stop_observer()
         outcome,=result.outcomes
         assert outcome is not prior and outcome.status=='suspicious' and prior.status=='clean'
         assert observed==[original_untally.__code__,original_tally.__code__]
@@ -561,11 +586,12 @@ def test_actual_post_G_pure_counter_replacement_never_executes(
                     elif oldkw is None:original.__kwdefaults__={'unexpected':ForeignDefault()}
                     else:oldkw['book_cost']=ForeignDefault()
                     changed.append(True)
-            sys.setprofile(observe)
+            _stop_observer = _start_scalar_frame_observer(observe,
+                targets=[(oldcode, {'call'}), (_foreign_producer.__code__, {'call'}), (publication._processed_pure.__code__, {'return'})], previous=before)
             try:
                 run_actual(runtime,config,bundle,result,reservation,reviewer=reviewer)
             finally:
-                sys.setprofile(before)
+                _stop_observer()
                 original.__code__=oldcode
                 original.__kwdefaults__=oldkw
                 if oldkw is not None:
@@ -609,11 +635,12 @@ def test_actual_scalar_G_reader_replacement_never_executes(
                 else:original.__kwdefaults__={'physical':ForeignDefault()}
                 changed.append(True)
             bundle.state['handler']=actual_wire
-            sys.setprofile(observe)
+            _stop_observer = _start_scalar_frame_observer(observe,
+                targets=[(oldcode, {'call'}), (_foreign_producer.__code__, {'call'})], previous=before)
             try:
                 run_actual(runtime,config,bundle,result,reservation)
             finally:
-                sys.setprofile(before)
+                _stop_observer()
                 original.__code__=oldcode
                 original.__kwdefaults__=oldkw
                 bundle.state['handler']=prior_handler
@@ -640,11 +667,12 @@ def test_actual_non_scalar_G_cannot_invoke_replaced_scalar_reader(
                 patch.setattr(scalar,'original_scalar_writer_current',_foreign_producer)
                 changed.append(True)
             bundle.state['handler']=actual_wire
-            sys.setprofile(observe)
+            _stop_observer = _start_scalar_frame_observer(observe,
+                targets=[(_foreign_producer.__code__, {'call'})], previous=before)
             try:
                 invoke_actual_processor(runtime,config,bundle)
             finally:
-                sys.setprofile(before)
+                _stop_observer()
                 bundle.state['handler']=prior_handler
         assert changed and touched==[] and len(bundle.state['requests'])==1
         assert not journal.load_entries(config.out_dir,fresh=True)
@@ -694,7 +722,8 @@ def test_actual_post_last_G_pure_handoff_and_candidate_mutation_cannot_install(
                 elif mutation=='foreign-status':object.__setattr__(candidate,'status',ForeignStatus())
                 else:object.__setattr__(candidate,'status','suspicious')
                 changed.append(True)
-        sys.setprofile(observe)
+        _stop_observer = _start_scalar_frame_observer(observe,
+            targets=[(publication._processed_pure.__code__, {'return'})], previous=before)
         try:
             if mutation in ('stage','context','reservation'):
                 with pytest.raises(ValueError,match='^original_scalar_handoff_changed$'):
@@ -702,10 +731,93 @@ def test_actual_post_last_G_pure_handoff_and_candidate_mutation_cannot_install(
             else:
                 run_actual(runtime,config,bundle,result,reservation)
         finally:
-            sys.setprofile(before)
+            _stop_observer()
             runtime.fail(reservation,'post-last-G-control-ended')
         assert changed and touched==[]
         assert result.outcomes==[prior] and result.reviewed==result.clean==1 and result.suspicious==0
         assert len(bundle.state['requests'])==3
         assert bundle.client.reported_spend_usd>0 and not bundle.client._attempt_reservation_store.pending()
         assert hooks.original_controller(runtime).state.floor(('unit.py','caller',3))['calls']>=3
+
+
+@pytest.mark.parametrize('raises', [False, True])
+def test_scalar_targeted_observer_retains_actual_frame_return_and_exception(raises):
+    seen = []
+    failure = OSError('owned scalar observer target failure')
+    def selected(value):
+        if raises:
+            raise failure
+        return value
+    code = selected.__code__
+    previous = sys.getprofile()
+    def observe(frame, event, value):
+        if previous is not None:
+            previous(frame, event, value)
+        if frame.f_code is code and event in ('call', 'return'):
+            seen.append((frame, event, value, frame.f_locals['value']))
+    stop = _start_scalar_frame_observer(observe,
+        targets=[(code, {'call', 'return'})], previous=previous)
+    try:
+        if raises:
+            with pytest.raises(OSError) as caught:
+                selected(17)
+            assert caught.value is failure
+        else:
+            assert selected(17) == 17
+    finally:
+        stop()
+    assert sys.getprofile() is previous
+    assert [row[1] for row in seen] == ['call', 'return']
+    assert all(row[0].f_code is code and row[3] == 17 for row in seen)
+    assert seen[-1][2] is None if raises else seen[-1][2] == 17
+
+
+def test_scalar_targeted_observer_prior_profile_chains_once_and_restores():
+    seen = []
+    def selected():
+        return 23
+    code = selected.__code__
+    original = sys.getprofile()
+    def previous(frame, event, value):
+        if frame.f_code is code and event in ('call', 'return'):
+            seen.append(('prior', event))
+    def observe(frame, event, value):
+        previous(frame, event, value)
+        if frame.f_code is code and event in ('call', 'return'):
+            seen.append(('observer', event))
+    try:
+        sys.setprofile(previous)
+        stop = _start_scalar_frame_observer(observe,
+            targets=[(code, {'call', 'return'})], previous=previous)
+        try:
+            assert selected() == 23
+        finally:
+            stop()
+        assert sys.getprofile() is previous
+    finally:
+        sys.setprofile(original)
+    assert seen == [('prior', 'call'), ('observer', 'call'),
+                    ('prior', 'return'), ('observer', 'return')]
+
+
+def test_scalar_targeted_observer_callback_failure_closes_and_keeps_exception():
+    touched = []
+    failure = OSError('owned scalar callback failure')
+    def selected():
+        touched.append('executed')
+    code = selected.__code__
+    previous = sys.getprofile()
+    def observe(frame, event, value):
+        if previous is not None:
+            previous(frame, event, value)
+        if frame.f_code is code and event == 'call':
+            raise failure
+    stop = _start_scalar_frame_observer(observe,
+        targets=[(code, {'call'})], previous=previous)
+    try:
+        with pytest.raises(OSError) as caught:
+            selected()
+        assert caught.value is failure
+    finally:
+        stop()
+    assert touched == [] and sys.getprofile() is previous
