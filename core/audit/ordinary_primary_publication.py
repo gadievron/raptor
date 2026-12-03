@@ -2968,7 +2968,7 @@ def _original_panel_bound(name):
             or mode[1][2] is not weak_gc[15][2]):
         raise ValueError('original_panel_cleanup_mode_definition_changed')
     _check_g_layout(mode[0])
-    aliases,methods,class_layouts=lifetime[22]
+    aliases,methods,class_layouts,worker_custody=lifetime[22]
     for layout in class_layouts:
         _check_g_layout(layout)
     for namespace,alias_name,original in aliases:
@@ -2983,6 +2983,22 @@ def _original_panel_bound(name):
                 or fn.__kwdefaults__ is not keywords or fn.__globals__ is not namespace
                 or (keywords is not None and _pin_tree(_g_builtin_pin(keywords))!=keyword_pin)):
             raise ValueError('original_panel_lifetime_factory_method_changed')
+    if worker_custody is not None:
+        if (type(worker_custody) is not tuple or len(worker_custody)!=10
+                or type(worker_custody[0]) is not type
+                or worker_custody[1][0] is not worker_custody[0]
+                or type(worker_custody[4]) is not tuple or len(worker_custody[4])!=2):
+            raise ValueError('original_panel_worker_context_definition_changed')
+        _check_g_layout(worker_custody[1])
+        _check_g_layout(worker_custody[7])
+        for cls,name,descriptor,fn,code,defaults,keywords,namespace,keyword_pin in worker_custody[4]:
+            if (type(cls) is not type or type(descriptor) is not classmethod
+                    or type.__getattribute__(cls,'__dict__').get(name) is not descriptor
+                    or descriptor.__func__ is not fn or type(fn) is not FunctionType
+                    or fn.__code__ is not code or fn.__defaults__ is not defaults
+                    or fn.__kwdefaults__ is not keywords or fn.__globals__ is not namespace
+                    or (keywords is not None and _pin_tree(_g_builtin_pin(keywords))!=keyword_pin)):
+                raise ValueError('original_panel_worker_context_prepare_changed')
     adapter = _PANEL_SC_CUSTODY[2]
     if (type(adapter) is not tuple or len(adapter) != 6 or type(adapter[0]) is not tuple or len(adapter[0]) != 4
             or type(adapter[1]) is not tuple or len(adapter[1]) != 12

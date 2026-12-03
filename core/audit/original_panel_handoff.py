@@ -224,7 +224,7 @@ def seal_original_panel_producers():
     from concurrent.futures._base import Future
     from concurrent.futures.thread import _WorkItem,ThreadPoolExecutor
     from threading import Condition,Event
-    from types import BuiltinMethodType
+    from types import BuiltinMethodType, CellType
     from .knowledge_runtime import _IssuedUnitLease,_OwnedUnitLease
     from core.coverage.ordinary_commit import _read_g_fields as original_runtime_fields
     from .knowledge_requests import KnowledgeOrigin
@@ -357,13 +357,53 @@ def seal_original_panel_producers():
     aliases=((vars(dispatch),'ThreadPoolExecutor',ThreadPoolExecutor),
         (vars(__import__('concurrent.futures.thread',fromlist=['_WorkItem'])),'_WorkItem',_WorkItem),
         (vars(__import__('concurrent.futures._base',fromlist=['Future'])),'Future',Future))
+    # Python 3.14 inserts the original WorkerContext.run Python frame and
+    # stores an immutable (fn,args,kwargs) task triple on each WorkItem.
+    # Capture that ABI at definition time; never accept an arbitrary wrapper.
+    thread_namespace=vars(__import__('concurrent.futures.thread',fromlist=['_WorkItem']))
+    worker_class=dict.get(thread_namespace,'WorkerContext')
+    worker_custody=None
+    workitem_names=('future','fn','args','kwargs')
+    worker_methods=()
+    if worker_class is not None:
+        if type(worker_class) is not type:
+            raise ValueError('original_panel_worker_context_abi')
+        worker_dictionary=type.__getattribute__(worker_class,'__dict__')
+        prepare=worker_dictionary.get('prepare')
+        executor_prepare=type.__getattribute__(ThreadPoolExecutor,'__dict__').get('prepare_context')
+        if type(prepare) is not classmethod or type(executor_prepare) is not classmethod:
+            raise ValueError('original_panel_worker_context_abi')
+        prepare_rows=tuple((cls,name,descriptor,descriptor.__func__,descriptor.__func__.__code__,
+                descriptor.__func__.__defaults__,descriptor.__func__.__kwdefaults__,
+                descriptor.__func__.__globals__,
+                _snapshot(descriptor.__func__.__kwdefaults__) if descriptor.__func__.__kwdefaults__ is not None else None)
+            for cls,name,descriptor in ((worker_class,'prepare',prepare),
+                (ThreadPoolExecutor,'prepare_context',executor_prepare)))
+        creates=tuple(code for code in prepare.__func__.__code__.co_consts
+            if type(code) is CodeType and code.co_name=='create_context')
+        resolves=tuple(code for code in prepare.__func__.__code__.co_consts
+            if type(code) is CodeType and code.co_name=='resolve_task')
+        run=worker_dictionary.get('run')
+        constructor=type.__getattribute__(_WorkItem,'__dict__').get('__init__')
+        if (type(run) is not FunctionType or len(creates)!=1 or len(resolves)!=1
+                or type(constructor) is not FunctionType
+                or constructor.__code__.co_varnames[:3]!=('self','future','task')):
+            raise ValueError('original_panel_worker_context_abi')
+        worker_custody=(worker_class,_capture_g_layout(worker_class,('initializer','initargs')),
+            run.__code__,run.__globals__,prepare_rows,creates[0],resolves[0],
+            _capture_g_layout(ThreadPoolExecutor,('_create_worker_context','_resolve_work_item_task')),
+            thread_namespace,CellType)
+        workitem_names=('future','task')
+        worker_methods=((worker_class,('__init__','initialize','finalize','run')),)
+        aliases=(*aliases,(thread_namespace,'WorkerContext',worker_class))
     method_rows=tuple((cls,name,fn,fn.__code__,fn.__defaults__,fn.__kwdefaults__,fn.__globals__,
         _snapshot(fn.__kwdefaults__) if fn.__kwdefaults__ is not None else None)
-        for cls,method_names in ((ThreadPoolExecutor,('__init__','submit','_adjust_thread_count','shutdown')),
-            (_WorkItem,('__init__','run')),(Future,('__init__','set_running_or_notify_cancel','set_result','set_exception','cancel','done','add_done_callback','_invoke_callbacks')))
+        for cls,method_names in (((ThreadPoolExecutor,('__init__','submit','_adjust_thread_count','shutdown')),
+            (_WorkItem,('__init__','run')),(Future,('__init__','set_running_or_notify_cancel','set_result','set_exception','cancel','done','add_done_callback','_invoke_callbacks')))+worker_methods)
         for name in method_names for fn in (vars(cls)[name],))
     class_layouts=tuple(_capture_g_layout(cls,()) for cls in
-        (ThreadPoolExecutor,_WorkItem,Future,_OriginalPanelSubmission,_OriginalPanelClaim,_RecordedPanelExport))
+        ((ThreadPoolExecutor,_WorkItem,Future,_OriginalPanelSubmission,_OriginalPanelClaim,_RecordedPanelExport)
+         +((worker_class,)if worker_custody is not None else ())))
     aliases=(*aliases,(globals(),'_OriginalPanelSubmission',_OriginalPanelSubmission),
         (globals(),'_OriginalPanelClaim',_OriginalPanelClaim),
         (globals(),'_RecordedPanelExport',_RecordedPanelExport),
@@ -374,13 +414,15 @@ def seal_original_panel_producers():
     failed_start_cleanup=(GetSetDescriptorType.__get__,_WorkItem,
         type.__getattribute__(_WorkItem,'__dict__')['__dict__'],_WorkItem.run.__code__,
         Future,type.__getattribute__(Future,'__dict__')['__dict__'],
-        Condition,type.__getattribute__(Condition,'__dict__')['__dict__'],type(_LOCK),ref)
+        Condition,type.__getattribute__(Condition,'__dict__')['__dict__'],type(_LOCK),ref,
+        (worker_custody[0],worker_custody[1][3],worker_custody[2],worker_custody[3])
+        if worker_custody is not None else None)
     cleanup=(*cleanup,physical_cleanup,failed_start_cleanup)
     dispatch_cleanup=(_LOCK,_DISPATCH_LIFETIMES,_DISPATCH_LIFETIME_PINS,sys.exception,
         (__import__('core.llm.budget_errors',fromlist=['LLMBudgetExceededError']).LLMBudgetExceededError,
          __import__('core.llm.budget_errors',fromlist=['LLMCallAdmissionRefused']).LLMCallAdmissionRefused),physical_cleanup)
     _LIFETIME_CUSTODY=(dispatch._dispatch_parallel.__code__,Context,Context.get,Context.run,
-        _capture_g_layout(_WorkItem,('future','fn','args','kwargs')),
+        _capture_g_layout(_WorkItem,workitem_names),
         _capture_g_layout(Future,('_condition','_state')),
         _capture_g_layout(_IssuedUnitLease,('lease','runtime','namespace','registry','entry_owner','entry_generation','retired')),
         _capture_g_layout(_OwnedUnitLease,('key','closed')),
@@ -390,7 +432,7 @@ def seal_original_panel_producers():
         (Future,_capture_g_layout(Condition,('_lock',)),type(_LOCK),type.__getattribute__(Future,'__dict__')['__dict__']),
         unit_codes,_capture_g_layout(Event,('_flag',)),event_rows,
         multi_review.build_task_factory.__code__,cleanup,begin_original_panel.__code__,
-        begin_original_member.__code__,(aliases,method_rows,class_layouts),dispatch_cleanup,
+        begin_original_member.__code__,(aliases,method_rows,class_layouts,worker_custody),dispatch_cleanup,
         orchestrator._supersede_prior_outcome.__code__,orchestrator.review_one_function.__code__,
         (Future._invoke_callbacks.__code__,(Future.set_result.__code__,Future.set_exception.__code__),
          _WorkItem.run.__code__,Future.add_done_callback,None,ref),physical_cleanup,
@@ -2694,6 +2736,32 @@ def capture_original_panel_submission(session,task,handle,copied_context,runner)
         state=_session(session)
         original_state=_session_pin(session)
     runtime=state['runtime'];config=state['config'];epoch=state['epoch']
+    worker_custody=_LIFETIME_CUSTODY[22][3]
+    if worker_custody is not None:
+        # The original dispatcher exposes its real constructed executor here,
+        # before submit can invoke either per-instance Python resolver closure.
+        from core.coverage.ordinary_commit import _read_g_fields
+        executor=sys._getframe(1).f_locals.get('ex')
+        executor_fields=_read_g_fields(executor,worker_custody[7])
+        create=executor_fields['_create_worker_context']
+        resolve=executor_fields['_resolve_work_item_task']
+        if (type(create) is not FunctionType or type(resolve) is not FunctionType
+                or create.__code__ is not worker_custody[5]
+                or resolve.__code__ is not worker_custody[6]
+                or create.__globals__ is not worker_custody[8]
+                or resolve.__globals__ is not worker_custody[8]
+                or create.__defaults__ is not None or create.__kwdefaults__ is not None
+                or resolve.__defaults__ is not None or resolve.__kwdefaults__ is not None
+                or resolve.__closure__ is not None
+                or type(create.__closure__) is not tuple
+                or len(create.__closure__)!=3
+                or any(type(cell) is not worker_custody[9] for cell in create.__closure__)
+                or create.__code__.co_freevars!=('cls','initargs','initializer')):
+            raise ValueError('original_panel_executor_context_resolver_changed')
+        cells=tuple(cell.cell_contents for cell in create.__closure__)
+        if (cells[0] is not worker_custody[0] or type(cells[1]) is not tuple
+                or len(cells[1])!=0 or cells[2] is not None):
+            raise ValueError('original_panel_executor_context_resolver_changed')
     context_type,context_get,context_run,workitem_layout,future_layout,unit_layout,lease_layout,unit_reader,normalizer,source_reader=_LIFETIME_CUSTODY[1:11]
     if (type(copied_context) is not context_type or type(task) is not FunctionType
             or task.__code__ not in _codes()[2] or task.__globals__ is not _LIFETIME_CUSTODY[11]
@@ -2872,17 +2940,44 @@ def start_original_panel_task(session,handle):
         raise ValueError('original_panel_task_start_not_original')
     key=_SUBMISSION_CONTEXT.get()
     from core.coverage.ordinary_commit import _read_g_fields
+    worker_custody=_LIFETIME_CUSTODY[22][3]
+    work_frame=frame.f_back
+    worker_frame=None
+    if worker_custody is not None:
+        worker_frame=work_frame
+        work_frame=worker_frame.f_back if worker_frame is not None else None
+        if (worker_frame is None or worker_frame.f_code is not worker_custody[2]
+                or worker_frame.f_globals is not worker_custody[3]
+                or work_frame is None or work_frame.f_code is not _LIFETIME_CUSTODY[13]):
+            raise ValueError('original_panel_task_start_context_or_frame')
+        worker=worker_frame.f_locals.get('self')
+        if type(worker) is not worker_custody[0] or work_frame.f_locals.get('ctx') is not worker:
+            raise ValueError('original_panel_task_start_context_or_frame')
+        worker_fields=_read_g_fields(worker,worker_custody[1])
+        if (worker_fields['initializer'] is not None or type(worker_fields['initargs']) is not tuple
+                or len(worker_fields['initargs'])!=0):
+            raise ValueError('original_panel_task_start_context_or_frame')
     with _LOCK:
         row=_original_submission_row(key);fixed=row[1];state=row[2]
         if (fixed[0] is not session or fixed[6] is not handle or state[1] is not None
                 or state[3] is True or state[5] is True or state[6] is True
-                or frame.f_back is None or frame.f_back.f_code is not _LIFETIME_CUSTODY[13]):
+                or work_frame is None or work_frame.f_code is not _LIFETIME_CUSTODY[13]):
             raise ValueError('original_panel_task_start_context_or_frame')
-        # Context.run is a C frame: the real work-item run is the Python parent.
-        workitem=frame.f_back.f_locals.get('self')
+        # Both supported ABIs retain the actual WorkItem.run frame/future.
+        workitem=work_frame.f_locals.get('self')
         values=_read_g_fields(workitem,_LIFETIME_CUSTODY[4])
-        arguments=values['args'];keywords=values['kwargs'];future=values['future']
-        if (values['fn'] is not fixed[8] or type(arguments) is not tuple or len(arguments)!=2
+        future=values['future']
+        if worker_custody is None:
+            function=values['fn'];arguments=values['args'];keywords=values['kwargs']
+        else:
+            task=values['task']
+            if (type(task) is not tuple or len(task)!=3 or worker_frame.f_locals.get('task') is not task
+                    or worker_frame.f_locals.get('fn') is not task[0]
+                    or worker_frame.f_locals.get('args') is not task[1]
+                    or worker_frame.f_locals.get('kwargs') is not task[2]):
+                raise ValueError('original_panel_task_start_workitem')
+            function,arguments,keywords=task
+        if (function is not fixed[8] or type(arguments) is not tuple or len(arguments)!=2
                 or arguments[0] is not fixed[5] or arguments[1] is not handle
                 or type(keywords) is not dict or len(keywords)!=0
                 or (state[0] is not None and state[0] is not future)):
@@ -2900,7 +2995,7 @@ def start_original_panel_task(session,handle):
             # No closure cell retains WorkItem, Future, fixed tuple or runtime.
             weak_append(weak_queue,(weak_identity,weak_key,pointer))
         work_reference=weak_constructor(workitem,workitem_gone)
-        started=_original_submission_transition(key,row,(future,id(frame),(work_reference,id(frame.f_back)),False,None,False,False,metadata))
+        started=_original_submission_transition(key,row,(future,id(frame),(work_reference,id(work_frame)),False,None,False,False,metadata))
 # Embedded by the owned author script inside bind_original_panel_future.
 # The retained callback is cleanup-only. An actual early set_result from
 # another frame cannot claim original task exit or release its physical row.
@@ -3779,7 +3874,7 @@ def record_original_panel_adoption(outcome,acknowledgement,gap,result):
         dict.__setitem__(pins,id(row),(row,publication_binding))
         lifetime=g._PANEL_LIFETIME_CUSTODY
         if (type(lifetime) is not tuple or len(lifetime)!=34
-                or type(lifetime[22]) is not tuple or len(lifetime[22])!=3
+                or type(lifetime[22]) is not tuple or len(lifetime[22])!=4
                 or type(lifetime[22][0]) is not tuple or len(lifetime[22][0])>16):
             raise ValueError('original_panel_binding_original_custody_changed')
         original_report_custody=None
@@ -3871,7 +3966,7 @@ def record_original_panel_restoration(result,replacement,generation,material):
         if publication_binding is not None:dict.__setitem__(pins,id(row),(row,publication_binding))
         lifetime=g._PANEL_LIFETIME_CUSTODY
         if (type(lifetime) is not tuple or len(lifetime)!=34
-                or type(lifetime[22]) is not tuple or len(lifetime[22])!=3
+                or type(lifetime[22]) is not tuple or len(lifetime[22])!=4
                 or type(lifetime[22][0]) is not tuple or len(lifetime[22][0])>16):
             raise ValueError('original_panel_binding_original_custody_changed')
         original_report_custody=None
@@ -3951,7 +4046,7 @@ def capture_original_panel_report(result,config):
                 issued=dict.get(pins,id(row))
                 lifetime=g._PANEL_LIFETIME_CUSTODY
                 if (type(lifetime) is not tuple or len(lifetime)!=34
-                        or type(lifetime[22]) is not tuple or len(lifetime[22])!=3
+                        or type(lifetime[22]) is not tuple or len(lifetime[22])!=4
                         or type(lifetime[22][0]) is not tuple or len(lifetime[22][0])>16):
                     raise ValueError('original_panel_binding_original_custody_changed')
                 original_report_custody=None
@@ -4037,7 +4132,7 @@ def capture_original_panel_report(result,config):
             with _LOCK:
                 lifetime=g._PANEL_LIFETIME_CUSTODY
                 if (type(lifetime) is not tuple or len(lifetime)!=34
-                        or type(lifetime[22]) is not tuple or len(lifetime[22])!=3
+                        or type(lifetime[22]) is not tuple or len(lifetime[22])!=4
                         or type(lifetime[22][0]) is not tuple or len(lifetime[22][0])>16):
                     raise ValueError('original_panel_binding_original_custody_changed')
                 original_report_custody=None
@@ -4124,7 +4219,7 @@ def capture_original_panel_report(result,config):
         for index,original_row,issued,key,original_receipt,closed in binding_expectations:
             lifetime=g._PANEL_LIFETIME_CUSTODY
             if (type(lifetime) is not tuple or len(lifetime)!=34
-                    or type(lifetime[22]) is not tuple or len(lifetime[22])!=3
+                    or type(lifetime[22]) is not tuple or len(lifetime[22])!=4
                     or type(lifetime[22][0]) is not tuple or len(lifetime[22][0])>16):
                 raise ValueError('original_panel_binding_original_custody_changed')
             original_report_custody=None
@@ -4163,7 +4258,7 @@ def capture_original_panel_report(result,config):
         export=(carrier_reference,result_reference,config_reference,snapshot[2],closed_rows,omitted)
         lifetime=g._PANEL_LIFETIME_CUSTODY
         if (type(lifetime) is not tuple or len(lifetime)!=34
-                or type(lifetime[22]) is not tuple or len(lifetime[22])!=3
+                or type(lifetime[22]) is not tuple or len(lifetime[22])!=4
                 or type(lifetime[22][0]) is not tuple or len(lifetime[22][0])>16):
             raise ValueError('original_panel_binding_original_custody_changed')
         original_report_custody=None
@@ -4217,7 +4312,7 @@ def write_original_panel_report(carrier,result,config):
                 or len(pins)>8192 or any(type(key) is not int for key in dict.keys(pins))):return None
         lifetime=g._PANEL_LIFETIME_CUSTODY
         if (type(lifetime) is not tuple or len(lifetime)!=34
-                or type(lifetime[22]) is not tuple or len(lifetime[22])!=3
+                or type(lifetime[22]) is not tuple or len(lifetime[22])!=4
                 or type(lifetime[22][0]) is not tuple or len(lifetime[22][0])>16):
             raise ValueError('original_panel_binding_original_custody_changed')
         original_report_custody=None
@@ -4505,7 +4600,7 @@ def record_original_caller_panel_adoption(outcome,acknowledgement,gap,result):
         dict.__setitem__(pins,id(row),(row,publication_binding))
         lifetime=g._PANEL_LIFETIME_CUSTODY
         if (type(lifetime) is not tuple or len(lifetime)!=34
-                or type(lifetime[22]) is not tuple or len(lifetime[22])!=3
+                or type(lifetime[22]) is not tuple or len(lifetime[22])!=4
                 or type(lifetime[22][0]) is not tuple or len(lifetime[22][0])>16):
             raise ValueError('original_panel_binding_original_custody_changed')
         original_report_custody=None

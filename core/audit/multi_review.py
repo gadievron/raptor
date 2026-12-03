@@ -362,9 +362,20 @@ def build_task_factory(
                         # exit from the independent pre-enqueue pin and original WorkItem frame. This
                         # is poisoned/revoked cleanup DATA, never a synthetic successful START.
                         parent=None
+                        worker_frame=None
                         if original is None and maps_ok and type(pin) is tuple and len(pin)==3:
-                            getdict,workitem_type,workitem_dictionary,workitem_code,future_type,future_dictionary,condition_type,condition_dictionary,lock_type,weak_reference=failed_start_cleanup
+                            getdict,workitem_type,workitem_dictionary,workitem_code,future_type,future_dictionary,condition_type,condition_dictionary,lock_type,weak_reference,worker_context=failed_start_cleanup
                             parent=current.f_back
+                            worker_frame=None
+                            if worker_context is not None:
+                                worker_frame=parent
+                                parent=worker_frame.f_back if worker_frame is not None else None
+                                if (worker_frame is None or worker_frame.f_code is not worker_context[2]
+                                        or worker_frame.f_globals is not worker_context[3]
+                                        or parent is None or parent.f_code is not workitem_code
+                                        or type(worker_frame.f_locals.get('self')) is not worker_context[0]
+                                        or parent.f_locals.get('ctx') is not worker_frame.f_locals.get('self')):
+                                    parent=None
                             fixed=pin[1]
                             if (pin[0] is key and type(key) is key_type and type(fixed) is tuple and len(fixed)==17
                                     and fixed[0] is original_panel_session and fixed[6] is model
@@ -375,9 +386,25 @@ def build_task_factory(
                                     workraw=getdict(workitem_dictionary,workitem,workitem_type)
                                     if (type(workraw) is dict and len(workraw)<=32
                                             and frozenset(map(id,map(type,dict.keys(workraw)))).issubset((id(str),))):
-                                        arguments=dict.get(workraw,'args');keywords=dict.get(workraw,'kwargs')
+                                        function=arguments=keywords=None
                                         future=dict.get(workraw,'future')
-                                        if (dict.get(workraw,'fn') is fixed[8]
+                                        if worker_context is None:
+                                            function=dict.get(workraw,'fn');arguments=dict.get(workraw,'args');keywords=dict.get(workraw,'kwargs')
+                                        else:
+                                            task_value=dict.get(workraw,'task')
+                                            worker=worker_frame.f_locals.get('self')
+                                            worker_raw=getdict(worker_context[1],worker,worker_context[0])
+                                            if (type(worker_raw) is dict and len(worker_raw)<=32
+                                                    and frozenset(map(id,map(type,dict.keys(worker_raw)))).issubset((id(str),))
+                                                    and dict.get(worker_raw,'initializer') is None
+                                                    and type(dict.get(worker_raw,'initargs')) is tuple and len(dict.get(worker_raw,'initargs'))==0
+                                                    and type(task_value) is tuple and len(task_value)==3
+                                                    and worker_frame.f_locals.get('task') is task_value
+                                                    and worker_frame.f_locals.get('fn') is task_value[0]
+                                                    and worker_frame.f_locals.get('args') is task_value[1]
+                                                    and worker_frame.f_locals.get('kwargs') is task_value[2]):
+                                                function,arguments,keywords=task_value
+                                        if (function is fixed[8]
                                                 and type(arguments) is tuple and len(arguments)==2
                                                 and arguments[0] is fixed[5] and arguments[1] is model
                                                 and type(keywords) is dict and not keywords
@@ -396,6 +423,7 @@ def build_task_factory(
                                                             original=(key,fixed,(future,id(current),
                                                                 (weak_reference(workitem),id(parent)),False,None,True,True,metadata))
                         del parent
+                        del worker_frame
                         if (maps_ok and type(original) is tuple and len(original)==3
                                 and original[0] is key and type(key) is key_type
                                 and type(original[1]) is tuple and len(original[1])==17
