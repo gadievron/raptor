@@ -12,10 +12,16 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from core.audit.gaps import _reuse_block_class, _reuse_ineligibility
+from core.coverage.journal import ReviewJournalEntry
 
 
 def _entry(**kwargs):
     defaults = dict(
+        ts="2026-01-01T00:00:00Z",
+        run_id="legacy-review",
+        file="a.c",
+        function="f",
+        source_hash="0" * 64,
         verdict="clean",
         context_reduced=None,
         provisional=None,
@@ -24,7 +30,7 @@ def _entry(**kwargs):
         clean_basis=None,
     )
     defaults.update(kwargs)
-    return SimpleNamespace(**defaults)
+    return ReviewJournalEntry(**defaults)
 
 
 class TestRetiredProseCleanScreen:
@@ -165,3 +171,12 @@ class TestPreFieldSilenceHeuristics:
             current_strategies_fn=None, current_model=None,
         )
         assert reason is None
+
+
+def test_unsupported_namespace_cannot_supply_cached_completion():
+    entry = SimpleNamespace(verdict="clean", body="Normal review body.")
+    reason = _reuse_ineligibility(
+        entry, "a.c:f",
+        current_strategies_fn=None, current_model=None,
+    )
+    assert reason == "ordinary_G_cached_completion_unsupported"
