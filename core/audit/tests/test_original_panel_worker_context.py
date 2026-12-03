@@ -108,13 +108,29 @@ def test_actual_panel_worker_factory_drift_refuses_before_enqueue(
             prior_material = g._material(prior)
             bundle.state['handler'] = original_wire
             observed, errors, foreign_calls = [], [], []
+            pending_capture, capture_refusals = [], []
             code = panel.capture_original_panel_submission.__code__
             def foreign(*args, **kwargs):
                 foreign_calls.append(True)
                 raise AssertionError('foreign WorkerContext factory executed')
             with monkeypatch.context() as change:
                 def observe(frame, event, value):
-                    if frame.f_code is not code or event != 'call' or observed:
+                    if frame.f_code is not code:
+                        return
+                    if event == 'return' and pending_capture == [id(frame)]:
+                        # The original capture must really refuse the drift.
+                        # Restore global class DATA only after its unwinding,
+                        # so original outer FORCE cleanup can restore prior G.
+                        # A persistent global definition change correctly
+                        # denies even that separately authenticated cleanup.
+                        capture_refusals.append((id(frame), value is None))
+                        if value is not None:
+                            errors.append(('UnexpectedSuccessfulCapture', 'factory drift admitted submission'))
+                        if fault in ('worker-run', 'worker-prepare'):
+                            change.undo()
+                        pending_capture.clear()
+                        return
+                    if event != 'call' or observed:
                         return
                     try:
                         executor = frame.f_back.f_locals['ex']
@@ -128,13 +144,16 @@ def test_actual_panel_worker_factory_drift_refuses_before_enqueue(
                         else:
                             change.setattr(worker[0], 'prepare', classmethod(foreign))
                         observed.append(id(executor))
+                        pending_capture.append(id(frame))
                     except BaseException as error:
                         errors.append((type(error).__name__, str(error)))
-                with _observe_actual(observe, [(code, {'call'})]):
+                with _observe_actual(observe, [(code, {'call', 'return'})]):
                     with pytest.raises((KnowledgeCallRefused, ValueError)):
                         invoke_actual_processor(runtime, config, bundle,
                             prior_result=result, reviewed_outcomes=reviewed)
             assert len(observed) == 1 and errors == [] and foreign_calls == []
+            assert len(capture_refusals) == 1 and capture_refusals[0][1] is True
+            assert pending_capture == []
             assert result.outcomes == [prior] and reviewed['unit.py:caller'] is prior
             assert result.reviewed == result.clean == 1 and result.errors == 0
             assert g._same_material(prior, prior_material)
