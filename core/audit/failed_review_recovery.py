@@ -1042,7 +1042,24 @@ def append_original_failed_DATA(out_dir, entry, outcome, gap, target_path):
 
 
 def retire_original_failed_recoveries(runtime):
-    if type(runtime) is not _RUNTIME_TYPE or _read_g_fields(runtime, _RUNTIME_CLOSE_LAYOUT)['_closed'] is not True:
+    if type(runtime) is not _RUNTIME_TYPE:
+        raise ValueError('failed_recovery_cleanup_requires_original_closed_runtime')
+    # Revocation does not issue authority. An unrelated foreign dictionary key
+    # must neither invoke its hash/equality nor prevent genuine CLOSED cleanup.
+    # Keep the original class/layout and retained C dictionary descriptor checks;
+    # admission paths continue using the stricter whole-record field reader.
+    _check_g_layout(_RUNTIME_CLOSE_LAYOUT)
+    cls, names, _mro, dictionary, _slots, _observed = _RUNTIME_CLOSE_LAYOUT
+    if cls is not _RUNTIME_TYPE or names != ('_closed',) or type(dictionary) is not GetSetDescriptorType:
+        raise ValueError('failed_recovery_cleanup_requires_original_closed_runtime')
+    raw = GetSetDescriptorType.__get__(dictionary, runtime, cls)
+    if type(raw) is not dict or len(raw) > 512:
+        raise ValueError('failed_recovery_cleanup_requires_original_closed_runtime')
+    length = len(raw)
+    pairs = tuple(dict.items(raw))
+    if len(pairs) != length or not any(
+            type(key) is str and key == '_closed' and value is True
+            for key, value in pairs):
         raise ValueError('failed_recovery_cleanup_requires_original_closed_runtime')
     removed = []
     with _LOCK:
