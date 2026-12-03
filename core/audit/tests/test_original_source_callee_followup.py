@@ -554,7 +554,7 @@ def test_original_source_callee_ACK_then_fresh_scalar_caller_actual_outer_run(
         assert callbacks==[]
         assert 1<=len(names)<=2 if fault in ('request-hook-initial','getter-request-return') else len(names)==3
         assert not caller_rows
-        if fault in ('counter-slot','counter-handoff-stage','counter-ticket-material','counter-descriptor'):
+        if fault in ('counter-owner','counter-slot','counter-handoff-stage','counter-ticket-material','counter-issued-row','counter-descriptor'):
             # The original durable G ACK precedes the counter/CAS guard fault.
             # Paid acknowledged DATA survives; the later caller is never admitted.
             assert len(callee_rows)==1
