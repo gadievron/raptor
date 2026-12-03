@@ -98,11 +98,11 @@ provides the tool environment. It does not contain RAPTOR's source; mount your
 working checkout to run the code you are developing:
 
 ```bash
-docker pull docker.io/danielcuthbert/raptor:latest@sha256:17bb8901dc688e1d5aff75f4e02f2d958019647ce5e9ea8da998225cb5338546
+docker pull docker.io/danielcuthbert/raptor:latest@sha256:8c441ebe7a542ad5b3bb88258d746114b628318ff6693ebc3626fa7290bcea4e
 docker run -it \
   -v "$PWD:/workspaces/raptor" \
   -v "/path/to/target-folder:/workspaces/target" \
-  docker.io/danielcuthbert/raptor:latest@sha256:17bb8901dc688e1d5aff75f4e02f2d958019647ce5e9ea8da998225cb5338546
+  docker.io/danielcuthbert/raptor:latest@sha256:8c441ebe7a542ad5b3bb88258d746114b628318ff6693ebc3626fa7290bcea4e
 ```
 
 Run these commands from the checkout; replace the target path with your own or
