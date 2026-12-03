@@ -18,6 +18,7 @@ def _admitted_once(runtime,config,bundle):
     return loaded
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('mutation',['missing_field','negative','bool','missing_role'])
 def test_actual_admitted_G_mutated_before_spend_extraction_never_falls_back(
         sdk_clients,tmp_path,monkeypatch,mutation):
@@ -45,6 +46,7 @@ def test_actual_admitted_G_mutated_before_spend_extraction_never_falls_back(
         assert bundle.client._attempt_reservation_store.pending()==[]
 
 
+@pytest.mark.slow
 def test_original_G_extractor_failure_after_valid_prefix_refuses_partial_floor(
         sdk_clients,tmp_path,monkeypatch):
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
@@ -72,6 +74,7 @@ def test_original_G_extractor_failure_after_valid_prefix_refuses_partial_floor(
         assert bundle.client.reported_spend_usd>0 and bundle.client._attempt_reservation_store.pending()==[]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('kind',[LLMBudgetExceededError,LLMCallAdmissionRefused,KeyboardInterrupt,SystemExit])
 def test_actual_G_extractor_owner_stop_preserves_exact_identity_and_traceback(
         sdk_clients,tmp_path,monkeypatch,kind):
