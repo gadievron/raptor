@@ -21,6 +21,7 @@ class URL:
 """
 
 
+@pytest.mark.slow
 def test_constructor_source_survives_original_corpus_post_model_loop(
         tmp_path, monkeypatch, sdk_clients):
     from core.llm import transcript
