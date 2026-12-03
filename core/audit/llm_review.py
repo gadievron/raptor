@@ -764,7 +764,6 @@ REVIEW_SCHEMA = {
                     },
                     "priority": {
                         "type": "string",
-                        "maxLength": 32,
                         "description": (
                             "Use critical, high, normal or low. Other tags are refused "
                             "as an unresolved knowledge-request loss; they never "

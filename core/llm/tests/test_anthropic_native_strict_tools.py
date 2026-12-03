@@ -577,10 +577,10 @@ def test_managed_native_strict_excludes_other_sdk_routes(
 
 
 @pytest.mark.parametrize('base,withdrawals,expected_hash', [
-    (REVIEW_SCHEMA, False, '95ecf7248039cc4b9a4427e488bd0c0f476ef72b254787cab590e879963d9596'),
-    (REVIEW_SCHEMA_BLIND, False, 'f734da6c34654a4111701dc7eb8f1a6ddec3bb939ad5f9fedfd042d989dfce53'),
-    (REVIEW_SCHEMA, True, '4314661413ce42a852bee22f528076e79cb3b5d1ccc41dc0ad74229039a777bd'),
-    (REVIEW_SCHEMA_BLIND, True, 'bce66fad121c782f5ccd669788077b2af20fd4106a1510547daed72c9490bcbe'),
+    (REVIEW_SCHEMA, False, 'f2aa81ecda8cc222b1a9eab11c7a8d137d415eb6b4d335e1b5f045da84b7fd10'),
+    (REVIEW_SCHEMA_BLIND, False, '4fc4075ca162ebb0f1df256a7a6bd701d3c619928db9705e968eed65e1abf0b7'),
+    (REVIEW_SCHEMA, True, '98ffc05af926f7fe17aba1cdab584ca07eaf97d0324f76bc2bdaae37c19000e7'),
+    (REVIEW_SCHEMA_BLIND, True, '20d1fb47ef2e869a7c1ec94f4fb58993ad9df9b3c5f228df73dbb838edeebea7'),
 ])
 def test_current_declared_review_variants_match_reviewed_transport_manifest(
         base, withdrawals, expected_hash):
@@ -607,3 +607,32 @@ def test_foreign_review_mutation_cannot_inherit_reviewed_transport_proof(mutatio
     with pytest.raises(NativeStrictSchemaUnavailable, match='original owner proof'):
         project_strict_schema(schema)
     assert schema == before
+
+
+@pytest.mark.parametrize('base,withdrawals,previous_hash', [
+    (REVIEW_SCHEMA, False, '95ecf7248039cc4b9a4427e488bd0c0f476ef72b254787cab590e879963d9596'),
+    (REVIEW_SCHEMA_BLIND, False, 'f734da6c34654a4111701dc7eb8f1a6ddec3bb939ad5f9fedfd042d989dfce53'),
+    (REVIEW_SCHEMA, True, '4314661413ce42a852bee22f528076e79cb3b5d1ccc41dc0ad74229039a777bd'),
+    (REVIEW_SCHEMA_BLIND, True, 'bce66fad121c782f5ccd669788077b2af20fd4106a1510547daed72c9490bcbe'),
+])
+def test_optional_study_priority_is_the_only_review_contract_change(base,withdrawals,previous_hash):
+    schema=_withdrawal_schema(base) if withdrawals else deepcopy(base)
+    priority=schema['properties']['reading_list']['items']['properties']['priority']
+    assert priority['type']=='string' and set(priority)=={'type','description'}
+    # Restore ONLY the independently reviewed previous optional enum; the
+    # previous whole-contract digest proves every other node/bound unchanged.
+    schema['properties']['reading_list']['items']['properties']['priority']={
+        'type':'string','enum':['critical','high','normal','low']}
+    import hashlib
+    encoded=json.dumps(schema,sort_keys=True,ensure_ascii=True,separators=(',',':'),allow_nan=False)
+    assert hashlib.sha256(encoded.encode('ascii')).hexdigest()==previous_hash
+
+
+@pytest.mark.parametrize('field,value',[('maxLength',32),('enum',['critical','high','normal','low'])])
+def test_foreign_optional_priority_constraints_do_not_gain_owner_proof(field,value):
+    schema=deepcopy(REVIEW_SCHEMA)
+    schema['properties']['reading_list']['items']['properties']['priority'][field]=value
+    before=deepcopy(schema)
+    with pytest.raises(NativeStrictSchemaUnavailable,match='original owner proof'):
+        project_strict_schema(schema)
+    assert schema==before
