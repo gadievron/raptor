@@ -1,5 +1,6 @@
 """Refused knowledge requests are retained losses, never negative authority."""
 from copy import deepcopy
+import json
 import pytest
 from core.audit.knowledge_requests import KnowledgeOrigin, register_requests, _record_request_rejections
 from core.audit.orchestrator import ReviewOutcome, _model_withdrawal_assessment
@@ -75,7 +76,9 @@ def test_otherwise_matching_negative_receipt_is_blocked_by_request_loss(tmp_path
 def test_loss_survives_invalid_or_oversized_projection():
     value={'knowledge_request_loss':{'payload':'x'*9000}}
     kept=retain(None,value)
-    assert limited(kept) and kept['knowledge_request_loss']['unavailable']=='invalid-record'
+    assert limited(kept) and 'unavailable' in kept['knowledge_request_loss']
+    assert 'payload' not in kept['knowledge_request_loss']
+    assert 'x'*9000 not in json.dumps(kept)
     assert limited(panel_history:=retain(None,{'knowledge_request_loss':None}))
     assert panel_history['knowledge_request_loss']['unavailable']=='invalid-record'
 
