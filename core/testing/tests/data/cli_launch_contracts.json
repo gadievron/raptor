@@ -320,7 +320,7 @@
     "core/concepts/tests/test_promotion_lock.py": "b87ad71886dd70727077a2d926c63b021af96982ccb43a1dad6e63ab95088744",
     "core/concepts/tests/test_study_budget.py": "70c1b862552a9b5831c0719a8b7e75b576c522741a13794811c7bf84aea4322b",
     "core/concepts/tests/test_study_copyfail.py": "a3c3a439677bfd1fdfc8c130d782901a4d73294a1e294966bf97b42464609374",
-    "core/concepts/tests/test_study_error_imports.py": "01f9dedbcfc52dc3e160887b985a44a72095667aec3e007fb0fbb60069f99704",
+    "core/concepts/tests/test_study_error_imports.py": "b9e92a65e7e03e9ef9fe463f37cf3c1a9f85e3c3ec0bd98b6808b3f4672461cd",
     "core/concepts/tests/test_study_failure_record.py": "34e50879f7e5effa8540f3ef08182a60ac002db34ab7806b2a9ac5d301e4d574",
     "core/concepts/tests/test_study_loop.py": "4346a8a297be957ae87f6f861ea83f981db6a135cf998dca195562b0d112a77c",
     "core/concepts/tests/test_study_loop_exit_contract.py": "9a144d5c8cb011db6254d69ae92915138b301b8bdaa0ca5fac05f25f368bb452",
@@ -15116,7 +15116,7 @@
     {
       "path": "core/concepts/tests/test_study_error_imports.py",
       "scope": "test_error_paths_stay_sdk_free",
-      "signature": "0cc7497204c7f6db1e94467d557839e7c9f8ddbf94040a7957064864a7049650",
+      "signature": "3384429570cf6995734ad95f0570da56e4e98ef41da82a39e49e6e3c01d2f1e8",
       "count": 1,
       "contract": "standalone",
       "purpose": "core/concepts/tests/test_study_error_imports.py:test_error_paths_stay_sdk_free: standard launch owner; custom signing homes are explicit where artefacts cross processes."
