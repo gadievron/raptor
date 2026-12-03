@@ -41,7 +41,7 @@ def _isolate_scorecard(tmp_path):
         yield
 
 
-def _run(args, tmp_path, models=None, timeout=120, **kwargs):
+def _run(args, tmp_path, models=None, timeout=120, *, log_dir=None, **kwargs):
     """Run raptor-llm-ask hermetically against a temp models config."""
     import os
     env = {k: v for k, v in os.environ.items() if k not in _AMBIENT_SIGNALS}
@@ -51,8 +51,22 @@ def _run(args, tmp_path, models=None, timeout=120, **kwargs):
     if models is not None:
         cfg.write_text(json.dumps({"models": models}))
     env["RAPTOR_CONFIG"] = str(cfg)
+    command = [sys.executable, str(LLM_ASK), *args]
+    if log_dir is not None:
+        # Seed the actual class-owned audit destination in an isolated child;
+        # RAPTOR_OUT_DIR does not change RaptorConfig.LOG_DIR.
+        bootstrap = (
+            "import runpy,sys; from pathlib import Path; "
+            "sys.path.insert(0,sys.argv[1]); "
+            "from core.config import RaptorConfig; "
+            "RaptorConfig.LOG_DIR=Path(sys.argv[2]); "
+            "sys.argv=sys.argv[3:]; "
+            "runpy.run_path(sys.argv[0],run_name='__main__')"
+        )
+        command = [sys.executable, "-B", "-c", bootstrap,
+                   str(REPO_ROOT), str(log_dir), str(LLM_ASK), *args]
     return run_standalone_cli(
-        [sys.executable, str(LLM_ASK), *args],
+        command,
         capture_output=True, text=True, timeout=timeout, env=env,
         cwd=str(tmp_path), **kwargs,
     )
@@ -73,11 +87,17 @@ def test_show_primary_prints_default_resolution_and_exits_zero(tmp_path):
     assert not (tmp_path / "out").exists()
 
 
-def test_show_primary_surfaces_config_warnings_on_stderr(tmp_path):
+@pytest.mark.parametrize("file_level", [None, "DEBUG"])
+def test_show_primary_surfaces_config_warnings_on_stderr(tmp_path, monkeypatch, file_level):
     # The probe exists to diagnose misrouted resolution, so config
     # warnings (here: an unknown role) must stay visible by default
     # while stdout stays a single parseable line.
-    proc = _run(["--show-primary"], tmp_path, models=[
+    if file_level is None:
+        monkeypatch.delenv("RAPTOR_LOG_FILE_LEVEL", raising=False)
+    else:
+        monkeypatch.setenv("RAPTOR_LOG_FILE_LEVEL", file_level)
+    log_dir = tmp_path / "installation-logs"
+    proc = _run(["--show-primary"], tmp_path, log_dir=log_dir, models=[
         {"provider": "gemini", "model": "gemini-2.5-pro",
          "api_key": "test-key"},
         {"provider": "gemini", "model": "gemini-2.5-flash",
@@ -86,6 +106,7 @@ def test_show_primary_surfaces_config_warnings_on_stderr(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout == "gemini/gemini-2.5-pro\n"
     assert "unknown role" in proc.stderr, proc.stderr
+    assert not log_dir.exists(), "resolution probe created an audit log"
 
 
 def test_show_primary_rejects_explicit_model(tmp_path):

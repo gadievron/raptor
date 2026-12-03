@@ -164,7 +164,29 @@ def main() -> int:
             encoding="utf-8", errors="replace")
 
     # Resolve setup in the trusted parent before constructing any client.
-    from core.llm.config import LLMConfig
+    if args.show_primary:
+        from core.logging import _OwnerOnlyFileHandler
+
+        # A resolution probe reports warnings on stderr, without creating an
+        # audit file in the installation. Hold the delayed handler above its
+        # initialization DEBUG record until its owned instance is detached.
+        previous_file_level = os.environ.get("RAPTOR_LOG_FILE_LEVEL")
+        os.environ["RAPTOR_LOG_FILE_LEVEL"] = "CRITICAL"
+        try:
+            from core.llm.config import LLMConfig
+
+            probe_logger = logging.getLogger("raptor")
+            for handler in tuple(probe_logger.handlers):
+                if type(handler) is _OwnerOnlyFileHandler:
+                    probe_logger.removeHandler(handler)
+                    handler.close()
+        finally:
+            if previous_file_level is None:
+                os.environ.pop("RAPTOR_LOG_FILE_LEVEL", None)
+            else:
+                os.environ["RAPTOR_LOG_FILE_LEVEL"] = previous_file_level
+    else:
+        from core.llm.config import LLMConfig
 
     if quiet:
         # The probe's whole point is diagnosing a misrouted default

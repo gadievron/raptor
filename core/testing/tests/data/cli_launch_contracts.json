@@ -433,7 +433,7 @@
     "core/llm/tests/test_http_pool.py": "80090f9a5ca398a6398b692b0c648d99a9df08c2ece336c25a16a2ea7bb8a42a",
     "core/llm/tests/test_lazy_sdk_availability.py": "d8247545fede8f48b2c95e2b2a756edfb8dff8a8456c954154af4cd5d69f4603",
     "core/llm/tests/test_llm_ask_json_lane_scrub.py": "c0680f40c33d606140d3e5917162a1199824ac5259a08f773fee336d08285e56",
-    "core/llm/tests/test_llm_ask_show_primary.py": "c65bfd91aafc8750247fada878454b545aa8bc48b0d97376e4a750553fd10cde",
+    "core/llm/tests/test_llm_ask_show_primary.py": "d69cd95a44e41d5030472ae7d725e7374da2582e9ea227781e45ec8a2c016cca",
     "core/llm/tests/test_prepared_attempt_reservation.py": "422e8349f0e7d3fddb565a93d9791b8ea951851b77a07cea212d99a92702d8f4",
     "core/llm/tests/test_system_prompt_cache_lifecycle.py": "cfe84c7b21b813c99e1be7e36400eecb0ebf3e0f6fda3f6570e57bfe1a2cb815",
     "core/llm/tests/test_understand_cli_shim.py": "0ba1b5a3ba6d2eb1059cd419e396498e2dca77e82fbd328fe13340e9f316e429",
@@ -19380,10 +19380,10 @@
     {
       "path": "core/llm/tests/test_llm_ask_show_primary.py",
       "scope": "_run",
-      "signature": "78f972b1fc3bbf153bf0640b45c7654dd512937fa45a02f8c08e02eeecc9bbc7",
+      "signature": "b2c4dc4a9f24b66d8b808ea17c35a12214fdd6ff20b7248af688d2b87f024bc6",
       "count": 1,
       "contract": "standalone",
-      "purpose": "core/llm/tests/test_llm_ask_show_primary.py:_run: standard launch owner; custom signing homes are explicit where artefacts cross processes."
+      "purpose": "Standalone actual CLI resolution; optional test-owned runpy bootstrap seeds only LOG_DIR, preserves real script/main and owned launch state; no provider request."
     },
     {
       "path": "core/llm/tests/test_llm_ask_show_primary.py",
@@ -19412,7 +19412,7 @@
     {
       "path": "core/llm/tests/test_llm_ask_show_primary.py",
       "scope": "test_show_primary_surfaces_config_warnings_on_stderr",
-      "signature": "aed9b2ffc929e8d49bd6978fad4777145b737867f34e5cc0a79cb387dd7e9492",
+      "signature": "103a172d8a30b90169bccf0af246bd36a424cf1bae1ed633d38f9b8a34da4379",
       "count": 1,
       "contract": "standalone",
       "purpose": "core/llm/tests/test_llm_ask_show_primary.py:test_show_primary_surfaces_config_warnings_on_stderr: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
