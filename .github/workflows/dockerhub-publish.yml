@@ -109,12 +109,11 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      id-token: write
-      attestations: write
     outputs:
       published: ${{ steps.publish.outputs.published }}
       digest: ${{ steps.publish.outputs.digest }}
       published_at: ${{ steps.publish.outputs.published_at }}
+      evidence_digest: ${{ steps.evidence_checksums.outputs.digest }}
     steps:
       # Validate the dispatch input BEFORE checkout — an arbitrary
       # ref string must never flow into checkout's `ref:` field
@@ -411,40 +410,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/write_sbom_checksums.py --audit-dir "${RUNNER_TEMP}/container-sbom"
-
-      - name: Attest container evidence checksums
-        id: evidence_attestation
-        if: always() && steps.evidence_checksums.outcome == 'success'
-        continue-on-error: true
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/container-sbom/evidence-checksums.sha256
-          push-to-registry: false
-
-      - name: Retain evidence signature bundle
-        id: retain_attestation
-        if: always() && steps.evidence_attestation.outcome == 'success'
-        continue-on-error: true
-        env:
-          BUNDLE_PATH: ${{ steps.evidence_attestation.outputs.bundle-path }}
-        run: |
-          set -euo pipefail
-          test -s "$BUNDLE_PATH"
-          cp -- "$BUNDLE_PATH" "${RUNNER_TEMP}/container-sbom/evidence-attestation.jsonl"
-
-      - name: Report evidence authentication status
-        if: always() && steps.export_image.outcome == 'success'
-        env:
-          ATTESTATION_OUTCOME: ${{ steps.retain_attestation.outcome }}
-        run: |
-          set -euo pipefail
-          if [[ "$ATTESTATION_OUTCOME" == 'success' ]]; then
-            echo 'Evidence checksums and signature bundle are included in the container-sbom download.' >> "$GITHUB_STEP_SUMMARY"
-            echo 'The signature authenticates the producing workflow; it does not certify coverage or upstream build provenance.' >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo '::warning::Container evidence authentication unavailable; do not treat the download as authenticated.'
-            echo 'Evidence authentication unavailable. The download may contain partial or unsigned evidence.' >> "$GITHUB_STEP_SUMMARY"
-          fi
+          checksum_digest=$(sha256sum "${RUNNER_TEMP}/container-sbom/evidence-checksums.sha256" | cut -d ' ' -f 1)
+          printf 'digest=sha256:%s\n' "$checksum_digest" >> "$GITHUB_OUTPUT"
 
       - name: Retain container SBOM and notice evidence
         continue-on-error: true
@@ -509,6 +476,64 @@ jobs:
           echo "digest=$exported_digest" >> "$GITHUB_OUTPUT"
           echo "published_at=$(date -u +%s)" >> "$GITHUB_OUTPUT"
           echo "published=true" >> "$GITHUB_OUTPUT"
+
+  authenticate-evidence:
+    needs: build-push
+    if: always() && needs.build-push.outputs.evidence_digest != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Signing/retention availability must not revoke a verified publication.
+    continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Attest container evidence checksums
+        id: evidence_attestation
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: evidence-checksums.sha256
+          subject-digest: ${{ needs.build-push.outputs.evidence_digest }}
+          push-to-registry: false
+
+      - name: Retain evidence signature bundle
+        id: retain_attestation
+        if: always() && steps.evidence_attestation.outcome == 'success'
+        continue-on-error: true
+        env:
+          BUNDLE_PATH: ${{ steps.evidence_attestation.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          test -s "$BUNDLE_PATH"
+          mkdir -p "${RUNNER_TEMP}/container-sbom-authentication"
+          cp -- "$BUNDLE_PATH" "${RUNNER_TEMP}/container-sbom-authentication/evidence-attestation.jsonl"
+
+      - name: Upload evidence authentication bundle
+        id: retain_authentication
+        if: steps.retain_attestation.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: container-sbom-authentication
+          path: ${{ runner.temp }}/container-sbom-authentication/evidence-attestation.jsonl
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Report evidence authentication status
+        if: always()
+        env:
+          ATTESTATION_OUTCOME: ${{ steps.retain_authentication.outcome }}
+        run: |
+          set -euo pipefail
+          if [[ "$ATTESTATION_OUTCOME" == 'success' ]]; then
+            echo 'The signature bundle is in container-sbom-authentication from this run; verify it against the original container-sbom checksum manifest.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'The signature authenticates the producing workflow; it does not certify coverage or upstream build provenance.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '::warning::Container evidence authentication unavailable; do not treat the download as authenticated.'
+            echo 'Evidence authentication unavailable. The download may contain partial or unsigned evidence.' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   update-image-docs:
     needs: [scope, build-push]

@@ -28,7 +28,7 @@ CHAIN_STEP_IDS = {
     "EVIDENCE_CHECKSUMS_OUTCOME": "evidence_checksums",
 }
 UNGATED_AUTH_OR_RETENTION_STEP_IDS = {
-    "uv_attestation", "evidence_attestation", "retain_attestation",
+    "uv_attestation",
 }
 
 
@@ -195,7 +195,7 @@ def test_publication_gate_covers_every_evidence_producing_step():
     artifact upload.
     """
     workflow = (ROOT / ".github/workflows/dockerhub-publish.yml").read_text()
-    builder = workflow.split("  update-image-docs:\n", 1)[0]
+    builder = workflow.split("  build-push:\n", 1)[1].split("  authenticate-evidence:\n", 1)[0]
     steps = re.findall(r"^      - name: ([^\n]+)\n(.*?)(?=^      - name: |\Z)", builder, re.MULTILINE | re.DOTALL)
     assert steps, "no steps parsed from the build-push job"
     swallowing_ids = set()

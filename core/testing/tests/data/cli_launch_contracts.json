@@ -84,7 +84,7 @@
     ".github/tests/test_container_chromium.py": "82d35b9b1abc2ca0e4f190876b8cbb30ae497c45e7aa98efe10843df44be205c",
     ".github/tests/test_container_npm_notices.py": "8432196c4380b70fb73d28fdcd4a6cc949916b075921317668b5b1e3eaf78132",
     ".github/tests/test_container_python_notices.py": "7e5434c4f8faa18a3b45e3544afcb6ca1b90f47c911f41f427a68b08dd990da4",
-    ".github/tests/test_container_sbom_reporting_workflow.py": "4da294b1f1064e19425deaea718db1d3ca2b22ddb80274bba830598d6c680318",
+    ".github/tests/test_container_sbom_reporting_workflow.py": "d512143d7d6fbab7b43424ffeafb246553c45149c56cbd717ad5c09edc259a89",
     ".github/tests/test_cumulative_push_scope.py": "948605833dcee564500c174b5ab26afdf0c1e707a81484eebde43689a69a4427",
     ".github/tests/test_dead_public_exports.py": "ee71b07c0ea92300bfe49f66311d3d91b0098cb1299d7a3df6722c3d82d49812",
     ".github/tests/test_debian_cargo_notices.py": "5dab3738439adfa71a2ea89834408ebcd8bd164c273ecf80160f2c7f933c44b3",
@@ -132,7 +132,7 @@
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
     ".github/tests/test_rust_notice_inventory.py": "c8e77957fba59dfbaecda10fa1f12b10a3e99948702ca10e87b40b485257c7b6",
     ".github/tests/test_sandbox_wrapper_tests.py": "d7e53014c82c59084634194d7fd2360c1f88d5f16905efd85fe9877209018baf",
-    ".github/tests/test_sbom_checksums.py": "13804c9d6203722aa6bfa3fada67932f1cf1cb9c6a06421bc14a06c0d5a1e6e3",
+    ".github/tests/test_sbom_checksums.py": "560fbc8f54720ce43b0cc3343cbccf6848404397300c134781bbd52c42e43cfa",
     ".github/tests/test_sca_gate_file_shapes.py": "f1c2f839553cffb16617f9ae1142048c73b2f372cc20e4f366df7d52bf749d78",
     ".github/tests/test_sca_pr_baseline.py": "7d7aa0383c56b1daa53f9312ca260c8bf6fd1ae0333b1923bc61c215907a1196",
     ".github/tests/test_sca_pr_comment.py": "0c2ebbe32732c6f77142752d3508cc7f75076aaa29a3b5fc50a1b3d1448ad7e0",
@@ -52518,6 +52518,14 @@
       "contract": "non-cli-probe",
       "purpose": "Owned Bash workflow block with private sudo/buildah/gh stand-ins; fixed synthetic response and token, no real privileges, container, registry or GitHub traffic.",
       "count": 1
+    },
+    {
+      "path": ".github/tests/test_sbom_checksums.py",
+      "scope": "test_checksum_step_exports_the_digest_of_the_original_manifest",
+      "signature": "7199e0ed3c506e77f8201974bf8c33114e7c11b8970f4d4848be0272e7d778e8",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Owned Bash checksum workflow block runs the trusted checksum-writer CLI on a private synthetic evidence tree with a minimal environment; verifies exact emitted digest and failure propagation. No network, tokens, containers or host-state mutation."
     }
   ],
   "shell_routers": {

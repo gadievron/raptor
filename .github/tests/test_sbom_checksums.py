@@ -90,22 +90,31 @@ def test_refused_internal_open_leaves_no_partial_manifest(evidence, monkeypatch)
     assert not (evidence / SCRIPT.MANIFEST).exists()
 
 
-def test_attestation_uses_least_job_permissions_and_retains_bundle_before_upload():
+def test_attestation_uses_a_separate_digest_only_signing_job():
     workflow = (ROOT / ".github/workflows/dockerhub-publish.yml").read_text()
-    scope, build = workflow.split("  build-push:\n", 1)
-    build, docs = build.split("  update-image-docs:\n", 1)
-    assert "id-token: write" in build and "attestations: write" in build
-    assert "id-token: write" not in scope + docs
-    assert build.index("Make audit artifacts readable") < build.index("Hash retained container evidence")
-    assert build.index("Hash retained container evidence") < build.index("Attest container evidence checksums")
-    assert build.index("Retain evidence signature bundle") < build.index("Retain container SBOM and notice evidence")
-    assert "steps.evidence_checksums.outcome == 'success'" in build
-    assert "steps.evidence_attestation.outcome == 'success'" in build
-    assert "subject-path: ${{ runner.temp }}/container-sbom/evidence-checksums.sha256" in build
-    assert "push-to-registry: false" in build
-    assert "Container evidence authentication unavailable" in build
-    assert "steps.retain_attestation.outcome" in build
-    # Authentication is visible but cannot turn coverage gaps into a publication gate.
+    scope, rest = workflow.split("  build-push:\n", 1)
+    build, rest = rest.split("  authenticate-evidence:\n", 1)
+    signing, docs = rest.split("  update-image-docs:\n", 1)
+    assert "contents: read" in build
+    assert "id-token: write" not in scope + build + docs
+    assert "attestations: write" not in scope + build + docs
+    assert "id-token: write" in signing and "attestations: write" in signing
+    assert "evidence_digest: ${{ steps.evidence_checksums.outputs.digest }}" in build
+    assert "sha256sum \"${RUNNER_TEMP}/container-sbom/evidence-checksums.sha256\"" in build
+    assert "needs: build-push" in signing
+    assert "if: always() && needs.build-push.outputs.evidence_digest != ''" in signing
+    assert "continue-on-error: true" in signing.split("    steps:", 1)[0]
+    assert "subject-name: evidence-checksums.sha256" in signing
+    assert "subject-digest: ${{ needs.build-push.outputs.evidence_digest }}" in signing
+    assert "subject-path:" not in signing
+    assert "actions/checkout" not in signing and "actions/download-artifact" not in signing
+    assert "GH_TOKEN" not in signing and "github.token" not in signing
+    assert "push-to-registry: false" in signing
+    assert "steps.evidence_attestation.outcome == 'success'" in signing
+    assert signing.index("Retain evidence signature bundle") < signing.index("Upload evidence authentication bundle")
+    assert "name: container-sbom-authentication" in signing
+    assert "steps.retain_authentication.outcome" in signing
+    assert "Container evidence authentication unavailable" in signing
     publishing = build.split("      - name: Publish verified image\n", 1)[1]
     assert "attestation" not in publishing
 
@@ -127,3 +136,40 @@ def test_uv_signature_result_is_required_before_reporting_authenticated_origin()
     assert "--deny-self-hosted-runners --bundle uv-publisher-attestation.jsonl" in block
     assert "steps.uv_attestation.outcome" in workflow[report:checksums]
     assert "::warning::uv publisher provenance unavailable" in workflow[report:checksums]
+
+
+@pytest.mark.parametrize("fail_read", [False, True])
+def test_checksum_step_exports_the_digest_of_the_original_manifest(evidence, tmp_path, fail_read):
+    import os
+    import re
+    import subprocess
+    import sys
+    import textwrap
+
+    workflow = (ROOT / ".github/workflows/dockerhub-publish.yml").read_text()
+    body = workflow.split("      - name: Hash retained container evidence\n", 1)[1]
+    block = re.search(r"^        run: \|\n((?:          .*\n|\n)+)", body, re.M).group(1)
+    runtime = tmp_path / "runner"
+    runtime.mkdir()
+    original = evidence.rename(runtime / "container-sbom")
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    (tools / "python3").symlink_to(sys.executable)
+    if fail_read:
+        failing_hash = tools / "sha256sum"
+        failing_hash.write_text("#!/bin/sh\nexit 91\n")
+        failing_hash.chmod(0o700)
+    outputs = tmp_path / "outputs"
+    result = subprocess.run(["bash", "-euo", "pipefail", "-c", textwrap.dedent(block)],
+                            cwd=ROOT, capture_output=True, text=True, timeout=10,
+                            env={"PATH": str(tools) + os.pathsep + os.defpath,
+                                 "RUNNER_TEMP": str(runtime), "GITHUB_OUTPUT": str(outputs),
+                                 "PYTHONDONTWRITEBYTECODE": "1"})
+    if fail_read:
+        assert result.returncode == 91
+        assert not outputs.exists(), "a failed hash must not expose a signing subject"
+    else:
+        assert result.returncode == 0, result.stderr
+        assert outputs.read_text() == "digest=sha256:" + sha256_file(original / SCRIPT.MANIFEST) + "\n"
+    # The writer completed before the injected later digest-read failure.
+    assert (original / SCRIPT.MANIFEST).is_file()

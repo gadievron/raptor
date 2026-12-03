@@ -625,24 +625,29 @@ Use each command's `--help` for options and examples.
 
 ## Authenticating a published container evidence download
 
-The image-publishing job includes `evidence-checksums.sha256` and
-`evidence-attestation.jsonl` in the `container-sbom` download when signing
-succeeds. The checksum manifest covers the retained image manifest, image
-digest, inventories, reports, provenance and notice files. It also covers
+The image-publishing job includes `evidence-checksums.sha256` in the
+`container-sbom` download. When signing succeeds, the same workflow run also
+provides `evidence-attestation.jsonl` in a separate
+`container-sbom-authentication` download. The checksum manifest covers the
+retained image manifest, image digest, inventories, reports, provenance and
+notice files. It also covers
 findings or coverage receipts if they are present; it does not create them.
 Partial reports can be authenticated too: a signature identifies their
 producer and preserves their bytes, without certifying their completeness.
 
-Extract the download into a new directory and use a recent GitHub CLI to
-verify the signature against RAPTOR's publishing workflow **before** checking
-its file hashes:
+Download both artifacts from the same workflow run and extract them into
+separate new directories. Keep the original checksum manifest from
+`container-sbom`; do not replace it with a file from another download. Use a
+recent GitHub CLI to verify its signature against RAPTOR's publishing workflow
+**before** checking the file hashes:
 
 ```bash
 cd container-sbom
 gh attestation verify evidence-checksums.sha256 \
   --repo gadievron/raptor \
   --signer-workflow gadievron/raptor/.github/workflows/dockerhub-publish.yml \
-  --deny-self-hosted-runners --bundle evidence-attestation.jsonl
+  --deny-self-hosted-runners \
+  --bundle ../container-sbom-authentication/evidence-attestation.jsonl
 sha256sum --check --strict evidence-checksums.sha256
 ```
 
