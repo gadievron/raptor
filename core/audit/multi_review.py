@@ -390,20 +390,22 @@ def build_task_factory(
                                         future=dict.get(workraw,'future')
                                         if worker_context is None:
                                             function=dict.get(workraw,'fn');arguments=dict.get(workraw,'args');keywords=dict.get(workraw,'kwargs')
-                                        else:
-                                            task_value=dict.get(workraw,'task')
+                                        elif worker_frame is not None:
+                                            task_value: object = dict.get(workraw,'task')
                                             worker=worker_frame.f_locals.get('self')
                                             worker_raw=getdict(worker_context[1],worker,worker_context[0])
                                             if (type(worker_raw) is dict and len(worker_raw)<=32
-                                                    and frozenset(map(id,map(type,dict.keys(worker_raw)))).issubset((id(str),))
-                                                    and dict.get(worker_raw,'initializer') is None
-                                                    and type(dict.get(worker_raw,'initargs')) is tuple and len(dict.get(worker_raw,'initargs'))==0
-                                                    and type(task_value) is tuple and len(task_value)==3
-                                                    and worker_frame.f_locals.get('task') is task_value
-                                                    and worker_frame.f_locals.get('fn') is task_value[0]
-                                                    and worker_frame.f_locals.get('args') is task_value[1]
-                                                    and worker_frame.f_locals.get('kwargs') is task_value[2]):
-                                                function,arguments,keywords=task_value
+                                                    and frozenset(map(id,map(type,dict.keys(worker_raw)))).issubset((id(str),))):
+                                                worker_initargs: object = dict.get(worker_raw,'initargs')
+                                                frame_task: object = worker_frame.f_locals.get('task')
+                                                if (dict.get(worker_raw,'initializer') is None
+                                                        and type(worker_initargs) is tuple and len(worker_initargs)==0
+                                                        and type(task_value) is tuple and len(task_value)==3
+                                                        and frame_task is task_value
+                                                        and worker_frame.f_locals.get('fn') is task_value[0]
+                                                        and worker_frame.f_locals.get('args') is task_value[1]
+                                                        and worker_frame.f_locals.get('kwargs') is task_value[2]):
+                                                    function,arguments,keywords=task_value
                                         if (function is fixed[8]
                                                 and type(arguments) is tuple and len(arguments)==2
                                                 and arguments[0] is fixed[5] and arguments[1] is model

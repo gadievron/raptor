@@ -34,11 +34,12 @@ if TYPE_CHECKING is True:
         _RawCleanupMap, _RawCleanupMap, _RawCleanupMap, _RawCleanupMap,
         type[_RLockType], tuple[CodeType, CodeType],
     ]
+    _WorkerContextCleanup = tuple[type, GetSetDescriptorType, CodeType, dict[str, object]]
     _FailedStartCleanup = tuple[
         Callable[[GetSetDescriptorType, object, type], object],
         type, GetSetDescriptorType, CodeType, type, GetSetDescriptorType,
         type[Condition], GetSetDescriptorType, type[_RLockType],
-        Callable[[object], ReferenceType[object]],
+        Callable[[object], ReferenceType[object]], _WorkerContextCleanup | None,
     ]
     _PanelTaskCleanup = tuple[
         _RLockType, _RawCleanupMap, _RawCleanupMap, ContextVar[object | None],
