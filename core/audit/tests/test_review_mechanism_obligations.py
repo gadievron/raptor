@@ -20,12 +20,12 @@ def test_original_native_prompt_keeps_independent_premises_and_explicit_source_r
         bundle.provider.config.api_base = None
         return bundle
 
-    # The original deepen producer selects the model's real 65536-token
-    # output contract, independently of this fixture's primary default16.
-    # Its prepared reservation also includes the actual prompt/schema input;
-    # give that one real call a fixed total envelope before factory issuance.
+    # The configured controlled SDK model retains its explicit16-token wire
+    # cap. The original deepen producer conservatively quotes the published
+    # 65536-token model envelope plus prompt/schema input before dispatch;
+    # reservation headroom is not a request to increase the actual wire cap.
     token_cap = 80000
-    selected_output_tokens = 65536 if deepen else 16
+    quoted_output_envelope = 65536 if deepen else 16
     with original_native_case(actual_direct_factory, tmp_path, token_cap=token_cap,
                               study_job_call_limit=None) as (runtime, config, ctx, bundle):
         ctx['deepen'] = deepen
@@ -52,9 +52,9 @@ def test_original_native_prompt_keeps_independent_premises_and_explicit_source_r
         assert result.status == 'clean'  # Guidance never manufactures a positive.
         wire, = bundle.state['requests']
         body = json.loads(wire.content)
-        assert body["max_tokens"] == selected_output_tokens
+        assert body["max_tokens"] == bundle.client.config.primary_model.max_tokens == 16
         quoted_tokens, = bundle.state["original_source_quote_tokens"]
-        assert selected_output_tokens < quoted_tokens <= token_cap
+        assert quoted_output_envelope < quoted_tokens <= token_cap
         assert bundle.client.config.primary_model.max_tokens == 16
         system = _system_text(body)
         assert 'Missing information proves neither safety nor a bug' in system
