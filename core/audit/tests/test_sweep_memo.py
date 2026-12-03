@@ -26,6 +26,7 @@ from core.audit.sweep_memo import (
 )
 
 from core.testing.threads import retiring_threads
+from core.audit.tests._tool_occurrence_fixture import bind_tool_occurrence
 
 
 class _Cfg:
@@ -231,12 +232,13 @@ class TestToolChainMemoWiring:
         return [{"type": "semgrep", "config": {"rule": str(rule)}}]
 
     def _run(self, cfg: _Cfg, chain: list[dict[str, Any]]) -> list[str]:
+        source = bind_tool_occurrence(cfg)
         return _run_tool_chain(
             chain,
             config=cfg,
             file_path="src/a.c",
             function_name="f",
-            source="",
+            source=source,
             hypothesis="missing bounds check on `len`",
             line_start=1,
         )
@@ -567,6 +569,7 @@ class TestControlErrorNotPinned:
         }]
 
         def run():
+            assert bind_tool_occurrence(cfg) == source
             return _run_tool_chain(
                 chain,
                 config=cfg,

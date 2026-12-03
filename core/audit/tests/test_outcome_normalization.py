@@ -20,6 +20,7 @@ import core.audit.orchestrator as orch
 from core.audit.orchestrator import _make_tier_counters, _run_tool_chain
 from core.audit.sweep import SweepResult
 from core.testing import requires_ts
+from core.audit.tests._tool_occurrence_fixture import bind_tool_occurrence
 
 
 class _Cfg:
@@ -31,6 +32,7 @@ class _Cfg:
         self.codeql_db_path = None
         self.project_sinks = None
         self.tool_chain_early_exit = True
+        assert bind_tool_occurrence(self) == "int f(void){ return 0; }\n"
         # No memo: every dispatch must reach the stubs.
 
 

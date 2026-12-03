@@ -15,6 +15,7 @@ import time
 import types
 
 from core.testing.threads import retiring_threads
+from core.audit.tests._tool_occurrence_fixture import bind_tool_occurrence
 
 from core.audit.orchestrator import (
     OrchestratorConfig,
@@ -28,9 +29,11 @@ def _mk_config(tmp_path):
     source.parent.mkdir(exist_ok=True)
     source.write_text("void handler(void) {}\n")
     (tmp_path / "out").mkdir(exist_ok=True)
-    return OrchestratorConfig(
+    config = OrchestratorConfig(
         target_path=tmp_path, out_dir=tmp_path / "out",
     )
+    assert bind_tool_occurrence(config, function="handler") == "void handler(void) {}\n"
+    return config
 
 
 def _run(tmp_path, monkeypatch, *, outcome="refuted", sleep_s=0.02):
@@ -52,7 +55,7 @@ def _run(tmp_path, monkeypatch, *, outcome="refuted", sleep_s=0.02):
         function_name="handler",
         source="void handler(void) {}",
         hypothesis="buffer overflow via unchecked strcpy",
-        line_start=10,
+        line_start=1,
         tier_counters=tier_counters,
     )
     return confirmed, tier_counters
@@ -86,7 +89,7 @@ class TestTierWallTime:
             function_name="handler",
             source="void handler(void) {}",
             hypothesis="buffer overflow via unchecked strcpy",
-            line_start=10,
+            line_start=1,
             tier_counters=tiers_a,
         )
         assert tiers_a["semgrep"].wall_time_s >= first + 0.02
@@ -114,7 +117,7 @@ class TestTierWallTime:
             function_name="handler",
             source="void handler(void) {}",
             hypothesis="buffer overflow via unchecked strcpy",
-            line_start=10,
+            line_start=1,
             tier_counters=tier_counters,
         )
         assert confirmed == []
