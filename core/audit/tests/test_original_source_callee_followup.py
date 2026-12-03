@@ -56,6 +56,7 @@ _GUARD_FAULTS=('scope-final-checker-absent-magic','scope-return-class','scope-re
     'factory-return-enter-code','factory-return-exit-code','entered-return-exit-code')
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault',[None,'finding-intake','no-ACK','source-drift','copied-prior',
     'unknown-third','protected','private-gap','copied-request','cleanup-poison','cleanup-collision',*_GUARD_FAULTS])
 def test_original_source_callee_ACK_then_fresh_scalar_caller_actual_outer_run(
@@ -584,6 +585,7 @@ def test_original_source_callee_ACK_then_fresh_scalar_caller_actual_outer_run(
     assert not any(len(row)==9 and row[1] is receipts[0].runtime for row in callee._PHASES.values())
 
 
+@pytest.mark.slow
 def test_original_callee_history_snapshot_descriptor_none_skips_row(sdk_clients,tmp_path,monkeypatch):
     """History snapshot survives journal rows whose optional descriptor is None.
 

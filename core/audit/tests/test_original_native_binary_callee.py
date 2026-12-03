@@ -721,6 +721,7 @@ def test_original_binary_contextual_callee_actual_backend_SDK_ACK(
         assert len(admitted)==2
 
 
+@pytest.mark.slow
 def test_original_source_callee_never_looks_up_binary_billing(sdk_clients,tmp_path,monkeypatch):
     # Run all original healthy source callee/scalar assertions and genuine four
     # SDK requests unchanged; only observe whether the binary endpoint is asked.
