@@ -16,6 +16,7 @@ from core.coverage.ordinary_commit import committed_snapshot, descriptor
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('scenario', ['valid_fold', 'stale_source', 'successor_persistence',
                                       'refuted_witness'])
 def test_parsed_witness_folds_once_into_durable_successor(
