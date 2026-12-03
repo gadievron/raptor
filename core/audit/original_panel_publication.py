@@ -1044,11 +1044,25 @@ def _issued_nonretry_postprocessing(record, ticket=None):
         for slot in ticket_layout[4])
     entry=dict.get(registry,id(original_ticket))
     issuance=dict.get(issuances,id(original_ticket))
+    # Independent original issuance kind survives malformed pin contents.
+    # Classify only exact issued ticket/record/pin references, never mutable
+    # record.binary/differential DATA or the pin tuple's apparent arity.
+    issued_kind = None
+    if (type(entry) is tuple and len(entry) == 4
+            and type(entry[0]) is ref and entry[0]() is original_ticket
+            and type(entry[1]) is ref and entry[1]() is record
+            and type(issuance) is tuple and len(issuance) == 4
+            and all(type(pointer) is ref for pointer in issuance[:3])
+            and issuance[0]() is original_ticket and issuance[1]() is record
+            and issuance[2]() is pin and type(issuance[3]) is str
+            and issuance[3] in ('scalar', 'binary', 'differential', 'retry')
+            and ticket_before[ticket_layout[1].index('postprocessing')] is record):
+        issued_kind = issuance[3]
     reader=next(fn for name,fn,*_ in functions if name=='original_issued_nonretry_postprocessing')
     if not (type(namespace) is dict and all((type(key) is str for key in dict.keys(namespace))) and (dict.get(namespace, '_LOCK') is lock) and (dict.get(namespace, '_POSTPROCESSING') is registry) and (dict.get(namespace, '_POSTPROCESSING_ISSUANCE') is issuances) and ((type(issuances) is dict and len(issuances) <= 65536 and all(type(key) is int for key in dict.keys(dict.copy(issuances)))) and (type(registry) is dict and len(registry) <= 65536 and all(type(key) is int for key in dict.keys(dict.copy(registry))))) and (dict.get(namespace, '_LAYOUTS') is layouts) and (type(registry) is dict) and (type(layouts) is dict) and all((type(fn) is FunctionType and dict.get(namespace, name) is fn and (fn.__globals__ is namespace) and (fn.__code__ is code) and (fn.__defaults__ is defaults) and (fn.__kwdefaults__ is keywords) and (fn.__closure__ is closure) and (closure is None or (len(closure) == len(cells) and all((cell.cell_contents is value for cell, value in zip(closure, cells))))) for name, fn, code, defaults, keywords, closure, cells in functions))):raise ValueError('original_panel_postprocessing_definition_changed')
     result=reader(record,ticket)
     if not (type(namespace) is dict and all((type(key) is str for key in dict.keys(namespace))) and (dict.get(namespace, '_LOCK') is lock) and (dict.get(namespace, '_POSTPROCESSING') is registry) and (dict.get(namespace, '_POSTPROCESSING_ISSUANCE') is issuances) and ((type(issuances) is dict and len(issuances) <= 65536 and all(type(key) is int for key in dict.keys(dict.copy(issuances)))) and (type(registry) is dict and len(registry) <= 65536 and all(type(key) is int for key in dict.keys(dict.copy(registry))))) and (dict.get(namespace, '_LAYOUTS') is layouts) and (type(registry) is dict) and (type(layouts) is dict) and all((type(fn) is FunctionType and dict.get(namespace, name) is fn and (fn.__globals__ is namespace) and (fn.__code__ is code) and (fn.__defaults__ is defaults) and (fn.__kwdefaults__ is keywords) and (fn.__closure__ is closure) and (closure is None or (len(closure) == len(cells) and all((cell.cell_contents is value for cell, value in zip(closure, cells))))) for name, fn, code, defaults, keywords, closure, cells in functions))):raise ValueError('original_panel_postprocessing_definition_changed')
-    return (result is True and dict.get(registry,id(original_ticket)) is entry
+    unchanged = (dict.get(registry,id(original_ticket)) is entry
         and dict.get(issuances,id(original_ticket)) is issuance
         and all(MemberDescriptorType.__get__(slot,record,cls) is value
             for slot,value in zip(layout[4],before))
@@ -1059,6 +1073,13 @@ def _issued_nonretry_postprocessing(record, ticket=None):
             and all(type.__getattribute__(kind,'__dict__').get(name) is slot
                 for name,slot in zip(original[1],original[4]))
             for kind,original in ((cls,layout),(pin_cls,pin_layout),(ticket_layout[0],ticket_layout))))
+    if not unchanged:
+        raise ValueError('original_panel_postprocessing_reader_snapshot_changed')
+    if result is not True and issued_kind in ('scalar', 'binary', 'differential'):
+        raise ValueError('original_panel_issued_nonretry_postprocessing_invalid')
+    # A genuine retry's False result still reaches the original retry reader.
+    # A genuinely issued historical scalar6 remains accepted only by True.
+    return result is True
 
 
 def original_retry_record_current(record):
