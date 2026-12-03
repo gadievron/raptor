@@ -764,12 +764,12 @@ REVIEW_SCHEMA = {
                     },
                     "priority": {
                         "type": "string",
-                        "enum": [
-                            "critical",
-                            "high",
-                            "normal",
-                            "low"
-                        ]
+                        "maxLength": 32,
+                        "description": (
+                            "Use critical, high, normal or low. Other tags are refused "
+                            "as an unresolved knowledge-request loss; they never "
+                            "become normal priority or negative evidence."
+                        )
                     }
                 },
                 "required": [
