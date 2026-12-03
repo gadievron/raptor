@@ -54,12 +54,8 @@ SOURCES={
  'passed':'export function inspect_value(value, consume) {\n const local=document.implementation.createHTMLDocument("");\n local.body.innerHTML=value;\n consume(local);\n}',
  'returned':'export function inspect_value(value) {\n const local=document.implementation.createHTMLDocument("");\n local.body.innerHTML=value;\n return local;\n}',
 }
-@pytest.mark.slow
-
-
-@pytest.mark.parametrize('status',['clean','suspicious','finding'])
-def test_invalid_optional_priority_preserves_original_sdk_assessment(
-        sdk_clients,tmp_path,monkeypatch,status):
+def _exercise_optional_priority_phase(
+        sdk_clients,tmp_path,monkeypatch,status,*,invalid_priority):
     suffix,variant=".js","local"
     target,out=tmp_path/'target',tmp_path/'run'
     target.mkdir()
@@ -108,6 +104,8 @@ def test_invalid_optional_priority_preserves_original_sdk_assessment(
             # the schema is an obligation, not deterministic verdict coercion.
             'intent_trace':[{'lines':'1-4','intent':'Inferred purpose is unestablished.',
                 'actual':'The supplied source is unchanged.','diverges':True}]}
+        if not invalid_priority:
+            supplied['reading_list']=[]
         def transform(response):
             for block in response['content']:
                 if block['type']=='tool_use':block['input']=supplied.copy()
@@ -126,44 +124,45 @@ def test_invalid_optional_priority_preserves_original_sdk_assessment(
             domain_model_import=False,annotations_read=False,triage=False,vendored_triage=False,
             prefilter_skip=False,pre_scan=False,on_demand_synthesis=False,immediate_verify=False)
         with isolated_audit_shutdown(orch):result=pipeline.run_audit_pipeline(opts)
-        request,=captured
-        text='\n'.join(block['text'] for message in request['messages']
-            for block in (message['content'] if isinstance(message['content'],list)
-                          else [{'type':'text','text':message['content']}]) if block.get('type')=='text')
-        # Both documented source renderings preserve every original byte.
-        numbered='\n'.join(f'{line:4d}  {value}' for line,value in enumerate(SOURCES[variant].splitlines(),1))
-        assert SOURCES[variant] in text or numbered in text
-        if variant=='passed':assert 'consume(local)' in text
-        elif variant=='returned':assert 'return local' in text
-        system=json.dumps(request.get('system'),ensure_ascii=False)
-        schema=json.dumps(request.get('tools',[]),ensure_ascii=False)
-        assert 'source-supported defect or anomaly' in system and 'source-supported defect or anomaly' in schema
-        assert 'evidenced causal path' in system and 'evidenced causal path' in schema
-        assert 'genuinely incomplete scope' in system
-        # Assert the actual structured schema reached the genuine SDK wire,
-        # rather than merely inspecting a prompt string or imported constant.
-        tool_schemas=[tool['input_schema']for tool in request['tools']
-            if 'input_schema'in tool and 'intent_trace'in tool['input_schema'].get('properties',{})]
-        actual_schema,=tool_schemas
-        trace,trace_nullable=_wire_nonnull_contract(actual_schema,actual_schema['properties']['intent_trace'])
-        assert trace['type']=='array' and trace_nullable is True
-        item,item_nullable=_wire_nonnull_contract(actual_schema,trace['items'])
-        assert item['type']=='object' and item_nullable is False
-        trace_fields=item['properties']
-        assert set(trace_fields)=={'lines','intent','actual','diverges'}
-        assert set(item['required'])=={'lines','intent','actual'}
-        assert 'intent_trace' not in actual_schema.get('required',[])
-        for name in ('lines','intent','actual'):
-            field,nullable=_wire_nonnull_contract(actual_schema,trace_fields[name])
-            assert field['type']=='string' and nullable is False
-        diverges,diverges_nullable=_wire_nonnull_contract(actual_schema,trace_fields['diverges'])
-        assert diverges['type']=='boolean' and diverges_nullable is True
-        assert 'const' not in diverges and 'enum' not in diverges
-        assert 'candidate question, not an established defect or requirement' in trace['description']
-        assert 'source-supported contract, data/control-flow violation and security impact' in trace['description']
-        assert 'Label inferred intent as inference' in trace_fields['intent']['description']
-        assert 'does not establish a defect' in diverges['description']
-        assert 'that gap IS the bug' not in schema
+        assert captured
+        for request in captured:
+            text='\n'.join(block['text'] for message in request['messages']
+                for block in (message['content'] if isinstance(message['content'],list)
+                              else [{'type':'text','text':message['content']}]) if block.get('type')=='text')
+            # Both documented source renderings preserve every original byte.
+            numbered='\n'.join(f'{line:4d}  {value}' for line,value in enumerate(SOURCES[variant].splitlines(),1))
+            assert SOURCES[variant] in text or numbered in text
+            if variant=='passed':assert 'consume(local)' in text
+            elif variant=='returned':assert 'return local' in text
+            system=json.dumps(request.get('system'),ensure_ascii=False)
+            schema=json.dumps(request.get('tools',[]),ensure_ascii=False)
+            assert 'source-supported defect or anomaly' in system and 'source-supported defect or anomaly' in schema
+            assert 'evidenced causal path' in system and 'evidenced causal path' in schema
+            assert 'genuinely incomplete scope' in system
+            # Assert the actual structured schema reached the genuine SDK wire,
+            # rather than merely inspecting a prompt string or imported constant.
+            tool_schemas=[tool['input_schema']for tool in request['tools']
+                if 'input_schema'in tool and 'intent_trace'in tool['input_schema'].get('properties',{})]
+            actual_schema,=tool_schemas
+            trace,trace_nullable=_wire_nonnull_contract(actual_schema,actual_schema['properties']['intent_trace'])
+            assert trace['type']=='array' and trace_nullable is True
+            item,item_nullable=_wire_nonnull_contract(actual_schema,trace['items'])
+            assert item['type']=='object' and item_nullable is False
+            trace_fields=item['properties']
+            assert set(trace_fields)=={'lines','intent','actual','diverges'}
+            assert set(item['required'])=={'lines','intent','actual'}
+            assert 'intent_trace' not in actual_schema.get('required',[])
+            for name in ('lines','intent','actual'):
+                field,nullable=_wire_nonnull_contract(actual_schema,trace_fields[name])
+                assert field['type']=='string' and nullable is False
+            diverges,diverges_nullable=_wire_nonnull_contract(actual_schema,trace_fields['diverges'])
+            assert diverges['type']=='boolean' and diverges_nullable is True
+            assert 'const' not in diverges and 'enum' not in diverges
+            assert 'candidate question, not an established defect or requirement' in trace['description']
+            assert 'source-supported contract, data/control-flow violation and security impact' in trace['description']
+            assert 'Label inferred intent as inference' in trace_fields['intent']['description']
+            assert 'does not establish a defect' in diverges['description']
+            assert 'that gap IS the bug' not in schema
         # Observe unchanged actual source and original response across ALL
         # controlled statuses; source variants carry no expected gold verdict.
         assert (target/file).read_text()==SOURCES[variant]
@@ -174,33 +173,84 @@ def test_invalid_optional_priority_preserves_original_sdk_assessment(
         assert outcome.review_result['intent_trace']==supplied['intent_trace']
         assert bundle.client._attempt_reservation_store.pending()==[]
 
-        # The invalid optional tag must not discard the paid original assessment,
-        # buy another HTTP call, turn into normal priority, or gain negative use.
+        # Default positive refinement remains enabled. Distinct original review
+        # generations and a later unit-limit refusal are genuine pipeline work,
+        # not parser retries caused by the optional priority tag.
         from core.audit.source_review_only import limited
         from core.audit.record import load_verified_audit_log
         from core.coverage.journal import require_complete_entries,load_entries,entry_earns_function_coverage
         from core.coverage.ordinary_commit import descriptor,has_descriptor,row_admitted
         from core.coverage.journal_mac import verify_row
         from core.audit.verdict_reuse import outcome_from_entry
-        assert len(bundle.state['requests'])==1 and len(captured)==1
+        assert len(bundle.state['requests'])==len(captured)
         store=bundle.client._attempt_reservation_store
-        paid,=store.reported();assert paid['call_class']=='review' and store.gap is None
-        assert outcome.review_result['reading_list'][0]['priority']=='not-a-valid-priority'
-        assert limited(outcome) and limited(outcome.review_result['review_claims'])
+        paid=store.reported()
+        assert 1<=len(paid)<=2 and len(paid)==len(captured)
+        assert all(row['call_class']=='review' for row in paid) and store.gap is None
+        assert len({row['attempt_id']for row in paid})==len(paid)
         expected={'field':'reading_list','index':0,'reason':'invalid_request_fields','count':1}
-        assert outcome.review_result['knowledge_request_loss']['rejected']==[expected]
         payload=json.loads((out/'knowledge-results.json').read_text())
         rejected=[r for e in payload['events']if e['event']=='requests_registered'for r in e['rejected']]
-        assert expected in rejected
-        assert not any(r['kind']=='target_study'for r in payload['requests'])
-        entries=[r for r in require_complete_entries(out)if has_descriptor(r)and row_admitted(r,out_dir=out)]
-        row,=[r for r in entries if r.file==file and r.function=='inspect_value'and r.line_start==1]
+        if invalid_priority:
+            assert outcome.review_result['reading_list'][0]['priority']=='not-a-valid-priority'
+            assert limited(outcome) and limited(outcome.review_result['review_claims'])
+            assert outcome.review_result['knowledge_request_loss']['rejected']==[expected]
+            assert expected in rejected
+        else:
+            assert outcome.review_result['reading_list']==[]
+            assert 'knowledge_request_loss' not in outcome.review_result
+            assert not limited(outcome) and rejected==[]
+        assert not any(row['kind']=='target_study'for row in payload['requests'])
+        entries=[row for row in require_complete_entries(out)if has_descriptor(row)and row_admitted(row,out_dir=out)]
+        row,=[row for row in entries if row.file==file and row.function=='inspect_value'and row.line_start==1]
         g=descriptor(row);assert g['accounting_complete']is True
-        assert {i['attempt_id']for c in g['contributors']for i in c['reported_attempts']}=={paid['attempt_id']}
-        assert all(c['unknown_holds']==[]for c in g['contributors'])
-        loaded,=[r for r in load_entries(out,fresh=True)if r.file==file and r.function=='inspect_value'and r.line_start==1]
+        invoices={}
+        for entry in entries:
+            native=descriptor(entry)
+            assert native['accounting_complete']is True
+            for contributor in native['contributors']:
+                assert contributor['unknown_holds']==[]
+                for invoice in contributor['reported_attempts']:
+                    prior=invoices.setdefault(invoice['attempt_id'],invoice)
+                    assert prior==invoice
+        assert set(invoices)=={invoice['attempt_id']for invoice in paid}
+        assert all(invoices[invoice['attempt_id']]['cost_usd']==invoice['cost_usd']for invoice in paid)
+        loaded,=[row for row in load_entries(out,fresh=True)if row.file==file and row.function=='inspect_value'and row.line_start==1]
         assert verify_row(loaded.to_dict(),loaded.integrity)
-        assert limited(loaded.review_claims)and not entry_earns_function_coverage(loaded)
-        hydrated=outcome_from_entry(loaded);assert limited(hydrated)and hydrated.status==loaded.verdict
-        assert any('knowledge_event'in r for r in load_verified_audit_log(out))
+        if invalid_priority:
+            assert limited(loaded.review_claims)and not entry_earns_function_coverage(loaded)
+        # Actual ordinary G DATA cannot be reenrolled through zero-cost reuse.
+        with pytest.raises(ValueError,match='ordinary_G_zero_cost_reuse_and_reemission_unsupported'):
+            outcome_from_entry(loaded)
+        assert any('knowledge_event'in event for event in load_verified_audit_log(out))
         assert opts.max_calls==2 and opts.unit_model_call_limit==2
+        assert bundle.client._attempt_reservation_store.pending()==[]
+        return {
+            'source':(target/file).read_bytes(),
+            'calls':len(paid),'http_requests':len(captured),
+            'call_classes':[row['call_class']for row in paid],
+            'reported_tokens':[(row['tokens_in'],row['tokens_out'])for row in paid],
+            'known_spend_usd':store.known_spend_usd,
+            'contributor_work':[(c['kind'],len(c['reported_attempts']),len(c['unknown_holds']))for c in g['contributors']],
+            'refusals':[(event['purpose'],event['method'],event['reason'])for event in payload['events']if event['event']=='client_call_refused'],
+            'assessment_statuses':[event['status']for event in payload['events']if event['event']=='review_assessment'],
+            'raw_status':outcome.review_result['status'],
+        }
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('status',['clean','suspicious','finding'])
+def test_invalid_optional_priority_preserves_original_sdk_assessment(
+        sdk_clients,tmp_path,monkeypatch,status):
+    observations={}
+    for phase,invalid in (('baseline',False),('invalid',True)):
+        phase_root=tmp_path/phase
+        phase_root.mkdir()
+        with monkeypatch.context()as owned:
+            observations[phase]=_exercise_optional_priority_phase(
+                sdk_clients,phase_root,owned,status,invalid_priority=invalid)
+    # Only the optional reading-list payload differs. Real source/config/model,
+    # reply status/body and default refinements are otherwise matched. Compare
+    # actual HTTP/invoice/native-generation work, including any refused child;
+    # do not disable refinements or lower the unit budget to force one call.
+    assert observations['invalid']==observations['baseline']
