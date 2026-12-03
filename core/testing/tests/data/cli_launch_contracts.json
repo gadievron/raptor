@@ -1237,7 +1237,7 @@
     "packages/joern/tests/test_netns_forwarder.py": "1885372508e8638d7f65a8d1075e492efde5f52873a56feeaa01adbf24220d09",
     "packages/joern/tests/test_netns_forwarder_boot.py": "31e98eda1e47920c52ac4802f6de7ee3c7cb9a40a774d78f66d87a858adb1179",
     "packages/joern/tests/test_netns_forwarder_parent_death.py": "5c38dbe8aac1fc2060e998f7e9c3e2aba86a88e64818084c6a85067947cb9288",
-    "packages/joern/tests/test_netns_forwarder_sigmask.py": "9931147d3d5e5ccda958fa51f2b2751d168928d99620158fe31d7b874a44b4fc",
+    "packages/joern/tests/test_netns_forwarder_sigmask.py": "28574f9b09b11a510d38ccadbf9773b4758ea9fd424985c10b3ca4a5b63c8e1f",
     "packages/joern/tests/test_owned_process_signals.py": "b860ce30058584fcf1c8b9aa19aa4c7c4e57af8785aad5f911fe46223dea0c2f",
     "packages/joern/tests/test_pidns_contract.py": "daf7a6050d3784ba3de2e9c2472819e8cf8050b8d1ec3352ca7ebe9041accf0e",
     "packages/joern/tests/test_pidns_forwarder.py": "6aa128903ba6e9b262ea05550c3a286f1d2429994b29108ecae4078478de6db8",
@@ -48076,7 +48076,7 @@
     {
       "path": "packages/joern/tests/test_netns_forwarder_sigmask.py",
       "scope": "test_orphan_watchdog_blocks_handled_terminal_signals",
-      "signature": "af991041babc198bd21abdce60a4e96284b6f2bcea2bee2fd6e0abf66b44eda9",
+      "signature": "b4b3058aef4b9d3ed49dc07563574780c0c7cff5a6f3cc124e7182acc53485d7",
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "packages/joern/tests/test_netns_forwarder_sigmask.py:test_orphan_watchdog_blocks_handled_terminal_signals: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."

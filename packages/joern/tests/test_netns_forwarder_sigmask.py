@@ -85,12 +85,13 @@ def test_start_signal_shielded_blocks_in_worker_restores_caller() -> None:
             t.join(10)
 
 
-def test_forwarder_threads_block_handled_terminal_signals() -> None:
+def test_forwarder_threads_block_handled_terminal_signals(uds_dir) -> None:
     """Accept loop, connection handler, and back pump all run with
     SIGTERM/SIGINT blocked; the main thread stays unblocked."""
     with contextlib.ExitStack() as cleanup:
-        d = tempfile.mkdtemp(prefix="sigmask-")
-        cleanup.callback(shutil.rmtree, d)
+        # The maintained fixture owns a short private 0700 socket directory,
+        # including when the inherited TMPDIR exceeds AF_UNIX sun_path.
+        d = uds_dir
         sock_path = os.path.join(d, "f.sock")
 
         upstream = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -188,7 +189,7 @@ def test_orphan_watchdog_blocks_handled_terminal_signals(tmp_path) -> None:
         "_RAPTOR_TRUSTED": "1",
     }
     result = subprocess.run(
-        [sys.executable, "-I", "-c", code, str(root)],
+        [sys.executable, "-I", "-B", "-c", code, str(root)],
         env=env, cwd=root, stdin=subprocess.DEVNULL,
         capture_output=True, text=True, timeout=10,
         # Contain the watchdog's process-group escalation even if its
