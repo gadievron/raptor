@@ -1005,18 +1005,15 @@ class TestOrchestratedRunBinding:
                     return response
 
                 bundle.state["transform"] = transform
-                wire_targets = []
+                wire_payloads = []
 
-                def observe_primary(request):
-                    from core.audit.primary_review_input import (
-                        _active_primary, native_primary_input,
-                    )
-                    receipt = _active_primary.get()
-                    assert receipt is not None
-                    assert native_primary_input(receipt.context) is receipt
-                    wire_targets.append((receipt.context["file"], receipt.context["function"]))
+                def observe_wire(request):
+                    # Observe only the actual owned HTTP request. Transport
+                    # callbacks are not an original primary-dispatch callsite
+                    # and must not invoke its private admission predicate.
+                    wire_payloads.append(json.loads(request.content))
 
-                bundle.state["handler"] = observe_primary
+                bundle.state["handler"] = observe_wire
                 review = make_review_fn(
                     bundle.client, model_name=model, schema=schema,
                     system_prompt="Inspect supplied source; return bounded source-test JSON.",
@@ -1049,7 +1046,25 @@ class TestOrchestratedRunBinding:
                 result = run_orchestrator(config, review)
                 assert result.reviewed == 1
                 assert result.errors == 0
-                assert wire_targets == [("src/one.c", "quux_step")]
+                assert len(wire_payloads) == 1
+                wire = json.dumps(wire_payloads[0]["messages"])
+                assert "src/one.c" in wire and "quux_step" in wire
+                assert "int quux_step(int a)" in wire
+                assert wire_payloads[0]["model"] == model
+                outcome, = result.outcomes
+                assert (outcome.file, outcome.function, outcome.line) == (
+                    "src/one.c", "quux_step", 1,
+                )
+                assert hashlib.sha256((target / "src" / "one.c").read_bytes()).hexdigest() == source_file["sha256"]
+                from core.coverage.journal import load_entries
+                from core.coverage.journal_mac import entry_provenance, ROW_VERIFIED
+                journal_rows = load_entries(out, fresh=True)
+                assert any(
+                    entry.file == outcome.file and entry.function == outcome.function
+                    and entry.line_start == outcome.line and entry.source_hash
+                    and entry_provenance(entry) == ROW_VERIFIED
+                    for entry in journal_rows
+                )
                 assert len(bundle.state["requests"]) == bundle.client._governed_calls == 1
                 assert json.loads(bundle.state["requests"][0].content)["model"] == model
                 store = bundle.client._attempt_reservation_store
