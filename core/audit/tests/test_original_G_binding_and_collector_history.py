@@ -94,6 +94,7 @@ def test_signed_original_row_and_artifact_cannot_move_to_another_actual_root(sdk
         assert len(bundle.state['requests'])==1
 
 
+@pytest.mark.slow
 def test_original_collector_enrichment_returns_exact_fresh_descriptor_history(sdk_clients,tmp_path):
     seen=[]
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
