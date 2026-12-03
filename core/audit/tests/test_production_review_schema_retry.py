@@ -21,6 +21,7 @@ SENTINEL = "FAILED_COMPLETION_NOT_REPAIR_INSTRUCTIONS"
 
 @pytest.mark.parametrize("kind", ["openai", "anthropic"])
 @pytest.mark.parametrize("direction", ["supports_vuln", "refutes_vuln"])
+@pytest.mark.slow
 def test_full_schema_missing_direction_repairs_only_in_new_owned_attempt_and_original_G(
         sdk_clients, tmp_path, monkeypatch, kind, direction):
     def retrying(*args, **kwargs):
