@@ -236,3 +236,70 @@ def test_documentation_updates_only_follow_verified_latest_publication():
     trigger = workflow.split("  schedule:", 1)[0]
     assert "'README.md'" not in trigger and "'docs/**'" not in trigger
     assert "'.github/published-image.json'" not in trigger
+
+
+@pytest.mark.parametrize('failure', ['', 'fetch', 'finalize'])
+def test_uv_binding_authenticates_only_on_host_and_keeps_failures(tmp_path, failure):
+    import json
+    import os
+    import sys
+    import textwrap
+
+    workflow = (ROOT / '.github/workflows/dockerhub-publish.yml').read_text()
+    body = workflow.split('      - name: Bind installed uv to its publisher image\n', 1)[1].split('      - name:', 1)[0]
+    assert 'GH_TOKEN: ${{ github.token }}' in body
+    block = re.search(r'^        run: \|\n((?:          .*\n|\n)+)', body, re.M).group(1)
+    script = textwrap.dedent(block)
+    tools = tmp_path / 'tools'
+    tools.mkdir()
+    sudo = tools / 'sudo'
+    sudo.write_text('#!/bin/sh\nexec "$@"\n')
+    sudo.chmod(0o700)
+    standin = r'''import hashlib,json,os,sys
+from pathlib import Path
+name=Path(sys.argv[0]).name
+args=sys.argv[1:]
+with open(os.environ['OWNED_COMMANDS'],'a') as log:
+    log.write(json.dumps({'name':name,'args':args})+'\n')
+root=Path(os.environ['RUNNER_TEMP'])
+out=root/'container-sbom/uv-provenance'
+if name=='gh':
+    assert os.environ['GH_TOKEN']=='owned-token'
+    digest='sha256:'+hashlib.sha256((out/'index.json').read_bytes()).hexdigest()
+    assert args==['api','--hostname','github.com','--method','GET',
+                  'repos/astral-sh/uv/attestations/'+digest+'?per_page=5']
+    if os.environ['OWNED_FAILURE']=='fetch': sys.exit(93)
+    print(json.dumps({'attestations':[{'bundle':{}}]}))
+elif args[0]=='from': print('owned-container')
+elif args[0]=='run':
+    assert 'owned-token' not in args and 'GH_TOKEN' not in args
+    if '--binding-only' in args:
+        out.mkdir(parents=True)
+        (out/'index.json').write_text('{"schemaVersion":2}')
+    else:
+        assert '--publisher-response' in args and '--network' in args
+        assert args[args.index('--network')+1]=='none'
+        assert json.loads((root/'uv-publisher-response.json').read_text())['attestations']
+        if os.environ['OWNED_FAILURE']=='finalize': sys.exit(95)
+        (out/'uv-publisher-attestation.jsonl').write_text('{}\n')
+else: assert args==['rm','owned-container']
+'''
+    for name in ('gh', 'buildah'):
+        executable = tools / name
+        executable.write_text('#!' + sys.executable + '\n' + standin)
+        executable.chmod(0o700)
+    runtime = tmp_path / 'runner'
+    runtime.mkdir()
+    calls = tmp_path / 'calls.jsonl'
+    result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script],
+                            env={**os.environ, 'PATH': str(tools) + os.pathsep + os.defpath,
+                                 'RUNNER_TEMP': str(runtime), 'GITHUB_WORKSPACE': str(ROOT),
+                                 'GH_TOKEN': 'owned-token', 'OWNED_COMMANDS': str(calls),
+                                 'OWNED_FAILURE': failure},
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == {'': 0, 'fetch': 93, 'finalize': 95}[failure], result.stderr
+    rows = [json.loads(line) for line in calls.read_text().splitlines()]
+    assert rows[-1]['args'] == ['rm', 'owned-container']
+    image_runs = [row for row in rows if row['name'] == 'buildah' and row['args'][0] == 'run']
+    assert len(image_runs) == (1 if failure == 'fetch' else 2)
+    assert (runtime / 'container-sbom/uv-provenance/uv-publisher-attestation.jsonl').exists() == (not failure)

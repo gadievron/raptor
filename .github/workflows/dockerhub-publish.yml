@@ -323,6 +323,8 @@ jobs:
         id: uv_binding
         if: steps.license_report.outcome == 'success'
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           uv_container=$(sudo buildah from localhost/raptor-publish:checked)
@@ -332,7 +334,23 @@ jobs:
             --volume "${RUNNER_TEMP}/container-sbom:/audit:rw" \
             "$uv_container" -- env PYTHONDONTWRITEBYTECODE=1 \
             python3 .github/scripts/check_uv_provenance.py \
-              --audit-dir /audit --out /audit/uv-provenance
+              --audit-dir /audit --out /audit/uv-provenance --binding-only
+          # Authenticate only on the host. The image never receives GH_TOKEN.
+          # Hash retained bytes rather than accepting a response-provided URL.
+          index_digest="sha256:$(sudo sha256sum "${RUNNER_TEMP}/container-sbom/uv-provenance/index.json" | cut -d ' ' -f 1)"
+          (
+            ulimit -f 5120  # Bash KiB: cap the host response file at 5 MiB.
+            gh api --hostname github.com --method GET \
+              "repos/astral-sh/uv/attestations/${index_digest}?per_page=5"
+          ) > "${RUNNER_TEMP}/uv-publisher-response.json"
+          sudo buildah run --network none --cap-drop ALL --user 0 \
+            --volume "${GITHUB_WORKSPACE}:/workspaces/raptor:ro" \
+            --volume "${RUNNER_TEMP}/container-sbom:/audit:rw" \
+            --volume "${RUNNER_TEMP}/uv-publisher-response.json:/uv-publisher-response.json:ro" \
+            "$uv_container" -- env PYTHONDONTWRITEBYTECODE=1 \
+            python3 .github/scripts/check_uv_provenance.py \
+              --audit-dir /audit --out /audit/uv-provenance \
+              --publisher-response /uv-publisher-response.json
 
       - name: Make audit artifacts readable
         if: always()
@@ -364,7 +382,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "${RUNNER_TEMP}/container-sbom/uv-provenance"
-          # The collector fetched the public bundle by the exact index digest.
+          # The binding step fetched the bundle by the exact retained index digest.
           # Verify the retained bytes without exposing the job token.
           gh attestation verify index.json --repo astral-sh/uv \
             --signer-workflow astral-sh/uv/.github/workflows/build-docker.yml \

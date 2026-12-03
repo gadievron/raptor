@@ -177,3 +177,47 @@ def test_missing_publisher_bundle_leaves_no_complete_output(audit, tmp_path, mon
     with pytest.raises(ValueError, match="bundle"):
         uv.prepare(audit, out, client=client)
     assert not out.exists()
+
+
+def test_host_fetched_bundle_completes_binding_without_publisher_network(audit, tmp_path, monkeypatch):
+    client = Publisher()
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("binding-only must not call the publisher API")
+
+    monkeypatch.setattr(client, "get_bytes", forbidden)
+    out = tmp_path / "publisher"
+    receipt = uv.prepare(audit, out, client=client, binding_only=True)
+    assert not (out / "uv-publisher-attestation.jsonl").exists()
+    envelope = tmp_path / "response.json"
+    envelope.write_bytes(encoded({"attestations": [{"bundle": {"mediaType": "test unsigned bundle"}}]}))
+    uv.retain_publisher_bundle(out, envelope)
+    assert json.loads((out / "uv-publisher-attestation.jsonl").read_text()) == {
+        "mediaType": "test unsigned bundle"}
+    assert json.loads((out / "uv-container-binding.json").read_text()) == receipt
+    assert receipt["status"] == "binary_match_requires_signature_verification"
+    with pytest.raises(FileExistsError):
+        uv.retain_publisher_bundle(out, envelope)
+
+
+@pytest.mark.parametrize("problem", ["empty", "not-array", "too-many", "not-object",
+                                     "oversized-response", "expanded-output", "changed-index"])
+def test_host_bundle_failure_never_retains_a_complete_bundle(audit, tmp_path, monkeypatch, problem):
+    out = tmp_path / "publisher"
+    uv.prepare(audit, out, client=Publisher(), binding_only=True)
+    data = {"attestations": [{"bundle": {}}]}
+    if problem == "empty": data["attestations"] = []
+    elif problem == "not-array": data["attestations"] = {}
+    elif problem == "too-many": data["attestations"] *= 6
+    elif problem == "not-object": data["attestations"][0]["bundle"] = None
+    elif problem == "changed-index": (out / "index.json").write_bytes(b"changed")
+    elif problem == "expanded-output": data["attestations"][0]["bundle"] = {"value": "é" * 30}
+    if problem in ("oversized-response", "expanded-output"):
+        monkeypatch.setattr(uv, "MAX_BUNDLE_BYTES", 128)
+    raw = json.dumps(data, ensure_ascii=False).encode()
+    if problem == "oversized-response": raw += b" " * 128
+    response_file = tmp_path / "response.json"
+    response_file.write_bytes(raw)
+    with pytest.raises(ValueError):
+        uv.retain_publisher_bundle(out, response_file)
+    assert not (out / "uv-publisher-attestation.jsonl").exists()

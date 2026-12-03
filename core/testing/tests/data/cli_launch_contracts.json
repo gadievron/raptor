@@ -84,7 +84,7 @@
     ".github/tests/test_container_chromium.py": "82d35b9b1abc2ca0e4f190876b8cbb30ae497c45e7aa98efe10843df44be205c",
     ".github/tests/test_container_npm_notices.py": "8432196c4380b70fb73d28fdcd4a6cc949916b075921317668b5b1e3eaf78132",
     ".github/tests/test_container_python_notices.py": "7e5434c4f8faa18a3b45e3544afcb6ca1b90f47c911f41f427a68b08dd990da4",
-    ".github/tests/test_container_sbom_reporting_workflow.py": "6d1f2dbb250e5563addda3256a18f26f55f690aa6ab150a76ede5e3c90346c33",
+    ".github/tests/test_container_sbom_reporting_workflow.py": "4da294b1f1064e19425deaea718db1d3ca2b22ddb80274bba830598d6c680318",
     ".github/tests/test_cumulative_push_scope.py": "948605833dcee564500c174b5ab26afdf0c1e707a81484eebde43689a69a4427",
     ".github/tests/test_dead_public_exports.py": "ee71b07c0ea92300bfe49f66311d3d91b0098cb1299d7a3df6722c3d82d49812",
     ".github/tests/test_debian_cargo_notices.py": "5dab3738439adfa71a2ea89834408ebcd8bd164c273ecf80160f2c7f933c44b3",
@@ -52510,6 +52510,14 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Owned APT provisioning fixture: verifies acquisition deadlines, mirror fallback and strict pinned Playwright plan parsing using private executable stand-ins. No real APT, sudo, network, browser or host package mutation; offline install only follows successful owned acquisition."
+    },
+    {
+      "path": ".github/tests/test_container_sbom_reporting_workflow.py",
+      "scope": "test_uv_binding_authenticates_only_on_host_and_keeps_failures",
+      "signature": "6696d973f082e307ae0efd2f9f334f008232cc6b80a7e636e68c9172785b8fa2",
+      "contract": "non-cli-probe",
+      "purpose": "Owned Bash workflow block with private sudo/buildah/gh stand-ins; fixed synthetic response and token, no real privileges, container, registry or GitHub traffic.",
+      "count": 1
     }
   ],
   "shell_routers": {

@@ -163,6 +163,10 @@ def _publisher_bundle(client, index_digest):
         "https://api.github.com/repos/astral-sh/uv/attestations/" + _digest(index_digest) + "?per_page=5",
         max_bytes=MAX_BUNDLE_BYTES, headers={"Accept": "application/vnd.github+json"})
     data, _ = project_object(io.BytesIO(raw), max_bytes=MAX_BUNDLE_BYTES)
+    return _publisher_bundle_bytes(data)
+
+
+def _publisher_bundle_bytes(data):
     records = data.get("attestations")
     if (not isinstance(records, list) or not 0 < len(records) <= 5
             or any(not isinstance(row, dict) or not isinstance(row.get("bundle"), dict) for row in records)):
@@ -173,8 +177,12 @@ def _publisher_bundle(client, index_digest):
     return result
 
 
-def prepare(audit: Path, out: Path, *, client=None):
-    """Explicit online collection; use a new output directory, preserving failures."""
+def prepare(audit: Path, out: Path, *, client=None, binding_only=False):
+    """Collect into a new directory, optionally deferring the publisher bundle.
+
+    Explicit binding-only callers must complete retain_publisher_bundle before
+    treating the publisher bundle as collected. Neither phase verifies signatures.
+    """
     if out.exists() or out.is_symlink():
         raise ValueError("uv provenance output must be a new directory")
     installed = installed_identity(audit)
@@ -183,10 +191,34 @@ def prepare(audit: Path, out: Path, *, client=None):
         from core.oci.client import OciRegistryClient
         client = OciRegistryClient(UrllibClient(user_agent="raptor-uv-provenance/1"))
     receipt, originals = bind_container(installed, client)
-    bundle = _publisher_bundle(client, receipt["upstream"]["index_digest"])
+    bundle = (None if binding_only else
+              _publisher_bundle(client, receipt["upstream"]["index_digest"]))
     out.mkdir(parents=True, mode=0o700, exist_ok=False)
     for name, raw in originals.items():
         write_bytes_atomically(out / name, raw, replace=False)
-    write_bytes_atomically(out / "uv-publisher-attestation.jsonl", bundle, replace=False)
+    if bundle is not None:
+        write_bytes_atomically(out / "uv-publisher-attestation.jsonl", bundle, replace=False)
     save_json(out / "uv-container-binding.json", receipt, stream=True)
     return receipt
+
+
+def retain_publisher_bundle(out: Path, response: Path):
+    """Complete binding-only output from a bounded, host-fetched envelope.
+
+    No credentials or network access are needed here. This does not verify
+    signatures; acquisition and validation must remain in the binding gate.
+    """
+    with Source(out) as source:
+        receipt, _ = source.read_json("uv-container-binding.json", max_bytes=MAX_METADATA_BYTES)
+        index = source.read("index.json", MAX_METADATA_BYTES)
+    upstream = receipt.get("upstream")
+    if (not isinstance(upstream, dict)
+            or receipt.get("format") != "raptor-uv-container-binding"
+            or receipt.get("status") != "binary_match_requires_signature_verification"
+            or "sha256:" + hashlib.sha256(index).hexdigest()
+            != _digest(upstream.get("index_digest"))):
+        raise ValueError("uv publisher response has no matching retained index")
+    with Source(response) as source:
+        data, _ = source.read_json(max_bytes=MAX_BUNDLE_BYTES)
+    bundle = _publisher_bundle_bytes(data)
+    write_bytes_atomically(out / "uv-publisher-attestation.jsonl", bundle, replace=False)
