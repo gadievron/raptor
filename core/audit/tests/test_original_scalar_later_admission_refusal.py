@@ -26,6 +26,7 @@ from core.llm.budget_errors import LLMBudgetExceededError, LLMCallAdmissionRefus
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients  # noqa: F401
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault', ['observe', 'forged-marker', 'mismatched-prior', 'wrong-config', 'joint-endpoint'])
 def test_actual_scalar_retry_admission_refusal_retains_prior_DATA_for_final_resolver(
         sdk_clients, tmp_path, monkeypatch, fault):  # noqa: F811
