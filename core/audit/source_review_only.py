@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 
 FIELD = "source_review_only"
+_REQUEST_LOSS_FIELD = "knowledge_request_loss"
+_LOSS_FIELDS = (FIELD, _REQUEST_LOSS_FIELD)
 LIMIT = 1024 * 1024
 NOTICE = (
     "SOURCE-REVIEW-ONLY: These are original physical C bytes with retained "
@@ -23,40 +25,59 @@ NOTICE = (
 
 
 def limited(value) -> bool:
-    """Presence restricts even malformed records; decoding never grants proof."""
+    """Retained source/request limitations narrow all statuses, even malformed."""
     if not isinstance(value, dict):
         value = getattr(value, "review_result", None) or {}
     if not isinstance(value, dict):
         return False
-    if FIELD in value:
+    if any(field in value for field in _LOSS_FIELDS):
         return True
     history = value.get("review_claims")
-    return isinstance(history, dict) and FIELD in history
+    return isinstance(history, dict) and any(field in history for field in _LOSS_FIELDS)
+
+
+def _limited_reason(value) -> str:
+    """Keep the existing raw-C reason; label request loss distinctly."""
+    if not isinstance(value, dict):
+        value = getattr(value, "review_result", None) or {}
+    if isinstance(value, dict):
+        history = value.get("review_claims")
+        if FIELD in value or isinstance(history, dict) and FIELD in history:
+            return "source_review_only"
+        if (_REQUEST_LOSS_FIELD in value
+                or isinstance(history, dict) and _REQUEST_LOSS_FIELD in history):
+            return "knowledge_request_loss"
+    return "source_review_only"
 
 
 def retain(history, *contributors):
-    """Keep the loss through intake/re-review/panel projections, including caps."""
-    records = []
-    for value in (history, *contributors):
-        if not isinstance(value, dict) or FIELD not in value:
+    """Reuse the bounded restrictive-loss channel through history projections."""
+    result = history
+    for field in _LOSS_FIELDS:
+        records = []
+        for value in (history, *contributors):
+            if not isinstance(value, dict) or field not in value:
+                continue
+            record = value[field]
+            if not _bounded_record(record):
+                record = {"role": ("SOURCE-REVIEW-ONLY" if field == FIELD else
+                                   "rejected-knowledge-requests"),
+                          "unavailable": "invalid-record"}
+            if record not in records:
+                records.append(deepcopy(record))
+        if not records:
             continue
-        record = value[FIELD]
-        if not _bounded_record(record):
-            record = {"role": "SOURCE-REVIEW-ONLY", "unavailable": "invalid-record"}
-        if record not in records:
-            records.append(deepcopy(record))
-    if not records:
-        return history
-    result = deepcopy(history) if isinstance(history, dict) else {
-        "version": 1, "role": "review-history-only", "review": None,
-        "intakes": [], "complete": False, "omissions": []}
-    # Conflicting or overlarge histories retain an explicit restrictive tombstone.
-    try:
-        text = json.dumps(records, ensure_ascii=True, allow_nan=False)
-    except (TypeError, ValueError, RecursionError):
-        text = ""
-    result[FIELD] = records[0] if len(records) == 1 and text and len(text) <= 8192 else {
-        "role": "SOURCE-REVIEW-ONLY", "unavailable": "conflicting-or-invalid-records"}
+        if result is history:
+            result = deepcopy(history) if isinstance(history, dict) else {
+                "version": 1, "role": "review-history-only", "review": None,
+                "intakes": [], "complete": False, "omissions": []}
+        try:
+            text = json.dumps(records, ensure_ascii=True, allow_nan=False)
+        except (TypeError, ValueError, RecursionError):
+            text = ""
+        result[field] = records[0] if len(records) == 1 and text and len(text) <= 8192 else {
+            "role": ("SOURCE-REVIEW-ONLY" if field == FIELD else "rejected-knowledge-requests"),
+            "unavailable": "conflicting-or-invalid-records"}
     return result
 
 

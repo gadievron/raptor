@@ -3314,9 +3314,9 @@ def _reuse_ineligibility(
       never at the stale recorded lines (see
       :func:`_context_staleness`). ``None`` skips the short-circuit.
     """
-    from .source_review_only import limited
+    from .source_review_only import limited, _limited_reason
     if limited(getattr(entry, "review_claims", None)) or getattr(entry, "clean_basis", None) == "source_review_only":
-        return "source_review_only"
+        return _limited_reason(getattr(entry, "review_claims", None))
     from core.coverage.ordinary_commit import has_descriptor
     if has_descriptor(entry):
         from .ordinary_verdict_reuse import original_fold_selected

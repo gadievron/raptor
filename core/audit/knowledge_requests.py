@@ -168,3 +168,41 @@ def register_requests(review: object, origin: KnowledgeOrigin) -> KnowledgeBatch
                 resolution, entry_id, source_line,
             ))
     return KnowledgeBatch(tuple(accepted), tuple(rejected))
+
+
+def _record_request_rejections(ctx: dict, result: dict) -> None:
+    """Snapshot parser refusals before original native outcome publication.
+
+    This is a DATA-only preview using the same strict registrar. Accepted
+    preview objects/opaque IDs are discarded, never registered or dispatched.
+    No source identity, receipt, G, type/CFG or negative authority is issued.
+    """
+    from dataclasses import asdict
+    from .source_review_only import retain
+
+    result.pop("knowledge_request_loss", None)  # Not a model-authored field.
+    # The original renderer owns this occurrence; the empty preview pass ID
+    # deliberately cannot substitute for the runtime's actual request origin.
+    from .orchestrator import _raw_ihv_review_source
+    from core.source.lines import split_lines
+    from core.inventory.binary_builder import BINARY_PATH_PREFIX
+
+    # Match AuditKnowledgeRuntime._origin's actual coordinate rules. ctx's
+    # optional line_end can be absent/stale; anchors use the rendered source.
+    binary = (ctx.get("is_binary") is True or isinstance(ctx.get("file"), str)
+              and ctx["file"].startswith(BINARY_PATH_PREFIX))
+    start = ctx.get("line_start", 0)
+    start = start if not binary and type(start) is int and start >= 1 else 0
+    raw = None if binary else _raw_ihv_review_source(ctx.get("source"), start)
+    end = start + len(split_lines(raw)) - 1 if isinstance(raw, str) and raw else start
+    origin = KnowledgeOrigin("", ctx["file"], ctx["function"], start, end, None)
+    rejected = register_requests(result, origin).rejected
+    if not rejected:
+        return
+    record = {"version": 1, "role": "rejected-knowledge-requests",
+              "occurrence": [origin.file, origin.function, origin.line_start],
+              "rejected": [asdict(row) for row in rejected[:24]],
+              "omitted_rejections": max(0, len(rejected) - 24),
+              "authority": "quality-loss-not-negative-evidence"}
+    result["knowledge_request_loss"] = record
+    result["review_claims"] = retain(result.get("review_claims"), result)

@@ -37915,9 +37915,9 @@ def _model_withdrawal_assessment(config, prior, fresh, current_source):
     review = fresh.review_result or {}
     proposals = review.get("claim_withdrawals")
     report = {"admissible": False, "accepted": [], "rejected": [], "reason": "no_proposal"}
-    from .source_review_only import limited
+    from .source_review_only import limited, _limited_reason
     if limited(prior) or limited(fresh):
-        return {**report, "reason": "source_review_only"}
+        return {**report, "reason": _limited_reason(prior if limited(prior) else fresh)}
     if proposals is None:
         return report
     if (fresh.file, fresh.function, fresh.line or 0) != (prior.file, prior.function, prior.line or 0):

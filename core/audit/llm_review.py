@@ -2029,6 +2029,8 @@ def make_review_fn(
             cache_write_tokens=usage["cache_write_tokens"],
             review_result=result,
         )
+        from .knowledge_requests import _record_request_rejections
+        _record_request_rejections(ctx, result)
         if source_review_record is not None:
             record_result({"source_review_only": source_review_record}, result)
         if source_review_record is not None and outcome.status == "clean":
