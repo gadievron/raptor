@@ -819,12 +819,11 @@ class TestInlineSitePins:
 
 
 class TestOrchestratedRunBinding:
-    """Binding of the whole wiring on a real (tiny, LLM-free)
-    orchestrated run: emission site → result buffer → flush → sidecar,
-    and the scorecard-disabled suppression."""
+    """Callback and controlled-SDK emission → buffer → flush → sidecar,
+    including genuine ordinary-core scorecard-disabled suppression."""
 
     @pytest.fixture(autouse=True)
-    def _stub_mechanical_detectors(self, monkeypatch) -> None:
+    def _stub_mechanical_detectors(self, monkeypatch, request) -> None:
         """Stub the pre-loop mechanical-detector pass at its seam (the
         test_consistency_wiring / test_peer_group idiom): it does real
         I/O — sandboxed coccinelle spawns where spatch is installed,
@@ -836,6 +835,11 @@ class TestOrchestratedRunBinding:
         from core.audit import orchestrator as orch
         monkeypatch.setattr(orch, "_run_mechanical_detectors",
                             lambda *a, **k: ({}, set()))
+        # The disabled-client integration uses the genuine native producer
+        # over sdk_clients' owned MockTransport. Other callback controls
+        # retain their no-model tripwire.
+        if "sdk_clients" in request.fixturenames:
+            return
         from core.llm.client import LLMClient
         for method in ("generate", "generate_structured"):
             monkeypatch.setattr(
@@ -934,6 +938,7 @@ class TestOrchestratedRunBinding:
         import hashlib
 
         from core.audit.orchestrator import run_orchestrator
+        from core.audit.llm_review import make_review_fn, REVIEW_SCHEMA
         from core.inventory import build_inventory, read_checklist
         from core.inventory.checklist_frame_mac import FRAME_VERIFIED
         from core.audit.resume import save_run_config
@@ -949,10 +954,10 @@ class TestOrchestratedRunBinding:
         try:
             with tracked_run(out, "audit", target=str(target.resolve())) as run_dir:
                 assert run_dir == out
-                # A supplied client requires genuine SDK/accounting bootstrap even
-                # when this callback never calls a model.  The maintained fixture
-                # supplies that owner with scorecard_enabled=False and MockTransport.
-                bundle = sdk_clients(run_dir=out, max_calls=1)
+                # One genuine original primary return over owned MockTransport;
+                # no external provider and no fabricated callback completion.
+                model = "gpt-4o-mini"
+                bundle = sdk_clients(run_dir=out, max_calls=1, model_name=model)
                 assert bundle.client.config.scorecard_enabled is False
                 # Build and authenticate the real physical inventory under the
                 # SDK fixture's isolated MAC namespace, never a partial frame.
@@ -971,11 +976,52 @@ class TestOrchestratedRunBinding:
                 functions = [item for item in source_file["items"]
                              if item["kind"] == "function"]
                 assert len(functions) == 1 and functions[0]["name"] == "quux_step"
-                review_calls = []
+                # Native all-refuted normalization deliberately withholds that
+                # diagnostic. Exercise the supported opposite inconsistency:
+                # a clean response retaining a high-confidence hypothesis.
+                payload = {
+                    "status": "clean", "body": "No defect established.",
+                    "hypotheses": [{"mechanism": "quux lattice drift",
+                                    "confidence": "high"}],
+                    "reading_list": [],
+                }
+                schema = {
+                    "type": "object", "properties": {
+                        "status": {"type": "string", "enum": ["clean"]},
+                        "body": {"type": "string"},
+                        "hypotheses": REVIEW_SCHEMA["properties"]["hypotheses"],
+                        "reading_list": {"type": "array", "items": {"type": "string"}},
+                    },
+                    "required": ["status", "body", "hypotheses", "reading_list"],
+                    "additionalProperties": False,
+                }
 
-                def review(context, current_config):
-                    review_calls.append((context["file"], context["function"]))
-                    return self._review_fn(context, current_config)
+                def transform(response):
+                    message = response["choices"][0]["message"]
+                    if message.get("tool_calls"):
+                        message["tool_calls"][0]["function"]["arguments"] = json.dumps(payload)
+                    else:
+                        message["content"] = json.dumps(payload)
+                    return response
+
+                bundle.state["transform"] = transform
+                wire_targets = []
+
+                def observe_primary(request):
+                    from core.audit.primary_review_input import (
+                        _active_primary, native_primary_input,
+                    )
+                    receipt = _active_primary.get()
+                    assert receipt is not None
+                    assert native_primary_input(receipt.context) is receipt
+                    wire_targets.append((receipt.context["file"], receipt.context["function"]))
+
+                bundle.state["handler"] = observe_primary
+                review = make_review_fn(
+                    bundle.client, model_name=model, schema=schema,
+                    system_prompt="Inspect supplied source; return bounded source-test JSON.",
+                    escalate_clean=False,
+                )
 
                 # Match the implemented ordinary core SDK route selected by the
                 # pipeline; this control claims no original Full completion.
@@ -984,7 +1030,10 @@ class TestOrchestratedRunBinding:
                     llm_budget_client=bundle.client,
                     _knowledge_checkpoint_requirement="required",
                     _knowledge_checkpoint_policy="bc63-core-v1",
-                    inventory=inventory,
+                    inventory=inventory, models=[model],
+                    immediate_verify=False, deepen_suspicious=False,
+                    max_refinements=0, clean_check=False,
+                    zero_dispatch_resweep_seconds=0.0,
                     # No study/deepen work is exercised here. Preserve the
                     # actual .12 cap and .10 conservative admission probe;
                     # their unrelated 20% hold would leave only .096 to poll.
@@ -998,14 +1047,28 @@ class TestOrchestratedRunBinding:
                     "checkpoint_io_timeout_s": config.checkpoint_io_timeout_s,
                 })
                 result = run_orchestrator(config, review)
-                assert review_calls == [("src/one.c", "quux_step")]
                 assert result.reviewed == 1
                 assert result.errors == 0
-                assert bundle.state["requests"] == []
-                assert bundle.client._governed_calls == 0
-                assert bundle.client.reported_spend_usd == 0
-                # Events still buffer (cheap, in-memory) …
-                assert result.scorecard_events
+                assert wire_targets == [("src/one.c", "quux_step")]
+                assert len(bundle.state["requests"]) == bundle.client._governed_calls == 1
+                assert json.loads(bundle.state["requests"][0].content)["model"] == model
+                store = bundle.client._attempt_reservation_store
+                rows = store.reported()
+                assert len(rows) == 1 and store.pending() == []
+                assert rows[0]["model"] == model
+                # The fixture reports three input/output tokens at the pinned
+                # model's .15/.60 USD per million rates, inside the actual .12 cap.
+                expected_cost = (3 * 0.15 + 3 * 0.60) / 1_000_000
+                assert rows[0]["cost_usd"] == pytest.approx(expected_cost)
+                assert bundle.client.reported_spend_usd == pytest.approx(expected_cost)
+                assert bundle.client.config.max_cost_per_scan == 0.12
+                assert bundle.client.config.max_calls_per_scan == 1
+                # Events still buffer through actual native return processing …
+                assert any(
+                    event["event_type"] == "self_consistency"
+                    and event["outcome"] == "incorrect" and event["model"] == model
+                    for event in result.scorecard_events
+                )
                 # … but the disabled client config suppresses the sidecar
                 # write entirely — no default-path fallback.
                 assert not Path(os.environ["RAPTOR_SCORECARD_PATH"]).exists()
