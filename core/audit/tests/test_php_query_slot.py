@@ -258,7 +258,11 @@ def test_actual_fresh_parser_budget_refuses_large_captured_source(php_grammar, m
     # real native parser budget. No parser or produced observation is mocked.
     assert slot._observe_numeric_query_slot(original,
         expected_sha256=sha256(original).hexdigest(), **kwargs) is not None
-    larger = original + b" " * 60000
+    larger = original + b"\n/*" + b"x" * 59990 + b"*/"
+    # The SAME larger source must yield a fact at the normal bound: otherwise
+    # a grammar/root-span refusal could masquerade as budget enforcement.
+    assert slot._observe_numeric_query_slot(larger,
+        expected_sha256=sha256(larger).hexdigest(), **kwargs) is not None
     monkeypatch.setattr(slot, "_PARSE_TIMEOUT_MICROS", 1)
     assert slot._observe_numeric_query_slot(larger,
         expected_sha256=sha256(larger).hexdigest(), **kwargs) is None
