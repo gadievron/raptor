@@ -45,6 +45,7 @@ def custody(config,bundle,row,*,calls,token_cap=30000):
     assert row.review_claims[KEY]['contributors']
 
 
+@pytest.mark.slow
 def test_default_actual_native_factory_selects_ordinary_G(sdk_clients,tmp_path):
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
         outcome,result,gap,receipts=invoke_actual_processor(runtime,config,bundle)
@@ -57,6 +58,7 @@ def test_default_actual_native_factory_selects_ordinary_G(sdk_clients,tmp_path):
         custody(config,bundle,row,calls=1)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('statuses',[('suspicious','finding'),('finding','clean')],
                          ids=['refined-winner','prior-winner'])
 def test_actual_original_merge_keeps_both_native_generations_and_all_money(
@@ -83,6 +85,7 @@ def test_actual_original_merge_keeps_both_native_generations_and_all_money(
         custody(config,bundle,row,calls=2)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('second',['finding','clean'],ids=['rescue','retained-clean'])
 def test_actual_clean_check_distinct_native_owner_not_latest_only_cost(
         sdk_clients,tmp_path,monkeypatch,second):
@@ -101,6 +104,7 @@ def test_actual_clean_check_distinct_native_owner_not_latest_only_cost(
         custody(config,bundle,row,calls=2)
 
 
+@pytest.mark.slow
 def test_actual_caught_known_child_failure_is_retained_DATA_not_new_completion(
         sdk_clients,tmp_path):
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
@@ -129,6 +133,7 @@ def test_actual_caught_known_child_failure_is_retained_DATA_not_new_completion(
         assert journal.load_entries_checked(config.out_dir,fresh=True).complete
 
 
+@pytest.mark.slow
 def test_actual_timeout_child_keeps_original_holds_and_cold_spend_incomplete(
         sdk_clients,tmp_path):
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
@@ -152,6 +157,7 @@ def test_actual_timeout_child_keeps_original_holds_and_cold_spend_incomplete(
         assert row_admitted(row,out_dir=config.out_dir)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('field',['body','cost_usd','review_result'])
 def test_sealed_prior_DATA_mutation_during_real_next_wire_refuses_commit(
         sdk_clients,tmp_path,field):
@@ -175,6 +181,7 @@ def test_sealed_prior_DATA_mutation_during_real_next_wire_refuses_commit(
         assert bundle.client.reported_spend_usd>0
 
 
+@pytest.mark.slow
 def test_actual_postACK_composition_view_does_not_rewrite_signed_semantics(sdk_clients,tmp_path):
     def select(config,shared,gap):gap['from_composition']=True
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
@@ -188,6 +195,7 @@ def test_actual_postACK_composition_view_does_not_rewrite_signed_semantics(sdk_c
         assert len(bundle.state['requests'])==1
 
 
+@pytest.mark.slow
 def test_actual_multigeneration_artifact_removed_denies_warm_and_cold(sdk_clients,tmp_path):
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
         outcome,result,gap,receipts=invoke_actual_processor(runtime,config,bundle,
@@ -201,6 +209,7 @@ def test_actual_multigeneration_artifact_removed_denies_warm_and_cold(sdk_client
         with pytest.raises(journal.JournalIncomplete):resume.journal_spend_usd(config.out_dir)
 
 
+@pytest.mark.slow
 def test_actual_haiku_default_two_generation_owner_and_custody(sdk_clients,tmp_path):
     with original_native_case(sdk_clients,tmp_path,token_cap=40000,provider_kind='anthropic',
             model_name='claude-haiku-4-5-20251001') as (runtime,config,ctx,bundle):
@@ -228,6 +237,7 @@ def test_actual_haiku_default_two_generation_owner_and_custody(sdk_clients,tmp_p
         assert len(quotes)==2
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('remove_parent',[False,True],ids=['retained-concern-correction','revoked-predecessor'])
 def test_actual_original_postloop_disposition_and_cold_parent_dependency(
         sdk_clients,tmp_path,remove_parent):
@@ -261,6 +271,7 @@ def test_actual_original_postloop_disposition_and_cold_parent_dependency(
             assert journal.load_entries_checked(config.out_dir,fresh=True).complete
 
 
+@pytest.mark.slow
 def test_actual_force_review_failure_restores_committed_prior_DATA_with_current_failed_owner(
         sdk_clients,tmp_path):
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
@@ -292,6 +303,7 @@ def test_actual_force_review_failure_restores_committed_prior_DATA_with_current_
         assert bundle.client.config.max_cost_per_scan==.12
 
 
+@pytest.mark.slow
 def test_stale_old_commit_does_not_block_actual_fresh_source_review(sdk_clients,tmp_path):
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
         first,result,gap,receipts=invoke_actual_processor(runtime,config,bundle)
@@ -307,6 +319,7 @@ def test_stale_old_commit_does_not_block_actual_fresh_source_review(sdk_clients,
         assert latest.review_claims[KEY]['disposition']=='original-single-native-completion'
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('changed',['owner_pass','origin_pass'])
 def test_actual_child_issuer_metadata_mutation_refuses_failed_or_successful_rebaseline(
         sdk_clients,tmp_path,changed):
