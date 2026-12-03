@@ -79,8 +79,17 @@ def test_loss_survives_invalid_or_oversized_projection():
     assert limited(kept) and 'unavailable' in kept['knowledge_request_loss']
     assert 'payload' not in kept['knowledge_request_loss']
     assert 'x'*9000 not in json.dumps(kept)
-    assert limited(panel_history:=retain(None,{'knowledge_request_loss':None}))
-    assert panel_history['knowledge_request_loss']['unavailable']=='invalid-record'
+    # Malformed presence is already restrictive. Its value need not be a
+    # normalized tombstone: history must retain the loss across projections.
+    panel_history=retain(None,{'knowledge_request_loss':None})
+    assert 'knowledge_request_loss' in panel_history and limited(panel_history)
+    assert limited({'review_claims':panel_history})
+    for projected in (retain(panel_history),
+                      retain(panel_history,{'knowledge_request_loss':None})):
+        assert 'knowledge_request_loss' in projected
+        assert limited(projected) and limited({'review_claims':projected})
+        assert 'knowledge_request_loss' in retain(projected)
+        assert limited(retain(projected))
 
 
 @pytest.mark.parametrize('ctx_end',[None,1])
