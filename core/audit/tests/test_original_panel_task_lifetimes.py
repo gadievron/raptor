@@ -17,6 +17,21 @@ from core.coverage.ordinary_commit import descriptor,row_admitted
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
+def _actual_original_workitem_frame(task_frame):
+    """Observe only the captured stdlib ABI; never skip arbitrary wrappers."""
+    parent = task_frame.f_back
+    worker = panel._LIFETIME_CUSTODY[22][3]
+    if worker is not None:
+        assert parent is not None and parent.f_code is worker[2]
+        assert parent.f_globals is worker[3]
+        context = parent.f_locals['self']
+        assert type(context) is worker[0]
+        parent = parent.f_back
+        assert parent is not None and parent.f_locals['ctx'] is context
+    assert parent is not None and parent.f_code is panel._LIFETIME_CUSTODY[13]
+    return parent
+
+
 def lifetime_before_factory(config):
     select_before_factory(config)
     # Existing supported hook, BEFORE the original native runtime/factory.
@@ -169,7 +184,7 @@ def test_early_completed_actual_future_while_task_return_is_held_cannot_publish(
                 handle=frame.f_locals['model']
                 if handle.slot!=1:return
                 try:
-                    actual=frame.f_back.f_locals['self']
+                    actual=_actual_original_workitem_frame(frame).f_locals['self']
                     future=actual.future
                     token=frame.f_locals['started_record'][0]
                     row=panel._SUBMISSION_PINS[id(token)]
@@ -427,7 +442,7 @@ def test_actual_destroyed_workitem_releases_poisoned_physical_rows_without_admis
                 handle=frame.f_locals['model']
                 if handle.slot!=1:return
                 try:
-                    actual=frame.f_back.f_locals['self']
+                    actual=_actual_original_workitem_frame(frame).f_locals['self']
                     future=actual.future
                     token=frame.f_locals['started_record'][0]
                     row=panel._SUBMISSION_PINS[id(token)]
