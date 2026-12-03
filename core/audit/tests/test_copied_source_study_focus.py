@@ -12,6 +12,7 @@ from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_
 
 
 @pytest.mark.parametrize("mode", ["healthy", "different", "prepare-mutation", "target-mutation", "wire-mutation", "ambiguous", "path-foreign"])
+@pytest.mark.slow
 def test_original_copied_fullfile_focus_with_currentness(
         sdk_clients, tmp_path, monkeypatch, mode):
     monkeypatch.setenv("RAPTOR_STUDY_MAX_OUTPUT_TOKENS", "1024")
@@ -121,6 +122,7 @@ def test_original_copied_fullfile_focus_with_currentness(
 
 
 @pytest.mark.parametrize("subject", ["c_helper", "caller"], ids=["included-helper", "same-declaration-anchor"])
+@pytest.mark.slow
 def test_original_c_copy_focus_resolves_real_included_helper(
         sdk_clients, tmp_path, monkeypatch, subject):
     from core.audit.context import assemble_context
