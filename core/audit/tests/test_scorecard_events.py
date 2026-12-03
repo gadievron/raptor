@@ -932,37 +932,51 @@ class TestOrchestratedRunBinding:
     def test_disabled_scorecard_suppresses_the_write(self, tmp_path, sdk_clients) -> None:
         from core.audit.orchestrator import run_orchestrator
         from core.audit.resume import save_run_config
+        from core.audit.run_lock import acquire_run_lock
+        from core.run import tracked_run
 
         target, out = self._setup_target(tmp_path)
-        # A supplied client requires genuine SDK/accounting bootstrap even
-        # when this callback never calls a model.  The maintained fixture
-        # supplies that owner with scorecard_enabled=False and MockTransport.
-        bundle = sdk_clients(run_dir=out, max_calls=1)
-        assert bundle.client.config.scorecard_enabled is False
-        # Match the implemented ordinary core SDK route selected by the
-        # pipeline; this control claims no original Full completion.
-        config = self._config(
-            target, out, llm_client=bundle.client,
-            llm_budget_client=bundle.client,
-            _knowledge_checkpoint_requirement="required",
-            _knowledge_checkpoint_policy="bc63-core-v1",
-        )
-        # Persist ordinary current-run dependency options through the same
-        # supported writer used by the CLI before genuine SDK bootstrap.
-        save_run_config(out, {
-            "target_path": str(config.target_path.resolve()),
-            "checkpoint_io_timeout_s": config.checkpoint_io_timeout_s,
-        })
-        result = run_orchestrator(config, self._review_fn)
-        assert result.errors == 0
-        assert bundle.state["requests"] == []
-        assert bundle.client._governed_calls == 0
-        assert bundle.client.reported_spend_usd == 0
-        # Events still buffer (cheap, in-memory) …
-        assert result.scorecard_events
-        # … but the disabled client config suppresses the sidecar
-        # write entirely — no default-path fallback.
-        assert not Path(os.environ["RAPTOR_SCORECARD_PATH"]).exists()
+        # Own the complete ordinary SDK caller lifecycle, matching the
+        # maintained canonical controls.  No saved state can replace this
+        # process-start lock owner, and the SDK must bind the tracked segment.
+        run_lock = acquire_run_lock(out, "disabled scorecard SDK control")
+        assert run_lock is not None and run_lock.held
+        try:
+            with tracked_run(out, "audit", target=str(target.resolve())) as run_dir:
+                assert run_dir == out
+                # A supplied client requires genuine SDK/accounting bootstrap even
+                # when this callback never calls a model.  The maintained fixture
+                # supplies that owner with scorecard_enabled=False and MockTransport.
+                bundle = sdk_clients(run_dir=out, max_calls=1)
+                assert bundle.client.config.scorecard_enabled is False
+                # Match the implemented ordinary core SDK route selected by the
+                # pipeline; this control claims no original Full completion.
+                config = self._config(
+                    target, out, llm_client=bundle.client,
+                    llm_budget_client=bundle.client,
+                    _knowledge_checkpoint_requirement="required",
+                    _knowledge_checkpoint_policy="bc63-core-v1",
+                )
+                # Persist ordinary current-run dependency options through the same
+                # supported writer used by the CLI before genuine SDK bootstrap.
+                save_run_config(out, {
+                    "target_path": str(config.target_path.resolve()),
+                    "checkpoint_io_timeout_s": config.checkpoint_io_timeout_s,
+                })
+                result = run_orchestrator(config, self._review_fn)
+                assert result.errors == 0
+                assert bundle.state["requests"] == []
+                assert bundle.client._governed_calls == 0
+                assert bundle.client.reported_spend_usd == 0
+                # Events still buffer (cheap, in-memory) …
+                assert result.scorecard_events
+                # … but the disabled client config suppresses the sidecar
+                # write entirely — no default-path fallback.
+                assert not Path(os.environ["RAPTOR_SCORECARD_PATH"]).exists()
+
+        finally:
+            run_lock.release()
+        assert not run_lock.held
 
     def _post_deepen_demotion(self, tmp_path, monkeypatch, reason):
         from core.audit import orchestrator as orch
