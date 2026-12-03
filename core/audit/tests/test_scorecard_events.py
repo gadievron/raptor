@@ -844,7 +844,7 @@ class TestOrchestratedRunBinding:
             )
 
     @staticmethod
-    def _setup_target(tmp_path: Path):
+    def _setup_target(tmp_path: Path, *, legacy_checklist: bool = True):
         target = tmp_path / "target"
         (target / "src").mkdir(parents=True)
         body = (
@@ -859,7 +859,8 @@ class TestOrchestratedRunBinding:
             {"name": "quux_step", "line_start": 1,
              "line_end": body.count("\n")},
         ]}]}
-        (out / "checklist.json").write_text(json.dumps(checklist))
+        if legacy_checklist:
+            (out / "checklist.json").write_text(json.dumps(checklist))
         return target, out
 
     @staticmethod
@@ -930,12 +931,16 @@ class TestOrchestratedRunBinding:
         assert cell.events["self_consistency"].incorrect >= 1
 
     def test_disabled_scorecard_suppresses_the_write(self, tmp_path, sdk_clients) -> None:
+        import hashlib
+
         from core.audit.orchestrator import run_orchestrator
+        from core.inventory import build_inventory, read_checklist
+        from core.inventory.checklist_frame_mac import FRAME_VERIFIED
         from core.audit.resume import save_run_config
         from core.audit.run_lock import acquire_run_lock
         from core.run import tracked_run
 
-        target, out = self._setup_target(tmp_path)
+        target, out = self._setup_target(tmp_path, legacy_checklist=False)
         # Own the complete ordinary SDK caller lifecycle, matching the
         # maintained canonical controls.  No saved state can replace this
         # process-start lock owner, and the SDK must bind the tracked segment.
@@ -949,6 +954,29 @@ class TestOrchestratedRunBinding:
                 # supplies that owner with scorecard_enabled=False and MockTransport.
                 bundle = sdk_clients(run_dir=out, max_calls=1)
                 assert bundle.client.config.scorecard_enabled is False
+                # Build and authenticate the real physical inventory under the
+                # SDK fixture's isolated MAC namespace, never a partial frame.
+                inventory = build_inventory(str(target), output_dir=str(out),
+                                            extensions={".c"}, parallel=False)
+                frames: list[str] = []
+                signed = read_checklist(out, frame_sink=frames.append)
+                assert frames == [FRAME_VERIFIED]
+                assert len(signed["files"]) == 1
+                source_file = signed["files"][0]
+                assert source_file["path"] == "src/one.c"
+                assert source_file["sha256"] == hashlib.sha256(
+                    (target / "src" / "one.c").read_bytes(),
+                ).hexdigest()
+                assert source_file["extraction"]["parse_errors"] is False
+                functions = [item for item in source_file["items"]
+                             if item["kind"] == "function"]
+                assert len(functions) == 1 and functions[0]["name"] == "quux_step"
+                review_calls = []
+
+                def review(context, current_config):
+                    review_calls.append((context["file"], context["function"]))
+                    return self._review_fn(context, current_config)
+
                 # Match the implemented ordinary core SDK route selected by the
                 # pipeline; this control claims no original Full completion.
                 config = self._config(
@@ -956,6 +984,12 @@ class TestOrchestratedRunBinding:
                     llm_budget_client=bundle.client,
                     _knowledge_checkpoint_requirement="required",
                     _knowledge_checkpoint_policy="bc63-core-v1",
+                    inventory=inventory,
+                    # No study/deepen work is exercised here. Preserve the
+                    # actual .12 cap and .10 conservative admission probe;
+                    # their unrelated 20% hold would leave only .096 to poll.
+                    deepen_reserve_fraction=0.0,
+                    study_reserve_fraction=0.0,
                 )
                 # Persist ordinary current-run dependency options through the same
                 # supported writer used by the CLI before genuine SDK bootstrap.
@@ -963,7 +997,9 @@ class TestOrchestratedRunBinding:
                     "target_path": str(config.target_path.resolve()),
                     "checkpoint_io_timeout_s": config.checkpoint_io_timeout_s,
                 })
-                result = run_orchestrator(config, self._review_fn)
+                result = run_orchestrator(config, review)
+                assert review_calls == [("src/one.c", "quux_step")]
+                assert result.reviewed == 1
                 assert result.errors == 0
                 assert bundle.state["requests"] == []
                 assert bundle.client._governed_calls == 0
