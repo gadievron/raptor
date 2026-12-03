@@ -64,6 +64,7 @@ def test_corrective_count_matches_actual_source_scope_admission(tmp_path, monkey
 
 
 def test_actual_writer_append_failure_stays_nonraising_and_counts_zero(tmp_path, monkeypatch):
+    """Fault the private legacy collector body; Full-wrapper proof is separate."""
     import builtins
     from types import ModuleType
 
@@ -84,7 +85,16 @@ def test_actual_writer_append_failure_stays_nonraising_and_counts_zero(tmp_path,
         attempts.append(True)
         raise OSError("owned append failure")
 
-    owned_writer = module_function_view(collector, bindings={"append_entry": fail_append})
+    # This legacy outcome has no original Full completion.  The public writer
+    # now delegates through a foreign-module Full wrapper, whose closure keeps
+    # the real collector globals.  Own the unchanged collector implementation
+    # beneath that wrapper so the failure belongs only to this private view.
+    writer_body = collector.append_journal_for_outcome.__wrapped__
+    assert writer_body.__globals__ is vars(collector)
+    owned_writer = module_function_view(collector, bindings={
+        "append_journal_for_outcome": writer_body,
+        "append_entry": fail_append,
+    })
     owned_collector = ModuleType(collector.__name__)
     vars(owned_collector).update(vars(collector))
     owned_collector.append_journal_for_outcome = owned_writer.append_journal_for_outcome
