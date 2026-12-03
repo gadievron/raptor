@@ -16,6 +16,7 @@ from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_
 @pytest.mark.parametrize('provider,model', [
     ('openai', None), ('anthropic', 'claude-haiku-4-5-20251001'),
 ])
+@pytest.mark.slow
 def test_actual_annotation_and_consume_never_serialize_under_owner_locks(
         tmp_path, sdk_clients, monkeypatch, provider, model):
     with original_native_case(sdk_clients, tmp_path, provider_kind=provider,
