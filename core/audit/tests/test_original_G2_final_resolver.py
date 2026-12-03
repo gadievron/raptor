@@ -3,6 +3,8 @@
 This is a regression proposal, not a diagnosed production fix. The passive
 trace records original boolean returns without invoking validators again.
 """
+
+import pytest
 import json
 import sys
 
@@ -16,6 +18,7 @@ from .test_ordinary_primary_durable_G import actual_row, closed_optional_metadat
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients  # noqa: F401
 
 
+@pytest.mark.slow
 def test_actual_owned_G2_demoted_publication_survives_final_resolver(
         tmp_path, monkeypatch, sdk_clients):  # noqa: F811
     endpoints = (g._native_pure, g._native_physical, g._processed_pure,
