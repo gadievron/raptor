@@ -1,6 +1,6 @@
 """Signal-mask tests own setup resources and restore interrupted state."""
 
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 import os
 from pathlib import Path
 import shutil
@@ -12,6 +12,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from packages.joern.tests import conftest as joern_fixtures
 from packages.joern.tests import test_netns_forwarder_sigmask as module
 
 
@@ -169,11 +170,23 @@ def test_mask_case_failure_releases_sockets_and_directory(
                 if kind == "watchdog"
                 else module.test_forwarder_threads_block_handled_terminal_signals
             )
+            def invoke_case():
+                nonlocal root
+                if kind == "watchdog":
+                    call()
+                    return
+                # The network case borrows its directory from the maintained
+                # fixture. Run that real fixture's complete lifetime here so
+                # its retirement precedes the original cleanup assertions.
+                with contextmanager(joern_fixtures.uds_dir.__wrapped__)(patcher) as directory:
+                    root = Path(directory)
+                    call(str(root))
+
             if stage.startswith("close_") and error is OSError:
-                call()  # Existing best-effort close semantics ignore OSError.
+                invoke_case()  # Existing best-effort close semantics ignore OSError.
             else:
                 with pytest.raises(error, match="injected mask fixture failure"):
-                    call()
+                    invoke_case()
         assert all(owned.fileno() == -1 for owned in retained), (
             "mask fixture leaked socket"
         )
