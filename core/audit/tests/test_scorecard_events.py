@@ -958,7 +958,13 @@ class TestOrchestratedRunBinding:
                 # One genuine original primary return over owned MockTransport;
                 # no external provider and no fabricated callback completion.
                 model = "gpt-4o-mini"
-                bundle = sdk_clients(run_dir=out, max_calls=1, model_name=model)
+                # The full source prompt uses the canonical original-source
+                # fixture's prepared-byte allowance; USD/call/output caps stay
+                # unchanged and the actual admitted envelope is checked below.
+                bundle = sdk_clients(run_dir=out, max_calls=1, token_cap=100000,
+                                     model_name=model)
+                assert bundle.client.config.max_tokens_per_scan == 100000
+                assert bundle.client.config.primary_model.max_tokens == 16
                 assert bundle.client.config.scorecard_enabled is False
                 # Build and authenticate the real physical inventory under the
                 # SDK fixture's isolated MAC namespace, never a partial frame.
@@ -1013,6 +1019,11 @@ class TestOrchestratedRunBinding:
                     # callbacks are not an original primary-dispatch callsite
                     # and must not invoke its private admission predicate.
                     wire_payloads.append(json.loads(request.content))
+                    # Observe the actual durable admission, without replacing
+                    # the prepared hook or its original budget/custody gates.
+                    row, = bundle.client._attempt_reservation_store.pending()
+                    assert 0 < row["reservation_tokens"] <= bundle.client.config.max_tokens_per_scan
+                    assert 0 <= row["reservation_usd"] <= bundle.client.config.max_cost_per_scan
 
                 bundle.state["handler"] = observe_wire
                 review = make_review_fn(
