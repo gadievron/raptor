@@ -934,6 +934,7 @@ class TestOrchestratedRunBinding:
         cell = next(s for s in stats if s.model == "test-model")
         assert cell.events["self_consistency"].incorrect >= 1
 
+    @pytest.mark.slow
     def test_disabled_scorecard_suppresses_the_write(self, tmp_path, sdk_clients) -> None:
         import hashlib
 
