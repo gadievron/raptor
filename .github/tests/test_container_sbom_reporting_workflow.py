@@ -34,7 +34,8 @@ UNGATED_AUTH_OR_RETENTION_STEP_IDS = {
 
 def test_publication_reports_gaps_without_gating_the_exact_image():
     workflow = (ROOT / ".github/workflows/dockerhub-publish.yml").read_text()
-    steps = re.findall(r"^      - name: ([^\n]+)\n(.*?)(?=^      - name: |\Z)", workflow, re.MULTILINE | re.DOTALL)
+    builder = workflow.split("  build-push:\n", 1)[1].split("  authenticate-evidence:\n", 1)[0]
+    steps = re.findall(r"^      - name: ([^\n]+)\n(.*?)(?=^      - name: |\Z)", builder, re.MULTILINE | re.DOTALL)
     by_name = {name: (i, body) for i, (name, body) in enumerate(steps)}
     build = by_name["Build and verify cleaned image"][0]
     export, exported = by_name["Export immutable image"]
