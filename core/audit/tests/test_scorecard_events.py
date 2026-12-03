@@ -939,8 +939,14 @@ class TestOrchestratedRunBinding:
         # supplies that owner with scorecard_enabled=False and MockTransport.
         bundle = sdk_clients(run_dir=out, max_calls=1)
         assert bundle.client.config.scorecard_enabled is False
-        config = self._config(target, out, llm_client=bundle.client,
-                              llm_budget_client=bundle.client)
+        # Match the implemented ordinary core SDK route selected by the
+        # pipeline; this control claims no original Full completion.
+        config = self._config(
+            target, out, llm_client=bundle.client,
+            llm_budget_client=bundle.client,
+            _knowledge_checkpoint_requirement="required",
+            _knowledge_checkpoint_policy="bc63-core-v1",
+        )
         # Persist ordinary current-run dependency options through the same
         # supported writer used by the CLI before genuine SDK bootstrap.
         save_run_config(out, {
