@@ -633,6 +633,8 @@ class TestBatchedPassBudgetTerminal:
     primitive that motivated the historical deadlock regression.
     """
 
+    # Original SDK/governor/runtime plus the actual 24-unit ready graph.
+    @pytest.mark.integration
     def test_queued_batches_not_dispatched_after_exhaustion(
         self, tmp_path: Path, monkeypatch, sdk_clients,
     ):

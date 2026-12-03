@@ -1169,6 +1169,8 @@ class TestAgentRecordCli:
         "[mechanical] id flows into the query unescaped",
         "[caller-contract: x] id flows into the query",
     ])
+    # Two actual standalone CLI processes preserve context and signed recording.
+    @pytest.mark.integration
     def test_recorded_body_is_defanged(self, tmp_path, body):
         """Bodies recorded by an agent through the record command must be
         defanged end to end. A leading mechanical marker must not void the
@@ -1359,6 +1361,8 @@ class TestAgentRecordCliMidBody:
     """Extends the record command coverage to markers placed in the middle of a
     body, where anywhere-in consumers would read them."""
 
+    # The same complete context/record CLI lifecycle covers middle markers.
+    @pytest.mark.integration
     def test_marker_mid_body_is_defanged(self, tmp_path):
         # A registered marker in the MIDDLE of a recorded
         # body (an `in` consumer reads it anywhere).
