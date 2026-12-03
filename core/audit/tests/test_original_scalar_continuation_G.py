@@ -95,6 +95,7 @@ def run_actual(runtime,config,bundle,result,reservation,*,reviewer=None):
         knowledge_runtime=runtime,knowledge_reservation=reservation,max_workers=1)
 
 
+@pytest.mark.slow
 def test_actual_scalar_live_native_completion_then_main_thread_signed_ACK(
         sdk_clients,tmp_path,monkeypatch):
     monkeypatch.setenv('RAPTOR_STUDY_MAX_OUTPUT_TOKENS','1024')
@@ -173,6 +174,7 @@ def test_actual_scalar_live_native_completion_then_main_thread_signed_ACK(
         primary._require_completion_or_publication(outcome)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('mutation',['copied-handoff','foreign-context','prior-material','foreign-stage','foreign-packet-field'])
 def test_actual_return_cannot_enrol_copied_or_changed_main_thread_handoff(
         sdk_clients,tmp_path,monkeypatch,mutation):
@@ -232,6 +234,7 @@ def test_actual_return_cannot_enrol_copied_or_changed_main_thread_handoff(
         assert len(rows) == 1  # No new signed successor from copied/mutated handoff.
 
 
+@pytest.mark.slow
 def test_actual_source_changed_after_prior_ACK_refuses_before_successor_wire(
         sdk_clients,tmp_path,monkeypatch):
     monkeypatch.setenv('RAPTOR_STUDY_MAX_OUTPUT_TOKENS','1024')
@@ -245,6 +248,7 @@ def test_actual_source_changed_after_prior_ACK_refuses_before_successor_wire(
         assert bundle.client.reported_spend_usd > 0
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault_type',[OSError,LLMBudgetExceededError,LLMCallAdmissionRefused])
 def test_actual_signed_successor_write_fault_preserves_prior_and_known_spend(
         sdk_clients,tmp_path,monkeypatch,fault_type):
@@ -283,6 +287,7 @@ def test_actual_signed_successor_write_fault_preserves_prior_and_known_spend(
         runtime.fail(reservation,'actual-writer-control-ended')
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('drift',[False,True],ids=['genuine-caller-only','caller-source-retired'])
 def test_actual_caller_code_continuation_buys_no_study_call(
         sdk_clients,tmp_path,monkeypatch,drift):
@@ -359,6 +364,7 @@ def test_actual_caller_code_continuation_buys_no_study_call(
             assert row_admitted(committed.pending.entry,out_dir=config.out_dir)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault',['lost-result-slot','lost-reservation','source-after-return'])
 def test_actual_closed_unit_main_thread_preCAS_fault_cannot_publish_successor(
         sdk_clients,tmp_path,monkeypatch,fault):
@@ -409,6 +415,7 @@ def test_actual_closed_unit_main_thread_preCAS_fault_cannot_publish_successor(
 
 
 
+@pytest.mark.slow
 def test_actual_scalar_epoch_copied_storage_cannot_replace_original_enrollment(
         sdk_clients,tmp_path,monkeypatch):
     monkeypatch.setenv('RAPTOR_STUDY_MAX_OUTPUT_TOKENS','1024')
@@ -444,6 +451,7 @@ def test_actual_scalar_epoch_copied_storage_cannot_replace_original_enrollment(
         assert len(journal.load_entries(config.out_dir,fresh=True))==1
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('field',['owner-occurrence','owner-registry','result-outcomes'])
 def test_actual_scalar_post_G_pure_property_denied_without_getter(
         sdk_clients,tmp_path,monkeypatch,field):
@@ -515,6 +523,7 @@ def changed_status_reviewer(bundle):
                           schema=schema,escalate_clean=False)
 
 
+@pytest.mark.slow
 def test_actual_changed_status_scalar_uses_original_counter_producers(
         sdk_clients,tmp_path,monkeypatch):
     monkeypatch.setenv('RAPTOR_STUDY_MAX_OUTPUT_TOKENS','1024')
@@ -550,6 +559,7 @@ def test_actual_changed_status_scalar_uses_original_counter_producers(
         assert bundle.client.config.max_tokens_per_scan==30000
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('target',['tally','untally'])
 @pytest.mark.parametrize('mutation',['replacement','code','keywords'])
 def test_actual_post_G_pure_counter_replacement_never_executes(
@@ -604,6 +614,7 @@ def test_actual_post_G_pure_counter_replacement_never_executes(
         assert hooks.original_controller(runtime).state.floor(('unit.py','caller',3))['calls']>=3
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('mutation',['replacement','code','keywords'])
 def test_actual_scalar_G_reader_replacement_never_executes(
         sdk_clients,tmp_path,monkeypatch,mutation):
@@ -651,6 +662,7 @@ def test_actual_scalar_G_reader_replacement_never_executes(
         assert hooks.original_controller(runtime).state.floor(('unit.py','caller',3))['calls']>=3
 
 
+@pytest.mark.slow
 def test_actual_non_scalar_G_cannot_invoke_replaced_scalar_reader(
         sdk_clients,tmp_path,monkeypatch):
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
@@ -695,6 +707,7 @@ def test_original_scalar_reader_required_keyword_signature_and_foreign_flag():
     assert touched==[]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('mutation',['stage','context','reservation','foreign-status','status'])
 def test_actual_post_last_G_pure_handoff_and_candidate_mutation_cannot_install(
         sdk_clients,tmp_path,monkeypatch,mutation):
