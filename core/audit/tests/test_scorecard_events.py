@@ -1044,6 +1044,12 @@ class TestOrchestratedRunBinding:
                     "checkpoint_io_timeout_s": config.checkpoint_io_timeout_s,
                 })
                 result = run_orchestrator(config, review)
+                diagnostic = {
+                    "transport_entries": bundle.state["transport_entries"],
+                    "transport_errors": bundle.state["transport_errors"],
+                }
+                assert diagnostic["transport_entries"] == 1, diagnostic
+                assert diagnostic["transport_errors"] == [], diagnostic
                 assert result.reviewed == 1
                 assert result.errors == 0
                 assert len(wire_payloads) == 1

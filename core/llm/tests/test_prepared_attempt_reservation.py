@@ -1,6 +1,7 @@
 """Prepared SDK envelopes share the real client token and dollar ledger."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
 
@@ -41,9 +42,10 @@ def sdk_clients(monkeypatch, tmp_path):
         assert type(max_output_tokens) is int and 0 < max_output_tokens <= 16384
         if kind == "anthropic":
             pytest.importorskip("anthropic")
-        state = {"requests": [], "usage": usage, "handler": None, "cache_read": 0, "cache_write": 0}
+        state = {"requests": [], "usage": usage, "handler": None, "cache_read": 0, "cache_write": 0,
+                 "transport_entries": 0, "transport_errors": []}
 
-        def respond(request):
+        def original_respond(request):
             assert WIRE_HEADER not in request.headers
             body = json.loads(request.content)
             state["requests"].append(request)
@@ -75,6 +77,29 @@ def sdk_clients(monkeypatch, tmp_path):
             if state.get("transform") is not None:
                 response = state["transform"](response)
             return httpx.Response(200, request=request, json=response)
+
+        def respond(request):
+            # Count entry before the unchanged private-header guard: SDKs can
+            # wrap callback failures as connection errors before requests append.
+            state["transport_entries"] += 1
+            try:
+                return original_respond(request)
+            except BaseException as error:
+                trace = error.__traceback__
+                for _ in range(64):
+                    if trace is None or trace.tb_next is None:
+                        break
+                    trace = trace.tb_next
+                if len(state["transport_errors"]) < 4:
+                    state["transport_errors"].append({
+                        "type": type(error).__name__,
+                        "frame": (None if trace is None else {
+                            "file": Path(trace.tb_frame.f_code.co_filename).name,
+                            "function": trace.tb_frame.f_code.co_name,
+                            "line": trace.tb_lineno,
+                        }),
+                    })
+                raise
 
         factory["respond"] = respond
         model = ModelConfig(provider=kind, model_name=(model_name if model_name is not None else
