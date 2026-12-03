@@ -75,6 +75,12 @@
       "api_path": "/v1"
     },
     {
+      "name": "onomeo",
+      "auth_scheme": "Bearer",
+      "upstream_base_url": "https://onomeo.com",
+      "api_path": "/v1"
+    },
+    {
       "name": "openrouter",
       "auth_scheme": "Bearer",
       "upstream_base_url": "https://openrouter.ai",
