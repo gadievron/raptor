@@ -115,6 +115,28 @@ def _mk_config(tmp_path):
     )
 
 
+def _source_bound_config(tmp_path):
+    """Use the maintained inventory producer for one physical occurrence."""
+    from core.inventory.builder import build_inventory
+    from core.audit.refutation_source import capture_source_identity
+
+    source = "void handler(char *p) {\n    free(p);\n    p[0] = 'x';\n}\n"
+    path = tmp_path / "src/a.c"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("\n" * 9 + source)
+    config = _mk_config(tmp_path)
+    config.inventory = build_inventory(
+        str(tmp_path), str(config.out_dir / "inventory"),
+        parallel=False, scope=["src/a.c"],
+    )
+    entry, = [r for r in config.inventory["files"] if r["path"] == "src/a.c"]
+    item, = [r for r in entry["items"] if r["kind"] == "function" and r["name"] == "handler"]
+    assert (item["line_start"], item["line_end"]) == (10, 13)
+    identity = capture_source_identity(tmp_path, "src/a.c", excerpt=source, line_start=10)
+    assert identity is not None and identity.sha256 == entry["sha256"]
+    return config, source
+
+
 def _unlink_chain_rules(chain):
     """Remove the on-disk audit_sweep_ rule files a chain carries.
 
@@ -240,15 +262,19 @@ class TestPromoteSuspiciousCorrelation:
         _promote_suspicious(result, _mk_config(tmp_path))
         return result
 
-    def test_correlated_hit_promotes(self, tmp_path, monkeypatch):
+    def test_correlated_prefilter_alone_does_not_promote(self, tmp_path, monkeypatch):
         result = self._run(
             tmp_path, monkeypatch,
             hypothesis="use after free of request buffer",
             hits=[TestSweepValidateCorrelation.UAF_HIT],
         )
-        assert result.outcomes[0].status == "finding"
-        assert result.outcomes[0].evidence_tool == "prefilter:use-after-free"
-        assert result.sweep_promoted == 1
+        # A family-correlated lexical lead is retained for review; the
+        # separate source-bound SARIF positive below owns verification.
+        from core.audit.evidence_grade import is_verification_evidence
+        assert not is_verification_evidence("prefilter:use-after-free")
+        assert result.outcomes[0].status == "suspicious"
+        assert result.outcomes[0].evidence_tool == ""
+        assert result.sweep_promoted == 0
 
     def test_uncorrelated_hit_does_not_promote(self, tmp_path, monkeypatch):
         result = self._run(
@@ -269,7 +295,7 @@ class TestSarifCacheCorrelation:
         from core.audit.sweep import SarifCache
 
         cache = SarifCache()
-        cache._by_file["src/a.c"] = [{
+        assert cache.ingest("src/a.c", {
             "ruleId": rule_id,
             "locations": [{
                 "physicalLocation": {
@@ -277,19 +303,24 @@ class TestSarifCacheCorrelation:
                     "region": {"startLine": line},
                 },
             }],
-        }]
+        }) == "src/a.c"
         return cache
 
-    def _run_chain(self, tmp_path, *, hypothesis, rule_id, cwe=""):
+    def _run_chain(self, tmp_path, *, hypothesis, rule_id, cwe="", missing_inventory=False, stale=False):
         from core.audit.orchestrator import _run_tool_chain
 
+        config, source = _source_bound_config(tmp_path)
+        if missing_inventory:
+            config.inventory = None
+        if stale:
+            (tmp_path / "src/a.c").write_text("\n" * 9 + "void changed(void) {}\n")
         chain = [{"type": "semgrep", "config": {"rule": "unused.yaml"}}]
         return _run_tool_chain(
             chain,
-            config=_mk_config(tmp_path),
+            config=config,
             file_path="src/a.c",
             function_name="handler",
-            source="void handler(void) {}",
+            source=source,
             hypothesis=hypothesis,
             line_start=10,
             sarif_cache=self._cache(rule_id),
@@ -320,6 +351,16 @@ class TestSarifCacheCorrelation:
             cwe="CWE-120",
         )
         assert confirmed == ["sarif_cache:semgrep"]
+
+
+    @pytest.mark.parametrize("missing_inventory,stale", [(True, False), (False, True)])
+    def test_unbound_cached_hit_does_not_confirm(self, tmp_path, missing_inventory, stale):
+        confirmed = self._run_chain(
+            tmp_path, hypothesis="use after free of request buffer",
+            rule_id="use-after-free", missing_inventory=missing_inventory, stale=stale,
+        )
+        assert confirmed == []
+
 
 
 class TestRecordUncorrelatedHits:
@@ -595,8 +636,11 @@ class TestPrefilterPromotionGuardVeto:
         from core.audit.orchestrator import (
             OrchestratorResult,
             _promote_suspicious,
+            _run_tool_chain,
+            _read_raw_source,
         )
 
+        config, _ = _source_bound_config(tmp_path)
         outcome = _mk_outcome("use after free of request buffer")
         outcome.status = "suspicious"
         result = OrchestratorResult()
@@ -607,11 +651,23 @@ class TestPrefilterPromotionGuardVeto:
             hits=[TestSweepValidateCorrelation.UAF_HIT],
             chain_confirms=[],
         )
+        # The real maintained chain binds the cache hit to current source
+        # and inventory; only route choice and the guard-under-test are fixed.
+        monkeypatch.setattr("core.audit.orchestrator._run_tool_chain", _run_tool_chain)
+        monkeypatch.setattr("core.audit.orchestrator._read_raw_source", _read_raw_source)
+        monkeypatch.setattr(
+            "core.audit.orchestrator._hypothesis_to_tool_chain",
+            lambda *args, **kwargs: [{"type": "semgrep", "config": {"rule": "unused.yaml"}}],
+        )
         monkeypatch.setattr(
             "core.audit.orchestrator._guard_blocks_promotion",
             lambda *a, **kw: guard_reason,
         )
-        _promote_suspicious(result, _mk_config(tmp_path))
+        _promote_suspicious(
+            result, config,
+            sarif_cache=TestSarifCacheCorrelation()._cache("use-after-free"),
+            checklist=config.inventory,
+        )
         return result
 
     def test_guard_veto_blocks_promotion(self, tmp_path, monkeypatch):
@@ -625,3 +681,4 @@ class TestPrefilterPromotionGuardVeto:
         result = self._run(tmp_path, monkeypatch, guard_reason=None)
         assert result.outcomes[0].status == "finding"
         assert result.sweep_promoted == 1
+        assert result.outcomes[0].evidence_tool == "sarif_cache:semgrep"
