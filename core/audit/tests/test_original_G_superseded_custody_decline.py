@@ -7,6 +7,8 @@ and the retired outcome is still in the run result. The post-loop resolver
 must decline that outcome's revision — it has no current G authority — not
 fail the whole run inside the strict completion read.
 """
+
+import pytest
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -19,6 +21,7 @@ from core.audit.tests.test_original_ordinary_source_producer import original_nat
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
+@pytest.mark.slow
 def test_superseded_outcome_declines_in_post_loop_resolution(sdk_clients, tmp_path):
     with original_native_case(sdk_clients, tmp_path, token_cap=30000) as (
             runtime, config, _, bundle):
