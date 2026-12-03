@@ -151,6 +151,12 @@
       "api_path": "/v1"
     },
     {
+      "name": "uncensoredlabs",
+      "auth_scheme": "Bearer",
+      "upstream_base_url": "https://uncensoredlabs.dev",
+      "api_path": "/v1"
+    },
+    {
       "name": "worldrouter",
       "auth_scheme": "Bearer",
       "upstream_base_url": "https://inference-api.worldrouter.ai",
