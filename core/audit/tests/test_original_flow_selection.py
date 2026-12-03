@@ -101,6 +101,7 @@ def test_retired_original_owner_invalidates_flow_without_replacement_by_flow(sdk
         assert len(bundle.state["requests"]) == 1
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("mutation", ["unchanged", "equal_bool", "int_subclass", "nested_object"])
 def test_original_assembler_trace_type_mutation_is_observed_and_refused(
         sdk_clients, tmp_path, mutation):
