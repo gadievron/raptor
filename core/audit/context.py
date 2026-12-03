@@ -1413,6 +1413,10 @@ def format_context_for_prompt(
         sections.append(PromptSection("source_review_only", source_review_notice, 0))
     if failed_recovery_advisory:
         sections.append(PromptSection('failed_review_recovery',failed_recovery_advisory,0))
+    from ._php_query_context import _original_php_query_context
+    php_query_context = _original_php_query_context(ctx)
+    if php_query_context:
+        sections.append(PromptSection("php_query_operand_observation", php_query_context, 1))
     if isinstance(abi_owner, BinaryIntegerContext):
         sections.append(PromptSection("integer_abi_context", abi_owner.render(), 1))
     from .review_claims import prepare_history_presentation, source_fragment
