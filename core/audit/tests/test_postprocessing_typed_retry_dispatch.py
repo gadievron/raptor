@@ -3,6 +3,9 @@ from copy import copy
 import sys
 
 import pytest
+# Native issuer controls enter through the real audit bootstrap, as their
+# canonical-retry and differential fixtures do, before reading sealed internals.
+from core.audit import orchestrator as _bootstrap  # noqa: F401
 from core.audit import ordinary_generation_transition as generation
 from core.audit import ordinary_primary_publication as g
 from core.audit import original_panel_publication as panel
