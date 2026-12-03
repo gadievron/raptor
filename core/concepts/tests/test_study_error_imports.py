@@ -77,7 +77,7 @@ for name in ("core.llm.client", "core.llm.providers", "openai", "anthropic", "go
     assert name not in sys.modules, f"unexpected SDK startup: {name}"
 '''
     result = run_standalone_cli(
-        [sys.executable, "-I", "-c", program, str(root), str(tmp_path)],
+        [sys.executable, "-I", "-B", "-c", program, str(root), str(tmp_path)],
         cwd=tmp_path, capture_output=True, text=True, timeout=10,
     )
     assert result.returncode == 0, result.stdout + result.stderr
