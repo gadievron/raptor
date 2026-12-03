@@ -12,8 +12,12 @@ from dataclasses import dataclass
 from hashlib import sha256
 import re
 from time import monotonic_ns
+from typing import TYPE_CHECKING
 
 from core.inventory._ts_cache import BoundedParser, ParseBudgetExceeded
+
+if TYPE_CHECKING:
+    from tree_sitter import Node
 
 _MAX_BYTES = 65536
 _MAX_NODES = 8192
@@ -225,7 +229,7 @@ def _observe_numeric_query_slot(
         if (root.start_byte != 0 or root.end_byte != len(source)
                 or root.text != source or root.has_error):
             return None
-        nodes = []
+        nodes: list[Node] = []
         pending = [(root, 0)]
         while pending:
             node, depth = pending.pop()
