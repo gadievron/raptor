@@ -19,8 +19,8 @@ def php_grammar():
 
 
 def _parsed(grammar, source):
-    from tree_sitter import Parser
-    return Parser(grammar).parse(source)
+    parsermodule = pytest.importorskip("tree_sitter")
+    return parsermodule.Parser(grammar).parse(source)
 
 
 def _function(tree, name=b"deleteUser"):
