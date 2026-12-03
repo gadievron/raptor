@@ -104,6 +104,7 @@ def supported_prepared_case(tmp_path, monkeypatch):
     return c
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault', ['healthy', 'stale-raw-result', 'incorrect-model'])
 def test_supported_fact_reaches_original_SDK_G_and_default_reports(
         supported_prepared_case, tmp_path, monkeypatch, sdk_clients, fault):  # noqa: F811
