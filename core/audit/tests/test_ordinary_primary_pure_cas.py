@@ -167,6 +167,7 @@ def test_foreign_insert_during_actual_traversal_never_becomes_equality_member(co
 
 
 @pytest.mark.parametrize('field', ['response_raw', 'outcome_body', 'material_witness'])
+@pytest.mark.slow
 def test_actual_postphysical_injected_property_refused_without_getter(
         tmp_path, sdk_clients, monkeypatch, field):
     from core.llm.providers import StructuredResponse
@@ -207,6 +208,7 @@ def test_actual_postphysical_injected_property_refused_without_getter(
         assert bundle.client._attempt_reservation_store.pending() == []
 
 
+@pytest.mark.slow
 def test_actual_refused_result_cycle_is_not_owned_by_global_pins(tmp_path, sdk_clients, monkeypatch):
     import gc
     from weakref import ref
