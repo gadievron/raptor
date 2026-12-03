@@ -97,3 +97,41 @@ def test_closed_original_class_foreign_collision_revokes_without_callbacks(unown
     assert calls == []
     assert len(raw) == 2
     assert recovery._ENROLLMENTS == recovery._ROWS == recovery._RECOVERIES == {}
+
+
+def test_physical_panel_drain_retains_rows_when_runtime_keys_are_foreign(unowned_runtime):
+    from core.audit import ordinary_primary_publication as publication
+    from core.audit import original_panel_handoff as handoff
+    runtime, raw = unowned_runtime
+    calls = []
+    class ForeignKey:
+        armed = False
+        def __hash__(self):
+            if self.armed:
+                calls.append('hash')
+                raise AssertionError('foreign hash executed')
+            return hash('_closed')
+        def __eq__(self, other):
+            if self.armed:
+                calls.append('eq')
+                raise AssertionError('foreign equality executed')
+            return False
+    raw['_closed'] = True
+    key = ForeignKey()
+    raw[key] = object()
+    key.armed = True
+    names = ('_SUBMISSIONS', '_SUBMISSION_PINS', '_DISPATCH_LIFETIMES',
+             '_DISPATCH_LIFETIME_PINS', '_QUIESCENT_SUBMISSIONS',
+             '_QUIESCENT_SESSIONS', '_SESSIONS')
+    def snapshot():
+        return {name: tuple((id(k), id(v)) for k, v in dict.items(vars(handoff)[name]))
+                for name in names}
+    before = snapshot()
+    queue_before = tuple(map(id, handoff._WORKITEM_WEAK_RETIREMENTS))
+    custody = publication._PANEL_WEAK_GC_CUSTODY
+    with pytest.raises(ValueError, match='ordinary_G_instance_dictionary_keys'):
+        custody[15][2](runtime, custody[12])
+    assert handoff.drain_original_panel_destroyed_workitems(runtime) is False
+    assert handoff.drain_original_panel_destroyed_workitems(runtime) is False
+    assert calls == [] and snapshot() == before
+    assert tuple(map(id, handoff._WORKITEM_WEAK_RETIREMENTS)) == queue_before

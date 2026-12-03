@@ -4359,8 +4359,13 @@ def drain_original_panel_destroyed_workitems(runtime):
     if epoch is not None:
         fields=reader[2](epoch,custody[11]);result=fields['result']
     if runtime is not None:
-        fields=reader[2](runtime,custody[12])
-        owners=reader[2](fields['_assessment_owners'],custody[13])
+        try:
+            fields=reader[2](runtime,custody[12])
+            owners=reader[2](fields['_assessment_owners'],custody[13])
+        except ValueError:
+            # This optional physical GC boundary cannot establish safe locks.
+            # Retain every physical row; ordinary close revocation is separate.
+            return False
         if any(type(lock) is not custody[3] or custody[9](lock)
                 for lock in (fields['_lock'],owners['lock'])):return False
     if result is not None:
