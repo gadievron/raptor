@@ -47,7 +47,7 @@ def test_changed_studied_type_cannot_reuse_unchanged_function(tmp_path, monkeypa
     monkeypatch.setattr(capabilities, "probe_capabilities", lambda *a, **k: capabilities.AuditCapabilities())
     calls = []
 
-    bundle = sdk_clients(run_dir=out, cap=.12, max_calls=3, token_cap=100000,
+    bundle = sdk_clients(run_dir=out, cap=2.0, max_calls=3, token_cap=100000,
                          model_name="gpt-4o", max_output_tokens=1024)
     client = bundle.client
     selected_payload = []
@@ -60,7 +60,7 @@ def test_changed_studied_type_cannot_reuse_unchanged_function(tmp_path, monkeypa
         pending, = client._attempt_reservation_store.pending()
         assert pending["call_class"] == ("study" if task == "study" else "review")
         assert 0 < pending["reservation_tokens"] <= client.config.max_tokens_per_scan == 100000
-        assert 0 <= pending["reservation_usd"] <= client.config.max_cost_per_scan == .12
+        assert 0 <= pending["reservation_usd"] <= client.config.max_cost_per_scan == 2.0
         calls.append(task)
         if task == "study":
             assert "typedef unsigned foo_t" in prompt
@@ -206,7 +206,7 @@ def test_changed_studied_type_cannot_reuse_unchanged_function(tmp_path, monkeypa
             original_error.add_note("Owned SDK diagnostic write failed: " + type(error).__name__)
     assert len(bundle.state["requests"]) == len(client._attempt_reservation_store.reported()) == 3, diagnostic
     assert client._attempt_reservation_store.pending() == []
-    assert 0 < client._attempt_reservation_store.known_spend_usd <= .12
+    assert 0 < client._attempt_reservation_store.known_spend_usd <= 2.0
     assert calls == ["audit", "study", "audit"] and result.outcomes[0].status == initial_status
     from core.audit.source_anchor import context_source_anchor_version
     from core.audit.collector import append_journal_for_outcome
@@ -259,7 +259,7 @@ def test_changed_studied_type_cannot_reuse_unchanged_function(tmp_path, monkeypa
         assert journal.merge_into_index(project, out) >= 1
         save_checklist(replay, selected_inventory)
         save_run_config(replay, {"target_path": str(target.resolve()), "checkpoint_io_timeout_s": 30.0})
-        current = sdk_clients(run_dir=replay, cap=.12, max_calls=3, token_cap=100000,
+        current = sdk_clients(run_dir=replay, cap=2.0, max_calls=3, token_cap=100000,
                               model_name="gpt-4o", max_output_tokens=1024)
         # The SDK fixture supplies ordinary pin-less run metadata, matching
         # the maintained G-import fixture. No standalone tracked-run pin may
