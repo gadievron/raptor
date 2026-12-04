@@ -31,6 +31,7 @@ def actual_json(response, payload):
     return response
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("edit_after_round", [False, True], ids=["original-round-wire", "changed-source-refused"])
 def test_actual_ordinary_round_floor_and_first_wire_original_source_identity(
         sdk_clients, tmp_path, monkeypatch, edit_after_round):
