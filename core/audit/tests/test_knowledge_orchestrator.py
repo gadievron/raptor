@@ -77,20 +77,31 @@ def test_normal_audit_delivers_source_and_reference_then_retains_prior(tmp_path,
             assert "c.integer-conversion v1:" in prompt
             assert ("c.integer-definedness v1:" in prompt) is parsed_selection
             payload = {"status": "suspicious", "body": "Length may wrap before its caller checks it.",
-                "hypothesis": "length wraps before caller validation", "confidence": "medium",
+                "hypothesis": "length wraps before caller validation",
+                "hypotheses": [{"mechanism": "length wraps before caller validation", "confidence": "medium"}],
+                "cwe": "CWE-190",
+                "counter_hypothesis": "A caller might bound length, but no callers are supplied.",
+                "counter_direction": "refutes_vuln",
+                "verdict_rationale": "Unsigned arithmetic may wrap; caller validation remains unresolved.",
                 "reading_list": [{"subject": "foo_t", "resolution": "identifier", "context": "role of the target type"}],
                 "language_reference_requests": [{"topic": "integer arithmetic definedness",
-                                                  "entry_id": "c.integer-definedness"}]}
+                                                  "entry_id": "c.integer-definedness",
+                                                      "needed_for": "Determine whether the unsigned addition wraps before caller validation."}]}
         else:
             assert "The target type carries length" in prompt
             assert "c.integer-definedness v1:" in prompt
             assert "language reference" in prompt.lower()
             payload = {"status": second_status, "body": "The reviewer has reassessed it.",
+                       "hypothesis": "", "hypotheses": [], "cwe": "",
+                       "counter_hypothesis": "The supplied type declaration does not establish caller guarantees.",
+                       "counter_direction": "refutes_vuln",
+                       "verdict_rationale": "No additional local mechanism is asserted by this reassessment.",
                        "reading_list": [], "language_reference_requests": []}
             if second_status == "suspicious":
                 payload.update(hypothesis="a distinct conversion needs review", cwe="CWE-190",
                                hypotheses=[{"mechanism": "a distinct conversion needs review",
-                                            "confidence": "medium"}])
+                                            "confidence": "medium"}],
+                               verdict_rationale="A distinct conversion concern remains unverified after the study.")
         selected_payload[:] = [payload]
 
     def respond(response):
