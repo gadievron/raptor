@@ -603,6 +603,7 @@ class _SourceSyntax:
     declarators: set[tuple[int, int]]
     invalid_functions: set[tuple[int, int]]
     line_offset: int = 0
+    local_assignments: list[tuple[int, int, str, bool]] = field(default_factory=list)
 
 
 def _declarator_identifier(node: Any) -> Any:
@@ -655,6 +656,23 @@ def _build_source_syntax_index(
             if name is not None:
                 index.definitions.setdefault(text(name), []).append(
                     (node, tuple(params) if complete else None))
+        if node.type in ("assignment_expression", "init_declarator"):
+            left = node.child_by_field_name(
+                "left" if node.type == "assignment_expression" else "declarator")
+            right = node.child_by_field_name(
+                "right" if node.type == "assignment_expression" else "value")
+            identifier = _declarator_identifier(left)
+            if identifier is not None and right is not None:
+                value = right
+                while value.type == "parenthesized_expression" and len(value.named_children) == 1:
+                    value = value.named_children[0]
+                identity = (value.type == "field_expression"
+                            and raw[left.end_byte:right.start_byte].strip() == b"=")
+                index.local_assignments.append((
+                    right.start_point[0] + 1 + line_offset,
+                    right.end_point[0] + 1 + line_offset,
+                    text(identifier), identity,
+                ))
         if node.type == "call_expression":
             index.calls.setdefault(node.start_point[0] + 1 + line_offset, []).append(node)
         if node.type.endswith("declarator") or node.type == "parameter_declaration":
@@ -1007,6 +1025,19 @@ def _adjudicate_alias(
                 census_tier=census.tier,
                 event=event,
                 alias=_alias_dict(edge),
+            )
+
+    if edge.kind == "local":
+        assignments = ([] if syntax is None else [
+            identity for start, end, name, identity in syntax.local_assignments
+            if start <= edge.line <= end and name == edge.name
+        ])
+        if assignments != [True]:
+            return _inconclusive(
+                REASON_HYPOTHESIS_UNBINDABLE,
+                "local assignment is not a unique direct field-identity copy; "
+                "call arguments and value transformations do not establish pointer identity",
+                census_tier=census.tier,
             )
 
     invalidation = _invalidation_receipt(

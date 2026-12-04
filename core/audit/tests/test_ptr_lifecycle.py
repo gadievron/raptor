@@ -215,6 +215,42 @@ class TestLegBStaleAlias:
                     if m["detector"] == "stale_alias_candidate"]
         assert observed["handoffs"] == []
 
+    @pytest.mark.parametrize("value", [
+        "extract_error(o->node)", "o->node != 0", "(unsigned long)o->node",
+    ], ids=["call-transform", "comparison", "cast-transform"])
+    def test_value_transform_does_not_create_pointer_identity(self, value):
+        source = (
+            "long f(struct s *o) {\n"
+            f"    long error = {value};\n"
+            "    free(o);\n"
+            "    return error;\n}\n"
+        )
+        result = run_ptr_lifecycle_check(
+            Path("/nonexistent"), "a.c", "f", HYP,
+            source_texts={"a.c": source},
+        )
+        assert result.outcome == "inconclusive"
+        assert "direct field-identity copy" in result.reason
+        observed = run_ptr_lifecycle_prepass({"a.c": source})
+        assert not [m for m in observed["mechanical"]
+                    if m["detector"] == "stale_alias_candidate"]
+        assert observed["handoffs"] == []
+
+    def test_direct_local_field_identity_remains_a_positive(self):
+        source = (
+            "void f(struct s *o) {\n"
+            "    struct n *p = (o->node);\n"
+            "    free(o);\n"
+            "    consume(p);\n}\n"
+        )
+        result = run_ptr_lifecycle_check(
+            Path("/nonexistent"), "a.c", "f", HYP,
+            source_texts={"a.c": source},
+        )
+        assert result.outcome == "confirmed"
+        assert result.alias["name"] == "p"
+        assert result.post_event_reads[0]["line"] == 4
+
     def test_null_write_twin_refutes_with_receipt(self):
         res = run_ptr_lifecycle_check(
             Path("/nonexistent"), "src/bio.c", "ndef_setup", HYP,
