@@ -11,18 +11,43 @@ from core.sandbox import preexec
 from core.testing.module_bindings import patch_module_attribute
 
 
-@pytest.mark.parametrize('soft,hard,mb,want', [
-    (8, -1, 64, (8, 64)), (8, 16, 64, (8, 16)),
-    (-1, -1, 32, (32, 32)), (32, 64, 16, (16, 16)),
+@pytest.mark.parametrize('platform', ['linux', 'darwin'])
+@pytest.mark.parametrize('soft,hard,mb,linux_want,darwin_want', [
+    (8, None, 64, (8, 64), (8, 8)),
+    (8, 16, 64, (8, 16), (8, 8)),
+    (None, None, 32, (32, 32), (32, 32)),
+    (32, 64, 16, (16, 16), (16, 16)),
 ])
-def test_stack_clamps_without_raising_inherited_limits(monkeypatch, soft, hard, mb, want):
+def test_stack_clamps_without_raising_inherited_limits(
+    monkeypatch, platform, soft, hard, mb, linux_want, darwin_want,
+):
     unit = 1024 * 1024
-    original = (soft * unit if soft != -1 else -1, hard * unit if hard != -1 else -1)
+    original = tuple(resource.RLIM_INFINITY if v is None else v * unit
+                     for v in (soft, hard))
     calls = []
+    patch_module_attribute(monkeypatch, preexec, 'sys', 'platform', platform)
     patch_module_attribute(monkeypatch, preexec, 'resource', 'getrlimit', lambda _: original)
     patch_module_attribute(monkeypatch, preexec, 'resource', 'setrlimit', lambda kind, value: calls.append((kind, value)))
     preexec._apply_stack_limit(mb)
+    want = darwin_want if platform == 'darwin' else linux_want
     assert calls == [(resource.RLIMIT_STACK, tuple(v * unit for v in want))]
+
+
+@pytest.mark.parametrize('error', [ValueError('owned kernel refusal'),
+                                  OSError(1, 'owned kernel refusal')])
+def test_unbounded_inherited_stack_refusal_propagates_without_retry(monkeypatch, error):
+    calls = []
+    patch_module_attribute(monkeypatch, preexec, 'sys', 'platform', 'darwin')
+    patch_module_attribute(monkeypatch, preexec, 'resource', 'getrlimit',
+                           lambda _: (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
+    def refuse(kind, value):
+        calls.append((kind, value))
+        raise error
+    patch_module_attribute(monkeypatch, preexec, 'resource', 'setrlimit', refuse)
+    with pytest.raises(type(error)) as raised:
+        preexec._apply_stack_limit(64)
+    assert raised.value is error
+    assert calls == [(resource.RLIMIT_STACK, (64 * 1024**2, 64 * 1024**2))]
 
 
 @pytest.mark.parametrize('value', [True, -1, 1.5, '64', None, sys.maxsize])
@@ -44,24 +69,42 @@ def test_zero_stack_setting_leaves_inherited_limits(monkeypatch):
 def test_real_child_backend_applies_stack_ceiling(backend, inherited_mb):
     before = resource.getrlimit(resource.RLIMIT_STACK)
     code = """
-import json,resource
+import json,resource,sys
 from core.sandbox.preexec import _make_preexec_fn
 from core.sandbox._spawn import _set_rlimits
-hard = resource.getrlimit(resource.RLIMIT_STACK)[1]
-cap = INHERITED*1024**2 if hard == -1 else min(INHERITED*1024**2, hard)
-resource.setrlimit(resource.RLIMIT_STACK, (min(8*1024**2,cap), cap))
+original = resource.getrlimit(resource.RLIMIT_STACK)
+soft,hard = original
+cap = INHERITED*1024**2
+if hard != resource.RLIM_INFINITY: cap = min(cap, hard)
+if sys.platform == 'darwin' and soft != resource.RLIM_INFINITY: cap = min(cap, soft)
+seed_soft = min(8*1024**2, cap)
+if soft != resource.RLIM_INFINITY: seed_soft = min(seed_soft, soft)
+resource.setrlimit(resource.RLIMIT_STACK, (seed_soft, cap))
+seeded = resource.getrlimit(resource.RLIMIT_STACK)
 limits=dict(stack_mb=64,memory_mb=0,max_file_mb=0,cpu_seconds=0,nofile=0,nproc=0)
 if BACKEND == 'preexec': _make_preexec_fn(limits)()
 else: _set_rlimits(limits)
-print(json.dumps(resource.getrlimit(resource.RLIMIT_STACK)))
+print(json.dumps(dict(original=original, seeded=seeded,
+                      applied=resource.getrlimit(resource.RLIMIT_STACK))))
 """.replace('INHERITED', str(inherited_mb)).replace('BACKEND', repr(backend))
     result = subprocess.run([sys.executable, '-B', '-c', code],
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
-    cap = min(64, inherited_mb)*1024**2
+    observed = json.loads(result.stdout)
+    assert observed['original'] == list(before)
+    seed_cap = inherited_mb * 1024**2
     if before[1] != resource.RLIM_INFINITY:
-        cap = min(cap, before[1])
-    assert json.loads(result.stdout) == [min(8*1024**2,cap), cap]
+        seed_cap = min(seed_cap, before[1])
+    if sys.platform == 'darwin' and before[0] != resource.RLIM_INFINITY:
+        seed_cap = min(seed_cap, before[0])
+    seed_soft = min(8 * 1024**2, seed_cap)
+    if before[0] != resource.RLIM_INFINITY:
+        seed_soft = min(seed_soft, before[0])
+    assert observed['seeded'] == [seed_soft, seed_cap]
+    cap = min(64 * 1024**2, seed_cap)
+    if sys.platform == 'darwin':
+        cap = min(cap, seed_soft)
+    assert observed['applied'] == [min(seed_soft, cap), cap]
     assert resource.getrlimit(resource.RLIMIT_STACK) == before
 
 

@@ -646,7 +646,7 @@
     "core/sandbox/tests/test_spawn_lifecycle_hardening.py": "a38fb25304030f830aa01a05d367d21c3e0b33825c180cdcb08f887ec6e5c18b",
     "core/sandbox/tests/test_spawn_pidfd_fallback.py": "c61ac110f87eb7ea4cb0ca987b51bc71a961a9c266930aff866afde3dad8cbbe",
     "core/sandbox/tests/test_spawn_stdio_plumbing_guard.py": "9b2ae6fd6ff3a4c546ccb1b4b80cb057cf9fe573353f48ab6e63de3f76d0ddfc",
-    "core/sandbox/tests/test_stack_limits.py": "440171f07fc6d0e3c535d13eb8a64250bdd4a9eea79e5d0f511ae2d59602aec5",
+    "core/sandbox/tests/test_stack_limits.py": "88cb6fec8878103055a293de9fb711470b82d733ee9d48c08eb5fb9e2bec92e4",
     "core/sandbox/tests/test_stdin_default_locale.py": "effe682f5d10cc8c825b503263e3e75585a078e45581f15fd7adbc74f9bf5a28",
     "core/sandbox/tests/test_stdin_text_errors.py": "3500d2bb9f495847be241828fcde9781d9cef70f12f0849e7a17b3ee588faafe",
     "core/sandbox/tests/test_stdio_capabilities.py": "b566c710ee4a7f655a1d13b3574f79d8d7d924e13d9aefbc0b92d16558d18c62",

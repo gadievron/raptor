@@ -95,6 +95,8 @@ preserves inherited stack limits. Semgrep uses 64 MiB when `stack_mb` is
 absent; other callers retain their existing behavior. A tighter inherited
 hard limit always wins. A requested stack cap that cannot apply refuses
 execution. Existing per-call `limits` overrides retain precedence.
+On macOS, a finite inherited soft stack limit also bounds the requested
+hard cap; RAPTOR does not attempt to enlarge the usable stack.
 
 For an ASAN-free scanner workload, for example:
 

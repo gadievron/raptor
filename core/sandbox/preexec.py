@@ -213,6 +213,13 @@ def _apply_stack_limit(stack_mb: int) -> None:
     cap = stack_mb * 1024 * 1024
     if inherited_hard != resource.RLIM_INFINITY:
         cap = min(cap, inherited_hard)
+    # Darwin can report an unlimited hard stack limit while rejecting a
+    # finite replacement above its usable stack mapping. A finite inherited
+    # soft limit is a conservative ceiling already accepted by this process;
+    # retain it rather than probing or raising the available stack. If it is
+    # unlimited too, let a rejected finite request propagate fail-closed.
+    if sys.platform == "darwin" and soft != resource.RLIM_INFINITY:
+        cap = min(cap, soft)
     soft = cap if soft == resource.RLIM_INFINITY else min(soft, cap)
     resource.setrlimit(resource.RLIMIT_STACK, (soft, cap))
 
