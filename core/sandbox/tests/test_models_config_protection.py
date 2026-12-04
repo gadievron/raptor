@@ -263,6 +263,26 @@ def test_native_seatbelt_denies_config_through_broad_read_grant(monkeypatch, tmp
 @pytest.mark.parametrize("state", ["absent", "masked", "directory", "mount-error"])
 def test_config_mask_success_is_quiet_and_degradation_remains_visible(monkeypatch, tmp_path, state):
     from core.sandbox import mount_ns
+    from types import SimpleNamespace
+
+    # Model Linux's descriptor-only open without requiring its O_PATH flag
+    # on the test host. The mount remains a controlled callable below;
+    # real namespace and Seatbelt enforcement have separate tests.
+    path_flag = 1 << 30
+    path_opens = []
+
+    def owned_open(path, flags, mode=0o777):
+        if flags & path_flag:
+            path_opens.append((path, flags))
+            assert flags == path_flag | os.O_NOFOLLOW | os.O_CLOEXEC
+            flags = (flags & ~path_flag) | os.O_RDONLY
+        return os.open(path, flags, mode)
+
+    monkeypatch.setattr(mount_ns, 'os', SimpleNamespace(
+        open=owned_open, O_PATH=path_flag, O_CREAT=os.O_CREAT,
+        O_EXCL=os.O_EXCL, O_RDONLY=os.O_RDONLY, O_NOFOLLOW=os.O_NOFOLLOW,
+        O_CLOEXEC=os.O_CLOEXEC, fstat=os.fstat, close=os.close, unlink=os.unlink,
+    ))
 
     (tmp_path / 'run').mkdir()
     config = tmp_path / 'models.json'
@@ -281,6 +301,7 @@ def test_config_mask_success_is_quiet_and_degradation_remains_visible(monkeypatc
     monkeypatch.setattr(mount_ns, '_mount', mount)
     monkeypatch.setattr(mount_ns, 'warn_post_fork', warnings.append)
     mount_ns._mask_protected_read_files(str(tmp_path), ['/models.json'])
+    assert len(path_opens) == 1
     assert len(mounts) == (1 if state in ('masked', 'mount-error') else 0)
     if state in ('absent', 'masked'):
         assert warnings == []
