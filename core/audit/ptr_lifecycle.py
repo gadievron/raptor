@@ -868,7 +868,7 @@ def _invalidation_receipt(
 def _post_event_reads(
     census: FieldCensus,
     edge: _AliasEdge,
-    event_function: str,
+    function_span: Any,
     event_line: int,
 ) -> list[dict[str, Any]]:
     """Read sites of the alias after the event: census reads of the
@@ -882,8 +882,9 @@ def _post_event_reads(
         return []
     out: list[dict[str, Any]] = []
     for r in rec.reads:
-        if (r.file == edge.file and r.function == event_function
-                and r.owner == edge.holder and r.line > event_line):
+        if (r.file == edge.file and r.function == function_span.name
+                and r.owner == edge.holder
+                and function_span.start <= event_line < r.line <= function_span.end):
             out.append({
                 "file": r.file,
                 "line": r.line,
@@ -1067,6 +1068,23 @@ def _adjudicate_alias(
                 census_tier=census.tier,
             )
 
+    # Lexical name equality cannot bridge a shadowed/rebound holder or
+    # source owner. No whole-program alias/escape proof is invented here.
+    if syntax is None:
+        return _inconclusive(
+            REASON_HYPOTHESIS_UNBINDABLE, "name binding syntax unavailable",
+            census_tier=census.tier,
+        )
+    for name in {edge.owner, edge.holder} - {""}:
+        key = (function_span.start, function_span.end, name)
+        if (len(syntax.binding_sites.get(key, ())) != 1
+                or syntax.name_mutations.get(key, (0, 0))[0] >= edge.line):
+            return _inconclusive(
+                REASON_HYPOTHESIS_UNBINDABLE,
+                "alias source or holder has unresolved shadowing, reassignment or address escape",
+                census_tier=census.tier,
+            )
+
     invalidation = _invalidation_receipt(
         edge, event["line"], function_span, segment, source_texts,
         census,
@@ -1106,7 +1124,7 @@ def _adjudicate_alias(
             )
     else:
         reads = _post_event_reads(
-            census, edge, function_span.name, event["line"],
+            census, edge, function_span, event["line"],
         )
     if not reads and edge.kind == "field":
         return _inconclusive(

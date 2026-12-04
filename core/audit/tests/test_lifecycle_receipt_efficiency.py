@@ -12,12 +12,14 @@ from core.audit.field_census import FieldRead, FieldRecord, FunctionSpan
 def test_census_receipts_keep_first_three_eligible_reads():
     reads = [FieldRead("a.c", line, fn, "child", code=str(line))
              for line, fn in [(2, "event"), (4, "event"), (1, "other"),
-                              (5, "event"), (6, "event"), (7, "other")]]
+                              (5, "event"), (6, "event"), (7, "event"),
+                              (8, "event")]]
     census = SimpleNamespace(fields={"port": FieldRecord("port", reads=reads)})
-    edge = lifecycle._AliasEdge("field", "port", "obj", "port")
-    receipts = lifecycle._post_event_reads(census, edge, "event", 4)
+    edge = lifecycle._AliasEdge("field", "port", "obj", "port", file="a.c", holder="child")
+    span = FunctionSpan("event", 1, 7)
+    receipts = lifecycle._post_event_reads(census, edge, span, 4)
     assert [(r["function"], r["line"], r["code"]) for r in receipts] == [
-        ("other", 1, "1"), ("event", 5, "5"), ("event", 6, "6")]
+        ("event", 5, "5"), ("event", 6, "6"), ("event", 7, "7")]
 
 
 def test_local_receipts_keep_coordinates_and_assignment_filter():
@@ -37,9 +39,10 @@ def test_local_receipts_keep_coordinates_and_assignment_filter():
 def test_receipt_collection_has_bounded_temporary_allocation(local):
     if tracemalloc.is_tracing():
         pytest.skip("requires ownership of allocation tracing")
-    edge = lifecycle._AliasEdge("local" if local else "field", "alias", "obj", "port")
+    edge = lifecycle._AliasEdge(
+        "local" if local else "field", "alias", "obj", "port", file="a.c", holder="child")
     lines = ["void event(void) {"] + ["use(alias);"] * 20000 + ["}"]
-    read = FieldRead("a.c", 2, "other", "child")
+    read = FieldRead("a.c", 2, "event", "child")
     census = SimpleNamespace(fields={"alias": FieldRecord("alias", reads=[read] * 20000)})
     span = FunctionSpan("event", 1, len(lines))
     # Public paths build this one whole-file index before collecting receipts;
@@ -50,7 +53,7 @@ def test_receipt_collection_has_bounded_temporary_allocation(local):
     try:
         tracemalloc.start()
         receipts = (lifecycle._local_post_event_reads(edge, lines, span, 1, syntax=syntax) if local
-                    else lifecycle._post_event_reads(census, edge, "event", 1))
+                    else lifecycle._post_event_reads(census, edge, span, 1))
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()

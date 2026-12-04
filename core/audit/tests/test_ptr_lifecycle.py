@@ -39,6 +39,17 @@ requires_ts = pytest.mark.skipif(
 )
 
 
+def _cpp_available() -> bool:
+    from core.audit.callsite_consistency import parse_source_cached
+    tree, _ = parse_source_cached("probe.cpp", "void f() {}")
+    return tree is not None
+
+
+requires_cpp = pytest.mark.skipif(
+    not _cpp_available(), reason="tree-sitter C++ grammar unavailable",
+)
+
+
 class _Vocab:
     """Learned-vocabulary stand-in (DomainVocabulary duck type)."""
 
@@ -295,6 +306,90 @@ class TestLegBStaleAlias:
         assert result.alias is not None
         assert result.alias["name"] == "p"
         assert result.post_event_reads[0]["line"] == 4
+
+    @requires_cpp
+    @pytest.mark.parametrize("same_invocation", [False, True])
+    def test_overload_donor_read_cannot_replace_event_span(self, same_invocation):
+        use = "    consume(c->cached);\n" if same_invocation else ""
+        source = (
+            "void f(struct ctx *c, struct bio *b) {\n"
+            "    c->cached = b->pool;\n"
+            "    free(b);\n"
+            + use + "}\n"
+            "void f(struct ctx *c, int unused) {\n"
+            "    consume(c->cached);\n}\n"
+        )
+        result = run_ptr_lifecycle_check(
+            Path("/nonexistent"), "a.cpp", "f", HYP,
+            source_texts={"a.cpp": source},
+        )
+        if same_invocation:
+            assert result.outcome == "confirmed"
+            assert result.post_event_reads[0]["line"] == 4
+        else:
+            assert result.outcome == "inconclusive"
+            observed = run_ptr_lifecycle_prepass({"a.cpp": source})
+            assert observed["handoffs"] == []
+            assert not [m for m in observed["mechanical"]
+                        if m["detector"] == "stale_alias_candidate"]
+
+    @pytest.mark.parametrize("middle", [
+        "c = other;",
+        "struct ctx *c = other;",
+        "mutate(&c);",
+        "b = replacement;",
+    ], ids=["holder-reassigned", "holder-shadowed", "holder-escape", "source-reassigned"])
+    def test_field_alias_name_rebinding_remains_unknown(self, middle):
+        source = (
+            "void f(struct ctx *c, struct ctx *other, struct bio *b, struct bio *replacement) {\n"
+            "    c->cached = b->pool;\n"
+            "    {\n"
+            f"        {middle}\n"
+            "        free(b);\n"
+            "        consume(c->cached);\n"
+            "    }\n}\n"
+        )
+        result = run_ptr_lifecycle_check(
+            Path("/nonexistent"), "a.c", "f", HYP,
+            source_texts={"a.c": source},
+        )
+        assert result.outcome == "inconclusive"
+        observed = run_ptr_lifecycle_prepass({"a.c": source})
+        assert observed["handoffs"] == []
+        assert not [m for m in observed["mechanical"]
+                    if m["detector"] == "stale_alias_candidate"]
+
+    @pytest.mark.parametrize("source, expected_handoffs", [
+        (BIO_CROSS_FUNCTION_ONLY, 0), (BIO_SHAPE, 1),
+    ], ids=["unbound-accessor", "same-invocation-positive"])
+    def test_warm_census_does_not_replay_alias_adjudication(
+        self, tmp_path, monkeypatch, source, expected_handoffs,
+    ):
+        from core.audit import field_census as fc
+        out = tmp_path / "out"
+        out.mkdir()
+        texts = {"src/bio.c": source}
+        cold = fc.build_field_census_cached(texts, out_dir=out)
+        assert (out / "prep-cache" / "field-census-cache.json").is_file()
+        calls = []
+        real = fc.build_field_census
+
+        def observe(*args, **kwargs):
+            calls.append(True)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(fc, "build_field_census", observe)
+        warm = fc.build_field_census_cached(texts, out_dir=out)
+        assert calls == []
+        assert warm.to_full_dict() == cold.to_full_dict()
+        rows = [run_ptr_lifecycle_prepass(
+            texts, census=census, domain_vocab=_Vocab(deallocators={"BIO_free"}),
+        ) for census in (cold, warm)]
+        assert rows[0]["mechanical"] == rows[1]["mechanical"]
+        assert rows[0]["handoffs"] == rows[1]["handoffs"]
+        assert len(rows[1]["handoffs"]) == expected_handoffs
+        if not expected_handoffs:
+            assert rows[1]["telemetry"]["dimensions"]["stale-alias"]["inconclusive"] >= 1
 
     def test_null_write_twin_refutes_with_receipt(self):
         res = run_ptr_lifecycle_check(
