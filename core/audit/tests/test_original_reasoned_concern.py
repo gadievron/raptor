@@ -238,6 +238,12 @@ def test_actual_sdk_owner_occurrence_substitution_never_calls_foreign_code(
         completion = publication.require_original_completion_or_publication(outcome)
         owner = completion.pending.ticket.receipt.owner
         original_key = owner.occurrence
+        assert publication.current_reasoned_concern_view(outcome) is None
+        journal_before = {path.name: path.read_bytes()
+                          for path in journal.journal_shard_paths(config.out_dir)}
+        assert journal_before
+        registered_before = tuple(runtime._assessment_owners.primary_publications.items())
+        spend_before = bundle.client._attempt_reservation_store.known_spend_usd
         callbacks = []
         def foreign(*args):
             callbacks.append(True)
@@ -251,14 +257,37 @@ def test_actual_sdk_owner_occurrence_substitution_never_calls_foreign_code(
                     __eq__ = foreign
                 object.__setattr__(owner, 'occurrence', (Foreign(), 'caller', 3))
             try:
-                with pytest.raises((SourceFoundationUnavailable, ValueError)):
+                try:
                     orch._resolve_gate_demoted(result, config)
+                except (SourceFoundationUnavailable, ValueError):
+                    pass  # Early denial is allowed; safe unissued DATA is too.
+                # The resolver's advisory policy need not throw. The actual
+                # authority reader MUST refuse before any foreign owner read.
+                with pytest.raises(SourceFoundationUnavailable) as unavailable:
+                    publication.require_original_completion_or_publication(outcome)
+                assert str(unavailable.value) == "original_ordinary_G_completion_or_publication_unavailable"
                 assert publication.current_reasoned_concern_view(outcome) is None
+                for resolved in result.outcomes:
+                    assert publication.current_reasoned_concern_view(resolved) is None
+                    assert resolved.status in ('suspicious', 'dark', 'dormant')
+                    with pytest.raises(SourceFoundationUnavailable):
+                        publication.require_original_completion_or_publication(resolved)
+                registered = runtime._assessment_owners.primary_publications
+                assert len(registered) == len(registered_before)
+                assert all(dict.get(registered, key) is value
+                           for key, value in registered_before)
+                assert journal_before == {path.name: path.read_bytes()
+                    for path in journal.journal_shard_paths(config.out_dir)}
+                assert bundle.client._attempt_reservation_store.known_spend_usd == spend_before
+                assert bundle.client._attempt_reservation_store.pending() == []
                 assert callbacks == []
                 assert not runtime._assessment_owners.published
             finally:
                 if where == 'foreign_key':
                     object.__setattr__(owner, 'occurrence', original_key)
+        # Restoring the genuine owner revives only the same paid original ACK,
+        # never a new publication created by the hostile resolver invocation.
+        assert publication.require_original_completion_or_publication(outcome) is completion
         assert len(bundle.state['requests']) == 1
 
 
