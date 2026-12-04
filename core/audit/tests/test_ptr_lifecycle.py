@@ -582,6 +582,42 @@ class TestLegBStaleAlias:
 
 
 @requires_ts
+class TestCapturedFieldIdentity:
+    @pytest.mark.parametrize("local", [False, True], ids=["field", "local"])
+    @pytest.mark.parametrize("timing", [
+        "unchanged", "before-capture", "after-capture", "conditional",
+        "null", "same-event-line", "after-event",
+    ])
+    def test_release_uses_the_captured_source_value(self, local, timing):
+        before = "    b->pool = replacement;\n" if timing == "before-capture" else ""
+        middle = {
+            "after-capture": "    b->pool = replacement;\n",
+            "conditional": "    if (flag) b->pool = replacement;\n",
+            "null": "    b->pool = NULL;\n",
+        }.get(timing, "")
+        release = ("    b->pool = replacement; free(b->pool);\n"
+                   if timing == "same-event-line" else "    free(b->pool);\n")
+        after = "    b->pool = replacement;\n" if timing == "after-event" else ""
+        capture = ("    struct node *saved = b->pool;\n" if local
+                   else "    c->cached = b->pool;\n")
+        read = "    consume(saved);\n" if local else "    consume(c->cached);\n"
+        source = (
+            "void f(struct ctx *c, struct bio *b, struct node *replacement, int flag) {\n"
+            + before + capture + middle + release + after + read + "}\n"
+        )
+        result = run_ptr_lifecycle_check(
+            Path("/nonexistent"), "a.c", "f", HYP,
+            source_texts={"a.c": source},
+        )
+        stable = timing in {"unchanged", "before-capture", "after-event"}
+        assert result.outcome == ("confirmed" if stable else "inconclusive")
+        if not stable:
+            observed = run_ptr_lifecycle_prepass({"a.c": source})
+            assert observed["handoffs"] == []
+            assert not [m for m in observed["mechanical"]
+                        if m["detector"] == "stale_alias_candidate"]
+
+@requires_ts
 class TestLegAFieldParity:
     def test_peeloff_shape_emits_consistency_namespace_receipt(self):
         census = build_field_census({"src/ch.c": PEELOFF})

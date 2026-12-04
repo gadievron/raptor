@@ -1128,6 +1128,32 @@ def _adjudicate_alias(
                 census_tier=census.tier,
             )
 
+    # A field release must still refer to the value copied into the alias.
+    # Replacing the source field before free(source->field) releases the new
+    # value, not the captured one. Line-only coordinates cannot order a
+    # replacement on the capture or release line, so those remain unknown.
+    if event.get("target_field") == edge.owner_field:
+        writes = field_write_index
+        if writes is None:
+            writes = _build_field_write_index(census)
+        lines, _ = writes.get(
+            (edge.file, function_span.name, edge.owner, edge.owner_field),
+            ((), {}),
+        )
+        same_capture_field = (edge.kind == "field"
+                              and edge.holder == edge.owner
+                              and edge.name == edge.owner_field)
+        first = (bisect_right(lines, edge.line) if same_capture_field
+                 else bisect_left(lines, edge.line))
+        last = bisect_right(lines, event["line"], lo=first)
+        if first < last:
+            return _inconclusive(
+                REASON_HYPOTHESIS_UNBINDABLE,
+                "source field was rewritten between alias capture and release; "
+                "the released value is not bound to the captured alias",
+                census_tier=census.tier,
+            )
+
     # Field NULL writes are subject to the same ordered value boundary as
     # every other field write below. An unrelated/later NULL occurrence is
     # not a refutation. Preserve the existing local-alias null scope.
