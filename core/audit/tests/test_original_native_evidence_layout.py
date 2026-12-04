@@ -1,14 +1,13 @@
 """UNRUN original paid SDK proof: evidence layout drift never executes a getter.
 
-The only fault is class metadata replacement from a real physical source-read
-callback AFTER actual producer evidence exists. No owner, receipt, registry,
+The only fault is class metadata replacement after the original physical-current
+return AFTER actual producer evidence exists. No owner, receipt, registry,
 accounting floor, SDK delegate or completion predicate is fabricated/replaced.
 """
 import sys
 
 from core.audit import ordinary_primary_native as native
 from core.audit import primary_review_input as primary
-from core.audit import refutation_source
 from core.audit.assessment_publication import _RUN_OWNER_LOCK
 from core.audit.knowledge_calls import KnowledgeCallRefused
 from core.audit.knowledge_resume_runtime_hooks import original_controller
@@ -21,7 +20,6 @@ from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_
 
 def test_actual_native_evidence_capture_property_is_refused_before_getter_or_G_ACK(
         sdk_clients, tmp_path, monkeypatch):
-    actual_source_read = refutation_source.capture_source_identity
     injected, getters = [], []
     with original_native_case(sdk_clients, tmp_path, token_cap=30000) as (
             runtime, config, _ctx, bundle):
@@ -30,20 +28,26 @@ def test_actual_native_evidence_capture_property_is_refused_before_getter_or_G_A
         assert controller is not None
         before = controller.state.floor(key)['calls']
 
-        def after_actual_source_read(*args, **kwargs):
-            measured = actual_source_read(*args, **kwargs)
-            frame = sys._getframe(1)
-            if (not injected
-                    and frame.f_code is native.original_primary_outcome_physical_current.__code__):
-                evidence = frame.f_locals['evidence']
-                receipt = frame.f_locals['receipt']
+        physical_code = primary.original_input_physical_current.__code__
+        caller_code = native.original_primary_outcome_physical_current.__code__
+        previous = sys.getprofile()
+
+        def observe_original_physical(frame, event, returned):
+            if previous is not None:
+                previous(frame, event, returned)
+            if (not injected and event == 'return' and returned is True
+                    and frame.f_code is physical_code and frame.f_back is not None
+                    and frame.f_back.f_code is caller_code):
+                caller = frame.f_back
+                evidence = caller.f_locals['evidence']
+                receipt = caller.f_locals['receipt']
                 assert type(evidence) is native._ProducerEvidence
                 # Observe real original receipt custody BEFORE installing metadata.
                 # Returning this exact capture makes the injected property
                 # transparent to the old pointer-only evidence registry checks.
                 original_capture = receipt.deliveries.native_capture
                 assert receipt.runtime is runtime and receipt.config is config
-                assert native._evidence_issued(evidence, receipt, frame.f_locals['outcome'])
+                assert native._evidence_issued(evidence, receipt, caller.f_locals['outcome'])
 
                 def capture_getter(value):
                     getters.append((
@@ -56,17 +60,21 @@ def test_actual_native_evidence_capture_property_is_refused_before_getter_or_G_A
                 monkeypatch.setattr(native._ProducerEvidence, 'capture',
                     property(capture_getter), raising=False)
                 injected.append((evidence, receipt, original_capture))
-            return measured
-
-        monkeypatch.setattr(refutation_source, 'capture_source_identity', after_actual_source_read)
+        # Observe the real original physical phase without replacing its
+        # source reader, predicate, return value, or any producer authority.
         denied = None
         outcome = None
+        sys.setprofile(observe_original_physical)
         try:
-            outcome, _result, _gap, _receipts = invoke_actual_processor(runtime, config, bundle)
-        except (KnowledgeCallRefused, ValueError) as error:
-            # Both are existing guard-refusal classes. Arbitrary exceptions
-            # (including getter faults) are not accepted as successful denial.
-            denied = error
+            try:
+                outcome, _result, _gap, _receipts = invoke_actual_processor(runtime, config, bundle)
+            except (KnowledgeCallRefused, ValueError) as error:
+                # Both are existing guard-refusal classes. Arbitrary exceptions
+                # (including getter faults) are not accepted as successful denial.
+                denied = error
+        finally:
+            sys.setprofile(previous)
+        assert sys.getprofile() is previous
 
         assert len(injected) == len(bundle.state['requests']) == 1
         assert bundle.client.reported_spend_usd > 0
