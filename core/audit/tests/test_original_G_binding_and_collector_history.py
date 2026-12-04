@@ -35,6 +35,7 @@ def qualification(config,shared,gap):
     gap['qualified_name']='caller'
 
 
+@pytest.mark.slow
 def test_actual_G_uses_maintained_resolved_unicode_run_binding(sdk_clients,tmp_path):
     owned=tmp_path/'owned-répertoire'
     owned.mkdir()
@@ -58,6 +59,7 @@ def test_actual_G_uses_maintained_resolved_unicode_run_binding(sdk_clients,tmp_p
         assert bundle.client._attempt_reservation_store.pending()==[]
 
 
+@pytest.mark.slow
 def test_signed_original_row_and_artifact_cannot_move_to_another_actual_root(sdk_clients,tmp_path):
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
         outcome,result,gap,receipts=invoke_actual_processor(runtime,config,bundle)
@@ -123,6 +125,7 @@ def test_original_collector_enrichment_returns_exact_fresh_descriptor_history(sd
         assert len(bundle.state['requests'])==1
 
 
+@pytest.mark.slow
 def test_stale_descriptor_after_actual_enrichment_cannot_be_written(sdk_clients,tmp_path):
     old=[];changed=[]
     with original_native_case(sdk_clients,tmp_path,token_cap=30000) as (runtime,config,ctx,bundle):
@@ -161,6 +164,7 @@ def test_G_binding_DATA_never_coerces_foreign_path():
     assert invoked==[]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('phase',['returned-history','after-original-write'])
 def test_non_G_key_history_mutation_cannot_be_signed_as_actual_outcome(sdk_clients,tmp_path,phase):
     touched=[]
@@ -199,6 +203,7 @@ def test_non_G_key_history_mutation_cannot_be_signed_as_actual_outcome(sdk_clien
         assert bundle.client._attempt_reservation_store.pending()==[]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('field',['body','verdict','cost_usd'])
 def test_original_constructed_entry_cannot_rebaseline_mapped_fields(sdk_clients,tmp_path,field):
     touched=[]
