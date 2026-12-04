@@ -48,6 +48,7 @@ _LATE_STORAGE_BINDING_FAULTS = tuple(
         'storage_paid_return_foreign_key')
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault', ['healthy', 'post_wal_source', 'post_wal_active', 'copied_outcome',
     *_WAL_BINDING_FAULTS, *_LATE_STORAGE_BINDING_FAULTS])
 def test_original_late_invalid_witness_has_real_unit_and_paid_SDK_without_execution(
