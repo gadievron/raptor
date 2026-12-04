@@ -120,6 +120,7 @@ def original_reporting_case(sdk_clients, tmp_path, *, study_job_call_limit=2, to
             handle.release()
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("phase", ["precondition-check", "deferred-claim"])
 def test_original_ack_survives_observational_precondition_reporting(
         sdk_clients, tmp_path, monkeypatch, phase):
@@ -198,6 +199,7 @@ def test_original_ack_survives_observational_precondition_reporting(
             assert bundle.client._attempt_reservation_store.pending() == []
 
 
+@pytest.mark.slow
 def test_original_positive_precondition_defers_without_replacing_current_G(
         sdk_clients, tmp_path, monkeypatch):
     events = []
@@ -274,6 +276,7 @@ def test_legacy_positive_precondition_keeps_detached_promoted_review(tmp_path):
     assert prior.review_result["preconditions"][0]["assumption"] == "The function reaches a file-opening API."
 
 
+@pytest.mark.slow
 def test_original_clean_ack_survives_refuted_dispatch_cwe_inference(
         sdk_clients, tmp_path, monkeypatch):
     payload = {
@@ -313,6 +316,7 @@ def test_original_clean_ack_survives_refuted_dispatch_cwe_inference(
                 publication.require_original_completion_or_publication(outcome)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("phase", ["critique-suspicious", "primary", "zero-dispatch", "secondary"])
 @pytest.mark.parametrize("old_stamping_behavior", [False, True])
 def test_original_ack_at_each_observational_cwe_classification_boundary(
@@ -391,6 +395,7 @@ def test_original_ack_at_each_observational_cwe_classification_boundary(
             assert result.outcomes == [outcome]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("phase", ["uncorrelated-context", "correlated-context",
     "critique-suspicious", "primary", "zero-dispatch", "secondary", "premise"])
 def test_original_ack_survives_normal_return_postloop_observations(
