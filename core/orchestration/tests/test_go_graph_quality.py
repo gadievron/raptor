@@ -124,7 +124,7 @@ def test_go_loss_cache_roundtrip_has_no_invented_uncertain_callers(tmp_path):
     assert restored.uncertain_caller_pairs("target") == set()
     assert restored.unresolved_files == {"owned.go"}
     assert _reach_cache._CACHE_VERSION == 29
-    assert _reach_cache._HEADER_MAGIC == b"RAPTOR-REACHABILITY-CACHE-V19\n"
+    assert _reach_cache._HEADER_MAGIC == b"RAPTOR-REACHABILITY-CACHE-V29\n"
 
 
 def test_dot_import_loss_stays_file_level_through_reverse_cache_and_consumer(tmp_path):
