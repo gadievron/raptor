@@ -438,7 +438,7 @@
     "core/llm/tests/test_system_prompt_cache_lifecycle.py": "cfe84c7b21b813c99e1be7e36400eecb0ebf3e0f6fda3f6570e57bfe1a2cb815",
     "core/llm/tests/test_understand_cli_shim.py": "0ba1b5a3ba6d2eb1059cd419e396498e2dca77e82fbd328fe13340e9f316e429",
     "core/logging/tests/test_console_escaping.py": "14ff95d2d75b48f1608a36304229dd0e02b043d629b32416f056fb2509ed33ae",
-    "core/logging/tests/test_file_handler_noise.py": "33cdbcb70bf6fdc4f396c87c4a169ce2502ecd99d9205a2db533cf71a8052428",
+    "core/logging/tests/test_file_handler_noise.py": "fdaae02cda961e954ba433911f0630e0610eb0746c4084de9960c96b250f8842",
     "core/logging/tests/test_third_party_quiet.py": "711be6b9e26b59232fe8a5724c484c7009821aae221bcf30547909305221585e",
     "core/oci/tests/conftest.py": "1da3bc816602e3c1cfef4a934208973dd2ee13e56d12294b8abda37969b9c607",
     "core/oci/tests/test_evidence.py": "29aa02dfb6f27a248201e63847f6c4428d750fb7368eb376c0bc4b52276b7cad",

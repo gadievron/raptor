@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import stat
+from contextlib import contextmanager
 
 import core.logging as core_logging
 from core.logging import _drop_separator_records, _file_log_level
@@ -151,18 +152,43 @@ class TestRaptorLoggerWiring:
             and not type(h).__module__.startswith("_pytest")
         ]
 
-    def test_audit_handler_is_owner_only_subclass(self):
-        handlers = self._file_handlers()
-        assert handlers
-        for handler in handlers:
-            assert isinstance(handler, core_logging._OwnerOnlyFileHandler)
+    @contextmanager
+    def _owned_logger(self, tmp_path):
+        import pytest
+        from core.testing.logging_state import isolated_cli_logging
 
-    def test_audit_filename_keeps_pid_disambiguation(self):
+        log_dir = tmp_path / "logs"
+        log_dir.mkdir()
+        logger = logging.getLogger("raptor")
+        with isolated_cli_logging(logger_names=("raptor",)), pytest.MonkeyPatch.context() as owned:
+            owned.setenv("RAPTOR_LOG_FILE_LEVEL", "INFO")
+            owned.setattr(core_logging.RaptorConfig, "LOG_DIR", log_dir)
+            owned.setattr(core_logging.RaptorLogger, "_instance", None)
+            owned.setattr(core_logging.RaptorLogger, "_initialized", False)
+            owned.setattr(logger, "handlers", [])
+            owned.setattr(logger, "propagate", logger.propagate)
+            try:
+                yield core_logging.RaptorLogger()
+            finally:
+                for handler in logger.handlers:
+                    handler.close()
+
+    def test_audit_handler_is_owner_only_subclass(self, tmp_path):
+        with self._owned_logger(tmp_path):
+            handlers = self._file_handlers()
+            assert len(handlers) == 1
+            for handler in handlers:
+                assert isinstance(handler, core_logging._OwnerOnlyFileHandler)
+
+    def test_audit_filename_keeps_pid_disambiguation(self, tmp_path):
         # Collision-safe filename shape:
         # raptor_<epoch>_pid<pid>_<4 digits>.jsonl
         pattern = re.compile(rf"raptor_\d+_pid{os.getpid()}_\d{{4}}\.jsonl$")
-        for handler in self._file_handlers():
-            assert pattern.search(handler.baseFilename)
+        with self._owned_logger(tmp_path):
+            handlers = self._file_handlers()
+            assert len(handlers) == 1
+            for handler in handlers:
+                assert pattern.search(handler.baseFilename)
 
     def test_emitted_audit_file_is_owner_only_on_disk(self, tmp_path):
         import pytest
