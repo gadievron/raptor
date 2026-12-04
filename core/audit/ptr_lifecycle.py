@@ -603,7 +603,12 @@ class _SourceSyntax:
     declarators: set[tuple[int, int]]
     invalid_functions: set[tuple[int, int]]
     line_offset: int = 0
-    local_assignments: list[tuple[int, int, str, bool]] = field(default_factory=list)
+    # Exact function span/name keys prevent overload donors and avoid an
+    # all-file assignment scan for each candidate edge. Values retain count,
+    # sole-copy field line, identity flag and latest assignment byte offset.
+    local_assignments: dict[tuple[int, int, str], tuple[int, int, bool, int]] = field(default_factory=dict)
+    binding_sites: dict[tuple[int, int, str], set[tuple[int, int]]] = field(default_factory=dict)
+    name_mutations: dict[tuple[int, int, str], tuple[int, int]] = field(default_factory=dict)
 
 
 def _declarator_identifier(node: Any) -> Any:
@@ -662,17 +667,22 @@ def _build_source_syntax_index(
             right = node.child_by_field_name(
                 "right" if node.type == "assignment_expression" else "value")
             identifier = _declarator_identifier(left)
-            if identifier is not None and right is not None:
+            if owner is not None and identifier is not None and right is not None:
                 value = right
                 while value.type == "parenthesized_expression" and len(value.named_children) == 1:
                     value = value.named_children[0]
                 identity = (value.type == "field_expression"
                             and raw[left.end_byte:right.start_byte].strip() == b"=")
-                index.local_assignments.append((
-                    right.start_point[0] + 1 + line_offset,
-                    right.end_point[0] + 1 + line_offset,
-                    text(identifier), identity,
-                ))
+                key = (*owner, text(identifier))
+                previous = index.local_assignments.get(key)
+                end = right.end_byte
+                index.local_assignments[key] = (
+                    1 if previous is None else previous[0] + 1,
+                    value.start_point[0] + 1 + line_offset,
+                    identity, end if previous is None else max(previous[3], end),
+                )
+                mutation = (right.end_point[0] + 1 + line_offset, end)
+                index.name_mutations[key] = max(index.name_mutations.get(key, (0, 0)), mutation)
         if node.type == "call_expression":
             index.calls.setdefault(node.start_point[0] + 1 + line_offset, []).append(node)
         if node.type.endswith("declarator") or node.type == "parameter_declaration":
@@ -684,6 +694,18 @@ def _build_source_syntax_index(
                 index.declarators.add((node.start_byte, node.end_byte))
             if owner is not None:
                 index.identifiers.setdefault(owner, []).append(node)
+                key = (*owner, text(node))
+                position = (node.start_byte, node.end_byte)
+                if position in index.declarators:
+                    index.binding_sites.setdefault(key, set()).add(position)
+                parent = node.parent
+                if parent is not None and (
+                        parent.type == "update_expression"
+                        or (parent.type == "pointer_expression"
+                            and raw[parent.start_byte:node.start_byte].strip() == b"&")):
+                    line = parent.end_point[0] + 1 + line_offset
+                    index.name_mutations[key] = max(
+                        index.name_mutations.get(key, (0, 0)), (line, parent.end_byte))
         stack.extend((child, owner) for child in reversed(node.named_children))
     return index
 
@@ -1028,11 +1050,16 @@ def _adjudicate_alias(
             )
 
     if edge.kind == "local":
-        assignments = ([] if syntax is None else [
-            identity for start, end, name, identity in syntax.local_assignments
-            if start <= edge.line <= end and name == edge.name
-        ])
-        if assignments != [True]:
+        if syntax is None:
+            return _inconclusive(
+                REASON_HYPOTHESIS_UNBINDABLE, "local assignment syntax unavailable",
+                census_tier=census.tier,
+            )
+        key = (function_span.start, function_span.end, edge.name)
+        assignment = syntax.local_assignments.get(key)
+        if (assignment is None or assignment[:3] != (1, edge.line, True)
+                or len(syntax.binding_sites.get(key, ())) != 1
+                or syntax.name_mutations.get(key, (0, 0))[1] > assignment[3]):
             return _inconclusive(
                 REASON_HYPOTHESIS_UNBINDABLE,
                 "local assignment is not a unique direct field-identity copy; "

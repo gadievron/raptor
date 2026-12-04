@@ -236,6 +236,50 @@ class TestLegBStaleAlias:
                     if m["detector"] == "stale_alias_candidate"]
         assert observed["handoffs"] == []
 
+    @pytest.mark.parametrize("middle", [
+        "p = live;",
+        "struct n *p = live;",
+        "mutate(&p);",
+        "p++;",
+    ], ids=["reassigned", "shadowed", "address-escape", "updated"])
+    def test_local_alias_rebinding_is_inconclusive(self, middle):
+        source = (
+            "void f(struct s *o, struct n *live) {\n"
+            "    struct n *p = o->node;\n"
+            "    {\n"
+            f"        {middle}\n"
+            "        free(o);\n"
+            "        consume(p);\n"
+            "    }\n}\n"
+        )
+        result = run_ptr_lifecycle_check(
+            Path("/nonexistent"), "a.c", "f", HYP,
+            source_texts={"a.c": source},
+        )
+        assert result.outcome == "inconclusive"
+        observed = run_ptr_lifecycle_prepass({"a.c": source})
+        assert observed["handoffs"] == []
+        assert not [m for m in observed["mechanical"]
+                    if m["detector"] == "stale_alias_candidate"]
+
+    def test_assignment_index_keeps_function_span_and_ambiguity(self):
+        source = (
+            "void f(struct s *o) {\n"
+            "    struct n *p = o->node;\n"
+            "    free(o);\n    consume(p);\n}\n"
+            "void unrelated(struct s *o) {\n"
+            "    struct n *p = extract(o->node);\n}\n"
+        )
+        syntax = pl._build_source_syntax_index(source, "a.c")
+        assert syntax is not None
+        assert syntax.local_assignments[(1, 5, "p")][:3] == (1, 2, True)
+        assert syntax.local_assignments[(6, 8, "p")][:3] == (1, 7, False)
+        result = run_ptr_lifecycle_check(
+            Path("/nonexistent"), "a.c", "f", HYP,
+            source_texts={"a.c": source},
+        )
+        assert result.outcome == "confirmed"
+
     def test_direct_local_field_identity_remains_a_positive(self):
         source = (
             "void f(struct s *o) {\n"
@@ -248,6 +292,7 @@ class TestLegBStaleAlias:
             source_texts={"a.c": source},
         )
         assert result.outcome == "confirmed"
+        assert result.alias is not None
         assert result.alias["name"] == "p"
         assert result.post_event_reads[0]["line"] == 4
 
