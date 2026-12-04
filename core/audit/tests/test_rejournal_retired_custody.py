@@ -22,6 +22,7 @@ from core.inventory import save_checklist
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
+@pytest.mark.slow
 def test_config_attribute_assignment_outside_window_grants_nothing(sdk_clients, tmp_path):
     # The pre-correction attack: a bare attribute write on the config
     # selected membership-only custody for every subsequent identity read.
@@ -39,6 +40,7 @@ def test_config_attribute_assignment_outside_window_grants_nothing(sdk_clients, 
             del config._rejournal_retired_custody
 
 
+@pytest.mark.slow
 def test_window_tolerance_is_config_and_thread_bound(sdk_clients, tmp_path):
     # With a window open for THIS config on THIS thread, the identity read
     # swaps to membership-only custody; any other thread or config still
@@ -108,6 +110,7 @@ def test_close_refuses_wrong_token_wrong_config_and_double_close(tmp_path):
         primary.close_retired_custody_window(config, token)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('pass_raises', [False, True], ids=['legitimate', 'pass-failure'])
 def test_run_orchestrator_opens_window_for_the_pass_and_always_closes(
         tmp_path, monkeypatch, pass_raises):
