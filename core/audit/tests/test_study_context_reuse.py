@@ -173,7 +173,10 @@ def test_changed_studied_type_cannot_reuse_unchanged_function(tmp_path, monkeypa
     assert "review_input_scope" not in build_graded_finding(canonical)
     assert "review_input_scope" not in _outcome_to_panel_result(canonical, "scripted")
     assert str(study_root) not in json.dumps(asdict(latest))
-    assert outcome_from_entry(latest).review_input_scope is None
+    # A signed ordinary G row is DATA here: only the actual maintained
+    # prep/import bridge below may turn it into a reused outcome.
+    with pytest.raises(ValueError, match=r"^ordinary_G_zero_cost_reuse_and_reemission_unsupported$"):
+        outcome_from_entry(latest)
     # The actual original writer, not a direct DATA call to that writer,
     # issued the seed's signed current publication and history correction.
     assert committed_snapshot(latest, out_dir=out) is not None
