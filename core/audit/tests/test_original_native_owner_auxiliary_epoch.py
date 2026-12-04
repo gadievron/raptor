@@ -52,6 +52,7 @@ def _auxiliary(bundle, source):
     )
 
 
+@pytest.mark.slow
 def test_primary_then_zero_call_auxiliary_denial_keeps_real_refinement_and_ack(
         sdk_clients, tmp_path, monkeypatch):
     with original_native_case(sdk_clients, tmp_path, token_cap=300000) as (runtime, config, _ctx, bundle):
@@ -110,6 +111,7 @@ def _establish_owner(runtime, config, ctx, bundle):
     return owner
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('when', ['before-debit', 'after-wal'], ids=['foreign-generation-known-zero', 'post-wal-drift-stays-unknown'])
 def test_actual_foreign_owner_replacement_does_not_gain_auxiliary_admission(
         sdk_clients, tmp_path, when):
