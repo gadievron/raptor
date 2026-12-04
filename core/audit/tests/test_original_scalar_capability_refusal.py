@@ -24,6 +24,9 @@ def controller_try():
 
 class CapabilityControls(unittest.TestCase):
     def test_exact_refusal_only(self):
+        # Compile the current producer guard once for this invocation; each
+        # subtest still execs a fresh function in its own newly built globals.
+        compiled_control = controller_try()
         for case in ('exact', 'exact-external', 'exact-empty', 'exact-width', 'supported', 'wrong-reason', 'wrong-type', 'foreign-arg',
                      'foreign-frame', 'foreign-function', 'missing-ACK', 'duplicate-prior', 'changed-result'):
             with self.subTest(case=case):
@@ -71,7 +74,7 @@ class CapabilityControls(unittest.TestCase):
                           scalar_history_g=SimpleNamespace(require_original_completion_or_publication=ack,
                               _reasoned_result_snapshot=lambda value: (None, (prior, prior) if case == 'duplicate-prior' else (prior,)),
                               _reasoned_result_current=lambda value, snap: case != 'changed-result'))
-                exec(controller_try(), ns)
+                exec(compiled_control, ns)
                 if case in ('exact', 'exact-external', 'exact-empty', 'exact-width', 'supported'):
                     ns['control']()
                     if case.startswith('exact'):
