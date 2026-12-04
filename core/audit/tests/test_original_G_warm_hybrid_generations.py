@@ -51,6 +51,7 @@ def _hybrid_accounting(prior,current,outcome,*,fresh_calls):
     return completion,row
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('second',['clean','finding'],ids=['retained-past','fresh-rescue'])
 def test_actual_warm_first_then_original_fresh_clean_check_keeps_both_contributors(
         sdk_clients,tmp_path,monkeypatch,second):
@@ -89,6 +90,7 @@ def test_actual_warm_first_then_original_fresh_clean_check_keeps_both_contributo
             assert row.review_claims[KEY]['new_spend_usd']>0
 
 
+@pytest.mark.slow
 def test_actual_warm_clean_check_then_original_refinement_seals_three_generations(
         sdk_clients,tmp_path,monkeypatch):
     with cross_run_case(sdk_clients,tmp_path) as (prior,current):
@@ -111,6 +113,7 @@ def test_actual_warm_clean_check_then_original_refinement_seals_three_generation
         assert completion.pending.ticket.generation_projection is not None
 
 
+@pytest.mark.slow
 def test_actual_oldest_eviction_yields_fresh_first_then_authenticated_warm_child(
         sdk_clients,tmp_path,monkeypatch):
     """Use supported cache housekeeping, not a substituted key or response.
@@ -182,6 +185,7 @@ def test_actual_oldest_eviction_yields_fresh_first_then_authenticated_warm_child
         assert (target/'unit.py').read_bytes()==original_source
 
 
+@pytest.mark.slow
 def test_actual_warm_prior_then_timed_out_fresh_child_keeps_unknown_invoice_floor(
         sdk_clients,tmp_path,monkeypatch):
     import httpx
