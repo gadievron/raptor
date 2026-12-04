@@ -584,6 +584,33 @@ class TestLegBStaleAlias:
 @requires_ts
 class TestCapturedFieldIdentity:
     @pytest.mark.parametrize("local", [False, True], ids=["field", "local"])
+    @pytest.mark.parametrize("replaces_source", [False, True], ids=["other-field", "source-field"])
+    def test_containing_assignment_cannot_replace_the_captured_value(
+        self, local, replaces_source,
+    ):
+        declaration = "    struct node *saved;\n" if local else ""
+        destination = "pool" if replaces_source else "other"
+        capture = "saved" if local else "c->cached"
+        source = (
+            "void f(struct ctx *c, struct bio *b, struct node *replacement) {\n"
+            + declaration
+            + f"    b->{destination} =\n"
+            + f"        ({capture} = b->pool, replacement);\n"
+            + "    free(b->pool);\n"
+            + f"    consume({capture});\n}}\n"
+        )
+        result = run_ptr_lifecycle_check(
+            Path("/nonexistent"), "a.c", "f", HYP,
+            source_texts={"a.c": source},
+        )
+        assert result.outcome == ("inconclusive" if replaces_source else "confirmed")
+        if replaces_source:
+            observed = run_ptr_lifecycle_prepass({"a.c": source})
+            assert observed["handoffs"] == []
+            assert not [m for m in observed["mechanical"]
+                        if m["detector"] == "stale_alias_candidate"]
+
+    @pytest.mark.parametrize("local", [False, True], ids=["field", "local"])
     @pytest.mark.parametrize("timing", [
         "unchanged", "before-capture", "after-capture", "conditional",
         "null", "same-event-line", "after-event",

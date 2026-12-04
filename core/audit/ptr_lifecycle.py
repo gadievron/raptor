@@ -611,6 +611,7 @@ class _SourceSyntax:
     field_assignments: dict[
         tuple[int, int, str, str, int], tuple[int, str, str, bool],
     ] = field(default_factory=dict)
+    overlapping_captures: set[tuple[int, int, str, str, int]] = field(default_factory=set)
     binding_sites: dict[tuple[int, int, str], set[tuple[int, int]]] = field(default_factory=dict)
     name_mutations: dict[tuple[int, int, str], tuple[int, int]] = field(default_factory=dict)
 
@@ -639,6 +640,30 @@ def _direct_field_parts(node: Any, raw: bytes) -> tuple[str, str] | None:
         return None
     return (raw[owner.start_byte:owner.end_byte].decode("utf-8"),
             raw[member.start_byte:member.end_byte].decode("utf-8"))
+
+
+def _capture_has_source_write_parent(
+    node: Any, source: tuple[str, str], raw: bytes,
+) -> bool:
+    """A containing assignment stores after evaluating its capture RHS.
+
+    Its start line may precede the capture, so the census line ordering
+    cannot exclude it. Unknown indirect targets or excessive nesting also
+    leave the source value unresolved; this is not a path or alias proof.
+    """
+    current = node.parent
+    for _ in range(64):
+        if current is None or current.type == "function_definition":
+            return False
+        if current.type == "assignment_expression":
+            target = current.child_by_field_name("left")
+            parts = _direct_field_parts(target, raw)
+            if parts == source:
+                return True
+            if parts is None and (target is None or target.type != "identifier"):
+                return True
+        current = current.parent
+    return True
 
 
 def _build_source_syntax_index(
@@ -699,6 +724,10 @@ def _build_source_syntax_index(
                     1 if previous_capture is None else previous_capture[0] + 1,
                     *(value_parts or ("", "")), direct,
                 )
+                if value_parts is not None and _capture_has_source_write_parent(
+                        node, value_parts, raw):
+                    index.overlapping_captures.add(
+                        (*owner, *value_parts, node.start_point[0] + 1 + line_offset))
             identifier = _declarator_identifier(left)
             if owner is not None and identifier is not None and right is not None:
                 value = right
@@ -706,6 +735,11 @@ def _build_source_syntax_index(
                     value = value.named_children[0]
                 identity = (value.type == "field_expression"
                             and raw[left.end_byte:right.start_byte].strip() == b"=")
+                local_source = _direct_field_parts(value, raw)
+                if local_source is not None and _capture_has_source_write_parent(
+                        node, local_source, raw):
+                    index.overlapping_captures.add(
+                        (*owner, *local_source, value.start_point[0] + 1 + line_offset))
                 key = (*owner, text(identifier))
                 previous = index.local_assignments.get(key)
                 end = right.end_byte
@@ -1107,6 +1141,16 @@ def _adjudicate_alias(
             census_tier=census.tier,
         )
     segment = _alias_segment(source_texts.get(file_path, ""), function_span)
+
+    if syntax is not None and (
+            function_span.start, function_span.end,
+            edge.owner, edge.owner_field, edge.line) in syntax.overlapping_captures:
+        return _inconclusive(
+            REASON_HYPOTHESIS_UNBINDABLE,
+            "alias capture is inside an overlapping or unresolved source write; "
+            "assignment start lines do not establish the released value",
+            census_tier=census.tier,
+        )
 
     # 6c parity: rcu-safe deferred free of an rcu-read alias refutes.
     if _RCU_SAFE_EVENT_RE.search(event["verb"]):
