@@ -229,9 +229,14 @@ def test_remaining_consumers_save_exact_fallback_before_checks(file, name):
     restore = next(step for step in steps(source)
                    if 'uses: ./.github/actions/setup-venv\n' in step)
     assert "          save-on-rebuild: 'true'\n" in restore
-    assert 'cache-key-prefix' not in restore
+    if (file,name)==('tests.yml','python-unit-tests-sca'):
+        # SCA corpus definitions use the same locked grammar profile as deps.
+        assert '          cache-key-prefix: venv-grammars\n' in restore
+        assert '          uv-export-extra-args: --extra grammars\n' in restore
+    else:
+        assert 'cache-key-prefix' not in restore
+        assert 'uv-export-extra-args' not in restore
     assert 'install-method' not in restore
-    assert 'uv-export-extra-args' not in restore
     assert source.index('actions/setup-python@') < source.index('uses: ./.github/actions/setup-venv')
 
 
