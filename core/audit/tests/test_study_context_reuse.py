@@ -156,15 +156,21 @@ def test_changed_studied_type_cannot_reuse_unchanged_function(tmp_path, monkeypa
     def fold(mapping):
         nonlocal fold_number
         fold_number += 1
-        replay = tmp_path / f"fold-{fold_number}"
+        project = tmp_path / f"fold-{fold_number}"
+        project.mkdir()
+        replay = project / "run"
         replay.mkdir()
         # Preserve the actual origin journal and its signed G artifacts. The
         # maintained index writer carries their DATA to a distinct real run.
-        assert journal.merge_into_index(replay, out) >= 1
+        assert journal.merge_into_index(project, out) >= 1
         save_checklist(replay, selected_inventory)
         save_run_config(replay, {"target_path": str(target.resolve()), "checkpoint_io_timeout_s": 30.0})
         current = sdk_clients(run_dir=replay, cap=.12, max_calls=3, token_cap=100000,
                               model_name="gpt-4o", max_output_tokens=1024)
+        # The SDK fixture supplies ordinary pin-less run metadata, matching
+        # the maintained G-import fixture. No standalone tracked-run pin may
+        # hide this real project index from the original prep reader.
+        assert orch._pinned_or_parent_project_dir(replay) == project
         fresh = orch.OrchestratorConfig(target_path=target, out_dir=replay,
             _knowledge_checkpoint_requirement="required", _knowledge_checkpoint_policy="bc63-core-v1",
             inventory=selected_inventory, models=["gpt-4o"], max_workers=1,
@@ -192,10 +198,9 @@ def test_changed_studied_type_cannot_reuse_unchanged_function(tmp_path, monkeypa
         try:
             with monkeypatch.context() as scoped:
                 scoped.setattr(orch, "write_gaps", actual_write)
-                with tracked_run(replay, "audit", target=str(target.resolve())):
-                    with isolated_audit_shutdown(orch), pytest.raises(StopBeforeWorkqueue) as caught:
-                        orch.run_orchestrator(fresh, make_review_fn(current.client, escalate_clean=False))
-                    assert caught.value is stop
+                with isolated_audit_shutdown(orch), pytest.raises(StopBeforeWorkqueue) as caught:
+                    orch.run_orchestrator(fresh, make_review_fn(current.client, escalate_clean=False))
+                assert caught.value is stop
         finally:
             handle.release()
         assert current.state["requests"] == []
