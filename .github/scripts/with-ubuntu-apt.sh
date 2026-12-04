@@ -18,6 +18,7 @@ case "$mode" in
     ;;
   *) exit 64 ;;
 esac
+requested_count=$#
 requested_packages=("$@")
 # Read the running Ubuntu release: do not turn a resolute runner into noble.
 . /etc/os-release
@@ -64,7 +65,12 @@ APT
   # Bound acquisition so an unavailable primary cannot consume the step's
   # entire budget. No dpkg operation runs inside these timeout groups.
   if timeout --signal=TERM --kill-after=5s 45s apt-get -o APT::Update::Error-Mode=any update; then
-    packages=("${requested_packages[@]}")
+    # Bash 3.2 treats expansion of an empty array as unset under nounset.
+    packages=()
+    package_count=$requested_count
+    if ((requested_count)); then
+      packages=("${requested_packages[@]}")
+    fi
     if [[ -n $playwright_python ]]; then
       # Playwright 1.60 reports its apt simulation as a checked package list.
       # Parse data only: never evaluate a shell command from tool output.
@@ -77,17 +83,20 @@ APT
       if [[ $plan_status == 0 && $plan == 'All system dependencies are installed.' ]]; then
         :
       elif [[ $plan_status == 1 ]]; then
-        mapfile -t plan_lines <<< "$plan"
+        # Parse in this shell: Bash 3.2 has no mapfile, and a pipeline
+        # would discard the validated package array in a subshell.
         header='^Missing system dependencies \(([1-9][0-9]*)\):$'
-        if [[ ! ${plan_lines[0]} =~ $header ]]; then
-          printf 'Unexpected Playwright dependency plan; refusing package install\n' >&2
-          exit 65
-        fi
-        if [[ ${BASH_REMATCH[1]} != "$((${#plan_lines[@]} - 1))" ]]; then
-          printf 'Unexpected Playwright dependency plan; refusing package install\n' >&2
-          exit 65
-        fi
-        for line in "${plan_lines[@]:1}"; do
+        plan_count=0
+        expected_count=
+        while IFS= read -r line; do
+          if [[ -z $expected_count ]]; then
+            if [[ ! $line =~ $header ]]; then
+              printf 'Unexpected Playwright dependency plan; refusing package install\n' >&2
+              exit 65
+            fi
+            expected_count=${BASH_REMATCH[1]}
+            continue
+          fi
           package=${line#'  '}
           if [[ $line != "  $package" \
                 || ! $package =~ ^[a-z0-9][a-z0-9+.-]*(:[a-z0-9][a-z0-9-]*)?$ ]]; then
@@ -95,14 +104,20 @@ APT
             exit 65
           fi
           packages+=("$package")
-        done
+          plan_count=$((plan_count + 1))
+          package_count=$((package_count + 1))
+        done <<< "$plan"
+        if [[ $expected_count != "$plan_count" ]]; then
+          printf 'Unexpected Playwright dependency plan; refusing package install\n' >&2
+          exit 65
+        fi
       else
         printf 'Playwright dependency planning failed status=%s\n' "$plan_status" >&2
         [[ $plan_status != 0 ]] || plan_status=65
         exit "$plan_status"
       fi
     fi
-    ((${#packages[@]})) || exit 0
+    ((package_count)) || exit 0
     if timeout --signal=TERM --kill-after=5s 90s apt-get install -y --no-install-recommends \
         --download-only -- "${packages[@]}"; then
       # The same scoped archive cache supplies the offline install. Let

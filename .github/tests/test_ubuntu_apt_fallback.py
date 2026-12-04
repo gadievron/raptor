@@ -75,6 +75,14 @@ if phase == 'plan':
         print('Missing system dependencies (1):\n  $(touch /not-an-owned-path)')
     elif plan == 'flag':
         print('Missing system dependencies (1):\n  --allow-unauthenticated')
+    elif plan == 'empty':
+        print('')
+    elif plan == 'header-only':
+        print('Missing system dependencies (1):')
+    elif plan == 'blank-package':
+        print('Missing system dependencies (1):\n  ')
+    elif plan == 'zero-count':
+        print('Missing system dependencies (0):')
     elif plan == 'count':
         print('Missing system dependencies (2):\n  owned-chromium')
     elif plan in ('unknown', 'zero-unknown'):
@@ -216,7 +224,8 @@ def test_both_acquisition_deadlines_stay_failed(apt_runner):
     assert 'failed on both signed archive routes' in result.stderr
 
 
-@pytest.mark.parametrize('plan', ['injection', 'flag', 'count', 'unknown', 'zero-unknown'])
+@pytest.mark.parametrize('plan', ['injection', 'flag', 'count', 'unknown', 'zero-unknown',
+                                 'empty', 'header-only', 'blank-package', 'zero-count'])
 def test_unknown_playwright_plan_never_downloads_or_installs(apt_runner, plan):
     result, calls = apt_runner(mode='playwright', plan=plan)
     assert result.returncode != 0
