@@ -32,6 +32,7 @@ from core.coverage.ordinary_commit import committed_snapshot, descriptor
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('scenario', ['valid_fold', 'stale_source',
                                       'successor_persistence'])
 def test_final_rejournal_after_late_dark_fold(
