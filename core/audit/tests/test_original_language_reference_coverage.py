@@ -429,6 +429,7 @@ def test_reference_selector_refuses_a_duck_typed_origin():
     assert answer.status == "unsupported" and not answer.entries
 
 
+@pytest.mark.slow
 def test_native_owned_continuation_dedup_uses_same_source_selector(sdk_clients, tmp_path):
     import json
 
