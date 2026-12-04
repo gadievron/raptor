@@ -87,6 +87,27 @@ class TestTreeSitterTier:
         assert w.line == 3
         assert w.lock_held == ""
 
+    @pytest.mark.parametrize("value, provenance", [
+        ("(p->pool)", "from_field:p.pool"),
+        ("((p->pool))", "from_field:p.pool"),
+        ("(/* grouping */ p->pool)", "from_field:p.pool"),
+        ("(NULL)", "literal_null"),
+        ("((42))", "literal_const"),
+        ("(p)", "from_param:p"),
+        ("(make_handle(p))", "from_call:make_handle"),
+    ])
+    def test_grouping_preserves_rhs_provenance(self, value, provenance):
+        source = (
+            "void f(struct ctx *c, struct bio *p) {\n"
+            f"    c->cached = {value};\n"
+            "}\n"
+        )
+        census = build_field_census({"a.c": source})
+        assert census.tier == TIER_TREE_SITTER
+        assert not census.degraded
+        assert len(census.fields["cached"].writes) == 1
+        assert census.fields["cached"].writes[0].rhs_class == provenance
+
     def test_read_contexts(self, census):
         reads = {
             (r.function, r.context)

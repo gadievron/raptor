@@ -576,6 +576,10 @@ def _unwrap_rhs(node: Any) -> Any:
         "parenthesized_expression", "cast_expression",
         "pointer_expression",
     ):
+        if node.type == "parenthesized_expression":
+            values = [child for child in node.named_children if child.type != "comment"]
+            node = values[0] if len(values) == 1 else None
+            continue
         node = (
             node.child_by_field_name("value")
             or node.child_by_field_name("argument")
