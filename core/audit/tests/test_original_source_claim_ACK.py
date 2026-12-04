@@ -466,6 +466,7 @@ def _run(tmp_path, monkeypatch, sdk_fixture, probe, *, after_review=None, last_l
         return result, error, config, out
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault', ['observe', 'copied-input', 'wrong-ACK', 'source-change', 'dependencies-unavailable'])
 def test_actual_source_ACK_custody_and_reduction(tmp_path, monkeypatch, sdk_clients, fault):  # noqa: F811
     inputs = []
@@ -516,6 +517,7 @@ def test_foreign_call_cannot_issue_source_ACK_input():
         ownership._capture_original_source_claim_input(object(), object(), {}, object())
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault', ['body', 'gap', 'ACK', 'source', 'lease', 'owner', 'issued-key', 'foreign-leaf'])
 def test_last_original_lifetime_return_cannot_refresh_source_ACK_input(tmp_path, monkeypatch, sdk_clients, fault):  # noqa: F811
     seen = []
@@ -587,6 +589,7 @@ def test_last_original_lifetime_return_cannot_refresh_source_ACK_input(tmp_path,
             restore()
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('endpoint', ['_capture_original_source_claim_input', '_consume_original_source_claim_input'])
 def test_original_source_endpoint_replacement_never_calls_foreign_function(tmp_path, monkeypatch, sdk_clients, endpoint):  # noqa: F811
     callbacks = []
@@ -608,6 +611,7 @@ def test_original_source_endpoint_replacement_never_calls_foreign_function(tmp_p
             setattr(ownership, endpoint, originals[0])
 
 
+@pytest.mark.slow
 def test_original_source_registry_does_not_retain_completed_pipeline(tmp_path, monkeypatch, sdk_clients):  # noqa: F811
     references = []
     _result, error, config, _out = _run(tmp_path, monkeypatch, sdk_clients,
@@ -622,6 +626,7 @@ def test_original_source_registry_does_not_retain_completed_pipeline(tmp_path, m
     assert key not in ownership._ISSUED
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('field', ['target_value', 'out_value'])
 def test_original_ticket_reader_return_rejects_foreign_receipt_path_without_callback(tmp_path, monkeypatch, sdk_clients, field):  # noqa: F811
     callbacks = []
@@ -665,6 +670,7 @@ def test_original_ticket_reader_return_rejects_foreign_receipt_path_without_call
 
 
 
+@pytest.mark.slow
 def test_last_original_lifetime_return_rejects_copied_G_registration_row(tmp_path, monkeypatch, sdk_clients):  # noqa: F811
     changed = []
     restored = []
@@ -698,6 +704,7 @@ def test_last_original_lifetime_return_rejects_copied_G_registration_row(tmp_pat
 
 
 
+@pytest.mark.slow
 def test_last_original_lifetime_return_rejects_detached_pipeline_dictionary(tmp_path, monkeypatch, sdk_clients):  # noqa: F811
     changed = []
     restored = []
@@ -734,6 +741,7 @@ def test_last_original_lifetime_return_rejects_detached_pipeline_dictionary(tmp_
             object.__setattr__(pipeline, '__dict__', original)
 
 
+@pytest.mark.slow
 def test_actual_original_source_ACK_retains_only_its_outcome_transition(tmp_path, monkeypatch, sdk_clients):  # noqa: F811
     seen = []
     result, error, config, out = _run(tmp_path, monkeypatch, sdk_clients,
@@ -751,6 +759,7 @@ def test_actual_original_source_ACK_retains_only_its_outcome_transition(tmp_path
     assert len((out / 'review-journal.jsonl').read_text().splitlines()) == 1
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault', ['last-lifetime', 'checkpoint-return'])
 def test_source_transition_data_mutation_cannot_be_committed(tmp_path, monkeypatch, sdk_clients, fault):  # noqa: F811
     changed = []
@@ -797,6 +806,7 @@ def test_source_transition_data_mutation_cannot_be_committed(tmp_path, monkeypat
             object.__setattr__(obj, name, old)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('name', ['reduce_source_outcome_claims', 'native_source_claim_data_pin'])
 def test_source_consumer_endpoint_substitution_is_callback_free(tmp_path, monkeypatch, sdk_clients, name):  # noqa: F811
     from core.audit import source_outcome_claims
@@ -819,6 +829,7 @@ def test_source_consumer_endpoint_substitution_is_callback_free(tmp_path, monkey
             setattr(source_outcome_claims, name, saved[0])
 
 
+@pytest.mark.slow
 def test_original_refresh_snapshot_return_cannot_rebaseline_transition(tmp_path, monkeypatch, sdk_clients):  # noqa: F811
     returns = []
     changed = []
@@ -850,6 +861,7 @@ def test_original_refresh_snapshot_return_cannot_rebaseline_transition(tmp_path,
             object.__setattr__(transition, 'origin_pass_id', old)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('policy', ['source-claim-material-v1', 'unresolved-v1'])
 def test_actual_initial_source_policy_material_is_what_G_seals(tmp_path, monkeypatch, sdk_clients, policy):  # noqa: F811
     seen = []
@@ -884,6 +896,7 @@ def test_actual_initial_source_policy_material_is_what_G_seals(tmp_path, monkeyp
     assert len(config.prepared_claim_pipeline._source_claim_transitions) == 1
 
 
+@pytest.mark.slow
 def test_actual_preseal_helper_return_cannot_change_projected_material(tmp_path, monkeypatch, sdk_clients):  # noqa: F811
     from core.coverage.journal import load_entries_checked
     from core.coverage.ordinary_commit import descriptor
@@ -929,6 +942,7 @@ def test_source_policy_opts_reach_actual_orchestrator_configuration(tmp_path, po
     assert config._knowledge_checkpoint_policy == 'bc63-core-v1'
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('field', ['body', 'status'])
 @pytest.mark.parametrize('policy', ['source-claim-material-v1', 'unresolved-v1'])
 def test_preseal_original_material_precedes_every_new_delegate(tmp_path, monkeypatch, sdk_clients, field, policy):  # noqa: F811
@@ -978,6 +992,7 @@ def test_preseal_original_material_precedes_every_new_delegate(tmp_path, monkeyp
 
 
 
+@pytest.mark.slow
 def test_last_original_lifetime_return_rejects_copied_reasoned_storage_record(tmp_path, monkeypatch, sdk_clients):  # noqa: F811
     from core.audit import ordinary_primary_publication as publication
     changed = []
