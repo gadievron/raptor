@@ -194,7 +194,28 @@ void use(struct ctx *ctx) {
     saved += 1;
 }
 """
-    assert check(source).outcome == "confirmed"
+    from core.audit import ptr_lifecycle as lifecycle
+
+    census = build_field_census({"case.c": source})
+    assert census.tier != TIER_REGEX
+    span = census.functions["case.c"][0]
+    lines = source.splitlines()[span.start - 1:span.end]
+    syntax = lifecycle._build_source_syntax_index(source, "case.c")
+    edge = lifecycle._AliasEdge("local", "saved", "ctx", "node")
+    reads = lifecycle._local_post_event_reads(edge, lines, span, 4, syntax=syntax)
+    assert reads is not None
+    assert [(row["line"], row["code"]) for row in reads] == [(5, "saved += 1;")]
+
+    # A syntactic read is not proof that a mutated alias retains its captured
+    # identity. Keep the whole-function stable-binding guard conservative.
+    result = check(source)
+    assert result.outcome == "inconclusive"
+    assert "direct field-identity copy" in result.reason
+    assert result.post_event_reads == []
+    observed = lifecycle.run_ptr_lifecycle_prepass({"case.c": source}, census=census)
+    assert observed["handoffs"] == []
+    assert not [m for m in observed["mechanical"]
+                if m["detector"] == "stale_alias_candidate"]
 
 
 def test_prepass_builds_one_ephemeral_index_per_file_per_operation(monkeypatch):

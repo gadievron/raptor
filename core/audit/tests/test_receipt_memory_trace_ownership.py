@@ -71,7 +71,9 @@ def test_collection_fault_retires_owned_trace(local, error):
             census, edge, function, event = args
             assert edge.kind == "field" and edge.name == "alias"
             assert len(census.fields["alias"].reads) == 20000
-            assert function == "event" and event == 1
+            assert type(function) is native.FunctionSpan
+            assert function.name == "event" and function.start == 1 and function.end == 20002
+            assert event == 1
         reached.append(True)
         raise failure
     setattr(producer, name, fail)
