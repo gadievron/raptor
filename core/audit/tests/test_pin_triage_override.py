@@ -142,8 +142,19 @@ class TestV4ShapeEndToEnd:
         from core.inventory.call_graph import extract_call_graph_c
         from core.inventory.sink_discovery import discover_sinks
 
-        graph = extract_call_graph_c(_SSL_SESS_SNIPPET)
+        import hashlib
+
+        # This control isolates field-call indirection, so its physical source
+        # must satisfy the extractor's complete-root capture contract first.
+        source = _SSL_SESS_SNIPPET.strip()
+        graph = extract_call_graph_c(source)
         assert graph.calls, "C extractor produced no calls"
+        assert graph.unresolved_source_sha256 == hashlib.sha256(source.encode("utf-8")).hexdigest()
+        assert graph.unresolved_parse_incomplete is False
+        callback, = [call for call in graph.calls
+                     if call.caller == "remove_session_lock"
+                     and call.chain == ["ctx", "remove_session_cb"]]
+        assert source.splitlines()[callback.line - 1].strip() == "ctx->remove_session_cb(ctx, c);"
 
         sink_results = discover_sinks({"ssl/ssl_sess.c": graph})
         verdict = sink_results.unreachable_eligible[
@@ -181,3 +192,20 @@ class TestV4ShapeEndToEnd:
         )
         r = results["ssl/ssl_sess.c:remove_session_lock:839"]
         assert r.bucket != TriageBucket.SKIP
+
+
+    def test_whitespace_wrapper_keeps_incomplete_capture_conservative(self):
+        pytest.importorskip("tree_sitter_c")
+        from core.inventory.call_graph import extract_call_graph_c
+        from core.inventory.sink_discovery import discover_sinks
+
+        # Retain the actual rejected wrapper as a distinct quality-loss case;
+        # do not disable the production exact-source stamp to reach the guard.
+        graph = extract_call_graph_c(_SSL_SESS_SNIPPET)
+        assert graph.calls
+        assert graph.unresolved_parse_incomplete is True
+        sink_results = discover_sinks({"ssl/ssl_sess.c": graph})
+        for function in ("remove_session_lock", "plain_helper"):
+            verdict = sink_results.unreachable_eligible[("ssl/ssl_sess.c", function)]
+            assert verdict.eligible is False
+            assert "incomplete_parse" in verdict.reason
