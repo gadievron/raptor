@@ -97,7 +97,6 @@ def test_changed_studied_type_cannot_reuse_unchanged_function(tmp_path, monkeypa
     bundle.state["transform"] = respond
     config = orch.OrchestratorConfig(target_path=target, out_dir=out, inventory=selected_inventory, models=["gpt-4o"], max_workers=1,
             _knowledge_checkpoint_requirement="required", _knowledge_checkpoint_policy="bc63-core-v1",
-        _knowledge_checkpoint_requirement="required", _knowledge_checkpoint_policy="bc63-core-v1",
         resume=False, prefilter=False, validate=False, immediate_verify=False,
         sweep_validate_findings=False, max_refinements=0, deepen_suspicious=False,
         open_discovery=False, sage_recall=False, iris=False,
@@ -167,6 +166,7 @@ def test_changed_studied_type_cannot_reuse_unchanged_function(tmp_path, monkeypa
         current = sdk_clients(run_dir=replay, cap=.12, max_calls=3, token_cap=100000,
                               model_name="gpt-4o", max_output_tokens=1024)
         fresh = orch.OrchestratorConfig(target_path=target, out_dir=replay,
+            _knowledge_checkpoint_requirement="required", _knowledge_checkpoint_policy="bc63-core-v1",
             inventory=selected_inventory, models=["gpt-4o"], max_workers=1,
             resume=False, cross_run_import=True, verdict_reuse=reuse,
             prefilter=False, triage=False, pre_scan=False, validate=False,
