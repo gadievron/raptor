@@ -18,6 +18,7 @@ from core.testing.audit_shutdown import isolated_audit_shutdown
 from core.testing.wallclock import wall_deadline
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("initial_status", ["clean", "suspicious"])
 @pytest.mark.parametrize("separate_root", [False, True], ids=["target", "study-root"])
 @pytest.mark.parametrize("reuse", [False, True], ids=["coverage", "reuse"])
