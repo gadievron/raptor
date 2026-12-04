@@ -5802,22 +5802,38 @@ class TestGuardViewRecoveryWithAdditionsFailure:
     @pytest.mark.parametrize("shape", sorted(_REC_PHP))
     def test_additions_failure_and_view_failure(self, tmp_path, monkeypatch,
                                                 shape):
-        """A genuine additions failure (the lexer) is counted by the
-        additions-failure counter once per attempt in which the
-        additions ran: twice when a view failure elsewhere made the
-        boundary re-run the body, once otherwise.  Hits keep main's."""
+        """The command-provenance guard requests the shared view for both
+        shapes. Its failure retries the body without vouching; each attempt's
+        genuine SQL-additions failure is counted, and historical hits survive.
+        """
         src, main, _with_additions = _REC_PHP[shape]
+        attempts = []
+        sql_sources = []
+        view_calls = []
 
-        def boom(*_a, **_k):
-            raise RuntimeError("injected")
+        def sql_boom(source):
+            attempts.append("sql-lexer")
+            sql_sources.append(source)
+            raise RuntimeError("injected SQL lexer failure")
 
-        monkeypatch.setattr(_prefilter, "_php_sql_lex", boom)
-        monkeypatch.setattr(_prefilter, "sanitized_view_with_status", boom)
+        def view_boom(source, file_path, *, language=None, keep_strings=False):
+            attempts.append("sanitized-view")
+            view_calls.append((source, file_path, language, keep_strings))
+            raise RuntimeError("injected shared view failure")
+
+        monkeypatch.setattr(_prefilter, "_php_sql_lex", sql_boom)
+        monkeypatch.setattr(_prefilter, "sanitized_view_with_status", view_boom)
         gvf, sql = _rec_counts()
         hits = _rec_php(tmp_path, src)
         assert hits == main
-        reran = shape == "with-file-op"   # only the php-path guard asks a view
-        assert _rec_counts() == (gvf + reran, sql + 1 + reran)
+        # SQL additions fail before asking their own lazy prepare view. The
+        # later command-provenance view then fails and causes exactly one
+        # never-vouching retry, even when no path-operation guard is present.
+        assert attempts == ["sql-lexer", "sanitized-view", "sql-lexer"]
+        assert len(sql_sources) == 2 and all(source is src for source in sql_sources)
+        assert len(view_calls) == 1 and view_calls[0][0] is src
+        assert view_calls[0][1:] == ("a.php", "php", False)
+        assert _rec_counts() == (gvf + len(view_calls), sql + len(sql_sources))
 
 
 @pytest.mark.parametrize("call", [
