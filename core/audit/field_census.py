@@ -814,6 +814,8 @@ def build_field_census(
 
 
 _CACHE_FILENAME = "field-census-cache.json"
+# Change when extraction semantics change, even if the serialized shape does not.
+_EXTRACTION_VERSION = 2
 
 
 def _census_fingerprint(
@@ -822,13 +824,14 @@ def _census_fingerprint(
     kwargs: dict[str, Any],
 ) -> str:
     """Deterministic fingerprint of the census inputs: the census is a
-    pure function of the source texts, the priority-field set (the set
-    reorders the field cap), and any non-default caps/budget, so an
+    pure function of its extraction version, source texts, the priority-field
+    set (the set reorders the field cap), and non-default caps/budget, so an
     unchanged fingerprint on a resumed segment means the cached census
     is exact."""
     from .prep_cache import content_fingerprint, source_fingerprint
 
     items = [
+        ("extraction-version", str(_EXTRACTION_VERSION).encode("ascii")),
         ("sources", source_fingerprint(source_texts).encode("ascii")),
         (
             "priority-fields",

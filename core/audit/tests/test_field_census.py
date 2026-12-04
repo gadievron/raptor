@@ -333,6 +333,50 @@ class TestFieldCensusPrepCache:
 
     _SRC = {"a.c": SRC}
 
+    @requires_ts
+    def test_legacy_extraction_cache_rebuilds_then_reuses_new_census(
+        self, tmp_path, monkeypatch,
+    ):
+        from dataclasses import replace
+
+        from core.audit.prep_cache import (
+            content_fingerprint,
+            source_fingerprint,
+            write_prep_cache,
+        )
+
+        sources = {
+            "a.c": "void f(struct ctx *c, struct bio *p) {\n"
+                   "    c->cached = ((p->pool));\n}\n",
+        }
+        legacy = fc.build_field_census(sources)
+        legacy.fields["cached"].writes[0] = replace(
+            legacy.fields["cached"].writes[0], rhs_class=fc.RHS_UNKNOWN,
+        )
+        legacy_fingerprint = content_fingerprint([
+            ("sources", source_fingerprint(sources).encode("ascii")),
+            ("priority-fields", b""),
+        ])
+        write_prep_cache(
+            tmp_path, fc._CACHE_FILENAME, legacy_fingerprint,
+            legacy.to_full_dict(), label="field-census",
+        )
+        calls = []
+        real = fc.build_field_census
+
+        def spy(*args, **kwargs):
+            calls.append(1)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(fc, "build_field_census", spy)
+        rebuilt = fc.build_field_census_cached(sources, out_dir=tmp_path)
+        assert calls == [1]
+        assert rebuilt.fields["cached"].writes[0].rhs_class == "from_field:p.pool"
+        calls.clear()
+        warm = fc.build_field_census_cached(sources, out_dir=tmp_path)
+        assert calls == []
+        assert warm.fields["cached"].writes[0].rhs_class == "from_field:p.pool"
+
     def test_second_build_reloads_and_skips_the_walk(
         self, tmp_path, monkeypatch,
     ):
