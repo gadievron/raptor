@@ -63,6 +63,12 @@ struct pool *ctx_pool(struct ctx *h) {
 }
 """
 
+BIO_CROSS_FUNCTION_ONLY = BIO_SHAPE
+BIO_SHAPE = BIO_SHAPE.replace(
+    "        BIO_free(b);\n",
+    "        BIO_free(b);\n        consume(c->cached);\n",
+)
+
 BIO_TWIN = BIO_SHAPE.replace(
     "        BIO_free(b);\n",
     "        BIO_free(b);\n        c->cached = NULL;\n",
@@ -100,6 +106,9 @@ struct buf *get_cached(struct ctx *d) {
 }
 """
 
+FIELD_EVENT_SHAPE = FIELD_EVENT_SHAPE.replace(
+    "    return 0;", "    consume(d->cached);\n    return 0;",
+)
 FIELD_EVENT_TWIN = FIELD_EVENT_SHAPE.replace("c->other", "c->scratch")
 
 RCU_SHAPE = """
@@ -151,7 +160,7 @@ class TestClassifier:
 
 @requires_ts
 class TestLegBStaleAlias:
-    def test_cve_2023_0215_shape_confirms_with_four_receipts(self):
+    def test_in_invocation_field_alias_confirms_with_four_receipts(self):
         res = run_ptr_lifecycle_check(
             Path("/nonexistent"), "src/bio.c", "ndef_setup", HYP,
             source_texts={"src/bio.c": BIO_SHAPE},
@@ -173,8 +182,38 @@ class TestLegBStaleAlias:
         assert "depth" not in d["invalidation_search"]
         assert d["invalidation_search"]["scope"] == \
             "event-function-remainder+census-null-writes"
-        assert d["post_event_reads"][0]["function"] == "ctx_pool"
+        assert d["post_event_reads"][0]["function"] == "ndef_setup"
         assert d["owner"] == {"name": "b", "field": "pool"}
+
+    @pytest.mark.parametrize("source", [
+        BIO_CROSS_FUNCTION_ONLY,
+        "void f(struct ctx *c, struct bio *b) {\n"
+        "    free(b);\n"
+        "    c->cached = b->pool;\n"
+        "    consume(c->cached);\n}\n",
+        "void f(struct ctx *c, struct ctx *other, struct bio *b) {\n"
+        "    c->cached = b->pool;\n"
+        "    free(b);\n"
+        "    consume(other->cached);\n}\n",
+    ], ids=["unbound-accessor", "future-assignment", "different-holder"])
+    def test_field_occurrences_without_live_same_object_path_are_inconclusive(self, source):
+        function = "ndef_setup" if source == BIO_CROSS_FUNCTION_ONLY else "f"
+        result = run_ptr_lifecycle_check(
+            Path("/nonexistent"), "src/bio.c", function, HYP,
+            source_texts={"src/bio.c": source},
+            domain_vocab=_Vocab(deallocators={"BIO_free"}),
+        )
+        assert result.outcome == "inconclusive"
+        assert result.owner is None
+        assert result.post_event_reads == []
+        census = build_field_census({"src/bio.c": source})
+        observed = run_ptr_lifecycle_prepass(
+            {"src/bio.c": source}, census=census,
+            domain_vocab=_Vocab(deallocators={"BIO_free"}),
+        )
+        assert not [m for m in observed["mechanical"]
+                    if m["detector"] == "stale_alias_candidate"]
+        assert observed["handoffs"] == []
 
     def test_null_write_twin_refutes_with_receipt(self):
         res = run_ptr_lifecycle_check(
@@ -559,6 +598,7 @@ int ndef_setup(struct ctx *c, struct bio *b) {
     if (init_failed(b)) {
         BIO_free(b);
         b->cached = NULL;
+        consume(c->cached);
         return 0;
     }
     return 1;

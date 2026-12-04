@@ -485,6 +485,7 @@ class _AliasEdge:
     line: int = 0
     code: str = ""
     holder: str = ""     # for field aliases: the holding owner base
+    function: str = ""   # assignment occurrence, not a global field identity
 
 
 def _alias_edges_for_owner(
@@ -506,6 +507,7 @@ def _alias_edges_for_owner(
                     line=w.line,
                     code=w.code,
                     holder=w.owner,
+                    function=w.function,
                 ) for w in rec.writes if w.rhs_class.startswith(prefix))
         edges.extend(_AliasEdge(
                     kind="local",
@@ -515,6 +517,7 @@ def _alias_edges_for_owner(
                     file=r.file,
                     line=r.line,
                     code=r.code,
+                    function=r.function,
                 ) for r in rec.reads if r.owner == owner and \
                     r.context.startswith("alias_assign:"))
     return edges
@@ -829,8 +832,9 @@ def _post_event_reads(
     event_line: int,
 ) -> list[dict[str, Any]]:
     """Read sites of the alias after the event: census reads of the
-    alias field in other functions (the accessor-returns-it receipt)
-    or after the event line in the same function."""
+    same holder in the event function after the event line. An
+    accessor occurrence in another function is not a same-object
+    post-release invocation receipt."""
     if edge.kind == "local":
         return []  # local aliases are read within the function only
     rec = census.fields.get(edge.name)
@@ -838,7 +842,8 @@ def _post_event_reads(
         return []
     out: list[dict[str, Any]] = []
     for r in rec.reads:
-        if r.function != event_function or r.line > event_line:
+        if (r.file == edge.file and r.function == event_function
+                and r.owner == edge.holder and r.line > event_line):
             out.append({
                 "file": r.file,
                 "line": r.line,
@@ -977,6 +982,14 @@ def _adjudicate_alias(
             "local alias assignment is outside this function or not before the event",
             census_tier=census.tier,
         )
+    if edge.kind == "field" and (
+            edge.file != file_path or edge.function != function_span.name
+            or not function_span.start <= edge.line < event["line"] <= function_span.end):
+        return _inconclusive(
+            REASON_HYPOTHESIS_UNBINDABLE,
+            "field alias assignment is not bound before this event in this invocation",
+            census_tier=census.tier,
+        )
     segment = _alias_segment(source_texts.get(file_path, ""), function_span)
 
     # 6c parity: rcu-safe deferred free of an rcu-read alias refutes.
@@ -1036,6 +1049,13 @@ def _adjudicate_alias(
     else:
         reads = _post_event_reads(
             census, edge, function_span.name, event["line"],
+        )
+    if not reads and edge.kind == "field":
+        return _inconclusive(
+            REASON_HYPOTHESIS_UNBINDABLE,
+            "no same-holder post-event read in this invocation; other-function "
+            "occurrences have no bound same-object call or escape path",
+            census_tier=census.tier,
         )
     if not reads:
         return AliasEvidence(
