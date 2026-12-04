@@ -18,6 +18,7 @@ from core.coverage import journal
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
+@pytest.mark.slow
 def test_actual_native_evidence_capture_property_is_refused_before_getter_or_G_ACK(
         sdk_clients, tmp_path, monkeypatch):
     injected, getters = [], []
