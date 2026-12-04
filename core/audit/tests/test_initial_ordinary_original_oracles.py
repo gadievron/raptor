@@ -65,6 +65,7 @@ def _invoke(runtime, config, bundle, *, configure=None, collector=None):
     return outcome, result, gap, receipts
 
 
+@pytest.mark.slow
 def test_original_sdk_partial_primary_ACK_keeps_original_extent(sdk_clients, tmp_path):
     with original_native_case(sdk_clients, tmp_path, token_cap=30000) as (runtime, config, _, bundle):
         # Replace only the fixture's whole-function wire assertion: the actual
@@ -90,6 +91,7 @@ def test_original_sdk_partial_primary_ACK_keeps_original_extent(sdk_clients, tmp
         assert primary._require_completion_or_publication(outcome)
 
 
+@pytest.mark.slow
 def test_original_shared_context_conflicting_real_fitter_transactions_cannot_borrow_completion(
         sdk_clients, tmp_path, monkeypatch):
     actual_formatter = review.format_context_for_prompt
@@ -136,6 +138,7 @@ def test_original_shared_context_conflicting_real_fitter_transactions_cannot_bor
         assert not primary._primary_delivery_complete(receipts[0])
 
 
+@pytest.mark.slow
 def test_original_late_fitter_sink_cannot_refresh_completed_binding(sdk_clients, tmp_path, monkeypatch):
     actual_formatter = review.format_context_for_prompt
     actual_annotation = native.finish_original_primary_annotation
@@ -169,6 +172,7 @@ def test_original_late_fitter_sink_cannot_refresh_completed_binding(sdk_clients,
         assert actual_row(config).body == outcome.body
 
 
+@pytest.mark.slow
 def test_original_actual_processor_held_panel_early_denial_never_submits(
         sdk_clients, tmp_path, monkeypatch):
     actual_panel = orch._multi_pass_review
@@ -206,6 +210,7 @@ def test_original_actual_processor_held_panel_early_denial_never_submits(
         assert bundle.client.config.max_tokens_per_scan == 30000
 
 
+@pytest.mark.slow
 def test_original_normal_processor_actual_wire_owner_loss_never_submits(
         sdk_clients, tmp_path, monkeypatch):
     # A held panel cannot reach a genuine owned aggregate. Exercise its lost
