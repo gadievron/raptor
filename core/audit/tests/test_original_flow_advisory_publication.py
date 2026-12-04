@@ -58,6 +58,7 @@ def test_original_actual_SDK_advisory_ACK_is_live_distinct_and_not_JSON(sdk_clie
         _settled(bundle, spend)
 
 
+@pytest.mark.slow
 def test_copied_original_observation_cannot_enroll_advisory_ACK(sdk_clients, tmp_path):
     with original_two_member_flow(sdk_clients, tmp_path) as (
             runtime, config, bundle, checklist, trace, assemble, owners, quotes):
@@ -71,6 +72,7 @@ def test_copied_original_observation_cannot_enroll_advisory_ACK(sdk_clients, tmp
             _settled(bundle, spend)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('when', [0,1,2,3])
 @pytest.mark.parametrize('change', ['source','member_ack'])
 def test_actual_member_source_or_ACK_change_before_final_advisory_CAS(
@@ -105,6 +107,7 @@ def test_actual_member_source_or_ACK_change_before_final_advisory_CAS(
             _settled(bundle, spend)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('field', ['observation','cost'])
 def test_actual_return_mutation_during_retention_cannot_rebaseline(
         sdk_clients, tmp_path, monkeypatch, field):
@@ -130,6 +133,7 @@ def test_actual_return_mutation_during_retention_cannot_rebaseline(
             _settled(bundle, spend)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('kind', [LLMBudgetExceededError,LLMCallAdmissionRefused,KeyboardInterrupt,SystemExit])
 def test_actual_retention_protected_stop_preserves_original_identity_and_traceback(
         sdk_clients, tmp_path, monkeypatch, kind):
@@ -158,6 +162,7 @@ def test_actual_retention_protected_stop_preserves_original_identity_and_traceba
             _settled(bundle, spend)
 
 
+@pytest.mark.slow
 def test_actual_three_signed_files_without_final_ACK_remain_DATA(sdk_clients,tmp_path,monkeypatch):
     with original_two_member_flow(sdk_clients, tmp_path) as (
             runtime, config, bundle, checklist, trace, assemble, owners, quotes):
@@ -177,6 +182,7 @@ def test_actual_three_signed_files_without_final_ACK_remain_DATA(sdk_clients,tmp
             _settled(bundle, spend)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('surface', ['flow','member','registry'])
 def test_actual_postwrite_hostile_descriptor_refused_before_getter(
         sdk_clients, tmp_path, monkeypatch, surface):
@@ -208,6 +214,7 @@ def test_actual_postwrite_hostile_descriptor_refused_before_getter(
             _settled(bundle,spend)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('which', [1,2,3])
 @pytest.mark.parametrize('change', ['bytes','mode','missing'])
 def test_actual_retention_readback_is_exact_bounded_original_file(
@@ -238,6 +245,7 @@ def test_actual_retention_readback_is_exact_bounded_original_file(
             _settled(bundle,spend)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('change', ['source','member_ack','file'])
 def test_actual_committed_advisory_ACK_rechecks_live_custody(sdk_clients,tmp_path,change):
     with original_two_member_flow(sdk_clients, tmp_path) as (
@@ -263,6 +271,7 @@ def test_actual_committed_advisory_ACK_rechecks_live_custody(sdk_clients,tmp_pat
         assert id(issued) not in publication._COMMITTED
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('kind', [LLMBudgetExceededError,LLMCallAdmissionRefused,KeyboardInterrupt,SystemExit])
 def test_original_protected_stop_wins_over_actual_publication_retirement_fault(
         sdk_clients,tmp_path,monkeypatch,kind):
@@ -294,6 +303,7 @@ def test_original_protected_stop_wins_over_actual_publication_retirement_fault(
         _settled(bundle,spend)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('timing', ['before_finish','after_ACK'])
 def test_actual_hardlink_refuses_original_advisory_artifact_custody(
         sdk_clients,tmp_path,monkeypatch,timing):
