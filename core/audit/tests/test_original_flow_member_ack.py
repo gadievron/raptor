@@ -78,6 +78,7 @@ def invoke_acknowledged_processor(runtime, config, bundle, *, status="clean", st
     return outcome, result, gap, receipts
 
 
+@pytest.mark.slow
 def test_actual_flow_member_ack_is_original_and_copy_is_not_issued(sdk_clients,tmp_path):
     from copy import copy
     from core.audit import ordinary_primary_publication as publication
@@ -95,6 +96,7 @@ def test_actual_flow_member_ack_is_original_and_copy_is_not_issued(sdk_clients,t
         assert len(bundle.state['requests'])==2
 
 
+@pytest.mark.slow
 def test_source_owner_without_original_G_ack_cannot_select_flow(sdk_clients,tmp_path):
     from core.audit.tests.test_original_ordinary_source_producer import original_native_case
     from core.audit.tests.test_original_primary_admission_currentness import invoke_actual_original
@@ -109,6 +111,7 @@ def test_source_owner_without_original_G_ack_cannot_select_flow(sdk_clients,tmp_
         assert len(bundle.state['requests'])==1
 
 
+@pytest.mark.slow
 def test_unrelated_original_unit_progresses_during_actual_flow_SDK(sdk_clients,tmp_path):
     from core.audit import ordinary_primary_publication as publication
     from core.audit.tests.test_original_flow_native_route import original_two_member_flow,_flow_response
@@ -159,6 +162,7 @@ def test_unrelated_original_unit_progresses_during_actual_flow_SDK(sdk_clients,t
         assert bundle.client.config.max_cost_per_scan==.12
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('change',['commit','entry','failure'])
 def test_private_member_pin_refuses_changed_original_ACK(sdk_clients,tmp_path,change):
     from core.audit import ordinary_primary_publication as publication
@@ -178,6 +182,7 @@ def test_private_member_pin_refuses_changed_original_ACK(sdk_clients,tmp_path,ch
         assert len(bundle.state['requests'])==2
 
 
+@pytest.mark.slow
 def test_actual_member_cannot_substitute_other_original_member_ACK(sdk_clients,tmp_path):
     from core.audit.tests.test_original_flow_native_route import original_two_member_flow
     from core.audit.knowledge_calls import KnowledgeCallRefused
@@ -196,6 +201,7 @@ def test_actual_member_cannot_substitute_other_original_member_ACK(sdk_clients,t
         assert bundle.client._attempt_reservation_store.pending()==[]
 
 
+@pytest.mark.slow
 def test_foreign_member_occurrence_key_refused_before_owner_hash(sdk_clients,tmp_path):
     from core.audit import ordinary_primary_publication as publication
     from core.audit.tests.test_original_flow_native_route import original_two_member_flow
