@@ -19,6 +19,7 @@ from core.testing.wallclock import wall_deadline
 from core.testing.treesitter import ts_parser_available
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("workers,max_seconds", [(1, None), (2, 20)], ids=["serial", "parallel"])
 @pytest.mark.parametrize("second_status", ["clean", "suspicious"])
 def test_normal_audit_delivers_source_and_reference_then_retains_prior(tmp_path, monkeypatch, sdk_clients, workers, max_seconds, second_status):
