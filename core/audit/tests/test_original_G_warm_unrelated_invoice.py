@@ -41,6 +41,7 @@ def _processor_options(config):
     config.blind_first_pass=True
 
 
+@pytest.mark.slow
 def test_actual_active_other_unit_settles_after_warm_caller_zero_invoice_ACK(
         sdk_clients,tmp_path):
     seed=tmp_path/'seed'
