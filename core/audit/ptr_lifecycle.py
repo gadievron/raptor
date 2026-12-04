@@ -608,6 +608,9 @@ class _SourceSyntax:
     # all-file assignment scan for each candidate edge. Values retain count,
     # sole-copy field line, identity flag and latest assignment byte offset.
     local_assignments: dict[tuple[int, int, str], tuple[int, int, bool, int]] = field(default_factory=dict)
+    field_assignments: dict[
+        tuple[int, int, str, str, int], tuple[int, str, str, bool],
+    ] = field(default_factory=dict)
     binding_sites: dict[tuple[int, int, str], set[tuple[int, int]]] = field(default_factory=dict)
     name_mutations: dict[tuple[int, int, str], tuple[int, int]] = field(default_factory=dict)
 
@@ -618,6 +621,24 @@ def _declarator_identifier(node: Any) -> Any:
             return node
         node = node.child_by_field_name("declarator")
     return None
+
+
+def _direct_field_parts(node: Any, raw: bytes) -> tuple[str, str] | None:
+    """A direct member value, allowing only grouping parentheses."""
+    while node is not None and node.type == "parenthesized_expression":
+        values = [child for child in node.named_children if child.type != "comment"]
+        if len(values) != 1:
+            return None
+        node = values[0]
+    if node is None or node.type != "field_expression":
+        return None
+    owner = node.child_by_field_name("argument")
+    member = node.child_by_field_name("field")
+    if (owner is None or owner.type != "identifier" or member is None
+            or member.type not in ("identifier", "field_identifier")):
+        return None
+    return (raw[owner.start_byte:owner.end_byte].decode("utf-8"),
+            raw[member.start_byte:member.end_byte].decode("utf-8"))
 
 
 def _build_source_syntax_index(
@@ -667,6 +688,17 @@ def _build_source_syntax_index(
                 "left" if node.type == "assignment_expression" else "declarator")
             right = node.child_by_field_name(
                 "right" if node.type == "assignment_expression" else "value")
+            capture = _direct_field_parts(left, raw)
+            if owner is not None and capture is not None and right is not None:
+                value_parts = _direct_field_parts(right, raw)
+                direct = (value_parts is not None
+                          and any(child.type == "=" for child in node.children))
+                capture_key = (*owner, *capture, node.start_point[0] + 1 + line_offset)
+                previous_capture = index.field_assignments.get(capture_key)
+                index.field_assignments[capture_key] = (
+                    1 if previous_capture is None else previous_capture[0] + 1,
+                    *(value_parts or ("", "")), direct,
+                )
             identifier = _declarator_identifier(left)
             if owner is not None and identifier is not None and right is not None:
                 value = right
@@ -1108,6 +1140,23 @@ def _adjudicate_alias(
                 REASON_HYPOTHESIS_UNBINDABLE,
                 "local assignment is not a unique direct field-identity copy; "
                 "call arguments and value transformations do not establish pointer identity",
+                census_tier=census.tier,
+            )
+
+    if edge.kind == "field":
+        if syntax is None:
+            return _inconclusive(
+                REASON_HYPOTHESIS_UNBINDABLE, "field assignment syntax unavailable",
+                census_tier=census.tier,
+            )
+        capture_key = (function_span.start, function_span.end,
+                       edge.holder, edge.name, edge.line)
+        if syntax.field_assignments.get(capture_key) != (
+                1, edge.owner, edge.owner_field, True):
+            return _inconclusive(
+                REASON_HYPOTHESIS_UNBINDABLE,
+                "field alias assignment is not a unique direct field-identity copy; "
+                "address-of and value transformations do not establish pointer identity",
                 census_tier=census.tier,
             )
 

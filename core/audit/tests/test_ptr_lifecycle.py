@@ -617,6 +617,31 @@ class TestCapturedFieldIdentity:
             assert not [m for m in observed["mechanical"]
                         if m["detector"] == "stale_alias_candidate"]
 
+    @pytest.mark.parametrize("value, identity", [
+        ("b->pool", True),
+        ("((b->pool))", True),
+        ("&b->pool", False),
+        ("(void *)b->pool", False),
+    ], ids=["direct", "parenthesized", "address-of", "cast"])
+    def test_field_capture_requires_a_direct_value_copy(self, value, identity):
+        source = (
+            "void f(struct ctx *c, struct bio *b) {\n"
+            f"    c->cached = {value};\n"
+            "    free(b->pool);\n"
+            "    consume(c->cached);\n}\n"
+        )
+        result = run_ptr_lifecycle_check(
+            Path("/nonexistent"), "a.c", "f", HYP,
+            source_texts={"a.c": source},
+        )
+        assert result.outcome == ("confirmed" if identity else "inconclusive")
+        if not identity:
+            observed = run_ptr_lifecycle_prepass({"a.c": source})
+            assert observed["handoffs"] == []
+            assert not [m for m in observed["mechanical"]
+                        if m["detector"] == "stale_alias_candidate"]
+
+
 @requires_ts
 class TestLegAFieldParity:
     def test_peeloff_shape_emits_consistency_namespace_receipt(self):
