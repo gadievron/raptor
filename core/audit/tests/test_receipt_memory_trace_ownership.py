@@ -50,14 +50,24 @@ def test_collection_fault_retires_owned_trace(local, error):
     vars(producer).update(vars(native.lifecycle))
     name = "_local_post_event_reads" if local else "_post_event_reads"
     original = getattr(native.lifecycle, name)
-    def fail(*args):
+    def fail(*args, **kwargs):
         assert tracemalloc.is_tracing()
         if local:
+            assert set(kwargs) == {"syntax"}
             edge, lines, span, event = args
             assert edge.kind == "local" and edge.name == "alias"
-            assert len(lines) == 20000 and lines[0] == lines[-1] == "use(alias);"
-            assert span.start == 1 and span.end == 20000 and event == 0
+            assert len(lines) == 20002
+            assert lines[0] == "void event(void) {" and lines[-1] == "}"
+            assert all(lines[i] == "use(alias);" for i in range(1, 20001))
+            assert span.name == "event" and span.start == 1 and span.end == 20002 and event == 1
+            syntax = kwargs["syntax"]
+            assert type(syntax) is native.lifecycle._SourceSyntax
+            assert syntax.raw == "\n".join(lines).encode("utf-8")
+            assert syntax.line_offset == 0 and not syntax.tree.root_node.has_error
+            assert (span.start, span.end) in syntax.identifiers
+            assert (span.start, span.end) not in syntax.invalid_functions
         else:
+            assert kwargs == {}
             census, edge, function, event = args
             assert edge.kind == "field" and edge.name == "alias"
             assert len(census.fields["alias"].reads) == 20000
