@@ -83,12 +83,15 @@ def test_native_marked_files_fully_deselected_under_emulation():
 
 @pytest.mark.wall_budget(30)
 def test_dual_marked_real_kernel_file_deselected_under_emulation():
-    """The NPROC rule, pinned: a module carrying BOTH native markers
-    (binds to whichever real kernel is underneath) is entirely
-    deselected under emulation — the real kernel's clamp applying
-    underneath an emulated value measures neither platform."""
+    """NPROC and stack probes bind to the real kernel on either host.
+
+    Both must be deselected under emulation: comparing a Darwin-shaped
+    parent with a real Linux child measures neither platform.
+    """
     r = _nested_pytest(
-        ["core/sandbox/tests/test_macos_nproc_cap.py"], emulate="darwin")
+        ["core/sandbox/tests/test_macos_nproc_cap.py",
+         "core/sandbox/tests/test_stack_limits.py::test_real_child_backend_applies_stack_ceiling"],
+        emulate="darwin")
     assert r.returncode == 5, (r.returncode, r.stdout, r.stderr)
     assert "deselected" in r.stdout
     assert "passed" not in r.stdout

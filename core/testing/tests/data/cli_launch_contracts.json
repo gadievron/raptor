@@ -561,7 +561,7 @@
     "core/sandbox/tests/test_daemon_response_encoding.py": "3f556986f3e84a7039038a00b997147ef56b0af9b0e81afcdec7798440ac18ab",
     "core/sandbox/tests/test_daemon_rpc_hardening.py": "c9198cf79b359db92d4fd56e128e4f5c063774846f81ab6507f80877ac7d4115",
     "core/sandbox/tests/test_daemon_target_io.py": "7e7bee031bfe85d63359ac853d88f0fc27fd54c3734803308fac95d5adbd74b8",
-    "core/sandbox/tests/test_darwin_emulation_gate.py": "ae0fdfd2d33b07ad3ad1e368554d7d13eea86825221550a6f0220f8388bd2ce3",
+    "core/sandbox/tests/test_darwin_emulation_gate.py": "ab37e20ee124f8049ac1f8d5e3f53f91723ed7f0542cefd23e8d74fe82dee8a8",
     "core/sandbox/tests/test_death_pipe_atfork_failure.py": "26f924c0ce8bb49fb7194665cb9191674673ee072efb0cb6f85a9571d2407503",
     "core/sandbox/tests/test_death_pipe_sibling_fds.py": "43abed7566a7299cc37eb08be3f370cc9d4f45b35d82eb9be6c8e029df884a6d",
     "core/sandbox/tests/test_default_exec_path.py": "f5ebe2379c8941fed1fcec78b4a88f754a2d31e410771cda53b572de16a214c6",
@@ -646,7 +646,7 @@
     "core/sandbox/tests/test_spawn_lifecycle_hardening.py": "a38fb25304030f830aa01a05d367d21c3e0b33825c180cdcb08f887ec6e5c18b",
     "core/sandbox/tests/test_spawn_pidfd_fallback.py": "c61ac110f87eb7ea4cb0ca987b51bc71a961a9c266930aff866afde3dad8cbbe",
     "core/sandbox/tests/test_spawn_stdio_plumbing_guard.py": "9b2ae6fd6ff3a4c546ccb1b4b80cb057cf9fe573353f48ab6e63de3f76d0ddfc",
-    "core/sandbox/tests/test_stack_limits.py": "9df3133d59c403337160d712fa99d74437aa781545f6009b6b18b2b6cfde5160",
+    "core/sandbox/tests/test_stack_limits.py": "452f1952967a2f6292b37277503fc3bcd4a498edb27bdceec17d423821498695",
     "core/sandbox/tests/test_stdin_default_locale.py": "effe682f5d10cc8c825b503263e3e75585a078e45581f15fd7adbc74f9bf5a28",
     "core/sandbox/tests/test_stdin_text_errors.py": "3500d2bb9f495847be241828fcde9781d9cef70f12f0849e7a17b3ee588faafe",
     "core/sandbox/tests/test_stdio_capabilities.py": "b566c710ee4a7f655a1d13b3574f79d8d7d924e13d9aefbc0b92d16558d18c62",
@@ -25732,10 +25732,10 @@
     {
       "path": "core/sandbox/tests/test_darwin_emulation_gate.py",
       "scope": "test_dual_marked_real_kernel_file_deselected_under_emulation",
-      "signature": "f01a57ce5c203d8df69bb75c93a674b0aa698d333e29ff62233bf8996a8d8225",
+      "signature": "f6faf97383d7a61f15f6434160e2cf096b545d9c64e406ebe5943203934399c4",
       "count": 1,
       "contract": "non-cli-probe",
-      "purpose": "core/sandbox/tests/test_darwin_emulation_gate.py:test_dual_marked_real_kernel_file_deselected_under_emulation: delegates through reviewed helper(s) _nested_pytest; producer source and this exact caller are pinned."
+      "purpose": "Owned bounded nested pytest selects the real NPROC module and all four real stack-backend cases under Darwin emulation. Requires exit5, explicit deselection and no passed tests, preventing real-kernel resource probes from running against an emulated parent. Existing native backend behavior and refusal controls remain separate."
     },
     {
       "path": "core/sandbox/tests/test_darwin_emulation_gate.py",

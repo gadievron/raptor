@@ -117,6 +117,8 @@ def test_accepted_stack_probe_cannot_accept_backend_refusal(backend):
                                      b'', limits, True)
 
 
+@pytest.mark.linux_native
+@pytest.mark.darwin_native
 @pytest.mark.parametrize('backend', ['preexec', 'spawn'])
 @pytest.mark.parametrize('inherited_mb', [16, 128])
 def test_real_child_backend_applies_stack_ceiling(backend, inherited_mb, tmp_path):
