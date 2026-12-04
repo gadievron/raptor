@@ -10,6 +10,7 @@ from core.audit.tests.test_original_ordinary_shared_return import SHARED_SOURCE,
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault', ['source_after_wal', 'lost_ack', 'terminal_with_retention_fault'])
 def test_genuine_shared_failed_wal_retains_all_unit_and_job_floors(sdk_clients, tmp_path, monkeypatch, fault):
     _genuine_shared_failed_wal(sdk_clients,tmp_path,monkeypatch,fault)
@@ -111,6 +112,7 @@ def _genuine_shared_failed_wal(sdk_clients,tmp_path,monkeypatch,fault,original_p
             assert job.spent >= effect['spent'] and job.accounting_unknown is True
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('terminal_kind',['budget-subclass','admission-subclass','system-exit','async-cancelled'])
 def test_real_shared_worker_handoff_preserves_original_protected_terminal(
         sdk_clients,tmp_path,monkeypatch,terminal_kind):
@@ -130,6 +132,7 @@ def test_real_shared_worker_handoff_preserves_original_protected_terminal(
         'terminal_with_retention_fault',original_primary=primary)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('terminal_kind',['budget-subclass','admission-subclass'])
 def test_two_original_source_batches_preserve_actual_future_terminal(
         sdk_clients,tmp_path,monkeypatch,terminal_kind):
