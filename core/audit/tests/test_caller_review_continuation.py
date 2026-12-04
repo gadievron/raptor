@@ -102,6 +102,7 @@ def test_resolver_error_does_not_create_a_paid_call_or_study_job(tmp_path, monke
     assert any(e.get('answer', {}).get('reason') == 'caller_context_resolution_error' for e in runtime.events())
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('drift', [False, True])
 @pytest.mark.parametrize('second_status', ['clean', 'suspicious'])
 def test_normal_audit_reviews_related_code_and_retains_original_assessment(tmp_path, monkeypatch, sdk_clients, drift, second_status, _history_probe=None, _history_read_probe=None, _history_wire_probe=None, _history_physical_probe=None):
