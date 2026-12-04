@@ -646,7 +646,7 @@
     "core/sandbox/tests/test_spawn_lifecycle_hardening.py": "a38fb25304030f830aa01a05d367d21c3e0b33825c180cdcb08f887ec6e5c18b",
     "core/sandbox/tests/test_spawn_pidfd_fallback.py": "c61ac110f87eb7ea4cb0ca987b51bc71a961a9c266930aff866afde3dad8cbbe",
     "core/sandbox/tests/test_spawn_stdio_plumbing_guard.py": "9b2ae6fd6ff3a4c546ccb1b4b80cb057cf9fe573353f48ab6e63de3f76d0ddfc",
-    "core/sandbox/tests/test_stack_limits.py": "88cb6fec8878103055a293de9fb711470b82d733ee9d48c08eb5fb9e2bec92e4",
+    "core/sandbox/tests/test_stack_limits.py": "9df3133d59c403337160d712fa99d74437aa781545f6009b6b18b2b6cfde5160",
     "core/sandbox/tests/test_stdin_default_locale.py": "effe682f5d10cc8c825b503263e3e75585a078e45581f15fd7adbc74f9bf5a28",
     "core/sandbox/tests/test_stdin_text_errors.py": "3500d2bb9f495847be241828fcde9781d9cef70f12f0849e7a17b3ee588faafe",
     "core/sandbox/tests/test_stdio_capabilities.py": "b566c710ee4a7f655a1d13b3574f79d8d7d924e13d9aefbc0b92d16558d18c62",
@@ -52669,9 +52669,9 @@
       "path": "core/sandbox/tests/test_stack_limits.py",
       "scope": "test_real_child_backend_applies_stack_ceiling",
       "signature": "c0f20c39b761c3568beb791188b231efa705a4c1e15464d9bddc6c2b8557df9f",
-      "count": 1,
+      "count": 2,
       "contract": "owned-custom-launch",
-      "purpose": "core/sandbox/tests/test_stack_limits.py:test_real_child_backend_applies_stack_ceiling: Real bounded Python child tests original preexec/_spawn stack-limit producers against inherited hard limits, or injects owned stack-setup refusal and requires exit99/status record before TARGET_MUST_NOT_RUN. Child-only resource/producer changes and owned status file preserve parent rlimit; actual child/OS resource calls, not a fake launch or target containment attestation."
+      "purpose": "Two bounded owned Python children independently probe the exact native stack request and exercise the real preexec/spawn producer. Accepted requests require exact applied limits and the target sentinel; Darwin native refusals require matching setter error, unchanged limits, absent sentinel and actual backend refusal/status. Private resource observation delegates to the original native setter. Linux seeded hard limits remain strict and parent limits remain unchanged; this is not full target containment qualification."
     },
     {
       "path": "core/sandbox/tests/test_stack_limits.py",
