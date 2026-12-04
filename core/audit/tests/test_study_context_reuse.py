@@ -2,7 +2,6 @@
 import json
 import re
 import sys
-import threading
 
 import pytest
 from core.audit import capabilities, orchestrator as orch
@@ -109,84 +108,17 @@ def test_changed_studied_type_cannot_reuse_unchanged_function(tmp_path, monkeypa
         study_root=study_root if separate_root else None)
     lock = acquire_run_lock(out, "studied source native SDK seed")
     assert lock is not None and lock.held
-    native_diagnostic = {"calls": [], "quotes": [], "exceptions": []}
-    watched = {
-        type(client).generate_structured.__code__: "generate_structured",
-        type(client)._acquire_prepared_budget.__code__: "acquire_prepared_budget",
-    }
-    previous_trace, previous_thread_trace = sys.gettrace(), threading.gettrace()
-    previous_profile, previous_thread_profile = sys.getprofile(), threading.getprofile()
-    tracing_thread = threading.get_ident()
-
-    def exception_chain(error):
-        pending, seen, chain = [error], set(), []
-        while pending and len(chain) < 12:
-            current_error = pending.pop(0)
-            if id(current_error) in seen:
-                continue
-            seen.add(id(current_error))
-            trace = current_error.__traceback__
-            for _ in range(64):
-                if trace is None or trace.tb_next is None:
-                    break
-                trace = trace.tb_next
-            chain.append({"type": type(current_error).__module__ + "." + type(current_error).__qualname__,
-                "frame": None if trace is None else {
-                    "file": trace.tb_frame.f_code.co_filename.rsplit("/", 1)[-1],
-                    "function": trace.tb_frame.f_code.co_name, "line": trace.tb_lineno}})
-            pending.extend(part for part in (current_error.__cause__, current_error.__context__)
-                           if isinstance(part, BaseException))
-        return chain
-
-    def observe_native(frame, event, value):
-        previous = previous_trace if threading.get_ident() == tracing_thread else previous_thread_trace
-        previous_local = previous(frame, event, value) if previous is not None else None
-        role = watched.get(frame.f_code)
-        supplied = frame.f_locals.get("self") is client if role is not None else False
-        if role is not None and event == "call":
-            if len(native_diagnostic["calls"]) < 8:
-                native_diagnostic["calls"].append({"method": role, "self_is_supplied_client": supplied})
-            if role == "acquire_prepared_budget" and supplied and len(native_diagnostic["quotes"]) < 4:
-                quote = frame.f_locals["quote"]
-                native_diagnostic["quotes"].append({"reservation_usd": quote.reservation_usd,
-                    "reservation_tokens": quote.reservation_tokens,
-                    "configured_cap_usd": client.config.max_cost_per_scan,
-                    "budget_reserve_usd": client._budget_reserve})
-        if role is None and previous_local is None:
-            return None
-        # Preserve any existing debugger/tracer's line policy. Our observer
-        # needs only call/exception/return events on these TWO original codes.
-        if previous_local is None:
-            frame.f_trace_lines = False
-            frame.f_trace_opcodes = False
-        def observe_frame(current, current_event, argument):
-            nonlocal previous_local
-            if previous_local is not None:
-                previous_local = previous_local(current, current_event, argument)
-            if role is not None and current_event == "exception" and len(native_diagnostic["exceptions"]) < 8:
-                native_diagnostic["exceptions"].append({"method": role,
-                    "self_is_supplied_client": supplied, "chain": exception_chain(argument[1])})
-            return observe_frame
-        return observe_frame
-
-    sys.settrace(observe_native)
-    threading.settrace(observe_native)
     try:
         with tracked_run(out, "audit", target=str(target.resolve())):
             with isolated_audit_shutdown(orch), wall_deadline(30, code_bound_s=float("inf"), what="study durable input control"):
                 result = orch.run_orchestrator(config, make_review_fn(client, escalate_clean=False))
     finally:
-        sys.settrace(previous_trace)
-        threading.settrace(previous_thread_trace)
-        assert sys.gettrace() is previous_trace and threading.gettrace() is previous_thread_trace
-        assert sys.getprofile() is previous_profile and threading.getprofile() is previous_thread_profile
         lock.release()
         # Instructor/SDK wrappers may hide an original pre-transport refusal
         # behind ConnectionError. Keep bounded primitive observations without
         # altering transport, admission, source custody, or exception handling.
         original_error = sys.exception()
         diagnostic = {
-            "native_observer": native_diagnostic,
             "transport_entries": bundle.state["transport_entries"],
             "transport_errors": list(bundle.state["transport_errors"]),
             "requests": len(bundle.state["requests"]),
