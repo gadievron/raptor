@@ -27,6 +27,7 @@ def poison_live(row):
     row.review_claims['review']['observer_mutated'] = True
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('serve', ['checked','latest','index','grade'])
 def test_artifact_io_mutation_cannot_change_exact_admitted_data(
         sdk_clients,tmp_path,monkeypatch,serve):
@@ -72,6 +73,7 @@ def test_artifact_io_mutation_cannot_change_exact_admitted_data(
         assert bundle.client._attempt_reservation_store.pending() == []
 
 
+@pytest.mark.slow
 def test_pending_cost_uses_original_snapshot_before_artifact_callback(
         sdk_clients,tmp_path,monkeypatch):
     with actual_row(sdk_clients,tmp_path) as (config,bundle,raw,expected):
@@ -92,6 +94,7 @@ def test_pending_cost_uses_original_snapshot_before_artifact_callback(
         assert bundle.client._attempt_reservation_store.pending() == []
 
 
+@pytest.mark.slow
 def test_consumer_mutation_never_poison_cached_serve_nested_data(sdk_clients,tmp_path):
     with actual_row(sdk_clients,tmp_path) as (config,bundle,raw,expected):
         first, = journal.load_entries(config.out_dir)
@@ -105,6 +108,7 @@ def test_consumer_mutation_never_poison_cached_serve_nested_data(sdk_clients,tmp
         assert len(bundle.state['requests']) == 1
 
 
+@pytest.mark.slow
 def test_grade_second_read_never_discards_exact_last_verified_clone(
         sdk_clients,tmp_path,monkeypatch):
     with actual_row(sdk_clients,tmp_path) as (config,bundle,raw,expected):
@@ -133,6 +137,7 @@ def test_grade_second_read_never_discards_exact_last_verified_clone(
         assert bundle.client._attempt_reservation_store.pending() == []
 
 
+@pytest.mark.slow
 def test_merge_replacement_uses_same_final_clone_for_timestamp_and_payload(
         sdk_clients,tmp_path,monkeypatch):
     first,second,project = tmp_path/'first',tmp_path/'second',tmp_path/'project'
