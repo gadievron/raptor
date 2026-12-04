@@ -61,6 +61,7 @@ def issue_original_question(runtime, config, bundle, function, start, subject):
     return requests[0]
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("replace_ledger_after_wal", [False, True], ids=["stable-ledger", "replaced-after-wal"])
 @pytest.mark.parametrize("study_job_call_limit", [None, 1, 2], ids=["uncapped", "cap1", "cap2"])
 @pytest.mark.parametrize("copy_return_before_binding", [False, True], ids=["original-return", "copied-return-refused"])
