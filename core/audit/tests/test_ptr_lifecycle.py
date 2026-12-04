@@ -494,7 +494,7 @@ class TestLegBStaleAlias:
         assert res.outcome == "refuted"
         assert "rcu-safe deferred free" in res.reason
 
-    def test_no_post_event_read_refutes(self):
+    def test_no_bound_field_read_remains_inconclusive(self):
         src = (
             "void f(struct ctx *c, struct bio *b) {\n"
             "    c->cached = b->pool;\n"
@@ -505,8 +505,15 @@ class TestLegBStaleAlias:
             Path("/nonexistent"), "a.c", "f", HYP,
             source_texts={"a.c": src},
         )
-        assert res.outcome == "refuted"
-        assert "no post-event read" in res.reason
+        assert res.outcome == "inconclusive"
+        assert res.reason.startswith(pl.REASON_HYPOTHESIS_UNBINDABLE)
+        assert "no same-holder post-event read" in res.reason
+        observed = run_ptr_lifecycle_prepass({"a.c": src})
+        assert observed["handoffs"] == []
+        assert observed["mechanical"] == []
+        counts = observed["telemetry"]["dimensions"]["stale-alias"]
+        assert counts["inconclusive"] >= 1
+        assert counts.get("refuted", 0) == 0
 
     def test_local_alias_escape_is_ownership_inconclusive(self):
         src = (
