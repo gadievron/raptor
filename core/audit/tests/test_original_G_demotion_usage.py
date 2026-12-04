@@ -32,6 +32,7 @@ def observe_original_demotion(seen):
         before.clear()
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('phase',['single','refined-winner','prior-winner','clean-check-rescue'])
 def test_actual_original_G2_demotion_preserves_actual_SDK_usage(sdk_clients,tmp_path,monkeypatch,phase):
     seen=[]
@@ -64,6 +65,7 @@ def test_actual_original_G2_demotion_preserves_actual_SDK_usage(sdk_clients,tmp_
         assert bundle.client._attempt_reservation_store.pending()==[]
 
 
+@pytest.mark.slow
 def test_real_Anthropic_cache_usage_survives_original_merge_and_demotion(sdk_clients,tmp_path):
     seen=[]
     with original_native_case(sdk_clients,tmp_path,token_cap=40000,provider_kind='anthropic',
