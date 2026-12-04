@@ -47,6 +47,7 @@ def test_owned_pin_foreign_insert_never_invokes_comparison(kind):
     assert changed == [True] and calls == []
 
 
+@pytest.mark.slow
 def test_actual_sdk_copy_never_uses_replaced_outcome_constructor(tmp_path,sdk_clients,monkeypatch):
     with original_native_case(sdk_clients,tmp_path) as (runtime,config,ctx,bundle):
         outcome,receipts,observations = _invoke(runtime,config,ctx,bundle)
@@ -65,6 +66,7 @@ def test_actual_sdk_copy_never_uses_replaced_outcome_constructor(tmp_path,sdk_cl
         assert bundle.client._attempt_reservation_store.pending() == []
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('field', ['stage', 'equality'])
 def test_original_private_ticket_layout_rejects_callbacks_on_int_registry(
         tmp_path,sdk_clients,monkeypatch,field):
@@ -88,6 +90,7 @@ def test_original_private_ticket_layout_rejects_callbacks_on_int_registry(
             assert bundle.client._attempt_reservation_store.pending() == []
 
 
+@pytest.mark.slow
 def test_actual_commit_graph_mutation_does_not_make_global_weak_custody_own_runtime(
         tmp_path,sdk_clients):
     watched = []
@@ -110,6 +113,7 @@ def test_actual_commit_graph_mutation_does_not_make_global_weak_custody_own_runt
     assert len(watched) == 5 and all(pointer() is None for pointer in watched)
 
 
+@pytest.mark.slow
 def test_actual_g_commit_entry_property_is_refused_without_getter(
         tmp_path,sdk_clients,monkeypatch):
     with original_native_case(sdk_clients,tmp_path, token_cap=30000) as (runtime,config,ctx,bundle):
@@ -129,6 +133,7 @@ def test_actual_g_commit_entry_property_is_refused_without_getter(
             assert bundle.client._attempt_reservation_store.pending() == []
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('target', ['initializer', 'setter'])
 def test_real_postwrite_cas_private_constructor_never_invokes_user_code(
         tmp_path,sdk_clients,monkeypatch,target):
@@ -160,6 +165,7 @@ def test_real_postwrite_cas_private_constructor_never_invokes_user_code(
             assert bundle.client._attempt_reservation_store.pending() == []
 
 
+@pytest.mark.slow
 def test_observed_g_row_cannot_erase_descriptor_to_become_legacy_reuse(
         tmp_path,sdk_clients):
     from core.audit.verdict_reuse import outcome_from_entry
@@ -189,6 +195,7 @@ def test_observed_g_row_cannot_erase_descriptor_to_become_legacy_reuse(
             assert len(bundle.state['requests']) == 1
 
 
+@pytest.mark.slow
 def test_actual_acknowledged_display_passes_original_ticket_receipt(
         tmp_path, sdk_clients):
     from core.audit import orchestrator as orch
@@ -227,6 +234,7 @@ def test_actual_acknowledged_display_passes_original_ticket_receipt(
         assert commit.row_admitted(rows[0], out_dir=config.out_dir)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('supplied', ['missing', 'source-receipt', 'foreign'])
 def test_original_copy_still_refuses_unissued_binary_family_without_getters(
         tmp_path, sdk_clients, supplied):
