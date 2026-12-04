@@ -7,6 +7,7 @@ are about to run. A replacement installed exactly then must either be ignored
 refused callback-zero (dark-namespace alias swap: sealed custody identity).
 """
 import json
+import pytest
 import sys
 import threading
 from contextlib import contextmanager
@@ -127,6 +128,7 @@ def _fold_window(sdk_clients, tmp_path, monkeypatch,
                'before_tally': before_tally}
 
 
+@pytest.mark.slow
 def test_source_module_helper_swap_in_fold_window_is_inert(
         sdk_clients, tmp_path, monkeypatch):
     # Replacements planted on the source modules at the genuine snapshot
@@ -181,6 +183,7 @@ def test_source_module_helper_swap_in_fold_window_is_inert(
         journal_mac.verify_audit_log_row = originals['verify_audit_log_row']
 
 
+@pytest.mark.slow
 def test_dark_alias_swap_in_fold_window_refused_without_callbacks(
         sdk_clients, tmp_path, monkeypatch):
     # The same window, attacking the dark module's own helper alias: sealed
