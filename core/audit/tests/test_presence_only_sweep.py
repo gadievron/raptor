@@ -1,5 +1,6 @@
 """Presence matches must not acquire defect-confirmation authority."""
 
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -43,14 +44,33 @@ def test_generated_mechanical_chain_declares_its_evidence_limit():
     assert entries[0]["config"]["presence_only"] is True
 
 
+def _owned_presence_role_config(tmp_path):
+    target = tmp_path / "record.go"
+    target.write_text("package p\nfunc Read() {}\n")
+    source = target.read_text()
+    function_source = source.splitlines(keepends=True)[1]
+    # This unit seam declares the exact two-line owned fixture, not parser
+    # completeness or native checker authority. The real source/window gates
+    # independently match its measured bytes before the injected sweep runs.
+    inventory = {"files": [{"path": target.name, "language": "go",
+        "sha256": hashlib.sha256(target.read_bytes()).hexdigest(), "items": [
+            {"name": "Read", "kind": "function", "line_start": 2, "line_end": 2},
+        ]}]}
+    config = orch.OrchestratorConfig(target_path=tmp_path, out_dir=tmp_path / "out",
+                                     inventory=inventory)
+    return config, function_source
+
+
 def test_presence_role_reaches_runner_and_cannot_reuse_a_confirming_memo(tmp_path, monkeypatch):
-    (tmp_path / "record.go").write_text("package p\nfunc Read() {}\n")
+    config, function_source = _owned_presence_role_config(tmp_path)
     rule = tmp_path / "rule.yaml"
     rule.write_text("rules: []\n")
-    config = orch.OrchestratorConfig(target_path=tmp_path, out_dir=tmp_path / "out")
     seen = []
 
     def run_sweep(**kwargs):
+        assert kwargs["target_path"] == tmp_path
+        assert (kwargs["file_path"], kwargs["function_name"],
+                kwargs["line_start"], kwargs["line_end"]) == ("record.go", "Read", 2, 2)
         seen.append(kwargs["presence_only"])
         return sweep.SweepResult(
             tool="semgrep", file_path="record.go", function_name="Read",
@@ -62,13 +82,44 @@ def test_presence_role_reaches_runner_and_cannot_reuse_a_confirming_memo(tmp_pat
         inconclusive = set()
         confirmed = orch._run_tool_chain(
             [{"type": "semgrep", "config": {"rule": str(rule), "presence_only": presence_only}}],
-            config=config, file_path="record.go", function_name="Read", source="", hypothesis="",
+            config=config, file_path="record.go", function_name="Read",
+            source=function_source, hypothesis="", line_start=2,
             inconclusive_types=inconclusive,
         )
         assert bool(confirmed) is not presence_only
         if presence_only:
             assert "semgrep" in inconclusive
     assert seen == [False, True]  # role participates in the memo key
+
+
+@pytest.mark.parametrize("presence_only", [False, True])
+def test_stale_excerpt_cannot_run_or_reuse_a_confirming_role_memo(
+        tmp_path, monkeypatch, presence_only):
+    config, function_source = _owned_presence_role_config(tmp_path)
+    rule = tmp_path / "rule.yaml"
+    rule.write_text("rules: []\n")
+    seen = []
+
+    def run_sweep(**kwargs):
+        seen.append(kwargs["presence_only"])
+        return sweep.SweepResult(tool="semgrep", file_path="record.go",
+            function_name="Read", rule_id="r", outcome="confirmed")
+
+    monkeypatch.setattr(orch, "run_semgrep_sweep", run_sweep)
+    confirming = [{"type": "semgrep", "config": {"rule": str(rule), "presence_only": False}}]
+    assert orch._run_tool_chain(confirming, config=config, file_path="record.go",
+        function_name="Read", source=function_source, hypothesis="", line_start=2)
+    assert seen == [False]
+
+    skipped = set()
+    result = orch._run_tool_chain(
+        [{"type": "semgrep", "config": {"rule": str(rule), "presence_only": presence_only}}],
+        config=config, file_path="record.go", function_name="Read",
+        source="func Read() { stale_source(); }\n", hypothesis="", line_start=2,
+        skipped_types=skipped,
+    )
+    assert not result and skipped == {"semgrep"}
+    assert seen == [False]  # Neither a fresh run nor warm confirmation escaped.
 
 
 # Real Semgrep execution belongs to the slow tool lane.
