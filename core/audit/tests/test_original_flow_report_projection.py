@@ -24,6 +24,7 @@ def private_process_logs(tmp_path, monkeypatch):
     monkeypatch.setattr(RaptorConfig, "LOG_DIR", tmp_path / "private-process-logs")
 
 
+@pytest.mark.slow
 def test_original_callsite_retains_only_advisory_data_without_scalar_tallies(sdk_clients, tmp_path):
     with original_two_member_flow(sdk_clients, tmp_path) as (
             runtime, config, bundle, checklist, trace, assemble, owners, quotes):
@@ -53,6 +54,7 @@ def test_original_callsite_retains_only_advisory_data_without_scalar_tallies(sdk
         assert "not function verdicts" in markdown and "member publication ACKs" in markdown
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("fault", ["copied_return", "observation", "relation", "commit", "missing_commit"])
 def test_original_report_requires_exact_producer_and_all_integrity_parts(
         sdk_clients, tmp_path, fault):
