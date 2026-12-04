@@ -72,12 +72,16 @@ def test_changed_studied_type_cannot_reuse_unchanged_function(tmp_path, monkeypa
         else:
             assert task == "audit"
             payload = {"status": "clean", "body": "Scripted assessment", "reading_list": [],
-                       "language_reference_requests": []}
+                       "language_reference_requests": [], "hypothesis": "", "hypotheses": [],
+                       "cwe": "", "counter_hypothesis": "", "counter_direction": "refutes_vuln",
+                       "verdict_rationale": "Controlled source assessment; no target safety proof is claimed."}
             if calls.count("audit") == 1:
                 payload["status"] = initial_status
                 if initial_status == "suspicious":
                     payload["hypothesis"] = "type-dependent concern remains unresolved"
                     payload["confidence"] = "medium"
+                    payload["counter_hypothesis"] = "The supplied function returns its argument unchanged."
+                    payload["verdict_rationale"] = "The original scripted concern remains unverified, not mechanically refuted."
                     payload["hypotheses"] = [{"mechanism": payload["hypothesis"], "confidence": "medium"}]
                 payload["reading_list"] = [{"subject": "foo_t", "resolution": "identifier", "context": "target type role"}]
             else:
@@ -110,7 +114,29 @@ def test_changed_studied_type_cannot_reuse_unchanged_function(tmp_path, monkeypa
                 result = orch.run_orchestrator(config, make_review_fn(client, escalate_clean=False))
     finally:
         lock.release()
-    assert len(bundle.state["requests"]) == len(client._attempt_reservation_store.reported()) == 3
+        # Instructor/SDK wrappers may hide an original pre-transport refusal
+        # behind ConnectionError. Keep bounded primitive observations without
+        # altering transport, admission, source custody, or exception handling.
+        original_error = sys.exception()
+        diagnostic = {
+            "transport_entries": bundle.state["transport_entries"],
+            "transport_errors": list(bundle.state["transport_errors"]),
+            "requests": len(bundle.state["requests"]),
+            "reported": len(client._attempt_reservation_store.reported()),
+            "pending": len(client._attempt_reservation_store.pending()),
+            "configured_cap_usd": client.config.max_cost_per_scan,
+            "budget_reserve_usd": client._budget_reserve,
+            "configured_token_cap": client.config.max_tokens_per_scan,
+            "governed_tokens": client._governed_tokens,
+            "configured_call_cap": client.config.max_calls_per_scan,
+        }
+        try:
+            (out / "study-sdk-diagnostic.json").write_text(json.dumps(diagnostic, indent=2) + "\n")
+        except OSError as error:
+            if original_error is None:
+                raise
+            original_error.add_note("Owned SDK diagnostic write failed: " + type(error).__name__)
+    assert len(bundle.state["requests"]) == len(client._attempt_reservation_store.reported()) == 3, diagnostic
     assert client._attempt_reservation_store.pending() == []
     assert 0 < client._attempt_reservation_store.known_spend_usd <= .12
     assert calls == ["audit", "study", "audit"] and result.outcomes[0].status == initial_status
