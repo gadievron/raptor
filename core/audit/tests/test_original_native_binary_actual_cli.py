@@ -216,14 +216,24 @@ def test_actual_cmd_run_binary_lifecycle_report_and_retirement(
 
 
 
+@pytest.fixture
+def selection_only_binary_paths(tmp_path):
+    # These bytes exercise only the CLI's signature-based DATA preflight.
+    # They are not an executable or evidence of native backend qualification.
+    target=tmp_path/'owned.bin'
+    target.write_bytes(b'\x7fELF'+b'owned selection-only input')
+    backend=tmp_path/'must-not-run-native-backend'
+    backend.write_bytes(b'owned backend path; must never be invoked\n')
+    return target,backend
+
+
 @pytest.mark.parametrize('selection',['panel','source','project','cache','no-initial-mode'])
 def test_actual_cmd_run_unsupported_native_selection_has_no_lifecycle_or_wire(
-        tmp_path,owned_executable_bytes,monkeypatch,selection):
+        tmp_path,selection_only_binary_paths,monkeypatch,capsys,selection):
     from core.audit.tests.test_audit_forecast_cli import _load_cli
     from core.audit import pipeline
     cli=_load_cli()
-    target=tmp_path/'owned.bin'
-    target.write_bytes(owned_executable_bytes)
+    target,backend=selection_only_binary_paths
     out=tmp_path/'must-not-start'
     extras=[]
     if selection=='panel':extras=['--review-passes','2']
@@ -239,26 +249,34 @@ def test_actual_cmd_run_unsupported_native_selection_has_no_lifecycle_or_wire(
         raise AssertionError('unsupported input reached actual client factory')
     monkeypatch.setattr(pipeline,'_make_llm_client',wire_tripwire)
     monkeypatch.setattr(sys,'argv',['raptor-audit','run',str(target),'--out',str(out),
-        '--binary-native-backend','/usr/local/bin/analyzeHeadless','--project','-',
+        '--binary-native-backend',str(backend),'--project','-',
         *([] if selection=='no-initial-mode' else ['--binary-native-initial-only']),*extras])
     assert cli.main()==1
+    expected_refusal={
+        'panel':'native binary first slice excludes panel, resume and imported journal modes',
+        'source':'native binary selection requires raw binary and installed backend files',
+        'project':'native binary selection requires raw binary and installed backend files',
+        'cache':'native binary selection requires raw binary and installed backend files',
+        'no-initial-mode':'native binary backend requires explicit initial-only mode',
+    }
+    assert expected_refusal[selection] in capsys.readouterr().err
     assert calls==[] and not (out/'.raptor-run.json').exists()
     assert not (out/'review-journal.jsonl').exists()
 
 
 def test_actual_cmd_resume_native_selection_preserves_lifecycle_and_no_wire(
-        tmp_path,owned_executable_bytes,monkeypatch,capsys):
+        tmp_path,selection_only_binary_paths,monkeypatch,capsys):
     from core.audit.tests.test_audit_forecast_cli import _load_cli
     from core.audit import pipeline,resume,run_lock
     from core.run.metadata import start_run,complete_run
     cli=_load_cli()
-    target=tmp_path/'owned.bin';target.write_bytes(owned_executable_bytes)
+    target,backend=selection_only_binary_paths
     out=tmp_path/'completed'
     # Genuine original lifecycle setup, not a handwritten metadata witness.
     start_run(out,'audit',target=str(target))
     complete_run(out)
     resume.save_run_config(out,{'target_path':str(target.resolve()),
-        'binary_native_backend_path':str(Path('/usr/local/bin/analyzeHeadless').resolve())})
+        'binary_native_backend_path':str(backend.resolve())})
     snapshot=(out/'.raptor-run.json').read_bytes()
     calls=[]
     def client_tripwire(*args,**kwargs):
