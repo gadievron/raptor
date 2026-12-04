@@ -50,7 +50,9 @@ def _owned_redirect_warnings():
     """Keep warning-dedup mutations separate from borrowed process state."""
     from core.testing.module_state import isolated_module_state
 
-    with isolated_module_state(landlock, {"_grant_redirects_warned": set()}):
+    with isolated_module_state(landlock, {
+        "_grant_redirects_warned": set(), "_per_process_grants_noted": set(),
+    }):
         yield
 
 
@@ -394,3 +396,45 @@ class TestPerProcessProcfsGrantsSkipped:
         # (and with it the pinned-walk defense).
         path = f"/proc/{os.getpid()}/cmdline"
         assert landlock._resolve_grant_paths([path], "readable") == [path]
+
+
+@pytest.mark.parametrize("kind", ["readable", "writable"])
+def test_redirect_notice_withholds_both_path_spellings(tmp_path, caplog, kind):
+    plain = tmp_path / "ordinary"
+    plain.mkdir()
+    resolved = tmp_path / "private-destination-marker"
+    resolved.mkdir()
+    requested = tmp_path / "private-request-marker"
+    requested.symlink_to(resolved)
+    with caplog.at_level(logging.WARNING, logger="core.sandbox.landlock"):
+        grants = landlock._resolve_grant_paths([str(plain), str(requested)], kind)
+        landlock._resolve_grant_paths([str(requested)], kind)
+    assert grants == [str(plain), str(resolved)]
+    notices = [r for r in caplog.records if "resolves through a symlink" in r.getMessage()]
+    assert len(notices) == 1
+    assert notices[0].args == (kind, 2)
+    assert f"Landlock {kind} grant #2" in notices[0].getMessage()
+    assert "planted redirect" in notices[0].getMessage()
+    for secret in (str(tmp_path), requested.name, resolved.name):
+        assert secret not in caplog.text
+        assert secret not in repr(notices[0].args)
+
+
+@pytest.mark.parametrize("kind", ["readable", "writable"])
+@pytest.mark.parametrize("owner", ["self", "thread-self"])
+def test_procfs_notice_withholds_requested_path(tmp_path, caplog, kind, owner):
+    plain = tmp_path / "ordinary"
+    plain.mkdir()
+    requested = f"/proc/{owner}/private-request-marker"
+    with caplog.at_level(logging.INFO, logger="core.sandbox.landlock"):
+        grants = landlock._resolve_grant_paths([str(plain), requested], kind)
+        landlock._resolve_grant_paths([requested], kind)
+    assert grants == [str(plain)]
+    notices = [r for r in caplog.records if "per-process procfs" in r.getMessage()]
+    assert len(notices) == 1
+    assert notices[0].args == (kind, 2)
+    assert f"Landlock {kind} grant #2" in notices[0].getMessage()
+    assert "skipped" in notices[0].getMessage()
+    for secret in (requested, "private-request-marker", str(tmp_path)):
+        assert secret not in caplog.text
+        assert secret not in repr(notices[0].args)

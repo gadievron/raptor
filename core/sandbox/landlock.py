@@ -649,8 +649,9 @@ def _resolve_grant_paths(paths: list, kind: str) -> list:
     from operator intent (usrmerge ``/bin``, symlinked home trees) and
     resolves normally, but the redirect is announced once per
     (requested, resolved) pair so a pre-planted steer is at least
-    visible in the run log. The canonical root-owned usrmerge aliases
-    are exempt from the announcement (see
+    visible in the run log. Notices identify the grant's kind and one-based
+    input position; paths are withheld because names may contain secrets.
+    The canonical root-owned usrmerge aliases are exempt (see
     :func:`_is_canonical_usrmerge_redirect`) — the grant semantics are
     identical, only the log noise differs.
 
@@ -660,7 +661,7 @@ def _resolve_grant_paths(paths: list, kind: str) -> list:
     grant can be correct for them.
     """
     resolved_paths: list = []
-    for path in paths:
+    for grant_number, path in enumerate(paths, start=1):
         requested = os.path.normpath(os.path.abspath(path))
         if is_per_process_procfs(requested):
             # Per-reader procfs magic links (/proc/self/*,
@@ -681,10 +682,10 @@ def _resolve_grant_paths(paths: list, kind: str) -> list:
             if key not in _per_process_grants_noted:
                 _per_process_grants_noted.add(key)
                 logger.info(
-                    "Landlock %s grant path %s is a per-process procfs "
+                    "Landlock %s grant #%d is a per-process procfs "
                     "magic link — skipped (per-reader resolution; "
                     "served by the /proc read grant where present).",
-                    kind, requested,
+                    kind, grant_number,
                 )
             continue
         if isinstance(path, ViewAnchoredPath):
@@ -711,7 +712,7 @@ def _resolve_grant_paths(paths: list, kind: str) -> list:
             # model is void before the redirect matters; warning on
             # every run on usrmerged distros only trains operators to
             # ignore the warning class. Everything else keeps the
-            # warning verbatim: the exemption is exact-match on the
+            # warning: the exemption is exact-match on the
             # canonical names (never a prefix rule), requires the
             # resolved target to be /usr/<same basename>, and requires
             # the symlink itself to be root-owned — so redirects an
@@ -722,11 +723,11 @@ def _resolve_grant_paths(paths: list, kind: str) -> list:
                 if key not in _grant_redirects_warned:
                     _grant_redirects_warned.add(key)
                     logger.warning(
-                        "Landlock %s grant path %s resolves through a "
-                        "symlink to %s — the rule applies to the resolved "
-                        "tree. If that symlink is not operator-intended, "
-                        "inspect the path for a planted redirect.",
-                        kind, requested, resolved,
+                        "Landlock %s grant #%d resolves through a symlink "
+                        "— the rule applies to the resolved tree. If that "
+                        "symlink is not operator-intended, inspect that "
+                        "grant for a planted redirect. Paths withheld.",
+                        kind, grant_number,
                     )
         resolved_paths.append(resolved)
     return resolved_paths
