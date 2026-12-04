@@ -80,6 +80,7 @@ def test_standalone_writer_cannot_self_enroll_or_bypass_original_export_caller(t
     assert not (tmp_path / "source-claim-decisions.json").exists()
 
 
+@pytest.mark.slow
 def test_report_load_does_not_reuse_old_artifact_after_current_export_refusal(sdk_clients, tmp_path):
     from core.json import save_json
     from core.audit.report import generate_report
@@ -172,6 +173,7 @@ def test_original_delegate_return_fault_is_refused_before_next_foreign_call(pipe
     assert len(c.calls) == 1
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("fault", ["plain-alias", "plain-code"])
 def test_actual_G_export_checks_plain_history_dependency_before_foreign_call(sdk_clients, tmp_path, fault):
     import sys
@@ -226,6 +228,7 @@ def test_actual_G_export_checks_plain_history_dependency_before_foreign_call(sdk
             assert bundle.client._attempt_reservation_store.pending() == []
 
 
+@pytest.mark.slow
 def test_actual_G_export_rejects_joint_reader_cell_and_profile_rebaseline(sdk_clients, tmp_path):
     import sys
     from core.audit import source_claim_decisions as reader
@@ -280,6 +283,7 @@ def test_actual_G_export_rejects_joint_reader_cell_and_profile_rebaseline(sdk_cl
             assert bundle.client._attempt_reservation_store.pending() == []
 
 
+@pytest.mark.slow
 def test_actual_G_export_rejects_joint_getter_cells_and_reader_rebaseline(sdk_clients, tmp_path):
     import sys
     from core.audit import source_claim_decisions as reader
