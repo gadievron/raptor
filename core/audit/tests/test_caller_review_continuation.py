@@ -105,7 +105,16 @@ def test_resolver_error_does_not_create_a_paid_call_or_study_job(tmp_path, monke
 @pytest.mark.slow
 @pytest.mark.parametrize('drift', [False, True])
 @pytest.mark.parametrize('second_status', ['clean', 'suspicious'])
-def test_normal_audit_reviews_related_code_and_retains_original_assessment(tmp_path, monkeypatch, sdk_clients, drift, second_status, _history_probe=None, _history_read_probe=None, _history_wire_probe=None, _history_physical_probe=None):
+def test_normal_audit_reviews_related_code_and_retains_original_assessment(tmp_path, monkeypatch, sdk_clients, drift, second_status, _history_probe=None, _history_read_probe=None, _history_wire_probe=None, _history_physical_probe=None, _history_expected_worker_refusal=None):
+    if _history_expected_worker_refusal is not None:
+        assert type(_history_expected_worker_refusal) is str
+        assert _history_expected_worker_refusal in (
+            'original_scalar_refusal_endpoint_changed',
+            'original_scalar_refusal_issuer_definition_changed',
+        )
+        assert drift is True and second_status == 'clean'
+        assert _history_wire_probe is not None
+        assert _history_probe is _history_read_probe is _history_physical_probe is None
     target = tmp_path / 'target'
     target.mkdir()
     (target / 'unit.py').write_text('def f(n):\n    return n + 1\n')
@@ -240,6 +249,46 @@ def test_normal_audit_reviews_related_code_and_retains_original_assessment(tmp_p
         assert bundle.client.reported_spend_usd == pytest.approx(sum(row['cost_usd'] for row in paid))
     assert len(calls) == 2
     assert phases == Counter(initial=1, continuation=1)
+    if _history_expected_worker_refusal is not None:
+        # The maintained executor journals/tallies a failed worker as an error
+        # result. This narrow negative mode must not use success-only shape
+        # assertions or mistake the error for a new completed assessment.
+        from core.audit import ordinary_primary_publication as publication
+        from core.audit.journal import load_entries
+        from core.coverage.ordinary_commit import KEY
+
+        assert result.reviewed == 2 and result.errors == 1
+        assert result.suspicious == 1 and result.clean == result.findings == 0
+        assert len(result.outcomes) == 2
+        prior, error = result.outcomes
+        assert (prior.file, prior.function, prior.line, prior.status) == ('unit.py', 'f', 1, 'suspicious')
+        assert prior.body == 'Caller premise is not established.'
+        assert prior.hypothesis == 'argument can reach f without validation'
+        assert (error.file, error.function, error.line, error.status) == ('unit.py', 'f', 1, 'error')
+        assert error.error_class == 'task_exception'
+        assert error.body == 'review failed: ValueError: ' + _history_expected_worker_refusal
+        assert error.cost_usd == 0 and error.review_result is None
+        assert publication._ticket(error) is None
+        entries = load_entries(out, fresh=True)
+        assert len(entries) == 2 and [entry.verdict for entry in entries] == ['suspicious', 'error']
+        assert entries[0].body == prior.body and entries[1].body == error.body
+        assert KEY in (entries[0].review_claims or {}) and KEY not in (entries[1].review_claims or {})
+        assert len(list((out / 'ordinary-commits').glob('*.json'))) == 1
+        gaps = json.loads((out / 'gaps.json').read_text())['gaps']
+        assert [(gap['file'], gap['name'], gap['line_start']) for gap in gaps] == [('unit.py', 'f', 1)]
+        trace = json.loads((out / 'knowledge-results.json').read_text())
+        assert trace['requests'] == [] and len(trace['caller_context_requests']) == 1
+        assert len(trace['units']) == 1 and trace['units'][0]['all_model_calls'] == 2
+        assert trace['units'][0]['cycle']['started'] == 1
+        assert trace['units'][0]['cycle']['active_pass_id'] is None
+        assert not [event for event in trace['events'] if event['event'] == 'continuation_completed']
+        assert any(event['event'] == 'continuation_failed' for event in trace['events'])
+        assert any(event['event'] == 'continuation_publication_refused'
+                   and event['reason'] == 'caller_excerpt_changed' for event in trace['events'])
+        assert trace['caller_context_requests'][0]['processing'] == {
+            'state': 'deferred', 'reason': 'continuation_failed', 'adjudication': 'unverified',
+        }
+        return result
     assert len(result.outcomes) == 1 and result.outcomes[0].status == 'suspicious'
     assert result.outcomes[0].hypothesis == 'argument can reach f without validation'
     from core.audit.journal import load_entries

@@ -181,19 +181,20 @@ def test_original_scalar_history_joint_live_alias_and_profile_cannot_replace_pre
                 (namespace, name, foreign, foreign.__code__, None, None))
         injected.append(endpoint)
 
+    expected_worker_refusal = ('original_scalar_refusal_issuer_definition_changed' if endpoint == 'marker-issuer'
+                               else 'original_scalar_refusal_endpoint_changed')
     try:
-        with pytest.raises(SourceFoundationUnavailable, match='^original_ordinary_G_completion_or_publication_unavailable$'):
-            actual_caller_case(tmp_path, monkeypatch, sdk_clients, True, 'clean',
-                               _history_wire_probe=wire_probe)
+        result = actual_caller_case(tmp_path, monkeypatch, sdk_clients, True, 'clean',
+                                   _history_wire_probe=wire_probe,
+                                   _history_expected_worker_refusal=expected_worker_refusal)
+        assert result.errors == 1 and result.clean == result.findings == 0
     finally:
         owned_patch.undo()
         assert injected == [endpoint], 'mutation must happen inside actual second SDK transport'
         assert callbacks == []
 
-    # Executor records the original worker refusal; its final resolver has a
-    # separate error contract. Require BOTH, not merely an arbitrary rejection.
-    expected_worker_refusal = ('original_scalar_refusal_issuer_definition_changed' if endpoint == 'marker-issuer'
-                               else 'original_scalar_refusal_endpoint_changed')
+    # Require the executor's original typed refusal and the helper's exact
+    # failed-result/journal contract, not an arbitrary exception or assertion.
     original_refusals = [record for record in caplog.records
                          if record.name == 'core.audit.executor' and record.exc_info is not None
                          and type(record.exc_info[1]) is ValueError
