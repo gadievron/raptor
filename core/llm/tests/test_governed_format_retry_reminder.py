@@ -102,6 +102,7 @@ def test_real_sdk_next_sample_requires_fixed_format_reminder_and_new_quote(
     assert b.client.pending_usage_reservations == []
 
 
+@pytest.mark.slow
 def test_original_native_user_digest_and_unit_are_current_on_both_real_wires(
         sdk_clients, tmp_path, monkeypatch):
     from core.audit import knowledge_calls, primary_review_input as primary
