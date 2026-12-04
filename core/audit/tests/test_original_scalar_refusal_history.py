@@ -13,6 +13,7 @@ from core.audit import ordinary_primary_publication as g
 from core.audit.primary_review_input import SourceFoundationUnavailable
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault', ['observe', 'prior-body', 'copied-marker', 'signed-row', 'journal-signature', 'sealed-source'])
 def test_original_scalar_refusal_history_requires_original_prior_and_signed_binding(
         tmp_path, monkeypatch, sdk_clients, fault):
@@ -93,6 +94,7 @@ def test_original_scalar_refusal_history_requires_original_prior_and_signed_bind
     assert bundles[0].client.reported_spend_usd == pytest.approx(sum(row['cost_usd'] for row in paid))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault', ['states-key', 'seals-key', 'descriptor-key'])
 def test_original_scalar_history_rejects_last_reader_foreign_keys_before_equality(
         tmp_path, monkeypatch, sdk_clients, fault):
@@ -150,6 +152,7 @@ def test_original_scalar_history_rejects_last_reader_foreign_keys_before_equalit
                 dict.pop(table, key, None)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('endpoint', ['refusal-helper', 'marker-issuer'])
 def test_original_scalar_history_joint_live_alias_and_profile_cannot_replace_pre_sdk_endpoint(
         tmp_path, monkeypatch, sdk_clients, caplog, endpoint):
@@ -207,6 +210,7 @@ def test_original_scalar_history_joint_live_alias_and_profile_cannot_replace_pre
     assert traceback.tb_frame.f_code is original_guard_code
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('endpoint', ['refusal-helper', 'marker-issuer'])
 def test_original_scalar_history_joint_profile_change_before_entry_is_not_a_new_baseline(
         tmp_path, monkeypatch, sdk_clients, caplog, endpoint):
@@ -265,6 +269,7 @@ def test_original_scalar_history_joint_profile_change_before_entry_is_not_a_new_
     assert traceback.tb_frame.f_code is original_guard_code
 
 
+@pytest.mark.slow
 def test_original_scalar_history_metadata_types_do_not_call_foreign_metaclass(
         tmp_path, monkeypatch, sdk_clients):
     callbacks = []
