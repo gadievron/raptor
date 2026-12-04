@@ -10,6 +10,7 @@ from core.audit.tests.test_original_flow_member_ack import invoke_acknowledged_p
 from core.audit.tests.test_original_ordinary_source_producer import original_native_case
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("marker,reason,key", [
     (orch._mark_deepen_stranded, "below_sloc_floor", "deepen_stranded"),
     (orch._mark_deepen_stranded, "duplicate_hypothesis", "deepen_stranded"),
@@ -62,6 +63,7 @@ def test_two_annotations_and_malformed_copies_cannot_change_evidence():
     assert outcome.body == "original" and outcome.review_result is None
 
 
+@pytest.mark.slow
 def test_actual_deepen_selection_then_gate_resolution_preserves_publication(sdk_clients, tmp_path):
     from time import monotonic
     with original_native_case(sdk_clients, tmp_path, token_cap=100000) as (runtime, config, ctx, bundle):
