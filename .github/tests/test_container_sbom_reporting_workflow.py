@@ -7,6 +7,7 @@ import sys
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+HASH_FILE_CODE = 'from pathlib import Path; import sys; from core.hash import sha256_file; print(sha256_file(Path(sys.argv[1]), chunk_size=65536))'
 
 # The publish step must gate on the outcome of every evidence-PRODUCING
 # step in the verification chain. Authentication and retention steps
@@ -59,7 +60,9 @@ def test_publication_reports_gaps_without_gating_the_exact_image():
     assert "--emit-annotations" in reported
     assert "--preserve-digests" in published
     assert 'source="oci:${RUNNER_TEMP}/container-oci:verified"' in published
-    assert published.index("sha256sum") < published.index("skopeo copy")
+    assert published.count(HASH_FILE_CODE) == 2
+    assert published.index(HASH_FILE_CODE) < published.index("skopeo copy")
+    assert "sha256sum" not in workflow
     assert "if: always()" not in published
     artifact = by_name["Retain container SBOM and notice evidence"][1]
     assert "if: always()" in artifact and "name: container-sbom" in artifact
@@ -78,15 +81,6 @@ def test_workflow_shell_blocks_parse_without_executing_them():
 
 
 
-@pytest.fixture
-def checksum_tool(tmp_path):
-    """Hash the actual workflow files without requiring GNU tools on macOS."""
-    tool = tmp_path / "sha256sum"
-    tool.write_text("#!" + sys.executable + "\n" + 'import hashlib, pathlib, sys\nif len(sys.argv) != 2 or sys.argv[1].startswith("-"):\n    raise SystemExit(64)\npath = pathlib.Path(sys.argv[1])\nwith path.open("rb") as source:\n    digest = hashlib.sha256()\n    for chunk in iter(lambda: source.read(65536), b""):\n        digest.update(chunk)\nprint(digest.hexdigest() + "  " + str(path))\n')
-    tool.chmod(0o700)
-    return tool
-
-
 def publication_script():
     workflow = (ROOT / ".github/workflows/dockerhub-publish.yml").read_text()
     body = workflow.split("      - name: Publish verified image\n", 1)[1]
@@ -95,20 +89,20 @@ def publication_script():
 
 
 @pytest.mark.parametrize("input_tag,scope_status", [("", 0), ("v1.2.3", 2), ("", 1), ("", 2)])
-def test_publication_allows_gap_reports_but_rejects_changed_image_bytes(tmp_path, input_tag, scope_status, checksum_tool):
+def test_publication_allows_gap_reports_but_rejects_changed_image_bytes(tmp_path, input_tag, scope_status):
     import hashlib
     import json
     import os
 
     binary_dir = tmp_path / "bin"
     binary_dir.mkdir()
-    (binary_dir / "sha256sum").symlink_to(checksum_tool)
     skopeo = binary_dir / "skopeo"
     skopeo.write_text("#!/bin/sh\nset -eu\ncase \"$1\" in\ninspect) case \"$*\" in *docker://*) cat \"${TEST_REMOTE_MANIFEST:-$TEST_MANIFEST}\" ;; *) cat \"$TEST_MANIFEST\" ;; esac ;;\ncopy) printf '%s\\n' \"$*\" >> \"$TEST_COPIES\" ;;\n*) exit 42 ;;\nesac\n")
     skopeo.chmod(0o755)
     # Stub the freshness boundary, preserving the workflow's own branching.
     python = binary_dir / "python3"
-    python.write_text("#!/bin/sh\nset -eu\ntest \"$#\" -eq 2\ntest \"$1\" = .github/scripts/dockerhub_scope.py\ntest \"$2\" = --check-main\ntest \"$IMAGE_INPUTS\" = \"$TEST_FINGERPRINT\"\nprintf '%s\\n' \"$*\" >> \"$TEST_SCOPE_CALLS\"\nexit \"$TEST_SCOPE_STATUS\"\n")
+    python.write_text("#!" + sys.executable + "\nHASH_CODE = " + repr(HASH_FILE_CODE) + "\n"
+                      + 'import os, sys\nargs = sys.argv[1:]\nif args and args[0] == "-c":\n    assert len(args) == 3 and args[1] == HASH_CODE\n    os.execv(sys.executable, [sys.executable, "-B", *args])\nassert args == [".github/scripts/dockerhub_scope.py", "--check-main"]\nassert os.environ["IMAGE_INPUTS"] == os.environ["TEST_FINGERPRINT"]\nwith open(os.environ["TEST_SCOPE_CALLS"], "a") as output:\n    output.write(" ".join(args) + "\\n")\nraise SystemExit(int(os.environ["TEST_SCOPE_STATUS"]))\n')
     python.chmod(0o755)
     runtime = tmp_path / "runner"
     evidence = runtime / "container-sbom"
@@ -136,7 +130,7 @@ def test_publication_allows_gap_reports_but_rejects_changed_image_bytes(tmp_path
         (evidence / "license-report.json").write_text(json.dumps({"status": status}))
         manifest.write_bytes(raw + b"\n" if status == "changed-image" else raw)
         remote_manifest.write_bytes(raw + b"\n" if status == "changed-remote" else raw)
-        result = subprocess.run(["bash", "-c", publication_script()], env=env, text=True, capture_output=True)
+        result = subprocess.run(["bash", "-c", publication_script()], cwd=ROOT, env=env, text=True, capture_output=True)
         assert scope_calls.exists() is (not bool(input_tag))
         if not input_tag:
             assert scope_calls.read_text().splitlines() == [".github/scripts/dockerhub_scope.py --check-main"]
@@ -164,13 +158,13 @@ def test_publication_allows_gap_reports_but_rejects_changed_image_bytes(tmp_path
 
 @pytest.mark.parametrize("broken", list(CHAIN_OUTCOME_VARS))
 @pytest.mark.parametrize("bad_outcome", ["failure", "skipped"])
-def test_publication_refuses_when_any_verification_chain_step_broke(tmp_path, broken, bad_outcome, checksum_tool):
+def test_publication_refuses_when_any_verification_chain_step_broke(tmp_path, broken, bad_outcome):
     import hashlib
     import os
 
     binary_dir = tmp_path / "bin"
     binary_dir.mkdir()
-    (binary_dir / "sha256sum").symlink_to(checksum_tool)
+    (binary_dir / "python3").symlink_to(sys.executable)
     skopeo = binary_dir / "skopeo"
     skopeo.write_text("#!/bin/sh\nset -eu\ncase \"$1\" in\ninspect) cat \"$TEST_MANIFEST\" ;;\ncopy) printf '%s\\n' \"$*\" >> \"$TEST_COPIES\" ;;\n*) exit 42 ;;\nesac\n")
     skopeo.chmod(0o755)
@@ -191,7 +185,7 @@ def test_publication_refuses_when_any_verification_chain_step_broke(tmp_path, br
                GITHUB_OUTPUT=str(outputs),
                **{name: "success" for name in CHAIN_OUTCOME_VARS})
     env[broken] = bad_outcome
-    result = subprocess.run(["bash", "-c", publication_script()], env=env, text=True, capture_output=True)
+    result = subprocess.run(["bash", "-c", publication_script()], cwd=ROOT, env=env, text=True, capture_output=True)
     assert result.returncode != 0
     assert "refusing to publish" in result.stdout
     assert not copied.exists()
@@ -266,6 +260,7 @@ def test_uv_binding_authenticates_only_on_host_and_keeps_failures(tmp_path, fail
     script = textwrap.dedent(block)
     tools = tmp_path / 'tools'
     tools.mkdir()
+    (tools / 'python3').symlink_to(sys.executable)
     sudo = tools / 'sudo'
     sudo.write_text('#!/bin/sh\nexec "$@"\n')
     sudo.chmod(0o700)
@@ -305,8 +300,12 @@ else: assert args==['rm','owned-container']
     runtime = tmp_path / 'runner'
     runtime.mkdir()
     calls = tmp_path / 'calls.jsonl'
+    tool_path = str(tools) + os.pathsep + os.defpath
+    assert 'sudo env -u GH_TOKEN -u GITHUB_TOKEN python3 -c' in script
+    assert script.count(HASH_FILE_CODE) == 1
+    assert script.index(HASH_FILE_CODE) < script.index('gh api')
     result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script],
-                            env={**os.environ, 'PATH': str(tools) + os.pathsep + os.defpath,
+                            cwd=ROOT, env={**os.environ, 'PATH': tool_path,
                                  'RUNNER_TEMP': str(runtime), 'GITHUB_WORKSPACE': str(ROOT),
                                  'GH_TOKEN': 'owned-token', 'OWNED_COMMANDS': str(calls),
                                  'OWNED_FAILURE': failure},

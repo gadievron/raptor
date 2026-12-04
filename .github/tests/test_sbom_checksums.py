@@ -7,6 +7,7 @@ import pytest
 from core.hash import sha256_bytes, sha256_file
 
 ROOT = Path(__file__).resolve().parents[2]
+HASH_FILE_CODE = 'from pathlib import Path; import sys; from core.hash import sha256_file; print(sha256_file(Path(sys.argv[1]), chunk_size=65536))'
 SPEC = importlib.util.spec_from_file_location("write_sbom_checksums", ROOT / ".github/scripts/write_sbom_checksums.py")
 SCRIPT = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(SCRIPT)
@@ -100,7 +101,9 @@ def test_attestation_uses_a_separate_digest_only_signing_job():
     assert "attestations: write" not in scope + build + docs
     assert "id-token: write" in signing and "attestations: write" in signing
     assert "evidence_digest: ${{ steps.evidence_checksums.outputs.digest }}" in build
-    assert "sha256sum \"${RUNNER_TEMP}/container-sbom/evidence-checksums.sha256\"" in build
+    assert HASH_FILE_CODE in build
+    assert workflow.count(HASH_FILE_CODE) == 5
+    assert "sha256sum" not in workflow
     assert "needs: build-push" in signing
     assert "if: always() && needs.build-push.outputs.evidence_digest != ''" in signing
     assert "continue-on-error: true" in signing.split("    steps:", 1)[0]
@@ -154,15 +157,14 @@ def test_checksum_step_exports_the_digest_of_the_original_manifest(evidence, tmp
     original = evidence.rename(runtime / "container-sbom")
     tools = tmp_path / "bin"
     tools.mkdir()
-    (tools / "python3").symlink_to(sys.executable)
-    # Keep the Linux workflow literal, but hash real bytes on every host.
-    hash_tool = tools / "sha256sum"
-    hash_tool.write_text("#!" + sys.executable + "\n" + 'import hashlib, pathlib, sys\nif len(sys.argv) != 2 or sys.argv[1].startswith("-"):\n    raise SystemExit(64)\npath = pathlib.Path(sys.argv[1])\nwith path.open("rb") as source:\n    digest = hashlib.sha256()\n    for chunk in iter(lambda: source.read(65536), b""):\n        digest.update(chunk)\nprint(digest.hexdigest() + "  " + str(path))\n')
-    hash_tool.chmod(0o700)
+    python = tools / "python3"
     if fail_read:
-        failing_hash = tools / "sha256sum"
-        failing_hash.write_text("#!/bin/sh\nexit 91\n")
-        failing_hash.chmod(0o700)
+        # Fail only the digest read; the real manifest writer still runs.
+        python.write_text("#!" + sys.executable + "\nHASH_CODE = " + repr(HASH_FILE_CODE) + "\n"
+                          + 'import os, sys\nargs = sys.argv[1:]\nif args and args[0] == "-c":\n    assert len(args) == 3 and args[1] == HASH_CODE\n    raise SystemExit(91)\nos.execv(sys.executable, [sys.executable, "-B", *args])\n')
+        python.chmod(0o700)
+    else:
+        python.symlink_to(sys.executable)
     outputs = tmp_path / "outputs"
     result = subprocess.run(["bash", "-euo", "pipefail", "-c", textwrap.dedent(block)],
                             cwd=ROOT, capture_output=True, text=True, timeout=10,

@@ -214,7 +214,8 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" "${RUNNER_TEMP}/container-oci"
           sudo chmod -R a+rX "${RUNNER_TEMP}/container-oci"
           skopeo inspect --raw "oci:${RUNNER_TEMP}/container-oci:verified" > "${RUNNER_TEMP}/container-sbom/manifest.json"
-          echo "sha256:$(sha256sum "${RUNNER_TEMP}/container-sbom/manifest.json" | cut -d ' ' -f 1)" > "${RUNNER_TEMP}/container-sbom/image-digest.txt"
+          image_digest=$(python3 -c 'from pathlib import Path; import sys; from core.hash import sha256_file; print(sha256_file(Path(sys.argv[1]), chunk_size=65536))' "${RUNNER_TEMP}/container-sbom/manifest.json")
+          printf 'sha256:%s\n' "$image_digest" > "${RUNNER_TEMP}/container-sbom/image-digest.txt"
 
       - name: Generate container inventories
         id: inventory
@@ -336,7 +337,8 @@ jobs:
               --audit-dir /audit --out /audit/uv-provenance --binding-only
           # Authenticate only on the host. The image never receives GH_TOKEN.
           # Hash retained bytes rather than accepting a response-provided URL.
-          index_digest="sha256:$(sudo sha256sum "${RUNNER_TEMP}/container-sbom/uv-provenance/index.json" | cut -d ' ' -f 1)"
+          index_hash=$(sudo env -u GH_TOKEN -u GITHUB_TOKEN python3 -c 'from pathlib import Path; import sys; from core.hash import sha256_file; print(sha256_file(Path(sys.argv[1]), chunk_size=65536))' "${RUNNER_TEMP}/container-sbom/uv-provenance/index.json")
+          index_digest="sha256:$index_hash"
           (
             ulimit -f 5120  # Bash KiB: cap the host response file at 5 MiB.
             gh api --hostname github.com --method GET \
@@ -410,7 +412,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/write_sbom_checksums.py --audit-dir "${RUNNER_TEMP}/container-sbom"
-          checksum_digest=$(sha256sum "${RUNNER_TEMP}/container-sbom/evidence-checksums.sha256" | cut -d ' ' -f 1)
+          checksum_digest=$(python3 -c 'from pathlib import Path; import sys; from core.hash import sha256_file; print(sha256_file(Path(sys.argv[1]), chunk_size=65536))' "${RUNNER_TEMP}/container-sbom/evidence-checksums.sha256")
           printf 'digest=sha256:%s\n' "$checksum_digest" >> "$GITHUB_OUTPUT"
 
       - name: Retain container SBOM and notice evidence
@@ -465,13 +467,15 @@ jobs:
           source="oci:${RUNNER_TEMP}/container-oci:verified"
           exported_digest=$(cat "${RUNNER_TEMP}/container-sbom/image-digest.txt")
           skopeo inspect --raw "$source" > "${RUNNER_TEMP}/manifest-to-push.json"
-          test "sha256:$(sha256sum "${RUNNER_TEMP}/manifest-to-push.json" | cut -d ' ' -f 1)" = "$exported_digest"
+          manifest_digest=$(python3 -c 'from pathlib import Path; import sys; from core.hash import sha256_file; print(sha256_file(Path(sys.argv[1]), chunk_size=65536))' "${RUNNER_TEMP}/manifest-to-push.json")
+          test "sha256:$manifest_digest" = "$exported_digest"
           for tag in ${TAGS//,/ }; do
             skopeo copy --preserve-digests --authfile "${DOCKER_CONFIG:-$HOME/.docker}/config.json" \
               "$source" "docker://${tag}"
             skopeo inspect --raw --authfile "${DOCKER_CONFIG:-$HOME/.docker}/config.json" \
               "docker://${tag}" > "${RUNNER_TEMP}/published-manifest.json"
-            test "sha256:$(sha256sum "${RUNNER_TEMP}/published-manifest.json" | cut -d ' ' -f 1)" = "$exported_digest"
+            manifest_digest=$(python3 -c 'from pathlib import Path; import sys; from core.hash import sha256_file; print(sha256_file(Path(sys.argv[1]), chunk_size=65536))' "${RUNNER_TEMP}/published-manifest.json")
+            test "sha256:$manifest_digest" = "$exported_digest"
           done
           echo "digest=$exported_digest" >> "$GITHUB_OUTPUT"
           echo "published_at=$(date -u +%s)" >> "$GITHUB_OUTPUT"
