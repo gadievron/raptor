@@ -153,6 +153,7 @@ def _zero_invoice(bundle):
     assert bundle.client.config.max_calls_per_scan==8
 
 
+@pytest.mark.slow
 def test_actual_maintained_fold_import_ACK_precedes_gap_suppression_and_tally(
         sdk_clients,tmp_path,monkeypatch):
     with original_fold_runs(sdk_clients,tmp_path) as (old,current):
@@ -179,6 +180,7 @@ def test_actual_maintained_fold_import_ACK_precedes_gap_suppression_and_tally(
         _zero_invoice(bundle)
 
 
+@pytest.mark.slow
 def test_actual_import_signed_artifact_failure_keeps_gap_and_earns_no_tally(
         sdk_clients,tmp_path,monkeypatch):
     import core.atomic_fs as atomic
@@ -204,6 +206,7 @@ def test_actual_import_signed_artifact_failure_keeps_gap_and_earns_no_tally(
         _zero_invoice(bundle)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('fault',['copy','map_DATA','row','occurrence','foreign_pin'])
 def test_actual_import_ACK_return_mutation_cannot_suppress_other_or_current_gap(
         sdk_clients,tmp_path,monkeypatch,fault):
