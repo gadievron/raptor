@@ -2,6 +2,7 @@
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 import pytest
 
@@ -76,6 +77,16 @@ def test_workflow_shell_blocks_parse_without_executing_them():
         subprocess.run(["bash", "-n"], input=body, text=True, check=True)
 
 
+
+@pytest.fixture
+def checksum_tool(tmp_path):
+    """Hash the actual workflow files without requiring GNU tools on macOS."""
+    tool = tmp_path / "sha256sum"
+    tool.write_text("#!" + sys.executable + "\n" + 'import hashlib, pathlib, sys\nif len(sys.argv) != 2 or sys.argv[1].startswith("-"):\n    raise SystemExit(64)\npath = pathlib.Path(sys.argv[1])\nwith path.open("rb") as source:\n    digest = hashlib.sha256()\n    for chunk in iter(lambda: source.read(65536), b""):\n        digest.update(chunk)\nprint(digest.hexdigest() + "  " + str(path))\n')
+    tool.chmod(0o700)
+    return tool
+
+
 def publication_script():
     workflow = (ROOT / ".github/workflows/dockerhub-publish.yml").read_text()
     body = workflow.split("      - name: Publish verified image\n", 1)[1]
@@ -84,13 +95,14 @@ def publication_script():
 
 
 @pytest.mark.parametrize("input_tag,scope_status", [("", 0), ("v1.2.3", 2), ("", 1), ("", 2)])
-def test_publication_allows_gap_reports_but_rejects_changed_image_bytes(tmp_path, input_tag, scope_status):
+def test_publication_allows_gap_reports_but_rejects_changed_image_bytes(tmp_path, input_tag, scope_status, checksum_tool):
     import hashlib
     import json
     import os
 
     binary_dir = tmp_path / "bin"
     binary_dir.mkdir()
+    (binary_dir / "sha256sum").symlink_to(checksum_tool)
     skopeo = binary_dir / "skopeo"
     skopeo.write_text("#!/bin/sh\nset -eu\ncase \"$1\" in\ninspect) case \"$*\" in *docker://*) cat \"${TEST_REMOTE_MANIFEST:-$TEST_MANIFEST}\" ;; *) cat \"$TEST_MANIFEST\" ;; esac ;;\ncopy) printf '%s\\n' \"$*\" >> \"$TEST_COPIES\" ;;\n*) exit 42 ;;\nesac\n")
     skopeo.chmod(0o755)
@@ -152,12 +164,13 @@ def test_publication_allows_gap_reports_but_rejects_changed_image_bytes(tmp_path
 
 @pytest.mark.parametrize("broken", list(CHAIN_OUTCOME_VARS))
 @pytest.mark.parametrize("bad_outcome", ["failure", "skipped"])
-def test_publication_refuses_when_any_verification_chain_step_broke(tmp_path, broken, bad_outcome):
+def test_publication_refuses_when_any_verification_chain_step_broke(tmp_path, broken, bad_outcome, checksum_tool):
     import hashlib
     import os
 
     binary_dir = tmp_path / "bin"
     binary_dir.mkdir()
+    (binary_dir / "sha256sum").symlink_to(checksum_tool)
     skopeo = binary_dir / "skopeo"
     skopeo.write_text("#!/bin/sh\nset -eu\ncase \"$1\" in\ninspect) cat \"$TEST_MANIFEST\" ;;\ncopy) printf '%s\\n' \"$*\" >> \"$TEST_COPIES\" ;;\n*) exit 42 ;;\nesac\n")
     skopeo.chmod(0o755)

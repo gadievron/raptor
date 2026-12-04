@@ -155,6 +155,10 @@ def test_checksum_step_exports_the_digest_of_the_original_manifest(evidence, tmp
     tools = tmp_path / "bin"
     tools.mkdir()
     (tools / "python3").symlink_to(sys.executable)
+    # Keep the Linux workflow literal, but hash real bytes on every host.
+    hash_tool = tools / "sha256sum"
+    hash_tool.write_text("#!" + sys.executable + "\n" + 'import hashlib, pathlib, sys\nif len(sys.argv) != 2 or sys.argv[1].startswith("-"):\n    raise SystemExit(64)\npath = pathlib.Path(sys.argv[1])\nwith path.open("rb") as source:\n    digest = hashlib.sha256()\n    for chunk in iter(lambda: source.read(65536), b""):\n        digest.update(chunk)\nprint(digest.hexdigest() + "  " + str(path))\n')
+    hash_tool.chmod(0o700)
     if fail_read:
         failing_hash = tools / "sha256sum"
         failing_hash.write_text("#!/bin/sh\nexit 91\n")
