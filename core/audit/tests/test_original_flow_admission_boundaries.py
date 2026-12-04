@@ -11,6 +11,7 @@ from core.audit.tests.test_original_flow_native_route import original_two_member
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 
 
+@pytest.mark.slow
 def test_real_flow_receipt_and_measurement_outside_delegated_metadata_gates(sdk_clients, tmp_path, monkeypatch):
     with original_two_member_flow(sdk_clients, tmp_path) as (runtime, config, bundle, checklist, trace, assemble, owners, quotes):
         controller = hooks.original_controller(runtime)
@@ -51,12 +52,14 @@ def test_real_flow_receipt_and_measurement_outside_delegated_metadata_gates(sdk_
         assert bundle.client._attempt_reservation_store.pending() == []
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('primary_kind', [KeyboardInterrupt, SystemExit, CancelledError])
 def test_original_aftereffect_terminal_survives_independent_cleanup_faults(sdk_clients, tmp_path, monkeypatch, primary_kind):
     _exercise_cleanup_collision(sdk_clients, tmp_path, monkeypatch,
         primary_kind('original WAL terminal'), OSError('retention cleanup'), OSError('release cleanup'))
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('cleanup_kind', [KeyboardInterrupt, SystemExit, CancelledError])
 def test_first_cleanup_terminal_supersedes_ordinary_aftereffect_failure(sdk_clients, tmp_path, monkeypatch, cleanup_kind):
     _exercise_cleanup_collision(sdk_clients, tmp_path, monkeypatch,
