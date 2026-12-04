@@ -46,6 +46,7 @@ from __future__ import annotations
 import logging
 import re
 import time
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from functools import lru_cache
 from itertools import islice
@@ -865,11 +866,35 @@ def _invalidation_receipt(
     return None
 
 
+_FieldWriteIndex = dict[
+    tuple[str, str, str, str], tuple[tuple[int, ...], dict[int, int]],
+]
+
+
+def _build_field_write_index(census: FieldCensus) -> _FieldWriteIndex:
+    """One operation-local ordered index; never rescan writes per alias.
+
+    File/function/holder/field groups retain duplicate line counts. Reads
+    query their exact event span with bisect, so overloads cannot donate
+    writes or reads. Census line-only coordinates never imply within-line
+    ordering: duplicate captures and same-line replacements remain unknown.
+    """
+    groups: dict[tuple[str, str, str, str], dict[int, int]] = {}
+    for record in census.fields.values():
+        for write in record.writes:
+            key = (write.file, write.function, write.owner, record.field)
+            counts = groups.setdefault(key, {})
+            counts[write.line] = counts.get(write.line, 0) + 1
+    return {key: (tuple(sorted(counts)), counts)
+            for key, counts in groups.items()}
+
+
 def _post_event_reads(
     census: FieldCensus,
     edge: _AliasEdge,
     function_span: Any,
     event_line: int,
+    *, write_index: _FieldWriteIndex | None = None,
 ) -> list[dict[str, Any]]:
     """Read sites of the alias after the event: census reads of the
     same holder in the event function after the event line. An
@@ -884,18 +909,17 @@ def _post_event_reads(
     # alias. Without a path proof, any matching intervening write (including
     # NULL and conditional writes) ends the receipted value's lifetime.
     # Same-line ordering is ambiguous and therefore cannot donate a read.
-    captures = 0
-    cutoff = function_span.end + 1
-    for w in rec.writes:
-        if (w.file != edge.file or w.function != function_span.name
-                or w.owner != edge.holder
-                or not function_span.start <= w.line <= function_span.end):
-            continue
-        if w.line == edge.line:
-            captures += 1
-        elif w.line > edge.line:
-            cutoff = min(cutoff, w.line)
-    if captures != 1:
+    if write_index is None:
+        # Compatibility for direct helper callers. Public operations build
+        # once and pass the same index to every candidate adjudication.
+        write_index = _build_field_write_index(census)
+    lines, counts = write_index.get(
+        (edge.file, function_span.name, edge.holder, edge.name), ((), {}))
+    start = bisect_left(lines, function_span.start)
+    end = bisect_right(lines, function_span.end, lo=start)
+    after_capture = bisect_right(lines, edge.line, lo=start, hi=end)
+    cutoff = lines[after_capture] if after_capture < end else function_span.end + 1
+    if not function_span.start <= edge.line <= function_span.end or counts.get(edge.line) != 1:
         cutoff = edge.line
     out: list[dict[str, Any]] = []
     for r in rec.reads:
@@ -1031,6 +1055,7 @@ def _adjudicate_alias(
     inventory: dict[str, Any] | None = None,
     context: Any = None,
     syntax: _SourceSyntax | None = None,
+    field_write_index: _FieldWriteIndex | None = None,
 ) -> AliasEvidence:
     """Adjudicate one (event, alias-edge) pair."""
     if edge.kind == "local" and (
@@ -1146,6 +1171,7 @@ def _adjudicate_alias(
     else:
         reads = _post_event_reads(
             census, edge, function_span, event["line"],
+            write_index=field_write_index,
         )
     if not reads and edge.kind == "field":
         return _inconclusive(
@@ -1310,6 +1336,7 @@ def run_ptr_lifecycle_check(
 
     segment = _alias_segment(source, span)
     syntax = _build_source_syntax_index(source, file_path)
+    field_write_index = _build_field_write_index(census)
     events = _bound_events(_find_events(segment, span.start, domain_vocab), syntax)
     if not events:
         return _inconclusive(
@@ -1332,6 +1359,7 @@ def run_ptr_lifecycle_check(
             res = _adjudicate_alias(
                 census, source_texts, file_path, span, event, edge,
                 inventory=inventory, context=context, syntax=syntax,
+                field_write_index=field_write_index,
             )
             if res.outcome == "confirmed":
                 return res
@@ -1434,6 +1462,7 @@ def run_ptr_lifecycle_prepass(
     # Leg B — stale-alias candidates → handoff hypotheses.
     counts = _dim("stale-alias")
     if not census.degraded:
+        field_write_index = _build_field_write_index(census)
         candidates = 0
         for file_path in sorted(source_texts):
             if time.monotonic() - t0 > budget_s:
@@ -1466,6 +1495,7 @@ def run_ptr_lifecycle_prepass(
                             census, source_texts, file_path, span,
                             event, edge, inventory=inventory,
                             context=context, syntax=syntax,
+                            field_write_index=field_write_index,
                         )
                         counts[res.outcome] = (
                             counts.get(res.outcome, 0) + 1

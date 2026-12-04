@@ -104,3 +104,59 @@ def test_local_receipts_keep_earliest_three_when_index_iteration_is_reversed():
     assert receipts is not None
     assert [(row["line"], row["code"]) for row in receipts] == [
         (3, "use(alias);"), (4, "alias == other;"), (6, "return alias;")]
+
+
+@pytest.mark.parametrize("captures", [1, 4096])
+def test_field_write_index_visits_writes_once_for_many_aliases(captures):
+    class CountedWrites(list):
+        visits = 0
+
+        def __iter__(self):
+            for value in super().__iter__():
+                self.visits += 1
+                yield value
+
+    writes = CountedWrites([
+        FieldWrite("a.c", line, "event", "child", "from_field:obj.port")
+        for line in range(2, captures + 2)
+    ])
+    event_line = captures + 2
+    span = FunctionSpan("event", 1, captures + 5)
+    census = SimpleNamespace(fields={"port": FieldRecord(
+        "port", writes=writes,
+        reads=[FieldRead("a.c", event_line + 1, "event", "child")],
+    )})
+    index = lifecycle._build_field_write_index(census)
+    assert writes.visits == captures
+    eligible = []
+    for capture_line in range(2, captures + 2):
+        edge = lifecycle._AliasEdge(
+            "field", "port", "obj", "port", file="a.c",
+            line=capture_line, holder="child", function="event")
+        rows = lifecycle._post_event_reads(
+            census, edge, span, event_line, write_index=index)
+        if rows:
+            eligible.append(capture_line)
+    assert eligible == [captures + 1]
+    assert writes.visits == captures, "candidate lookups must not rescan writes"
+
+
+def test_field_write_index_preserves_duplicate_and_span_ambiguity():
+    writes = [
+        FieldWrite("a.c", line, "event", "child", "from_field:obj.port")
+        for line in (2, 2, 20)
+    ]
+    census = SimpleNamespace(fields={"port": FieldRecord(
+        "port", writes=writes,
+        reads=[FieldRead("a.c", 5, "event", "child")],
+    )})
+    index = lifecycle._build_field_write_index(census)
+    edge = lifecycle._AliasEdge(
+        "field", "port", "obj", "port", file="a.c", line=2, holder="child")
+    assert lifecycle._post_event_reads(
+        census, edge, FunctionSpan("event", 1, 8), 4, write_index=index) == []
+    # The later overload's write must not shadow a unique capture here.
+    writes.pop(1)
+    index = lifecycle._build_field_write_index(census)
+    assert len(lifecycle._post_event_reads(
+        census, edge, FunctionSpan("event", 1, 8), 4, write_index=index)) == 1
