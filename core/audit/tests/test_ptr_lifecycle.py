@@ -192,7 +192,7 @@ class TestLegBStaleAlias:
         # overstate confidence in "alias live".
         assert "depth" not in d["invalidation_search"]
         assert d["invalidation_search"]["scope"] == \
-            "event-function-remainder+census-null-writes"
+            "event-function-field-writes-before-read"
         assert d["post_event_reads"][0]["function"] == "ndef_setup"
         assert d["owner"] == {"name": "b", "field": "pool"}
 
@@ -391,16 +391,56 @@ class TestLegBStaleAlias:
         if not expected_handoffs:
             assert rows[1]["telemetry"]["dimensions"]["stale-alias"]["inconclusive"] >= 1
 
-    def test_null_write_twin_refutes_with_receipt(self):
+    @pytest.mark.parametrize("value", ["live", "NULL"])
+    @pytest.mark.parametrize("read_first", [False, True])
+    def test_field_value_write_boundary_preserves_only_prior_reads(self, value, read_first):
+        read = "    consume(c->cached);\n"
+        write = f"    c->cached = {value};\n"
+        source = (
+            "void f(struct ctx *c, struct bio *b, struct node *live) {\n"
+            "    c->cached = b->pool;\n"
+            "    free(b);\n"
+            + (read + write if read_first else write + read) + "}\n"
+        )
+        result = run_ptr_lifecycle_check(
+            Path("/nonexistent"), "a.c", "f", HYP,
+            source_texts={"a.c": source},
+        )
+        if read_first:
+            assert result.outcome == "confirmed"
+            assert result.post_event_reads[0]["line"] == 4
+        else:
+            assert result.outcome == "inconclusive"
+            observed = run_ptr_lifecycle_prepass({"a.c": source})
+            assert observed["handoffs"] == []
+            assert not [m for m in observed["mechanical"]
+                        if m["detector"] == "stale_alias_candidate"]
+
+    def test_unrelated_null_write_cannot_refute_observed_alias_read(self):
+        source = (
+            "void f(struct ctx *c, struct bio *b) {\n"
+            "    c->cached = b->pool;\n"
+            "    free(b);\n"
+            "    consume(c->cached);\n}\n"
+            "void unrelated(struct ctx *c) {\n"
+            "    c->cached = NULL;\n}\n"
+        )
+        result = run_ptr_lifecycle_check(
+            Path("/nonexistent"), "a.c", "f", HYP,
+            source_texts={"a.c": source},
+        )
+        assert result.outcome == "confirmed"
+        assert result.post_event_reads[0]["line"] == 4
+
+    def test_null_write_before_field_read_is_inconclusive(self):
         res = run_ptr_lifecycle_check(
             Path("/nonexistent"), "src/bio.c", "ndef_setup", HYP,
             source_texts={"src/bio.c": BIO_TWIN},
             domain_vocab=_Vocab(deallocators={"BIO_free"}),
         )
-        assert res.outcome == "refuted"
-        assert "invalidated" in res.reason
-        assert res.to_dict()["invalidation_search"]["kind"] == \
-            "null-write"
+        assert res.outcome == "inconclusive"
+        assert "overwritten field values" in res.reason
+        assert res.post_event_reads == []
 
     def test_field_event_does_not_stale_other_field_aliases(self):
         # free(c->scratch) releases ONE field's referent; the alias
@@ -808,10 +848,9 @@ class TestInvalidationHolderConstraint:
         assert res.outcome == "confirmed"
         assert res.to_dict()["invalidation_search"]["found"] is None
 
-    def test_holder_null_write_still_refutes(self):
-        # Two-direction guard: the constraint must not break the
-        # legitimate receipt — nulling the HOLDER's alias field after
-        # the free still refutes.
+    def test_holder_null_write_before_use_is_not_old_alias_evidence(self):
+        # A write before the read prevents this observation from proving
+        # the old alias survived; lexical NULL alone is not a clean verdict.
         twin = BIO_SOURCE_NULL.replace(
             "        b->cached = NULL;\n",
             "        c->cached = NULL;\n",
@@ -821,8 +860,8 @@ class TestInvalidationHolderConstraint:
             source_texts={"src/bio.c": twin},
             domain_vocab=_Vocab(deallocators={"BIO_free"}),
         )
-        assert res.outcome == "refuted"
-        assert res.to_dict()["invalidation_search"]["kind"] == "null-write"
+        assert res.outcome == "inconclusive"
+        assert res.post_event_reads == []
 
 
 class TestSourceReadContainment:

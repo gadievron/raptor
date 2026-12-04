@@ -6,7 +6,7 @@ import pytest
 
 from core.audit import ptr_lifecycle as lifecycle
 from core.audit import release_order
-from core.audit.field_census import FieldRead, FieldRecord, FunctionSpan
+from core.audit.field_census import FieldRead, FieldRecord, FieldWrite, FunctionSpan
 
 
 def test_census_receipts_keep_first_three_eligible_reads():
@@ -14,8 +14,11 @@ def test_census_receipts_keep_first_three_eligible_reads():
              for line, fn in [(2, "event"), (4, "event"), (1, "other"),
                               (5, "event"), (6, "event"), (7, "event"),
                               (8, "event")]]
-    census = SimpleNamespace(fields={"port": FieldRecord("port", reads=reads)})
-    edge = lifecycle._AliasEdge("field", "port", "obj", "port", file="a.c", holder="child")
+    census = SimpleNamespace(fields={"port": FieldRecord(
+        "port", reads=reads,
+        writes=[FieldWrite("a.c", 2, "event", "child", "from_field:obj.port")],
+    )})
+    edge = lifecycle._AliasEdge("field", "port", "obj", "port", file="a.c", line=2, holder="child")
     span = FunctionSpan("event", 1, 7)
     receipts = lifecycle._post_event_reads(census, edge, span, 4)
     assert [(r["function"], r["line"], r["code"]) for r in receipts] == [
@@ -40,10 +43,13 @@ def test_receipt_collection_has_bounded_temporary_allocation(local):
     if tracemalloc.is_tracing():
         pytest.skip("requires ownership of allocation tracing")
     edge = lifecycle._AliasEdge(
-        "local" if local else "field", "alias", "obj", "port", file="a.c", holder="child")
+        "local" if local else "field", "alias", "obj", "port", file="a.c", line=1, holder="child")
     lines = ["void event(void) {"] + ["use(alias);"] * 20000 + ["}"]
     read = FieldRead("a.c", 2, "event", "child")
-    census = SimpleNamespace(fields={"alias": FieldRecord("alias", reads=[read] * 20000)})
+    census = SimpleNamespace(fields={"alias": FieldRecord(
+        "alias", reads=[read] * 20000,
+        writes=[FieldWrite("a.c", 1, "event", "child", "from_field:obj.port")],
+    )})
     span = FunctionSpan("event", 1, len(lines))
     # Public paths build this one whole-file index before collecting receipts;
     # measure discarded receipt work, not the parser/index's retained source.

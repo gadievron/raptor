@@ -880,11 +880,29 @@ def _post_event_reads(
     rec = census.fields.get(edge.name)
     if rec is None:
         return []
+    # A read of a freshly overwritten field is not a read of the captured
+    # alias. Without a path proof, any matching intervening write (including
+    # NULL and conditional writes) ends the receipted value's lifetime.
+    # Same-line ordering is ambiguous and therefore cannot donate a read.
+    captures = 0
+    cutoff = function_span.end + 1
+    for w in rec.writes:
+        if (w.file != edge.file or w.function != function_span.name
+                or w.owner != edge.holder
+                or not function_span.start <= w.line <= function_span.end):
+            continue
+        if w.line == edge.line:
+            captures += 1
+        elif w.line > edge.line:
+            cutoff = min(cutoff, w.line)
+    if captures != 1:
+        cutoff = edge.line
     out: list[dict[str, Any]] = []
     for r in rec.reads:
         if (r.file == edge.file and r.function == function_span.name
                 and r.owner == edge.holder
-                and function_span.start <= event_line < r.line <= function_span.end):
+                and function_span.start <= event_line < r.line <= function_span.end
+                and r.line < cutoff):
             out.append({
                 "file": r.file,
                 "line": r.line,
@@ -1085,10 +1103,13 @@ def _adjudicate_alias(
                 census_tier=census.tier,
             )
 
-    invalidation = _invalidation_receipt(
+    # Field NULL writes are subject to the same ordered value boundary as
+    # every other field write below. An unrelated/later NULL occurrence is
+    # not a refutation. Preserve the existing local-alias null scope.
+    invalidation = (_invalidation_receipt(
         edge, event["line"], function_span, segment, source_texts,
         census,
-    )
+    ) if edge.kind == "local" else None)
     if invalidation is not None:
         return AliasEvidence(
             outcome="refuted",
@@ -1130,7 +1151,8 @@ def _adjudicate_alias(
         return _inconclusive(
             REASON_HYPOTHESIS_UNBINDABLE,
             "no same-holder post-event read in this invocation; other-function "
-            "occurrences have no bound same-object call or escape path",
+            "occurrences have no bound same-object call or escape path, "
+            "and overwritten field values cannot donate the captured alias read",
             census_tier=census.tier,
         )
     if not reads:
@@ -1155,9 +1177,9 @@ def _adjudicate_alias(
             f"aliases {edge.owner}->{edge.owner_field} (assigned at "
             f"{edge.file}:{edge.line}); {event['verb']}() releases "
             f"{event.get('target_expr') or event['target']} at "
-            f"{file_path}:{event['line']} with "
-            f"the alias live (no invalidating write found), and the "
-            f"alias is read at {reads[0].get('file', file_path)}:"
+            f"{file_path}:{event['line']}; "
+            f"the alias has no matching intervening write before the "
+            f"observed read at {reads[0].get('file', file_path)}:"
             f"{reads[0]['line']}"
         ),
         rule_id=rule,
@@ -1167,11 +1189,10 @@ def _adjudicate_alias(
         event={**event, "function": function_span.name,
                "file": file_path},
         post_event_reads=reads,
-        # The receipt must describe the search that actually ran:
-        # event-function remainder plus census-recorded NULL writes —
-        # not a callee-body walk this module does not perform.
+        # Report the actual bounded search, never a callee-body walk.
         invalidation_search={
-            "scope": "event-function-remainder+census-null-writes",
+            "scope": ("event-function-field-writes-before-read" if edge.kind == "field"
+                      else "event-function-remainder+census-null-writes"),
             "found": None,
         },
     )
