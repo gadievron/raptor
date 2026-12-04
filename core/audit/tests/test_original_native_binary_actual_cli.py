@@ -37,8 +37,6 @@ from core.testing.audit_shutdown import isolated_audit_shutdown
 def owned_executable_bytes(tmp_path_factory):
     import shutil
     import subprocess
-    backend=Path('/usr/local/bin/analyzeHeadless')
-    assert backend.is_file(), 'selected native binary qualification requires installed analyzeHeadless'
     compiler=shutil.which('cc')
     assert compiler is not None, 'selected owned binary qualification requires real compiler'
     root=tmp_path_factory.mktemp('actual-cli-owned-binary')
@@ -69,6 +67,7 @@ def test_actual_cmd_run_binary_lifecycle_report_and_retirement(
     target.write_bytes(owned_executable_bytes)
     out=tmp_path/'run'
     backend=Path('/usr/local/bin/analyzeHeadless')
+    assert backend.is_file(), 'selected native binary qualification requires installed analyzeHeadless'
     # Start with no checklist: real cmd_run must launch the maintained
     # builder child (r2/objdump/nm DATA scheduling), then independently
     # acquire the selected Ghidra issuer inside the original pipeline.

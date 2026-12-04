@@ -274,7 +274,7 @@ def test_every_explicit_uv_cache_key_covers_project_lock_and_config():
 
 @pytest.mark.slow
 @pytest.mark.skipif(sys.platform != 'linux', reason='the tier image uses GNU sha256sum and Bash')
-@pytest.mark.parametrize('state', ['match', 'changed-lock', 'uv-config', 'missing-stamp', 'export-failure'])
+@pytest.mark.parametrize('state', ['match', 'changed-lock', 'uv-config', 'missing-stamp', 'base-only-stamp', 'export-failure'])
 def test_real_image_reconcile_guard_preserves_fresh_inputs_and_failures(tmp_path, state):
     if shutil.which('sha256sum') is None:
         pytest.skip('GNU sha256sum is required by the image workflow')
@@ -287,7 +287,9 @@ def test_real_image_reconcile_guard_preserves_fresh_inputs_and_failures(tmp_path
         (tmp_path / 'uv.lock').write_text('changed = true\n')
     elif state in ('uv-config', 'export-failure'):
         (tmp_path / 'uv.toml').write_text('# forces reconciliation\n')
-    elif state == 'missing-stamp':
+    elif state in ('missing-stamp', 'base-only-stamp'):
+        if state == 'base-only-stamp':
+            (tmp_path / 'base-only.hash').write_bytes(stamp.read_bytes())
         stamp.unlink()
     tools = tmp_path / 'bin'
     tools.mkdir()
@@ -305,7 +307,8 @@ if sys.argv[1] == 'export':
     block = workflow.split('      - name: Reconcile deps\n', 1)[1].split('      - name: Run tests\n', 1)[0]
     body = re.search(r'(?ms)^        run: \|\n((?:          [^\n]*\n|[ \t]*\n)+)', block)[1]
     import textwrap
-    command = textwrap.dedent(body).replace('/etc/raptor-ci-deps.hash', shlex.quote(str(stamp)))
+    command = textwrap.dedent(body).replace('/etc/raptor-ci-deps-grammars.hash', shlex.quote(str(stamp)))
+    command = command.replace('/etc/raptor-ci-deps.hash', shlex.quote(str(tmp_path / 'base-only.hash')))
     calls = tmp_path / 'calls.jsonl'
     env = dict(os.environ, PATH=str(tools) + os.pathsep + os.defpath, RUNNER_TEMP=str(tmp_path),
                OWNED_CALLS=str(calls), FAIL_EXPORT=str(state == 'export-failure').lower())
@@ -313,6 +316,9 @@ if sys.argv[1] == 'export':
                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10)
     assert result.returncode == (29 if state == 'export-failure' else 0), result.stderr
     observed = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
+    if observed:
+        assert observed[0] == ['export', '--locked', '--extra', 'grammars', '--no-hashes',
+                               '--output-file', str(tmp_path / 'tier-requirements.txt')]
     if state == 'match':
         assert observed == []
     elif state == 'export-failure':

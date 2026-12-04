@@ -264,6 +264,25 @@ class TestStructuredInstructorLeg:
             provider.client.close()
 
 
+@pytest.mark.parametrize("model", ["claude-sonnet-5", "claude-haiku-4-5-20251001"])
+def test_structured_without_optional_sdk_keeps_original_transport(provider, monkeypatch, model):
+    from core.llm import providers as P
+
+    monkeypatch.setattr(P, "ANTHROPIC_SDK_AVAILABLE", False)
+    monkeypatch.delattr(P, "anthropic", raising=False)
+    provider.config.model_name = model
+    observed = []
+    response = object()
+
+    def transport(*args, **kwargs):
+        observed.append((args, kwargs))
+        return response
+
+    monkeypatch.setattr(provider, "_generate_structured_transport", transport)
+    assert provider.generate_structured("owned", {}, stream=True) is response
+    assert observed == [(("owned", {}), {"system_prompt": None, "stream": True})]
+
+
 class TestPerCallOptIn:
     """``stream=True`` on a single call rides the streaming transport
     without the env knob — the caller knows its response is long

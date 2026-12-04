@@ -157,7 +157,7 @@ def test_mount_namespace_hides_config_contents_but_keeps_public_file(monkeypatch
     if not result.sandbox_info.get("mount_ns_active"):
         pytest.skip("mount-namespace lane was not available for this invocation")
     assert json.loads(result.stdout) == {"private_exposed": False, "public_readable": True}
-    assert "models config read protection:" in result.stderr
+    assert result.stderr == ""
     assert config.read_text() == "dummy-private-config"
     assert config.stat().st_mode & 0o777 == 0o600
 
@@ -258,3 +258,36 @@ def test_native_seatbelt_denies_config_through_broad_read_grant(monkeypatch, tmp
         assert streamer._stdout_closed is True
         assert streamer._proc.stdout is not None
         assert streamer._proc.stdout.closed
+
+
+@pytest.mark.parametrize("state", ["absent", "masked", "directory", "mount-error"])
+def test_config_mask_success_is_quiet_and_degradation_remains_visible(monkeypatch, tmp_path, state):
+    from core.sandbox import mount_ns
+
+    (tmp_path / 'run').mkdir()
+    config = tmp_path / 'models.json'
+    if state == 'directory':
+        config.mkdir()
+    elif state != 'absent':
+        config.write_bytes(b'owned dummy config')
+    warnings = []
+    mounts = []
+
+    def mount(*args):
+        mounts.append(args)
+        if state == 'mount-error':
+            raise PermissionError(13, 'owned mount refusal')
+
+    monkeypatch.setattr(mount_ns, '_mount', mount)
+    monkeypatch.setattr(mount_ns, 'warn_post_fork', warnings.append)
+    mount_ns._mask_protected_read_files(str(tmp_path), ['/models.json'])
+    assert len(mounts) == (1 if state in ('masked', 'mount-error') else 0)
+    if state in ('absent', 'masked'):
+        assert warnings == []
+    else:
+        assert b'unavailable=1' in warnings[-1]
+        if state == 'mount-error':
+            assert b'mask failed' in warnings[0]
+    if config.is_file():
+        assert config.read_bytes() == b'owned dummy config'
+    assert not (tmp_path / 'run/.models-config-mask').exists()

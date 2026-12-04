@@ -141,9 +141,9 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 COPY pyproject.toml uv.lock ./
 
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
-RUN uv export --locked --no-hashes | uv pip install --system -r - \
-    && sha256sum pyproject.toml uv.lock > /etc/raptor-ci-deps.hash
+RUN uv export --locked --extra grammars --no-hashes | uv pip install --system -r - \
+    && sha256sum pyproject.toml uv.lock > /etc/raptor-ci-deps-grammars.hash
 
 # Build-time smoke import: fail the IMAGE build (not downstream CI) if a
 # pinned dependency can't import on this base.
-RUN python -c "import pytest, requests, pydantic, yaml, bs4, z3, defusedxml, packaging, tabulate, typer, instructor"
+RUN python -c "import pytest, requests, pydantic, yaml, bs4, z3, defusedxml, packaging, tabulate, typer, instructor, tree_sitter_c, tree_sitter_go"

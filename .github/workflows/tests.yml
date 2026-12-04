@@ -662,6 +662,8 @@ jobs:
       - name: Restore or rebuild venv
         uses: ./.github/actions/setup-venv
         with:
+          cache-key-prefix: venv-grammars
+          uv-export-extra-args: --extra grammars
           save-on-rebuild: 'true'
 
       - name: Run SCA tests (group ${{ matrix.group }} of ${{ matrix.groups }})

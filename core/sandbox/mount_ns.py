@@ -1230,10 +1230,14 @@ def _mask_protected_read_files(root: str, paths: Iterable[str]) -> None:
             os.unlink(stub)
         except OSError:
             pass
-    warn_post_fork(
-        b"sandbox: models config read protection: masked=%d absent=%d unavailable=%d\n"
-        % (masked, absent, unavailable)
-    )
+    # Successful masking and already-absent files are quiet: stderr belongs
+    # to the child. Keep degraded protection visible, including non-regular
+    # paths which have no individual OSError warning above.
+    if unavailable:
+        warn_post_fork(
+            b"sandbox: models config read protection: masked=%d absent=%d unavailable=%d\n"
+            % (masked, absent, unavailable)
+        )
 
 
 def setup_mount_ns(target: str | None, output: str | None,

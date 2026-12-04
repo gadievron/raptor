@@ -3196,7 +3196,8 @@ class AnthropicProvider(LLMProvider):
             project_strict_schema, strict_tool_scope,
         )
         kwargs.pop("_native_strict_selected", None)
-        selected = native_haiku_surface(self, anthropic)
+        selected = (ANTHROPIC_SDK_AVAILABLE
+                    and native_haiku_surface(self, anthropic))
         if not selected:
             return self._generate_structured_transport(
                 prompt, schema, system_prompt=system_prompt, **kwargs)

@@ -81,18 +81,19 @@ jobs:
         with:
           persist-credentials: false
       - name: Reconcile deps
-        # Skip if the image's baked deps match the checkout's lockfile.
+        # Require the grammar profile as well as matching manifests.
+        # Older base-only images must reconcile even when hashes match.
         # The hash check short-circuits the common path.
         shell: bash
         run: |
           # uv.toml is not part of the baked image stamp. Its presence
           # requires a fresh export even when project/lock hashes match.
-          if [ ! -f uv.toml ] && [ -f /etc/raptor-ci-deps.hash ] && \
-             sha256sum -c /etc/raptor-ci-deps.hash --status; then
+          if [ ! -f uv.toml ] && [ -f /etc/raptor-ci-deps-grammars.hash ] && \
+             sha256sum -c /etc/raptor-ci-deps-grammars.hash --status; then
             echo "Image deps match checkout — skipping reconcile"
           else
             echo "Hash mismatch or missing — reconciling via uv"
-            uv export --locked --no-hashes --output-file "$RUNNER_TEMP/tier-requirements.txt"
+            uv export --locked --extra grammars --no-hashes --output-file "$RUNNER_TEMP/tier-requirements.txt"
             uv pip sync --system "$RUNNER_TEMP/tier-requirements.txt"
           fi
       - name: Install engine native tooling
@@ -229,7 +230,7 @@ jobs:
         # matching the image path's "system Python, no venv" model.
         shell: bash
         run: |
-          uv export --locked --no-hashes --output-file "$RUNNER_TEMP/tier-requirements.txt"
+          uv export --locked --extra grammars --no-hashes --output-file "$RUNNER_TEMP/tier-requirements.txt"
           uv pip sync --system "$RUNNER_TEMP/tier-requirements.txt"
       - name: Run tests
         env:

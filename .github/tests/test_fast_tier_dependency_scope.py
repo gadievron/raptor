@@ -63,3 +63,25 @@ def test_base_consumers_and_required_status_keep_dependencies():
     assert '      - deps\n' in barrier
     assert '"deps":' in barrier and "needs['deps'].result" in barrier
     assert re.search(r'^    if: always\(\)$', barrier, re.M)
+
+
+def test_sca_uses_the_locked_grammar_profile_for_function_reachability():
+    sca = _job('python-unit-tests-sca')
+    restore = sca.split('uses: ./.github/actions/setup-venv', 1)[1].split('      - name:', 1)[0]
+    assert 'cache-key-prefix: venv-grammars' in restore
+    assert 'uv-export-extra-args: --extra grammars' in restore
+
+
+def test_reusable_tiers_and_image_share_the_grammar_profile():
+    root = WORKFLOW.parents[2]
+    tier = (root / '.github/workflows/_tier.yml').read_text()
+    image, runner = tier.split('  image:\n', 1)[1].split('  runner:\n', 1)
+    for job in (image, runner):
+        assert 'uv export --locked --extra grammars --no-hashes' in job
+    reconcile = image.split('      - name: Reconcile deps\n', 1)[1].split('      - name:', 1)[0]
+    assert '/etc/raptor-ci-deps-grammars.hash' in reconcile
+    assert '/etc/raptor-ci-deps.hash' not in reconcile
+    dockerfile = (root / '.github/docker/ci-deps.Dockerfile').read_text()
+    assert 'uv export --locked --extra grammars --no-hashes' in dockerfile
+    assert 'sha256sum pyproject.toml uv.lock > /etc/raptor-ci-deps-grammars.hash' in dockerfile
+    assert 'tree_sitter_c, tree_sitter_go' in dockerfile
