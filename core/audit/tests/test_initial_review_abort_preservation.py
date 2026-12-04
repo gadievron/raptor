@@ -235,6 +235,7 @@ def test_private_module_view_owns_body_delegate_without_changing_shared_binding(
     assert orch._initial_review_replacement.get() is None
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("phase", ["current", "changed", "tallied"])
 def test_real_ack_before_tally_abort_keeps_one_consistent_current_assessment(
         sdk_clients, tmp_path, monkeypatch, phase):
