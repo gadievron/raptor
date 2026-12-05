@@ -1,6 +1,7 @@
 """Source conversion value loss is diagnostic, scoped and non-refuting."""
 
 import builtins
+import json
 from copy import deepcopy
 from dataclasses import asdict
 from types import SimpleNamespace
@@ -142,6 +143,35 @@ def test_standalone_assignment_keeps_candidate_and_diagnostic_receipt_contracts(
     assert result.details['oracle_scope'] == 'source-unsigned-conversion'
     assert not evidence_grade.is_verification_evidence(result.rule_id)
     assert is_non_refuting_smt_rule(result.rule_id)
+
+
+@pytest.fixture(scope='module')
+def assignment_worker_reply():
+    source = 'int Read(unsigned Value){unsigned char Small;if(Value>255){Small=Value;}return 0;}'
+    result = sweep._run_smt_verb_inner(file_path='unit.c', function_name='Read', verb=VERB,
+                                      source=source, hypothesis=CLAIM, integer_abi='lp64')
+    assert result.outcome == 'confirmed' and result.details['witness_validated']
+    assert result.details['checked_property'] == 'nonrepresentable-unsigned-assignment'
+    return source, json.loads(json.dumps(asdict(result)))
+
+
+@pytest.mark.parametrize('changed', [None, 'hypothesis_sha256', 'integer_abi', 'query_contract', 'sha256', 'function'])
+def test_parent_binds_the_serialized_assignment_receipt(assignment_worker_reply, changed):
+    source, reply = assignment_worker_reply
+    data = deepcopy(reply)
+    if changed:
+        data['details']['source_scope'][changed] = 'other'
+
+    def local_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if name == 'subproc_json' and level == 1:
+            return SimpleNamespace(run_json_child=lambda *a, **kw: data)
+        return builtins.__import__(name, globals, locals, fromlist, level)
+
+    view = module_function_view(sweep, import_hook=local_import)
+    result = view._smt_verb_in_subprocess(file_path='unit.c', function_name='Read', verb=VERB,
+                                        source=source, hypothesis=CLAIM, integer_abi='lp64')
+    assert result.outcome == ('confirmed' if changed is None else 'inconclusive')
+    assert bool(result.matches) is (changed is None)
 
 
 @pytest.mark.slow

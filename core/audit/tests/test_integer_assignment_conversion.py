@@ -102,6 +102,11 @@ def test_parameter_destination_is_not_local_storage():
     assert result['value_loss'] is None and not result['witness_validated']
 
 
+def test_plain_local_destination_shadowing_a_parameter_is_not_admitted():
+    result = probe('int Read(unsigned Value,unsigned char Small){{unsigned char Small;Small=Value;}return 0;}')
+    assert result['value_loss'] is None and not result['witness_validated']
+
+
 def test_assignment_extension_does_not_admit_a_redeclared_initializer():
     result = probe('int Read(unsigned Value){unsigned char Small=0;unsigned char Small=Value;return 0;}')
     assert result['value_loss'] is None and not result['witness_validated']

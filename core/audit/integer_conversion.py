@@ -140,6 +140,8 @@ def _binding(frame, incoming, destination, abi, language):
             _, declaration = record
             if declaration.type != 'declaration' or declaration.parent.type != 'compound_statement':
                 return None
+            if destination in visible_declarations(declaration, data, language=language):
+                return None  # this frame does not admit a shadowed destination
             declarators = declaration.children_by_field_name('declarator')
             if len(declarators) != 1:
                 return None
