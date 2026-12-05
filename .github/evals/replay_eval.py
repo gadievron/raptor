@@ -36,7 +36,11 @@ per-finding error handling swallows the raised miss into an
 error-status record), and leftover entries (the loop issued FEWER
 calls than the recorded run — a stage silently skipped). Case text
 quoted into failure reports is escaped and bounded: transcripts and
-findings derive from scanned-target material.
+findings derive from scanned-target material. Expectation comparison
+diagnostics use only ordinal positions: private expectation keys and
+values, replayed values and result error text are not quoted. Case
+directory names and other runner diagnostics remain a separate trust
+boundary; this is not a general-purpose private-case log exporter.
 """
 
 from __future__ import annotations
@@ -214,6 +218,39 @@ def run_analysis_loop(
     return {rec["finding_id"]: rec for rec in report["results"]}
 
 
+def _expectation_mismatches(
+    records: dict[str, dict[str, Any]], expected: dict[str, Any],
+) -> list[str]:
+    """Compare expectations without copying private data into diagnostics.
+
+    Ordinals locate an entry in the private expected mapping without
+    putting its keys, labels, replayed values or error payload in a
+    pytest/JUnit failure. Comparison semantics and partial-expectation
+    coverage are unchanged.
+    """
+    failures: list[str] = []
+    for finding_number, (finding_id, fields) in enumerate(
+        sorted(expected.items()), start=1,
+    ):
+        record = records.get(finding_id)
+        if record is None:
+            failures.append(
+                f"expected finding #{finding_number} produced no result record"
+            )
+            continue
+        if record.get("status") == "error":
+            failures.append(f"finding #{finding_number} errored")
+            continue
+        analysis = record.get("analysis") or {}
+        for field_number, (field, want) in enumerate(fields.items(), start=1):
+            if analysis.get(field) != want:
+                failures.append(
+                    f"verdict drift at finding #{finding_number}, "
+                    f"expected field #{field_number}"
+                )
+    return failures
+
+
 def run_replay_case(case_dir: Path, tmp_dir: Path) -> CaseResult:
     """Replay one case bundle and enforce its expectations.
 
@@ -270,31 +307,7 @@ def run_replay_case(case_dir: Path, tmp_dir: Path) -> CaseResult:
         )
     client = client_box[0]
     session = client.transcript_session
-    failures: list[str] = []
-
-    for finding_id, fields in sorted(expected.items()):
-        record = records.get(finding_id)
-        if record is None:
-            failures.append(
-                f"expected finding {_bounded(finding_id)} produced no "
-                f"result record"
-            )
-            continue
-        if record.get("status") == "error":
-            failures.append(
-                f"finding {_bounded(finding_id)} errored: "
-                f"{_bounded(record.get('error'))}"
-            )
-            continue
-        analysis = record.get("analysis") or {}
-        for field, want in fields.items():
-            got = analysis.get(field)
-            if got != want:
-                failures.append(
-                    f"verdict drift on {_bounded(finding_id)}."
-                    f"{_bounded(field)}: expected {_bounded(want)}, "
-                    f"replayed {_bounded(got)}"
-                )
+    failures = _expectation_mismatches(records, expected)
 
     if session.misses:
         failures.append(
