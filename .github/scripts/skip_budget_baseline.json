@@ -44,8 +44,8 @@
     "skips": 15
   },
   "nightly-default": {
-    "note": "Measured hosted-runner profile with the grammars extra: three full seeded collections reported 1671, 1675 and 1672 skips. Optional Coccinelle, SDK, evidence-kit and alternate-platform cases remain excluded; native image lanes cover their provisioned tools. No additional headroom.",
-    "skips": 1675
+    "note": "Measured hosted-runner grammars profile: three full seeded collections reported 1774, 1772 and 1772 skips. Optional Anthropic SDK, Ghidra raw-import, Coccinelle, Semgrep, evidence-kit and alternate-platform prerequisites remain unprovisioned. The census includes the intentional installed-core absence control and two observed host-proxy evidence skips; it does not establish native or proxy coverage. No additional headroom.",
+    "skips": 1774
   },
   "nightly-integration": {
     "note": "Measured hosted-runner grammars/web profile: 450 skips, predominantly optional Coccinelle and platform-specific acceptance. Pinned Coccinelle is exercised by the dedicated native image lanes. No additional headroom.",
