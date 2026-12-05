@@ -18,8 +18,10 @@ layer: providers see retries, fallbacks, and instructor re-asks as
 separate wire calls, but the pipeline's semantic unit is "one client
 call, one answer", and that is the unit an eval must replay. Consumers
 opt in at construction time through :func:`build_llm_client` (adopted by
-``core.llm.factory.get_client`` and the /analyze agent); no provider or
-``LLMClient`` internals are touched.
+``core.llm.factory.get_client`` and the /analyze agent). The base client's
+constructor recognizes the actual replay client/session implementation
+and skips transport discovery and egress startup for that mode; normal
+and recording construction retain their existing path.
 
 Replay is served exactly where a cache hit is served: before model
 resolution and provider dispatch. A replayed response therefore flows
@@ -27,9 +29,11 @@ through the same downstream handling a cached (i.e. previously live)
 response does — for structured calls that includes the strict schema
 floor (``unknown_response_fields``), and every consumer-side
 validation (``validate_structured_response`` etc.) runs unchanged.
-Replay mode is incapable of network or cost by construction: the
-override never reaches model resolution, and ``_get_provider`` is
-hard-blocked as belt-and-braces.
+Replay dispatch never reaches model resolution, and ``_get_provider``
+is hard-blocked as belt-and-braces. Replay construction also uses an
+inert configuration and skips transport discovery and egress startup.
+This does not establish process-wide network confinement or constrain
+earlier Python/SDK module imports.
 
 Keying
 ------
@@ -901,11 +905,38 @@ class TranscriptLLMClient(LLMClient):
         session: TranscriptRecorder | TranscriptReplayer,
         **kwargs: Any,
     ) -> None:
-        super().__init__(config, **kwargs)
         self.transcript_session = session
+        if isinstance(session, TranscriptReplayer):
+            if kwargs.get("catalog") is not None:
+                raise TranscriptError(
+                    "transcript replay does not use a live provider catalog"
+                )
+            # Do not resolve defaults or retain live routing/cache settings.
+            # Explicit construction avoids LLMConfig's model-discovery
+            # default factories when no configuration was supplied.
+            if config is None:
+                config = LLMConfig(
+                    primary_model=_REPLAY_PLACEHOLDER,
+                    fallback_models=[],
+                    enable_fallback=False,
+                    enable_caching=False,
+                    scorecard_enabled=False,
+                )
+            else:
+                config = replace(
+                    config,
+                    primary_model=_REPLAY_PLACEHOLDER,
+                    fallback_models=[],
+                    specialized_models={},
+                    enable_fallback=False,
+                    enable_caching=False,
+                    scorecard_enabled=False,
+                )
+        super().__init__(config, **kwargs)
 
     def _get_provider(self, model_config: ModelConfig) -> LLMProvider:
-        if self.transcript_session.mode == "replay":
+        if (isinstance(self.transcript_session, TranscriptReplayer)
+                or self.transcript_session.mode == "replay"):
             # Belt-and-braces: no internal or external path may reach
             # a provider in replay mode (replay = no network, no cost).
             raise TranscriptError(
@@ -967,6 +998,17 @@ class TranscriptLLMClient(LLMClient):
         return response
 
 
+def _replay_client_construction(client: LLMClient) -> bool:
+    """Select offline initialization for the real transcript replay path.
+
+    This is normal mode selection, not an attestation against hostile
+    Python code sharing this process. A plain client's seam marker does
+    not by itself disable its ordinary transport initialization.
+    """
+    return (isinstance(client, TranscriptLLMClient)
+            and isinstance(client.transcript_session, TranscriptReplayer))
+
+
 def build_llm_client(
     config: LLMConfig | None = None, **kwargs: Any,
 ) -> LLMClient:
@@ -984,17 +1026,6 @@ def build_llm_client(
     session = active_transcript()
     if session is None:
         return LLMClient(config, **kwargs)
-    if session.mode == "replay":
-        cfg = config if config is not None else LLMConfig(
-            primary_model=None, fallback_models=[],
-        )
-        if cfg.primary_model is None:
-            cfg = replace(
-                cfg,
-                primary_model=_REPLAY_PLACEHOLDER,
-                fallback_models=[],
-                enable_fallback=False,
-                enable_caching=False,
-            )
-        return TranscriptLLMClient(cfg, session=session, **kwargs)
+    # The seam constructor owns replay normalization for both the builder
+    # and direct TranscriptLLMClient callers. Record mode is unchanged.
     return TranscriptLLMClient(config, session=session, **kwargs)

@@ -1739,6 +1739,12 @@ class LLMClient:
             caller = sys._getframe(1).f_globals.get("__name__", "<unknown>")
             fence_bare_client_construction(caller)
 
+        # A replay client consumes a transcript before model resolution.
+        # Select that mode from its actual client/session implementations,
+        # not the seam marker alone or a caller-supplied skip-probe flag.
+        from .transcript import _replay_client_construction
+        replay_construction = _replay_client_construction(self)
+
         if config is not None:
             self.config = config
         elif pinned_model is not None:
@@ -1854,7 +1860,7 @@ class LLMClient:
         # telemetry, not just a quiet-mode-suppressible warning — and
         # a fail-closed abort when RAPTOR_LLM_EGRESS_STRICT is set.
         from .egress import enable_llm_egress_or_degrade
-        if catalog is None:
+        if catalog is None and not replay_construction:
             enable_llm_egress_or_degrade(self.config)
 
         # HEALTH CHECK: Warn if no API keys configured. When the
@@ -1863,7 +1869,10 @@ class LLMClient:
         # anyway and sent operators chasing API keys while dispatches
         # were succeeding through the CLI. Say what is actually true.
         from .detection import detect_llm_availability
-        availability = detect_llm_availability() if catalog is None else None
+        availability = (
+            detect_llm_availability()
+            if catalog is None and not replay_construction else None
+        )
         # Once per PROCESS, not per client: transports that spawn a
         # client per call (claude CLI) otherwise print this banner on
         # every worker call.
