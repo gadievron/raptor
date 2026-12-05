@@ -288,19 +288,37 @@ def test_alternate_native_parse_budget_refuses_without_partial_authority(tmp_pat
 
 
 def test_missing_alternate_grammar_retains_unavailable_reply():
-    pytest.importorskip("tree_sitter")
     from types import ModuleType
     from core.testing.module_views import scoped_function_imports
 
     imports = ModuleType("importlib")
+    core = ModuleType("tree_sitter")
     calls = []
+    def forbidden(*args):
+        pytest.fail("missing grammar must refuse before constructing a parser or language")
+    core.Parser = core.Language = forbidden
     def unavailable(name):
         calls.append(name)
         raise ModuleNotFoundError("owned optional grammar absence", name=name)
     imports.import_module = unavailable
-    with scoped_function_imports(child, ["_alternate"], {"importlib": imports}):
+    with scoped_function_imports(child, ["_alternate"], {
+        "importlib": imports, "tree_sitter": core,
+    }):
         reply = child._alternate(SOURCE, REQUEST_ID, "source-parse-failed")
     assert calls == ["tree_sitter_python"]
+    assert reply["backend"] == "none"
+    assert reply["source_sha256"] == hashlib.sha256(SOURCE).hexdigest()
+    assert reply["losses"] == ["source-parse-failed", "alternate-parser-unavailable"]
+    assert not reply["syntax_complete"] and not reply["semantic_authority"]
+    assert reply["definitions"] == reply["handlers"] == reply["raises"] == []
+
+
+def test_base_profile_without_tree_sitter_core_retains_unavailable_reply():
+    from importlib.util import find_spec
+
+    if find_spec("tree_sitter") is not None:
+        pytest.skip("actual base-profile core absence requires tree_sitter to be uninstalled")
+    reply = child._alternate(SOURCE, REQUEST_ID, "source-parse-failed")
     assert reply["backend"] == "none"
     assert reply["source_sha256"] == hashlib.sha256(SOURCE).hexdigest()
     assert reply["losses"] == ["source-parse-failed", "alternate-parser-unavailable"]
