@@ -285,6 +285,16 @@ class GoNarrowingGuardContext(NarrowingGuardContext):
                 return False
             if statement.start_byte >= target.start_byte:
                 break
+            if statement.type == "if_statement":
+                condition = statement.child_by_field_name("condition")
+                if (statement.child_by_field_name("initializer") is not None
+                        or statement.child_by_field_name("alternative") is not None
+                        or self._effects(condition, variable)):
+                    return False
+                # Effects confined to a proven exiting arm cannot change the
+                # value reaching this later return on the fallthrough path.
+                if self._returns(statement.child_by_field_name("consequence")):
+                    continue
             if statement.type == "return_statement" or self._effects(statement, variable):
                 return False
         return False

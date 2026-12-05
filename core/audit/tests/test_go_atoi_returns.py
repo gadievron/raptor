@@ -221,3 +221,34 @@ def test_parser_error_preserves_legacy_assignment_positive():
     text = source("narrowed := uint32(v)", returned="narrowed")
     expected = check_integer_narrowing(text, language="go").to_dict()
     assert check_integer_narrowing(text + "func {", language="go").to_dict() == expected
+
+
+def test_multiline_returns_keep_distinct_guard_paths():
+    text = source("if v >= 0 && v <= 4294967295 {\n return uint32(v)\n }")
+    result = check_integer_narrowing(text, language="go")
+    assert result.narrowing_found
+    assert result.assign_line == 8
+
+
+@pytest.mark.parametrize("prefix", [
+    "if enabled { v = 1 }",
+    "if enabled { unknown() }",
+    "if enabled { v = replacement() }",
+    "if enabled { if ready { return 0 }; v = 1 }",
+    "if enabled { if ready { return 0 }; unknown() }",
+    "if unknown() { return uint32(v) }",
+    "if x := unknown(); x { return uint32(v) }",
+    "if x := true; x { return uint32(v) }",
+    "if v >= 0 && v <= 4294967295 { return uint32(v) } else { v = 1 }",
+    "if v >= 0 && v <= 4294967295 { return uint32(v) } else { unknown() }",
+    "if v >= 0 && v <= 4294967295 { return uint32(v) } else {}",
+])
+def test_prior_branch_reaching_effects_and_ambiguous_conditions_refuse(prefix):
+    assert not check_integer_narrowing(source(prefix), language="go").narrowing_found
+
+
+def test_effects_exclusively_in_exiting_arm_do_not_mutate_fallthrough():
+    text = source("if enabled { v = replacement(); return uint32(v) }")
+    result = check_integer_narrowing(text, language="go")
+    assert result.narrowing_found
+    assert result.assign_line == 6
