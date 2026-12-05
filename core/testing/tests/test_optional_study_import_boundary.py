@@ -61,6 +61,20 @@ def test_full_absence_remains_a_real_import_error_without_installing_a_module():
     assert FULL_MODULE not in sys.modules
 
 
+@pytest.mark.parametrize("config", [
+    SimpleNamespace(),
+    SimpleNamespace(_knowledge_checkpoint_policy=None),
+    SimpleNamespace(_knowledge_checkpoint_policy=1),
+    SimpleNamespace(_knowledge_checkpoint_policy="full-v1"),
+])
+def test_core_missing_or_changed_policy_refuses_before_delegate(config):
+    def forbidden(*args):
+        pytest.fail("invalid CORE policy must not import or delegate")
+    runtime = SimpleNamespace(original_source_study_dispatch_current=forbidden)
+    controller = SimpleNamespace(_policy_domain="bc63-core-v1", config=config)
+    assert predicate(forbidden)(runtime, controller)(object(), object()) is False
+
+
 @pytest.mark.parametrize("module_path", [None, "owned-optional.py"])
 def test_present_namespace_without_predicate_keeps_from_import_error(module_path):
     calls = []
@@ -76,7 +90,7 @@ def test_present_namespace_without_predicate_keeps_from_import_error(module_path
     assert FULL_MODULE not in sys.modules
 
 
-@pytest.mark.parametrize("error_type", [ImportError, AttributeError])
+@pytest.mark.parametrize("error_type", [ImportError, AttributeError, KeyboardInterrupt, SystemExit])
 def test_module_initialization_errors_propagate_without_export_translation(error_type):
     failure = error_type("owned initialization failure")
     def load(name, package):
@@ -98,7 +112,9 @@ def test_present_noncallable_export_still_fails_only_on_delegation():
         current(object(), object())
 
 
-@pytest.mark.parametrize("error_type", [None, OSError, ImportError, AttributeError])
+@pytest.mark.parametrize("error_type", [
+    None, OSError, ImportError, AttributeError, KeyboardInterrupt, SystemExit,
+])
 def test_full_lookup_delegates_the_selected_callable_and_propagates_its_error(error_type):
     calls = []
     failure = error_type("owned predicate refusal") if error_type else None
@@ -122,9 +138,10 @@ def test_full_lookup_delegates_the_selected_callable_and_propagates_its_error(er
     else:
         assert current(requests, object()) is value
     assert calls == [(runtime, requests)]
-    config._knowledge_checkpoint_policy = "bc63-core-v1"
-    assert current(requests, object()) is False
-    assert calls == [(runtime, requests)]
+    for changed_policy in ("bc63-core-v1", None, 1):
+        config._knowledge_checkpoint_policy = changed_policy
+        assert current(requests, object()) is False
+        assert calls == [(runtime, requests)]
     assert FULL_MODULE not in sys.modules
 
 
