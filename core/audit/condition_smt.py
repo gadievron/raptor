@@ -4508,20 +4508,11 @@ _GO_ATOI_RE = re.compile(
     r"\b(\w+)\s*(?:,\s*\w+\s*)?(?::?=)\s*strconv\.(?:Atoi|ParseInt|ParseUint)\s*\("
 )
 
-# One branch per RHS shape (math token or bare word), each gating
-# its own trailing whitespace: the naive
-# ``\s*(?:math\.Max|math\.Min)?\w*\s*\{`` chained whitespace spans
-# around two optional atoms — quadratic on an if-line ending in a
-# whitespace run with no brace. Same match set.
-_GO_BOUNDS_CHECK_RE = re.compile(
-    r"if\s+\w+\s*[<>]=?\s*(?:(?:math\.Max|math\.Min)\w*\s*|\w+\s*)?\{"
-    r"|if\s+\w+\s*<\s*0\s*(?:\|\||&&)"
-    r"|if\s+\w+\s*>\s*math\.Max"
-)
-
-
 def _check_integer_narrowing_go(lines: list[str]) -> IntegerNarrowingResult:
     """Go-specific integer narrowing via explicit type casts."""
+    from .go_narrowing_guards import GoNarrowingGuardContext
+
+    guards = GoNarrowingGuardContext("\n".join(lines))
     wide_vars: dict[str, tuple[str, int]] = {}
 
     for i, line in enumerate(lines):
@@ -4552,24 +4543,12 @@ def _check_integer_narrowing_go(lines: list[str]) -> IntegerNarrowingResult:
         if src_width <= dest_width:
             continue
 
-        has_check = False
-        for j in range(max(0, i - 15), i):
-            # Bounded gap: the check operator sits on the same line
-            # as the variable; 500 chars sits far above real lines
-            # while an unbounded gap re-scans hostile long lines
-            # from every variable occurrence — quadratic.
-            if re.search(
-                rf"\b{re.escape(src_var)}\b.{{0,500}}[<>]=?\s*(?:math\.Max|0\b|\d{{4,}})",
-                lines[j],
-            ):
-                has_check = True
-                break
-            if _GO_BOUNDS_CHECK_RE.search(lines[j]) and re.search(
-                rf"\b{re.escape(src_var)}\b", lines[j],
-            ):
-                has_check = True
-                break
-        if has_check:
+        unsigned = dest_type.startswith("uint") or dest_type in {"byte", "uintptr"}
+        dest_range = ((0, (1 << dest_width) - 1) if unsigned
+                      else (-(1 << (dest_width - 1)), (1 << (dest_width - 1)) - 1))
+        if guards.protects(line=i, variable=src_var, destination_type=dest_type,
+                           source_range=(-(1 << (src_width - 1)), (1 << (src_width - 1)) - 1),
+                           dest_range=dest_range):
             continue
 
         return IntegerNarrowingResult(
@@ -4582,7 +4561,8 @@ def _check_integer_narrowing_go(lines: list[str]) -> IntegerNarrowingResult:
             reasoning=(
                 f"'{src_var}' ({src_type}, {src_width}-bit) narrowed "
                 f"to {dest_type} ({dest_width}-bit) via explicit cast "
-                f"at line {i + 1} without bounds check"
+                f"at line {i + 1} without a recognized stable full-range guard "
+                f"under the diagnostic {src_width}-bit int model"
             ),
         )
 
