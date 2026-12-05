@@ -501,19 +501,52 @@ def format_report(
     return "\n".join(lines)
 
 
+def _index_diff_rows(
+    rows: list[dict[str, Any]], run_name: str,
+) -> dict[str, dict[str, Any]]:
+    """Require a single observation per function before comparing runs."""
+    indexed: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        fid = row.get("function_id")
+        model = row.get("model")
+        if not isinstance(fid, str) or not fid.strip():
+            raise ValueError(f"{run_name} run has an invalid function_id")
+        # Older rows omit model; the runner also represents its default
+        # model as None or an empty string. These share the legacy bucket.
+        if model is None:
+            model = ""
+        if not isinstance(model, str):
+            raise ValueError(f"{run_name} run has an invalid model")
+        key = fid
+        if key in indexed:
+            raise ValueError(
+                f"{run_name} run has ambiguous repeated function observations; "
+                "select one observation per function before comparing runs",
+            )
+        indexed[key] = row
+    return indexed
+
+
 def diff_runs(
     before: list[dict[str, Any]],
     after: list[dict[str, Any]],
 ) -> str:
-    """Show functions that changed classification between runs."""
-    before_map = {r["function_id"]: r for r in before}
-    after_map = {r["function_id"]: r for r in after}
+    """Show functions that changed classification between runs.
+
+    Each function must occur at most once in each run, even across models.
+    Different models across runs remain comparable. Added or removed
+    functions and expectation-only changes are outside
+    this view. Direction is relative to the before row's expectation; this
+    is not a completeness check or a count of distinct corrected cases.
+    """
+    before_map = _index_diff_rows(before, "before")
+    after_map = _index_diff_rows(after, "after")
 
     lines = []
     all_ids = sorted(set(before_map) | set(after_map))
-    for fid in all_ids:
-        b = before_map.get(fid)
-        a = after_map.get(fid)
+    for identity in all_ids:
+        b = before_map.get(identity)
+        a = after_map.get(identity)
         if b is None or a is None:
             continue
         if b["actual"] != a["actual"]:
@@ -525,8 +558,10 @@ def diff_runs(
                 direction = "improved"
             else:
                 direction = "regressed"
+            fid = identity
             lines.append(
-                f"  {fid}: {b['actual']} -> {a['actual']} "
+                f"  {sanitise_for_terminal(fid)}: "
+                f"{b['actual']} -> {a['actual']} "
                 f"({direction}, expected={expected})"
             )
 
