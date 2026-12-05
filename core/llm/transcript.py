@@ -907,10 +907,10 @@ class TranscriptLLMClient(LLMClient):
     ) -> None:
         self.transcript_session = session
         if isinstance(session, TranscriptReplayer):
-            if kwargs.get("catalog") is not None:
-                raise TranscriptError(
-                    "transcript replay does not use a live provider catalog"
-                )
+            # Keyless workers pass their public routing catalogue through the
+            # shared constructor. Replay serves the recorded response instead
+            # of retaining or validating that live provider routing state.
+            kwargs.pop("catalog", None)
             # Do not resolve defaults or retain live routing/cache settings.
             # Explicit construction avoids LLMConfig's model-discovery
             # default factories when no configuration was supplied.

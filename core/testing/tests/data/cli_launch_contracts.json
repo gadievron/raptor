@@ -12,6 +12,8 @@
     ".claude/skills/oss-forensics/github-evidence-kit/tests/test_integration.py": "e3e98a4128fb296ade327e627d5eb0e913521cdbd2db1f0ab43261d70ed958d9",
     ".claude/skills/oss-forensics/github-evidence-kit/tests/test_root_conftest_bridge.py": "a8a0a240e86b0dbce91bbe5bbff1189a0d27200ed37b062459af7a25c5a8df41",
     ".devcontainer/test_devcontainer.py": "00c05a56b81f19a6fe0bd9890c0bee220f3c2954d70dd69e48770c6cc0f2ab62",
+    ".github/evals/test_replay_eval_diagnostics.py": "c43e4f6f8a5553389bf6b09e888d64929ce5b431f4554b600593f8497feb6e91",
+    ".github/evals/test_replay_offline_initialization.py": "17b3711ad57a1455559b972ed6af9851aa44ec8a7eea537c6ee0b50346a6b920",
     ".github/scripts/check_launch_contracts.py": "0678673af7619347e2ee65939e61b8c994102d9e556ef98bef5bb68313489b30",
     ".github/scripts/check_mypy_universe.py": "51bb12f49fcaf62eedbe6e943bc19142600091d29b7b746965e72b7bd00297e2",
     ".github/scripts/check_node_release.py": "4431eeffdf7a7b2e0c123afef40702d8bf57fe81a3546bf42654e1e028a917c9",
@@ -52904,6 +52906,22 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Owned temporary stale CHECKED_HASH bytecode regression delegates through the original _python helper with explicit -I/-B; current owned probe source is read without replacing its stale cache. ROOT monkeypatch is restored; no host target, standalone CLI isolation or additional grants claimed."
+    },
+    {
+      "path": ".github/evals/test_replay_eval_diagnostics.py",
+      "scope": "replay_eval",
+      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Module-scoped synthetic-control fixture loads the maintained public replay_eval.py runner in process. It owns a distinct sys.modules slot, restores its exact prior binding on success or failure, and executes within a copied sys.path whose prior object is restored. The runner import defines helpers and constants without discovering private cases or running the evaluation pipeline. Test bodies use only synthetic dictionaries or owned dummy configuration/transcripts; this loader contract does not qualify provider startup, private-case execution or general transcript privacy."
+    },
+    {
+      "path": ".github/evals/test_replay_offline_initialization.py",
+      "scope": "replay_eval",
+      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Module-scoped synthetic-control fixture loads the maintained public replay_eval.py runner in process. It owns a distinct sys.modules slot, restores its exact prior binding on success or failure, and executes within a copied sys.path whose prior object is restored. The runner import defines helpers and constants without discovering private cases or running the evaluation pipeline. Test bodies use only synthetic dictionaries or owned dummy configuration/transcripts; this loader contract does not qualify provider startup, private-case execution or general transcript privacy."
     }
   ],
   "shell_routers": {

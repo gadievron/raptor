@@ -24,6 +24,7 @@ class _Provider(LLMProvider):
 @pytest.fixture
 def catalog_client(monkeypatch):
     from core.llm import client, config, detection, egress
+    from core.testing.module_state import isolated_module_state
 
     def no_discovery(*args, **kwargs):
         pytest.fail("catalog worker attempted setup discovery")
@@ -44,7 +45,11 @@ def catalog_client(monkeypatch):
         config = llm_config_from_catalog(public, public.routes[0].route_id)
         return LLMClient(config, catalog=public), public
 
-    return build
+    with isolated_module_state(client, {
+        "_MODEL_BANNER_SHOWN": False,
+        "_TRANSPORT_BANNER_SHOWN": False,
+    }):
+        yield build
 
 
 @pytest.mark.parametrize("provider", ["anthropic", "gemini"])
@@ -105,11 +110,31 @@ def test_ask_worker_records_and_replays_without_provider_dispatch(catalog_client
     def no_provider(*args, **kwargs):
         pytest.fail("replaying the keyless worker dispatched a provider")
 
+    replay_clients = []
+    original_build = transcript.build_llm_client
+
+    def capture_replay_client(*args, **kwargs):
+        replay_client = original_build(*args, **kwargs)
+        replay_clients.append(replay_client)
+        return replay_client
+
     monkeypatch.setattr(client, "create_provider", no_provider)
+    monkeypatch.setattr(transcript, "build_llm_client", capture_replay_client)
     monkeypatch.setenv("RAPTOR_LLM_TRANSCRIPT", f"replay:{path}")
     with isolated_module_state(transcript, {"_active": None, "_active_resolved": False},
                                lock=transcript._active_lock):
         replayed = execute_request(public, raw)
+    assert len(replay_clients) == 1
+    replay_client = replay_clients[0]
+    assert type(replay_client) is transcript.TranscriptLLMClient
+    assert replay_client._catalog is None
+    assert replay_client.providers == {}
+    assert replay_client.config.primary_model.provider == "replay"
+    assert replay_client.config.fallback_models == []
+    assert replay_client.config.specialized_models == {}
+    assert replay_client.config.enable_caching is False
+    assert replay_client.config.enable_fallback is False
+    assert replay_client.config.scorecard_enabled is False
     assert replayed.content == recorded.content
     assert replayed.model == recorded.model
     assert replayed.provider == recorded.provider
