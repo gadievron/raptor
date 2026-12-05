@@ -376,22 +376,24 @@ jobs:
           pr_num=$(gh pr list \
             --repo "$GITHUB_REPOSITORY" \
             --head "$BRANCH" \
+            --base main \
             --state open \
             --json number \
             --jq '.[0].number // empty')
           if [[ -n "$pr_num" ]]; then
             gh pr edit --repo "$GITHUB_REPOSITORY" "$pr_num" --body "$BODY"
             echo "Updated existing PR #$pr_num"
+            pr_ref="$pr_num"
           else
-            gh pr create \
+            pr_ref=$(gh pr create \
               --repo "$GITHUB_REPOSITORY" \
               --base main \
               --head "$BRANCH" \
               --title "chore(sca): refresh stress-sweep baseline" \
-              --body "$BODY"
+              --body "$BODY")
           fi
           for lbl in automated sca; do
-            gh pr edit --repo "$GITHUB_REPOSITORY" "$BRANCH" --add-label "$lbl" 2>/dev/null \
+            gh pr edit --repo "$GITHUB_REPOSITORY" "$pr_ref" --add-label "$lbl" 2>/dev/null \
               || echo "label '$lbl' not in repo; skipping"
           done
 

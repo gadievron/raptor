@@ -236,10 +236,8 @@ jobs:
         if: steps.diff.outputs.changed == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # ``gh`` is GitHub's first-party CLI, pre-installed on
-        # ubuntu-latest runners. ``gh pr create`` no-ops when a PR
-        # already exists for the branch — we then fall through to
-        # ``gh pr edit`` to refresh the body.
+        # Reuse only an open PR targeting main; closed PRs do not
+        # reserve the refresh branch for later runs.
         run: |
           set -eu
           BRANCH="auto/sca-calibration-refresh"
@@ -285,19 +283,26 @@ jobs:
           - [ ] Validation verdict above did not regress vs the prior snapshot (a validated_v1 -> needs_retune flip is exactly what this review exists to catch)
           EOF
           } > "$RUNNER_TEMP/pr-body.md"
-          # Idempotent create-or-update: ``gh pr create`` exits non-zero
-          # when a PR for the branch already exists — fall through to
-          # ``gh pr edit`` to refresh the body. (Labels applied below.)
           # --repo pins the running repo: without it gh defaults the base
           # repo to the upstream parent on a fork, so a manual fork run would
           # target (and fail against) the parent instead of the fork.
-          if ! gh pr create \
-                --repo "$GITHUB_REPOSITORY" \
-                --base main \
-                --head "$BRANCH" \
-                --title "chore(sca): refresh calibration corpus" \
-                --body-file "$RUNNER_TEMP/pr-body.md" 2>/dev/null; then
-            gh pr edit --repo "$GITHUB_REPOSITORY" "$BRANCH" --body-file "$RUNNER_TEMP/pr-body.md"
+          pr_num=$(gh pr list \
+            --repo "$GITHUB_REPOSITORY" \
+            --head "$BRANCH" \
+            --base main \
+            --state open \
+            --json number \
+            --jq '.[0].number // empty')
+          if [[ -n "$pr_num" ]]; then
+            pr_ref="$pr_num"
+            gh pr edit --repo "$GITHUB_REPOSITORY" "$pr_ref" --body-file "$RUNNER_TEMP/pr-body.md"
+          else
+            pr_ref=$(gh pr create \
+              --repo "$GITHUB_REPOSITORY" \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore(sca): refresh calibration corpus" \
+              --body-file "$RUNNER_TEMP/pr-body.md")
           fi
           # Labels best-effort (see sca-self-bump): pull-requests:write
           # applies EXISTING labels but can't create them, and
@@ -305,7 +310,7 @@ jobs:
           # (which killed this step in run #3). Create the canonical
           # labels once under Settings → Labels to auto-apply them.
           for lbl in automated sca data-refresh; do
-            gh pr edit --repo "$GITHUB_REPOSITORY" "$BRANCH" --add-label "$lbl" 2>/dev/null \
+            gh pr edit --repo "$GITHUB_REPOSITORY" "$pr_ref" --add-label "$lbl" 2>/dev/null \
               || echo "label '$lbl' not in repo; skipping (create it under Settings → Labels to auto-apply)"
           done
 

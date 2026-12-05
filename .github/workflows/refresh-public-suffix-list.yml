@@ -83,9 +83,9 @@ jobs:
           # bare --force silently clobbers a concurrent operator fix
           # pushed to the refresh branch between runs.
           git push --force-with-lease origin "HEAD:refs/heads/$branch"
-          existing=$(gh pr list --repo "$REPO" --head "$branch" --json number --jq '.[0].number // empty')
+          existing=$(gh pr list --repo "$REPO" --head "$branch" --base main --state open --json number --jq '.[0].number // empty')
           if [ -z "$existing" ]; then
-            pr_url=$(gh pr create --repo "$REPO" --head "$branch" \
+            pr_url=$(gh pr create --repo "$REPO" --head "$branch" --base main \
               --title 'chore(security): refresh Public Suffix List' \
               --body-file "$summary")
             status=created
@@ -97,7 +97,7 @@ jobs:
           printf '\nPR %s: %s\n' "$status" "$pr_url" >> "$GITHUB_STEP_SUMMARY"
           # Match the sibling refresh workflows: unavailable labels are nonfatal.
           for label in automated data-refresh; do
-            if gh pr edit --repo "$REPO" "$branch" --add-label "$label" 2>/dev/null; then
+            if gh pr edit --repo "$REPO" "$pr_url" --add-label "$label" 2>/dev/null; then
               printf -- '- Label `%s`: applied\n' "$label" >> "$GITHUB_STEP_SUMMARY"
             else
               printf -- '- Label `%s`: could not apply; refresh PR retained\n' "$label" >> "$GITHUB_STEP_SUMMARY"

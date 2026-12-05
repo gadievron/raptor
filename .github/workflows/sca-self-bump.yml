@@ -389,6 +389,7 @@ jobs:
           pr_num=$(gh pr list \
             --repo "$GITHUB_REPOSITORY" \
             --head sca-self-bump \
+            --base main \
             --state open \
             --json number \
             --jq '.[0].number // empty')

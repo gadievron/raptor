@@ -151,6 +151,7 @@
     ".github/tests/test_ubuntu_apt_fallback.py": "b417b4f836b316327432d79dd1e68ea47c434d4ab585142986a425d74e552a5a",
     ".github/tests/test_use_system_node.py": "dbb2861e0b135ef93d6cf101c976d76e632424556f679f8ccfa65a3c0d4d869e",
     ".github/tests/test_wall_budget_marker.py": "ee0b97df7553b2962c235233c5709a395e30c3a08df3556715bc7c514e56d1be",
+    ".github/tests/test_workflow_open_pr_selection.py": "4060afc022b2926b9d52c6a3d023e7e78c880b47873f050ed8a3b966e788f15f",
     ".github/tests/test_wrapper_fixture_collection.py": "672db7e98b81f2f1215cbef8dcdbf6c783b19f401f7f3cbd1dd3aedb351ae421",
     ".github/tests/test_wrapper_runner_environment.py": "0cb9551c097208d5e2bf9ff0a20b8a93d79985586607207c032ebd95b6499dc9",
     ".github/tests/test_wrapper_runner_parallelism.py": "58dad669bb326014914297cde0ad95765ec3ab5a3c16d8a0a14ed2bf511368d6",
@@ -8330,6 +8331,14 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_wall_budget_marker.py:_run_nested: Nested pytest exercises root report hooks with explicit owned HOME/registry/XDG, LLM tripwire and worker plugins; it is not internal CLI bootstrap."
+    },
+    {
+      "path": ".github/tests/test_workflow_open_pr_selection.py",
+      "scope": "test_auto_pr_selection_uses_only_open_matching_request",
+      "signature": "6274d5c1f6643670a5c46b7b8f8420cd047b81f4070450918dcec211f0ed147d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Exercise auto-PR workflow shell selections with a private fake gh, synthetic PR rows, an explicit environment and a bounded timeout; no remote GitHub operation."
     },
     {
       "path": ".github/tests/test_wrapper_fixture_collection.py",

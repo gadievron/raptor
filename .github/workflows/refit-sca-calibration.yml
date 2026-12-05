@@ -253,19 +253,27 @@ jobs:
           # --repo pins the running repo: without it gh defaults the base
           # repo to the upstream parent on a fork, so a manual fork run would
           # target (and fail against) the parent instead of the fork.
-          if ! gh pr view --repo "$GITHUB_REPOSITORY" "$BRANCH" >/dev/null 2>&1; then
-            gh pr create \
+          pr_num=$(gh pr list \
+            --repo "$GITHUB_REPOSITORY" \
+            --head "$BRANCH" \
+            --base main \
+            --state open \
+            --json number \
+            --jq '.[0].number // empty')
+          if [[ -n "$pr_num" ]]; then
+            pr_ref="$pr_num"
+            gh pr edit --repo "$GITHUB_REPOSITORY" "$pr_ref" --body "$BODY"
+          else
+            pr_ref=$(gh pr create \
               --repo "$GITHUB_REPOSITORY" \
               --base main \
               --head "$BRANCH" \
               --title "chore(sca): refit risk-score multipliers" \
-              --body "$BODY"
-          else
-            gh pr edit --repo "$GITHUB_REPOSITORY" "$BRANCH" --body "$BODY"
+              --body "$BODY")
           fi
           # Labels best-effort (see sca-self-bump): a missing label must
           # never block the PR. Create them once under Settings → Labels.
           for lbl in automated sca; do
-            gh pr edit --repo "$GITHUB_REPOSITORY" "$BRANCH" --add-label "$lbl" 2>/dev/null \
+            gh pr edit --repo "$GITHUB_REPOSITORY" "$pr_ref" --add-label "$lbl" 2>/dev/null \
               || echo "label '$lbl' not in repo; skipping (create it under Settings → Labels to auto-apply)"
           done
