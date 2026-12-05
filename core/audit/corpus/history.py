@@ -490,10 +490,31 @@ def _latest_labels(
     run: dict[str, Any],
     labels_by_run: dict[str, list[dict[str, Any]]],
 ) -> dict[str, dict[str, Any]]:
-    """Latest label record per function_id for one run."""
+    """Latest record per function, refusing ambiguous multi-model histories.
+
+    Reused run IDs retain their latest observation for the same model and
+    function. Reports are function comparisons (including model changes
+    between distinct runs), so a run containing different models for one
+    function requires an explicit observation selection before reporting.
+    Stored records are never removed or rewritten by this adapter.
+    """
     out: dict[str, dict[str, Any]] = {}
+    models: dict[str, str] = {}
     for rec in labels_by_run.get(run.get("run_id", ""), []):
-        out[rec["function_id"]] = rec
+        fid = rec["function_id"]
+        model = rec.get("model")
+        # Legacy missing/null/empty models share the default identity.
+        if model is None:
+            model = ""
+        if not isinstance(model, str):
+            raise ValueError("history run has an invalid model identity")
+        if fid in models and models[fid] != model:
+            raise ValueError(
+                "history run has multiple models for one function; "
+                "select one model observation per function before reporting",
+            )
+        models[fid] = model
+        out[fid] = rec
     return out
 
 
@@ -1294,12 +1315,21 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "trend":
-        report = format_trend(args.function_id, runs, labels_by_run)
+        try:
+            report = format_trend(args.function_id, runs, labels_by_run)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
         print(report)
         return 0 if not report.startswith("No history") else 1
 
     if args.cmd == "stability":
-        print(format_stability(stability_groups(runs, labels_by_run)))
+        try:
+            report = format_stability(stability_groups(runs, labels_by_run))
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        print(report)
         return 0
 
     return 1  # pragma: no cover — argparse enforces the choices
