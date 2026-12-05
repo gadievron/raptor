@@ -2763,6 +2763,7 @@ class _GoCallGraph:
     _IMPORT_SPEC_LIST = "import_spec_list"
     _IMPORT_SPEC = "import_spec"
     _STRING_LIT_NODE = "interpreted_string_literal"
+    _RAW_STRING_LIT_NODE = "raw_string_literal"
     _STRING_CONTENT_NODE = "interpreted_string_literal_content"
     _DOT_NODE = "dot"
     _ARG_LIST_NODE = "argument_list"
@@ -3135,7 +3136,7 @@ class _GoCallGraph:
         # First non-string named child (if any) is the binding hint.
         binding = None
         for c in spec.children:
-            if c.type == self._STRING_LIT_NODE:
+            if c.type in (self._STRING_LIT_NODE, self._RAW_STRING_LIT_NODE):
                 continue
             if c.is_named:
                 binding = c
@@ -3174,9 +3175,20 @@ class _GoCallGraph:
 
     def _import_path(self, spec) -> str | None:
         """Pull the string literal out of an import_spec."""
-        s = self._first_child_of_type(spec, (self._STRING_LIT_NODE,))
+        s = self._first_child_of_type(
+            spec, (self._STRING_LIT_NODE, self._RAW_STRING_LIT_NODE),
+        )
         if s is None:
             return None
+        if s.type == self._RAW_STRING_LIT_NODE:
+            # Go import paths are string literals, including raw backtick
+            # literals. Raw strings discard carriage returns and perform no
+            # escape expansion; do not treat their text as an alias token.
+            text = s.text.decode()
+            if len(text) < 2 or text[0] != "`" or text[-1] != "`":
+                return None
+            path = text[1:-1].replace("\r", "")
+            return path or None
         content = self._first_child_of_type(
             s, (self._STRING_CONTENT_NODE,),
         )
