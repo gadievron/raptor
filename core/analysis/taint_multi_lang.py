@@ -580,6 +580,123 @@ def _extract_callees_js(body: str) -> list[str]:
 # -- Go helpers --
 
 
+_MAX_GO_PARAM_CHARS = 400
+_MAX_GO_SIGNATURE_DEPTH = 16
+_GO_GROUP_CLOSE = {"(": ")", "[": "]", "{": "}"}
+
+
+def _go_signature_group(
+    content: str, opening: int, limit: int,
+) -> tuple[int, list[int]] | None:
+    """Bounded balanced group end and commas at its outer level.
+
+    This is lexical boundary recovery, not Go type checking. Strings and
+    comments cannot supply delimiters; malformed or over-deep groups refuse
+    rather than truncating a signature into a partial parameter list.
+    """
+    limit = min(limit, len(content))
+    close = _GO_GROUP_CLOSE.get(content[opening]) if 0 <= opening < limit else None
+    if close is None:
+        return None
+    stack = [close]
+    commas: list[int] = []
+    pos = opening + 1
+    while pos < limit:
+        ch = content[pos]
+        if ch in ('"', "'", "`"):
+            quote = ch
+            end = pos + 1
+            while end < limit:
+                if content[end] == quote:
+                    break
+                if quote != "`" and content[end] == "\\":
+                    end += 2
+                    continue
+                if quote != "`" and content[end] in ("\n", "\r"):
+                    return None
+                end += 1
+            if end >= limit:
+                return None
+            pos = end + 1
+            continue
+        if content.startswith("//", pos):
+            end = content.find("\n", pos + 2, limit)
+            if end < 0:
+                return None
+            pos = end + 1
+            continue
+        if content.startswith("/*", pos):
+            end = content.find("*/", pos + 2, limit)
+            if end < 0:
+                return None
+            pos = end + 2
+            continue
+        closer = _GO_GROUP_CLOSE.get(ch)
+        if closer is not None:
+            if len(stack) >= _MAX_GO_SIGNATURE_DEPTH:
+                return None
+            stack.append(closer)
+        elif ch in (")", "]", "}"):
+            if ch != stack.pop():
+                return None
+            if not stack:
+                return pos + 1, commas
+        elif ch == "," and len(stack) == 1:
+            commas.append(pos)
+        pos += 1
+    return None
+
+
+def _go_signature_body(content: str, start: int, limit: int) -> int | None:
+    """Find the body, excluding braces belonging to a result type."""
+    limit = min(limit, len(content))
+    pos = start
+    required_group = ""
+    while pos < limit:
+        ch = content[pos]
+        if ch in ("\n", "\r", ";"):
+            return None  # Do not borrow the body of a later declaration.
+        if ch.isspace():
+            pos += 1
+            continue
+        if content.startswith("/*", pos):
+            end = content.find("*/", pos + 2, limit)
+            if end < 0 or "\n" in content[pos:end]:
+                return None
+            pos = end + 2
+            continue
+        if required_group and ch != required_group:
+            return None
+        if ch == "{" and not required_group:
+            return pos
+        if ch in _GO_GROUP_CLOSE:
+            group = _go_signature_group(content, pos, limit)
+            if group is None:
+                return None
+            pos = group[0]
+            required_group = ""
+            continue
+        if ch.isalpha() or ch == "_":
+            end = pos + 1
+            while end < limit and (content[end].isalnum() or content[end] == "_"):
+                end += 1
+            token = content[pos:end]
+            if token in ("struct", "interface"):
+                required_group = "{"
+            elif token == "func":
+                required_group = "("
+            pos = end
+            continue
+        if ch in ("*", "."):
+            pos += 1
+            continue
+        if content.startswith("<-", pos):
+            pos += 2
+            continue
+        return None
+    return None
+
+
 def _extract_go_functions(
     content: str,
 ) -> list[tuple[str, list[str], int, int]]:
@@ -589,12 +706,21 @@ def _extract_go_functions(
     scan_state = _new_scan_state(content)
     for i, match in enumerate(matches):
         name = match.group(1)
-        params = _parse_go_params(match.group(2))
-        # Opening brace after the signature — searched in place (the
-        # per-match remainder slice was itself O(L) memory traffic)
-        # and only within the signature-plausible window.
-        open_pos = content.find("{", match.end(), match.end() + 1000)
-        if open_pos < 0:
+        # The regex is only the existing bounded declaration seed. Its first
+        # ')' may close a callback type rather than the parameter list.
+        opening = match.start(2) - 1
+        group = _go_signature_group(
+            content, opening, opening + _MAX_GO_PARAM_CHARS + 2,
+        )
+        if group is None:
+            continue
+        params = _parse_go_params(content[opening + 1:group[0] - 1])
+        if params is None:
+            continue
+        # Retain the original absolute 1,000-character search window, but
+        # distinguish a struct/interface result's braces from the real body.
+        open_pos = _go_signature_body(content, group[0], match.end() + 1000)
+        if open_pos is None:
             continue
         body_start = open_pos + 1
         next_start = (
@@ -608,10 +734,19 @@ def _extract_go_functions(
     return results
 
 
-def _parse_go_params(params_str: str) -> list[str]:
-    """Parse Go parameter list into names."""
+def _parse_go_params(params_str: str) -> list[str] | None:
+    """Recover names without splitting nested callback or aggregate types."""
+    if len(params_str) > _MAX_GO_PARAM_CHARS:
+        return None
+    wrapped = "(" + params_str + ")"
+    group = _go_signature_group(wrapped, 0, len(wrapped))
+    if group is None:
+        return None
     params = []
-    for part in params_str.split(","):
+    starts = [1] + [comma + 1 for comma in group[1]]
+    ends = group[1] + [len(wrapped) - 1]
+    for start, end in zip(starts, ends):
+        part = wrapped[start:end]
         part = part.strip()
         if not part:
             continue
@@ -621,6 +756,8 @@ def _parse_go_params(params_str: str) -> list[str]:
             name = tokens[0]
             if name.startswith("*") or name.startswith("..."):
                 name = name.lstrip("*.")
+            if not name.isidentifier():
+                return None
             params.append(name)
     return params
 
