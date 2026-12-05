@@ -27,12 +27,14 @@ class CapturingClient:
 
 
 @pytest.mark.parametrize("caching", [False, True])
-@pytest.mark.parametrize("language", ["go", "c"])
+@pytest.mark.parametrize("language", ["go", "python", "c"])
 @pytest.mark.parametrize("budget", [128, 16000])
 def test_review_delivers_language_guidance_without_losing_source(caching, language, budget):
-    source = ("func work(n int64) int32 { return int32(n) }" if language == "go"
-              else "int work(int n) { return n; }")
-    ctx = {"file": "owned." + ("go" if language == "go" else "c"),
+    sources = {"go": "func work(n int64) int32 { return int32(n) }",
+               "python": "def work(n): return n",
+               "c": "int work(int n) { return n; }"}
+    source = sources[language]
+    ctx = {"file": "owned." + {"go": "go", "python": "py", "c": "c"}[language],
            "language": language, "function": "work", "source": source,
            "line_start": 1, "line_end": 1, "triage_token_budget": budget}
     client = CapturingClient(caching)
@@ -41,15 +43,19 @@ def test_review_delivers_language_guidance_without_losing_source(caching, langua
     assert len(client.calls) == 1
     user, _, kwargs = client.calls[0]
     system = kwargs["system_prompt"]
-    guide = _STATIC_PATTERN_TEXT["go_bug_patterns"]
     assert source in user and ctx["source"] == source
-    if caching:
-        assert guide in system and guide not in user
-        assert "[Go code only]" in system
-    else:
-        assert guide not in system
-        if language != "go":
-            assert guide not in user
-        elif budget == 16000:
-            assert guide in user
-        # A small user budget may elide optional guidance. Source is mandatory.
+    guides = (("go_bug_patterns", "go", "Go code only"),
+              ("go_exemplars", "go", "Go code only"),
+              ("python_exemplars", "python", "Python code only"))
+    for key, applicable_language, label in guides:
+        guide = _STATIC_PATTERN_TEXT[key]
+        if caching:
+            assert guide in system and guide not in user
+            assert f"[{label}]" in system
+        else:
+            assert guide not in system
+            if language != applicable_language:
+                assert guide not in user
+            elif budget == 16000:
+                assert guide in user
+            # A small user budget may elide optional guidance. Source is mandatory.
