@@ -35,6 +35,8 @@ Refusals (each fixture-pinned in the precision corpus):
   refuse structurally via the visiting set;
 * compound assignments / update expressions to a returned local;
 * ambiguous ``(name, arity)`` overloads, varargs, non-bare receivers;
+* overridable instance helpers — a bare call can dispatch to a subclass
+  whose return is not described by this compilation unit;
 * helpers with no value ``return`` at all.
 
 Field reads in CONDITIONS never refuse: conditions only select among
@@ -134,6 +136,31 @@ def _param_names(m: Node) -> set[str]:
             if nm is not None and nm.text is not None:
                 out.add(nm.text.decode())
     return out
+
+
+def _fixed_dispatch(method: Node) -> bool:
+    """Whether a bare invocation must use this declared method body.
+
+    A constant-returning body is not enough for a virtual call: a subclass
+    outside this compilation unit may override it with an attacker-derived
+    return. Final methods and methods declared directly on a final class
+    are fixed too; unknown enclosing forms receive no summary credit.
+    """
+    modifiers = next((c for c in method.children if c.type == "modifiers"), None)
+    if modifiers is not None and any(
+        c.type in ("private", "static", "final") for c in modifiers.children
+    ):
+        return True
+    body = method.parent
+    if body is None or body.type != "class_body":
+        return False
+    owner = body.parent
+    if owner is None or owner.type != "class_declaration":
+        return False
+    modifiers = next((c for c in owner.children if c.type == "modifiers"), None)
+    return modifiers is not None and any(
+        c.type == "final" for c in modifiers.children
+    )
 
 
 def _enclosing_class_field_names(method: Node) -> set[str]:
@@ -320,6 +347,9 @@ def derive_tf_helpers(source_text: str, span=None) -> TfHelperIndex:
             idx._refuse("ambiguous-overload")
             continue
         m = decls[0]
+        if not _fixed_dispatch(m):
+            idx._refuse("overridable-instance-method")
+            continue
         body = m.child_by_field_name("body")
         if body is None:
             idx._refuse("no-body")
