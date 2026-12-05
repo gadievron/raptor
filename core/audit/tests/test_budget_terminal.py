@@ -603,7 +603,7 @@ def _original_budget_review(bundle):
     return make_original_source_review(bundle.client)
 
 
-def _observe_ready_graph(monkeypatch):
+def _observe_ready_graph(monkeypatch, *, after_review=None):
     """Observe the actual executor/graph without changing task ownership."""
     from core.audit import executor
 
@@ -612,12 +612,23 @@ def _observe_ready_graph(monkeypatch):
 
     def observe(graph, *args, **kwargs):
         row = {"graph": graph, "initial_pending": graph.pending,
-               "initial_total": len(graph)}
+               "initial_total": len(graph), "executor_returned": threading.Event()}
         observations.append(row)
+        if after_review is not None:
+            original_review_one = kwargs["review_one_fn"]
+
+            def observe_review_one(*review_args, **review_kwargs):
+                try:
+                    return original_review_one(*review_args, **review_kwargs)
+                finally:
+                    after_review()
+
+            kwargs["review_one_fn"] = observe_review_one
         try:
             return original(graph, *args, **kwargs)
         finally:
             row["final_pending"] = graph.pending
+            row["executor_returned"].set()
 
     monkeypatch.setattr(executor, "run_executor_sync", observe)
     return observations
@@ -736,12 +747,22 @@ class TestBatchedPassBudgetTerminal:
         monkeypatch.setattr(orch, "_study_consumer", lambda *a, **kw: None)
         monkeypatch.setattr(orch, "_run_mechanical_detectors", lambda *args, **kwargs: ({}, set()))
         probe = _FlippableBudgetClient()
-        graphs = _observe_ready_graph(monkeypatch)
         calls: list[str] = []
         pending_at_stop = []
         issued_units = []
         released = threading.Event()
         entered = threading.Event()
+        review_returned = threading.Event()
+        drain_released = threading.Event()
+
+        def after_review():
+            # The genuine review (including SDK/custody retirement) has
+            # returned or raised. Hold the executor before its stop/drain
+            # work so the drain deadline measures that phase alone.
+            review_returned.set()
+            assert drain_released.wait(timeout=15), "review drain barrier was not released"
+
+        graphs = _observe_ready_graph(monkeypatch, after_review=after_review)
 
         def on_wire(request):
             from core.audit import primary_review_input as primary
@@ -786,14 +807,24 @@ class TestBatchedPassBudgetTerminal:
                 assert entered.wait(timeout=8), "review did not reach the genuine ready executor"
                 assert pending_at_stop and pending_at_stop[0] == len(names)
                 released.set()
+                # Genuine SDK completion stays bounded by this wait and the
+                # unchanged whole-body wall budget, separately from drain.
+                assert review_returned.wait(timeout=15), "genuine admitted review did not return"
+                assert len(issued_units) == 1
+                assert issued_units[0].retired.is_set() and issued_units[0].lease.closed.is_set()
+                drain_released.set()
+                assert graphs[0]["executor_returned"].wait(timeout=8), (
+                    "ready executor hung after budget exhaustion with queued work")
                 runner.join(timeout=8)
-                assert not runner.is_alive(), "ready executor hung after budget exhaustion with queued work"
+                assert not runner.is_alive(), "orchestrator finalization hung after ready executor returned"
                 if errors:
                     raise errors[0]
                 assert len(box) == 1
             finally:
                 released.set()
+                drain_released.set()
                 runner.join(timeout=15)
+                assert not runner.is_alive(), "audit runner survived owned barrier cleanup"
             result = box[0]
 
         assert len(calls) == len(issued_units) == 1
