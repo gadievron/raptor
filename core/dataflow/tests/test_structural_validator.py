@@ -185,23 +185,23 @@ class TestCheckCallLink:
         found, _ = _check_call_link("handle", "validate", graph)
         assert found is True
 
-    def test_cross_file_import(self):
+    def test_cross_file_import_without_call_is_unresolved(self):
         graph = FileCallGraph(
             imports={"helper": "utils.helper"},
             calls=[],
         )
         found, _ = _check_call_link("main", "helper", graph, cross_file=True)
-        assert found is True
+        assert found is None
 
-    def test_cross_file_import_beats_indirection(self):
+    def test_cross_file_import_does_not_override_indirection(self):
         graph = FileCallGraph(
             imports={"helper": "utils.helper"},
             calls=[],
             indirection={"getattr"},
         )
         found, indirect = _check_call_link("main", "helper", graph, cross_file=True)
-        assert found is True
-        assert indirect is False
+        assert found is None
+        assert indirect is True
 
     def test_none_target(self):
         graph = FileCallGraph()

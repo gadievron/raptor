@@ -445,7 +445,12 @@ def _check_call_link(
 
     if cross_file:
         for alias, target in graph.imports.items():
-            if to_name == alias or to_name in target.split("."):
+            # An import is a binding, not evidence that this caller invoked
+            # it. Resolve only an observed bare alias call to the imported
+            # target; unrelated/module-name components cannot supply an edge.
+            if target.split(".")[-1] != to_name:
+                continue
+            if any(call.chain == [alias] for call in calls_from_func):
                 return True, False
 
     if not cross_file and from_func:
