@@ -2,7 +2,7 @@
 
 A witnessed conversion is a mathematical observation, not proof of unintended
 truncation or application-entry reachability. Boolean and signed destinations,
-compound initializers and implicit user-defined conversions are outside this frame.
+compound expressions and implicit user-defined conversions are outside this frame.
 """
 
 from hashlib import sha256
@@ -21,6 +21,7 @@ from .integer_abi import integer_abi_record, resolve_integer_abi
 from .integer_comparison_model import COMPARISONS, ComparisonModel, UnsupportedComparison
 from .integer_goal import parse_integer_goal
 from .integer_witness import source_model_scope, validate_integer_witness
+from .narrowing_bindings import visible_declarations
 
 _GOALS = {"non representable unsigned conversion": "conversion"}
 _MAX_SOURCE_CHARS = 65536
@@ -90,6 +91,22 @@ def _initializer(node, data):
     return init, name, _unwrap(init.child_by_field_name('value'))
 
 
+def _assignment(node, data):
+    if node.type != 'expression_statement' or node.parent.type != 'compound_statement':
+        return None
+    children = [child for child in node.named_children if child.type != 'comment']
+    if len(children) != 1 or children[0].type != 'assignment_expression':
+        return None
+    assignment = children[0]
+    operator = assignment.child_by_field_name('operator')
+    if operator is None or data[operator.start_byte:operator.end_byte] != b'=':
+        return None
+    name = assignment.child_by_field_name('left')
+    if name is None or name.type != 'identifier':
+        return None
+    return assignment, name, _unwrap(assignment.child_by_field_name('right'))
+
+
 def _binding(frame, incoming, destination, abi, language):
     data, body, nodes = frame
     if incoming == destination:
@@ -98,21 +115,53 @@ def _binding(frame, incoming, destination, abi, language):
     def text(node):
         return data[node.start_byte:node.end_byte].decode('utf-8') if node is not None else ''
 
-    matches = []
+    matches, other_declarations = [], []
     for node in nodes:
         parts = _initializer(node, data)
+        site_kind = 'initializer'
         if parts is None:
-            continue
+            parts = _assignment(node, data)
+            site_kind = 'assignment'
+            if parts is None:
+                continue
         init, name, value = parts
         if text(name) != destination:
             continue
         if value is None or value.type != 'identifier' or text(value) != incoming:
-            return None
-        type_node = node.child_by_field_name('type')
+            if site_kind == 'initializer':
+                other_declarations.append(node)
+            continue
+        declaration = node
+        admitted = ()
+        if site_kind == 'assignment':
+            record = visible_declarations(name, data, language=language).get(destination)
+            if record is None:
+                return None
+            _, declaration = record
+            if declaration.type != 'declaration' or declaration.parent.type != 'compound_statement':
+                return None
+            declarators = declaration.children_by_field_name('declarator')
+            if len(declarators) != 1:
+                return None
+            init = declarators[0]
+            if init.type == 'identifier':
+                # This write does not read the previous indeterminate value.
+                # Only this bound, effect-free storage declaration is skipped;
+                # all other prefix reads, writes and escapes remain checked.
+                admitted = (declaration,)
+                if any(item.type == 'identifier' and text(item) == destination
+                       and declaration.end_byte <= item.start_byte < node.start_byte
+                       for item in nodes):
+                    return None  # no prior read/value-flow model for this storage
+            else:
+                declarator = init.child_by_field_name('declarator')
+                if init.type != 'init_declarator' or declarator is None or declarator.type != 'identifier':
+                    return None
+        type_node = declaration.child_by_field_name('type')
         spelling = text(type_node)
         if not has_builtin_integer_type(type_node, spelling, language):
             return None
-        if any(n not in (type_node, init) and n.type != 'comment' for n in node.named_children):
+        if any(n not in (type_node, init) and n.type != 'comment' for n in declaration.named_children):
             return None
         destination_kind = integer_type(spelling, abi)
         if destination_kind is None or destination_kind.signed or spelling in {'bool', '_Bool'}:
@@ -123,10 +172,13 @@ def _binding(frame, incoming, destination, abi, language):
         if model.status != 'bound' or source_kind is None:
             return None
         matches.append(dict(target=node, value=value, body=body, data=data,
+                            site_kind=site_kind, admitted=admitted, declaration=declaration,
                             incoming=incoming, destination=destination,
                             source_type=source_spelling, source_kind=source_kind,
                             destination_type=spelling, destination_kind=destination_kind))
-    return matches[0] if len(matches) == 1 else None
+    if len(matches) != 1 or any(node != matches[0]['declaration'] for node in other_declarations):
+        return None
+    return matches[0]
 
 
 def conversion_candidates(source, *, language, integer_abi):
@@ -137,7 +189,7 @@ def conversion_candidates(source, *, language, integer_abi):
     data, _, nodes = frame
     pairs = []
     for node in nodes:
-        parts = _initializer(node, data)
+        parts = _initializer(node, data) or _assignment(node, data)
         if parts is None:
             continue
         _, name, value = parts
@@ -173,7 +225,8 @@ def check_integer_conversion(source, hypothesis, *, language, integer_abi=None):
     incoming, destination = claim
     target, data = bound['target'], bound['data']
     guards = guards_for_operation(bound['body'], target, data, [incoming],
-                                  language=language, integer_abi=integer_abi)
+                                  language=language, integer_abi=integer_abi,
+                                  admitted=bound['admitted'])
     if guards.status == 'unavailable':
         return {**result, 'reason': 'source prefix, reaching path or input identity unavailable'}
     model = ComparisonModel(bound['value'], data, integer_abi, language)
@@ -194,7 +247,7 @@ def check_integer_conversion(source, hypothesis, *, language, integer_abi=None):
     maximum = (1 << width) - 1
     result.update(integer_abi=integer_abi_record(integer_abi), source_types=dict(model.types),
                   destination_type=bound['destination_type'], destination_width=width,
-                  checked_property='nonrepresentable-unsigned-initializer', premises=list(guards.premises),
+                  checked_property='nonrepresentable-unsigned-' + bound['site_kind'], premises=list(guards.premises),
                   source_operation={'line': target.start_point[0] + 1, 'column': target.start_point[1] + 1,
                                     'byte_start': target.start_byte, 'byte_end': target.end_byte,
                                     'incoming': incoming, 'destination': destination},

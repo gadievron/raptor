@@ -119,6 +119,31 @@ def test_existing_quality_leads_keep_priority_over_new_conversions():
         'zero-divisor', 'signed-division-overflow', 'constant-comparison-false', 'fixed-array-read']
 
 
+@pytest.mark.parametrize('safe', [False, True])
+def test_standalone_assignment_keeps_candidate_and_diagnostic_receipt_contracts(safe):
+    guard = 'Value<=255' if safe else 'Value>255'
+    source = f'int Read(unsigned Value){{unsigned char Small;if({guard}){{Small=Value;return Small;}}return 0;}}'
+    gap = {'file': 'unit.c', 'name': 'Read', 'line_start': 1, 'line_end': 1}
+    assert arithmetic_seeds.seed_arithmetic_hypotheses(
+        [gap], {'unit.c': source}, mode='quality', integer_abi='lp64') >= 1
+    rows = [row for row in gap['injected_hypotheses']
+            if row['arithmetic_site']['claim_kind'] == 'unsigned-conversion-loss']
+    assert len(rows) == 1
+    assert rows[0]['confidence'] == 'low' and rows[0]['arithmetic_site']['binding_status'] == 'candidate'
+    assert hypothesis_to_smt_verb(rows[0]['mechanism']) == VERB
+    result = sweep._run_smt_verb_inner(file_path='unit.c', function_name='Read', verb=VERB,
+                                      source=source, hypothesis=rows[0]['mechanism'], integer_abi='lp64')
+    assert result.outcome == ('inconclusive' if safe else 'confirmed'), result.errors
+    assert result.details['value_loss'] is not safe
+    assert result.details['witness_validated'] is not safe
+    assert result.details['source_scope'] == source_binding(
+        source, 'Read', verb=VERB, hypothesis=rows[0]['mechanism'], integer_abi='lp64')
+    assert result.details['checked_property'] == 'nonrepresentable-unsigned-assignment'
+    assert result.details['oracle_scope'] == 'source-unsigned-conversion'
+    assert not evidence_grade.is_verification_evidence(result.rule_id)
+    assert is_non_refuting_smt_rule(result.rule_id)
+
+
 @pytest.mark.slow
 def test_real_confined_conversion_worker_keeps_the_source_property_diagnostic():
     result = sweep.run_smt_verb_direct(file_path='unit.c', function_name='Read', verb=VERB,
