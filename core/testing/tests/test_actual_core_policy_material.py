@@ -14,7 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 HOOKS = "core/audit/knowledge_resume_runtime_hooks.py"
 FULL = "core/audit/full_member_requests.py"
-SOURCE_COUNT = 178
+SOURCE_COUNT = 180
 ABSENCE_COUNT = 20
 MAX_SOURCE_BYTES = 2 * 1024 * 1024
 MAX_AGGREGATE_BYTES = 16 * 1024 * 1024
