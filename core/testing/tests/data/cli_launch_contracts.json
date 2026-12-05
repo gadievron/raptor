@@ -440,6 +440,7 @@
     "core/llm/tests/test_prepared_attempt_reservation.py": "82709c235ef9c287e0b24491278d1c7ef25935aaa50da983b8cc4b0c6e3495e6",
     "core/llm/tests/test_system_prompt_cache_lifecycle.py": "cfe84c7b21b813c99e1be7e36400eecb0ebf3e0f6fda3f6570e57bfe1a2cb815",
     "core/llm/tests/test_understand_cli_shim.py": "0ba1b5a3ba6d2eb1059cd419e396498e2dca77e82fbd328fe13340e9f316e429",
+    "core/llm/tests/test_warm_cache_sdk_code_witness.py": "fb9e4acdfefd914b922892365d0583c35523f3c231b45e0a5f1f126a752ddb06",
     "core/logging/tests/test_console_escaping.py": "14ff95d2d75b48f1608a36304229dd0e02b043d629b32416f056fb2509ed33ae",
     "core/logging/tests/test_file_handler_noise.py": "fdaae02cda961e954ba433911f0630e0610eb0746c4084de9960c96b250f8842",
     "core/logging/tests/test_third_party_quiet.py": "711be6b9e26b59232fe8a5724c484c7009821aae221bcf30547909305221585e",
@@ -52931,6 +52932,38 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Module-scoped synthetic-control fixture loads the maintained public replay_eval.py runner in process. It owns a distinct sys.modules slot, restores its exact prior binding on success or failure, and executes within a copied sys.path whose prior object is restored. The runner import defines helpers and constants without discovering private cases or running the evaluation pipeline. Test bodies use only synthetic dictionaries or owned dummy configuration/transcripts; this loader contract does not qualify provider startup, private-case execution or general transcript privacy."
+    },
+    {
+      "path": "core/llm/tests/test_warm_cache_sdk_code_witness.py",
+      "scope": "_fresh_warm_view",
+      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Private SDK-loader witness control: production dependencies primed before SDK mutation; actual warm source loaded in an owned sys.modules slot restored in finally; monkeypatch owns SDK restoration; no provider or publication calls."
+    },
+    {
+      "path": "core/llm/tests/test_warm_cache_sdk_code_witness.py",
+      "scope": "test_first_warm_view_ignores_foreign_public_class",
+      "signature": "4aa9b4563f5ea32c9246af70ac348cd3e14bb380c176c6dbbb14a167f1581cac",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Private SDK-loader witness control: production dependencies primed before SDK mutation; actual warm source loaded in an owned sys.modules slot restored in finally; monkeypatch owns SDK restoration; no provider or publication calls."
+    },
+    {
+      "path": "core/llm/tests/test_warm_cache_sdk_code_witness.py",
+      "scope": "test_in_place_code_change_before_first_view_cannot_rebaseline",
+      "signature": "4aa9b4563f5ea32c9246af70ac348cd3e14bb380c176c6dbbb14a167f1581cac",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Private SDK-loader witness control: production dependencies primed before SDK mutation; actual warm source loaded in an owned sys.modules slot restored in finally; monkeypatch owns SDK restoration; no provider or publication calls."
+    },
+    {
+      "path": "core/llm/tests/test_warm_cache_sdk_code_witness.py",
+      "scope": "test_direct_wrapper_and_foreign_callers_remain_refused",
+      "signature": "4aa9b4563f5ea32c9246af70ac348cd3e14bb380c176c6dbbb14a167f1581cac",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Private SDK-loader witness control: production dependencies primed before SDK mutation; actual warm source loaded in an owned sys.modules slot restored in finally; monkeypatch owns SDK restoration; no provider or publication calls."
     }
   ],
   "shell_routers": {

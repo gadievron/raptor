@@ -110,8 +110,8 @@ def _owner_stop(error):
 
 
 def _sdk_code():
-    from core.llm.client import LLMClient
-    return LLMClient.generate_structured.__code__
+    from core.llm.client import _original_native_structured_generation_code
+    return _original_native_structured_generation_code()
 
 
 def _actual_sdk_caller(client):

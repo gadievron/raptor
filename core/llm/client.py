@@ -5368,6 +5368,9 @@ def _capture_original_native_generation_delegates():
     native_class=LLMClient
     generate=native_class.generate
     structured=native_class.generate_structured
+    structured_code=structured.__code__
+    def original_structured_code():
+        return structured_code
     def original_delegate(client,method):
         if type(client) is not native_class or type(method) is not str:
             raise LLMCallAdmissionRefused("original native SDK client unavailable")
@@ -5379,7 +5382,8 @@ def _capture_original_native_generation_delegates():
                 or method in state):
             raise LLMCallAdmissionRefused("original native SDK instance delegate changed")
         return MethodType(function,client)
-    return original_delegate
+    return original_delegate,original_structured_code
 
-_original_native_generation_delegate=_capture_original_native_generation_delegates()
+(_original_native_generation_delegate,
+ _original_native_structured_generation_code)=_capture_original_native_generation_delegates()
 del _capture_original_native_generation_delegates
