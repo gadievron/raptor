@@ -137,16 +137,14 @@ class TestHelperResolver:
     def test_resolver_claims_bare_call_only(self):
         src = _cls(
             "    private String v() { return \"x\"; }\n"
+            "    void m(T t) { String a = v(); String b = t.v(); }\n"
         )
         res = make_tf_helper_resolver(
             src, member_check=lambda strs: True)
         assert res is not None
         from core.analysis.cfg_builder_java import _get_parser
         from core.analysis.const_fold_java import TAINT_FREE
-        tree = _get_parser().parse(
-            b"class U { void m(T t) { String a = v(); "
-            b"String b = t.v(); } }"
-        )
+        tree = _get_parser().parse(src.encode())
         calls = []
         stack = [tree.root_node]
         while stack:
@@ -167,9 +165,10 @@ class TestHelperResolver:
         # a value-based finding class).
         src = _cls(
             "    private String v() { return \"x\"; }\n"
+            "    void m() { use(v()); }\n"
         )
         from core.analysis.cfg_builder_java import _get_parser
-        tree = _get_parser().parse(b"class U { void m() { use(v()); } }")
+        tree = _get_parser().parse(src.encode())
         call = None
         stack = [tree.root_node]
         while stack:

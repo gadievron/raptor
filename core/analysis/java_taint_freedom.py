@@ -80,11 +80,12 @@ class TfHelperIndex:
     """Summaries for one compilation unit: ``(name, arity)`` pairs
     whose helper provably returns only attacker-free values."""
 
-    __slots__ = ("hits", "ok", "refused", "str_members", "taint_free")
+    __slots__ = ("hits", "ok", "owners", "refused", "str_members", "taint_free")
 
     def __init__(self) -> None:
         self.ok: bool = False
         self.taint_free: set[tuple[str, int]] = set()
+        self.owners: dict[tuple[str, int], tuple[str, int, int]] = {}
         # Mutable counters: the gate attributes suppressions from
         # ``hits``; ``refused`` feeds telemetry.
         self.hits: list[str] = []
@@ -136,6 +137,26 @@ def _param_names(m: Node) -> set[str]:
             if nm is not None and nm.text is not None:
                 out.add(nm.text.decode())
     return out
+
+
+def _class_scope(node: Node) -> tuple[str, int, int] | None:
+    """Positional identity of a named lexical type, not a unit-wide name.
+
+    Bare calls can bind an inherited method of an inner or unrelated class
+    rather than an identically named helper elsewhere in the source file.
+    Anonymous receiver classes have no supported dispatch identity here.
+    """
+    current = node.parent
+    while current is not None:
+        if current.type in (
+            "class_declaration", "interface_declaration", "enum_declaration",
+            "record_declaration", "annotation_type_declaration",
+        ):
+            return current.type, current.start_byte, current.end_byte
+        if current.type == "object_creation_expression":
+            return None
+        current = current.parent
+    return None
 
 
 def _fixed_dispatch(method: Node) -> bool:
@@ -315,9 +336,9 @@ def _is_value_read(n: Node) -> bool:
 def derive_tf_helpers(source_text: str, span=None) -> TfHelperIndex:
     """Build the returns-taint-free summary set for one source file.
 
-    ``span`` is accepted for interface symmetry with the other
-    per-file indices; summaries are derived for the whole compilation
-    unit because bare calls resolve unit-wide.
+    ``span`` is accepted for interface symmetry with the other per-file
+    indices. Summaries are indexed across the compilation unit, but only
+    bare calls in their own lexical class may consume them.
     """
     idx = TfHelperIndex()
     try:
@@ -347,6 +368,10 @@ def derive_tf_helpers(source_text: str, span=None) -> TfHelperIndex:
             idx._refuse("ambiguous-overload")
             continue
         m = decls[0]
+        owner = _class_scope(m)
+        if owner is None:
+            idx._refuse("unsupported-helper-owner")
+            continue
         if not _fixed_dispatch(m):
             idx._refuse("overridable-instance-method")
             continue
@@ -427,6 +452,7 @@ def derive_tf_helpers(source_text: str, span=None) -> TfHelperIndex:
             idx._refuse("return-not-taint-free")
             continue
         idx.taint_free.add(key)
+        idx.owners[key] = owner
         idx.str_members[key] = frozenset(strs)
 
     idx.ok = True
@@ -471,6 +497,8 @@ def make_tf_helper_resolver(source_text: str, span=None,
         assert name.text is not None
         key = (name.text.decode(), arity)
         if key not in idx.taint_free:
+            return None
+        if _class_scope(node) != idx.owners.get(key):
             return None
         members = idx.str_members.get(key) or frozenset()
         if members:
