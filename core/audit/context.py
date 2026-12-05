@@ -1154,10 +1154,12 @@ _STATIC_PATTERN_TEXT: dict[str, str] = {
     ),
     "crypto_exemplars": (
     "\n### Crypto helper patterns (NOT bugs)\n"
-                    "- **Alignment helpers**: functions that use PTR_ALIGN "
-                    "or manual alignment arithmetic on a caller-provided "
-                    "buffer are correct IF the caller allocated enough space. "
-                    "The helper itself cannot overflow.\n"
+                    "- **Alignment helpers**: PTR_ALIGN or manual alignment "
+                    "on a caller-provided buffer is an ordinary helper pattern. "
+                    "Check the helper's arithmetic, conversions and resulting "
+                    "pointer and access extent against the actual allocation "
+                    "and caller preconditions. Adequate initial buffer space "
+                    "alone does not establish correct helper arithmetic.\n"
                     "- **Size calculation**: standard size macros and algorithm "
                     "parameters alone prove neither overflow nor safety. Trace "
                     "reachable operand ranges, arithmetic types, conversions "
@@ -1176,8 +1178,13 @@ _STATIC_PATTERN_TEXT: dict[str, str] = {
                     "multi-step pipelines where each step processes the output "
                     "of the previous step are correct by construction if the "
                     "buffer was allocated for the full chain.\n"
-                    "Only flag if you can show the caller violates the "
-                    "allocation contract, not if the helper trusts it."
+                    "Assess the helper's logic as well as caller preconditions. "
+                    "Report a defect only with a reachable incorrect outcome, "
+                    "which may arise inside the helper even for valid caller "
+                    "inputs. Legitimate reliance on an established caller "
+                    "contract is not itself a defect; unavailable caller "
+                    "context proves neither violation nor safety. Refuting "
+                    "one mechanism does not establish whole-function safety."
     ),
 }
 
