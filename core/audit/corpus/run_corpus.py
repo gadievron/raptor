@@ -31,7 +31,7 @@ from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from core.security.log_sanitisation import sanitise_for_terminal
 from core.json import load_json, loads, save_json
@@ -45,6 +45,10 @@ from core.run.scratch import keepalive_register, keepalive_unregister
 
 from .sources import FIXTURES_DIR
 from core.source.lines import split_lines
+
+if TYPE_CHECKING:
+    from core.llm.config import LLMConfig
+
 
 logger = logging.getLogger(__name__)
 
@@ -2404,7 +2408,7 @@ def _run_probe(
 
     results = [result_by_idx[i] for i in range(total) if i in result_by_idx]
 
-    _record_scorecard(results, model)
+    _record_scorecard(results, model, config=client.config)
 
     return results
 
@@ -2608,19 +2612,26 @@ def _format_spend_block(
 def _record_scorecard(
     results: list[dict[str, Any]],
     model: str,
+    *,
+    config: LLMConfig | None = None,
 ) -> None:
-    """Record probe results into the model scorecard.
+    """Record aggregate probe outcomes under the client scorecard policy.
 
-    Each result becomes one CORPUS_GROUND_TRUTH event under the
-    decision class ``audit:<bug_class>``.
+    Each non-error result becomes one CORPUS_GROUND_TRUTH event under
+    ``audit:<bug_class>``. Corpus expectations and per-case text stay in
+    the evaluator results, rather than shared disagreement samples, even
+    when ordinary client sample retention is enabled.
     """
     if not model or not results:
         return
     try:
+        if config is not None and not config.scorecard_enabled:
+            return
         from core.llm.scorecard.cwe import extract_cwe
         from core.llm.scorecard.paths import default_scorecard_path
         from core.llm.scorecard.scorecard import EventType, ModelScorecard
-        scorecard = ModelScorecard(default_scorecard_path())
+        path = config.scorecard_path if config is not None else default_scorecard_path()
+        scorecard = ModelScorecard(path, retain_samples=False)
         for r in results:
             if r.get("actual") == "error":
                 continue
@@ -2631,21 +2642,11 @@ def _record_scorecard(
             cwe_tag = extract_cwe(r["bug_class"])
             decision_class = f"audit:{cwe_tag or r['bug_class']}"
             outcome = "correct" if r.get("match") else "incorrect"
-            sample = None
-            if outcome == "incorrect":
-                hyp = (r.get("hypothesis") or "")[:200]
-                sample = {
-                    "function_id": r["function_id"],
-                    "expected": r["expected"],
-                    "actual": r["actual"],
-                    "hypothesis": hyp,
-                }
             scorecard.record_event(
                 decision_class=decision_class,
                 model=model,
                 event_type=EventType.CORPUS_GROUND_TRUTH,
                 outcome=outcome,  # type: ignore[arg-type]
-                sample=sample,
             )
     except Exception:
         logger.debug("scorecard recording failed", exc_info=True)
