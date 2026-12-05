@@ -59,3 +59,29 @@ def test_review_delivers_language_guidance_without_losing_source(caching, langua
             elif budget == 16000:
                 assert guide in user
             # A small user budget may elide optional guidance. Source is mandatory.
+
+
+@pytest.mark.parametrize("caching", [False, True])
+@pytest.mark.parametrize("crypto_adjacent", [False, True])
+@pytest.mark.parametrize("budget", [128, 16000])
+def test_allocation_guide_reaches_only_its_applicable_user_context(caching, crypto_adjacent, budget):
+    source = "void *work(size_t n) { void *p = malloc(n); if (p) memset(p, 0, n); return p; }"
+    ctx = {"file": "crypto/owned_cipher.c" if crypto_adjacent else "lib/owned_buffer.c",
+           "language": "c", "function": "work", "source": source,
+           "line_start": 1, "line_end": 1, "triage_token_budget": budget}
+    client = CapturingClient(caching)
+    make_review_fn(client)(ctx, OrchestratorConfig(target_path=Path("."), out_dir=None))
+    assert len(client.calls) == 1
+    user, _, kwargs = client.calls[0]
+    system = kwargs["system_prompt"]
+    guide = _STATIC_PATTERN_TEXT["crypto_exemplars"]
+    assert source in user and ctx["source"] == source
+    if caching:
+        assert guide in system and guide not in user
+        assert "[C/C++ crypto-adjacent files only]" in system
+    else:
+        assert guide not in system
+        if not crypto_adjacent:
+            assert guide not in user
+        elif budget == 16000:
+            assert guide in user
