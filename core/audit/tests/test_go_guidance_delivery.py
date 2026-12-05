@@ -64,13 +64,17 @@ def test_review_delivers_language_guidance_without_losing_source(caching, langua
 @pytest.mark.parametrize("caching", [False, True])
 @pytest.mark.parametrize("crypto_adjacent", [False, True])
 @pytest.mark.parametrize("budget", [128, 16000])
-def test_allocation_guide_reaches_only_its_applicable_user_context(caching, crypto_adjacent, budget):
+def test_allocation_guide_reaches_only_its_applicable_user_context(caching, crypto_adjacent, budget, tmp_path):
     source = "void *work(size_t n) { void *p = malloc(n); if (p) memset(p, 0, n); return p; }"
-    ctx = {"file": "crypto/owned_cipher.c" if crypto_adjacent else "lib/owned_buffer.c",
+    relative = "crypto/owned_cipher.c" if crypto_adjacent else "lib/owned_buffer.c"
+    target = tmp_path / relative
+    target.parent.mkdir(parents=True)
+    target.write_text(source)
+    ctx = {"file": relative, "target_path": str(tmp_path),
            "language": "c", "function": "work", "source": source,
            "line_start": 1, "line_end": 1, "triage_token_budget": budget}
     client = CapturingClient(caching)
-    make_review_fn(client)(ctx, OrchestratorConfig(target_path=Path("."), out_dir=None))
+    make_review_fn(client)(ctx, OrchestratorConfig(target_path=tmp_path, out_dir=None))
     assert len(client.calls) == 1
     user, _, kwargs = client.calls[0]
     system = kwargs["system_prompt"]
