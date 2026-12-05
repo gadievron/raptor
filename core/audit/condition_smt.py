@@ -4107,7 +4107,7 @@ def _z3_resource_leak_check(
 # Derived from the _NULLABLE_CALL_NAMES seed set below (kept as a
 # module-level compiled default for the no-vocab fast path).
 
-_NULL_CHECK_RE_TEMPLATE = r"(?:if\s*\(\s*!{var}\s*\)|if\s*\(\s*{var}\s*==\s*NULL\s*\)|if\s*\(\s*IS_ERR(?:_OR_NULL)?\s*\(\s*{var}\s*\)\s*\)|if\s*\(\s*unlikely\s*\(\s*!{var}\s*\)\s*\))"
+_NULL_CHECK_RE_TEMPLATE = r"(?:if\s*\(\s*!{var}\s*\)|if\s*\(\s*{var}\s*==\s*NULL\s*\)|if\s*\(\s*IS_ERR_OR_NULL\s*\(\s*{var}\s*\)\s*\)|if\s*\(\s*unlikely\s*\(\s*!{var}\s*\)\s*\))"
 
 _DEREF_RE_TEMPLATE = r"(?:{var}\s*->|(?:\*\s*{var})\b)"
 
@@ -4161,18 +4161,14 @@ def check_null_propagation(
             reasoning="no nullable assignments found",
         )
 
+    null_guards = _NullBranchExitContext(source)
     for assign_line, var_name, source_func in assigns:
-        null_check = _find_null_check(lines, var_name, assign_line)
         first_deref = _find_first_deref(lines, var_name, assign_line)
 
         if first_deref is None:
             continue
 
-        if (
-            null_check is not None
-            and null_check < first_deref
-            and _null_check_exits(lines, null_check)
-        ):
+        if null_guards.protects(var_name, assign_line, first_deref):
             continue
 
         return NullPropagationResult(
@@ -4213,17 +4209,103 @@ def _build_nullable_re(extra: frozenset = frozenset()) -> re.Pattern:
 _NULLABLE_CALLS = _build_nullable_re()
 
 
-_EXIT_RE = re.compile(
-    r"\b(return\b|goto\b|break\b|abort\s*\(|BUG\s*\(|panic\s*\()",
-)
+class _NullBranchExitContext:
+    """One bounded syntax index for diagnostic null-branch exit ownership.
 
+    This is deliberately not a complete dominance, alias or lifetime model.
+    Unknown syntax earns no guard credit; no global parser-result cache is used.
+    """
 
-def _null_check_exits(lines: list[str], check_line: int) -> bool:
-    """Verify the null-check block contains an exit (return/goto/break)."""
-    for i in range(check_line, min(check_line + 4, len(lines))):
-        if _EXIT_RE.search(lines[i]):
+    def __init__(self, source: str):
+        self.data: bytes = b""
+        self.nodes: tuple[Any, ...] = ()
+        self.guards: tuple[Any, ...] = ()
+        if len(source) > 65536:
+            return
+        try:
+            self.data = source.encode("utf-8")
+        except UnicodeError:
+            return
+        if len(self.data) > 65536:
+            return
+        try:
+            # This shared helper supplies the bounded parser, never a raw parser.
+            from .condition_extraction import _get_parser
+            parser = _get_parser("c")
+            root = parser.parse(self.data).root_node if parser is not None else None
+        except Exception:
+            return  # unavailable, budget refusal or cancellation: no credit
+        if root is None or root.has_error:
+            return
+        stack, nodes = [root], []
+        while stack:
+            node = stack.pop()
+            nodes.append(node)
+            if len(nodes) > 4096:
+                return
+            stack.extend(node.named_children)
+        self.nodes = tuple(nodes)
+        self.guards = tuple(node for node in nodes if node.type == "if_statement")
+
+    def _source_fragment(self, node):
+        return self.data[node.start_byte:node.end_byte].decode("utf-8") if node is not None else ""
+
+    @staticmethod
+    def _returns(branch):
+        if branch is None:
+            return False
+        if branch.type == "return_statement":
             return True
-    return False
+        if branch.type != "compound_statement":
+            return False
+        statements = [node for node in branch.named_children if node.type != "comment"]
+        return (bool(statements) and statements[-1].type == "return_statement"
+                and all(node.type == "expression_statement" for node in statements[:-1]))
+
+    def protects(self, variable, assign_line, deref_line):
+        if not self.nodes:
+            return False
+        # All three operations must be direct siblings. A null arm inside an
+        # unrelated conditional cannot protect a use after that conditional.
+        uses = [node for node in self.nodes
+                if node.type in {"expression_statement", "return_statement"}
+                and node.start_point[0] <= deref_line <= node.end_point[0]
+                and node.parent is not None and node.parent.type == "compound_statement"
+                and re.search(_DEREF_RE_TEMPLATE.format(var=re.escape(variable)), self._source_fragment(node))]
+        if len(uses) != 1:
+            return False
+        use = uses[0]
+        assignments = [node for node in use.parent.named_children
+                       if node.type in {"declaration", "expression_statement"}
+                       and node.start_point[0] <= assign_line <= node.end_point[0]
+                       and re.search(rf"\b{re.escape(variable)}\s*=", self._source_fragment(node))]
+        if len(assignments) != 1:
+            return False
+        assignment = assignments[0]
+        condition_pattern = re.compile(_NULL_CHECK_RE_TEMPLATE.format(var=re.escape(variable)))
+        for guard in self.guards:
+            if (guard.parent != use.parent or guard.start_byte < assignment.end_byte
+                    or guard.end_byte > use.start_byte
+                    or guard.child_by_field_name("alternative") is not None):
+                continue
+            condition = guard.child_by_field_name("condition")
+            # Match ONLY this if's own condition and the cited pointer.
+            # Keep multiline conditions outside this diagnostic repair's scope.
+            if condition is None or condition.start_point[0] != condition.end_point[0]:
+                continue
+            if condition_pattern.fullmatch("if " + self._source_fragment(condition)) is None:
+                continue
+            if not self._returns(guard.child_by_field_name("consequence")):
+                continue
+            # Credit only adjacent direct siblings, ignoring comments. Any
+            # intervening declaration, directive or unknown statement declines
+            # credit without guessing its effects from a node-kind vocabulary.
+            if any(node.type != "comment"
+                   for node in use.parent.named_children
+                   if guard.end_byte <= node.start_byte < use.start_byte):
+                continue
+            return True
+        return False
 
 
 def _extract_nullable_assigns(
@@ -4245,19 +4327,6 @@ def _extract_nullable_assigns(
         if m:
             results.append((i, m.group(1), m.group(2)))
     return results
-
-
-def _find_null_check(
-    lines: list[str], var_name: str, after_line: int,
-) -> int | None:
-    """Find first null check of var_name after after_line."""
-    pat = re.compile(
-        _NULL_CHECK_RE_TEMPLATE.format(var=re.escape(var_name))
-    )
-    for i in range(after_line + 1, len(lines)):
-        if pat.search(lines[i]):
-            return i
-    return None
 
 
 def _find_first_deref(

@@ -3381,8 +3381,8 @@ class TestNullPropagation:
         result = check_null_propagation(source)
         assert not result.null_deref_found
 
-    def test_is_err_check(self):
-        from core.audit.condition_smt import check_null_propagation
+    def test_is_err_only_does_not_guard_a_nullable_allocation(self):
+        from core.audit.condition_smt import DomainVocabulary, check_null_propagation
         source = (
             "int foo(void) {\n"
             "    struct clk *clk = devm_kzalloc(dev, sizeof(*clk), GFP_KERNEL);\n"
@@ -3392,8 +3392,10 @@ class TestNullPropagation:
             "    return 0;\n"
             "}\n"
         )
-        result = check_null_propagation(source)
-        assert not result.null_deref_found
+        vocab = DomainVocabulary(allocators=frozenset({"devm_kzalloc"}))
+        result = check_null_propagation(source, vocab)
+        assert result.applicable
+        assert result.null_deref_found
 
     def test_no_nullable_assigns(self):
         from core.audit.condition_smt import check_null_propagation
