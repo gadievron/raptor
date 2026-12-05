@@ -237,6 +237,11 @@ def _extract_graph(content: str, language: str) -> FileCallGraph | None:
             tree = parser.parse(content.encode("utf-8", errors="replace"))
             if tree is None:
                 return None
+            # Recovery can retain declarations and calls from invalid source.
+            # Positive same-function/call shortcuts are not complete parse
+            # evidence; incomplete-parse markers already guard absent edges.
+            if tree.root_node.has_error:
+                return None
             return extractor(content, _tree=tree)  # type: ignore[operator]
         graph = extractor(content)  # type: ignore[operator]
         if language == "python" and not graph.calls:
