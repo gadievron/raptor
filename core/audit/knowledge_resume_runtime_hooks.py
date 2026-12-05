@@ -248,7 +248,21 @@ def _original_study_ownership_predicate(runtime, controller):
     if domain == "bc63-core-v1":
         actual = runtime.original_source_study_dispatch_current
     elif domain == "full-v1":
-        from .full_member_requests import full_source_requests_owned  # type: ignore[import-untyped]  # Optional FULL unsupported/not admitted; CORE requires absence.
+        # Optional FULL is unsupported/not admitted; CORE requires absence.
+        from importlib import import_module
+        full_requests = import_module(".full_member_requests", __package__)
+        try:
+            full_source_requests_owned = full_requests.full_source_requests_owned
+        except AttributeError:
+            # Match the from-import refusal rather than turning a missing
+            # ownership predicate into a fallback or a selected implementation.
+            module_name = full_requests.__name__
+            module_path = getattr(full_requests, "__file__", None)
+            location = module_path or "unknown location"
+            raise ImportError(
+                f"cannot import name 'full_source_requests_owned' from '{module_name}' ({location})",
+                name=module_name, path=module_path,
+            ) from None
         def actual(requests, token):
             return full_source_requests_owned(runtime, requests)
     else:
