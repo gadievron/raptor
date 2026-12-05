@@ -4,6 +4,7 @@ import pytest
 from core.inventory.python_parse_worker import parse_captured_python
 
 
+@pytest.mark.linux_native
 def test_owned_parser_executes_with_enforced_limits_without_target_import(tmp_path, monkeypatch):
     if not sys.platform.startswith("linux"):
         pytest.skip("Hard address-space enforcement requires the admitted Linux backend")

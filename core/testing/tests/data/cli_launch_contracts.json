@@ -561,7 +561,7 @@
     "core/sandbox/tests/test_daemon_response_encoding.py": "3f556986f3e84a7039038a00b997147ef56b0af9b0e81afcdec7798440ac18ab",
     "core/sandbox/tests/test_daemon_rpc_hardening.py": "c9198cf79b359db92d4fd56e128e4f5c063774846f81ab6507f80877ac7d4115",
     "core/sandbox/tests/test_daemon_target_io.py": "7e7bee031bfe85d63359ac853d88f0fc27fd54c3734803308fac95d5adbd74b8",
-    "core/sandbox/tests/test_darwin_emulation_gate.py": "ab37e20ee124f8049ac1f8d5e3f53f91723ed7f0542cefd23e8d74fe82dee8a8",
+    "core/sandbox/tests/test_darwin_emulation_gate.py": "7829541216b9615f9f34144b6660304e6c11424583a81d07654c106f022a8543",
     "core/sandbox/tests/test_death_pipe_atfork_failure.py": "26f924c0ce8bb49fb7194665cb9191674673ee072efb0cb6f85a9571d2407503",
     "core/sandbox/tests/test_death_pipe_sibling_fds.py": "43abed7566a7299cc37eb08be3f370cc9d4f45b35d82eb9be6c8e029df884a6d",
     "core/sandbox/tests/test_default_exec_path.py": "f5ebe2379c8941fed1fcec78b4a88f754a2d31e410771cda53b572de16a214c6",
@@ -25736,6 +25736,14 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Owned bounded nested pytest selects the real NPROC module and all four real stack-backend cases under Darwin emulation. Requires exit5, explicit deselection and no passed tests, preventing real-kernel resource probes from running against an emulated parent. Existing native backend behavior and refusal controls remain separate."
+    },
+    {
+      "path": "core/sandbox/tests/test_darwin_emulation_gate.py",
+      "scope": "test_linux_parser_dispatch_deselected_under_emulation",
+      "signature": "fd322f7e490fd2305a2b4333496579d949e122b5af050322e4b3900e3369b5fd",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Owned bounded nested pytest selects the exact Linux parser hard-limit control under Darwin emulation. Requires exit5 and one deselection, with no passed or skipped tests; the native parser body must not execute. This selection control does not qualify native confinement or parser resource limits."
     },
     {
       "path": "core/sandbox/tests/test_darwin_emulation_gate.py",

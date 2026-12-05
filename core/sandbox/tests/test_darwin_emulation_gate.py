@@ -12,8 +12,8 @@ Two layers:
 * the in-session self-check runs in EVERY session and asserts the
   emulation effects whenever the gate is active — the CI emulated
   invocation exercises it on every sandbox-gated PR;
-* the nested-pytest contracts spawn a fresh session against marked
-  files in this directory and pin deselection soundness (no *_native
+* the nested-pytest contracts spawn a fresh session against owned marked
+  files and pin deselection soundness (no *_native
   test can run under emulation — proven against the dual-marked NPROC
   module, the incident that taught the rule), the native skip
   semantics, and the fail-loud posture for unsupported values.
@@ -61,7 +61,7 @@ def _nested_pytest(args, *, emulate=None, timeout=120):
     )
 
 
-# These four safety sentinels deliberately launch a complete pytest session
+# These safety sentinels deliberately launch a complete pytest session
 # and import the real sandbox gates. Keep them in default CI: 30s allows
 # cold-start/load variance beyond the observed 10.5s without hiding a hung
 # nested session behind an unbounded budget.
@@ -95,6 +95,18 @@ def test_dual_marked_real_kernel_file_deselected_under_emulation():
     assert r.returncode == 5, (r.returncode, r.stdout, r.stderr)
     assert "deselected" in r.stdout
     assert "passed" not in r.stdout
+
+
+@pytest.mark.wall_budget(30)
+def test_linux_parser_dispatch_deselected_under_emulation():
+    """The Linux hard-memory floor cannot qualify an emulated Darwin run."""
+    r = _nested_pytest(
+        ["core/inventory/tests/test_python_parse_worker_native.py::"
+         "test_owned_parser_executes_with_enforced_limits_without_target_import"],
+        emulate="darwin")
+    assert r.returncode == 5, (r.returncode, r.stdout, r.stderr)
+    assert "1 deselected" in r.stdout
+    assert "passed" not in r.stdout and "skipped" not in r.stdout
 
 
 @pytest.mark.wall_budget(30)
