@@ -119,6 +119,33 @@ def _under_system_prefix(path: str) -> bool:
     )
 
 
+def _shell_python_interpreter(preamble: bytes, closing: bytes) -> Path | None:
+    """Recognize uv's literal shell/Python trampoline.
+
+    This is not a shell parser: require the exact exec form, a single-quoted
+    absolute interpreter and unchanged argument forwarding. Never execute it.
+    """
+    import shlex
+
+    if (len(preamble) >= 4096 or closing != b"' '''\n"
+            or b'\x00' in preamble):
+        return None
+    try:
+        words = shlex.split(preamble.decode('utf-8'))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    if len(words) != 4 or words[0] != 'exec' or words[2:] != ['$0', '$@']:
+        return None
+    interpreter = words[1]
+    # Reconstruct the literal quoting rather than accepting shell expansions,
+    # redirections, assignments, extra commands or different forwarding forms.
+    quoted = "'" + interpreter.replace("'", "'\"'\"'") + "'"
+    expected = "'''exec' " + quoted + ' "$0" "$@"\n'
+    if preamble != expected.encode('utf-8') or not os.path.isabs(interpreter):
+        return None
+    return Path(interpreter)
+
+
 def python_tool_paths(executable: str) -> list[str]:
     """Declare an operator-selected tool's runtime without executing it.
 
@@ -156,9 +183,13 @@ def python_tool_paths(executable: str) -> list[str]:
     interpreter = script if re.fullmatch(r'python\d*(?:\.\d+)*', script.name) else None
     if interpreter is None:
         stream = open_regular(script.resolve(), 'rb')
+        preamble = closing = b''
         if stream is not None:
             with stream:
                 first = stream.readline(4096)
+                if first == b'#!/bin/sh\n':
+                    preamble = stream.readline(4096)
+                    closing = stream.readline(4096)
             if first.startswith(b'#!'):
                 try:
                     words = shlex.split(first[2:].decode('utf-8').strip())
@@ -173,6 +204,12 @@ def python_tool_paths(executable: str) -> list[str]:
                         words = [resolved] if resolved else []
                 if words and re.fullmatch(r'python\d*(?:\.\d+)*', Path(words[0]).name):
                     interpreter = Path(words[0])
+                elif words == ['/bin/sh']:
+                    candidate = _shell_python_interpreter(preamble, closing)
+                    if candidate is not None and re.fullmatch(
+                        r'python\d*(?:\.\d+)*', candidate.name,
+                    ):
+                        interpreter = candidate
     if interpreter is None or not interpreter.is_absolute() or not interpreter.is_file():
         return paths
     for binary in (interpreter, interpreter.resolve()):
