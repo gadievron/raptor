@@ -2355,10 +2355,15 @@ def format_context_for_prompt(
 
     if ctx.get("codeql_no_alerts"):
         sections.append(PromptSection("codeql_narrowing",
-            "\n### CodeQL scope narrowing\n"
-            "CodeQL found no alerts for this file. Focus on logic bugs, "
-            "auth/authz, crypto misuse, and concurrency issues rather than "
-            "standard injection or overflow patterns.", 1))
+            "\n### CodeQL no-alert context\n"
+            "A no-alert indicator is present for this file. Before relying "
+            "on it, establish the producing tool, successful run, executed "
+            "queries, analysed scope and known limitations from available "
+            "evidence. The indicator alone does not establish complete CodeQL "
+            "coverage or refute injection, overflow or other defects. Continue "
+            "to assess concretely reachable incorrect outcomes; missing "
+            "coverage is not itself a finding. Retain independently "
+            "established mechanical proofs within their actual scope.", 1))
 
     if ctx.get("race_protected"):
         sections.append(PromptSection("race_protected",

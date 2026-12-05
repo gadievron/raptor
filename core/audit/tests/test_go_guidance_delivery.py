@@ -89,3 +89,24 @@ def test_allocation_guide_reaches_only_its_applicable_user_context(caching, cryp
             assert guide not in user
         elif budget == 16000:
             assert guide in user
+
+
+@pytest.mark.parametrize("caching", [False, True])
+@pytest.mark.parametrize("no_alert_indicator", [False, True])
+@pytest.mark.parametrize("budget", [128, 16000])
+def test_no_alert_context_stays_per_review_and_preserves_source(caching, no_alert_indicator, budget):
+    source = "int work(int n) { return n; }"
+    ctx = {"file": "owned.c", "language": "c", "function": "work", "source": source,
+           "line_start": 1, "line_end": 1, "triage_token_budget": budget,
+           "codeql_no_alerts": no_alert_indicator}
+    client = CapturingClient(caching)
+    make_review_fn(client)(ctx, OrchestratorConfig(target_path=Path("."), out_dir=None))
+    assert len(client.calls) == 1
+    user, _, kwargs = client.calls[0]
+    title = "### CodeQL no-alert context"
+    assert source in user and ctx["source"] == source
+    assert title not in kwargs["system_prompt"]
+    if not no_alert_indicator:
+        assert title not in user
+    elif budget == 16000:
+        assert title in user
