@@ -126,8 +126,9 @@ def _alternate(raw: bytes, request_id: str, loss: str) -> dict[str, Any]:
 
     reply = _empty(request_id, raw, loss)
     try:
+        from importlib import import_module
         import tree_sitter
-        import tree_sitter_python
+        tree_sitter_python = import_module("tree_sitter_python")
         parser = bounded(
             tree_sitter.Parser(tree_sitter.Language(tree_sitter_python.language())),
             label="python-worker-alternate",

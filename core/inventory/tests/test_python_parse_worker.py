@@ -285,3 +285,39 @@ def test_alternate_native_parse_budget_refuses_without_partial_authority(tmp_pat
     assert len(records) == 1
     assert records[0]["reason"] == "parser budget exceeded"
     assert records[0]["tool"] == "tree-sitter"
+
+
+def test_missing_alternate_grammar_retains_unavailable_reply():
+    pytest.importorskip("tree_sitter")
+    from types import ModuleType
+    from core.testing.module_views import scoped_function_imports
+
+    imports = ModuleType("importlib")
+    calls = []
+    def unavailable(name):
+        calls.append(name)
+        raise ModuleNotFoundError("owned optional grammar absence", name=name)
+    imports.import_module = unavailable
+    with scoped_function_imports(child, ["_alternate"], {"importlib": imports}):
+        reply = child._alternate(SOURCE, REQUEST_ID, "source-parse-failed")
+    assert calls == ["tree_sitter_python"]
+    assert reply["backend"] == "none"
+    assert reply["source_sha256"] == hashlib.sha256(SOURCE).hexdigest()
+    assert reply["losses"] == ["source-parse-failed", "alternate-parser-unavailable"]
+    assert not reply["syntax_complete"] and not reply["semantic_authority"]
+    assert reply["definitions"] == reply["handlers"] == reply["raises"] == []
+
+
+def test_primary_parse_does_not_load_the_optional_grammar():
+    from types import ModuleType
+    from core.testing.module_views import scoped_function_imports
+
+    imports = ModuleType("importlib")
+    def forbidden(*args):
+        pytest.fail("primary AST classification must not load the alternate grammar")
+    imports.import_module = forbidden
+    with scoped_function_imports(child, ["_alternate"], {"importlib": imports}):
+        reply = child._analyse_source(SOURCE, REQUEST_ID)
+    assert reply["backend"] == "python-ast"
+    assert reply["syntax_complete"] and reply["semantic_authority"]
+    assert reply["losses"] == []
