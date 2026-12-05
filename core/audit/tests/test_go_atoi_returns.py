@@ -104,6 +104,7 @@ def test_closure_after_return_is_still_inspected():
 
 def test_same_line_returns_keep_distinct_guard_paths():
     text = source("if v >= 0 && v <= 4294967295 { return uint32(v) };", returned="uint32(v)")
+    text = text.replace("};\n return uint32(v)", "}; return uint32(v)")
     assert check_integer_narrowing(text, language="go").narrowing_found
 
 
@@ -178,7 +179,8 @@ def test_actual_byte_node_and_depth_limits_refuse_new_returns():
 def test_signed_return_requires_both_bounds():
     for guard, found in (("if v < -2147483648 || v > 2147483647 { return 0 }", False),
                          ("if v > 2147483647 { return 0 }", True)):
-        result = check_integer_narrowing(source(guard, returned="int32(v)"), language="go")
+        text = source(guard, returned="int32(v)").replace("func Read(text string) uint32", "func Read(text string) int32")
+        result = check_integer_narrowing(text, language="go")
         assert result.narrowing_found is found
 
 
