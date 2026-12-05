@@ -16,7 +16,9 @@ def builtin_integer_sizeof(spelling, integer_abi):
     if not isinstance(spelling, str):
         return None
     spelling = str.__str__(spelling)
-    if spelling == "char":
+    # Plain char has a known storage size even though its signedness is
+    # target-dependent. Use the same whitespace tokenization as integer_type.
+    if str.split(spelling) == ["char"]:
         return 1
     kind = integer_type(spelling, abi)
     if kind is None or kind.width % abi.char_bits:

@@ -77,7 +77,7 @@ class PrefixIntegerModel:
             return None
         return base
 
-    def kind_for_name(self, node, *, read=True):
+    def _spelling_for_name(self, node, *, read=True):
         record = self._binding_for_name(node)
         if record is None or record[0] is None:
             return None
@@ -95,7 +95,10 @@ class PrefixIntegerModel:
         if read and any(child.type == "type_qualifier" and self.text(child) != "const"
                         for child in declaration.named_children):
             return None
-        return integer_type(spelling, self.abi)
+        return spelling
+
+    def kind_for_name(self, node, *, read=True):
+        return integer_type(self._spelling_for_name(node, read=read), self.abi)
 
     def cast_kind(self, node):
         base = self.descriptor_base(node.child_by_field_name("type"))
@@ -121,13 +124,20 @@ class PrefixIntegerModel:
                 return (1, None) if node.type == "alignof_expression" else (0, None)
             return (1, value) if node.type == "alignof_expression" else (value, value)
         elif argument is not None and argument.type == "cast_expression":
-            kind = self.cast_kind(argument)
-            if kind is not None and kind.width == 1:
-                kind = None
+            # The cast is unevaluated here: storage does not require the
+            # arithmetic signedness of plain char or a defined cast value.
+            base = self.descriptor_base(argument.child_by_field_name("type"))
+            spelling = self.text(base)
+            if has_builtin_integer_type(base, spelling, self.language):
+                value = builtin_integer_sizeof(spelling, self.abi)
+                if value is not None:
+                    return (1, value) if node.type == "alignof_expression" else (value, value)
         elif argument is not None and argument.type == "identifier":
-            kind = self.kind_for_name(argument, read=False)
-            if kind is not None and kind.width == 1:
-                kind = None
+            # sizeof does not read the object or need plain char signedness.
+            # Keep all declaration/type checks, but query storage separately.
+            value = builtin_integer_sizeof(self._spelling_for_name(argument, read=False), self.abi)
+            if value is not None:
+                return (1, value) if node.type == "alignof_expression" else (value, value)
         elif argument is not None and (atom := source_integer_atom(argument, self.data)) is not None:
             kind = common_integer_type([atom], (), self.abi)
         elif argument is not None and argument.type == "binary_expression" and self.text(argument.child_by_field_name("operator")) in {"+", "-", "*"}:
