@@ -4381,6 +4381,7 @@ def check_integer_narrowing(
         language = "go" if any(_SMT_GO_DECL_RE.match(line) for line in rows) else "c"
     if language not in {"c", "cpp", "go"}:
         return IntegerNarrowingResult(reasoning="unsupported narrowing source language")
+    raw_source = source
     source = sanitized_view(source, language=language)
     if language == "go":
         if function_name is not None:
@@ -4389,7 +4390,22 @@ def check_integer_narrowing(
             if go_scope.status != "selected":
                 return IntegerNarrowingResult(reasoning=f"requested function scope {go_scope.status}")
             source = go_scope.source_span(source)
-        return _check_integer_narrowing_go(split_lines(source))
+        legacy = _check_integer_narrowing_go(split_lines(source))
+        if legacy.narrowing_found:
+            return legacy
+        from .go_narrowing_guards import GoNarrowingGuardContext
+
+        context = GoNarrowingGuardContext(raw_source)
+        for variable, destination, width, line in context.atoi_returns(function_name, _GO_TYPE_WIDTHS):
+            return IntegerNarrowingResult(
+                narrowing_found=True, source_type="int", dest_type=destination,
+                source_width=64, dest_width=width, assign_line=line,
+                reasoning=(f"'{variable}' from a syntax-bound strconv.Atoi origin narrowed "
+                           f"to {destination} ({width}-bit) by direct return at line {line} "
+                           "without a recognized stable full-range guard under the diagnostic "
+                           "64-bit int model"),
+            )
+        return legacy
 
     lines = split_lines(source)
     guards = NarrowingGuardContext(source, language=language)
