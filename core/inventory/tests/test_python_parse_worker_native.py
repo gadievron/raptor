@@ -59,7 +59,8 @@ def test_owned_parser_executes_with_enforced_limits_without_target_import(tmp_pa
     delivered = tiers.label_tier(info["containment_tier"])
     floor = tiers.label_tier(info["containment_floor"])
     assert (floor, info["floor_source"]) == resolved_floor
-    assert delivered >= floor and delivered == tiers.ContainmentTier.MOUNT_NS
+    assert delivered >= floor >= tiers.untrusted_default_floor()
+    assert delivered == tiers.ContainmentTier.MOUNT_NS
     assert info["mount_ns_active"] is True and info["restrict_reads"] is True
     assert not info.get("rlimit_degraded", [])
     assert not info.get("netns_inherited", False)
