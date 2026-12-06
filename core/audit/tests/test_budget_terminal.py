@@ -239,7 +239,11 @@ class TestBudgetStopsReviewLoop:
         """Once the client ledger crosses the cap, later functions must
         not pay block-level prep (the observed ~40min post-exhaustion
         waste)."""
-        target, out, _names = _setup_target(tmp_path, n_functions=3)
+        # Reuse the owned arithmetic C geometry already exercised by the
+        # batched controls. batch_sloc_threshold=0 below still forces genuine
+        # per-function preparation/execution; the unchanged .1 poll margin
+        # must fund an actual first full prepared request, not just its usage.
+        target, out, names = _setup_trivial_target(tmp_path, n_files=1, fns_per_file=3)
 
         client = _FakeBudgetClient(exhausted=False)
         prep_calls = []
@@ -263,12 +267,22 @@ class TestBudgetStopsReviewLoop:
                 prep_calls.append(prep_code)
 
         review_calls = []
-        # This test isolates initial review-loop exhaustion. End-phase reserves
-        # would consume the fixture's narrow native next-call margin.
-        cfg = _config(target, out, deepen_reserve_fraction=0.0,
+        initial_readings = []
+        # This control guards entry to original per-function preparation;
+        # tiny arithmetic source does not claim an expensive block plan.
+        # Disable triage skip and end-phase reserves so the unchanged narrow
+        # native next-call margin exercises one actual source review.
+        cfg = _config(target, out, triage=False, deepen_reserve_fraction=0.0,
                       study_reserve_fraction=0.0)
         with _native_budget_probe_case(cfg, client, sdk_clients, monkeypatch) as (bundle, _):
+            assert not bundle.client.is_budget_exhausted()
+
             def on_wire(request):
+                from core.audit import primary_review_input as primary
+                receipt = primary._active_primary.get()
+                assert receipt is not None
+                assert primary.native_primary_input(receipt.context) is receipt
+                initial_readings.append(_observe_initial_c_reading(receipt.context))
                 review_calls.append(request)
                 client.exhausted = True
             bundle.state["handler"] = on_wire
@@ -280,10 +294,31 @@ class TestBudgetStopsReviewLoop:
                 sys.setprofile(previous_main)
                 threading.setprofile(previous_threads)
 
-        assert len(review_calls) == 1
+        assert len(initial_readings) == len(review_calls) == 1
+        wire, = bundle.state["budget_quotes"]
+        observation, = [row for row in bundle.state["prepared_budget_observations"]
+                        if all(row["identity"][key] == wire[key]
+                               for key in ("call_id", "attempt_id", "work_id"))]
+        assert observation["returned"] is True and observation["error"] is None
+        assert observation["quote"].reservation_tokens == wire["reserved_tokens"]
+        assert observation["quote"].reservation_usd == wire["reserved_usd"]
+        cap = bundle.client.config.max_cost_per_scan
+        cost = bundle.provider._calculate_cost_split(1000, 3)
+        assert cap == _budget_fixture_cap(cost, 1)
+        assert 0 < cost <= wire["reserved_usd"] <= cap
+        assert wire["reserved_tokens"] <= bundle.client.config.max_tokens_per_scan
+        assert bundle.client.reported_spend_usd == pytest.approx(cost)
+        assert bundle.client._attempt_reservation_store.pending() == []
+        assert bundle.client.is_budget_exhausted()
         assert len(prep_calls) == 1  # only the pre-exhaustion function
         assert result.reviewed == 1
         assert result.terminated_by == "llm_budget_exceeded"
+        journaled = _journal_functions(out)
+        assert journaled == {initial_readings[0]["function"]}
+        checklist = json.loads((out / "checklist.json").read_text())
+        gaps = compute_gaps(checklist, [], out_dir=out)
+        assert {gap["name"] for gap in gaps} == set(names) - journaled
+        assert len(gaps) == 2
 
 
 class TestCheckBudgetConsultsClient:
