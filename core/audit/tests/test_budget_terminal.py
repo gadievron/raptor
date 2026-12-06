@@ -25,6 +25,7 @@ from contextlib import contextmanager
 import concurrent.futures
 import json
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -603,6 +604,24 @@ def _original_budget_review(bundle):
     return make_original_source_review(bundle.client)
 
 
+def _wait_for_audit_boundary(boundary, timeout, errors, message):
+    """Observe a phase boundary while preserving captured runner failures."""
+    deadline = time.monotonic() + timeout
+    while True:
+        if errors:
+            raise errors[0]
+        if boundary.is_set():
+            if errors:
+                raise errors[0]
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            if errors:
+                raise errors[0]
+            raise AssertionError(message)
+        boundary.wait(min(remaining, 0.05))
+
+
 def _observe_ready_graph(monkeypatch, *, after_review=None):
     """Observe the actual executor/graph without changing task ownership."""
     from core.audit import executor
@@ -805,16 +824,19 @@ class TestBatchedPassBudgetTerminal:
             failure = None
             runner.start()
             try:
-                assert entered.wait(timeout=90), "review did not reach the genuine ready executor"
+                _wait_for_audit_boundary(
+                    entered, 90, errors, "review did not reach the genuine ready executor")
                 assert pending_at_stop and pending_at_stop[0] == len(names)
                 released.set()
                 # Bound original SDK/custody retirement independently of
                 # the ready-executor drain deadline.
-                assert review_returned.wait(timeout=90), "genuine admitted review did not return"
+                _wait_for_audit_boundary(
+                    review_returned, 90, errors, "genuine admitted review did not return")
                 assert len(issued_units) == 1
                 assert issued_units[0].retired.is_set() and issued_units[0].lease.closed.is_set()
                 drain_released.set()
-                assert graphs[0]["executor_returned"].wait(timeout=8), (
+                _wait_for_audit_boundary(
+                    graphs[0]["executor_returned"], 8, errors,
                     "ready executor hung after budget exhaustion with queued work")
                 runner.join(timeout=30)
                 assert not runner.is_alive(), "orchestrator finalization hung after ready executor returned"
@@ -828,12 +850,8 @@ class TestBatchedPassBudgetTerminal:
                 released.set()
                 drain_released.set()
                 runner.join(timeout=120)
-                if runner.is_alive():
-                    message = "audit runner survived owned barrier cleanup"
-                    if failure is not None:
-                        failure.add_note(message)
-                    else:
-                        raise AssertionError(message)
+                if runner.is_alive() and failure is None:
+                    raise AssertionError("audit runner survived owned barrier cleanup")
             result = box[0]
 
         assert len(calls) == len(issued_units) == 1
