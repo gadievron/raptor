@@ -439,7 +439,7 @@
     "core/llm/tests/test_lazy_sdk_availability.py": "d8247545fede8f48b2c95e2b2a756edfb8dff8a8456c954154af4cd5d69f4603",
     "core/llm/tests/test_llm_ask_json_lane_scrub.py": "c0680f40c33d606140d3e5917162a1199824ac5259a08f773fee336d08285e56",
     "core/llm/tests/test_llm_ask_show_primary.py": "d69cd95a44e41d5030472ae7d725e7374da2582e9ea227781e45ec8a2c016cca",
-    "core/llm/tests/test_prepared_attempt_reservation.py": "82709c235ef9c287e0b24491278d1c7ef25935aaa50da983b8cc4b0c6e3495e6",
+    "core/llm/tests/test_prepared_attempt_reservation.py": "839e504d20e63d3b13608049936c0017873fc2e92856211ac56e6e265e02be34",
     "core/llm/tests/test_system_prompt_cache_lifecycle.py": "cfe84c7b21b813c99e1be7e36400eecb0ebf3e0f6fda3f6570e57bfe1a2cb815",
     "core/llm/tests/test_understand_cli_shim.py": "0ba1b5a3ba6d2eb1059cd419e396498e2dca77e82fbd328fe13340e9f316e429",
     "core/llm/tests/test_warm_cache_sdk_code_witness.py": "fb9e4acdfefd914b922892365d0583c35523f3c231b45e0a5f1f126a752ddb06",
