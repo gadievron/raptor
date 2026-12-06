@@ -523,7 +523,27 @@ def _install_budget_wire(bundle, monkeypatch):
     used = set()
     lock = threading.Lock()
     original_admit = bundle.client._persist_attempt_admission
+    original_acquire = bundle.client._acquire_prepared_budget
     bundle.state["budget_quotes"] = []
+    bundle.state["prepared_budget_observations"] = []
+
+    def observe_acquire(quote, identity, hold):
+        # Observe the actual native quote/identity before durable admission or
+        # HTTPX. This does not grant, resize, release or settle a reservation.
+        record = {"quote": quote, "identity": dict(identity),
+                  "returned": False, "error": None}
+        with lock:
+            if len(bundle.state["prepared_budget_observations"]) < 20:
+                bundle.state["prepared_budget_observations"].append(record)
+        try:
+            result = original_acquire(quote, identity, hold)
+        except BaseException as error:
+            record["error"] = error
+            raise
+        record["returned"] = True
+        return result
+
+    monkeypatch.setattr(bundle.client, "_acquire_prepared_budget", observe_acquire)
 
     def observe_admit(reservation, **identity):
         result = original_admit(reservation, **identity)
@@ -573,6 +593,11 @@ def _install_budget_wire(bundle, monkeypatch):
 
 
 def _assert_budget_transport(bundle):
+    # The orchestrator can consume an original typed pre-wire stop as its
+    # terminal result. Retain that same object outside the callback boundary.
+    for observation in bundle.state["prepared_budget_observations"]:
+        if observation["error"] is not None:
+            raise observation["error"]
     # SDKs can wrap a genuine local callback error as ConnectionError.
     # Raise that original object before checking the durable pending ledger;
     # this neither refunds nor reconciles an unknown-billing attempt.
