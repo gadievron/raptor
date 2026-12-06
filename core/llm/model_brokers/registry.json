@@ -63,6 +63,12 @@
       "api_path": "/openai/v1"
     },
     {
+      "name": "impactrelay",
+      "auth_scheme": "Bearer",
+      "upstream_base_url": "https://api.impact-relay.com",
+      "api_path": "/v1"
+    },
+    {
       "name": "infer",
       "auth_scheme": "Bearer",
       "upstream_base_url": "https://infer.flow7.org",
