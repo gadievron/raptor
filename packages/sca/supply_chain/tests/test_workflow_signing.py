@@ -98,16 +98,29 @@ def _commit_workflow_unsigned(
     )
 
 
+def _fixture_setup_failure(stage, error):
+    """Expose failures of the owned synthetic signer; never dump key material."""
+    detail = getattr(error, "stderr", "") or ""
+    if isinstance(detail, bytes):
+        detail = detail.decode("utf-8", errors="replace")
+    detail = "".join(char if char.isprintable() else " " for char in str(detail))[:1200]
+    pytest.fail(
+        f"synthetic GPG fixture {stage} failed: {type(error).__name__} "
+        f"returncode={getattr(error, 'returncode', None)!r}; stderr={detail!r}",
+        pytrace=False,
+    )
+
+
 @pytest.fixture()
 def gpg_signing_key(tmp_path: Path):
     """Generate a throwaway GPG key + verify git can actually use
     it to produce a ``%G?``-verifiable signature in this environment.
-    Some CI configs have gpg installed but lack the agent/socket
-    plumbing that git's signing actually requires — those should
-    skip cleanly rather than emit confusing test failures.
+    Missing gpg remains a capability skip. Once the installed tool is
+    selected, setup failures fail with their actual stage and bounded
+    synthetic diagnostics instead of hiding a regression as a skip.
 
-    Yields ``(keyid, gnupghome)`` on success, ``None`` on any
-    failure path. Caller is expected to skip when None.
+    Yields ``(keyid, gnupghome)`` on success, ``None`` only when gpg
+    is absent.
     """
     if not _HAS_GPG:
         yield None
@@ -137,9 +150,8 @@ def gpg_signing_key(tmp_path: Path):
                 input=batch, text=True, env=env,
                 check=True, capture_output=True, timeout=60,
             )
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            yield None
-            return
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            _fixture_setup_failure("key generation", error)
         listed = subprocess.run(
             ["gpg", "--list-secret-keys", "--with-colons"],
             capture_output=True, text=True, env=env, check=True,
@@ -156,8 +168,7 @@ def gpg_signing_key(tmp_path: Path):
                 if len(cols) > 9 and cols[9]:
                     fpr = cols[9]
         if keyid is None:
-            yield None
-            return
+            pytest.fail("synthetic GPG fixture listed no secret key after successful generation", pytrace=False)
 
         # Trust the key ultimately so git's --format=%G? returns "G"
         # (verified) rather than "U" (untrusted-but-valid). Without
@@ -213,11 +224,12 @@ def gpg_signing_key(tmp_path: Path):
                 env=env, check=True, capture_output=True, text=True,
             )
             if verify.stdout.strip() not in ("G", "U"):
-                yield None
-                return
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            yield None
-            return
+                pytest.fail(
+                    f"synthetic GPG fixture smoke signature status {verify.stdout.strip()!r}",
+                    pytrace=False,
+                )
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            _fixture_setup_failure("signed commit smoke verification", error)
 
         yield (keyid, str(gnupghome))
     finally:
