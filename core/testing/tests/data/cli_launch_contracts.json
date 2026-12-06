@@ -27,6 +27,7 @@
     ".github/scripts/corpus_label_scope.py": "cb6dff502a9c41fbf08cf9d0bd7f3dd67ad11cadf366f730502a6284932e6d9a",
     ".github/scripts/dockerhub_scope.py": "ffeaa6afb59cbbc5a3975af92476278ec7af51448570219532a48761d49fa074",
     ".github/scripts/prepare_sbom.py": "8641b72b402627da862bf9bcc7ecb7b0e5093cb6a0297108bedf506a8d4daae2",
+    ".github/scripts/pytest_session_watchdog.py": "cc80139e3ba0a0ef086eb0640ee43ed79f00ad040e7e2f0bda178d92e498a3ea",
     ".github/scripts/retry_macos_allocation.py": "3f1952152ca21e688982311b446dfbcbf6fac4e093e159196ca767edfad249a4",
     ".github/scripts/review_partition_closure.py": "25e7682810b7583c1c02512f6a44fc3d2308e40d66132ab991b9c88f5dac0e08",
     ".github/scripts/ruff_scope.py": "544e8fdf32fa96916f5884adfa72ade8f75e4433e364602a9dc6de2955f31e0f",
@@ -115,6 +116,7 @@
     ".github/tests/test_npm_license_reference.py": "cf8d3df8eb94638eabea99dd2252665d5ddfd3341a253e4f1e2381b531dd8b17",
     ".github/tests/test_prune_linux_extras.py": "0bcba877fc33fece64f0f348fe591f18139619ae9a2a9abfd34a63e9ff8ed2ee",
     ".github/tests/test_prune_windows_helpers.py": "e6dd60b0caa621eca0e9301092aade4608e0ccef7da0133001162b475c0094fb",
+    ".github/tests/test_pytest_session_watchdog.py": "a7f783a897678145cfbbc374ef1ee67fee1867ba3c5988336e580955f4069915",
     ".github/tests/test_pytest_workers.py": "784ca12d665f1fb59d185dcb8c815923987b17b8e8fce8324f5b7f68e57047ab",
     ".github/tests/test_red_green_glyph_census.py": "447413e7641b01347863a8f79088c62675ca680349b00ea3df76da53f7042d7c",
     ".github/tests/test_redos_idiom_census.py": "4336058f546594ba67ee3735a9117e47e3299ca9f49b7681f5534ebc222d9147",
@@ -1289,7 +1291,7 @@
     "packages/sca/supply_chain/tests/conftest.py": "36cfdbf0bc4393d2b2bca845e464b16aa88dfdb442b387d47b4e467726d72380",
     "packages/sca/supply_chain/tests/test_commit_provenance.py": "81a79278068656652d5c49b3ce4b1ec468d26689e520180fab683f78058f416a",
     "packages/sca/supply_chain/tests/test_pattern_data_census.py": "347f1486ac70c2f0d5e1742c32236139d1926933a0ce6510915c1df33d3ca1f9",
-    "packages/sca/supply_chain/tests/test_workflow_signing.py": "4856571b7c9635234aeba3692c8c142790deab33e1a7735feae6db6b185f86fc",
+    "packages/sca/supply_chain/tests/test_workflow_signing.py": "fde128bf3e9bd788e1849ac123d2d7fa2da4e5d9efcfadf495fdd501ef746b2d",
     "packages/sca/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "packages/sca/tests/conftest.py": "4716ef606c58047ac5a6d486e448459441716915011952535837cdcd37fb40cc",
     "packages/sca/tests/test_bump_e2e.py": "7732efaba37c7bf8cf8e8d79038bfce0deac140eedca0b86248b6275a47adc20",
@@ -52964,6 +52966,126 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Private SDK-loader witness control: production dependencies primed before SDK mutation; actual warm source loaded in an owned sys.modules slot restored in finally; monkeypatch owns SDK restoration; no provider or publication calls."
+    },
+    {
+      "path": ".github/scripts/pytest_session_watchdog.py",
+      "scope": "main",
+      "signature": "c9b051f3b1723ccaa5e08443f82bdcc22273bc6c0fa2bd359fab3d5a8ce77336",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Supervise the declared pytest command in its owned process group and retain timeout diagnostics."
+    },
+    {
+      "path": ".github/scripts/pytest_session_watchdog.py",
+      "scope": "",
+      "signature": "612de6187c097f49a7c6002bfa6b205845dac081e9c3dc6b160fd9a6f584c826",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Supervise the declared pytest command in its owned process group and retain timeout diagnostics."
+    },
+    {
+      "path": ".github/tests/test_pytest_session_watchdog.py",
+      "scope": "_invoke",
+      "signature": "b1f7214f2b2fc5554bcff7de916a2aa24877419dd88eeb78699d8ee0bfc6d85e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."
+    },
+    {
+      "path": ".github/tests/test_pytest_session_watchdog.py",
+      "scope": "_load_watchdog",
+      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the fixed watchdog module for bounded control assertions without invoking its CLI."
+    },
+    {
+      "path": ".github/tests/test_pytest_session_watchdog.py",
+      "scope": "test_leader_exit_keeps_real_group_finalizer_grace",
+      "signature": "2d3ff403b5928e77ed7511888efd9be9e5c777ec348f42aefdf010424c68cb8c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."
+    },
+    {
+      "path": ".github/tests/test_pytest_session_watchdog.py",
+      "scope": "test_leader_exit_keeps_real_group_finalizer_grace",
+      "signature": "bb431a19da2d38527f80a3644c3ec63707f8b318dda428c9de774bfc78a3e560",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."
+    },
+    {
+      "path": ".github/tests/test_pytest_session_watchdog.py",
+      "scope": "test_deadline_faults_keep_selected_status_and_attempt_retirement",
+      "signature": "763f8974fc226ec6654b780aeb241e0c1bcc9197b8191d2157723bffae607373",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."
+    },
+    {
+      "path": ".github/tests/test_pytest_session_watchdog.py",
+      "scope": "test_real_xdist_failure_and_active_node_survive_timeout",
+      "signature": "482abc383846c9973e7fba0a53da17aee3c237f332f8b62fe6073927f2476308",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."
+    },
+    {
+      "path": ".github/tests/test_pytest_session_watchdog.py",
+      "scope": "test_real_pass_keeps_pytest_xml_and_exit_status",
+      "signature": "482abc383846c9973e7fba0a53da17aee3c237f332f8b62fe6073927f2476308",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."
+    },
+    {
+      "path": ".github/tests/test_pytest_session_watchdog.py",
+      "scope": "test_non_pytest_failure_exit_is_preserved",
+      "signature": "c657b3603c70704f7fd69efc3a2913df6bf082740b6dd9e34539f6b2fa6dcbea",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."
+    },
+    {
+      "path": ".github/tests/test_pytest_session_watchdog.py",
+      "scope": "test_ignored_interrupt_and_term_are_killed_and_reaped",
+      "signature": "4f9519495397f7baaad3887fd012661178428d1fe827811065a160553914c880",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."
+    },
+    {
+      "path": ".github/tests/test_pytest_session_watchdog.py",
+      "scope": "test_invalid_budget_refuses_before_launch",
+      "signature": "fbb893d7af54131b8ab533daeabc295e3c9880734f59872342e9e328efeca63d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."
+    },
+    {
+      "path": ".github/tests/test_pytest_session_watchdog.py",
+      "scope": "test_leader_exit_keeps_real_group_finalizer_grace",
+      "signature": "1a33faff22afcdf0f0b3106ace28e05e0b577791da772cbdbce237762ee3bcf4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."
+    },
+    {
+      "path": ".github/tests/test_pytest_session_watchdog.py",
+      "scope": "test_genuine_collection_failure_identity_is_retained",
+      "signature": "482abc383846c9973e7fba0a53da17aee3c237f332f8b62fe6073927f2476308",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."
+    },
+    {
+      "path": ".github/tests/test_pytest_session_watchdog.py",
+      "scope": "test_full_node_hash_keeps_shared_prefix_active_identities",
+      "signature": "1a33faff22afcdf0f0b3106ace28e05e0b577791da772cbdbce237762ee3bcf4",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Run the watchdog or owned signal-control children with private test paths and an explicitly constructed environment."
     }
   ],
   "shell_routers": {
