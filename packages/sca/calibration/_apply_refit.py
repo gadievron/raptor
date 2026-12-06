@@ -32,6 +32,7 @@ operators inspect the source manually.
 
 from __future__ import annotations
 
+import ast
 import re
 from typing import TYPE_CHECKING
 from core.atomic_fs import write_text_atomically
@@ -75,7 +76,9 @@ def apply_refit_to_risk_py(
     # the auto-PR workflow) — without it, any _SHOUTY name in the
     # dict turns the patcher into an arbitrary-constant rewriter of
     # production scoring source.
-    from packages.sca.risk import TUNABLE_CONSTANTS
+    from packages.sca.risk import (
+        TUNABLE_CONSTANTS, current_constants, is_admissible, normalize_constants,
+    )
     strays = set(proposed_values) - set(TUNABLE_CONSTANTS)
     if strays:
         msg = (
@@ -115,6 +118,44 @@ def apply_refit_to_risk_py(
             f"{sorted(missing)}"
         )
         raise RefitApplyError(msg)
+
+    # Check the literal target values, which may differ from this process's
+    # imported module. Never execute the target file to inspect its constants.
+    target_values = current_constants()
+    seen: set[str] = set()
+    try:
+        statements = ast.parse(text).body
+    except SyntaxError as error:
+        raise RefitApplyError(f"invalid scoring source: {risk_py_path}") from error
+    for node in statements:
+        targets: list[ast.expr]
+        if isinstance(node, ast.AnnAssign):
+            targets = [node.target]
+        elif isinstance(node, ast.Assign):
+            targets = node.targets
+        else:
+            continue
+        names = {part.id for target in targets for part in ast.walk(target)
+                 if isinstance(part, ast.Name) and part.id in TUNABLE_CONSTANTS}
+        if not names:
+            continue
+        if len(targets) != 1 or not isinstance(targets[0], ast.Name) or isinstance(node, ast.AnnAssign):
+            raise RefitApplyError(f"unsupported tunable assignment in {risk_py_path}")
+        name = targets[0].id
+        if name in seen:
+            raise RefitApplyError(f"duplicate assignment lines for {name} in {risk_py_path}")
+        seen.add(name)
+        try:
+            literal = ast.literal_eval(node.value)
+        except (ValueError, TypeError) as error:
+            raise RefitApplyError(f"nonliteral assignment for {name} in {risk_py_path}") from error
+        if type(literal) not in (int, float):
+            raise RefitApplyError(f"nonnumeric assignment for {name} in {risk_py_path}")
+        target_values[name] = float(literal)
+    proposed_values = normalize_constants(proposed_values)
+    ok, reason = is_admissible({**target_values, **proposed_values})
+    if not ok:
+        raise RefitApplyError(f"refit violates risk scoring constraints: {reason}")
 
     modified = 0
     for name, line_idx in found.items():

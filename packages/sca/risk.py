@@ -70,13 +70,13 @@ _KEV_MULTIPLIER = 1.9326
 # in EDB. Floor is below KEV's so KEV-listed still wins on tied CVSS;
 # multiplier is smaller for the same reason — EDB/MSF/PoC are weaker
 # signals than active CISA-tracked exploitation.
-_EXPLOIT_EVIDENCE_FLOOR = 96.6306
+_EXPLOIT_EVIDENCE_FLOOR = 87.846
 # Strictly below `_KEV_MULTIPLIER` — pinned by `is_admissible`'s
 # `exploit_evidence_strictly_below_kev` rule. A previous refit
 # pass set this to 1.21 which crossed KEV's 1.20; round-2 with
 # constraint-aware refit caught the violation. If KEV_MULT moves
 # later this constant has headroom to follow.
-_EXPLOIT_EVIDENCE_MULTIPLIER = 1.9165
+_EXPLOIT_EVIDENCE_MULTIPLIER = 1.7423
 
 # CISA Vulnrichment SSVC — pair of tier-floors mirroring KEV /
 # ExploitEvidence semantics but TUNED INDEPENDENTLY. Pre-fix
@@ -117,26 +117,26 @@ _SSVC_AUTOMATABLE_BONUS = 1.331
 # floor multiplier's ~40% weight (a vuln with no observed exploitation
 # isn't impossible to exploit; the floor reflects "unknown is not
 # zero").
-_EPSS_FLOOR_MULTIPLIER = 0.4831
-_EPSS_RANGE_MULTIPLIER = 0.4134
+_EPSS_FLOOR_MULTIPLIER = 0.4392
+_EPSS_RANGE_MULTIPLIER = 0.4593
 _EPSS_MISSING_DEFAULT = 0.5
 
 # Reachability — confidently-not-reachable downgrades hard; uncertain
 # stays neutral. ``not_evaluated`` (no evidence either way) gets a
 # small penalty to nudge operators toward investigating.
-_REACH_NOT_REACHABLE_MAX_REDUCTION = 0.3721
-_REACH_NOT_EVALUATED_MULTIPLIER = 0.5522
+_REACH_NOT_REACHABLE_MAX_REDUCTION = 0.4134
+_REACH_NOT_EVALUATED_MULTIPLIER = 0.6135
 
 # Exposure — call-site density. Maps 0.0..1.0 onto 0.5..1.0 so a dep
 # imported once has half the weight of a dep imported throughout the
 # codebase, but never zero (one call site is still a call site).
-_EXPO_FLOOR_MULTIPLIER = 0.495
+_EXPO_FLOOR_MULTIPLIER = 0.45
 _EXPO_RANGE_MULTIPLIER = 0.50
 
 # Depth decay — direct deps full weight; transitive decays geometrically
 # at 0.7 per level. Depth-3 transitive dep ≈ 0.34 weight: still meaningful
 # but reflects the longer chain to actually trigger it.
-_DEPTH_DECAY_BASE = 0.847
+_DEPTH_DECAY_BASE = 0.77
 
 # Final clamp — keeps the score in 0..100 even when the multipliers
 # compose well above 100 (KEV floor × KEV multiplier alone is ~170
@@ -165,6 +165,17 @@ def compute_risk_estimate(
     multiplier values without monkey-patching module state.
     Default behaviour (``overrides=None``) is unchanged.
     """
+    score, components = _compute_risk_score(finding, dep, overrides=overrides)
+    components["calibration_status"] = _calibration_status()
+    return score, components
+
+
+def _compute_risk_score(
+    finding: VulnFinding, dep: Dependency,
+    *,
+    overrides: dict[str, float] | None = None,
+) -> tuple[float, dict[str, Any]]:
+    """Pure score arithmetic; the public wrapper attaches status metadata."""
     o = overrides or {}
     cvss_missing = o.get("_CVSS_MISSING_DEFAULT", _CVSS_MISSING_DEFAULT)
     kev_floor = o.get("_KEV_FLOOR", _KEV_FLOOR)
@@ -346,8 +357,6 @@ def compute_risk_estimate(
 
     final = max(_SCORE_MIN, min(_SCORE_MAX, base))
     components["final"] = final
-    components["calibration_status"] = _calibration_status()
-
     return final, components
 
 
@@ -476,9 +485,64 @@ def _ssvc_poc_strictly_below_active(values: dict[str, float]) -> bool:
     return poc_mult < active_mult and poc_floor <= active_floor
 
 
+def _contract_score(
+    values: dict[str, float], *, cvss: float, epss: float, exposure: float,
+    reachable: bool = True, heuristic: bool = False,
+) -> float:
+    """Evaluate fixed product scenarios through the same pure scoring core.
+
+    These are synthetic inputs, not calibration observations. Checking them
+    reads no reports, config, sample corpus, or external evidence.
+    """
+    from pathlib import Path
+    from .models import Confidence, ConfidenceLevel, Dependency, PinStyle, Reachability, VulnFinding
+
+    confidence: ConfidenceLevel = "medium" if heuristic else "high"
+    dep = Dependency(
+        ecosystem="PyPI", name="calibration-contract", version="1.0",
+        declared_in=Path("requirements.txt"), scope="main", is_lockfile=False,
+        purl="pkg:pypi/calibration-contract@1.0",
+        pin_style=PinStyle.EXACT, direct=True,
+        parser_confidence=Confidence(confidence, reason="fixed scoring contract"),
+    )
+    finding = VulnFinding(
+        finding_id="calibration-contract", dependency=dep, advisories=[],
+        in_kev=True, epss=epss, fixed_version=None,
+        reachability=Reachability(
+            verdict="imported" if reachable else "not_reachable",
+            confidence=Confidence("high", reason="fixed scoring contract"), evidence=[],
+        ),
+        version_match_confidence=Confidence(confidence, reason="fixed scoring contract"),
+        cvss_score=cvss, cvss_vector=None, severity="critical",
+        exposure_factor=exposure, transitive_depth=0,
+    )
+    return _compute_risk_score(finding, dep, overrides=values)[0]
+
+
+def _unreachable_kev_reduction(values: dict[str, float]) -> bool:
+    """Strong nonreachability and no exposure remain below 45/45% reachable."""
+    low = _contract_score(values, cvss=10.0, epss=0.97, exposure=0.0, reachable=False)
+    high = _contract_score(values, cvss=10.0, epss=0.97, exposure=1.0)
+    return low < 45.0 and low < high * 0.45
+
+
+def _heuristic_kev_haircut(values: dict[str, float]) -> bool:
+    """Medium parser/match confidence remains material after score saturation."""
+    low = _contract_score(values, cvss=9.0, epss=0.90, exposure=0.7, heuristic=True)
+    high = _contract_score(values, cvss=9.0, epss=0.90, exposure=0.7)
+    return 30.0 < low < high * 0.65
+
+
+def normalize_constants(values: dict[str, float]) -> dict[str, float]:
+    """Use exactly the four-decimal values persisted by the source applier."""
+    return {name: round(value, 4) for name, value in values.items()}
+
+
 CROSS_CONSTRAINTS: list[tuple[str, Any]] = [
     ("exploit_evidence_strictly_below_kev", _ee_strictly_below_kev),
     ("ssvc_poc_strictly_below_active", _ssvc_poc_strictly_below_active),
+    ("unreachable_kev_reduction", _unreachable_kev_reduction),
+    ("heuristic_kev_haircut", _heuristic_kev_haircut),
 ]
 
 

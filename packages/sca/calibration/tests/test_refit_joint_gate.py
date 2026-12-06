@@ -65,9 +65,13 @@ def test_joint_tying_passing_single_pass_propagates_proposed(
     propagated as ``proposed`` — requesting the more thorough
     search must never yield strictly less than the cheap one."""
     _tiny_corpus(tmp_path)
+    from packages.sca import risk
     from packages.sca.risk import current_constants
+    monkeypatch.setattr(risk, "_KEV_FLOOR", 80.0)
+    monkeypatch.setattr(risk, "_EXPLOIT_EVIDENCE_FLOOR", 60.0)
     cur = current_constants()["_KEV_FLOOR"]
     proposed = cur * 0.95
+    assert risk.is_admissible({**current_constants(), "_KEV_FLOOR": proposed})[0]
     single_row = ConstantRefit(
         name="_KEV_FLOOR", current=cur, proposed=proposed,
         baseline_precision=0.5, proposed_precision=0.6,
@@ -87,15 +91,24 @@ def test_joint_tying_passing_single_pass_propagates_proposed(
     assert report.proposed_values == {"_KEV_FLOOR": proposed}
 
 
+@pytest.mark.parametrize("kev_baseline", [80.0, 90.0])
 def test_joint_strictly_better_stays_joint_proposed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    kev_baseline: float,
 ) -> None:
     """A joint result that clears the gate on its own merits keeps
     the joint values (not the single-pass ones)."""
     _tiny_corpus(tmp_path)
+    from packages.sca import risk
     from packages.sca.risk import current_constants
+    # Synthetic headroom keeps the -10% candidate admissible regardless
+    # of future calibration updates to the production floor pair.
+    monkeypatch.setattr(risk, "_KEV_FLOOR", kev_baseline)
+    monkeypatch.setattr(risk, "_EXPLOIT_EVIDENCE_FLOOR", 60.0)
     constants = current_constants()
     kev_cur = constants["_KEV_FLOOR"]
+    assert risk.is_admissible(constants)[0]
+    assert risk.is_admissible({**constants, "_KEV_FLOOR": kev_cur * 0.9})[0]
 
     def _metric(
         samples: list, *, overrides: dict | None = None,
@@ -120,11 +133,8 @@ def test_joint_strictly_better_stays_joint_proposed(
     assert report.status == "proposed"
     proposed = report.proposed_values.get("_KEV_FLOOR")
     assert proposed is not None
-    # The metric rewards lowering KEV_FLOOR, but the joint search must
-    # respect the cross-constraint that it stays at or above the exploit-
-    # evidence floor. A refit may move that floor, so do not pin the old
-    # assumption that the exact -10% bracket edge is admissible.
-    assert constants["_EXPLOIT_EVIDENCE_FLOOR"] <= proposed < kev_cur
+    assert proposed == pytest.approx(kev_cur * 0.9)
+    assert risk.is_admissible({**constants, **report.proposed_values})[0]
 
 
 def test_joint_rejected_when_single_pass_also_failed_gate(

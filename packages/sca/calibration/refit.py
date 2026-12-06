@@ -148,7 +148,10 @@ class RefitReport:
     def proposed_values(self) -> dict[str, float]:
         """Return the proposed override dict — what to feed to
         ``compute_risk_estimate(overrides=...)`` to apply this
-        refit. Only constants that genuinely changed appear."""
+        refit. Rejected reports expose no effective proposal; the
+        per-constant rows retain their diagnostic isolated results."""
+        if self.status != "proposed":
+            return {}
         return {
             c.name: c.proposed for c in self.per_constant
             if c.changed
@@ -189,6 +192,13 @@ def _fails_accept_gate(p20_improvement: float, rho_improvement: float,
     if rho_improvement >= threshold and p20_improvement >= 0:
         return False
     return True
+
+def _refit_bracket(value: float, max_delta: float) -> tuple[float, float]:
+    """Keep four-decimal candidates inside the original total-drift bracket."""
+    from math import ceil, floor
+    return (ceil(value * (1.0 - max_delta) * 10000 - 1e-8) / 10000,
+            floor(value * (1.0 + max_delta) * 10000 + 1e-8) / 10000)
+
 
 def grid_search_refit(
     corpus_dir: Path,
@@ -276,9 +286,14 @@ def grid_search_refit(
         )
 
     from packages.sca.risk import (
-        TUNABLE_CONSTANTS, current_constants, is_admissible,
+        TUNABLE_CONSTANTS, current_constants, is_admissible, normalize_constants,
     )
     current = current_constants()
+    if current != normalize_constants(current):
+        raise ValueError("current risk constants must use at most four decimal places")
+    ok_current, current_reason = is_admissible(current)
+    if not ok_current:
+        raise ValueError(f"current risk constants are inadmissible: {current_reason}")
 
     # Baseline precision — score every sample with current constants.
     baseline = _top_20_precision(samples, overrides=None)
@@ -311,8 +326,8 @@ def grid_search_refit(
         cur = current[name]
         candidates = [
             cur,                  # no change — always admissible
-            cur * (1.0 - max_delta),
-            cur * (1.0 + max_delta),
+            _refit_bracket(cur, max_delta)[0],
+            _refit_bracket(cur, max_delta)[1],
         ]
         metrics: list[tuple[float, float, float]] = []
         for c in candidates:
@@ -433,7 +448,8 @@ def grid_search_refit(
                 f"(P20 improvement {improvement:+.3f})"
             )
         notes.append(
-            f"joint improvement {improvement:.3f} ≥ threshold "
+            f"joint P20 improvement {improvement:+.3f}, ρ improvement "
+            f"{rho_improvement:+.3f}; acceptance threshold "
             f"{improvement_threshold:.3f}; refit ready to apply"
         )
 
@@ -561,6 +577,8 @@ class JointRefitReport:
 
     @property
     def proposed_values(self) -> dict[str, float]:
+        if self.status != "proposed":
+            return {}
         return {
             c.name: c.proposed for c in self.per_constant
             if c.changed
@@ -650,14 +668,17 @@ def joint_grid_search_refit(
         )
 
     from packages.sca.risk import (
-        TUNABLE_CONSTANTS, current_constants, is_admissible,
+        TUNABLE_CONSTANTS, current_constants, is_admissible, normalize_constants,
     )
     current = current_constants()
+    if current != normalize_constants(current):
+        raise ValueError("current risk constants must use at most four decimal places")
+    ok_current, current_reason = is_admissible(current)
+    if not ok_current:
+        raise ValueError(f"current risk constants are inadmissible: {current_reason}")
     bracket = {
-        n: (
-            current[n] * (1.0 - max_delta),
-            current[n] * (1.0 + max_delta),
-        ) for n in TUNABLE_CONSTANTS
+        n: _refit_bracket(current[n], max_delta)
+        for n in TUNABLE_CONSTANTS
     }
 
     rng = random.Random(seed)
@@ -682,9 +703,10 @@ def joint_grid_search_refit(
         min_samples=min_samples,
         ecosystem_filter=ecosystem_filter,
     )
-    single_pass_overrides = {
-        c.name: c.proposed for c in single_pass.per_constant if c.changed
-    }
+    single_pass_overrides = normalize_constants(single_pass.proposed_values)
+    ok_single, single_reason = is_admissible({**current, **single_pass_overrides})
+    if not ok_single:
+        raise ValueError(f"single-pass proposal is inadmissible: {single_reason}")
     single_pass_metric = (
         _search_metric(samples, overrides=single_pass_overrides)
         if single_pass_overrides else baseline_tuple
@@ -706,13 +728,13 @@ def joint_grid_search_refit(
         step_lo = (cur_val - lo) / 3.0
         # Clamp to bracket — coordinate descent must not drift past
         # ±max_delta from the STARTING (current_constants) value.
-        return sorted({
+        return sorted({round(value, 4) for value in (
             cur_val,
             max(lo, cur_val - step_lo),
             min(hi, cur_val + step),
             lo,
             hi,
-        })
+        )})
 
     def _descent_from(
         seed_idx: int, start_values: dict[str, float],
@@ -767,10 +789,10 @@ def joint_grid_search_refit(
         # the search isn't likely to discover much new anyway.
         sampled: dict[str, float] | None = None
         for _attempt in range(10):
-            cand = {
+            cand = normalize_constants({
                 n: rng.uniform(bracket[n][0], bracket[n][1])
                 for n in TUNABLE_CONSTANTS
-            }
+            })
             ok, _reason = is_admissible(cand)
             if ok:
                 sampled = cand
@@ -871,6 +893,12 @@ def joint_grid_search_refit(
             f"ρ {rho_improvement:+.3f} vs single-pass — at least "
             f"one above threshold {improvement_threshold:.3f}"
         )
+
+    if status == "proposed":
+        proposed = normalize_constants({c.name: c.proposed for c in per_constant if c.changed})
+        ok_final, final_reason = is_admissible({**current, **proposed})
+        if not ok_final:
+            raise ValueError(f"proposed risk constants are inadmissible: {final_reason}")
 
     return _emit_joint_report(
         JointRefitReport(

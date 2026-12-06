@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, cast
 
+import pytest
 
 from core.cve import EpssClient, KevClient
 
@@ -65,6 +66,29 @@ GOLDEN_DIR = Path(__file__).parent / "fixtures" / "golden"
 _PUBLISHED = datetime(2024, 1, 15, 12, 0, 0, tzinfo=timezone.utc)
 _MODIFIED = datetime(2024, 2, 1, 8, 30, 0, tzinfo=timezone.utc)
 _GENERATED = datetime(2025, 6, 1, 0, 0, 0, tzinfo=timezone.utc)
+
+
+# Numeric inputs to the public serialization goldens, independent of
+# production calibration. The two EPSS components (.884721 at .97 and
+# .494316 at .12) imply floor=.4392 and range=.4593. The other three
+# values are recorded directly in the golden risk_components. These
+# rows have numeric CVSS/EPSS, zero exposure, direct dependencies and no
+# SSVC, so the remaining tunables do not affect their scores.
+_GOLDEN_RISK_PROFILE = {
+    "_KEV_MULTIPLIER": 1.9326,
+    "_EPSS_FLOOR_MULTIPLIER": 0.4392,
+    "_EPSS_RANGE_MULTIPLIER": 0.4593,
+    "_REACH_NOT_EVALUATED_MULTIPLIER": 0.6135,
+    "_EXPO_FLOOR_MULTIPLIER": 0.45,
+}
+
+
+@pytest.fixture(autouse=True)
+def _golden_risk_profile(monkeypatch: pytest.MonkeyPatch) -> None:
+    from packages.sca import risk
+
+    for name, value in _GOLDEN_RISK_PROFILE.items():
+        monkeypatch.setattr(risk, name, value)
 
 
 # ---------------------------------------------------------------------------
@@ -346,6 +370,36 @@ def _check_golden(name: str, actual: str) -> None:
 def test_findings_json_golden(tmp_path: Path) -> None:
     out, _rows = _build_rows(tmp_path)
     _check_golden("findings.json", out.read_text(encoding="utf-8"))
+
+
+def test_tunable_perturbation_changes_serialized_scores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The pinned profile still exercises real scoring and JSON output."""
+    from packages.sca import risk
+
+    out, baseline = _build_rows(tmp_path)
+    baseline_bytes = out.read_bytes()
+    monkeypatch.setattr(risk, "_EXPO_FLOOR_MULTIPLIER", 0.50)
+    out, perturbed = _build_rows(tmp_path)
+    assert out.read_bytes() != baseline_bytes
+    before = {row["id"]: row for row in baseline}
+    after = {row["id"]: row for row in perturbed}
+    assert before.keys() == after.keys()
+    checked = 0
+    for finding_id, row in before.items():
+        if row["vuln_type"] != "sca:vulnerable_dependency":
+            assert after[finding_id] == row
+            continue
+        old_sca = row["sca"]
+        new_sca = after[finding_id]["sca"]
+        assert old_sca["risk_components"]["exposure_multiplier"] == 0.45
+        assert new_sca["risk_components"]["exposure_multiplier"] == 0.50
+        expected = old_sca["raptor_risk_estimate"] * (0.50 / 0.45)
+        assert new_sca["raptor_risk_estimate"] == pytest.approx(expected)
+        assert new_sca["risk_components"]["final"] == pytest.approx(expected)
+        checked += 1
+    assert checked == 2
 
 
 def test_sarif_golden(tmp_path: Path) -> None:

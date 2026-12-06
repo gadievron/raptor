@@ -718,11 +718,36 @@ class TestRefitConstraintGate:
     """End-to-end test that constraint-aware refit drops bad
     candidates from the per-constant grid search."""
 
-    def test_inadmissible_candidate_dropped_from_search(self, tmp_path):
+    @pytest.mark.parametrize("reach_baseline", [0.8, 0.9])
+    def test_inadmissible_candidate_dropped_from_search(
+        self, tmp_path, monkeypatch, reach_baseline,
+    ):
         """At ±75% delta the search would propose
         _REACH_NOT_EVALUATED_MULTIPLIER above 1.0; with constraint-
         aware refit, that candidate must be dropped and the
         selected value must remain within the penalty bound."""
+        from packages.sca import risk
+        from packages.sca.calibration import refit
+
+        monkeypatch.setattr(risk, "_REACH_NOT_EVALUATED_MULTIPLIER", reach_baseline)
+        current = risk.current_constants()
+        assert risk.is_admissible(current) == (True, None)
+        forbidden = reach_baseline * 1.75
+        assert forbidden > 1.0
+        assert not risk.is_admissible({
+            **current, "_REACH_NOT_EVALUATED_MULTIPLIER": forbidden,
+        })[0]
+        original_metric = refit._search_metric
+        evaluated_reach = []
+
+        def observed_metric(samples, *, overrides=None):
+            if overrides and "_REACH_NOT_EVALUATED_MULTIPLIER" in overrides:
+                candidate = overrides["_REACH_NOT_EVALUATED_MULTIPLIER"]
+                assert candidate != forbidden
+                evaluated_reach.append(candidate)
+            return original_metric(samples, overrides=overrides)
+
+        monkeypatch.setattr(refit, "_search_metric", observed_metric)
         # Build a tiny corpus: 5 findings, 1 exploited.
         import json
         signal_dir = tmp_path / "kev_signals.json"
@@ -772,6 +797,8 @@ class TestRefitConstraintGate:
             c for c in report.per_constant
             if c.name == "_REACH_NOT_EVALUATED_MULTIPLIER"
         )
+        assert reach_baseline in evaluated_reach
+        assert reach_baseline * 0.25 in evaluated_reach
         assert entry.proposed <= 1.0, (
             f"refit proposed _REACH_NOT_EVALUATED_MULTIPLIER="
             f"{entry.proposed} which violates the 'small penalty'"

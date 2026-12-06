@@ -19,6 +19,21 @@ from packages.sca.calibration._apply_refit import (
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def _fixed_synthetic_constraint_context(monkeypatch):
+    # Minimal source-rewriter fixtures are not a production calibration.
+    # Give their small KEV values explicit, stable semantic/tier headroom.
+    from packages.sca import risk
+    for name, value in {
+        "_KEV_FLOOR": 80.0, "_EXPLOIT_EVIDENCE_FLOOR": 60.0,
+        "_EXPLOIT_EVIDENCE_MULTIPLIER": 1.1,
+        "_EPSS_FLOOR_MULTIPLIER": 0.4392, "_EPSS_RANGE_MULTIPLIER": 0.4593,
+        "_EXPO_FLOOR_MULTIPLIER": 0.45, "_EXPO_RANGE_MULTIPLIER": 0.5,
+        "_REACH_NOT_REACHABLE_MAX_REDUCTION": 0.4134,
+    }.items():
+        monkeypatch.setattr(risk, name, value)
+
+
 def test_apply_rewrites_named_constants(tmp_path: Path):
     src = tmp_path / "risk.py"
     src.write_text(
@@ -57,7 +72,7 @@ def test_apply_ignores_indented_lookalikes(tmp_path: Path):
     src = tmp_path / "risk.py"
     src.write_text(
         "_KEV_MULTIPLIER = 1.20\n"
-        "#   example:\n"
+        "def example():\n"
         "    _KEV_MULTIPLIER = 9.99  # doc example, not the constant\n"
     )
     modified = apply_refit_to_risk_py({"_KEV_MULTIPLIER": 1.32}, src)
@@ -99,18 +114,15 @@ def test_apply_stray_name_outside_tunables_refused(tmp_path: Path):
     assert "1.32" not in src.read_text()
 
 
-def test_apply_large_value_stays_fixed_point(tmp_path: Path):
-    """%g rendered large non-integers in scientific notation, which
-    the line regex then silently mis-split on a later re-apply
-    (value='1.23457', rest='e+06'). Fixed-point only, and a second
-    apply of the same dict is a no-op."""
+def test_apply_large_value_refused_before_writing(tmp_path: Path):
+    """Fixed-point formatting does not authorize an out-of-bounds floor."""
     src = tmp_path / "risk.py"
     src.write_text("_KEV_FLOOR = 80.0\n")
-    apply_refit_to_risk_py({"_KEV_FLOOR": 1234567.5}, src)
-    assert src.read_text() == "_KEV_FLOOR = 1234567.5\n"
-    modified = apply_refit_to_risk_py({"_KEV_FLOOR": 1234567.5}, src)
-    assert modified == 0
-    assert src.read_text() == "_KEV_FLOOR = 1234567.5\n"
+    before = src.read_bytes()
+    assert _format_value(1234567.5) == "1234567.5"
+    with pytest.raises(RefitApplyError, match="outside bounds"):
+        apply_refit_to_risk_py({"_KEV_FLOOR": 1234567.5}, src)
+    assert src.read_bytes() == before
 
 
 def test_apply_idempotent(tmp_path: Path):
@@ -173,15 +185,15 @@ def test_apply_works_on_real_risk_py(tmp_path: Path):
     snapshot = tmp_path / "risk.py"
     shutil.copy(real_risk, snapshot)
     # Pick a constant we know is in production.
-    from packages.sca.risk import _KEV_MULTIPLIER as orig_kev
-    new_kev = orig_kev * 1.05
+    from packages.sca.risk import _DEPTH_DECAY_BASE as original_depth
+    new_depth = original_depth * 0.95
     modified = apply_refit_to_risk_py(
-        {"_KEV_MULTIPLIER": new_kev},
+        {"_DEPTH_DECAY_BASE": new_depth},
         snapshot,
     )
     assert modified == 1
     text = snapshot.read_text()
-    assert f"_KEV_MULTIPLIER = {_format_value(new_kev)}" in text
+    assert f"_DEPTH_DECAY_BASE = {_format_value(new_depth)}" in text
 
 
 def test_apply_preserves_no_trailing_newline(tmp_path: Path):
