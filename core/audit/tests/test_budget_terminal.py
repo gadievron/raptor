@@ -482,6 +482,30 @@ def _setup_trivial_target(tmp_path: Path, n_files: int, fns_per_file: int):
 
 
 
+def _observe_initial_c_reading(ctx):
+    """Require the original review's complete selected and fitted C reading."""
+    from core.audit.orchestrator import _raw_ihv_review_source
+    from core.audit.reference_foundation import _initial_selection, review_has_current_foundation
+    from core.audit.reference_inputs import reference_inputs_from_delivery
+
+    assert ctx["language"] == "c"
+    source = _raw_ihv_review_source(ctx["source"], ctx["line_start"])
+    selection = _initial_selection(source, ctx["file"])
+    assert selection.complete, "C budget/reuse control requires an available original C parser"
+    answers = ctx["language_reference_answers"]
+    assert type(answers) is tuple and answers
+    assert all(answer.selection_origin == "initial" for answer in answers)
+    references = reference_inputs_from_delivery(ctx["language_reference_delivery"], answers)
+    assert references["complete"] is True
+    assert review_has_current_foundation({"reference_inputs": references},
+                                        source=source, file=ctx["file"]), (
+        "original selected C reading was not completely fitted before SDK response")
+    # Diagnostic observation only: never replace context, claims or journal data.
+    return {"file": ctx["file"], "function": ctx["function"],
+            "required": list(selection.entry_ids),
+            "delivered": [row["id"] for row in references["entries"]]}
+
+
 def _budget_fixture_cap(cost, completed_reviews):
     """Place the native .1 next-call poll between two known settlements."""
     assert cost > 0 and completed_reviews in (1, 4)
@@ -765,6 +789,7 @@ class TestBatchedPassBudgetTerminal:
         probe = _FlippableBudgetClient()
         calls: list[str] = []
         issued_units = []
+        initial_readings = []
         prep_after_stop = []
         original_prep = orch._try_block_level_context
 
@@ -782,6 +807,7 @@ class TestBatchedPassBudgetTerminal:
             assert receipt is not None
             ctx = receipt.context
             assert primary.native_primary_input(ctx) is receipt
+            initial_readings.append(_observe_initial_c_reading(ctx))
             lease = runtime._resume_original_issued_unit(runtime._gap_key(
                 {"file": ctx["file"], "name": ctx["function"], "line_start": ctx["line_start"]}))
             assert lease is not None and lease.runtime is runtime
@@ -808,6 +834,7 @@ class TestBatchedPassBudgetTerminal:
         assert 0 < len(calls) <= 8, (
             f"{len(calls)} reviews dispatched — queued work ran after exhaustion")
         assert probe.exhausted and prep_after_stop == []
+        assert len(initial_readings) == len(calls)
         assert len(issued_units) == len(calls)
         assert all(unit.retired.is_set() and unit.lease.closed.is_set() for unit in issued_units)
         assert result.reviewed == len(calls)
@@ -845,6 +872,7 @@ class TestBatchedPassBudgetTerminal:
         calls: list[str] = []
         pending_at_stop = []
         issued_units = []
+        initial_readings = []
         released = threading.Event()
         entered = threading.Event()
         review_returned = threading.Event()
@@ -865,6 +893,7 @@ class TestBatchedPassBudgetTerminal:
             assert receipt is not None
             ctx = receipt.context
             assert primary.native_primary_input(ctx) is receipt
+            initial_readings.append(_observe_initial_c_reading(ctx))
             lease = runtime._resume_original_issued_unit(runtime._gap_key(
                 {"file": ctx["file"], "name": ctx["function"], "line_start": ctx["line_start"]}))
             assert lease is not None and lease.runtime is runtime
@@ -930,7 +959,7 @@ class TestBatchedPassBudgetTerminal:
                     raise AssertionError("audit runner survived owned barrier cleanup")
             result = box[0]
 
-        assert len(calls) == len(issued_units) == 1
+        assert len(initial_readings) == len(calls) == len(issued_units) == 1
         assert issued_units[0].retired.is_set() and issued_units[0].lease.closed.is_set()
         assert graphs[0]["final_pending"] == len(names) - len(calls) > 0
         assert result.reviewed == len(calls)
