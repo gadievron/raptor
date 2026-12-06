@@ -116,9 +116,9 @@ class TestProxyEventsTargetPollution(unittest.TestCase):
                 if events:
                     break
             if not events:
-                # Starvation, not a wrong buffer: the on-disk
-                # non-pollution claim above held on every attempt.
-                self.skipTest(
+                # Capability checks already passed. Without events the
+                # required claim is untested; report the actual diagnostics.
+                self.fail(
                     "no proxy events after 3 attempts — the in-memory "
                     "event claim was not exercised. Per-attempt "
                     "evidence (curl 28 = load starvation; 7/5/56 = "
@@ -174,10 +174,9 @@ class TestProxyEventsTargetPollution(unittest.TestCase):
                 if events:
                     break
             if not events:
-                # Starvation, not a suppressed write: no event was
-                # recorded, so nothing was due on disk; the
-                # non-pollution claim above held on every attempt.
-                self.skipTest(
+                # No event means the required write claim is untested.
+                # Preserve diagnostics as a failure rather than a skip.
+                self.fail(
                     "no proxy events after 3 attempts — the output-dir "
                     "write claim was not exercised. Per-attempt "
                     "evidence (curl 28 = load starvation; 7/5/56 = "
@@ -221,7 +220,7 @@ class TestProxyEventsTargetPollution(unittest.TestCase):
                 if events:
                     break
             if not events:
-                self.skipTest(
+                self.fail(
                     "no proxy events after 3 attempts — the in-memory "
                     "event claim was not exercised. Per-attempt "
                     "evidence (curl 28 = load starvation; 7/5/56 = "
