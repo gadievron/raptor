@@ -43,7 +43,8 @@ def sdk_clients(monkeypatch, tmp_path):
         if kind == "anthropic":
             pytest.importorskip("anthropic")
         state = {"requests": [], "usage": usage, "handler": None, "cache_read": 0, "cache_write": 0,
-                 "transport_entries": 0, "transport_errors": []}
+                 "transport_entries": 0, "transport_errors": [],
+                 "transport_failures": [], "transport_returns": 0}
 
         def original_respond(request):
             assert WIRE_HEADER not in request.headers
@@ -76,6 +77,8 @@ def sdk_clients(monkeypatch, tmp_path):
                         "cache_creation_input_tokens": state["cache_write"]}}
             if state.get("transform") is not None:
                 response = state["transform"](response)
+            if state.get("transform_request") is not None:
+                response = state["transform_request"](request, response)
             return httpx.Response(200, request=request, json=response)
 
         def respond(request):
@@ -83,8 +86,12 @@ def sdk_clients(monkeypatch, tmp_path):
             # wrap callback failures as connection errors before requests append.
             state["transport_entries"] += 1
             try:
-                return original_respond(request)
+                response = original_respond(request)
+                state["transport_returns"] += 1
+                return response
             except BaseException as error:
+                if len(state["transport_failures"]) < 4:
+                    state["transport_failures"].append(error)
                 trace = error.__traceback__
                 for _ in range(64):
                     if trace is None or trace.tb_next is None:

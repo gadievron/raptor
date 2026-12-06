@@ -263,7 +263,7 @@ class TestBudgetStopsReviewLoop:
 
         review_calls = []
         # This test isolates initial review-loop exhaustion. End-phase reserves
-        # would leave .096 below the original client's .1 next-call estimate.
+        # would consume the fixture's narrow native next-call margin.
         cfg = _config(target, out, deepen_reserve_fraction=0.0,
                       study_reserve_fraction=0.0)
         with _native_budget_probe_case(cfg, client, sdk_clients, monkeypatch) as (bundle, _):
@@ -481,14 +481,86 @@ def _setup_trivial_target(tmp_path: Path, n_files: int, fns_per_file: int):
 
 
 
-@contextmanager
-def _native_budget_probe_case(config, probe, sdk_clients, monkeypatch, *, cap=None):
-    """Original SDK/governor with MockTransport usage crossing its real ledger.
+def _budget_fixture_cap(cost, completed_reviews):
+    """Place the native .1 next-call poll between two known settlements."""
+    assert cost > 0 and completed_reviews in (1, 4)
+    cap = 0.1 + (completed_reviews - 0.5) * cost
+    assert (completed_reviews - 1) * cost + 0.1 <= cap
+    assert completed_reviews * cost + 0.1 > cap
+    return cap
 
-    Initial exhaustion uses a cap below the original default next-call estimate.
-    Mid-run exhaustion reports mocked usage within each original prepared quote;
-    no budget method, runtime, authority registry, or completed DTO is replaced.
-    """
+
+def _install_budget_wire(bundle, monkeypatch):
+    """Observe original durable admission on the actual synchronous HTTPX thread."""
+    from core.llm.prepared_budget import quote_prepared_request
+
+    local = threading.local()
+    used = set()
+    lock = threading.Lock()
+    original_admit = bundle.client._persist_attempt_admission
+    bundle.state["budget_quotes"] = []
+
+    def observe_admit(reservation, **identity):
+        result = original_admit(reservation, **identity)
+        # The original hook and MockTransport run on the same HTTPX send
+        # thread. Refuse a missing observation; never infer a last global row.
+        local.identity = {key: identity[key] for key in
+                          ("call_id", "attempt_id", "work_id")}
+        return result
+
+    monkeypatch.setattr(bundle.client, "_persist_attempt_admission", observe_admit)
+
+    def response_transform(request, response):
+        identity = local.identity
+        del local.identity
+        quote = quote_prepared_request(request, bundle.provider)
+        rows = [row for row in bundle.client._attempt_reservation_store.pending()
+                if row["attempt_id"] == identity["attempt_id"]]
+        row, = rows
+        assert all(row[key] == value for key, value in identity.items())
+        assert row["reservation_tokens"] == quote.reservation_tokens
+        assert row["reservation_usd"] == quote.reservation_usd
+        with lock:
+            assert identity["attempt_id"] not in used
+            used.add(identity["attempt_id"])
+        body = json.loads(request.content)
+        prompt_tokens, completion_tokens = 1000, 3
+        assert body["max_tokens"] >= completion_tokens
+        assert len(request.content) >= prompt_tokens
+        cost = bundle.provider._calculate_cost_split(prompt_tokens, completion_tokens)
+        assert prompt_tokens + completion_tokens <= quote.reservation_tokens
+        assert 0 < cost <= quote.reservation_usd
+        message = response["choices"][0]["message"]
+        payload = json.dumps({"status": "clean", "body": "Bounded source review.", "reading_list": []})
+        if message.get("tool_calls"):
+            message["tool_calls"][0]["function"]["arguments"] = payload
+        else:
+            message["content"] = payload
+        response["usage"] = {"prompt_tokens": prompt_tokens,
+                             "completion_tokens": completion_tokens,
+                             "total_tokens": prompt_tokens + completion_tokens}
+        bundle.state["budget_quotes"].append({**identity,
+            "reserved_tokens": quote.reservation_tokens,
+            "reserved_usd": quote.reservation_usd, "cost": cost})
+        return response
+
+    bundle.state["transform_request"] = response_transform
+
+
+def _assert_budget_transport(bundle):
+    # SDKs can wrap a genuine local callback error as ConnectionError.
+    # Raise that original object before checking the durable pending ledger;
+    # this neither refunds nor reconciles an unknown-billing attempt.
+    if bundle.state["transport_failures"]:
+        raise bundle.state["transport_failures"][0]
+    assert not bundle.state["transport_errors"]
+    assert bundle.state["transport_entries"] == bundle.state["transport_returns"]
+    assert bundle.state["transport_returns"] == len(bundle.state["budget_quotes"])
+
+
+@contextmanager
+def _native_budget_probe_case(config, probe, sdk_clients, monkeypatch, *, completed_reviews=1):
+    """Original SDK/governor with request-bound usage and real ledger stops."""
     import time
     from core.audit import knowledge_resume_normal as normal, pipeline
     from core.audit.attempt_reservations import AttemptReservations
@@ -499,28 +571,15 @@ def _native_budget_probe_case(config, probe, sdk_clients, monkeypatch, *, cap=No
     from core.run.metadata import load_run_metadata, tracked_run
     from core.run.report_identity import valid_identity
 
-    cap = (0.05 if probe.exhausted else 0.12) if cap is None else cap
+    initial_cap = 0.05 if probe.exhausted else 0.12
     bundle = sdk_clients(run_dir=None, prepared=False, model_name="gpt-4o",
-                         token_cap=300000, cap=cap)
+                         token_cap=300000, cap=initial_cap)
+    cost = bundle.provider._calculate_cost_split(1000, 3)
+    cap = initial_cap if probe.exhausted else _budget_fixture_cap(cost, completed_reviews)
+    assert 0 < cap <= initial_cap
+    bundle.client.config.max_cost_per_scan = cap
     config.models = [bundle.client.config.primary_model.model_name]
-    def response_transform(response):
-        message = response["choices"][0]["message"]
-        payload = json.dumps({"status": "clean", "body": "Bounded source review.", "reading_list": []})
-        if message.get("tool_calls"):
-            message["tool_calls"][0]["function"]["arguments"] = payload
-        else:
-            message["content"] = payload
-        # Settlement must fit the ACTUAL prepared quote, not merely scan caps.
-        # Maintained gpt-4o prices: 12000*.0025/1000 + 3*.010/1000=.03003.
-        pending = bundle.client._attempt_reservation_store.pending()
-        assert len(pending) == 1
-        row, = pending
-        assert row["reservation_tokens"] >= 12003
-        assert row["reservation_usd"] >= 0.03003
-        response["usage"] = {"prompt_tokens": 12000, "completion_tokens": 3,
-                             "total_tokens": 12003}
-        return response
-    bundle.state["transform"] = response_transform
+    _install_budget_wire(bundle, monkeypatch)
     assert type(bundle.client) is LLMClient
     caps = (bundle.client.config.max_cost_per_scan,
             bundle.client.config.max_tokens_per_scan,
@@ -584,7 +643,18 @@ def _native_budget_probe_case(config, probe, sdk_clients, monkeypatch, *, cap=No
             assert runtime is normal.original_normal_runtime(config)
             assert runtime._accounting_config is config
 
-            yield bundle, runtime
+            try:
+                yield bundle, runtime
+            except BaseException as error:
+                # A callback may have failed before the phase observer entered.
+                # Keep a protected body stop; otherwise expose the original
+                # captured callback object ahead of its secondary assertion.
+                if isinstance(error, Exception) and bundle.state["transport_failures"]:
+                    original = bundle.state["transport_failures"][0]
+                    if original is not error:
+                        raise original from error
+                raise
+            _assert_budget_transport(bundle)
             assert store.pending() == []
             assert (client.reported_spend_usd > 0) is bool(bundle.state["requests"])
             assert (client.config.max_cost_per_scan,
@@ -722,7 +792,7 @@ class TestBatchedPassBudgetTerminal:
                       iris=False, sage_recall=False, immediate_verify=False,
                       sweep_validate_findings=False, max_refinements=0,
                       study_concept_seeding=False)
-        with _native_budget_probe_case(cfg, probe, sdk_clients, monkeypatch, cap=0.22) as (bundle, runtime):
+        with _native_budget_probe_case(cfg, probe, sdk_clients, monkeypatch, completed_reviews=4) as (bundle, runtime):
             bundle.state["handler"] = on_wire
             review_fn = _original_budget_review(bundle)
             result = run_orchestrator(cfg, review_fn)
