@@ -1,12 +1,16 @@
 """Original SDK controls for the audit fixture's per-request accounting."""
 
+from asyncio import CancelledError
+
 import pytest
 
 from core.audit.tests.test_budget_terminal import (
     _assert_budget_transport,
     _budget_fixture_cap,
+    _budget_probe_body,
     _install_budget_wire,
 )
+from core.llm.budget_errors import LLMCallAdmissionRefused, LLMBudgetExceededError
 from core.llm.tests.test_prepared_attempt_reservation import (
     _generate,
     sdk_clients as sdk_clients,
@@ -86,3 +90,36 @@ def test_original_callback_failure_stays_unknown_while_next_identity_settles(
     with pytest.raises(AssertionError) as caught:
         _assert_budget_transport(bundle)
     assert caught.value is failure
+
+
+def test_protected_body_stop_keeps_identity_after_original_callback_failure(
+    sdk_clients, monkeypatch, tmp_path,
+):
+    bundle = sdk_clients(run_dir=tmp_path / "run")
+    _install_budget_wire(bundle, monkeypatch)
+    callback = AssertionError("owned callback fault before body stop")
+
+    def fail(request, response):
+        raise callback
+
+    bundle.state["transform_request"] = fail
+    with pytest.raises(Exception):
+        _generate(bundle, prompt="owned source " * 160)
+    assert bundle.state["transport_failures"] == [callback]
+    assert bundle.state["transport_entries"] == 1
+    assert bundle.state["transport_returns"] == 0
+    old, = bundle.client._attempt_reservation_store.pending()
+    assert old["billing_state"] == "unknown"
+    for stop in (LLMBudgetExceededError("owned budget stop"),
+                 LLMCallAdmissionRefused("owned admission stop"),
+                 KeyboardInterrupt("owned interrupt"),
+                 CancelledError("owned cancellation"), SystemExit(17)):
+        with pytest.raises(type(stop)) as caught:
+            with _budget_probe_body(bundle):
+                raise stop
+        assert caught.value is stop
+    with pytest.raises(AssertionError) as caught:
+        with _budget_probe_body(bundle):
+            raise AssertionError("secondary body assertion")
+    assert caught.value is callback
+    assert bundle.client._attempt_reservation_store.pending() == [old]

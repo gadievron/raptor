@@ -48,6 +48,7 @@ from core.coverage.journal import (
     load_entries,
     now_iso,
 )
+from core.llm.budget_errors import LLMCallAdmissionRefused
 from core.llm.client import (
     LLMBudgetExceededError,
     is_budget_exceeded_error,
@@ -559,6 +560,21 @@ def _assert_budget_transport(bundle):
 
 
 @contextmanager
+def _budget_probe_body(bundle):
+    try:
+        yield
+    except BaseException as error:
+        protected = (not isinstance(error, Exception)
+                     or isinstance(error, (LLMBudgetExceededError, LLMCallAdmissionRefused)))
+        if not protected and bundle.state["transport_failures"]:
+            original = bundle.state["transport_failures"][0]
+            if original is not error:
+                raise original from error
+        raise
+    _assert_budget_transport(bundle)
+
+
+@contextmanager
 def _native_budget_probe_case(config, probe, sdk_clients, monkeypatch, *, completed_reviews=1):
     """Original SDK/governor with request-bound usage and real ledger stops."""
     import time
@@ -643,18 +659,8 @@ def _native_budget_probe_case(config, probe, sdk_clients, monkeypatch, *, comple
             assert runtime is normal.original_normal_runtime(config)
             assert runtime._accounting_config is config
 
-            try:
+            with _budget_probe_body(bundle):
                 yield bundle, runtime
-            except BaseException as error:
-                # A callback may have failed before the phase observer entered.
-                # Keep a protected body stop; otherwise expose the original
-                # captured callback object ahead of its secondary assertion.
-                if isinstance(error, Exception) and bundle.state["transport_failures"]:
-                    original = bundle.state["transport_failures"][0]
-                    if original is not error:
-                        raise original from error
-                raise
-            _assert_budget_transport(bundle)
             assert store.pending() == []
             assert (client.reported_spend_usd > 0) is bool(bundle.state["requests"])
             assert (client.config.max_cost_per_scan,
