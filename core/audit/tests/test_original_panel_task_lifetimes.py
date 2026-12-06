@@ -32,6 +32,32 @@ def _actual_original_workitem_frame(task_frame):
     return parent
 
 
+def _wait_for_original_boundary(boundary, seconds, *, actor_results, observer_errors):
+    """Keep the old window unless an actual captured failure invalidates it.
+
+    Actor success/return is not task termination: dispatch may leave workers
+    alive. Neither completion Events nor Future.done authorize early failure.
+    """
+    deadline = monotonic() + seconds
+    while True:
+        if boundary.is_set():
+            return True
+        failure = next((value for value in tuple(actor_results)
+                        if isinstance(value, BaseException)), None)
+        if failure is not None or observer_errors:
+            # Preserve a concurrently published valid boundary before reporting
+            # an already captured actor/observer failure. Do not infer quiescence.
+            if boundary.is_set():
+                return True
+            if failure is not None:
+                raise AssertionError('original actor failed before expected boundary') from failure
+            raise AssertionError('original observer failed before expected boundary')
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return boundary.is_set()
+        boundary.wait(min(0.05, remaining))
+
+
 def lifetime_before_factory(config):
     select_before_factory(config)
     # Existing supported hook, BEFORE the original native runtime/factory.
@@ -133,7 +159,7 @@ def test_actual_competing_plan_cannot_remove_newer_original_G_ack(
             thread.start()
             winner=None
             try:
-                assert copied.wait(120),'actual original pre-removal copy was not observed'
+                assert _wait_for_original_boundary(copied,120,actor_results=answer,observer_errors=errors),'actual original pre-removal copy was not observed'
                 # A has not performed its exclusion/slot CAS and has issued no
                 # new SDK request. B runs every original producer and G writer.
                 assert len(bundle.state['requests'])==2 and result.outcomes==[prior]
@@ -207,7 +233,7 @@ def test_early_completed_actual_future_while_task_return_is_held_cannot_publish(
             actor.start()
             future=None;prior_future_state=None
             try:
-                assert held.wait(120),'original task FINALLY/return window did not occur'
+                assert _wait_for_original_boundary(held,120,actor_results=answer,observer_errors=observer_errors),'original task FINALLY/return window did not occur'
                 future,actual_return,token=observations[0]
                 # This is the real submitted Future and the REAL original task
                 # return value, not a fake Future or manufactured model DTO.
@@ -465,7 +491,7 @@ def test_actual_destroyed_workitem_releases_poisoned_physical_rows_without_admis
             actor.start()
             future=None
             try:
-                assert held.wait(120),'original task FINALLY/return window did not occur'
+                assert _wait_for_original_boundary(held,120,actor_results=answer,observer_errors=observer_errors),'original task FINALLY/return window did not occur'
                 future,actual_return,token=observations[0]
                 work_reference=panel._SUBMISSION_PINS[id(token)][2][2][0]
                 # This is the real submitted Future and the REAL original task
