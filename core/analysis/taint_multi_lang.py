@@ -292,6 +292,7 @@ def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
     return _extract_summaries_generic(
         content, file_path, _extract_go_functions, _GO_SINKS,
         _extract_go_preconditions, _extract_callees_go,
+        extract_extra_flows=_extract_go_alias_flows,
     )
 
 
@@ -760,6 +761,147 @@ def _parse_go_params(params_str: str) -> list[str] | None:
                 return None
             params.append(name)
     return params
+
+
+def _go_alias_statements(body: str) -> list[str] | None:
+    """Mask literals/comments before a bounded, straight-line copy scan.
+
+    This is additional heuristic evidence only. Block scopes and incomplete
+    bodies are outside this small inference, never evidence of taint freedom.
+    """
+    body = body.rstrip()
+    if not body.endswith("}") or len(body) > _MAX_BODY_CHARS:
+        return None
+    body = body[:-1]
+    masked = []
+    pos = 0
+    while pos < len(body):
+        ch = body[pos]
+        if ch in ('"', "'", "`"):
+            quote = ch
+            pos += 1
+            while pos < len(body) and body[pos] != quote:
+                if quote != "`" and body[pos] == "\\":
+                    pos += 1
+                pos += 1
+            if pos >= len(body):
+                return None
+            pos += 1
+            masked.append("0")  # A literal cannot refer to a parameter.
+        elif body.startswith("//", pos):
+            end = body.find("\n", pos + 2)
+            pos = len(body) if end < 0 else end
+        elif body.startswith("/*", pos):
+            end = body.find("*/", pos + 2)
+            if end < 0:
+                return None
+            masked.append("\n" if "\n" in body[pos:end] else " ")
+            pos = end + 2
+        else:
+            masked.append(ch)
+            pos += 1
+    code = "".join(masked)
+    if "{" in code or "}" in code:
+        return None  # Do not carry outer bindings into shadows or closures.
+    statements = [part.strip() for part in re.split(r"[;\n]", code) if part.strip()]
+    return statements if len(statements) <= 128 else None
+
+
+def _extract_go_alias_flows(
+    params: list[str], body: str,
+) -> list[tuple[str, int, str, int]]:
+    """Add parameter→copy→sink hints, preserving Go parallel assignment.
+
+    Only identifier copies and literal overwrites are modelled. Stop at an
+    unsupported statement rather than guessing call returns, pointer writes,
+    control flow or callback effects. Existing direct hints remain unchanged.
+    """
+    statements = _go_alias_statements(body)
+    if statements is None or not any("=" in statement for statement in statements):
+        return []
+    bindings = {name: {index} for index, name in enumerate(params) if name != "_"}
+    direct = set(_find_flows_to_sinks(params, body, _GO_SINKS))
+    seen = set(direct)
+    flows = []
+    for statement in statements:
+        # Nested argument calls can overwrite an alias before a later
+        # argument is evaluated. Do not infer copies through such effects.
+        calls = list(_GO_CALLEE_RE.finditer(statement))
+        if len(calls) > 1:
+            break
+        unsupported_call = False
+        for call in calls:
+            sink = call.group(1)
+            if sink not in _GO_SINKS or sink.split(".")[0] in bindings:
+                unsupported_call = True
+                break
+            opening = statement.find("(", call.start(), call.end())
+            group = _go_signature_group(statement, opening, opening + 402)
+            if group is None:
+                unsupported_call = True
+                break
+            prefix = statement[:call.start()].strip()
+            supported_context = prefix in ("", "return")
+            if not supported_context:
+                prefix_operator = ":=" if ":=" in prefix else "="
+                lhs, separator, remainder = prefix.partition(prefix_operator)
+                supported_context = bool(separator) and not remainder.strip() and all(
+                    name.strip().isidentifier() for name in lhs.split(",")
+                )
+            if not supported_context or statement[group[0]:].strip():
+                unsupported_call = True
+                break
+            starts = [opening + 1] + [comma + 1 for comma in group[1]]
+            ends = group[1] + [group[0] - 1]
+            arguments = [statement[start:end].strip() for start, end in zip(starts, ends)]
+            if any(not argument.isidentifier() and not re.fullmatch(r"[0-9]+", argument)
+                   for argument in arguments):
+                unsupported_call = True
+                break
+            for arg_index, argument in enumerate(arguments):
+                for index in sorted(bindings.get(argument, ())):
+                    key = (index, sink, arg_index)
+                    if key not in seen and len(seen) < 30:
+                        seen.add(key)
+                        flows.append((params[index], index, sink, arg_index))
+        if unsupported_call:
+            break
+        operator = ":=" if ":=" in statement else "="
+        left, separator, right = statement.partition(operator)
+        names = [name.strip() for name in left.split(",")]
+        if (not separator or not all(name.isidentifier() for name in names)
+                or len(set(names) - {"_"}) != len([n for n in names if n != "_"])):
+            # A call may mutate a value through an alias or receiver. Keep
+            # evidence for this call, but do not assume bindings survive it.
+            break
+        if operator == "=" and any(name not in bindings and name != "_" for name in names):
+            break
+        if operator == ":=" and all(name in bindings or name == "_" for name in names):
+            break
+        group = _go_signature_group("(" + right + ")", 0, len(right) + 2)
+        if group is None or group[0] != len(right) + 2:
+            break
+        wrapped = "(" + right + ")"
+        starts = [1] + [comma + 1 for comma in group[1]]
+        ends = group[1] + [len(wrapped) - 1]
+        values = [wrapped[start:end].strip() for start, end in zip(starts, ends)]
+        if len(values) != len(names) or len(bindings) + len(names) > 128:
+            break
+        pending = []
+        for value in values:
+            if value in bindings:
+                pending.append(set(bindings[value]))
+            elif value in ("true", "false", "nil") or re.fullmatch(r"[0-9]+", value):
+                pending.append(set())
+            else:
+                break
+        if len(pending) != len(names):
+            break
+        # All RHS values use the old environment, including a,b = b,a.
+        for name, origins in zip(names, pending):
+            if name != "_":
+                bindings[name] = origins
+    return flows
 
 
 def _extract_go_preconditions(
