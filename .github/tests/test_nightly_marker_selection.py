@@ -27,9 +27,17 @@ def _commands(step_id):
     script = textwrap.dedent(body[1]).replace("\\\n", " ")
     commands = []
     for line in script.splitlines():
-        if not line.startswith("python -m pytest "):
+        if not line.strip().startswith(("python -m pytest ",
+                                         "python .github/scripts/pytest_session_watchdog.py ")):
             continue
-        tokens = shlex.split(line, comments=True)[3:]
+        tokens = shlex.split(line, comments=True)
+        if tokens[:2] == ["python", ".github/scripts/pytest_session_watchdog.py"]:
+            assert "--" in tokens, "watchdog must separate its child command"
+            tokens = tokens[tokens.index("--") + 1:]
+            assert tokens[:3] == ["python", "-m", "pytest"], "watchdog must run pytest"
+        if tokens[:3] != ["python", "-m", "pytest"]:
+            continue
+        tokens = tokens[3:]
         index = tokens.index("-m")
         marker = tokens[index + 1]
         roots = []

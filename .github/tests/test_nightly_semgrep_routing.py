@@ -70,8 +70,16 @@ def _condition(expression, event, suite):
 def _commands(job):
     for step in job["steps"]:
         for line in step.get("run", "").replace("\\\n", " ").splitlines():
-            if line.strip().startswith("python -m pytest "):
-                yield shlex.split(line)[3:]  # Arguments after python -m pytest.
+            if not line.strip().startswith(("python -m pytest ",
+                                             "python .github/scripts/pytest_session_watchdog.py ")):
+                continue
+            tokens = shlex.split(line, comments=True)
+            if tokens[:2] == ["python", ".github/scripts/pytest_session_watchdog.py"]:
+                assert "--" in tokens, "watchdog must separate its child command"
+                tokens = tokens[tokens.index("--") + 1:]
+                assert tokens[:3] == ["python", "-m", "pytest"], "watchdog must run pytest"
+            if tokens[:3] == ["python", "-m", "pytest"]:
+                yield tokens[3:]
 
 
 @pytest.mark.parametrize("event,suite,expected", [
