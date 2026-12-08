@@ -1,8 +1,8 @@
 {
   "_source": {
-    "fetched_at": "2026-11-24T16:41:51Z",
+    "fetched_at": "2026-12-08T17:26:03Z",
     "license": "Metasploit Framework is BSD-3-Clause. We embed only module-path references + booleans (a public fact about the framework's contents); no MSF code is stored.",
-    "modules_scanned": 7274,
+    "modules_scanned": 7286,
     "name": "Metasploit Framework module metadata",
     "provenance": "rapid7/metasploit-framework modules_metadata_base.json. We extract the CVE→module-path mapping; framework code itself is not redistributed.",
     "url": "https://raw.githubusercontent.com/rapid7/metasploit-framework/HEAD/db/modules_metadata_base.json"
@@ -15149,6 +15149,12 @@
         "post_linux/gather/haserl_read"
       ]
     },
+    "CVE-2021-29441": {
+      "has_msf_module": true,
+      "module_paths": [
+        "auxiliary_admin/http/nacos_auth_bypass"
+      ]
+    },
     "CVE-2021-29449": {
       "has_msf_module": true,
       "module_paths": [
@@ -17862,6 +17868,12 @@
         "exploit_windows/persistence/linqpad_deserialization"
       ]
     },
+    "CVE-2024-53677": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_multi/http/apache_struts2_fileupload_traversal_cve_2024_53677"
+      ]
+    },
     "CVE-2024-5450": {
       "has_msf_module": true,
       "module_paths": [
@@ -18781,6 +18793,12 @@
         "exploit_multi/http/magento_sessionreaper"
       ]
     },
+    "CVE-2025-54253": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_multi/http/adobe_aem_forms_debug_ognl_rce"
+      ]
+    },
     "CVE-2025-54988": {
       "has_msf_module": true,
       "module_paths": [
@@ -18983,6 +19001,12 @@
         "exploit_multi/http/wp_plugin_story_chef_file_upload"
       ]
     },
+    "CVE-2025-8110": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_multi/http/gogs_git_symlink_rce"
+      ]
+    },
     "CVE-2025-8489": {
       "has_msf_module": true,
       "module_paths": [
@@ -19055,10 +19079,52 @@
         "auxiliary_gather/zimbra_ews_mailbox_access"
       ]
     },
+    "CVE-2026-119618": {
+      "has_msf_module": true,
+      "module_paths": [
+        "auxiliary_scanner/http/apache_mod_http2_cve_2026_119618"
+      ]
+    },
+    "CVE-2026-120705": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_multi/http/geoserver_wfs_hsqldb_unauth_rce"
+      ]
+    },
+    "CVE-2026-123158": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_linux/ssh/openssh_musl_crypt_bypass"
+      ]
+    },
     "CVE-2026-1281": {
       "has_msf_module": true,
       "module_paths": [
         "exploit_linux/http/ivanti_epmm_rce"
+      ]
+    },
+    "CVE-2026-129242": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_multi/http/geoserver_wfs_hsqldb_unauth_rce"
+      ]
+    },
+    "CVE-2026-129243": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_multi/http/geoserver_wfs_hsqldb_unauth_rce"
+      ]
+    },
+    "CVE-2026-129244": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_multi/http/geoserver_wfs_hsqldb_unauth_rce"
+      ]
+    },
+    "CVE-2026-129245": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_multi/http/geoserver_wfs_hsqldb_unauth_rce"
       ]
     },
     "CVE-2026-1340": {
@@ -19212,6 +19278,12 @@
       "has_msf_module": true,
       "module_paths": [
         "exploit_multi/http/majordomo_supply_chain_rce"
+      ]
+    },
+    "CVE-2026-27626": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_linux/http/olivetin_action_command_injection"
       ]
     },
     "CVE-2026-27636": {
@@ -19540,6 +19612,12 @@
         "exploit_unix/smtp/cisco_secure_email_gateway_ecs_sqli_rce"
       ]
     },
+    "CVE-2026-76504": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_linux/http/cisco_sdwan_manager_auth_bypass_rce"
+      ]
+    },
     "CVE-2026-76519": {
       "has_msf_module": true,
       "module_paths": [
@@ -19610,6 +19688,12 @@
       "has_msf_module": true,
       "module_paths": [
         "exploit_freebsd/http/citrix_netscaler_cve_2026_88771"
+      ]
+    },
+    "CVE-2026-90436": {
+      "has_msf_module": true,
+      "module_paths": [
+        "exploit_multi/http/atlassian_confluence_rce_cve_2026_90436"
       ]
     },
     "CVE-2026-9082": {

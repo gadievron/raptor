@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-11-24T16:41:51Z",
+    "fetched_at": "2026-12-08T17:26:03Z",
     "license": "Public Domain (US Government work)",
     "name": "CISA KEV",
     "provenance": "CISA Known Exploited Vulnerabilities Catalog. Public Domain; embedded verbatim.",
@@ -7637,6 +7637,20 @@
       "ransomware_use": false,
       "vendor": "Ruckus Wireless"
     },
+    "CVE-2023-25914": {
+      "date_added": "2026-11-25",
+      "kev": true,
+      "product": "AK-SM 800A Series",
+      "ransomware_use": false,
+      "vendor": "Danfoss"
+    },
+    "CVE-2023-25915": {
+      "date_added": "2026-11-25",
+      "kev": true,
+      "product": "AK-SM 800A Series",
+      "ransomware_use": false,
+      "vendor": "Danfoss"
+    },
     "CVE-2023-26083": {
       "date_added": "2023-04-07",
       "kev": true,
@@ -10458,6 +10472,13 @@
       "ransomware_use": false,
       "vendor": "Broadcom"
     },
+    "CVE-2025-41450": {
+      "date_added": "2026-11-25",
+      "kev": true,
+      "product": "AK-SM 800A Series",
+      "ransomware_use": false,
+      "vendor": "Danfoss"
+    },
     "CVE-2025-42599": {
       "date_added": "2025-04-28",
       "kev": true,
@@ -11081,6 +11102,13 @@
       "ransomware_use": false,
       "vendor": "GPUStack"
     },
+    "CVE-2026-103406": {
+      "date_added": "2026-11-25",
+      "kev": true,
+      "product": "Juniper Session Smart Conductor and Session Smart Router",
+      "ransomware_use": false,
+      "vendor": "Hewlett Packard Enterprise (HPE)"
+    },
     "CVE-2026-104286": {
       "date_added": "2026-10-01",
       "kev": true,
@@ -11235,6 +11263,13 @@
       "ransomware_use": false,
       "vendor": "WordPress"
     },
+    "CVE-2026-120705": {
+      "date_added": "2026-11-27",
+      "kev": true,
+      "product": "GeoServer",
+      "ransomware_use": false,
+      "vendor": "OSGeo"
+    },
     "CVE-2026-123039": {
       "date_added": "2026-11-13",
       "kev": true,
@@ -11270,6 +11305,13 @@
       "ransomware_use": false,
       "vendor": "Microsoft"
     },
+    "CVE-2026-125160": {
+      "date_added": "2026-11-30",
+      "kev": true,
+      "product": "TYPO3 CMS",
+      "ransomware_use": false,
+      "vendor": "TYPO3"
+    },
     "CVE-2026-125350": {
       "date_added": "2026-11-10",
       "kev": true,
@@ -11291,12 +11333,82 @@
       "ransomware_use": false,
       "vendor": "Ivanti"
     },
+    "CVE-2026-129243": {
+      "date_added": "2026-11-27",
+      "kev": true,
+      "product": "GeoServer",
+      "ransomware_use": false,
+      "vendor": "OSGeo"
+    },
     "CVE-2026-129448": {
       "date_added": "2026-11-20",
       "kev": true,
       "product": "Roller",
       "ransomware_use": false,
       "vendor": "Apache"
+    },
+    "CVE-2026-131914": {
+      "date_added": "2026-11-24",
+      "kev": true,
+      "product": "AntiCsrf",
+      "ransomware_use": false,
+      "vendor": "Idunno"
+    },
+    "CVE-2026-132165": {
+      "date_added": "2026-11-24",
+      "kev": true,
+      "product": "Core",
+      "ransomware_use": false,
+      "vendor": "Drupal"
+    },
+    "CVE-2026-132224": {
+      "date_added": "2026-11-24",
+      "kev": true,
+      "product": "Web Experimentation",
+      "ransomware_use": false,
+      "vendor": "Optimizely"
+    },
+    "CVE-2026-133275": {
+      "date_added": "2026-11-25",
+      "kev": true,
+      "product": "MiCollab",
+      "ransomware_use": false,
+      "vendor": "Mitel"
+    },
+    "CVE-2026-133303": {
+      "date_added": "2026-11-25",
+      "kev": true,
+      "product": "MiCollab",
+      "ransomware_use": false,
+      "vendor": "Mitel"
+    },
+    "CVE-2026-133311": {
+      "date_added": "2026-11-25",
+      "kev": true,
+      "product": "MiCollab",
+      "ransomware_use": false,
+      "vendor": "Mitel"
+    },
+    "CVE-2026-133323": {
+      "date_added": "2026-11-25",
+      "kev": true,
+      "product": "MiCollab",
+      "ransomware_use": false,
+      "vendor": "Mitel"
+    },
+    "CVE-2026-133324": {
+      "date_added": "2026-11-25",
+      "kev": true,
+      "product": "MiCollab",
+      "ransomware_use": false,
+      "vendor": "Mitel"
+    },
+    "CVE-2026-133469": {
+      "date_added": "2026-11-25",
+      "kev": true,
+      "product": "Xen Orchestra",
+      "ransomware_use": false,
+      "vendor": "Vates"
     },
     "CVE-2026-133968": {
       "date_added": "2026-11-23",
@@ -11318,6 +11430,27 @@
       "product": "MailAssure",
       "ransomware_use": false,
       "vendor": "N-able"
+    },
+    "CVE-2026-136716": {
+      "date_added": "2026-11-27",
+      "kev": true,
+      "product": "Core",
+      "ransomware_use": false,
+      "vendor": "Drupal"
+    },
+    "CVE-2026-139934": {
+      "date_added": "2026-12-04",
+      "kev": true,
+      "product": "Azure API Management (APIM)",
+      "ransomware_use": false,
+      "vendor": "Microsoft"
+    },
+    "CVE-2026-145693": {
+      "date_added": "2026-12-07",
+      "kev": true,
+      "product": "Exchange Server",
+      "ransomware_use": false,
+      "vendor": "Microsoft"
     },
     "CVE-2026-15409": {
       "date_added": "2026-07-14",
@@ -12124,6 +12257,13 @@
       "ransomware_use": false,
       "vendor": "WordPress"
     },
+    "CVE-2026-61500": {
+      "date_added": "2026-11-30",
+      "kev": true,
+      "product": "HTTP File Server (HFS)",
+      "ransomware_use": false,
+      "vendor": "Rejetto"
+    },
     "CVE-2026-63030": {
       "date_added": "2026-07-21",
       "kev": true,
@@ -12292,6 +12432,20 @@
       "ransomware_use": false,
       "vendor": "Cisco"
     },
+    "CVE-2026-80325": {
+      "date_added": "2026-12-04",
+      "kev": true,
+      "product": "PingIDM",
+      "ransomware_use": false,
+      "vendor": "Ping Identity"
+    },
+    "CVE-2026-80326": {
+      "date_added": "2026-12-04",
+      "kev": true,
+      "product": "PingIDM",
+      "ransomware_use": false,
+      "vendor": "Ping Identity"
+    },
     "CVE-2026-8037": {
       "date_added": "2026-08-07",
       "kev": true,
@@ -12422,6 +12576,13 @@
       "date_added": "2026-09-16",
       "kev": true,
       "product": "Backup",
+      "ransomware_use": false,
+      "vendor": "Acronis"
+    },
+    "CVE-2026-87887": {
+      "date_added": "2026-12-03",
+      "kev": true,
+      "product": "Acronis Backup",
       "ransomware_use": false,
       "vendor": "Acronis"
     },
