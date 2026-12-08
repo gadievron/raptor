@@ -1,0 +1,206 @@
+{
+  "by_ecosystem": {
+    "Alpine:v3.11": {
+      "spearman_rho": 0.5143444998736397,
+      "top_20_precision": 0.14285714285714285,
+      "total": 14,
+      "with_cve": 14,
+      "with_signal": 2
+    },
+    "Alpine:v3.12": {
+      "spearman_rho": 0.5069220537951918,
+      "top_20_precision": 0.15,
+      "total": 26,
+      "with_cve": 26,
+      "with_signal": 3
+    },
+    "Alpine:v3.16": {
+      "spearman_rho": null,
+      "top_20_precision": 0.0,
+      "total": 7,
+      "with_cve": 7,
+      "with_signal": 0
+    },
+    "Alpine:v3.21": {
+      "spearman_rho": 0.6603446322345295,
+      "top_20_precision": 0.75,
+      "total": 85,
+      "with_cve": 85,
+      "with_signal": 15
+    },
+    "Alpine:v3.23": {
+      "spearman_rho": null,
+      "top_20_precision": 0.0,
+      "total": 22,
+      "with_cve": 22,
+      "with_signal": 0
+    },
+    "Alpine:v3.24": {
+      "spearman_rho": null,
+      "top_20_precision": 0.0,
+      "total": 42,
+      "with_cve": 42,
+      "with_signal": 0
+    },
+    "Cargo": {
+      "spearman_rho": 0.5643349123721187,
+      "top_20_precision": 0.7,
+      "total": 374,
+      "with_cve": 144,
+      "with_signal": 48
+    },
+    "Debian:10": {
+      "spearman_rho": 0.6228176513291022,
+      "top_20_precision": 1.0,
+      "total": 128,
+      "with_cve": 111,
+      "with_signal": 23
+    },
+    "Debian:12": {
+      "spearman_rho": 0.20063005291171912,
+      "top_20_precision": 0.85,
+      "total": 4857,
+      "with_cve": 4847,
+      "with_signal": 306
+    },
+    "Debian:13": {
+      "spearman_rho": 0.17636964771778732,
+      "top_20_precision": 0.7,
+      "total": 5327,
+      "with_cve": 5325,
+      "with_signal": 173
+    },
+    "Debian:8": {
+      "spearman_rho": 0.5339198045808586,
+      "top_20_precision": 0.7,
+      "total": 132,
+      "with_cve": 115,
+      "with_signal": 14
+    },
+    "Debian:9": {
+      "spearman_rho": 0.39683936844936446,
+      "top_20_precision": 0.15,
+      "total": 29,
+      "with_cve": 21,
+      "with_signal": 3
+    },
+    "Go": {
+      "spearman_rho": 0.33967330122297495,
+      "top_20_precision": 1.0,
+      "total": 4095,
+      "with_cve": 3961,
+      "with_signal": 221
+    },
+    "Maven": {
+      "spearman_rho": 0.49284378976832993,
+      "top_20_precision": 1.0,
+      "total": 1176,
+      "with_cve": 1175,
+      "with_signal": 144
+    },
+    "NuGet": {
+      "spearman_rho": 0.6827118508098641,
+      "top_20_precision": 0.4,
+      "total": 42,
+      "with_cve": 39,
+      "with_signal": 8
+    },
+    "Packagist": {
+      "spearman_rho": 0.5292822191383975,
+      "top_20_precision": 0.75,
+      "total": 496,
+      "with_cve": 466,
+      "with_signal": 102
+    },
+    "PyPI": {
+      "spearman_rho": 0.5041889575126024,
+      "top_20_precision": 1.0,
+      "total": 786,
+      "with_cve": 759,
+      "with_signal": 180
+    },
+    "Red Hat": {
+      "spearman_rho": null,
+      "top_20_precision": 1.0,
+      "total": 1,
+      "with_cve": 1,
+      "with_signal": 1
+    },
+    "RubyGems": {
+      "spearman_rho": 0.38895207511496677,
+      "top_20_precision": 1.0,
+      "total": 936,
+      "with_cve": 831,
+      "with_signal": 90
+    },
+    "Ubuntu:14.04:LTS": {
+      "spearman_rho": 0.6402951467894158,
+      "top_20_precision": 1.0,
+      "total": 190,
+      "with_cve": 188,
+      "with_signal": 31
+    },
+    "Ubuntu:16.04:LTS": {
+      "spearman_rho": 0.4453082857583886,
+      "top_20_precision": 0.55,
+      "total": 230,
+      "with_cve": 223,
+      "with_signal": 20
+    },
+    "Ubuntu:18.04:LTS": {
+      "spearman_rho": 0.6790214248828104,
+      "top_20_precision": 0.8,
+      "total": 136,
+      "with_cve": 133,
+      "with_signal": 30
+    },
+    "Ubuntu:20.04:LTS": {
+      "spearman_rho": 0.6490863294385731,
+      "top_20_precision": 0.8,
+      "total": 159,
+      "with_cve": 153,
+      "with_signal": 31
+    },
+    "Ubuntu:22.04:LTS": {
+      "spearman_rho": 0.5738243886049734,
+      "top_20_precision": 0.6,
+      "total": 196,
+      "with_cve": 188,
+      "with_signal": 30
+    },
+    "Ubuntu:26.04:LTS": {
+      "spearman_rho": 0.5259072130875769,
+      "top_20_precision": 1.0,
+      "total": 292,
+      "with_cve": 292,
+      "with_signal": 30
+    },
+    "npm": {
+      "spearman_rho": 0.7656385865665891,
+      "top_20_precision": 1.0,
+      "total": 4082,
+      "with_cve": 3887,
+      "with_signal": 1706
+    }
+  },
+  "corpus_provenance": {
+    "epss_signals.json": "2026-12-08T17:26:20Z",
+    "exploitdb_signals.json": "2026-11-24T16:41:52Z",
+    "github_poc_signals.json": "2026-11-24T16:41:52Z",
+    "kev_signals.json": "2026-12-08T17:26:03Z",
+    "metasploit_signals.json": "2026-12-08T17:26:03Z",
+    "osv_evidence_signals.json": "2026-12-08T17:34:20Z",
+    "vulnrichment_signals.json": "2026-12-08T17:27:00Z"
+  },
+  "findings_total": 23860,
+  "findings_with_score": 23860,
+  "findings_with_signal": 3211,
+  "notes": [],
+  "snapshot_date": "2026-12-08",
+  "spearman_rho": 0.48688292442132536,
+  "threshold_spearman": 0.4,
+  "threshold_top_20": 0.5,
+  "top_20_precision": 1.0,
+  "top_50_precision": 1.0,
+  "verdict": "validated_v1"
+}
