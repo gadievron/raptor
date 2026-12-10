@@ -87,6 +87,12 @@
       "api_path": "/v1"
     },
     {
+      "name": "nodecode", // Credential: NODECODE_API_KEY
+      "auth_scheme": "Bearer",
+      "upstream_base_url": "https://api.nodecode.ai",
+      "api_path": "/v1"
+    },
+    {
       "name": "onomeo",
       "auth_scheme": "Bearer",
       "upstream_base_url": "https://onomeo.com",
