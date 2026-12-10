@@ -27,6 +27,12 @@
       "api_path": "/v1"
     },
     {
+      "name": "bf16",
+      "auth_scheme": "Bearer",
+      "upstream_base_url": "https://api.bf16.ai",
+      "api_path": "/v1"
+    },
+    {
       "name": "cheapaimodel",
       "auth_scheme": "Bearer",
       "upstream_base_url": "https://api.cheapaimodel.ai",
