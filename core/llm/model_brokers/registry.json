@@ -21,6 +21,12 @@
       "api_path": "/v1"
     },
     {
+      "name": "atlara",
+      "auth_scheme": "Bearer",
+      "upstream_base_url": "https://api.atlara.ai",
+      "api_path": "/v1"
+    },
+    {
       "name": "atlascloud",
       "auth_scheme": "Bearer",
       "upstream_base_url": "https://api.atlascloud.ai",
