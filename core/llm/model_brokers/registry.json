@@ -21,6 +21,12 @@
       "api_path": "/v1"
     },
     {
+      "name": "atlara",
+      "auth_scheme": "Bearer",
+      "upstream_base_url": "https://api.atlara.ai",
+      "api_path": "/v1"
+    },
+    {
       "name": "atlascloud",
       "auth_scheme": "Bearer",
       "upstream_base_url": "https://api.atlascloud.ai",
@@ -30,6 +36,12 @@
       "name": "bf16",
       "auth_scheme": "Bearer",
       "upstream_base_url": "https://api.bf16.ai",
+      "api_path": "/v1"
+    },
+    {
+      "name": "brocoding",
+      "auth_scheme": "Bearer",
+      "upstream_base_url": "https://brocod.ing",
       "api_path": "/v1"
     },
     {
@@ -87,9 +99,21 @@
       "api_path": "/v1"
     },
     {
+      "name": "lunomi",
+      "auth_scheme": "Bearer",
+      "upstream_base_url": "https://api.lunomi.io",
+      "api_path": "/v1"
+    },
+    {
       "name": "morse",
       "auth_scheme": "Bearer",
       "upstream_base_url": "https://inference.trymorse.ai",
+      "api_path": "/v1"
+    },
+    {
+      "name": "nodecode", // Credential: NODECODE_API_KEY
+      "auth_scheme": "Bearer",
+      "upstream_base_url": "https://api.nodecode.ai",
       "api_path": "/v1"
     },
     {
