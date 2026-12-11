@@ -27,6 +27,12 @@
       "api_path": "/v1"
     },
     {
+      "name": "brocoding",
+      "auth_scheme": "Bearer",
+      "upstream_base_url": "https://brocod.ing",
+      "api_path": "/v1"
+    },
+    {
       "name": "cheapaimodel",
       "auth_scheme": "Bearer",
       "upstream_base_url": "https://api.cheapaimodel.ai",
