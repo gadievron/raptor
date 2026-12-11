@@ -87,6 +87,12 @@
       "api_path": "/v1"
     },
     {
+      "name": "lunomi",
+      "auth_scheme": "Bearer",
+      "upstream_base_url": "https://api.lunomi.io",
+      "api_path": "/v1"
+    },
+    {
       "name": "morse",
       "auth_scheme": "Bearer",
       "upstream_base_url": "https://inference.trymorse.ai",
