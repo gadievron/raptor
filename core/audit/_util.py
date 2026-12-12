@@ -44,7 +44,7 @@ def safe_join(base: Path, relative: str) -> Path | None:
 
 def is_valid_identifier(name: str) -> bool:
     """True when *name* looks like a C / Python identifier."""
-    return bool(IDENTIFIER_RE.match(name))
+    return bool(IDENTIFIER_RE.fullmatch(name))
 
 
 def safe_joern_name(value: str) -> str | None:
