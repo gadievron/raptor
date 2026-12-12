@@ -85,8 +85,15 @@ def _validate_identifier(name: str, label: str) -> None:
 
 
 def _codeql_base_name(name: str) -> str:
-    """The unqualified, template-arg-free form CodeQL's ``getName()``
-    reports (`ns::f<T>` -> `f`, `f<T>::g` -> `g`)."""
+    """Return CodeQL's unqualified, template-argument-free method name.
+
+    ``ns::f<T>`` becomes ``f`` and ``f<T>::g`` becomes ``g``. Remove a
+    final flat template suffix before splitting scope so qualifications
+    inside its arguments cannot replace the function's name.
+    """
+    template_start = name.rfind("<")
+    if template_start >= 0 and name.find(">", template_start + 1) == len(name) - 1:
+        name = name[:template_start]
     return name.rsplit("::", 1)[-1].split("<", 1)[0]
 
 
