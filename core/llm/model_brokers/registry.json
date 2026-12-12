@@ -15,6 +15,12 @@
   // Workers use the dispatcher; keys stay in the parent. No direct fallback.
   "brokers": [
     {
+      "name": "aigrow",
+      "auth_scheme": "Bearer",
+      "upstream_base_url": "https://aigrow.gg",
+      "api_path": "/v1"
+    },
+    {
       "name": "apiroute", // Credential: APIROUTE_API_KEY
       "auth_scheme": "Bearer",
       "upstream_base_url": "https://global.api-route.com",
