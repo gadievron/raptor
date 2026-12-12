@@ -185,7 +185,9 @@ def find_project_log_dirs(
                         continue
                     try:
                         sibling_target = m.get("target_path") or m.get("target", "")
-                        if sibling_target and Path(sibling_target).resolve() != target_path.resolve():
+                        if not isinstance(sibling_target, str) or not sibling_target:
+                            continue
+                        if Path(sibling_target).resolve() != target_path.resolve():
                             continue
                     except OSError:
                         continue
