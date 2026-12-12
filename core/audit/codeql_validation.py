@@ -74,7 +74,12 @@ def _validate_identifier(name: str, label: str) -> None:
     if not name:
         msg = f"{label} must be non-empty"
         raise ValueError(msg)
-    if not is_valid_identifier(name) and not _CPP_IDENT_RE.match(name):
+    # The upstream utility uses a dollar-anchored match, which may accept
+    # an identifier before a final LF. This boundary requires whole input.
+    if isinstance(name, str) and str.endswith(name, "\n"):
+        msg = f"{label} must be a valid identifier (got {name!r})"
+        raise ValueError(msg)
+    if not is_valid_identifier(name) and not _CPP_IDENT_RE.fullmatch(name):
         msg = f"{label} must be a valid identifier (got {name!r})"
         raise ValueError(msg)
 
