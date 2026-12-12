@@ -60,7 +60,7 @@ def safe_joern_name(value: str) -> str | None:
             validate_substitution_value,
         )
     except ImportError:
-        if not _IDENTIFIER_QUALIFIED_RE.match(value):
+        if not _IDENTIFIER_QUALIFIED_RE.fullmatch(value):
             return None
         return (
             value.replace("\\", "\\\\")
