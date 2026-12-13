@@ -136,6 +136,24 @@ class TestCompleteRunReport:
         md = write_markdown_report(report, out).read_text()
         assert "## Run completeness" not in md
 
+    def test_completed_run_with_review_error_is_partial(self, tmp_path):
+        out = self._complete_run(tmp_path)
+        _journal(out, "f2", "error")
+        report = generate_report(out, final_status="completed")
+        comp = report["completeness"]
+        assert comp["run_status"] == "completed"
+        assert comp["partial"] is True
+        assert comp["resumable"] is False
+        assert comp["missing"] == ["completed reviews for 1 errored function"]
+        assert len(report["errored_functions"]) == 1
+        assert "Partial run" in report["summary"]
+
+        _journal(out, "f2", "clean")
+        repaired = generate_report(out, final_status="completed")
+        assert repaired["completeness"]["partial"] is False
+        assert repaired["completeness"]["missing"] == []
+        assert "errored_functions" not in repaired
+
     def test_completed_run_with_missing_export_is_stated(self, tmp_path):
         out = self._complete_run(tmp_path)
         (out / "findings-graded.json").unlink()
