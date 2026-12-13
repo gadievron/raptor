@@ -10,6 +10,9 @@ import json
 import httpx
 import pytest
 
+pytest.importorskip("instructor")
+pytest.importorskip("anthropic")
+
 from core.audit.caller_review_context import register_caller_context_requests
 from core.audit.knowledge_requests import KnowledgeOrigin
 from core.audit.llm_review import REVIEW_SCHEMA, REVIEW_SCHEMA_BLIND
