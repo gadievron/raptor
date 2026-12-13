@@ -278,7 +278,7 @@
     "core/audit/tests/test_record_legacy_checklist_keys.py": "d055e640380bcf9517c4b58397159b431a348e9f03f2257ef98bf33be8746a9e",
     "core/audit/tests/test_record_namespaced_evidence_tool.py": "f5bdb585c3ad85606e77bf64552f85f44290eb718a684f4cd3f21ada9e422af7",
     "core/audit/tests/test_record_retraction_gate.py": "70f5d3b58d7b928b9506fdf32c902c6631e996ca17faa784cd47f4e17c908a8d",
-    "core/audit/tests/test_report_completeness.py": "8b4aecef6939323ea763017d97e98af7012cd2882e0f35090fdf79a1c48c8cff",
+    "core/audit/tests/test_report_completeness.py": "075bff371a6c78dbd96b2ad3ceaf8de093d6976380bd00fa8bb620d665453015",
     "core/audit/tests/test_resume_binary_target.py": "b6c2a719a7bc7ba47c6b052f4dbaa66201aee006f1a9a6577bda0360586bbd04",
     "core/audit/tests/test_resume_checklist_gate.py": "5eb35d16666a8184319d0dc22e510ae3d7386c71858f5a39c7d64da4f9e2374a",
     "core/audit/tests/test_resume_e2e.py": "cb2705f6995b61a0a0970a29e6a3ab3627abf581a2b0411dddccd80267a9b4ff",
