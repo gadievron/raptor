@@ -52,12 +52,12 @@ _BOUNDS = {
 # Reviewed schema updates retain the exact remaining structure and bounds;
 # regression controls pin all four current variants and reject foreign mutations.
 _AUDITED_REVIEW_SCHEMAS = frozenset({
-    'f2aa81ecda8cc222b1a9eab11c7a8d137d415eb6b4d335e1b5f045da84b7fd10',
-    '4fc4075ca162ebb0f1df256a7a6bd701d3c619928db9705e968eed65e1abf0b7',
+    'fe1a7539c562565a6cac0a65773d30e0475a42a27ce61fd61873fa152dfff53a',
+    'a03b21c4e851b607860d0257b566a777e083eae4a45502d675e2aeca1f1a3a7c',
     # Exact originals plus the production claim-withdrawal vocabulary. Its
     # separate registrar retains proposal/text/anchor limits and source IDs.
-    '98ffc05af926f7fe17aba1cdab584ca07eaf97d0324f76bc2bdaae37c19000e7',
-    '20d1fb47ef2e869a7c1ec94f4fb58993ad9df9b3c5f228df73dbb838edeebea7',
+    '393771eeae5d7b47ba95acdb074d7342dabaf8f67148edd36fa28eae211d893b',
+    '8e0611656820f92d441df1748c00f7d871feee25c77d4673ca20cdf7e2143b4b',
 })
 _RAW = 'x-raptor-preserve-raw-audit-coordinate'
 _JSON_SLOT = '__raptor_optional_json'
