@@ -989,8 +989,11 @@ class TestScanScopeLive:
         result = run_rule(target, str(rule), timeout=120, unsandboxed=True)
         assert result.ok, result.errors
         assert any(f.file.endswith("app.py") for f in result.findings)
-        assert all("/.git/" not in f.file for f in result.findings)
-        assert all("/.git/" not in f for f in result.files_examined)
+        def outside_git_metadata(path):
+            return ".git" not in path.replace("\\", "/").split("/")
+
+        assert all(outside_git_metadata(f.file) for f in result.findings)
+        assert all(outside_git_metadata(f) for f in result.files_examined)
 
     def test_tests_dirname_is_scanned(self, tmp_path):
         """Steerable-channel pin: semgrep's built-in defaults skip any
