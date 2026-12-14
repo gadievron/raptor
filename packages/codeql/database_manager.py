@@ -2187,10 +2187,9 @@ class DatabaseManager:
                     omit_proc_reads=not fresh_procfs,
                     restrict_reads=True,
                     fake_home=True,
-                    # Go's autobuilder runs `go mod tidy -e`, which can
-                    # rewrite go.mod/go.sum even when dependency fetching
-                    # fails. It only needs to read source for extraction;
-                    # keep the original tree read-only in the sandbox.
+                    # Build steps can rewrite the scanned checkout. Go
+                    # extraction keeps it read-only; other traced builds
+                    # retain their source write grant.
                     writable_paths=[] if language == "go" else [str(repo_path)],
                 )
                 # CodeQL uses its own common-cache setting rather than HOME
@@ -2283,13 +2282,10 @@ class DatabaseManager:
                     # filter keeps AF_UNIX blocked, which kills Python
                     # >= 3.14 extractors (multiprocessing forkserver
                     # needs a unix socket).
-                    # target= is a read-only source mount, including Go
-                    # autobuilds. Other traced builds carry the source as
-                    # a writable bind via writable_paths above; output= is
-                    # the PER-CALL workspace (DB target, CodeQL lock
-                    # files, sandbox HOME) — never the shared cache
-                    # slot, so a traced build can't touch canonical DBs,
-                    # metadata or sibling stagings.
+                    # Mount the source read-only for buildless and Go
+                    # extraction. Other traced builds use writable_paths.
+                    # output= holds this call's DB, locks and HOME, away
+                    # from shared caches and other staging directories.
                     target=str(repo_path) if language == "go" or not executes_build else None,
                     output=str(staging_work),
                     tool_paths=sandbox_tool_paths,
@@ -2316,9 +2312,9 @@ class DatabaseManager:
                     # past CODEQL_TIMEOUT.
                     sanitise_host_fingerprint=True,
                     cpu_count=HOST_CPU_COUNT,
-                    # The .NET host fails its startup probe with SIGXFSZ
-                    # under a finite RLIMIT_FSIZE (even at 40 GiB). The
-                    # sandbox still confines writes to its output workspace.
+                    # The .NET host's startup probe raises SIGXFSZ under
+                    # a finite RLIMIT_FSIZE. Disable that limit for C#;
+                    # sandbox write confinement still applies.
                     limits={"max_file_mb": 0} if language == "csharp" else None,
                 )
             finally:

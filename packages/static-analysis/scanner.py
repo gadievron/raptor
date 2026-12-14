@@ -49,7 +49,7 @@ from core.run.output import unique_run_suffix
 from core.run.scratch import scratch_dir
 from core.run.parent_liveness import maybe_start_orphan_watchdog
 from core.run.safe_io import safe_run_mkdir
-from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError, set_pdeathsig
+from core.sandbox import SANDBOX_ENGAGE_EXIT_CODE, SandboxSetupError, set_pdeathsig, state
 
 # Parent-death preexec for detached child spawns, built once at import:
 # the factory primes the libc cache parent-side (find_library may shell
@@ -60,7 +60,7 @@ _PDEATHSIG_PREEXEC = set_pdeathsig()
 from core.sarif import emit as sarif_emit
 from core.sarif.parser import count_results
 from core.sarif.parser import generate_scan_metrics, merge_sarif, validate_sarif
-from packages import semgrep as semgrep_pkg
+from packages import codeql, semgrep as semgrep_pkg
 
 logger = cast(RaptorLogger, get_logger())
 
@@ -1669,9 +1669,7 @@ def run_codeql(
         and other non-``Exception`` aborts after killing the agent group.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
-    from packages.codeql import is_available
-
-    if not is_available():
+    if not codeql.is_available():
         logger.warning("codeql CLI unavailable via CODEQL_CLI or PATH; skipping CodeQL stage")
         return []
 
@@ -1698,10 +1696,9 @@ def run_codeql(
     # The CodeQL agent is a separate Python process. Sandbox CLI state is
     # process-local, so forward the operator's validated path grants here.
     # These are read/execute grants only; no writable mount is added.
-    from core.sandbox import state as sandbox_state
-    for path in sandbox_state._cli_sandbox_readable_paths or []:
+    for path in state._cli_sandbox_readable_paths or []:
         cmd.extend(["--sandbox-readable-path", str(path)])
-    for path in sandbox_state._cli_sandbox_tool_paths or []:
+    for path in state._cli_sandbox_tool_paths or []:
         cmd.extend(["--sandbox-tool-path", str(path)])
 
     logger.info("Delegating CodeQL stage to %s", agent_script.name)
@@ -1733,9 +1730,9 @@ def run_codeql(
         # A tool grant makes the directory visible in the namespace, but
         # does not put it on PATH. The host PATH may name an fnm shim that
         # is hidden in the CodeQL sandbox, so prefer the declared tool dirs.
-        if sandbox_state._cli_sandbox_tool_paths:
+        if state._cli_sandbox_tool_paths:
             agent_env["PATH"] = os.pathsep.join(
-                [*map(str, sandbox_state._cli_sandbox_tool_paths),
+                [*map(str, state._cli_sandbox_tool_paths),
                  agent_env.get("PATH", os.defpath)]
             )
         # Orphan opt-in for the agent itself (core.run.parent_liveness)
