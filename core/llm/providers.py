@@ -17,7 +17,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from inspect import isclass
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, NoReturn
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
@@ -3256,7 +3256,12 @@ class AnthropicProvider(LLMProvider):
             "model": self.config.model_name,
             "max_tokens": kwargs.get("max_tokens", self.config.max_tokens),
             "messages": [{"role": "user", "content": prompt}],
-            "output_format": pydantic_model,
+            # Same schema that messages.parse sends, but receive the raw
+            # Message so a malformed completion cannot hide its usage.
+            "output_config": {"format": {
+                "type": "json_schema",
+                "schema": anthropic.transform_schema(pydantic_model),
+            }},
         }
         if system_prompt:
             request["system"] = [{
@@ -3267,7 +3272,7 @@ class AnthropicProvider(LLMProvider):
             request["timeout"] = float(kwargs["timeout_s"])
 
         t_start = time.monotonic()
-        response = self.client.messages.parse(**request)
+        response = self.client.messages.create(**request)
         duration = time.monotonic() - t_start
         usage = response.usage
         input_tokens = (usage.input_tokens or 0) if usage else 0
@@ -3287,20 +3292,7 @@ class AnthropicProvider(LLMProvider):
             cache_read_tokens=cache_read_tokens,
             cache_write_tokens=cache_write_tokens,
         )
-        parsed = response.parsed_output
-        if parsed is None:
-            stop = response.stop_reason or "unknown"
-            if stop == "refusal":
-                err = RuntimeError(
-                    "Anthropic model refused request (stop_reason=refusal)")
-            elif stop == "max_tokens":
-                err = _llm_truncation_error(
-                    "Structured response truncated (output token limit "
-                    "reached, stop_reason=max_tokens)")
-            else:
-                err = RuntimeError(
-                    f"Anthropic returned no parsed structured output "
-                    f"(stop_reason={stop})")
+        def _raise_paid(err: Exception) -> NoReturn:
             _attach_billed_usage(
                 err, cost_usd=cost, tokens_in=input_tokens,
                 tokens_out=output_tokens + thinking_tokens,
@@ -3309,6 +3301,31 @@ class AnthropicProvider(LLMProvider):
                     usage, "input_tokens", "output_tokens"),
             )
             raise err
+
+        stop = response.stop_reason or "unknown"
+        if stop == "refusal":
+            _raise_paid(RuntimeError(
+                "Anthropic model refused request (stop_reason=refusal)"))
+        if stop == "max_tokens":
+            _raise_paid(_llm_truncation_error(
+                "Structured response truncated (output token limit "
+                "reached, stop_reason=max_tokens)"))
+        parsed = None
+        for block in response.content or ():
+            if getattr(block, "type", None) != "text":
+                continue
+            try:
+                # Like SDK parse_response, validate every text block; one
+                # malformed block must not be hidden by a valid sibling.
+                value = pydantic_model.model_validate_json(block.text)
+            except Exception as err:
+                _raise_paid(err)
+            if parsed is None:
+                parsed = value
+        if parsed is None:
+            _raise_paid(RuntimeError(
+                "Anthropic returned no structured text "
+                f"(stop_reason={stop})"))
         result = parsed.model_dump()
         return StructuredResponse(
             result=result,
