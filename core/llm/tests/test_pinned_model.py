@@ -102,6 +102,27 @@ def test_pinned_llm_config_explicit_provider_slash_model(monkeypatch):
     assert cfg.primary_model.model_name == "claude-sonnet-4-6"
 
 
+def test_pinned_model_preserves_exact_reasoning_settings(monkeypatch, tmp_path):
+    import json
+
+    models = tmp_path / "models.json"
+    models.write_text(json.dumps({"models": [{
+        "provider": "openai", "model": "gpt-6-sol",
+        "reasoning_effort": "high", "timeout": 480,
+    }]}))
+    models.chmod(0o600)
+    monkeypatch.setenv("RAPTOR_CONFIG", str(models))
+    monkeypatch.setenv("OPENAI_API_KEY", "inert")
+
+    cfg = _pinned_llm_config("openai/gpt-6-sol")
+    selected = cfg.primary_model
+    assert selected.model_name == "gpt-6-sol"
+    assert selected.reasoning_effort == "high"
+    assert selected.timeout == 480
+    assert selected.api_base is None
+    assert cfg.fallback_models == []
+
+
 def test_pinned_llm_config_inference_table(monkeypatch):
     """Bare-name inference: claude*→anthropic, gpt*→openai, *gemini*→gemini,
     everything else→anthropic (conservative default)."""

@@ -260,7 +260,10 @@ def _get_best_thinking_model() -> Optional['ModelConfig']:
                             # ``model_entry`` wins over both — handled below
                             # via the ``Optional overrides from config``
                             # path.
-                            if entry_provider == "ollama":
+                            if entry_provider == "openai":
+                                # Use the SDK default and the keyless dispatcher.
+                                api_base = None
+                            elif entry_provider == "ollama":
                                 from core.config import RaptorConfig
                                 ollama_base = _validate_ollama_url(
                                     RaptorConfig.OLLAMA_HOST,
@@ -284,6 +287,7 @@ def _get_best_thinking_model() -> Optional['ModelConfig']:
                                 temperature=0.7,
                                 cost_per_1k_tokens=cost_per_1k,
                                 role=entry_role or None,
+                                reasoning_effort=model_entry.get('reasoning_effort') or None,
                             )
                         break
 
@@ -1120,6 +1124,9 @@ def _model_config_from_entry(entry: dict) -> 'ModelConfig':
         from core.config import RaptorConfig
         ollama_base = _validate_ollama_url(RaptorConfig.OLLAMA_HOST)
         api_base = f"{ollama_base.rstrip('/')}/v1"
+    elif provider == "openai":
+        # None selects the SDK default and lets keyless workers use the dispatcher.
+        api_base = None
     else:
         api_base = PROVIDER_ENDPOINTS.get(provider) or (broker.api_base if broker else None)
     # Bedrock-only: per-model signing profile and region (both
@@ -1196,6 +1203,7 @@ def _model_config_from_entry(entry: dict) -> 'ModelConfig':
         temperature=0.7,
         cost_per_1k_tokens=cost_per_1k,
         role=entry.get("role") or None,
+        reasoning_effort=entry.get("reasoning_effort") or None,
         bedrock_api=bedrock_api,
         aws_profile=aws_profile,
         aws_region=aws_region,
@@ -1651,6 +1659,7 @@ class ModelConfig:
     cost_per_1k_tokens: float = 0.0  # Fallback rate — used only when model not in MODEL_COSTS
     enabled: bool = True
     role: str | None = None  # "analysis", "code", "consensus", "fallback", "judge", "aggregate"
+    reasoning_effort: str | None = None  # OpenAI reasoning models; omitted by default
     # Bedrock-only: which Bedrock surface to route this model through.
     # ``"mantle"`` (default) → ``bedrock-mantle.<region>.api.aws/anthropic/
     # v1/messages`` (native Anthropic Messages API, bare model IDs, full

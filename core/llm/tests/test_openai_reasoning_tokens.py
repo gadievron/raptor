@@ -63,6 +63,49 @@ def test_classic_kwargs_omit_temperature_when_none():
     assert kw == {"max_tokens": 999}
 
 
+def test_configured_high_effort_uses_json_review_and_default_dispatcher(monkeypatch, tmp_path):
+    import json
+    import pytest
+    instructor = pytest.importorskip("instructor")
+    pytest.importorskip("openai")
+
+    from core.llm import config as llm_config
+    from core.llm.providers import OpenAICompatibleProvider
+
+    models = tmp_path / "models.json"
+    models.write_text(json.dumps({"models": [{
+        "provider": "openai", "model": "gpt-6-sol",
+        "role": "thinking", "reasoning_effort": "high",
+    }]}))
+    models.chmod(0o600)
+    monkeypatch.setenv("RAPTOR_CONFIG", str(models))
+    monkeypatch.setenv("OPENAI_API_KEY", "inert")
+    monkeypatch.setattr(llm_config, "_cached_thinking_model", None)
+    monkeypatch.setattr(llm_config, "_thinking_model_checked", False)
+
+    selected = llm_config._get_best_thinking_model()
+    assert selected is not None
+    assert selected.reasoning_effort == "high"
+    assert selected.api_base is None
+    provider = OpenAICompatibleProvider(selected)
+    assert provider.instructor_client.mode is instructor.Mode.JSON
+    assert provider._tool_use_unsupported is True
+    assert _openai_sampling_kwargs(
+        selected.model_name, 1000, reasoning_effort=selected.reasoning_effort,
+    ) == {"max_completion_tokens": 1000, "reasoning_effort": "high"}
+
+
+def test_custom_openai_base_is_preserved():
+    from core.llm.config import _model_config_from_entry
+
+    selected = _model_config_from_entry({
+        "provider": "openai", "model": "gpt-6-sol",
+        "api_base": "https://example.invalid/v1", "reasoning_effort": "high",
+    })
+    assert selected.api_base == "https://example.invalid/v1"
+    assert selected.reasoning_effort == "high"
+
+
 if __name__ == "__main__":
     test_reasoning_models_detected()
     test_classic_models_not_detected()

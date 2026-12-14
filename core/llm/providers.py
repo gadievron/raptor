@@ -1693,6 +1693,7 @@ def _openai_sampling_kwargs(
     model_name: str,
     max_tokens: int,
     temperature: float | None = None,
+    reasoning_effort: str | None = None,
 ) -> dict[str, Any]:
     """Return the correct token-limit (+ optional temperature) kwargs for an
     OpenAI chat.completions call, branching on the reasoning-model contract.
@@ -1701,7 +1702,10 @@ def _openai_sampling_kwargs(
     only). Classic models → ``max_tokens`` and the requested temperature.
     """
     if _is_openai_reasoning_model(model_name):
-        return {"max_completion_tokens": max_tokens}
+        kw: dict[str, Any] = {"max_completion_tokens": max_tokens}
+        if reasoning_effort is not None:
+            kw["reasoning_effort"] = reasoning_effort
+        return kw
     kw: dict[str, Any] = {"max_tokens": max_tokens}
     if temperature is not None:
         kw["temperature"] = temperature
@@ -1784,7 +1788,18 @@ class OpenAICompatibleProvider(LLMProvider):
                 "OpenAICompatibleProvider: direct SDK (no dispatcher) provider=%s", config.provider
             )
 
-        self._init_instructor(lambda: instructor.from_openai(self.client))
+        # GPT-6 Sol/Luna Chat Completions only allow function calling at
+        # reasoning_effort=none. JSON mode keeps structured review at the
+        # requested effort without changing the review schema.
+        _json_reasoning = (
+            config.provider == "openai"
+            and config.model_name in {"gpt-6-sol", "gpt-6-luna"}
+            and config.reasoning_effort not in (None, "none")
+        )
+        self._init_instructor(lambda: instructor.from_openai(
+            self.client,
+            mode=instructor.Mode.JSON if _json_reasoning else instructor.Mode.TOOLS,
+        ))
 
         # Flips on first detection that this provider's bound model
         # rejects function-calling (older Ollama models, smaller
@@ -1793,7 +1808,7 @@ class OpenAICompatibleProvider(LLMProvider):
         # straight to the JSON-protocol synthesis fallback rather
         # than wasting another round-trip. Per-instance, not
         # persisted — a fresh process re-detects on first turn.
-        self._tool_use_unsupported = False
+        self._tool_use_unsupported = _json_reasoning
 
         # _endpoint_display, never the raw api_base: with OLLAMA_HOST
         # pointed at a remote inference server, the raw value would
@@ -1821,6 +1836,7 @@ class OpenAICompatibleProvider(LLMProvider):
                     self.config.model_name,
                     kwargs.get("max_tokens", self.config.max_tokens),
                     kwargs.get("temperature", self.config.temperature),
+                    self.config.reasoning_effort,
                 ),
             )
             duration = time.monotonic() - t_start
@@ -1956,6 +1972,7 @@ class OpenAICompatibleProvider(LLMProvider):
                         self.config.model_name,
                         kwargs.get("max_tokens", self.config.max_tokens),
                         temperature,
+                        self.config.reasoning_effort,
                     ),
                 )
                 duration = time.monotonic() - t_start
@@ -2121,7 +2138,10 @@ class OpenAICompatibleProvider(LLMProvider):
         kwargs: dict[str, Any] = {
             "model": self.config.model_name,
             "messages": wire_messages,
-            **_openai_sampling_kwargs(self.config.model_name, max_tokens),
+            **_openai_sampling_kwargs(
+                self.config.model_name, max_tokens,
+                reasoning_effort=self.config.reasoning_effort,
+            ),
         }
         if tool_schemas:
             kwargs["tools"] = tool_schemas
@@ -2380,7 +2400,10 @@ class OpenAICompatibleProvider(LLMProvider):
             "model": self.config.model_name,
             "messages": wire_messages,
             "stream": True,
-            **_openai_sampling_kwargs(self.config.model_name, max_tokens),
+            **_openai_sampling_kwargs(
+                self.config.model_name, max_tokens,
+                reasoning_effort=self.config.reasoning_effort,
+            ),
         }
         # Without include_usage the OpenAI streaming API sends NO
         # usage payload at all — every streamed turn recorded zero
