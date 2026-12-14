@@ -29,7 +29,6 @@ from core.sandbox.tests.capability import requires_landlock, requires_userns
 
 
 from core.testing.module_bindings import patch_module_attribute
-from core.testing.module_views import scoped_function_imports
 
 
 def _poison(flags, reason="unshare: Operation not permitted"):
@@ -187,19 +186,14 @@ class TestSubprocessBoundaryTranslation:
             return _FakeProc()
 
         patch_module_attribute(monkeypatch, scanner, 'subprocess', "Popen", launch)
-        # run_codeql checks the package's lazy availability import, not the
-        # scanner's shutil binding. Keep that check on a private module view.
-        import packages.codeql as codeql
-        with scoped_function_imports(
-            scanner, ['run_codeql'], {'packages.codeql': codeql},
-        ) as imports:
-            getattr(imports, 'packages.codeql').is_available = lambda: True
-            repo = tmp_path / "repo"
-            repo.mkdir()
-            out = tmp_path / "out"
-            out.mkdir()
-            with pytest.raises(SandboxSetupError) as ei:
-                scanner.run_codeql(repo, out)
+        # Keep the availability override on this scanner's module view.
+        patch_module_attribute(monkeypatch, scanner, 'codeql', 'is_available', lambda: True)
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        out = tmp_path / "out"
+        out.mkdir()
+        with pytest.raises(SandboxSetupError) as ei:
+            scanner.run_codeql(repo, out)
         assert len(launches) == 1
         assert "network-only" in str(ei.value)
 

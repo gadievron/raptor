@@ -577,7 +577,7 @@
     "core/sandbox/tests/test_disable_consent_read_io.py": "af4be9075bf5f6df2ff5569576a4b73dfa7e92a9f3cf01766f8a69c33b36295b",
     "core/sandbox/tests/test_e2e_sandbox.py": "925b4e3c482945dc0b8a18031e8486dd3207998b929d349b670986dda28f5463",
     "core/sandbox/tests/test_ebadf_synthetic_result.py": "4f7b01eb6f7fb1663fa1f9f3d1131aaff1044fdb0cf54958391f73ccd0d69680",
-    "core/sandbox/tests/test_engagement_failloud.py": "bce6e7974b40eeb9f2685991de627d50781ba8da13d48541d47d7003af438ab7",
+    "core/sandbox/tests/test_engagement_failloud.py": "42a60d8946b4bf56a6b9d48b73bd88701e7e2a330bca7ba5a3c21a9ad28271dd",
     "core/sandbox/tests/test_evidence_lifecycle.py": "d9c74599d19c62a98671ed7195bdccdb1ad9b8e0243633bfb973add08a4d8321",
     "core/sandbox/tests/test_fake_home_boundaries.py": "70bf1d25a66bb521a9a8136838ac7b0b33669074d7462b614710d8715d3716d2",
     "core/sandbox/tests/test_fallback_bounded_capture.py": "3a2279c866799cda482f06f26f8314d1d7ca5fcf935dcd9b6a2ca891e30b0624",
@@ -26078,7 +26078,7 @@
       "signature": "f1d2274fabf322502d320693b0687b36939e3322f94070a3c94bb58035654311",
       "count": 1,
       "contract": "owned-in-process",
-      "purpose": "core/sandbox/tests/test_engagement_failloud.py:TestSubprocessBoundaryTranslation.test_run_codeql_translates_engage_exit_code: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
+      "purpose": "Loads the scanner in an owned module, patches CodeQL availability and process launch on consumer-local module views, and asserts that a sandbox engagement exit raises SandboxSetupError."
     },
     {
       "path": "core/sandbox/tests/test_evidence_lifecycle.py",
