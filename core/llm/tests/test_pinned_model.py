@@ -135,6 +135,22 @@ def test_pinned_model_reuses_same_endpoint_provider_key(monkeypatch, tmp_path):
     assert selected.reasoning_effort == "high"
 
 
+def test_pinned_model_does_not_share_key_with_other_endpoint(monkeypatch, tmp_path):
+    models = tmp_path / "models.json"
+    models.write_text(json.dumps({"models": [
+        {"provider": "openai", "model": "gpt-5.5", "api_key": "public-key"},
+        {"provider": "openai", "model": "gpt-6-sol",
+         "api_base": "https://gateway.example.invalid/v1"},
+    ]}))
+    models.chmod(0o600)
+    monkeypatch.setenv("RAPTOR_CONFIG", str(models))
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    selected = _pinned_llm_config("openai/gpt-6-sol").primary_model
+    assert selected.api_key is None
+    assert selected.api_base == "https://gateway.example.invalid/v1"
+
+
 def test_pinned_model_infers_provider_for_exact_entry(monkeypatch, tmp_path):
     models = tmp_path / "models.json"
     models.write_text(json.dumps({"models": [
