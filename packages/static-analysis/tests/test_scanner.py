@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 import importlib.util
+import os
 import sys
 from pathlib import Path
 from unittest.mock import patch, MagicMock
@@ -48,6 +49,23 @@ def _fake_popen(returncode=0, stdout="", stderr="", communicate_side_effect=None
 
 
 class TestRunCodeqlDelegation:
+
+    def test_forwards_operator_sandbox_path_grants_to_child(self, tmp_path, monkeypatch):
+        from core.sandbox import state
+        tool_dir = tmp_path / "node-bin"
+        readable_dir = tmp_path / "sdk-data"
+        tool_dir.mkdir()
+        readable_dir.mkdir()
+        monkeypatch.setattr(state, "_cli_sandbox_tool_paths", [str(tool_dir)])
+        monkeypatch.setattr(state, "_cli_sandbox_readable_paths", [str(readable_dir)])
+        with mock_module_attribute(codeql, "shutil", "which", return_value="/usr/bin/codeql"), \
+             mock_module_attribute(_scanner_mod, "subprocess", "Popen") as mock_proc:
+            mock_proc.return_value = _fake_popen()
+            run_codeql(tmp_path, tmp_path / "out", languages=["typescript"])
+        cmd = mock_proc.call_args.args[0]
+        assert cmd[cmd.index("--sandbox-tool-path") + 1] == str(tool_dir)
+        assert cmd[cmd.index("--sandbox-readable-path") + 1] == str(readable_dir)
+        assert mock_proc.call_args.kwargs["env"]["PATH"].split(os.pathsep)[0] == str(tool_dir)
 
     def test_returns_empty_when_codeql_not_installed(self, tmp_path, monkeypatch):
         """No configured or PATH CLI → bail before invoking agent."""

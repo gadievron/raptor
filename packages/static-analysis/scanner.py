@@ -1695,6 +1695,14 @@ def run_codeql(
         cmd.extend(["--build-command", build_command])
     if traced_build:
         cmd.append("--traced-build")
+    # The CodeQL agent is a separate Python process. Sandbox CLI state is
+    # process-local, so forward the operator's validated path grants here.
+    # These are read/execute grants only; no writable mount is added.
+    from core.sandbox import state as sandbox_state
+    for path in sandbox_state._cli_sandbox_readable_paths or []:
+        cmd.extend(["--sandbox-readable-path", str(path)])
+    for path in sandbox_state._cli_sandbox_tool_paths or []:
+        cmd.extend(["--sandbox-tool-path", str(path)])
 
     logger.info("Delegating CodeQL stage to %s", agent_script.name)
     # subprocess.run + timeout SIGKILLs the immediate child only,
@@ -1722,6 +1730,14 @@ def run_codeql(
     try:
         previous_reports = {path: report_stamp(path) for path in out_dir.glob("codeql_*.sarif")}
         agent_env = RaptorConfig.get_safe_env()
+        # A tool grant makes the directory visible in the namespace, but
+        # does not put it on PATH. The host PATH may name an fnm shim that
+        # is hidden in the CodeQL sandbox, so prefer the declared tool dirs.
+        if sandbox_state._cli_sandbox_tool_paths:
+            agent_env["PATH"] = os.pathsep.join(
+                [*map(str, sandbox_state._cli_sandbox_tool_paths),
+                 agent_env.get("PATH", os.defpath)]
+            )
         # Orphan opt-in for the agent itself (core.run.parent_liveness)
         # — paired with start_new_session below by contract.
         agent_env["RAPTOR_PARENT_WATCHDOG"] = str(os.getpid())

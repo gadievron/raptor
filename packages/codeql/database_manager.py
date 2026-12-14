@@ -2187,7 +2187,11 @@ class DatabaseManager:
                     omit_proc_reads=not fresh_procfs,
                     restrict_reads=True,
                     fake_home=True,
-                    writable_paths=[str(repo_path)],
+                    # Go's autobuilder runs `go mod tidy -e`, which can
+                    # rewrite go.mod/go.sum even when dependency fetching
+                    # fails. It only needs to read source for extraction;
+                    # keep the original tree read-only in the sandbox.
+                    writable_paths=[] if language == "go" else [str(repo_path)],
                 )
                 # CodeQL uses its own common-cache setting rather than HOME
                 # alone (the JVM can derive user.home from the account
@@ -2279,14 +2283,14 @@ class DatabaseManager:
                     # filter keeps AF_UNIX blocked, which kills Python
                     # >= 3.14 extractors (multiprocessing forkserver
                     # needs a unix socket).
-                    # target= is always a READ-ONLY mount. Traced builds
-                    # instead carry the source as an out-of-view
-                    # writable bind via writable_paths above; output= is
+                    # target= is a read-only source mount, including Go
+                    # autobuilds. Other traced builds carry the source as
+                    # a writable bind via writable_paths above; output= is
                     # the PER-CALL workspace (DB target, CodeQL lock
                     # files, sandbox HOME) — never the shared cache
                     # slot, so a traced build can't touch canonical DBs,
                     # metadata or sibling stagings.
-                    target=None if executes_build else str(repo_path),
+                    target=str(repo_path) if language == "go" or not executes_build else None,
                     output=str(staging_work),
                     tool_paths=sandbox_tool_paths,
                     **build_policy,
@@ -2312,6 +2316,10 @@ class DatabaseManager:
                     # past CODEQL_TIMEOUT.
                     sanitise_host_fingerprint=True,
                     cpu_count=HOST_CPU_COUNT,
+                    # The .NET host fails its startup probe with SIGXFSZ
+                    # under a finite RLIMIT_FSIZE (even at 40 GiB). The
+                    # sandbox still confines writes to its output workspace.
+                    limits={"max_file_mb": 0} if language == "csharp" else None,
                 )
             finally:
                 # Orphaned-build-child window: a build descendant that
