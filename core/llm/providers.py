@@ -1794,7 +1794,7 @@ class OpenAICompatibleProvider(LLMProvider):
         _json_reasoning = (
             config.provider == "openai"
             and config.model_name in {"gpt-6-sol", "gpt-6-luna"}
-            and config.reasoning_effort not in (None, "none")
+            and config.reasoning_effort != "none"
         )
         self._init_instructor(lambda: instructor.from_openai(
             self.client,

@@ -106,6 +106,21 @@ def test_custom_openai_base_is_preserved():
     assert selected.reasoning_effort == "high"
 
 
+def test_default_gpt6_sol_effort_uses_json_mode():
+    import pytest
+    instructor = pytest.importorskip("instructor")
+    pytest.importorskip("openai")
+
+    from core.llm.config import ModelConfig
+    from core.llm.providers import OpenAICompatibleProvider
+
+    provider = OpenAICompatibleProvider(ModelConfig(
+        provider="openai", model_name="gpt-6-sol", api_key="inert",
+    ))
+    assert provider.instructor_client.mode is instructor.Mode.JSON
+    assert provider._tool_use_unsupported is True
+
+
 if __name__ == "__main__":
     test_reasoning_models_detected()
     test_classic_models_not_detected()
