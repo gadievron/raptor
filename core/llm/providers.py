@@ -3191,6 +3191,12 @@ class AnthropicProvider(LLMProvider):
     def generate_structured(self, prompt: str, schema: dict[str, Any],
                            system_prompt: str | None = None,
                            **kwargs) -> StructuredResponse:
+        if self.config.model_name == "claude-opus-5-5":
+            # Opus 5.5 rejects Instructor's forced tool_choice with HTTP 400.
+            # The SDK's parse path sends a native JSON schema instead and
+            # validates it with the same local Pydantic model.
+            return self._generate_structured_native_json(
+                prompt, schema, system_prompt=system_prompt, **kwargs)
         from .anthropic_strict_tools import (
             NativeStrictSchemaUnavailable, native_haiku_surface,
             project_strict_schema, strict_tool_scope,
@@ -3238,6 +3244,83 @@ class AnthropicProvider(LLMProvider):
             return self._generate_structured_transport(
                 prompt, schema, system_prompt=native_system,
                 _native_strict_selected=True, **kwargs)
+
+    def _generate_structured_native_json(
+            self, prompt: str, schema: dict[str, Any],
+            system_prompt: str | None = None,
+            **kwargs) -> StructuredResponse:
+        """Use Anthropic JSON schema output on Opus 5.5 without forced tools."""
+        pydantic_model = _dict_schema_to_pydantic(schema)
+        request: dict[str, Any] = {
+            **_prepared_wire_kwargs(kwargs),
+            "model": self.config.model_name,
+            "max_tokens": kwargs.get("max_tokens", self.config.max_tokens),
+            "messages": [{"role": "user", "content": prompt}],
+            "output_format": pydantic_model,
+        }
+        if system_prompt:
+            request["system"] = [{
+                "type": "text", "text": system_prompt,
+                "cache_control": {"type": "ephemeral"},
+            }]
+        if kwargs.get("timeout_s"):
+            request["timeout"] = float(kwargs["timeout_s"])
+
+        t_start = time.monotonic()
+        response = self.client.messages.parse(**request)
+        duration = time.monotonic() - t_start
+        usage = response.usage
+        input_tokens = (usage.input_tokens or 0) if usage else 0
+        output_tokens = (usage.output_tokens or 0) if usage else 0
+        thinking_tokens = (getattr(usage, "thinking_tokens", 0) or 0)
+        cache_read_tokens = (getattr(usage, "cache_read_input_tokens", 0) or 0)
+        cache_write_tokens = (getattr(usage, "cache_creation_input_tokens", 0) or 0)
+        tokens_used = (input_tokens + output_tokens + thinking_tokens
+                       + cache_read_tokens + cache_write_tokens)
+        cost = self._calculate_cost_split(
+            input_tokens, output_tokens, thinking_tokens,
+            cache_read_tokens=cache_read_tokens,
+            cache_write_tokens=cache_write_tokens,
+        )
+        self.track_usage(
+            tokens_used, cost, input_tokens, output_tokens, duration,
+            cache_read_tokens=cache_read_tokens,
+            cache_write_tokens=cache_write_tokens,
+        )
+        parsed = response.parsed_output
+        if parsed is None:
+            stop = response.stop_reason or "unknown"
+            if stop == "refusal":
+                err = RuntimeError(
+                    "Anthropic model refused request (stop_reason=refusal)")
+            elif stop == "max_tokens":
+                err = _llm_truncation_error(
+                    "Structured response truncated (output token limit "
+                    "reached, stop_reason=max_tokens)")
+            else:
+                err = RuntimeError(
+                    f"Anthropic returned no parsed structured output "
+                    f"(stop_reason={stop})")
+            _attach_billed_usage(
+                err, cost_usd=cost, tokens_in=input_tokens,
+                tokens_out=output_tokens + thinking_tokens,
+                tokens_total=tokens_used,
+                usage_reported=_sdk_usage_reported(
+                    usage, "input_tokens", "output_tokens"),
+            )
+            raise err
+        result = parsed.model_dump()
+        return StructuredResponse(
+            result=result,
+            raw=json.dumps(result, indent=2),
+            cost=cost, tokens_used=tokens_used, duration=duration,
+            input_tokens=input_tokens, output_tokens=output_tokens,
+            cache_read_tokens=cache_read_tokens,
+            cache_write_tokens=cache_write_tokens,
+            resolved_model=extract_resolved_model(response),
+            usage_reported=_sdk_usage_reported(
+                usage, "input_tokens", "output_tokens"),
+        )
 
     def _generate_structured_transport(self, prompt: str, schema: dict[str, Any],
                                       system_prompt: str | None = None,
