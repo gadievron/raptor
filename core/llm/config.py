@@ -1266,6 +1266,13 @@ def _entry_auth_resolvable(mc: 'ModelConfig') -> bool:
     when the environment carries either the bearer token or any SigV4
     credential signal.
     """
+    # The dispatcher consumes these provider keys before the worker is
+    # spawned. A worker with the socket and token FD can authenticate
+    # through that route even though its environment has no API key.
+    if (mc.provider in ("anthropic", "openai", "gemini")
+            and os.getenv("RAPTOR_LLM_SOCKET")
+            and os.getenv("RAPTOR_LLM_TOKEN_FD")):
+        return True
     if model_broker(mc.provider) and os.getenv("RAPTOR_LLM_SOCKET"):
         return True  # parent owns the broker credential
     if mc.api_key:
