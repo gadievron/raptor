@@ -69,6 +69,12 @@ _ZERO_PRICE_WARNED_LOCK = threading.Lock()
 # won't kill Instructor for the rest of the session.
 _INSTRUCTOR_MAX_CONSEC_FAILURES = 3
 
+# Bedrock Opus 5.5 IDs use the Anthropic segment and Raptor's supported
+# geographic or global inference profile prefixes.
+_OPUS55_BEDROCK_ID = re.compile(
+    r"(?:(?:us|eu|au|global)\.)?anthropic\.claude-opus-5-5\Z"
+)
+
 
 def _instructor_refusal_stop(exc: Exception) -> str | None:
     """Stop reason when an instructor failure is really a model refusal.
@@ -3191,10 +3197,11 @@ class AnthropicProvider(LLMProvider):
     def generate_structured(self, prompt: str, schema: dict[str, Any],
                            system_prompt: str | None = None,
                            **kwargs) -> StructuredResponse:
-        if self.config.model_name == "claude-opus-5-5":
+        if (self.config.model_name == "claude-opus-5-5"
+                or (self.config.provider.lower() == "bedrock"
+                    and _OPUS55_BEDROCK_ID.fullmatch(self.config.model_name))):
             # Opus 5.5 rejects Instructor's forced tool_choice with HTTP 400.
-            # The SDK's parse path sends a native JSON schema instead and
-            # validates it with the same local Pydantic model.
+            # Native JSON output keeps the same local Pydantic validation.
             return self._generate_structured_native_json(
                 prompt, schema, system_prompt=system_prompt, **kwargs)
         from .anthropic_strict_tools import (
@@ -3272,7 +3279,18 @@ class AnthropicProvider(LLMProvider):
             request["timeout"] = float(kwargs["timeout_s"])
 
         t_start = time.monotonic()
-        response = self.client.messages.create(**request)
+        # The rebound SDK create method carries this one call over SSE
+        # when requested. Bedrock runtime has no streaming surface.
+        call_stream = (bool(kwargs.get("stream"))
+                       and getattr(self, "_stream_sse_ok", True))
+        previous_stream = getattr(_STREAM_OVERRIDE, "on", False)
+        if call_stream:
+            _STREAM_OVERRIDE.on = True
+        try:
+            response = self.client.messages.create(**request)
+        finally:
+            if call_stream:
+                _STREAM_OVERRIDE.on = previous_stream
         duration = time.monotonic() - t_start
         usage = response.usage
         input_tokens = (usage.input_tokens or 0) if usage else 0

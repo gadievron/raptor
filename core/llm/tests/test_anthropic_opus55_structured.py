@@ -6,7 +6,7 @@ import pytest
 
 from core.llm.config import ModelConfig
 from core.llm.prepared_admission import WIRE_HEADER
-from core.llm.providers import AnthropicProvider
+from core.llm.providers import AnthropicProvider, _streamify_messages_create
 
 
 def test_opus55_selects_native_json_without_optional_sdks(monkeypatch):
@@ -27,6 +27,23 @@ def test_opus55_selects_native_json_without_optional_sdks(monkeypatch):
         "Review", {"verdict": "string"}, "Trusted instructions",
         {"_governed_wire_token": "owned-attempt"},
     )]
+
+
+@pytest.mark.parametrize("model_name", [
+    "anthropic.claude-opus-5-5",
+    "us.anthropic.claude-opus-5-5",
+    "eu.anthropic.claude-opus-5-5",
+    "au.anthropic.claude-opus-5-5",
+    "global.anthropic.claude-opus-5-5",
+])
+def test_bedrock_opus55_ids_select_native_json(monkeypatch, model_name):
+    provider = AnthropicProvider.__new__(AnthropicProvider)
+    provider.config = ModelConfig(provider="bedrock", model_name=model_name)
+    monkeypatch.setattr(
+        provider, "_generate_structured_native_json",
+        lambda *args, **kwargs: "native-result",
+    )
+    assert provider.generate_structured("Review", {"verdict": "string"}) == "native-result"
 
 
 def _provider(monkeypatch):
@@ -75,6 +92,40 @@ def test_opus55_uses_native_json_schema_and_preserves_admission(monkeypatch):
     assert "verdict" in requests[0]["output_config"]["format"]["schema"]["properties"]
     assert "tool_choice" not in requests[0]
     assert "temperature" not in requests[0]
+
+
+def test_opus55_per_call_stream_uses_sse_and_preserves_billing(monkeypatch):
+    provider = _provider(monkeypatch)
+    requests = []
+
+    class Stream:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get_final_message(self):
+            return _response('{"verdict":"validated"}')
+
+    def stream(**request):
+        requests.append(request)
+        return Stream()
+
+    def unexpected_create(**request):
+        pytest.fail("per-call streaming used non-streaming create")
+
+    monkeypatch.setattr(provider.client.messages, "stream", stream)
+    monkeypatch.setattr(provider.client.messages, "create", unexpected_create)
+    _streamify_messages_create(provider.client)
+
+    result = provider.generate_structured(
+        "Review", {"verdict": "string"}, stream=True,
+    )
+    assert result.result == {"verdict": "validated"}
+    assert result.cost == provider.total_cost > 0
+    assert requests[0]["output_config"]["format"]["type"] == "json_schema"
+    assert "stream" not in requests[0]
 
 
 @pytest.mark.parametrize("stop_reason", ["refusal", "max_tokens"])
