@@ -1,6 +1,5 @@
 """Opus 5.5 uses native JSON output because forced tool use is unsupported."""
 
-import json
 from types import SimpleNamespace
 
 import pytest
@@ -8,7 +7,6 @@ import pytest
 from core.llm.config import ModelConfig
 from core.llm.prepared_admission import WIRE_HEADER
 from core.llm.providers import AnthropicProvider
-from core.audit.llm_review import REVIEW_SCHEMA_BLIND
 
 
 def test_opus55_selects_native_json_without_optional_sdks(monkeypatch):
@@ -77,37 +75,6 @@ def test_opus55_uses_native_json_schema_and_preserves_admission(monkeypatch):
     assert "verdict" in requests[0]["output_config"]["format"]["schema"]["properties"]
     assert "tool_choice" not in requests[0]
     assert "temperature" not in requests[0]
-
-
-def test_opus55_projects_audit_review_without_losing_local_validation(monkeypatch):
-    provider = _provider(monkeypatch)
-    requests = []
-    review = {
-        "hypothesis": "", "hypotheses": [], "body": "No issue found.",
-        "cwe": "", "counter_hypothesis": "The function returns a constant.",
-        "counter_direction": "refutes_vuln", "verdict_rationale": "No input.",
-        "status": "clean", "__raptor_optional_json": "{}",
-    }
-
-    def create(**request):
-        requests.append(request)
-        return _response(json.dumps(review))
-
-    monkeypatch.setattr(provider.client.messages, "create", create)
-    result = provider.generate_structured(
-        "Review this function", REVIEW_SCHEMA_BLIND, "Trusted instructions",
-    )
-    wire = requests[0]["output_config"]["format"]["schema"]
-    assert "__raptor_optional_json" in wire["properties"]
-    assert "observations" not in wire["properties"]
-    assert "Original field shape:" in requests[0]["system"][0]["text"]
-    assert "description" not in json.dumps(wire)
-    assert result.result["status"] == "clean"
-    assert "__raptor_optional_json" not in result.result
-
-    review["__raptor_optional_json"] = '{"status":"finding"}'
-    with pytest.raises(ValueError, match="foreign, duplicated or required key"):
-        provider.generate_structured("Review this function", REVIEW_SCHEMA_BLIND)
 
 
 @pytest.mark.parametrize("stop_reason", ["refusal", "max_tokens"])

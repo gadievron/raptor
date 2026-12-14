@@ -26,9 +26,6 @@ from core.json import dumps_display
 from core.logging import get_logger
 
 from .cc_adapter import strip_json_fences
-from .anthropic_strict_tools import (
-    NativeStrictSchemaUnavailable, project_strict_schema, wire_response_model,
-)
 from .config import ModelConfig
 from .response_validation import _llm_truncation_error as _llm_truncation_error
 from .model_capabilities import (
@@ -2897,16 +2894,6 @@ def _streamify_messages_create(client) -> None:
     messages.create = _create_via_stream_transport
 
 
-def _schema_without_descriptions(value: Any) -> Any:
-    """Keep schema structure while omitting verbose field descriptions."""
-    if isinstance(value, dict):
-        return {key: _schema_without_descriptions(child)
-                for key, child in value.items() if key != "description"}
-    if isinstance(value, list):
-        return [_schema_without_descriptions(child) for child in value]
-    return value
-
-
 class AnthropicProvider(LLMProvider):
     """
     LLM provider using the Anthropic SDK.
@@ -3264,31 +3251,6 @@ class AnthropicProvider(LLMProvider):
             **kwargs) -> StructuredResponse:
         """Use Anthropic JSON schema output on Opus 5.5 without forced tools."""
         pydantic_model = _dict_schema_to_pydantic(schema)
-        parser_model = pydantic_model
-        wire_schema = anthropic.transform_schema(pydantic_model)
-        try:
-            projection = project_strict_schema(schema)
-        except NativeStrictSchemaUnavailable:
-            projection = None
-        if projection is not None and projection.json_optionals:
-            # The full audit review grammar exceeds Anthropic's native
-            # compiler limit. Verbose wire descriptions also cause refusals
-            # on Opus 5.5. Keep the original field shape in the system prompt
-            # and validate the decoded response against the original model.
-            wire_schema = _schema_without_descriptions(
-                json.loads(projection.wire_json))
-            parser_model = wire_response_model(pydantic_model, projection)
-            field_shape = _schema_without_descriptions(
-                json.loads(projection.original_json))
-            protocol = (
-                "Return the requested JSON object. Original required fields "
-                "keep their declared types and enums. Put each object's "
-                "present optional fields in __raptor_optional_json as a "
-                "JSON-encoded object string; use {} when none are present. "
-                "Local validation checks the original contract. Original "
-                "field shape:\n" + json.dumps(field_shape, separators=(",", ":"))
-            )
-            system_prompt = ((system_prompt + "\n\n") if system_prompt else "") + protocol
         request: dict[str, Any] = {
             **_prepared_wire_kwargs(kwargs),
             "model": self.config.model_name,
@@ -3298,7 +3260,7 @@ class AnthropicProvider(LLMProvider):
             # Message so a malformed completion cannot hide its usage.
             "output_config": {"format": {
                 "type": "json_schema",
-                "schema": wire_schema,
+                "schema": anthropic.transform_schema(pydantic_model),
             }},
         }
         if system_prompt:
@@ -3355,7 +3317,7 @@ class AnthropicProvider(LLMProvider):
             try:
                 # Like SDK parse_response, validate every text block; one
                 # malformed block must not be hidden by a valid sibling.
-                value = parser_model.model_validate_json(block.text)
+                value = pydantic_model.model_validate_json(block.text)
             except Exception as err:
                 _raise_paid(err)
             if parsed is None:
