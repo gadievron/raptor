@@ -260,10 +260,7 @@ def _get_best_thinking_model() -> Optional['ModelConfig']:
                             # ``model_entry`` wins over both — handled below
                             # via the ``Optional overrides from config``
                             # path.
-                            if entry_provider == "openai":
-                                # Use the SDK default and the keyless dispatcher.
-                                api_base = None
-                            elif entry_provider == "ollama":
+                            if entry_provider == "ollama":
                                 from core.config import RaptorConfig
                                 ollama_base = _validate_ollama_url(
                                     RaptorConfig.OLLAMA_HOST,
@@ -1124,9 +1121,6 @@ def _model_config_from_entry(entry: dict) -> 'ModelConfig':
         from core.config import RaptorConfig
         ollama_base = _validate_ollama_url(RaptorConfig.OLLAMA_HOST)
         api_base = f"{ollama_base.rstrip('/')}/v1"
-    elif provider == "openai":
-        # None selects the SDK default and lets keyless workers use the dispatcher.
-        api_base = None
     else:
         api_base = PROVIDER_ENDPOINTS.get(provider) or (broker.api_base if broker else None)
     # Bedrock-only: per-model signing profile and region (both

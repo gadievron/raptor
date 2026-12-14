@@ -35,6 +35,7 @@ from .model_capabilities import (
     supports_temperature as supports_temperature,
     thinking_shares_output_budget as thinking_shares_output_budget,
 )
+from .model_data import PROVIDER_ENDPOINTS
 
 # Wire-shape types for tool-use turn primitive. These live in
 # ``core.llm.tool_use.types`` (zero dependencies on this module);
@@ -1728,19 +1729,15 @@ class OpenAICompatibleProvider(LLMProvider):
             msg = "OpenAI SDK not installed. Run: pip install openai"
             raise ImportError(msg)
 
-        # Dispatcher route only when (a) dispatcher session is set,
-        # (b) provider is OpenAI proper (not Ollama / vLLM / LM Studio),
-        # AND (c) ``api_base`` is None — i.e., default upstream is
-        # ``api.openai.com``. Operators routing through a custom
-        # OpenAI-compatible gateway (e.g. corporate proxy at
-        # ``my-corp-gw/v1``) keep their ``api_base`` and the
-        # dispatcher's hard-coded ``api.openai.com`` upstream would
-        # be the wrong destination — fall back to env-direct in
-        # that case.
+        # The dispatcher serves OpenAI's public endpoint. Keep custom
+        # gateways on the direct SDK path so requests reach their configured host.
         use_dispatcher = (
             os.environ.get("RAPTOR_LLM_SOCKET")
             and config.provider == "openai"
-            and not config.api_base
+            and (
+                not config.api_base
+                or config.api_base.rstrip("/") == PROVIDER_ENDPOINTS["openai"]
+            )
         )
         from core.llm.model_brokers import model_broker
         broker = model_broker(config.provider)

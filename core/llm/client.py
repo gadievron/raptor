@@ -30,9 +30,18 @@ from uuid import uuid4
 from core.hash import sha256_string
 from core.json import dumps_display
 from core.logging import get_logger
+from core.security.llm_family import provider_of, resolve_model_shorthand
 
-from .config import DEFAULT_CACHE_MAX_ENTRIES, LLMConfig, ModelConfig, _model_config_from_entry
+from . import config as llm_config
+from . import model_data as llm_model_data
+from .config import (
+    DEFAULT_CACHE_MAX_ENTRIES,
+    LLMConfig,
+    ModelConfig,
+    _model_config_from_entry,
+)
 from .catalog import PublicCatalog, model_config_from_catalog
+from .model_data import PROVIDER_ENDPOINTS
 from .providers import LLMProvider, LLMResponse, StructuredResponse, create_provider
 from .response_validation import SchemaUnknownFieldError, unknown_response_fields
 from .budget_errors import (
@@ -1515,10 +1524,9 @@ def _pinned_llm_config(model_name: str, *, offline: bool = False) -> 'LLMConfig'
     """Build a minimal :class:`LLMConfig` for a caller-pinned model.
 
     Bypasses the auto-resolution path entirely — no thinking-model
-    scoring, no fallback chain.  Calls the inferred provider's builder
-    directly via ``_PROVIDER_BUILDERS``, so the resolver's lenient
-    "fall through to whatever provider IS configured" behaviour can't
-    substitute a different provider for the one the caller pinned.
+    scoring, no fallback chain. Uses the exact configured model when present,
+    then falls back to its provider's builder. It never substitutes a different
+    provider for the one the caller pinned.
 
     Provider inference: explicit ``provider/model`` syntax beats inference;
     otherwise infer from the model-name prefix (``claude*`` -> anthropic,
@@ -1532,23 +1540,14 @@ def _pinned_llm_config(model_name: str, *, offline: bool = False) -> 'LLMConfig'
     ``offline=True`` skips network-probing builders for pre-spend UI.
     It never constructs a provider or changes normal dispatch selection.
     """
-    from dataclasses import replace
-
-    from core.llm.config import (
-        _PROVIDER_BUILDERS,
-        _NETWORK_PROBING_PROVIDERS,
-        ModelConfig,
-        _get_configured_models,
-    )
-
-    if model_name in _PROVIDER_BUILDERS:
+    if model_name in llm_config._PROVIDER_BUILDERS:
         # The pin names a provider, not a model ("claudecode",
         # "ollama"): use that provider builder's config verbatim — its
         # own model_name (e.g. the CC session sentinel) is the correct
         # pin. Without this the name falls through provider inference,
         # defaults to anthropic, and dies with a keyless-SDK auth error.
-        base = (None if offline and model_name in _NETWORK_PROBING_PROVIDERS
-                else _PROVIDER_BUILDERS[model_name]())
+        base = (None if offline and model_name in llm_config._NETWORK_PROBING_PROVIDERS
+                else llm_config._PROVIDER_BUILDERS[model_name]())
         if base is None:
             raise ValueError(
                 f"pinned provider '{model_name}' is not available "
@@ -1557,15 +1556,10 @@ def _pinned_llm_config(model_name: str, *, offline: bool = False) -> 'LLMConfig'
         return LLMConfig(primary_model=replace(base, role="code"),
                          fallback_models=[])
 
+    entries = llm_config._get_configured_models()
     if "/" in model_name:
         provider, model_name = model_name.split("/", 1)
     else:
-        from core.security.llm_family import (
-            provider_of as _provider_of,
-        )
-        from core.security.llm_family import (
-            resolve_model_shorthand as _resolve_shorthand,
-        )
         # isinstance guard: _read_config_models deliberately passes
         # non-dict entries through, and every sibling consumer
         # tolerates them — one stray string in the operator's
@@ -1573,13 +1567,13 @@ def _pinned_llm_config(model_name: str, *, offline: bool = False) -> 'LLMConfig'
         # into an AttributeError.
         configured = [
             e.get("model", "")
-            for e in _get_configured_models()
+            for e in entries
             if isinstance(e, dict) and e.get("model")
         ]
-        resolved = _resolve_shorthand(model_name, configured)
+        resolved = resolve_model_shorthand(model_name, configured)
         if resolved is not None:
             model_name = resolved
-        provider = _provider_of(model_name) or "anthropic"
+        provider = provider_of(model_name) or "anthropic"
 
     # Credential discovery, in this order:
     #   1. env-var-based provider builder (covers the common case)
@@ -1587,31 +1581,56 @@ def _pinned_llm_config(model_name: str, *, offline: bool = False) -> 'LLMConfig'
     #      (the previous version silently skipped this path and produced
     #      auth failures when the operator's credentials lived only in
     #      the config file)
-    from core.llm.model_data import resolve_model_limits
-    limits = resolve_model_limits(model_name) or {}
+    limits = llm_model_data.resolve_model_limits(model_name) or {}
     known_max_output = limits.get("max_output")
     max_tokens = known_max_output or 4096
     max_context = limits.get("max_context", 32000)
 
     # Preserve request settings from the pinned model's exact config entry.
-    for entry in _get_configured_models():
+    for entry in entries:
         if not isinstance(entry, dict):
             continue
-        if entry.get("provider") != provider or entry.get("model") != model_name:
+        if entry.get("model") != model_name:
             continue
-        selected = _model_config_from_entry(entry)
-        if known_max_output and selected.max_tokens > known_max_output:
-            selected = replace(selected, max_tokens=known_max_output)
+        if entry.get("provider") and entry["provider"] != provider:
+            continue
+        try:
+            selected = _model_config_from_entry(entry)
+            if selected.provider != provider:
+                continue
+            if not isinstance(selected.max_tokens, int) or selected.max_tokens <= 0:
+                raise ValueError("invalid max output")
+            if known_max_output and selected.max_tokens > known_max_output:
+                selected = replace(selected, max_tokens=known_max_output)
+        except (TypeError, ValueError, AttributeError, KeyError):
+            logger.debug("Ignoring invalid pinned model entry for %s", model_name)
+            continue
+
+        if not selected.api_key:
+            default_base = PROVIDER_ENDPOINTS.get(provider)
+            selected_base = selected.api_base or default_base
+            for peer in entries:
+                if not isinstance(peer, dict) or not peer.get("api_key"):
+                    continue
+                peer_model = peer.get("model")
+                peer_provider = peer.get("provider")
+                if not peer_provider and isinstance(peer_model, str):
+                    peer_provider = provider_of(peer_model)
+                if peer_provider != provider:
+                    continue
+                if (peer.get("api_base") or default_base) == selected_base:
+                    selected = replace(selected, api_key=peer["api_key"])
+                    break
         return LLMConfig(
             primary_model=replace(selected, role="code"),
             fallback_models=[],
         )
 
-    builder = _PROVIDER_BUILDERS.get(provider)
+    builder = llm_config._PROVIDER_BUILDERS.get(provider)
     base = (builder() if builder is not None
-            and not (offline and provider in _NETWORK_PROBING_PROVIDERS) else None)
+            and not (offline and provider in llm_config._NETWORK_PROBING_PROVIDERS) else None)
     if base is None:
-        for entry in _get_configured_models():
+        for entry in entries:
             # Same non-dict tolerance as the shorthand resolution above.
             if not isinstance(entry, dict):
                 continue

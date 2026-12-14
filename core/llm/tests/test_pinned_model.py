@@ -7,8 +7,8 @@ the operator's default ``primary_model`` anyway.  The log read
 Anthropic, plus the upstream thinking-model auto-resolution path fired
 its own misleading ``Auto-selected thinking model: gemini…`` line.
 
-Pinned mode short-circuits both: ``_pinned_llm_config`` calls the inferred
-provider's builder directly (so the resolver's lenient fall-through to
+Pinned mode short-circuits both: ``_pinned_llm_config`` selects the exact
+configured model or calls its provider's builder (so the resolver's fall-through to
 "whatever provider IS configured" can't substitute a different provider
 for the pinned one), the fallback chain is empty, and the banner reflects
 what's actually going to fire.
@@ -116,8 +116,53 @@ def test_pinned_model_preserves_exact_reasoning_settings(monkeypatch, tmp_path):
     assert selected.model_name == "gpt-6-sol"
     assert selected.reasoning_effort == "high"
     assert selected.timeout == 480
-    assert selected.api_base is None
+    assert selected.api_base == "https://api.openai.com/v1"
     assert cfg.fallback_models == []
+
+
+def test_pinned_model_reuses_same_endpoint_provider_key(monkeypatch, tmp_path):
+    models = tmp_path / "models.json"
+    models.write_text(json.dumps({"models": [
+        {"provider": "openai", "model": "gpt-5.5", "api_key": "shared-key"},
+        {"provider": "openai", "model": "gpt-6-sol", "reasoning_effort": "high"},
+    ]}))
+    models.chmod(0o600)
+    monkeypatch.setenv("RAPTOR_CONFIG", str(models))
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    selected = _pinned_llm_config("openai/gpt-6-sol").primary_model
+    assert selected.api_key == "shared-key"
+    assert selected.reasoning_effort == "high"
+
+
+def test_pinned_model_infers_provider_for_exact_entry(monkeypatch, tmp_path):
+    models = tmp_path / "models.json"
+    models.write_text(json.dumps({"models": [
+        {"model": "gpt-6-sol", "reasoning_effort": "high", "timeout": 480},
+    ]}))
+    models.chmod(0o600)
+    monkeypatch.setenv("RAPTOR_CONFIG", str(models))
+    monkeypatch.setenv("OPENAI_API_KEY", "inert")
+
+    selected = _pinned_llm_config("openai/gpt-6-sol").primary_model
+    assert selected.provider == "openai"
+    assert selected.reasoning_effort == "high"
+    assert selected.timeout == 480
+
+
+def test_pinned_model_skips_malformed_exact_entry(monkeypatch, tmp_path):
+    models = tmp_path / "models.json"
+    models.write_text(json.dumps({"models": [
+        {"provider": "openai", "model": "gpt-6-sol", "max_output": "bad"},
+        {"provider": "openai", "model": "gpt-6-sol", "timeout": 480},
+    ]}))
+    models.chmod(0o600)
+    monkeypatch.setenv("RAPTOR_CONFIG", str(models))
+    monkeypatch.setenv("OPENAI_API_KEY", "inert")
+
+    selected = _pinned_llm_config("openai/gpt-6-sol").primary_model
+    assert selected.timeout == 480
+    assert isinstance(selected.max_tokens, int)
 
 
 def test_pinned_llm_config_inference_table(monkeypatch):
