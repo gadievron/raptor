@@ -2187,9 +2187,7 @@ class DatabaseManager:
                     omit_proc_reads=not fresh_procfs,
                     restrict_reads=True,
                     fake_home=True,
-                    # Build steps can rewrite the scanned checkout. Go
-                    # extraction keeps it read-only; other traced builds
-                    # retain their source write grant.
+                    # Limit source writes to extraction paths that require them.
                     writable_paths=[] if language == "go" else [str(repo_path)],
                 )
                 # CodeQL uses its own common-cache setting rather than HOME
@@ -2282,9 +2280,9 @@ class DatabaseManager:
                     # filter keeps AF_UNIX blocked, which kills Python
                     # >= 3.14 extractors (multiprocessing forkserver
                     # needs a unix socket).
-                    # Mount the source read-only for buildless and Go
-                    # extraction. Other traced builds use writable_paths.
-                    # output= holds this call's DB, locks and HOME, away
+                    # Mount source read-only when extraction needs no in-tree
+                    # writes. Other builds use writable_paths; output= keeps
+                    # the DB, locks and HOME in this call's workspace, away
                     # from shared caches and other staging directories.
                     target=str(repo_path) if language == "go" or not executes_build else None,
                     output=str(staging_work),
