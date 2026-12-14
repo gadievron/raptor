@@ -4,15 +4,34 @@ from types import SimpleNamespace
 
 import pytest
 
-pytest.importorskip("anthropic")
-pytest.importorskip("instructor")
-
 from core.llm.config import ModelConfig
 from core.llm.prepared_admission import WIRE_HEADER
 from core.llm.providers import AnthropicProvider
 
 
+def test_opus55_selects_native_json_without_optional_sdks(monkeypatch):
+    provider = AnthropicProvider.__new__(AnthropicProvider)
+    provider.config = ModelConfig(provider="anthropic", model_name="claude-opus-5-5")
+    calls = []
+
+    def native(prompt, schema, system_prompt=None, **kwargs):
+        calls.append((prompt, schema, system_prompt, kwargs))
+        return "native-result"
+
+    monkeypatch.setattr(provider, "_generate_structured_native_json", native)
+    assert provider.generate_structured(
+        "Review", {"verdict": "string"}, "Trusted instructions",
+        _governed_wire_token="owned-attempt",
+    ) == "native-result"
+    assert calls == [(
+        "Review", {"verdict": "string"}, "Trusted instructions",
+        {"_governed_wire_token": "owned-attempt"},
+    )]
+
+
 def _provider(monkeypatch):
+    pytest.importorskip("anthropic")
+    pytest.importorskip("instructor")
     monkeypatch.delenv("RAPTOR_LLM_SOCKET", raising=False)
     return AnthropicProvider(ModelConfig(
         provider="anthropic", model_name="claude-opus-5-5",
