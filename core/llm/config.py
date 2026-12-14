@@ -287,7 +287,7 @@ def _get_best_thinking_model() -> Optional['ModelConfig']:
                                 temperature=0.7,
                                 cost_per_1k_tokens=cost_per_1k,
                                 role=entry_role or None,
-                                reasoning_effort=model_entry.get('reasoning_effort') or None,
+                                reasoning_effort=model_entry.get("reasoning_effort") or None,
                             )
                         break
 

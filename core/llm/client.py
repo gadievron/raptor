@@ -31,7 +31,7 @@ from core.hash import sha256_string
 from core.json import dumps_display
 from core.logging import get_logger
 
-from .config import DEFAULT_CACHE_MAX_ENTRIES, LLMConfig, ModelConfig
+from .config import DEFAULT_CACHE_MAX_ENTRIES, LLMConfig, ModelConfig, _model_config_from_entry
 from .catalog import PublicCatalog, model_config_from_catalog
 from .providers import LLMProvider, LLMResponse, StructuredResponse, create_provider
 from .response_validation import SchemaUnknownFieldError, unknown_response_fields
@@ -1593,19 +1593,19 @@ def _pinned_llm_config(model_name: str, *, offline: bool = False) -> 'LLMConfig'
     max_tokens = known_max_output or 4096
     max_context = limits.get("max_context", 32000)
 
-    # A pin selects the requested model, but its exact operator entry still
-    # supplies request settings such as reasoning effort and endpoint. The
-    # provider builder only knows the provider's default model.
-    from core.llm.config import _model_config_from_entry
+    # Preserve request settings from the pinned model's exact config entry.
     for entry in _get_configured_models():
-        if (isinstance(entry, dict)
-                and entry.get("provider") == provider
-                and entry.get("model") == model_name):
-            selected = _model_config_from_entry(entry)
-            if known_max_output and selected.max_tokens > known_max_output:
-                selected = replace(selected, max_tokens=known_max_output)
-            return LLMConfig(primary_model=replace(selected, role="code"),
-                             fallback_models=[])
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("provider") != provider or entry.get("model") != model_name:
+            continue
+        selected = _model_config_from_entry(entry)
+        if known_max_output and selected.max_tokens > known_max_output:
+            selected = replace(selected, max_tokens=known_max_output)
+        return LLMConfig(
+            primary_model=replace(selected, role="code"),
+            fallback_models=[],
+        )
 
     builder = _PROVIDER_BUILDERS.get(provider)
     base = (builder() if builder is not None

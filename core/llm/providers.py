@@ -1791,14 +1791,14 @@ class OpenAICompatibleProvider(LLMProvider):
         # GPT-6 Sol/Luna Chat Completions only allow function calling at
         # reasoning_effort=none. JSON mode keeps structured review at the
         # requested effort without changing the review schema.
-        _json_reasoning = (
+        json_reasoning = (
             config.provider == "openai"
             and config.model_name in {"gpt-6-sol", "gpt-6-luna"}
             and config.reasoning_effort != "none"
         )
         self._init_instructor(lambda: instructor.from_openai(
             self.client,
-            mode=instructor.Mode.JSON if _json_reasoning else instructor.Mode.TOOLS,
+            mode=instructor.Mode.JSON if json_reasoning else instructor.Mode.TOOLS,
         ))
 
         # Flips on first detection that this provider's bound model
@@ -1808,7 +1808,7 @@ class OpenAICompatibleProvider(LLMProvider):
         # straight to the JSON-protocol synthesis fallback rather
         # than wasting another round-trip. Per-instance, not
         # persisted — a fresh process re-detects on first turn.
-        self._tool_use_unsupported = _json_reasoning
+        self._tool_use_unsupported = json_reasoning
 
         # _endpoint_display, never the raw api_base: with OLLAMA_HOST
         # pointed at a remote inference server, the raw value would

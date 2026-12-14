@@ -16,17 +16,16 @@ what's actually going to fire.
 
 from __future__ import annotations
 
-from contextlib import ExitStack
+import json
 import logging
+from contextlib import ExitStack
+from types import ModuleType
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 import core.llm.client as _client_mod
 from core.llm.client import LLMClient, _pinned_llm_config
-
-
-from types import ModuleType
 from core.testing.module_bindings import patch_module_attribute
 
 _discovery_imports = ModuleType("discovery_fixture_imports")
@@ -103,8 +102,6 @@ def test_pinned_llm_config_explicit_provider_slash_model(monkeypatch):
 
 
 def test_pinned_model_preserves_exact_reasoning_settings(monkeypatch, tmp_path):
-    import json
-
     models = tmp_path / "models.json"
     models.write_text(json.dumps({"models": [{
         "provider": "openai", "model": "gpt-6-sol",
