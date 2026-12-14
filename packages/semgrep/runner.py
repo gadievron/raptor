@@ -109,6 +109,8 @@ def _warn_scope_isolation_once(log, binary=None):
 # Operators extend per-run via extra_args --exclude / the scanner's
 # exclude-glob filter; entries here must clear the curation rule.
 SCOPE_EXCLUDE_BASELINE: tuple[str, ...] = (
+    # Git metadata and bundled hook examples are not application source.
+    ".git/",
     # dependency trees / package-manager state
     "node_modules/",
     "bower_components/",
