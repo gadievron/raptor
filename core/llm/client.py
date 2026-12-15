@@ -17,6 +17,7 @@ import json
 # canonical probe sites.
 import logging as _logging
 import math
+import os
 import re
 import sys
 import threading
@@ -41,6 +42,7 @@ from .config import (
     _model_config_from_entry,
 )
 from .catalog import PublicCatalog, model_config_from_catalog
+from .model_brokers import model_broker
 from .model_data import PROVIDER_ENDPOINTS
 from .providers import LLMProvider, LLMResponse, StructuredResponse, create_provider
 from .response_validation import SchemaUnknownFieldError, unknown_response_fields
@@ -1608,8 +1610,10 @@ def _pinned_llm_config(model_name: str, *, offline: bool = False) -> 'LLMConfig'
             logger.debug("Ignoring invalid pinned model entry for %s", model_name)
             continue
 
-        if not selected.api_key:
-            default_base = PROVIDER_ENDPOINTS.get(provider)
+        broker = model_broker(provider)
+        if not selected.api_key and not (broker and os.getenv("RAPTOR_LLM_SOCKET")):
+            default_base = PROVIDER_ENDPOINTS.get(provider) or (
+                broker.api_base if broker else None)
             selected_base = (selected.api_base or default_base or "").rstrip("/")
             for peer in entries:
                 if (not isinstance(peer, dict)

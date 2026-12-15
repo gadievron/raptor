@@ -26,6 +26,7 @@ import pytest
 
 import core.llm.client as _client_mod
 from core.llm.client import LLMClient, _pinned_llm_config
+from core.llm.model_brokers.tests.broker_fixtures import register_test_brokers
 from core.testing.module_bindings import patch_module_attribute
 
 _discovery_imports = ModuleType("discovery_fixture_imports")
@@ -204,6 +205,30 @@ def test_pinned_model_resolves_peer_ollama_host(monkeypatch, tmp_path):
     selected = _pinned_llm_config("ollama/llama3.2:8b").primary_model
     assert selected.api_key == "shared-key"
     assert selected.api_base == "http://127.0.0.1:11435/v1"
+
+
+@pytest.mark.parametrize("worker", [False, True])
+def test_pinned_broker_peer_uses_default_endpoint_without_restoring_worker_key(
+    monkeypatch, tmp_path, worker,
+):
+    register_test_brokers(monkeypatch)
+    models = tmp_path / "models.json"
+    models.write_text(json.dumps({"models": [
+        {"provider": "examplebroker", "model": "peer-model",
+         "api_key": "shared-key"},
+        {"provider": "examplebroker", "model": "selected-model"},
+    ]}))
+    models.chmod(0o600)
+    monkeypatch.setenv("RAPTOR_CONFIG", str(models))
+    monkeypatch.delenv("EXAMPLEBROKER_API_KEY", raising=False)
+    if worker:
+        monkeypatch.setenv("RAPTOR_LLM_SOCKET", "/tmp/unused-raptor-test.sock")
+    else:
+        monkeypatch.delenv("RAPTOR_LLM_SOCKET", raising=False)
+
+    selected = _pinned_llm_config("examplebroker/selected-model").primary_model
+    assert selected.api_base == "https://api.example.invalid/v1"
+    assert selected.api_key == (None if worker else "shared-key")
 
 
 def test_pinned_model_does_not_share_key_with_other_endpoint(monkeypatch, tmp_path):
