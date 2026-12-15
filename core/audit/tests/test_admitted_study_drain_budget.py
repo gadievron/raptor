@@ -2,7 +2,9 @@
 from time import monotonic
 import pytest
 from core.audit import orchestrator as orch
-from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients, _generate
+from core.llm.tests.test_prepared_attempt_reservation import _generate
+
+pytest_plugins = ("core.llm.tests.test_prepared_attempt_reservation",)
 
 
 def poll(bundle, tmp_path):
@@ -37,9 +39,34 @@ def test_actual_unknown_attempt_retains_conservative_probe_and_hold(sdk_clients,
     assert unknown and len(bundle.state["requests"]) == 1
     assert bundle.client.is_budget_exhausted() is True
     stopped,result = poll(bundle,tmp_path)
-    assert stopped and result.terminated_by == "llm_budget_exceeded"
+    assert stopped and result.terminated_by == "environment"
+    assert "billing is unknown" in result.environment_fault
     assert bundle.client.pending_usage_reservations == unknown
     assert len(bundle.state["requests"]) == 1
+
+
+def test_unknown_failed_attempt_stops_a_drain_with_remaining_budget(sdk_clients,tmp_path):
+    bundle = sdk_clients(run_dir=tmp_path / "run", cap=2, token_cap=30000)
+
+    def fail_after_wire(request):
+        raise OSError("owned transport uncertainty")
+
+    bundle.state["handler"] = fail_after_wire
+    with pytest.raises(Exception):
+        _generate(bundle)
+
+    assert not bundle.client.is_budget_exhausted()
+    hold, = bundle.client._attempt_reservation_store.pending()
+    assert hold["outcome_event"] == "attempt_failed"
+
+    stopped, result = poll(bundle, tmp_path)
+    assert stopped and result.terminated_by == "environment"
+    assert "billing is unknown" in result.environment_fault
+    assert bundle.client._attempt_reservation_store.pending() == [hold]
+    assert orch._check_budget(
+        orch.OrchestratorConfig(tmp_path, tmp_path / "report"), monotonic(), result,
+    )
+    assert result.terminated_by == "environment"
 
 
 def test_legacy_no_argument_budget_probe_contract_is_unchanged(tmp_path):

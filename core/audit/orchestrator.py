@@ -17780,6 +17780,19 @@ def _check_budget(
     # drain/report path with a resume hint.
     if _environment_stop_booked(config, result):
         return True
+    if result.terminated_by == "environment":
+        return True
+    # A failed attempt with unknown usage leaves a durable hold. The
+    # knowledge journal refuses new continuation reservations while it
+    # remains unresolved, so polling the drain cannot make progress.
+    client = getattr(config, "llm_budget_client", None)
+    store = getattr(client, "_attempt_reservation_store", None)
+    if store is not None and any(
+        row.get("outcome_event") == "attempt_failed" for row in store.pending()
+    ):
+        result.terminated_by = "environment"
+        result.environment_fault = "model attempt billing is unknown; reconcile usage before resume"
+        return True
     # A raised client budget error remains terminal even without a live ledger.
     if result.terminated_by == "llm_budget_exceeded":
         return True
