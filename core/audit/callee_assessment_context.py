@@ -35,6 +35,13 @@ class CalleeDeclarationIndex:
     occurrences: Mapping[tuple[str, str], frozenset[tuple[str, str, int | None]]]
 
 
+@dataclass(frozen=True)
+class CalleeOutcomeIndex:
+    source: tuple[Any, ...]
+    grouped: Mapping[tuple[str, str, int], tuple[Any, ...]]
+    aliases: Mapping[str, frozenset[tuple[str, str, int]]]
+
+
 def snapshot_callee_declarations(checklist) -> CalleeDeclarationIndex:
     """Index original declaration aliases once, without retaining the checklist."""
     from .shared_state import _snapshot_chain_occurrences
@@ -81,15 +88,8 @@ def _scope_note(outcome):
     return f"sha256 {digest}{record_note}; original captured inputs, not verification evidence."
 
 
-def build_callee_assessment_bundle(caller, outcomes, *, inventory=None, context_map=None,
-                                   include_graph=True, target_root=None, original_declarations: CalleeDeclarationIndex | None = None):
-    """Build the same currently-ready union regardless of the triggering stage.
-
-    Namespace ambiguity is resolved against all canonical outcomes before
-    freshness or readiness filtering. Pipeline callers also supply original
-    declarations, including never-reviewed sites. Neither a stale nor an
-    unreviewed declaration can make another same-name site appear unique.
-    """
+def index_callee_outcomes(outcomes: tuple[Any, ...]) -> CalleeOutcomeIndex:
+    """Build the shared alias index for one canonical outcome snapshot."""
     grouped = defaultdict(list)
     aliases = defaultdict(set)
     for outcome in outcomes:
@@ -100,6 +100,30 @@ def build_callee_assessment_bundle(caller, outcomes, *, inventory=None, context_
         file, function, line = occurrence
         for alias in (function, f"{file}:{function}", f"{file}:{function}:{line}"):
             aliases[alias].add(occurrence)
+    return CalleeOutcomeIndex(
+        source=outcomes,
+        grouped=MappingProxyType({key: tuple(rows) for key, rows in grouped.items()}),
+        aliases=MappingProxyType({key: frozenset(rows) for key, rows in aliases.items()}),
+    )
+
+
+def build_callee_assessment_bundle(caller, outcomes, *, inventory=None, context_map=None,
+                                   include_graph=True, target_root=None,
+                                   original_declarations: CalleeDeclarationIndex | None = None,
+                                   outcome_index: CalleeOutcomeIndex | None = None):
+    """Build the same currently-ready union regardless of the triggering stage.
+
+    Namespace ambiguity is resolved against all canonical outcomes before
+    freshness or readiness filtering. Pipeline callers also supply original
+    declarations, including never-reviewed sites. Neither a stale nor an
+    unreviewed declaration can make another same-name site appear unique.
+    """
+    if outcome_index is None:
+        outcome_index = index_callee_outcomes(tuple(outcomes))
+    elif outcome_index.source is not outcomes:
+        raise ValueError("callee outcome index belongs to a different snapshot")
+    grouped = outcome_index.grouped
+    aliases = outcome_index.aliases
 
     limits: Counter[str] = Counter()
     related = set()
@@ -123,7 +147,7 @@ def build_callee_assessment_bundle(caller, outcomes, *, inventory=None, context_
             matches = {key for key in matches if key[0] == file}
         if line is not None:
             matches = {key for key in matches if key[2] == line}
-        if len(matches) != 1 or any(len(grouped[key]) != 1 for key in matches):
+        if len(matches) != 1 or any(len(grouped.get(key, ())) != 1 for key in matches):
             limits[f"ambiguous_{source}" if matches else f"unresolved_{source}"] += 1
             return None
         return next(iter(matches))
