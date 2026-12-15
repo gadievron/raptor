@@ -1598,6 +1598,8 @@ def _pinned_llm_config(model_name: str, *, offline: bool = False) -> 'LLMConfig'
             selected = _model_config_from_entry(entry)
             if selected.provider != provider:
                 continue
+            if selected.api_base is not None and not isinstance(selected.api_base, str):
+                raise ValueError("invalid pinned endpoint")
             if not isinstance(selected.max_tokens, int) or selected.max_tokens <= 0:
                 raise ValueError("invalid max output")
             if known_max_output and selected.max_tokens > known_max_output:
@@ -1610,17 +1612,35 @@ def _pinned_llm_config(model_name: str, *, offline: bool = False) -> 'LLMConfig'
             default_base = PROVIDER_ENDPOINTS.get(provider)
             selected_base = (selected.api_base or default_base or "").rstrip("/")
             for peer in entries:
-                if not isinstance(peer, dict) or not peer.get("api_key"):
+                if (not isinstance(peer, dict)
+                        or not isinstance(peer.get("api_key"), str)
+                        or not peer["api_key"]):
                     continue
-                try:
-                    peer_config = _model_config_from_entry(peer)
-                except (TypeError, ValueError, AttributeError, KeyError):
+                peer_model = peer.get("model")
+                peer_provider = peer.get("provider")
+                if not peer_provider and isinstance(peer_model, str):
+                    peer_provider = provider_of(peer_model)
+                if peer_provider != provider:
                     continue
-                if peer_config.provider != provider:
+                raw_base = peer.get("api_base")
+                if raw_base and not isinstance(raw_base, str):
                     continue
-                peer_base = (peer_config.api_base or default_base or "").rstrip("/")
+                if raw_base:
+                    peer_base = raw_base
+                elif provider == "ollama":
+                    try:
+                        peer_base = _model_config_from_entry({
+                            "provider": provider, "model": model_name,
+                        }).api_base
+                    except (TypeError, ValueError, AttributeError, KeyError):
+                        continue
+                else:
+                    peer_base = default_base
+                if peer_base is not None and not isinstance(peer_base, str):
+                    continue
+                peer_base = (peer_base or "").rstrip("/")
                 if peer_base == selected_base:
-                    selected = replace(selected, api_key=peer_config.api_key)
+                    selected = replace(selected, api_key=peer["api_key"])
                     break
         return LLMConfig(
             primary_model=replace(selected, role="code"),

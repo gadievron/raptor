@@ -150,6 +150,46 @@ def test_pinned_model_normalizes_peer_endpoint(monkeypatch, tmp_path):
     assert selected.api_key == "shared-key"
 
 
+def test_pinned_model_skips_bad_peers_and_reuses_explicit_provider_key(
+    monkeypatch, tmp_path,
+):
+    models = tmp_path / "models.json"
+    models.write_text(json.dumps({"models": [
+        {"provider": "custom", "model": "custom/model", "api_key": "other-key"},
+        {"provider": "openai", "model": "gpt-5.5",
+         "api_base": 123, "api_key": "bad-endpoint-key"},
+        {"provider": "openai", "model": None, "api_key": "shared-key"},
+        {"provider": "openai", "model": "gpt-6-sol"},
+    ]}))
+    models.chmod(0o600)
+    monkeypatch.setenv("RAPTOR_CONFIG", str(models))
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    original = _client_mod._model_config_from_entry
+
+    def native_only(entry):
+        if entry.get("provider") == "custom":
+            raise RuntimeError("unrelated broker registry failure")
+        return original(entry)
+
+    monkeypatch.setattr(_client_mod, "_model_config_from_entry", native_only)
+    selected = _pinned_llm_config("openai/gpt-6-sol").primary_model
+    assert selected.api_key == "shared-key"
+
+
+def test_pinned_model_skips_invalid_selected_endpoint(monkeypatch, tmp_path):
+    models = tmp_path / "models.json"
+    models.write_text(json.dumps({"models": [
+        {"provider": "openai", "model": "gpt-6-sol", "api_base": 123},
+        {"provider": "openai", "model": "gpt-6-sol", "timeout": 480},
+    ]}))
+    models.chmod(0o600)
+    monkeypatch.setenv("RAPTOR_CONFIG", str(models))
+    monkeypatch.setenv("OPENAI_API_KEY", "inert")
+
+    selected = _pinned_llm_config("openai/gpt-6-sol").primary_model
+    assert selected.timeout == 480
+
+
 def test_pinned_model_resolves_peer_ollama_host(monkeypatch, tmp_path):
     models = tmp_path / "models.json"
     models.write_text(json.dumps({"models": [
