@@ -1,12 +1,15 @@
 """Opus 5.5 uses native JSON output because forced tool use is unsupported."""
 
+import json
 from types import SimpleNamespace
 
 import pytest
 
+from core.audit.llm_review import REVIEW_SCHEMA
 from core.llm.config import ModelConfig
 from core.llm.prepared_admission import WIRE_HEADER
 from core.llm.providers import AnthropicProvider, _streamify_messages_create
+from core.llm.tests.test_anthropic_native_strict_tools import _encode, _minimal
 
 
 def test_opus55_selects_native_json_without_optional_sdks(monkeypatch):
@@ -92,6 +95,32 @@ def test_opus55_uses_native_json_schema_and_preserves_admission(monkeypatch):
     assert "verdict" in requests[0]["output_config"]["format"]["schema"]["properties"]
     assert "tool_choice" not in requests[0]
     assert "temperature" not in requests[0]
+
+
+def test_opus55_audit_review_keeps_original_contract_with_compact_wire(monkeypatch):
+    provider = _provider(monkeypatch)
+    requests = []
+    payload = _minimal(REVIEW_SCHEMA)
+    payload["spec_deviation"] = {"expected": "stated behavior"}
+    wire = _encode(payload, REVIEW_SCHEMA)
+    wire["__raptor_optional_json"] = json.dumps({
+        "spec_deviation": {
+            "__raptor_optional_json": json.dumps({"expected": "stated behavior"}),
+        },
+    })
+
+    def create(**request):
+        requests.append(request)
+        return _response(json.dumps(wire))
+
+    monkeypatch.setattr(provider.client.messages, "create", create)
+    result = provider.generate_structured("Review", REVIEW_SCHEMA)
+    sent = requests[0]["output_config"]["format"]["schema"]
+    assert set(sent["properties"]) == set(REVIEW_SCHEMA["required"]) | {
+        "__raptor_optional_json"}
+    assert result.result["spec_deviation"]["expected"] == "stated behavior"
+    assert "__raptor_optional_json" not in result.result
+    assert provider.total_cost == result.cost > 0
 
 
 def test_opus55_per_call_stream_uses_sse_and_preserves_billing(monkeypatch):

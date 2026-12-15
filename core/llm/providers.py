@@ -25,6 +25,9 @@ if TYPE_CHECKING:
 from core.json import dumps_display
 from core.logging import get_logger
 
+from .anthropic_strict_tools import (
+    NativeStrictSchemaUnavailable, project_strict_schema, wire_response_model,
+)
 from .cc_adapter import strip_json_fences
 from .config import ModelConfig
 from .response_validation import _llm_truncation_error as _llm_truncation_error
@@ -3258,6 +3261,23 @@ class AnthropicProvider(LLMProvider):
             **kwargs) -> StructuredResponse:
         """Use Anthropic JSON schema output on Opus 5.5 without forced tools."""
         pydantic_model = _dict_schema_to_pydantic(schema)
+        try:
+            projection = project_strict_schema(schema)
+        except NativeStrictSchemaUnavailable:
+            projection = None
+        if projection is not None and projection.json_optionals:
+            pydantic_model = wire_response_model(pydantic_model, projection)
+            wire_schema = json.loads(projection.wire_json)
+            protocol = (
+                "Return JSON matching the wire schema. Keep required fields in their "
+                "normal types. Put each object's present optional fields in "
+                "__raptor_optional_json as one JSON object string; use {} when none "
+                "are present. The original local validators remain authoritative. "
+                "Original field contract:\n" + projection.original_json
+            )
+            system_prompt = (system_prompt + "\n\n" if system_prompt else "") + protocol
+        else:
+            wire_schema = anthropic.transform_schema(pydantic_model)
         request: dict[str, Any] = {
             **_prepared_wire_kwargs(kwargs),
             "model": self.config.model_name,
@@ -3266,8 +3286,7 @@ class AnthropicProvider(LLMProvider):
             # Same schema that messages.parse sends, but receive the raw
             # Message so a malformed completion cannot hide its usage.
             "output_config": {"format": {
-                "type": "json_schema",
-                "schema": anthropic.transform_schema(pydantic_model),
+                "type": "json_schema", "schema": wire_schema,
             }},
         }
         if system_prompt:
