@@ -75,6 +75,33 @@ class TestPythonRuntimeToolPaths:
         assert resolved_venv in result
         assert resolved_base in result
 
+    def test_running_python_grants_version_alias(self, tmp_path, monkeypatch):
+        home = tmp_path / "home"
+        venv_bin = home / "venv/bin"
+        venv_bin.mkdir(parents=True)
+        base = home / "runtimes/python-3.14.2"
+        (base / "bin").mkdir(parents=True)
+        (base / "bin/python3.14").write_bytes(b"interpreter")
+        alias = home / "runtimes/python-3.14"
+        alias.symlink_to(base, target_is_directory=True)
+        executable = venv_bin / "python"
+        executable.symlink_to(alias / "bin/python3.14")
+
+        monkeypatch.setenv("HOME", str(home))
+        with patch("core.sandbox.python_paths.sys") as runtime:
+            runtime.prefix = runtime.exec_prefix = str(venv_bin.parent)
+            runtime.base_prefix = runtime.base_exec_prefix = str(base)
+            runtime.executable = str(executable)
+            paths = python_runtime_tool_paths()
+            unrelated = home / "runtimes/unrelated"
+            unrelated.mkdir()
+            runtime.base_prefix = runtime.base_exec_prefix = str(unrelated)
+            unrelated_paths = python_runtime_tool_paths()
+        assert str(base) in paths
+        assert str(alias) in paths
+        assert str(alias) not in unrelated_paths
+        assert str(home) not in paths
+
     def test_exec_prefix_differs_from_prefix(self, tmp_path):
         """Debian multiarch: exec_prefix != prefix — both must appear."""
         prefix = tmp_path / "prefix"
@@ -316,6 +343,27 @@ def test_selected_tool_grants_exact_shared_runtime(tmp_path, monkeypatch, direct
     assert str(home) not in paths
     assert str(library / "credentials") not in paths
     assert str(library / "libpython3.13.so.1.0") not in paths
+
+
+def test_selected_python_grants_immediate_version_alias(tmp_path, monkeypatch):
+    from core.sandbox.python_paths import python_tool_paths
+
+    home = tmp_path / "home"
+    venv_bin = home / "venv/bin"
+    venv_bin.mkdir(parents=True)
+    runtime = home / "runtimes/python-3.14.2"
+    (runtime / "bin").mkdir(parents=True)
+    (runtime / "bin/python3.14").write_bytes(b"interpreter")
+    alias = home / "runtimes/python-3.14"
+    alias.symlink_to(runtime, target_is_directory=True)
+    selected = venv_bin / "python3.14"
+    selected.symlink_to(alias / "bin/python3.14")
+
+    monkeypatch.setenv("HOME", str(home))
+    paths = python_tool_paths(str(selected))
+    assert str(alias / "bin") in paths
+    assert str(runtime / "bin") in paths
+    assert str(home) not in paths
 
 
 def test_selected_shared_runtime_alias_cannot_expose_home(tmp_path, monkeypatch):

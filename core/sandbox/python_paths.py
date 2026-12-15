@@ -108,6 +108,23 @@ def python_runtime_tool_paths() -> list[str]:
         if resolved not in paths:
             paths.append(resolved)
 
+    # A venv interpreter can use an alias for its runtime prefix. Python
+    # resolves its stdlib from that alias, so grant it only when it names
+    # the already-granted base prefix.
+    if isinstance(exe, str) and os.path.isabs(exe) and os.path.islink(exe):
+        target = Path(os.readlink(exe))
+        if not target.is_absolute():
+            target = Path(exe).parent / target
+        alias = Path(os.path.abspath(target)).parent.parent
+        base = getattr(sys, 'base_prefix', None)
+        if (target.parent.name == 'bin' and alias.is_symlink()
+                and isinstance(base, str) and os.path.realpath(alias) == os.path.realpath(base)
+                and os.path.realpath(base) in paths
+                and not any(alias == home or alias in home.parents for home in homes)
+                and not _under_system_prefix(str(alias))
+                and str(alias) not in paths):
+            paths.append(str(alias))
+
     return paths
 
 
@@ -214,6 +231,13 @@ def python_tool_paths(executable: str) -> list[str]:
         return paths
     for binary in (interpreter, interpreter.resolve()):
         add(binary.parent)
+        if binary.is_symlink():
+            # A venv launcher can point through an alias. Bind its immediate
+            # target path so the mount namespace can execute the launcher.
+            target = Path(os.readlink(binary))
+            if not target.is_absolute():
+                target = binary.parent / target
+            add(Path(os.path.abspath(target)).parent)
     version = next((match.group(1) for name in (interpreter.name, interpreter.resolve().name)
                     if (match := re.fullmatch(r'python(\d+\.\d+)(?:\.\d+)*', name))), None)
     for prefix in dict.fromkeys((interpreter.parent.parent, interpreter.resolve().parent.parent)):
