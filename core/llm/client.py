@@ -1608,18 +1608,19 @@ def _pinned_llm_config(model_name: str, *, offline: bool = False) -> 'LLMConfig'
 
         if not selected.api_key:
             default_base = PROVIDER_ENDPOINTS.get(provider)
-            selected_base = selected.api_base or default_base
+            selected_base = (selected.api_base or default_base or "").rstrip("/")
             for peer in entries:
                 if not isinstance(peer, dict) or not peer.get("api_key"):
                     continue
-                peer_model = peer.get("model")
-                peer_provider = peer.get("provider")
-                if not peer_provider and isinstance(peer_model, str):
-                    peer_provider = provider_of(peer_model)
-                if peer_provider != provider:
+                try:
+                    peer_config = _model_config_from_entry(peer)
+                except (TypeError, ValueError, AttributeError, KeyError):
                     continue
-                if (peer.get("api_base") or default_base) == selected_base:
-                    selected = replace(selected, api_key=peer["api_key"])
+                if peer_config.provider != provider:
+                    continue
+                peer_base = (peer_config.api_base or default_base or "").rstrip("/")
+                if peer_base == selected_base:
+                    selected = replace(selected, api_key=peer_config.api_key)
                     break
         return LLMConfig(
             primary_model=replace(selected, role="code"),
