@@ -1822,6 +1822,7 @@ class LLMClient:
         # _ensure_cost_ceiling. Guarded by _stats_lock.
         self._cost_ceiling_checked = False
         self._stats_lock = threading.RLock()
+        self._prepared_budget_capacity = threading.Condition(self._stats_lock)
         # Per-cache-key locks. Two threads issuing the same cache key
         # serialise on its lock so only one calls the provider; the
         # second observes the first's freshly-written cache entry on
@@ -2885,6 +2886,18 @@ class LLMClient:
             return max(total + active + pending, provider)
         return max(total, provider) + pending
 
+    def _prepared_settled_spend_locked(self) -> float:
+        """Reported spend plus unknown usage holds, excluding active quotes."""
+        pending = sum(
+            row["reservation_usd"]
+            for row in getattr(self, "_pending_usage_reservations", {}).values()
+        )
+        settled = self.reported_spend_usd
+        provider = self.provider_spend_usd
+        if not all(math.isfinite(value) for value in (settled, provider, pending)):
+            return float("inf")
+        return max(settled + pending, provider)
+
     def hold_budget_reserve(self, amount: float) -> float:
         """Hold back ``amount`` of the per-scan cap from ordinary
         dispatch.
@@ -2994,8 +3007,13 @@ class LLMClient:
             return True
 
         with self._stats_lock:
+            spent = (
+                self._prepared_settled_spend_locked()
+                if getattr(self, "_prepared_admission_enabled", False)
+                else self._effective_spent_locked()
+            )
             if (
-                self._effective_spent_locked() + estimated_cost
+                spent + estimated_cost
                 > self._effective_cap_locked()
             ):
                 self._log_budget_exceeded_locked(estimated_cost)
@@ -3007,15 +3025,21 @@ class LLMClient:
         """True when the next call (at ``estimated_cost``) would breach
         the cost cap. Read-only and quiet — unlike :meth:`_check_budget`
         it never logs, so loop drivers can poll it cheaply before doing
-        expensive per-item prep work. Always False when cost tracking
-        is disabled."""
+        expensive per-item prep work. Active prepared quotes can settle,
+        so they do not make this run-level stop permanent. Always False
+        when cost tracking is disabled."""
         if getattr(self, "_attempt_recovery_gap", None):
             return True
         if not self.config.enable_cost_tracking:
             return False
         with self._stats_lock:
+            spent = (
+                self._prepared_settled_spend_locked()
+                if getattr(self, "_prepared_admission_enabled", False)
+                else self._effective_spent_locked()
+            )
             return (
-                self._effective_spent_locked() + estimated_cost
+                spent + estimated_cost
                 > self._effective_cap_locked()
             )
 
@@ -3307,6 +3331,9 @@ class LLMClient:
                     self._release_prepared_active(hold)
                 else:
                     next_active.pop(attempt_id, None)
+                    capacity = getattr(self, "_prepared_budget_capacity", None)
+                    if capacity is not None:
+                        capacity.notify_all()
                 self._pending_usage_reservations = next_pending
                 self._settled_pending_usage = next_settled
                 if hold is not None:
@@ -3395,6 +3422,9 @@ class LLMClient:
         with self._stats_lock:
             self._prepared_resource_reservations.pop(hold["identity"]["attempt_id"], None)
             hold["active"] = False
+            capacity = getattr(self, "_prepared_budget_capacity", None)
+            if capacity is not None:
+                capacity.notify_all()
 
     def _acquire_prepared_budget(self, quote, identity: dict[str, Any], hold: dict[str, Any]) -> None:
         tracking = self.config.enable_cost_tracking
@@ -3402,16 +3432,31 @@ class LLMClient:
                     tracking=tracking, active=False, committed=False)
         resource = {"usd": quote.reservation_usd, "tokens": quote.reservation_tokens, "tracking": tracking}
         with self._stats_lock:
-            if getattr(self, "_attempt_recovery_gap", None):
-                raise LLMBudgetExceededError("attempt accounting admission is incomplete")
-            maximum = self.config.max_seconds_per_scan
-            if maximum is not None and self._run_start is not None and time.monotonic() - self._run_start >= maximum:
-                raise LLMGovernorExceededError("resource governor: wall-clock limit reached before dispatch")
-            maximum = self.config.max_tokens_per_scan
-            if maximum is not None and self._governed_tokens + self._reserved_tokens_locked() + quote.reservation_tokens > maximum:
-                raise LLMGovernorExceededError("resource governor: permitted tokens exceed remaining token limit")
-            if tracking and self._effective_spent_locked() + quote.reservation_usd > self._effective_cap_locked():
-                raise LLMBudgetExceededError("LLM budget exceeded: permitted request cost exceeds remaining budget")
+            while True:
+                if getattr(self, "_attempt_recovery_gap", None):
+                    raise LLMBudgetExceededError("attempt accounting admission is incomplete")
+                maximum = self.config.max_seconds_per_scan
+                if maximum is not None and self._run_start is not None and time.monotonic() - self._run_start >= maximum:
+                    raise LLMGovernorExceededError("resource governor: wall-clock limit reached before dispatch")
+                deadline = getattr(self, "_bound_run_deadline", None)
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise LLMGovernorExceededError("resource governor: run deadline reached before dispatch")
+                maximum = self.config.max_tokens_per_scan
+                if maximum is not None and self._governed_tokens + self._reserved_tokens_locked() + quote.reservation_tokens > maximum:
+                    raise LLMGovernorExceededError("resource governor: permitted tokens exceed remaining token limit")
+                if not tracking or self._effective_spent_locked() + quote.reservation_usd <= self._effective_cap_locked():
+                    break
+                # Active quotes are temporary. Wait for one to settle before
+                # declaring the whole run out of budget.
+                if (self._prepared_settled_spend_locked() + quote.reservation_usd
+                        > self._effective_cap_locked()
+                        or not self._prepared_resource_reservations):
+                    raise LLMBudgetExceededError(
+                        "LLM budget exceeded: permitted request cost exceeds remaining budget")
+                capacity = getattr(self, "_prepared_budget_capacity", None)
+                if capacity is None:
+                    capacity = self._prepared_budget_capacity = threading.Condition(self._stats_lock)
+                capacity.wait(timeout=0.25)
             attempt_id = identity["attempt_id"]
             if attempt_id in self._prepared_resource_reservations:
                 raise LLMCallAdmissionRefused("model attempt already has an admission hold")

@@ -219,15 +219,25 @@ def test_concurrent_permitted_envelopes_fit_one_global_cap(sdk_clients, resource
                 first.result(timeout=1)
                 pytest.fail("first request did not reach scripted transport")
             second = pool.submit(_generate, b, prompt="separate")
-            with pytest.raises(LLMGovernorExceededError if resource == "tokens" else LLMBudgetExceededError):
-                second.result(timeout=5)
+            if resource == "tokens":
+                with pytest.raises(LLMGovernorExceededError):
+                    second.result(timeout=5)
+            else:
+                # The first quote occupies the dollar cap temporarily;
+                # the second call waits for its actual usage to settle.
+                assert not second.done()
         finally:
             release.set()
         first.result(timeout=5)
-    assert len(b.state["requests"]) == 1
-    assert b.client._prepared_resource_reservations == {} and b.client._governed_tokens == 6
+        if resource == "usd":
+            second.result(timeout=5)
+    expected_requests = 1 if resource == "tokens" else 2
+    assert len(b.state["requests"]) == expected_requests
+    assert b.client._prepared_resource_reservations == {}
+    assert b.client._governed_tokens == expected_requests * 6
     _generate(b)
-    assert len(b.state["requests"]) == 2 and b.client._governed_tokens == 12
+    assert len(b.state["requests"]) == expected_requests + 1
+    assert b.client._governed_tokens == (expected_requests + 1) * 6
 
 
 def test_small_token_cap_refuses_before_wire_without_changing_the_limit(sdk_clients):
