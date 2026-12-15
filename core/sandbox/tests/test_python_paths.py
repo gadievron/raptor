@@ -107,6 +107,28 @@ class TestPythonRuntimeToolPaths:
         assert str(alias) not in unrelated_paths
         assert str(home) not in paths
 
+    def test_running_python_keeps_alias_before_final_link(self, tmp_path, monkeypatch):
+        home = tmp_path / "home"
+        venv_bin = home / "venv/bin"
+        venv_bin.mkdir(parents=True)
+        base = home / "runtimes/python-3.14.2"
+        (base / "bin").mkdir(parents=True)
+        binary = base / "bin/python3.14"
+        binary.write_bytes(b"interpreter")
+        (base / "bin/python3").symlink_to(binary)
+        alias = home / "runtimes/python-3.14"
+        alias.symlink_to(base, target_is_directory=True)
+        executable = venv_bin / "python"
+        executable.symlink_to(alias / "bin/python3")
+
+        monkeypatch.setenv("HOME", str(home))
+        with patch("core.sandbox.python_paths.sys") as runtime:
+            runtime.prefix = runtime.exec_prefix = str(venv_bin.parent)
+            runtime.base_prefix = runtime.base_exec_prefix = str(base)
+            runtime.executable = str(executable)
+            paths = python_runtime_tool_paths()
+        assert str(alias) in paths
+
     def test_exec_prefix_differs_from_prefix(self, tmp_path):
         """Debian multiarch: exec_prefix != prefix — both must appear."""
         prefix = tmp_path / "prefix"
@@ -375,6 +397,27 @@ def test_selected_python_grants_version_alias(tmp_path, monkeypatch, nested):
     assert str(alias / "bin") in paths
     assert str(alias / "lib/python3.14") in paths
     assert str(runtime / "bin") in paths
+    assert str(home) not in paths
+
+
+def test_selected_python_grants_intermediate_launcher_directory(tmp_path, monkeypatch):
+    from core.sandbox.python_paths import python_tool_paths
+
+    home = tmp_path / "home"
+    venv_bin = home / "venv/bin"
+    alternate_bin = home / "alternatives/bin"
+    runtime_bin = home / "runtimes/python-3.14.2/bin"
+    for directory in (venv_bin, alternate_bin, runtime_bin):
+        directory.mkdir(parents=True)
+    binary = runtime_bin / "python3.14"
+    binary.write_bytes(b"interpreter")
+    (alternate_bin / "python3").symlink_to(binary)
+    selected = venv_bin / "python3"
+    selected.symlink_to(alternate_bin / "python3")
+
+    monkeypatch.setenv("HOME", str(home))
+    paths = python_tool_paths(str(selected))
+    assert str(alternate_bin) in paths
     assert str(home) not in paths
 
 

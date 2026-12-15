@@ -129,16 +129,16 @@ def python_runtime_tool_paths() -> list[str]:
     # the already-granted base prefix.
     if isinstance(exe, str) and os.path.isabs(exe) and os.path.islink(exe):
         targets = _symlink_targets(Path(exe))
-        target = targets[-1] if targets else None
-        alias = target.parent.parent if target is not None else None
         base = getattr(sys, 'base_prefix', None)
-        if (alias is not None and target.parent.name == 'bin' and alias.is_symlink()
-                and isinstance(base, str) and os.path.realpath(alias) == os.path.realpath(base)
-                and os.path.realpath(base) in paths
-                and not any(alias == home or alias in home.parents for home in homes)
-                and not _under_system_prefix(str(alias))
-                and str(alias) not in paths):
-            paths.append(str(alias))
+        for target in targets:
+            alias = target.parent.parent
+            if (target.parent.name == 'bin' and alias.is_symlink()
+                    and isinstance(base, str) and os.path.realpath(alias) == os.path.realpath(base)
+                    and os.path.realpath(base) in paths
+                    and not any(alias == home or alias in home.parents for home in homes)
+                    and not _under_system_prefix(str(alias))
+                    and str(alias) not in paths):
+                paths.append(str(alias))
 
     return paths
 
@@ -251,8 +251,6 @@ def python_tool_paths(executable: str) -> list[str]:
     resolved_bin = resolved_binary.parent
     alias_prefixes: list[Path] = []
     for target in targets:
-        if target.parent.resolve() != resolved_bin:
-            continue
         add(target.parent)
         prefix = target.parent.parent
         if target.parent.name == 'bin' and prefix.is_symlink() and prefix.resolve() == resolved_bin.parent:
