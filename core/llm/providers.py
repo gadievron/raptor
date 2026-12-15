@@ -1725,21 +1725,16 @@ class OpenAICompatibleProvider(LLMProvider):
             msg = "OpenAI SDK not installed. Run: pip install openai"
             raise ImportError(msg)
 
-        # Dispatcher route only when (a) dispatcher session is set,
-        # (b) provider is OpenAI proper (not Ollama / vLLM / LM Studio),
-        # AND (c) ``api_base`` is unset or the public OpenAI endpoint.
-        # Configured model entries may resolve the public endpoint explicitly.
-        # Operators routing through a custom
-        # OpenAI-compatible gateway (e.g. corporate proxy at
-        # ``my-corp-gw/v1``) keep their ``api_base`` and the
-        # dispatcher's hard-coded ``api.openai.com`` upstream would
-        # be the wrong destination — fall back to env-direct in
-        # that case.
+        # Keyless public OpenAI models use the credential dispatcher even
+        # when config resolution fills in the default endpoint. Explicitly
+        # keyed models and custom gateways keep their direct SDK route.
         use_dispatcher = (
             os.environ.get("RAPTOR_LLM_SOCKET")
             and config.provider == "openai"
             and (not config.api_base
-                 or config.api_base.rstrip("/") == PROVIDER_ENDPOINTS["openai"])
+                 or (not config.api_key
+                     and isinstance(config.api_base, str)
+                     and config.api_base.rstrip("/") == PROVIDER_ENDPOINTS["openai"]))
         )
         from core.llm.model_brokers import model_broker
         broker = model_broker(config.provider)
