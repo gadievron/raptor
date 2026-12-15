@@ -251,7 +251,10 @@ def python_tool_paths(executable: str) -> list[str]:
     resolved_bin = resolved_binary.parent
     alias_prefixes: list[Path] = []
     for target in targets:
-        add(target.parent)
+        # Only the selected bin and resolved runtime bin are automatic grants.
+        # Other launcher directories need an explicit operator tool path.
+        if target.parent.resolve() == resolved_bin:
+            add(target.parent)
         prefix = target.parent.parent
         if target.parent.name == 'bin' and prefix.is_symlink() and prefix.resolve() == resolved_bin.parent:
             alias_prefixes.append(prefix)

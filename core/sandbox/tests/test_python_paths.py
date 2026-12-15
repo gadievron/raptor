@@ -400,7 +400,7 @@ def test_selected_python_grants_version_alias(tmp_path, monkeypatch, nested):
     assert str(home) not in paths
 
 
-def test_selected_python_grants_intermediate_launcher_directory(tmp_path, monkeypatch):
+def test_selected_python_does_not_grant_private_intermediate_directory(tmp_path, monkeypatch):
     from core.sandbox.python_paths import python_tool_paths
 
     home = tmp_path / "home"
@@ -412,12 +412,16 @@ def test_selected_python_grants_intermediate_launcher_directory(tmp_path, monkey
     binary = runtime_bin / "python3.14"
     binary.write_bytes(b"interpreter")
     (alternate_bin / "python3").symlink_to(binary)
+    private = alternate_bin / "private-token"
+    private.write_text("secret")
     selected = venv_bin / "python3"
     selected.symlink_to(alternate_bin / "python3")
 
     monkeypatch.setenv("HOME", str(home))
     paths = python_tool_paths(str(selected))
-    assert str(alternate_bin) in paths
+    assert str(alternate_bin / "python3") not in paths
+    assert str(alternate_bin) not in paths
+    assert str(private) not in paths
     assert str(home) not in paths
 
 
