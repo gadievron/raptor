@@ -3219,6 +3219,12 @@ class LLMClient:
             row.get("reservation_tokens", 0)
             for row in getattr(self, "_pending_usage_reservations", {}).values())
 
+    def _prepared_settled_tokens_locked(self) -> int:
+        """Consumed tokens plus unknown usage holds, excluding active quotes."""
+        return getattr(self, "_governed_tokens", 0) + sum(
+            row.get("reservation_tokens", 0)
+            for row in getattr(self, "_pending_usage_reservations", {}).values())
+
     def _persist_attempt_admission(self, reservation: float, *, rollback_budget: bool = True,
                                    **identity) -> None:
         store = getattr(self, "_attempt_reservation_store", None)
@@ -3446,13 +3452,18 @@ class LLMClient:
                 if deadline is not None and time.monotonic() >= deadline:
                     raise LLMGovernorExceededError("resource governor: run deadline reached before dispatch")
                 maximum = self.config.max_tokens_per_scan
-                if maximum is not None and self._governed_tokens + self._reserved_tokens_locked() + quote.reservation_tokens > maximum:
+                token_blocked = (maximum is not None and
+                    self._governed_tokens + self._reserved_tokens_locked() + quote.reservation_tokens > maximum)
+                if token_blocked and (self._prepared_settled_tokens_locked() + quote.reservation_tokens > maximum
+                                      or not self._prepared_resource_reservations):
                     raise LLMGovernorExceededError("resource governor: permitted tokens exceed remaining token limit")
-                if not tracking or self._effective_spent_locked() + quote.reservation_usd <= self._effective_cap_locked():
+                dollar_blocked = (tracking and
+                    self._effective_spent_locked() + quote.reservation_usd > self._effective_cap_locked())
+                if not token_blocked and not dollar_blocked:
                     break
                 # Active quotes are temporary. Wait for one to settle before
-                # declaring the whole run out of budget.
-                if (self._prepared_settled_spend_locked() + quote.reservation_usd
+                # declaring the whole run out of budget or tokens.
+                if dollar_blocked and (self._prepared_settled_spend_locked() + quote.reservation_usd
                         > self._effective_cap_locked()
                         or not self._prepared_resource_reservations):
                     raise LLMBudgetExceededError(
@@ -3810,8 +3821,10 @@ class LLMClient:
                         f"max_seconds_per_scan). Raise it with "
                         f"--max-seconds or LLMConfig(max_seconds_per_scan=…)."
                     )
-            if (max_tokens is not None
-                    and getattr(self, "_governed_tokens", 0) + self._reserved_tokens_locked() >= max_tokens):
+            tokens_in_use = (self._prepared_settled_tokens_locked()
+                             if getattr(self, "_prepared_admission_enabled", False)
+                             else getattr(self, "_governed_tokens", 0) + self._reserved_tokens_locked())
+            if max_tokens is not None and tokens_in_use >= max_tokens:
                 raise LLMGovernorExceededError(
                     f"resource governor: token limit reached "
                     f"({getattr(self, '_governed_tokens', 0)} >= {max_tokens} "
