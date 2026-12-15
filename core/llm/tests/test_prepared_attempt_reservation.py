@@ -438,6 +438,7 @@ def test_late_overrun_preserves_actual_usage_and_allows_existing_holds_to_drain(
 @pytest.mark.parametrize("failure", ["malformed", "truncated"])
 def test_consumed_invalid_generation_keeps_one_prepared_charge(sdk_clients, tmp_path, monkeypatch, failure):
     """Each admitted generation books once; malformed samples may retry."""
+    pytest.importorskip("instructor")
     import core.llm.client as consumer
     from core.testing.module_bindings import patch_module_attribute
 
@@ -494,6 +495,7 @@ def test_paid_validation_preserves_protected_telemetry_cancellation(
     These callbacks interrupt AFTER the first actual paid sample is settled
     or held unknown; no second purchase or invented zero usage may follow.
     """
+    pytest.importorskip("instructor")
     b = sdk_clients(run_dir=tmp_path / "run", retries=2, usage=usage)
     def malformed(response):
         response["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = "{"
