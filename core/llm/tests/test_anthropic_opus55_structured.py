@@ -9,7 +9,19 @@ from core.audit.llm_review import REVIEW_SCHEMA
 from core.llm.config import ModelConfig
 from core.llm.prepared_admission import WIRE_HEADER
 from core.llm.providers import AnthropicProvider, _streamify_messages_create
-from core.llm.tests.test_anthropic_native_strict_tools import _encode, _minimal
+
+
+def _minimal_review_value(schema):
+    if "enum" in schema:
+        return schema["enum"][0]
+    kind = schema["type"]
+    if kind == "object":
+        return {key: _minimal_review_value(schema["properties"][key])
+                for key in schema.get("required", [])}
+    if kind == "array":
+        return []
+    return {"string": "bounded", "integer": 1, "number": 1.0,
+            "boolean": False, "null": None}[kind]
 
 
 def test_opus55_selects_native_json_without_optional_sdks(monkeypatch):
@@ -100,9 +112,7 @@ def test_opus55_uses_native_json_schema_and_preserves_admission(monkeypatch):
 def test_opus55_audit_review_keeps_original_contract_with_compact_wire(monkeypatch):
     provider = _provider(monkeypatch)
     requests = []
-    payload = _minimal(REVIEW_SCHEMA)
-    payload["spec_deviation"] = {"expected": "stated behavior"}
-    wire = _encode(payload, REVIEW_SCHEMA)
+    wire = _minimal_review_value(REVIEW_SCHEMA)
     wire["__raptor_optional_json"] = json.dumps({
         "spec_deviation": {
             "__raptor_optional_json": json.dumps({"expected": "stated behavior"}),
