@@ -7474,9 +7474,7 @@ class TestJoernReachabilityDetectionRole:
 
 
 class TestGapSloc:
-    """The sarif-clean gate's SLOC fallback must tolerate present-but-
-    None span fields (inventory rows without a span) — the subtraction
-    crashed the run pre-review."""
+    """SLOC fallback tolerates present-but-None inventory span fields."""
 
     def test_none_line_end_is_zero_span(self):
         from core.audit.orchestrator import _gap_sloc

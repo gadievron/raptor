@@ -32,10 +32,8 @@ Cells (one function each; every model verdict is an evidence-free
   it corroborated the claim → suspicious; now unplaceable → no
   corroboration, no covering channel → dark (still exported).
 
-* ``tiny``         — (own file, declared scanned, zero alerts) resolved
-  by the sarif-clean gate without review: clean, journaled with
-  ``clean_basis="sarif_clean"`` so reuse re-runs the gate instead of
-  importing it.
+* ``tiny``         — (own file, declared scanned, zero alerts) still
+  reaches the reviewer. Scanner silence does not provide a verdict.
 
 Pinned flip set (pre-fix → now): by_alias clean→dark, by_keyword
 clean→dark, by_attr_rule clean→dark, by_argument clean→dark,
@@ -167,9 +165,8 @@ def _write_tree(tmp_path: Path) -> tuple[Path, Path]:
         "version": "2.1.0",
         "runs": [{
             "tool": {"driver": {"name": "Semgrep OSS"}},
-            # tiny.php: declared scanned, zero alerts — the sarif-clean
-            # gate's input (a small non-entry function in it resolves
-            # clean without review).
+            # tiny.php: declared scanned, zero alerts. Its function
+            # still needs review.
             "artifacts": [{"location": {"uri": "tiny.php"}}],
             "results": [
                 _result("php.lang.best-practice.phpinfo-use", "app.php",
@@ -305,16 +302,14 @@ class TestPopulatedSarifCacheSeam:
         assert control.clean_basis == "gate_resolved"
 
 
-    def test_sarif_clean_gate_row_is_stamped_silence_derived(self, run):
-        """The sarif-clean gate's clean is file-level silence: journaled
-        ``clean_basis="sarif_clean"`` (refused by cross-run reuse)."""
+    def test_sarif_silence_does_not_skip_short_function(self, run):
+        """Declared scanner coverage with no alert still reaches review."""
         from core.coverage.journal import latest_entries
 
         result, out = run
         by_fn = {o.function: o for o in result.outcomes}
         assert by_fn["tiny"].status == "clean"
-        assert by_fn["tiny"].evidence_tool == "sarif:no_alerts", (
-            "precondition: the sarif-clean gate resolved it")
-        assert by_fn["tiny"].clean_basis == "sarif_clean"
+        assert by_fn["tiny"].model == "stub-transport"
+        assert by_fn["tiny"].evidence_tool != "sarif:no_alerts"
         row = latest_entries(out)["tiny.php:tiny"]
-        assert row.clean_basis == "sarif_clean"
+        assert row.clean_basis != "sarif_clean"
