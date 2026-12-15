@@ -112,12 +112,22 @@ def python_runtime_tool_paths() -> list[str]:
     # resolves its stdlib from that alias, so grant it only when it names
     # the already-granted base prefix.
     if isinstance(exe, str) and os.path.isabs(exe) and os.path.islink(exe):
-        target = Path(os.readlink(exe))
-        if not target.is_absolute():
-            target = Path(exe).parent / target
-        alias = Path(os.path.abspath(target)).parent.parent
+        target = Path(exe)
+        seen: set[Path] = set()
+        for _ in range(8):
+            if not target.is_symlink():
+                break
+            if target in seen:
+                target = None
+                break
+            seen.add(target)
+            link = Path(os.readlink(target))
+            target = Path(os.path.abspath(link if link.is_absolute() else target.parent / link))
+        else:
+            target = None
+        alias = target.parent.parent if target is not None else None
         base = getattr(sys, 'base_prefix', None)
-        if (target.parent.name == 'bin' and alias.is_symlink()
+        if (alias is not None and target.parent.name == 'bin' and alias.is_symlink()
                 and isinstance(base, str) and os.path.realpath(alias) == os.path.realpath(base)
                 and os.path.realpath(base) in paths
                 and not any(alias == home or alias in home.parents for home in homes)

@@ -75,7 +75,8 @@ class TestPythonRuntimeToolPaths:
         assert resolved_venv in result
         assert resolved_base in result
 
-    def test_running_python_grants_version_alias(self, tmp_path, monkeypatch):
+    @pytest.mark.parametrize("nested", [False, True])
+    def test_running_python_grants_version_alias(self, tmp_path, monkeypatch, nested):
         home = tmp_path / "home"
         venv_bin = home / "venv/bin"
         venv_bin.mkdir(parents=True)
@@ -86,6 +87,10 @@ class TestPythonRuntimeToolPaths:
         alias.symlink_to(base, target_is_directory=True)
         executable = venv_bin / "python"
         executable.symlink_to(alias / "bin/python3.14")
+        if nested:
+            launcher = venv_bin / "python3"
+            launcher.symlink_to(executable.name)
+            executable = launcher
 
         monkeypatch.setenv("HOME", str(home))
         with patch("core.sandbox.python_paths.sys") as runtime:
