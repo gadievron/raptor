@@ -2996,10 +2996,13 @@ class LLMClient:
 
     def _check_budget(self, estimated_cost: float = 0.1) -> bool:
         """Read-only budget check (thread-safe). Returns whether ``estimated_cost``
-        would fit under the cap RIGHT NOW. Does not reserve — concurrent callers
-        may all pass this check and then collectively overshoot the cap as their
-        actual costs land. Use ``_acquire_budget`` for the atomic
-        check-and-reserve required by parallel dispatch."""
+        would fit under the cap RIGHT NOW. A zero-cost check in prepared
+        mode asks only whether settled spend has exhausted the run; the
+        prepared admission path waits for active quotes to settle. Does
+        not reserve — concurrent callers may all pass this check and then
+        collectively overshoot the cap as their actual costs land. Use
+        ``_acquire_budget`` for the atomic check-and-reserve required by
+        parallel dispatch."""
         if getattr(self, "_attempt_recovery_gap", None):
             raise LLMBudgetExceededError("attempt accounting recovery incomplete: "
                                         + str(self._attempt_recovery_gap))
@@ -3009,7 +3012,8 @@ class LLMClient:
         with self._stats_lock:
             spent = (
                 self._prepared_settled_spend_locked()
-                if getattr(self, "_prepared_admission_enabled", False)
+                if (getattr(self, "_prepared_admission_enabled", False)
+                    and estimated_cost == 0.0)
                 else self._effective_spent_locked()
             )
             if (
