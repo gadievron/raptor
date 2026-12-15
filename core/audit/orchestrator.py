@@ -17782,13 +17782,14 @@ def _check_budget(
         return True
     if result.terminated_by == "environment":
         return True
-    # A failed attempt with unknown usage leaves a durable hold. The
+    # A completed attempt with unknown usage leaves a durable hold. The
     # knowledge journal refuses new continuation reservations while it
-    # remains unresolved, so polling the drain cannot make progress.
+    # remains unresolved. In-flight admissions have no outcome event.
     client = getattr(config, "llm_budget_client", None)
     store = getattr(client, "_attempt_reservation_store", None)
     if store is not None and any(
-        row.get("outcome_event") == "attempt_failed" for row in store.pending()
+        row.get("outcome_event") in {"call", "attempt_failed"}
+        for row in store.pending()
     ):
         result.terminated_by = "environment"
         result.environment_fault = "model attempt billing is unknown; reconcile usage before resume"

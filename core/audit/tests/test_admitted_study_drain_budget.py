@@ -69,6 +69,33 @@ def test_unknown_failed_attempt_stops_a_drain_with_remaining_budget(sdk_clients,
     assert result.terminated_by == "environment"
 
 
+def test_missing_success_usage_also_stops_the_drain(sdk_clients,tmp_path):
+    bundle = sdk_clients(run_dir=tmp_path / "run", cap=2, usage="missing")
+    response = _generate(bundle)
+    assert response.usage_reported is False
+    hold, = bundle.client._attempt_reservation_store.pending()
+    assert hold["outcome_event"] == "call"
+    assert not bundle.client.is_budget_exhausted()
+
+    stopped, result = poll(bundle, tmp_path)
+    assert stopped and result.terminated_by == "environment"
+    assert bundle.client._attempt_reservation_store.pending() == [hold]
+
+
+def test_inflight_admission_does_not_stop_the_drain(sdk_clients,tmp_path):
+    bundle = sdk_clients(run_dir=tmp_path / "run", cap=2)
+
+    def inspect_inflight(request):
+        hold, = bundle.client._attempt_reservation_store.pending()
+        assert "outcome_event" not in hold
+        stopped, result = poll(bundle, tmp_path)
+        assert not stopped and result.terminated_by == "complete"
+
+    bundle.state["handler"] = inspect_inflight
+    _generate(bundle)
+    assert bundle.client._attempt_reservation_store.pending() == []
+
+
 def test_legacy_no_argument_budget_probe_contract_is_unchanged(tmp_path):
     calls = []
     class Legacy:
