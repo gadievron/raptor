@@ -308,6 +308,7 @@ class TestPopulatedSarifCacheSeam:
 
         result, out = run
         by_fn = {o.function: o for o in result.outcomes}
+        assert result.sarif_clean_resolved == 0
         assert by_fn["tiny"].status == "clean"
         assert by_fn["tiny"].model == "stub-transport"
         assert by_fn["tiny"].evidence_tool != "sarif:no_alerts"
