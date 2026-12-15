@@ -27,6 +27,7 @@ from core.logging import get_logger
 
 from .cc_adapter import strip_json_fences
 from .config import ModelConfig
+from .model_data import PROVIDER_ENDPOINTS
 from .response_validation import _llm_truncation_error as _llm_truncation_error
 from .model_capabilities import (
     _CLAUDE_VERSION_RE as _CLAUDE_VERSION_RE,
@@ -1726,8 +1727,9 @@ class OpenAICompatibleProvider(LLMProvider):
 
         # Dispatcher route only when (a) dispatcher session is set,
         # (b) provider is OpenAI proper (not Ollama / vLLM / LM Studio),
-        # AND (c) ``api_base`` is None — i.e., default upstream is
-        # ``api.openai.com``. Operators routing through a custom
+        # AND (c) ``api_base`` is unset or the public OpenAI endpoint.
+        # Configured model entries may resolve the public endpoint explicitly.
+        # Operators routing through a custom
         # OpenAI-compatible gateway (e.g. corporate proxy at
         # ``my-corp-gw/v1``) keep their ``api_base`` and the
         # dispatcher's hard-coded ``api.openai.com`` upstream would
@@ -1736,7 +1738,8 @@ class OpenAICompatibleProvider(LLMProvider):
         use_dispatcher = (
             os.environ.get("RAPTOR_LLM_SOCKET")
             and config.provider == "openai"
-            and not config.api_base
+            and (not config.api_base
+                 or config.api_base.rstrip("/") == PROVIDER_ENDPOINTS["openai"])
         )
         from core.llm.model_brokers import model_broker
         broker = model_broker(config.provider)
