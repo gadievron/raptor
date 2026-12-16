@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-12-08T17:26:03Z",
+    "fetched_at": "2026-12-16T01:43:52Z",
     "license": "Public Domain (US Government work)",
     "name": "CISA KEV",
     "provenance": "CISA Known Exploited Vulnerabilities Catalog. Public Domain; embedded verbatim.",
@@ -7452,7 +7452,7 @@
       "date_added": "2023-06-23",
       "kev": true,
       "product": "Tools",
-      "ransomware_use": false,
+      "ransomware_use": true,
       "vendor": "VMware"
     },
     "CVE-2023-20887": {
@@ -10735,7 +10735,7 @@
       "date_added": "2025-07-22",
       "kev": true,
       "product": "CrushFTP",
-      "ransomware_use": false,
+      "ransomware_use": true,
       "vendor": "CrushFTP"
     },
     "CVE-2025-54313": {
@@ -11067,6 +11067,13 @@
       "ransomware_use": false,
       "vendor": "Palo Alto Networks"
     },
+    "CVE-2026-0342": {
+      "date_added": "2026-12-10",
+      "kev": true,
+      "product": "PAN-OS",
+      "ransomware_use": false,
+      "vendor": "Palo Alto Networks"
+    },
     "CVE-2026-0770": {
       "date_added": "2026-07-21",
       "kev": true,
@@ -11143,6 +11150,13 @@
       "product": "Sentry",
       "ransomware_use": false,
       "vendor": "Ivanti"
+    },
+    "CVE-2026-105519": {
+      "date_added": "2026-12-10",
+      "kev": true,
+      "product": "Windows",
+      "ransomware_use": false,
+      "vendor": "Microsoft"
     },
     "CVE-2026-106931": {
       "date_added": "2026-10-20",
@@ -11298,6 +11312,13 @@
       "ransomware_use": false,
       "vendor": "Broadcom"
     },
+    "CVE-2026-123903": {
+      "date_added": "2026-12-15",
+      "kev": true,
+      "product": "VMware vCenter Server",
+      "ransomware_use": false,
+      "vendor": "Broadcom"
+    },
     "CVE-2026-124194": {
       "date_added": "2026-11-10",
       "kev": true,
@@ -11346,6 +11367,13 @@
       "product": "Roller",
       "ransomware_use": false,
       "vendor": "Apache"
+    },
+    "CVE-2026-131530": {
+      "date_added": "2026-12-09",
+      "kev": true,
+      "product": "Secure Email Gateway",
+      "ransomware_use": false,
+      "vendor": "Cisco"
     },
     "CVE-2026-131914": {
       "date_added": "2026-11-24",
@@ -11438,6 +11466,13 @@
       "ransomware_use": false,
       "vendor": "Drupal"
     },
+    "CVE-2026-136858": {
+      "date_added": "2026-12-10",
+      "kev": true,
+      "product": "TeamCity",
+      "ransomware_use": false,
+      "vendor": "JetBrains"
+    },
     "CVE-2026-139934": {
       "date_added": "2026-12-04",
       "kev": true,
@@ -11445,12 +11480,54 @@
       "ransomware_use": false,
       "vendor": "Microsoft"
     },
+    "CVE-2026-140097": {
+      "date_added": "2026-12-11",
+      "kev": true,
+      "product": "Vite",
+      "ransomware_use": false,
+      "vendor": "Vite"
+    },
+    "CVE-2026-142119": {
+      "date_added": "2026-12-15",
+      "kev": true,
+      "product": "Workspace",
+      "ransomware_use": false,
+      "vendor": "ONLYOFFICE"
+    },
+    "CVE-2026-142748": {
+      "date_added": "2026-12-09",
+      "kev": true,
+      "product": ".NET Framework",
+      "ransomware_use": true,
+      "vendor": "Microsoft"
+    },
+    "CVE-2026-144435": {
+      "date_added": "2026-12-09",
+      "kev": true,
+      "product": "AI Guardrails and Red Team",
+      "ransomware_use": false,
+      "vendor": "F5"
+    },
     "CVE-2026-145693": {
       "date_added": "2026-12-07",
       "kev": true,
       "product": "Exchange Server",
       "ransomware_use": false,
       "vendor": "Microsoft"
+    },
+    "CVE-2026-145717": {
+      "date_added": "2026-12-09",
+      "kev": true,
+      "product": "BIG-IP APM",
+      "ransomware_use": false,
+      "vendor": "F5"
+    },
+    "CVE-2026-147577": {
+      "date_added": "2026-12-10",
+      "kev": true,
+      "product": "FortiAnalyzer and FortiManager",
+      "ransomware_use": false,
+      "vendor": "Fortinet"
     },
     "CVE-2026-15409": {
       "date_added": "2026-07-14",
@@ -11745,6 +11822,13 @@
       "product": "SmarterMail",
       "ransomware_use": true,
       "vendor": "SmarterTools"
+    },
+    "CVE-2026-23871": {
+      "date_added": "2026-12-09",
+      "kev": true,
+      "product": "WhatsApp",
+      "ransomware_use": false,
+      "vendor": "Meta Platforms"
     },
     "CVE-2026-24061": {
       "date_added": "2026-01-26",
@@ -12145,6 +12229,13 @@
       "ransomware_use": false,
       "vendor": "Google"
     },
+    "CVE-2026-52910": {
+      "date_added": "2026-12-09",
+      "kev": true,
+      "product": "Kernel",
+      "ransomware_use": false,
+      "vendor": "Linux"
+    },
     "CVE-2026-53266": {
       "date_added": "2026-09-18",
       "kev": true,
@@ -12366,7 +12457,7 @@
       "date_added": "2026-08-11",
       "kev": true,
       "product": "Metabase",
-      "ransomware_use": false,
+      "ransomware_use": true,
       "vendor": "Metabase"
     },
     "CVE-2026-73570": {
