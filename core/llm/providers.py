@@ -17,7 +17,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from inspect import isclass
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, NoReturn
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
@@ -25,6 +25,9 @@ if TYPE_CHECKING:
 from core.json import dumps_display
 from core.logging import get_logger
 
+from .anthropic_strict_tools import (
+    NativeStrictSchemaUnavailable, project_strict_schema, wire_response_model,
+)
 from .cc_adapter import strip_json_fences
 from .config import ModelConfig
 from .response_validation import _llm_truncation_error as _llm_truncation_error
@@ -68,6 +71,14 @@ _ZERO_PRICE_WARNED_LOCK = threading.Lock()
 # A single transient error (dispatcher startup race, network hiccup)
 # won't kill Instructor for the rest of the session.
 _INSTRUCTOR_MAX_CONSEC_FAILURES = 3
+
+# Match the Opus 5.5 family, including dated snapshots. Bedrock IDs may
+# include a version suffix and a geographic or global inference profile.
+_OPUS55_DIRECT_ID = re.compile(r"claude-opus-5-5(?:-\d{8})?\Z")
+_OPUS55_BEDROCK_ID = re.compile(
+    r"(?:(?:us|eu|au|global)\.)?anthropic\.claude-opus-5-5"
+    r"(?:-\d{8})?(?:-v\d+:\d+)?\Z"
+)
 
 
 def _instructor_refusal_stop(exc: Exception) -> str | None:
@@ -3191,6 +3202,14 @@ class AnthropicProvider(LLMProvider):
     def generate_structured(self, prompt: str, schema: dict[str, Any],
                            system_prompt: str | None = None,
                            **kwargs) -> StructuredResponse:
+        if ((self.config.provider.lower() == "anthropic"
+             and _OPUS55_DIRECT_ID.fullmatch(self.config.model_name))
+                or (self.config.provider.lower() == "bedrock"
+                    and _OPUS55_BEDROCK_ID.fullmatch(self.config.model_name))):
+            # Opus 5.5 rejects Instructor's forced tool_choice with HTTP 400.
+            # Native JSON output keeps the same local Pydantic validation.
+            return self._generate_structured_native_json(
+                prompt, schema, system_prompt=system_prompt, **kwargs)
         from .anthropic_strict_tools import (
             NativeStrictSchemaUnavailable, native_haiku_surface,
             project_strict_schema, strict_tool_scope,
@@ -3238,6 +3257,127 @@ class AnthropicProvider(LLMProvider):
             return self._generate_structured_transport(
                 prompt, schema, system_prompt=native_system,
                 _native_strict_selected=True, **kwargs)
+
+    def _generate_structured_native_json(
+            self, prompt: str, schema: dict[str, Any],
+            system_prompt: str | None = None,
+            **kwargs) -> StructuredResponse:
+        """Use Anthropic JSON schema output on Opus 5.5 without forced tools."""
+        pydantic_model = _dict_schema_to_pydantic(schema)
+        try:
+            projection = project_strict_schema(schema)
+        except NativeStrictSchemaUnavailable:
+            projection = None
+        if projection is not None and projection.json_optionals:
+            pydantic_model = wire_response_model(pydantic_model, projection)
+            wire_schema = json.loads(projection.wire_json)
+            protocol = (
+                "Return JSON matching the wire schema. Keep required fields in their "
+                "normal types. Put each object's present optional fields in "
+                "__raptor_optional_json as one JSON object string; use {} when none "
+                "are present. The original local validators remain authoritative. "
+                "Original field contract:\n" + projection.original_json
+            )
+            system_prompt = (system_prompt + "\n\n" if system_prompt else "") + protocol
+        else:
+            wire_schema = anthropic.transform_schema(pydantic_model)
+        request: dict[str, Any] = {
+            **_prepared_wire_kwargs(kwargs),
+            "model": self.config.model_name,
+            "max_tokens": kwargs.get("max_tokens", self.config.max_tokens),
+            "messages": [{"role": "user", "content": prompt}],
+            # Same schema that messages.parse sends, but receive the raw
+            # Message so a malformed completion cannot hide its usage.
+            "output_config": {"format": {
+                "type": "json_schema", "schema": wire_schema,
+            }},
+        }
+        if system_prompt:
+            request["system"] = [{
+                "type": "text", "text": system_prompt,
+                "cache_control": {"type": "ephemeral"},
+            }]
+        if kwargs.get("timeout_s"):
+            request["timeout"] = float(kwargs["timeout_s"])
+
+        t_start = time.monotonic()
+        # The rebound SDK create method carries this one call over SSE
+        # when requested. Bedrock runtime has no streaming surface.
+        call_stream = (bool(kwargs.get("stream"))
+                       and getattr(self, "_stream_sse_ok", True))
+        previous_stream = getattr(_STREAM_OVERRIDE, "on", False)
+        if call_stream:
+            _STREAM_OVERRIDE.on = True
+        try:
+            response = self.client.messages.create(**request)
+        finally:
+            if call_stream:
+                _STREAM_OVERRIDE.on = previous_stream
+        duration = time.monotonic() - t_start
+        usage = response.usage
+        input_tokens = (usage.input_tokens or 0) if usage else 0
+        output_tokens = (usage.output_tokens or 0) if usage else 0
+        thinking_tokens = (getattr(usage, "thinking_tokens", 0) or 0)
+        cache_read_tokens = (getattr(usage, "cache_read_input_tokens", 0) or 0)
+        cache_write_tokens = (getattr(usage, "cache_creation_input_tokens", 0) or 0)
+        tokens_used = (input_tokens + output_tokens + thinking_tokens
+                       + cache_read_tokens + cache_write_tokens)
+        cost = self._calculate_cost_split(
+            input_tokens, output_tokens, thinking_tokens,
+            cache_read_tokens=cache_read_tokens,
+            cache_write_tokens=cache_write_tokens,
+        )
+        self.track_usage(
+            tokens_used, cost, input_tokens, output_tokens, duration,
+            cache_read_tokens=cache_read_tokens,
+            cache_write_tokens=cache_write_tokens,
+        )
+        def _raise_paid(err: Exception) -> NoReturn:
+            _attach_billed_usage(
+                err, cost_usd=cost, tokens_in=input_tokens,
+                tokens_out=output_tokens + thinking_tokens,
+                tokens_total=tokens_used,
+                usage_reported=_sdk_usage_reported(
+                    usage, "input_tokens", "output_tokens"),
+            )
+            raise err
+
+        stop = response.stop_reason or "unknown"
+        if stop == "refusal":
+            _raise_paid(RuntimeError(
+                "Anthropic model refused request (stop_reason=refusal)"))
+        if stop == "max_tokens":
+            _raise_paid(_llm_truncation_error(
+                "Structured response truncated (output token limit "
+                "reached, stop_reason=max_tokens)"))
+        parsed = None
+        for block in response.content or ():
+            if getattr(block, "type", None) != "text":
+                continue
+            try:
+                # Like SDK parse_response, validate every text block; one
+                # malformed block must not be hidden by a valid sibling.
+                value = pydantic_model.model_validate_json(block.text)
+            except Exception as err:
+                _raise_paid(err)
+            if parsed is None:
+                parsed = value
+        if parsed is None:
+            _raise_paid(RuntimeError(
+                "Anthropic returned no structured text "
+                f"(stop_reason={stop})"))
+        result = parsed.model_dump()
+        return StructuredResponse(
+            result=result,
+            raw=json.dumps(result, indent=2),
+            cost=cost, tokens_used=tokens_used, duration=duration,
+            input_tokens=input_tokens, output_tokens=output_tokens,
+            cache_read_tokens=cache_read_tokens,
+            cache_write_tokens=cache_write_tokens,
+            resolved_model=extract_resolved_model(response),
+            usage_reported=_sdk_usage_reported(
+                usage, "input_tokens", "output_tokens"),
+        )
 
     def _generate_structured_transport(self, prompt: str, schema: dict[str, Any],
                                       system_prompt: str | None = None,
