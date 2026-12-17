@@ -72,10 +72,12 @@ _ZERO_PRICE_WARNED_LOCK = threading.Lock()
 # won't kill Instructor for the rest of the session.
 _INSTRUCTOR_MAX_CONSEC_FAILURES = 3
 
-# Bedrock Opus 5.5 IDs use the Anthropic segment and Raptor's supported
-# geographic or global inference profile prefixes.
+# Match the Opus 5.5 family, including dated snapshots. Bedrock IDs may
+# include a version suffix and a geographic or global inference profile.
+_OPUS55_DIRECT_ID = re.compile(r"claude-opus-5-5(?:-\d{8})?\Z")
 _OPUS55_BEDROCK_ID = re.compile(
-    r"(?:(?:us|eu|au|global)\.)?anthropic\.claude-opus-5-5\Z"
+    r"(?:(?:us|eu|au|global)\.)?anthropic\.claude-opus-5-5"
+    r"(?:-\d{8})?(?:-v\d+:\d+)?\Z"
 )
 
 
@@ -3200,7 +3202,8 @@ class AnthropicProvider(LLMProvider):
     def generate_structured(self, prompt: str, schema: dict[str, Any],
                            system_prompt: str | None = None,
                            **kwargs) -> StructuredResponse:
-        if (self.config.model_name == "claude-opus-5-5"
+        if ((self.config.provider.lower() == "anthropic"
+             and _OPUS55_DIRECT_ID.fullmatch(self.config.model_name))
                 or (self.config.provider.lower() == "bedrock"
                     and _OPUS55_BEDROCK_ID.fullmatch(self.config.model_name))):
             # Opus 5.5 rejects Instructor's forced tool_choice with HTTP 400.

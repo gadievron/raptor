@@ -24,9 +24,13 @@ def _minimal_review_value(schema):
             "boolean": False, "null": None}[kind]
 
 
-def test_opus55_selects_native_json_without_optional_sdks(monkeypatch):
+@pytest.mark.parametrize("model_name", [
+    "claude-opus-5-5",
+    "claude-opus-5-5-20261201",
+])
+def test_opus55_selects_native_json_without_optional_sdks(monkeypatch, model_name):
     provider = AnthropicProvider.__new__(AnthropicProvider)
-    provider.config = ModelConfig(provider="anthropic", model_name="claude-opus-5-5")
+    provider.config = ModelConfig(provider="anthropic", model_name=model_name)
     calls = []
 
     def native(prompt, schema, system_prompt=None, **kwargs):
@@ -50,6 +54,8 @@ def test_opus55_selects_native_json_without_optional_sdks(monkeypatch):
     "eu.anthropic.claude-opus-5-5",
     "au.anthropic.claude-opus-5-5",
     "global.anthropic.claude-opus-5-5",
+    "anthropic.claude-opus-5-5-20261201",
+    "us.anthropic.claude-opus-5-5-20261201-v1:0",
 ])
 def test_bedrock_opus55_ids_select_native_json(monkeypatch, model_name):
     provider = AnthropicProvider.__new__(AnthropicProvider)
