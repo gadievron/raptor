@@ -246,7 +246,7 @@
     "core/audit/tests/test_joern_verify_live.py": "b2f9a0c3811d53df9b582c63237c8a80bb288dfeab0e85ff5fe36f5c85afb43c",
     "core/audit/tests/test_journal.py": "d1c4c21aa6d0eae894f25f9573ce30c864fc79236e58f9327a7d6feab240549b",
     "core/audit/tests/test_knowledge_finalization_console.py": "be7ec269d483c40da1ac1f38481333704749b32ce7909b1813851b392ee2b4c5",
-    "core/audit/tests/test_knowledge_reporting.py": "f73f39148afb99c6bfa88fd69d91732dbe3a44c324fa4773366513456533bdf8",
+    "core/audit/tests/test_knowledge_reporting.py": "e251e13ae8f47bd201cbd4962c7ee6c2246883b08c895491b9647e1b4b4b5dea",
     "core/audit/tests/test_legacy_smt_query_contracts.py": "815e9ac4aee146e80fb3d02e1c5d4acfa67c075145ced5dc6a84dd90e0e1d3a8",
     "core/audit/tests/test_lifecycle_call_timeouts.py": "78e6822a199bde5aecc5d9441ddfbf6655231cd480d62060a9cefa03c5a19c3a",
     "core/audit/tests/test_live_transport_guards.py": "5a1b0e2e474c4508747372bfb180509eb3b81ea49871716b6e1a99082f62d34b",
