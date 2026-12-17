@@ -1334,7 +1334,7 @@
     "packages/semgrep/tests/conftest.py": "fc5831245c09b45a7903c0b61dd639f4b006c1bd67673fc7c2f6249a8e757b80",
     "packages/semgrep/tests/test_nosemgrep.py": "d3fc96b5038a848da8f541d27d713469a76cdb06ad9891066c41914c260ed6e6",
     "packages/semgrep/tests/test_offline.py": "490f2e85123b7a090f05b91c47b83f2c9db49380a6ed82cff7d6051db23ded4c",
-    "packages/semgrep/tests/test_runner.py": "de356f25e23e621e72d52e414aaa96abbe2b9d8ca69faa12aa414ba6fffdc071",
+    "packages/semgrep/tests/test_runner.py": "f586c6c525fa7a934f3e612d952bb09847652649aaeec44e8305c0f841e8fba8",
     "packages/semgrep/tests/test_snap_launcher_identity.py": "647a954ebbc4b308d915df42162f1a5cda5d5339ea1064a563156f43afc5c91d",
     "packages/source_intel/tests/conftest.py": "bd166089da676ebede19f5a61e6122fc4b7b8bbb1c639a186457428e39d8fbfe",
     "packages/source_intel/tests/test_crypto_packs.py": "065a2f0cef9146e56c965457743c555544fa4f663af276d974dbe2c11d2ac5d1",
@@ -51615,6 +51615,14 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "packages/semgrep/tests/test_offline.py:test_scanner_never_probes_or_drops_missing_packs: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
+    },
+    {
+      "path": "packages/semgrep/tests/test_runner.py",
+      "scope": "TestScanScopeLive.test_git_metadata_is_out_of_scan_scope",
+      "signature": "cdb5b021f378ece08e565378c070440ead761a938343c6dc934a82b2b31c18f7",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Initialize a disposable Git repository under tmp_path, then scan owned fixture files with the pinned Semgrep runner; verify application source remains scanned while Git hook files are excluded."
     },
     {
       "path": "packages/semgrep/tests/test_runner.py",
