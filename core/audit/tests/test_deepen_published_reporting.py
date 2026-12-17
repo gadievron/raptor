@@ -1,11 +1,13 @@
 """Scheduling annotations must not invalidate actual original publication."""
 from copy import deepcopy
+from dataclasses import replace
 import pytest
 from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients  # noqa: F401
 from core.audit import orchestrator as orch
 from core.audit import ordinary_primary_publication as publication
 from core.audit.deepen_reporting import reporting_annotations
 from core.audit.findings_export import build_graded_finding
+from core.audit.primary_review_input import SourceFoundationUnavailable
 from core.audit.tests.test_original_flow_member_ack import invoke_acknowledged_processor
 from core.audit.tests.test_original_ordinary_source_producer import original_native_case
 
@@ -35,6 +37,37 @@ def test_actual_acknowledged_review_remains_canonical(sdk_clients, tmp_path, mar
         after = build_graded_finding(outcome)
         assert after.pop(key) == reason
         assert after == before
+
+
+@pytest.mark.slow
+def test_incremental_tick_preserves_published_review(sdk_clients, tmp_path, monkeypatch):
+    with original_native_case(sdk_clients, tmp_path, token_cap=100000) as (runtime, config, ctx, bundle):
+        outcome, result, gap, receipts = invoke_acknowledged_processor(
+            runtime, config, bundle, status="suspicious")
+        assert outcome is not None and outcome.status == "suspicious" and receipts
+        committed = publication.require_original_completion_or_publication(outcome)
+        assert orch._callee_initial_participant_deferral((outcome,)) is None
+        assert orch._callee_initial_participant_deferral(
+            (outcome, replace(outcome))) == "original_publication_unavailable"
+        material = publication._material(outcome)
+        result.outcomes = [outcome]
+        attempts = []
+
+        def no_promotion(*args, **kwargs):
+            attempts.append(args)
+            return None
+
+        monkeypatch.setattr(orch, "_promote_suspicious_one", no_promotion)
+        assert orch._incremental_promotion_tick(result, config) == 0
+        assert len(attempts) == 1
+        assert publication._material(outcome) == material
+        assert publication.require_original_completion_or_publication(outcome) is committed
+        assert orch._incremental_promotion_tick(result, config) == 0
+        assert len(attempts) == 1
+        outcome.body += " changed after publication"
+        assert orch._callee_initial_participant_deferral((outcome,)) is None
+        with pytest.raises(SourceFoundationUnavailable, match="original_ordinary_G_completion_or_publication_unavailable"):
+            publication.require_original_completion_or_publication(outcome)
 
 
 def test_reporting_rejects_unbounded_or_unknown_annotations():

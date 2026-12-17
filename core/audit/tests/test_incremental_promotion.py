@@ -177,6 +177,7 @@ class TestIncrementalTick:
         config = _config(tmp_path)
         result = OrchestratorResult(suspicious=1)
         result.outcomes = [_suspicious()]
+        original = result.outcomes[0]
 
         assert result._incremental_tick_lock.acquire(blocking=False)
         try:
@@ -186,6 +187,8 @@ class TestIncrementalTick:
             result._incremental_tick_lock.release()
         # The folded window is consumed by the next tick.
         assert _incremental_promotion_tick(result, config) == 1
+        assert original._incr_ticked is False
+        assert result._incremental_ticked[id(original)] is original
 
     def test_no_llm_synthesis_on_the_cadence(self, monkeypatch, tmp_path):
         """Chain-less hypotheses are parked, never synthesized mid-loop —

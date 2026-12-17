@@ -27,7 +27,13 @@ _REVIEW_DEFERRAL_REASONS = {
         "Binary implementation input could not be bound; review deferred",
 }
 _ALLOWANCE_DEFERRED = "Knowledge review allowance exhausted"
-REVIEW_DEFERRAL_LIMITATIONS = (*_REVIEW_DEFERRAL_REASONS.values(), _ALLOWANCE_DEFERRED)
+CALLEE_CONTINUATION_DEFERRED = (
+    "Callee continuation unavailable for a later or unissued assessment"
+)
+REVIEW_DEFERRAL_LIMITATIONS = (
+    *_REVIEW_DEFERRAL_REASONS.values(), _ALLOWANCE_DEFERRED,
+    CALLEE_CONTINUATION_DEFERRED,
+)
 
 
 def review_deferral_reason(reason: str) -> str:
