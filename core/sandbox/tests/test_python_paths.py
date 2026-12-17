@@ -425,6 +425,32 @@ def test_selected_python_does_not_grant_private_intermediate_directory(tmp_path,
     assert str(home) not in paths
 
 
+def test_selected_python_keeps_runtime_alias_without_private_intermediate(tmp_path, monkeypatch):
+    from core.sandbox.python_paths import python_tool_paths
+
+    home = tmp_path / "home"
+    selected_bin = home / "venv/bin"
+    private_bin = home / "private/bin"
+    runtime = home / "runtimes/python-3.14.2"
+    for directory in (selected_bin, private_bin, runtime / "bin", runtime / "lib/python3.14"):
+        directory.mkdir(parents=True)
+    (runtime / "bin/python3.14").write_bytes(b"interpreter")
+    alias = home / "runtimes/python-3.14"
+    alias.symlink_to(runtime, target_is_directory=True)
+    (private_bin / "python3").symlink_to(alias / "bin/python3.14")
+    (private_bin / "secret").write_text("private")
+    selected = selected_bin / "python3"
+    selected.symlink_to(private_bin / "python3")
+
+    monkeypatch.setenv("HOME", str(home))
+    paths = python_tool_paths(str(selected))
+    assert str(alias / "bin") in paths
+    assert str(alias / "lib/python3.14") in paths
+    assert str(private_bin) not in paths
+    assert str(private_bin / "python3") not in paths
+    assert str(private_bin / "secret") not in paths
+
+
 def test_selected_shared_runtime_alias_cannot_expose_home(tmp_path, monkeypatch):
     from core.sandbox.python_paths import python_tool_paths
     home = tmp_path / "home"
