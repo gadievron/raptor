@@ -68,12 +68,27 @@ def test_only_actual_builds_receive_untrusted_policy(create, monkeypatch,
         assert policy['omit_proc_reads'] is False
         assert policy['restrict_reads'] is True
         assert policy['fake_home'] is True
-        assert policy['writable_paths'] == [str(create.repo)]
-        assert policy['target'] is None, 'target= would remount the source read-only'
+        if language == 'go':
+            assert policy['writable_paths'] == []
+            assert policy['target'] == str(create.repo)
+        else:
+            assert policy['writable_paths'] == [str(create.repo)]
+            assert policy['target'] is None
     else:
         assert policy['target'] == str(create.repo)
         for key in ('require_fresh_procfs', 'omit_proc_reads', 'restrict_reads', 'fake_home', 'writable_paths'):
             assert key not in policy
+
+
+def test_csharp_extractor_has_no_file_size_rlimit(create, monkeypatch):
+    import core.sandbox
+    calls = []
+    monkeypatch.setattr(core.sandbox, 'run', lambda cmd, **kwargs: (
+        calls.append(kwargs) or subprocess.CompletedProcess(cmd, 1, '', 'fixture failure')
+    ))
+    create.invoke('csharp', traced=False, command='')
+    assert calls[0]['target'] == str(create.repo)
+    assert calls[0]['limits'] == {'max_file_mb': 0}
 
 
 @pytest.mark.parametrize('platform', ['linux', 'darwin'])
