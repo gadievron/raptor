@@ -275,7 +275,8 @@ REVIEW_SCHEMA = {
                 "omit hypotheses just because a counter-argument exists "
                 "— downstream validation will be the final judge. "
                 "Preserve every hypothesis you generated in Steps 2-4. "
-                "Do not generate empty arrays — omit if no hypotheses."
+                "This field is required. Return an empty array if no "
+                "hypotheses were considered."
             ),
             "items": {
                 "type": "object",
@@ -1217,8 +1218,9 @@ _SYSTEM_PROMPT_TEMPLATE = (
     "evidence evaluation, and validation checks — before selecting "
     "your final status value. The status must follow from the "
     "reasoning, never the reverse. Do not generate empty arrays or "
-    "objects as placeholder values — omit optional fields entirely "
-    "when they do not apply. Empty knowledge-request lists are valid. "
+    "objects as placeholder values for optional fields — omit optional "
+    "fields entirely when they do not apply. Required arrays must be "
+    "present, even when empty. Empty knowledge-request lists are valid. "
     "Always include every field required by the declared schema. "
     "The default review schema requires counter_hypothesis and counter_direction. "
     "When these fields are declared by the active schema, "
