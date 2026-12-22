@@ -291,7 +291,9 @@ def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from Go source."""
     result_shapes: dict[int, tuple[list[str], int] | None] = {}
     active_results = None
+    content = _go_code_only(content)
     # A visible package/local/receiver binding adds another same-name token.
+    # Comments and literal payloads cannot declare a boolean identifier.
     # This veto is deliberately conservative, not package-wide binding proof.
     literal_conditions = set()
     for token in ("true", "false"):
@@ -599,6 +601,46 @@ def _extract_callees_js(body: str) -> list[str]:
 
 
 # -- Go helpers --
+
+
+def _go_code_only(content: str) -> str:
+    """Blank non-code interiors, retaining quotes, lines and character offsets.
+
+    This is lexical filtering for the existing heuristic scans, not a Go
+    parser. Quoted payloads cannot supply calls, parameters or separators.
+    """
+    pieces = []
+    start = pos = 0
+    size = len(content)
+    while pos < size:
+        quote = content[pos]
+        if quote in ('"', "'", "`"):
+            end = pos + 1
+            while end < size and content[end] != quote:
+                end += 2 if quote != "`" and content[end] == "\\" else 1
+            end = min(end, size)
+            pieces.append(content[start:pos + 1])
+            pieces.append("".join(ch if ch in "\r\n" else " "
+                                  for ch in content[pos + 1:end]))
+            if end < size:
+                pieces.append(content[end])
+                end += 1
+            start = pos = end
+        elif content.startswith("//", pos) or content.startswith("/*", pos):
+            if content[pos + 1] == "/":
+                end = content.find("\n", pos + 2)
+                end = size if end < 0 else end
+            else:
+                end = content.find("*/", pos + 2)
+                end = size if end < 0 else end + 2
+            pieces.append(content[start:pos])
+            pieces.append("".join(ch if ch in "\r\n" else " "
+                                  for ch in content[pos:end]))
+            start = pos = end
+        else:
+            pos += 1
+    pieces.append(content[start:])
+    return "".join(pieces)
 
 
 _MAX_GO_PARAM_CHARS = 400
