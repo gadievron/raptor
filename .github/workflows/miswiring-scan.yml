@@ -147,7 +147,8 @@ jobs:
         run: |
           python3 .github/scripts/check_console_chokepoint.py
 
-      - name: Run workflow pipefail lint against baseline
+      - name: Install workflow YAML reader
+        id: pipeline_yaml
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         run: |
           requirement=$(python3 .github/scripts/ci_tool_requirement.py pyyaml)
