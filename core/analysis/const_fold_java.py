@@ -1141,7 +1141,7 @@ def _fold_xfile_call(node: Node, ext) -> Any:
 # Finite allowlist of twenty-four modelled method names.
 _PURE_STRING_METHODS = frozenset({
     "charAt", "length", "substring", "toLowerCase", "toUpperCase",
-    "trim", "concat", "isEmpty", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace", "repeat", "codePointAt", "codePointBefore", "codePointCount", "offsetByCodePoints", "toString", "intern",
+    "trim", "concat", "isEmpty", "isBlank", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace", "repeat", "codePointAt", "codePointBefore", "codePointCount", "offsetByCodePoints", "toString", "intern",
 })
 
 
@@ -1531,7 +1531,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         args = [a for a in args if a.type not in {"line_comment", "block_comment"}]
         if len(args) != (1 if method in ("codePointAt", "codePointBefore") else 2):
             return _REFUSE
-    if method in ("isEmpty", "hashCode", "toString", "intern"):
+    if method in ("isEmpty", "isBlank", "hashCode", "toString", "intern"):
         if node.has_error or args_node is None or args_node.has_error or any(
                 a.type not in {"line_comment", "block_comment"} for a in args):
             return _REFUSE
@@ -1747,6 +1747,14 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if size > 4096:
             return _REFUSE
         return _string_from_utf16_units(units.replace(target, replacement))
+    if method == "isBlank":
+        # Only the closed ASCII Character.isWhitespace domain is modelled.
+        # Unlike trim(), blankness does NOT classify NUL/ESC as whitespace.
+        # Refuse unknown/char/abstract/non-ASCII before generic TF propagation.
+        if type(receiver) is not str or len(receiver) > 4096 or not receiver.isascii():
+            return _REFUSE
+        return all(character in "\t\n\v\f\r\x1c\x1d\x1e\x1f "
+                   for character in receiver)
     if method == "equalsIgnoreCase":
         argument = folded_args[0]
         # Closed ASCII String domain only: Java's Unicode case mappings are
