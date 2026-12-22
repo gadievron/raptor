@@ -1717,6 +1717,36 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             if key < value:
                 return -(position + 1)
         return -(len(values) + 1)
+    if (method == "hash"
+            and _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects")):
+        inputs = [arg for arg in args
+                  if arg.type not in {"line_comment", "block_comment"}]
+        if len(inputs) > 32:
+            return _REFUSE
+        result = 1
+        for element in inputs:
+            literal = element
+            if element.type == "unary_expression":
+                operator = element.child_by_field_name("operator")
+                literal = element.child_by_field_name("operand")
+                if operator is None or operator.text != b"-":
+                    return _REFUSE
+            if (literal is None or literal.has_error
+                    or literal.type != "decimal_integer_literal"):
+                return _REFUSE
+            raw = literal.text
+            if (not isinstance(raw, bytes) or not 1 <= len(raw) <= 10
+                    or any(byte not in b"0123456789" for byte in raw)
+                    or (len(raw) > 1 and raw[0] == 48)
+                    or not _shift_left_is_int(element)):
+                return _REFUSE
+            value = _fold(element, resolve_name, depth + 1, array_resolver,
+                          config_resolver, conduit_resolver, ext)
+            if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
+                return _REFUSE
+            # Integer.hashCode is its int value; Objects.hash starts at one.
+            result = (31 * result + value) & 0xFFFFFFFF
+        return result if result <= _INT_MAX else result - 0x100000000
     if (method == "toString"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Arrays")):
         actual_args = [arg for arg in args
