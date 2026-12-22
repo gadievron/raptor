@@ -56,6 +56,7 @@ def track(
     variables. Pass an existing reverse map to retain display names.
     The reverse map preserves assertion order: each input appends one fresh
     marker, even when display names repeat. Existing entries retain order.
+    Marker keys are native Boolean declaration names, independent of display settings.
     """
     if rev is None:
         rev = {}
@@ -103,8 +104,8 @@ def track(
         solver.assert_and_track(expr, label)
         # Solver/Optimize append the tracked assertion to assertions().
         # Store that native representation rather than reconstructing it.
-        tracked_assertions[str(label)] = solver.assertions()[-1]
-        rev[str(label)] = name
+        tracked_assertions[str(label.decl().name())] = solver.assertions()[-1]
+        rev[str(label.decl().name())] = name
     return rev
 
 
@@ -137,7 +138,14 @@ def core_names(solver: Any, rev: Mapping[str, str]) -> list[str]:
     except Z3_ERRORS + (AttributeError,):
         return names
     for label in core:
-        name = rev.get(str(label))
+        if (
+            z3.is_bool(label)
+            and z3.is_const(label)
+            and label.decl().kind() == z3.Z3_OP_UNINTERPRETED
+        ):
+            name = rev.get(str(label.decl().name()))
+        else:
+            name = rev.get(str(label))
         if name is not None:
             names.append(name)
     return names
