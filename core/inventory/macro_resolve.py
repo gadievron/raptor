@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from core.inventory._walk import iter_regular_files
 from core.source import read_bytes_capped
+from core.source.strip import blank_c_noncode
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -159,8 +160,10 @@ def _iter_enum_bodies(text: str):
         pos = close + 1
 
 
-def _parse_enumerator_value(text: str, start: int) -> str:
-    """Extract value from enumerator, respecting parentheses."""
+def _parse_enumerator_value(text: str, start: int, *,
+                            syntax: str | None = None) -> str:
+    """Extract the original value using same-offset delimiter syntax."""
+    delimiters = text if syntax is None else syntax
     depth = 0
     i = start
     # Native strings have immutable length; subclasses keep observable
@@ -168,7 +171,7 @@ def _parse_enumerator_value(text: str, start: int) -> str:
     if type(text) is str:
         size = len(text)
         while i < size:
-            ch = text[i]
+            ch = delimiters[i]
             if ch == "(":
                 depth += 1
             elif ch == ")":
@@ -178,7 +181,7 @@ def _parse_enumerator_value(text: str, start: int) -> str:
             i += 1
         return text[start:i].strip()
     while i < len(text):
-        ch = text[i]
+        ch = delimiters[i]
         if ch == "(":
             depth += 1
         elif ch == ")":
@@ -366,10 +369,29 @@ def build_macro_table(target_path: Path) -> dict[str, tuple[str, str]]:
                         "macro %s redefined in %s (keeping first definition)",
                         name, p,
                     )
-            for _block_start, body in _iter_enum_bodies(text):
-                for ev in _ENUMERATOR_NAME_RE.finditer(body):
+            # One same-offset view per already byte-bounded source. Quoted
+            # punctuation is not enum/initializer syntax; retain raw bodies.
+            enum_syntax = blank_c_noncode(text, allow_digit_separators=True)
+            for block_start, syntax_body in _iter_enum_bodies(enum_syntax):
+                head = _ENUM_HEAD_RE.match(enum_syntax, block_start)
+                if head is None:
+                    continue
+                body = text[head.end():head.end() + len(syntax_body)]
+                if "'" in body or '"' in body:
+                    # The existing closed replacement-token proof rejects
+                    # unclosed/newline-bearing or unmodelled literal syntax.
+                    # Unmasked apostrophes belong to pp-number separators;
+                    # ignore them only for this validation, never in output.
+                    validation = ''.join(
+                        ' ' if raw == "'" and code == "'" else raw
+                        for raw, code in zip(body, syntax_body))
+                    if _macro_replacement_identifiers(validation) is None:
+                        continue
+                for ev in _ENUMERATOR_NAME_RE.finditer(syntax_body):
                     ename = ev.group(1).strip()
-                    evalue = _parse_enumerator_value(body, ev.end())
+                    evalue = _parse_enumerator_value(
+                        body, syntax_body.index("=", ev.end(1), ev.end()) + 1,
+                        syntax=syntax_body)
                     if ename in _SKIP_IDENTS_C:
                         continue
                     if ename not in table:
