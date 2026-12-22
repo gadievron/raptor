@@ -2105,9 +2105,9 @@ def _process_single_file(
         # content, so future preprocessing fidelity (e.g. C/C++ #if 0
         # blanking, real cpp) slots in behind this seam without rewiring
         # consumers. Identity view today ⇒ byte-identical behavior.
-        # Metrics (sloc, line_count, sha256) and text scanners
-        # (detect_dead_scopes / detect_module_load_abort) keep using the
-        # real `content`; only the tree-sitter / AST parse uses parse_text.
+        # Raw metrics/hash/span custody keeps the original `content`.
+        # Python AST dead-scope/load-abort consumers share parse_text below;
+        # non-Python text scanners keep their original raw-content contract.
         selected_config = (macro_config.for_source(filepath)
                            if hasattr(macro_config, "for_source") else macro_config)
         view = preprocess_view(
@@ -2116,6 +2116,27 @@ def _process_single_file(
             config=selected_config,
         )
         parse_text = view.parse_text
+        if (language == "python" and raw_bytes.startswith(b"\xef\xbb\xbf")
+                and parse_text.startswith("\ufeff")
+                and not parse_text.startswith("\ufeff\ufeff")
+                # AST universal-newline rows must agree with the inventory's
+                # LF row protocol; do not newly admit any bare-CR file.
+                and b"\r" not in raw_bytes.replace(b"\r\n", b"")):
+            # Only a closed no-cookie UTF-8 signature subset is admitted.
+            # Keep conflicting/unknown coding declarations on the legacy view;
+            # ast.parse(str) cannot establish their original byte semantics.
+            prefix = parse_text[1:4097]
+            physical_lines = prefix.replace("\r\n", "\n").replace("\r", "\n").split("\n", 2)
+            complete_prefix = len(parse_text) <= 4097 or len(physical_lines) == 3
+            if complete_prefix and not any("coding" in line for line in physical_lines[:2]):
+                # Raw content/SHA/span hashes stay intact. LF rows are unchanged;
+                # AST columns belong only to this parser view, never raw bytes.
+                try:
+                    raw_bytes.decode("utf-8", errors="strict")
+                except UnicodeDecodeError:
+                    pass  # Preserve legacy replacement-decoded unknown input.
+                else:
+                    parse_text = parse_text[1:]
         tree_cache: dict[str, Any] = {}
         items = extract_items(str(filepath), language, parse_text, _tree_cache=tree_cache)  # type: ignore[arg-type]
         # Safety net: every SLOC-bearing line outside an extracted item becomes
@@ -2209,7 +2230,9 @@ def _process_single_file(
         # as mutually CALLED). Tagged here (not in each extractor) so
         # detection lives in one place per language; field is set only
         # when dead so inventory size stays flat.
-        dead_ranges = detect_dead_scopes(language, content)  # type: ignore[arg-type]
+        dead_ranges = detect_dead_scopes(
+            language, parse_text if language == "python" else content,
+        )  # type: ignore[arg-type]
         if dead_ranges:
             for item_dict in record['items']:
                 ls = item_dict.get('line_start') or 0
@@ -2328,7 +2351,9 @@ def _process_single_file(
         # NOT_REACHED gate. Stored only when detected so the field
         # is absent (not False) on the overwhelming majority of
         # files — keeps inventory size flat.
-        abort = detect_module_load_abort(language, content)  # type: ignore[arg-type]
+        abort = detect_module_load_abort(
+            language, parse_text if language == "python" else content,
+        )  # type: ignore[arg-type]
         if abort is not None:
             record['module_aborts_on_load'] = {
                 'line': abort.line,
