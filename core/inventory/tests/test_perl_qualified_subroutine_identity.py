@@ -54,8 +54,9 @@ def test_distinct_qualified_names_do_not_collapse_seen_prefix(api):
     source = ('sub Foo::work { return 1; }\nsub Foo::other { return 2; }\n'
               'sub Bar::work { return 3; }\nsub Foo::work { return 4; }\n')
     items = _extract(source, api)
-    assert [item.name for item in items] == ["Foo::work", "Foo::other", "Bar::work"]
-    assert [item.line_start for item in items] == [1, 2, 3]
+    assert [item.name for item in items] == ["Foo::work", "Foo::other", "Bar::work", "Foo::work"]
+    assert [item.line_start for item in items] == [1, 2, 3, 4]
+    assert [item.line_end for item in items] == [1, 2, 3, 4]
 
 
 @pytest.mark.parametrize("api", ["direct", "public"])
