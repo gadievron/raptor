@@ -1,5 +1,6 @@
 """Inspect direct fast-shard retention without executing a shell or action."""
 
+import importlib.util
 from pathlib import Path
 import re
 import shlex
@@ -12,45 +13,64 @@ WORKFLOW = ROOT / '.github/workflows/tests.yml'
 UPLOAD = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
 
 
+yaml_spec = importlib.util.spec_from_file_location(
+    'fast_report_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py',
+)
+workflow_source = importlib.util.module_from_spec(yaml_spec)
+yaml_spec.loader.exec_module(workflow_source)
+
+
 def fast_job():
-    body = WORKFLOW.read_text().split('  python-unit-tests-fast:\n', 1)[1]
-    return re.split(r'^  [a-z][a-z0-9_-]*:\n', body, maxsplit=1, flags=re.M)[0]
+    job = workflow_source.load_mapping(WORKFLOW.read_text())['jobs']['python-unit-tests-fast']
+    assert isinstance(job, dict), 'literal job required'
+    return job
 
 
 def steps():
-    return re.split(r'^      - name: ', fast_job(), flags=re.M)[1:]
+    value = fast_job().get('steps')
+    assert isinstance(value, list) and all(isinstance(step, dict) for step in value)
+    return value
 
 
 def field(step, name):
-    match = re.search(rf'^\s+{re.escape(name)}: (.+)$', step, re.M)
-    assert match is not None, name
-    return match[1]
+    value = step.get(name)
+    assert isinstance(value, str), name
+    return value
+
+
+def input_field(step, name):
+    inputs = step.get('with')
+    assert isinstance(inputs, dict), 'literal action inputs required'
+    return field(inputs, name)
+
+
+def _required_step(identity):
+    matches = [step for step in steps() if step.get('id') == identity]
+    assert len(matches) == 1, 'missing or ambiguous owner: ' + identity
+    return matches[0]
 
 
 def publication():
-    matches = [s for s in steps() if s.startswith('Upload fast-tier test results\n')]
-    assert len(matches) == 1
-    return matches[0]
+    return _required_step('fast_reports')
 
 
 def test_retention_is_strict_and_eligible_after_test_failure():
     step = publication()
-    assert field(step, 'uses') == UPLOAD + '  # v7.0.2'
+    assert re.fullmatch(re.escape(UPLOAD) + r'(?:[ \t]+#.*)?[ \t]*', field(step, 'uses'))
     assert field(step, 'if') == 'always()'
-    assert field(step, 'if-no-files-found') == 'error'
-    assert field(step, 'retention-days') == '7'
-    assert 'continue-on-error:' not in step
-    assert 'overwrite:' not in step
+    assert input_field(step, 'if-no-files-found') == 'error'
+    assert input_field(step, 'retention-days') == '7'
+    assert 'continue-on-error' not in step
+    assert 'overwrite' not in step.get('with', {})
     # Missing XML and upload failures can fail a previously successful job.
     # always() does not promise publication after runner loss or hard cancel.
-    assert steps().index(step) > next(
-        i for i, s in enumerate(steps()) if s.startswith('Upload LLM tripwire evidence\n')
-    )
+    assert steps().index(step) > steps().index(_required_step('tripwire_reports'))
 
 
 def test_generated_and_uploaded_report_paths_match_without_changing_pytest_status():
-    step = next(s for s in steps() if s.startswith('Run unit tests (batch '))
-    command = re.search(r'^          python -m pytest .*?\|\| rc=\$\?$', step, re.M | re.S)
+    step = _required_step('fast_tests')
+    script = field(step, 'run')
+    command = re.search(r'^python -m pytest .*?\|\| rc=\$\?$', script, re.M | re.S)
     assert command is not None
     argv = shlex.split(command[0].replace('\\\n', ' '))
     assert argv == [
@@ -60,18 +80,18 @@ def test_generated_and_uploaded_report_paths_match_without_changing_pytest_statu
         '--junitxml=$RUNNER_TEMP/pytest-fast.xml',
         '-n', 'auto', '--dist', 'worksteal', '$TEST_FILES', '||', 'rc=$?',
     ]
-    assert field(publication(), 'path') == '${{ runner.temp }}/pytest-fast.xml'
-    assert 'TEST_FILES: ${{ matrix.files }}' in step
-    assert 'set -f  # word-split $TEST_FILES without glob expansion' in step
-    assert 'rc=0' in step
-    assert 'if [ "$rc" -eq 5 ]; then\n' in step
-    assert '            exit 0\n          fi\n          exit "$rc"' in step
-    assert 'continue-on-error:' not in step
+    assert input_field(publication(), 'path') == '${{ runner.temp }}/pytest-fast.xml'
+    assert step.get('env', {}).get('TEST_FILES') == '${{ matrix.files }}'
+    assert re.search(r'(?m)^set -f(?:[ \t]+#.*)?$', script)
+    assert 'rc=0' in script
+    assert 'if [ "$rc" -eq 5 ]; then\n' in script
+    assert re.search(r'(?m)^\s*exit 0\n\s*fi\n\s*exit "\$rc"$', script)
+    assert 'continue-on-error' not in step
 
 
 @pytest.mark.parametrize('report_present', [False, True], ids=['missing', 'present'])
 def test_only_the_expected_owned_report_is_selected(tmp_path, report_present):
-    template = field(publication(), 'path')
+    template = input_field(publication(), 'path')
     report = Path(template.replace('${{ runner.temp }}', str(tmp_path)))
     (tmp_path / 'unrelated.xml').write_text('<testsuite/>')
     (tmp_path / 'tripwire.jsonl').write_text('{}\n')
@@ -79,13 +99,13 @@ def test_only_the_expected_owned_report_is_selected(tmp_path, report_present):
         report.write_text('<testsuite tests="0"/>')
     selected = [report] if report.is_file() else []
     assert selected == ([tmp_path / 'pytest-fast.xml'] if report_present else [])
-    assert field(publication(), 'if-no-files-found') == 'error'
+    assert input_field(publication(), 'if-no-files-found') == 'error'
     # An empty pytest report remains a report (including accepted pytest rc5).
     # Presence is not evidence that every intended test partition executed.
 
 
 def test_artifact_names_separate_shards_jobs_and_attempts():
-    template = field(publication(), 'name')
+    template = input_field(publication(), 'name')
     names = []
     for batch in range(1, 9):
         for job in ('python-unit-tests-fast', 'other-fast-job'):
@@ -99,11 +119,75 @@ def test_artifact_names_separate_shards_jobs_and_attempts():
 
 
 def test_retention_keeps_tripwire_publication_separate():
-    step = next(s for s in steps() if s.startswith('Upload LLM tripwire evidence\n'))
+    step = _required_step('tripwire_reports')
     assert field(step, 'if') == 'always()'
-    assert field(step, 'name') == 'llm-tripwire-${{ matrix.batch }}'
-    assert field(step, 'if-no-files-found') == 'ignore'
-    assert field(step, 'retention-days') == '7'
-    assert '${{ runner.temp }}/llm-tripwire/**/*.jsonl' in step
-    assert '${{ runner.temp }}/llm-hosts/server.log' in step
-    assert 'pytest-fast.xml' not in step
+    assert input_field(step, 'name') == 'llm-tripwire-${{ matrix.batch }}'
+    assert input_field(step, 'if-no-files-found') == 'ignore'
+    assert input_field(step, 'retention-days') == '7'
+    path = input_field(step, 'path')
+    assert '${{ runner.temp }}/llm-tripwire/**/*.jsonl' in path
+    assert '${{ runner.temp }}/llm-hosts/server.log' in path
+    assert 'pytest-fast.xml' not in path
+
+
+
+
+@pytest.mark.parametrize('variant,accepted', [
+    ('flow-jobs', True), ('renamed-labels', True), ('reworded-glob-comment', True),
+    ('wrong-report-path', False), ('unguarded-upload', False),
+    ('duplicate-owner', False), ('missing-owner', False),
+    ('input-env-decoy', False), ('tripwire-report-leak', False),
+])
+def test_owned_fast_report_fields_keep_real_roles(tmp_path, monkeypatch, variant, accepted):
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('owned_fast_yaml', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    original = WORKFLOW.read_text()
+    source = reader.load_mapping(original)
+    owners = {'Upload fast-tier test results': 'fast_reports',
+              'Upload LLM tripwire evidence': 'tripwire_reports'}
+    job = source['jobs']['python-unit-tests-fast']
+    for step in job['steps']:
+        if step.get('name') in owners:
+            step['id'] = owners[step['name']]
+        if step.get('name', '').startswith('Run unit tests (batch '):
+            step['id'] = 'fast_tests'
+    upload = next(step for step in job['steps'] if step.get('id') == 'fast_reports')
+    tripwire = next(step for step in job['steps'] if step.get('id') == 'tripwire_reports')
+    if variant == 'renamed-labels':
+        for i, step in enumerate(job['steps']):
+            step['name'] = 'Owned display ' + str(i)
+    elif variant == 'wrong-report-path':
+        upload['with']['path'] = '${{ runner.temp }}/unrelated.xml'
+    elif variant == 'unguarded-upload':
+        upload['if'] = 'success()'
+    elif variant == 'duplicate-owner':
+        job['steps'].append(dict(upload))
+    elif variant == 'missing-owner':
+        upload.pop('id')
+    elif variant == 'input-env-decoy':
+        upload['with'].pop('if-no-files-found')
+        upload['env'] = {'if-no-files-found': 'error'}
+    elif variant == 'tripwire-report-leak':
+        tripwire['with']['path'] += '\n${{ runner.temp }}/pytest-fast.xml'
+    path = tmp_path / 'workflow.yml'
+    if variant == 'reworded-glob-comment':
+        # Same shipped shell command, only its explanatory comment changes.
+        original = original.replace('set -f  # word-split $TEST_FILES without glob expansion',
+                                    'set -f  # preserve literal filenames')
+        path.write_text(original)
+    else:
+        path.write_text(json.dumps(source))
+    monkeypatch.setitem(globals(), 'WORKFLOW', path)
+    def verify():
+        test_retention_is_strict_and_eligible_after_test_failure()
+        test_generated_and_uploaded_report_paths_match_without_changing_pytest_status()
+        test_artifact_names_separate_shards_jobs_and_attempts()
+        test_retention_keeps_tripwire_publication_separate()
+    if accepted:
+        verify()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            verify()

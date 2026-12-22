@@ -479,6 +479,7 @@ jobs:
             --directory "$RUNNER_TEMP/llm-hosts"
 
       - name: Run unit tests (batch ${{ matrix.batch }})
+        id: fast_tests
         env:
           TEST_FILES: ${{ matrix.files }}
         run: |
@@ -588,6 +589,7 @@ jobs:
             --directory "$RUNNER_TEMP/llm-hosts"
 
       - name: Upload LLM tripwire evidence
+        id: tripwire_reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -601,6 +603,7 @@ jobs:
           retention-days: 7
 
       - name: Upload fast-tier test results
+        id: fast_reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
@@ -690,6 +693,17 @@ jobs:
             exit 0
           fi
           exit "$rc"
+
+      - name: Upload specialty test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-specialty-${{ github.job }}-${{ matrix.group }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pytest-sca.xml
+            ${{ runner.temp }}/guards-sca.json
+          retention-days: 7
+          if-no-files-found: error
 
   # Sandbox tier: tests doing real namespace/mount/seccomp
   # work. Gated on sandbox-related path changes only. Bounded xdist
@@ -810,7 +824,23 @@ jobs:
         run: |
           source $VENV_PATH/bin/activate
           python -m pytest -n 2 --dist loadfile -m "slow or integration" \
-            core/sandbox packages/exploit_feasibility
+            core/sandbox packages/exploit_feasibility \
+            --junitxml="$RUNNER_TEMP/pytest-sandbox-native.xml"
+
+      - name: Upload specialty test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-specialty-${{ github.job }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pytest-sandbox.xml
+            ${{ runner.temp }}/guards-sandbox.json
+            ${{ runner.temp }}/pytest-sandbox-emulated.xml
+            ${{ runner.temp }}/guards-sandbox-emulated.json
+            ${{ runner.temp }}/pytest-sandbox-native.xml
+            ${{ runner.temp }}/guards-sandbox-native.json
+          retention-days: 7
+          if-no-files-found: error
 
   # macOS sandbox tier: runs the same core/sandbox/tests on a real Darwin
   # host so the darwin_only enforcement tests (sandbox-exec write-blocking,
@@ -1094,10 +1124,26 @@ jobs:
       - name: Run exploit_feasibility slow/integration tier
         if: needs.changes.outputs.sandbox != 'true'
         env:
+          RAPTOR_PYTEST_GUARD_REPORT: ${{ runner.temp }}/guards-exploit-native.json
+          RAPTOR_PYTEST_GUARD_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-exploit-native
           RAPTOR_MAX_TEST_SECONDS: ""
         run: |
           source $VENV_PATH/bin/activate
-          python -m pytest -n 2 --dist loadfile -m "slow or integration" packages/exploit_feasibility
+          python -m pytest -n 2 --dist loadfile -m "slow or integration" packages/exploit_feasibility \
+            --junitxml="$RUNNER_TEMP/pytest-exploit-native.xml"
+
+      - name: Upload specialty test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-specialty-${{ github.job }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pytest-exploit.xml
+            ${{ runner.temp }}/guards-exploit.json
+            ${{ runner.temp }}/pytest-exploit-native.xml
+            ${{ runner.temp }}/guards-exploit-native.json
+          retention-days: 7
+          if-no-files-found: error
 
   # source_intel tier: Coccinelle-driven memory-corruption evidence.
   # The real-spatch E2E (test_e2e_real_spatch_* etc.) are
