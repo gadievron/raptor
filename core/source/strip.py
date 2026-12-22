@@ -55,6 +55,8 @@ def strip_comments(text: str, filename: str) -> str:
     suffix = Path(filename).suffix.lower()
     if suffix in (".py", ".pyw"):
         return strip_python_comments(text)
+    if suffix == ".rs":
+        return _strip_c_comment_spans(text, "", nested_blocks=True)
     if suffix in C_FAMILY_SUFFIXES:
         return strip_c_comments(text)
     if suffix in (".sh", ".bash", ".zsh"):
@@ -142,9 +144,10 @@ def blank_c_noncode(content: str, *, allow_digit_separators: bool = False) -> st
 
 
 _C_NONCODE_START_RE = re.compile(r"[\"']|/\*|//")
+_RUST_BLOCK_BOUNDARY_RE = re.compile(r"/\*|\*/")
 
 
-def _strip_c_comment_spans(text: str, comment_replacement: str) -> str:
+def _strip_c_comment_spans(text: str, comment_replacement: str, *, nested_blocks: bool = False) -> str:
     """Skip quoted literals and copy spans only around actual comments."""
     out: list[str] = []
     i = 0
@@ -187,8 +190,22 @@ def _strip_c_comment_spans(text: str, comment_replacement: str) -> str:
         if has_replacement:
             out.append(comment_replacement)
         if marker == "/*":
-            end = text.find("*/", start + 2)
-            i = n if end < 0 else end + 2
+            if nested_blocks:
+                # Rust block comments nest. Quotes inside a comment do not
+                # alter delimiter depth; every search resumes after its token.
+                level = 1
+                i = start + 2
+                while level:
+                    boundary = _RUST_BLOCK_BOUNDARY_RE.search(text, i)
+                    if boundary is None:
+                        i = n
+                        break
+                    token = boundary.group()
+                    i = boundary.end()
+                    level += 1 if token == "/*" else -1
+            else:
+                end = text.find("*/", start + 2)
+                i = n if end < 0 else end + 2
         else:
             end = text.find("\n", start + 2)
             i = n if end < 0 else end
