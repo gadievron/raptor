@@ -419,6 +419,54 @@ def _macro_parameter_bindings(params: str) -> frozenset[str] | None:
     return frozenset(names)
 
 
+def _macro_replacement_identifiers(body: str) -> set[str] | None:
+    """Closed ordinary C replacement-token view, never expansion.
+
+    Unsupported translation/prefix/suffix syntax keeps the old lexical view.
+    Mask with spaces so separated identifiers never become a new token.
+    """
+    if (type(body) is not str or len(body) > 65536 or not body.isascii()
+            or '??' in body or '\\u' in body or '\\U' in body
+            or '\\\n' in body or '\\\r' in body):
+        return None
+    masked = list(body)
+    i = 0
+    while i < len(body):
+        start = i
+        if body.startswith('//', i):
+            end = body.find('\n', i + 2)
+            i = len(body) if end < 0 else end
+        elif body.startswith('/*', i):
+            end = body.find('*/', i + 2)
+            if end < 0:
+                return None
+            i = end + 2
+        elif body[i] in ('"', "'"):
+            # C/C++ encoded/raw literals and UDLs need a separate token proof.
+            if i and (body[i - 1].isalnum() or body[i - 1] == '_'):
+                return None
+            quote = body[i]
+            i += 1
+            while i < len(body) and body[i] != quote:
+                if body[i] in '\r\n':
+                    return None
+                if body[i] == '\\':
+                    i += 1
+                    if i >= len(body) or body[i] in '\r\n':
+                        return None
+                i += 1
+            if i >= len(body):
+                return None
+            i += 1
+            if i < len(body) and (body[i].isalnum() or body[i] == '_'):
+                return None
+        else:
+            i += 1
+            continue
+        masked[start:i] = ' ' * (i - start)
+    return set(_MACRO_IDENT_RE.findall(''.join(masked)))
+
+
 def resolve_macros(
     target_path: Path,
     source: str,
@@ -459,7 +507,10 @@ def resolve_macros(
         resolved[name] = (display, body, depth)
 
         if depth < max_depth:
-            body_idents = set(_MACRO_IDENT_RE.findall(body)) - _SKIP_IDENTS_C
+            replacement_idents = _macro_replacement_identifiers(body)
+            body_idents = (set(_MACRO_IDENT_RE.findall(body))
+                           if replacement_idents is None else replacement_idents)
+            body_idents -= _SKIP_IDENTS_C
             bound_params = _macro_parameter_bindings(params)
             if bound_params is not None:
                 body_idents -= bound_params
