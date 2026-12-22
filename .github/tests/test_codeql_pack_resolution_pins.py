@@ -13,10 +13,10 @@ target-repo-derived path ever reaches ``--search-path``,
 
 This pin freezes the dispatch surface: every QUOTED occurrence of
 those flag spellings (string literals — the lines that can actually
-put the flag on a command) in runtime Python under core/ and
-packages/ is enumerated below with its value provenance. Prose and
-docstring mentions are deliberately not pinned. A new or moved quoted
-site fails the test, forcing the author to confirm the value cannot
+put the flag on a command) in the shared runtime Python universe (including dev scripts)
+is enumerated below with its value provenance. Python comments
+and docstrings are excluded when syntax is understood; unknown syntax
+retains the original quoted-line scan. New or changed quoted code fails, forcing the author to confirm the value cannot
 be target-repo-derived before extending the registry — the moment one
 is, the trust gate's accepted walk boundaries (symlinked dirs, dotted
 dirs) stop being moot and need a matching lane first.
@@ -24,17 +24,26 @@ dirs) stop being moot and need a matching lane first.
 
 from __future__ import annotations
 
+import ast
+import io
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+import tokenize
+
+import pytest
 
 _REPO = Path(__file__).resolve().parents[2]
-_SCAN_ROOTS = (_REPO / "core", _REPO / "packages")
+_spec = spec_from_file_location("codeql_runtime_sources", _REPO / ".github/scripts/runtime_universe.py")
+assert _spec is not None and _spec.loader is not None
+_runtime_universe = module_from_spec(_spec)
+_spec.loader.exec_module(_runtime_universe)
 
 _FLAGS = ("--additional-packs", "--search-path", "--codescanning-config")
 # A quoted occurrence: the flag spelling immediately preceded by a
 # quote character (plain or f-string literal) — the dispatch surface.
 _QUOTED = tuple(q + f for f in _FLAGS for q in ('"', "'"))
 
-# (path relative to repo, exact stripped line) — the complete allowed
+# (path relative to repo, stripped code line with comments/docstrings elided) — the allowed
 # set, each with verified value provenance:
 #   - query_runner search_dir: agent-staged model packs under the
 #     run's out_dir (agent.py additional_model_packs staging)
@@ -100,14 +109,49 @@ def _runtime_sources() -> list[Path]:
     return out
 
 
+def _quoted_flag_lines(text: str) -> set[str]:
+    """Keep the quoted-line contract, excluding Python comments/docstrings."""
+    legacy = {line.strip() for line in text.splitlines() if any(q in line for q in _QUOTED)}
+    if not legacy:
+        return set()
+    try:
+        tree = ast.parse(text)
+        comments = [token for token in tokenize.generate_tokens(io.StringIO(text).readline)
+                    if token.type == tokenize.COMMENT]
+    except (SyntaxError, tokenize.TokenError):
+        # Unknown syntax must not hide a flag the original census would find.
+        return legacy
+    lines = text.split('\n')
+    masked = [bytearray(line.encode('utf-8')) for line in lines]
+
+    def erase(start, end):
+        # AST columns count UTF-8 bytes. NUL is absent from valid Python source;
+        # marking first and deleting last keeps overlapping spans stable.
+        for row in range(start[0] - 1, end[0]):
+            left = start[1] if row == start[0] - 1 else 0
+            right = end[1] if row == end[0] - 1 else len(masked[row])
+            masked[row][left:right] = b'\0' * (right - left)
+
+    for token in comments:
+        start = (token.start[0], len(lines[token.start[0] - 1][:token.start[1]].encode('utf-8')))
+        end = (token.end[0], len(lines[token.end[0] - 1][:token.end[1]].encode('utf-8')))
+        erase(start, end)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+                value = first.value
+                erase((value.lineno, value.col_offset), (value.end_lineno, value.end_col_offset))
+    code = '\n'.join(line.replace(b'\0', b'').decode('utf-8') for line in masked)
+    return {line.strip() for line in code.splitlines() if any(q in line for q in _QUOTED)}
+
+
 def test_quoted_pack_resolution_flag_sites_are_pinned():
     found = set()
     for path in _runtime_sources():
         rel = str(path.relative_to(_REPO))
-        for ln in path.read_text(encoding="utf-8",
-                                 errors="replace").splitlines():
-            if any(q in ln for q in _QUOTED):
-                found.add((rel, ln.strip()))
+        text = path.read_text(encoding="utf-8", errors="replace")
+        found.update((rel, line) for line in _quoted_flag_lines(text))
     new = found - _PINNED
     gone = _PINNED - found
     assert not new and not gone, (
@@ -115,8 +159,96 @@ def test_quoted_pack_resolution_flag_sites_are_pinned():
         "must prove their value is NOT target-repo-derived (then "
         "extend the registry with the provenance note); repo-derived "
         "values reopen the trust gate's accepted walk boundaries as "
-        "real bypasses. A moved/reworded pinned line just needs "
+        "real bypasses. A changed code line or file location needs "
         "re-pinning.\n"
         + (f"new/moved: {sorted(new)}\n" if new else "")
         + (f"missing:   {sorted(gone)}\n" if gone else "")
     )
+
+
+@pytest.fixture
+def owned_census(tmp_path, monkeypatch):
+    root = tmp_path / 'repo'
+    (root / 'core').mkdir(parents=True)
+    source = root / 'core/owned.py'
+    monkeypatch.setitem(globals(), '_REPO', root)
+
+    def check(text, pinned=()):
+        source.write_text(text)
+        monkeypatch.setitem(globals(), '_PINNED', {('core/owned.py', line) for line in pinned})
+        test_quoted_pack_resolution_flag_sites_are_pinned()
+
+    return check
+
+
+@pytest.mark.parametrize('text', [
+    '# Explain "--additional-packs" without constructing an argument.\n',
+    '\'\'\'Use "--search-path" as documentation.\'\'\'\n',
+    'def f():\n    """Use \"--codescanning-config\" in prose."""\n    return []\n',
+    'class C:\n    """Use \"--search-path\" in prose."""\n    value = 1\n',
+    'async def f():\n    """Use \"--additional-packs\" in prose."""\n    return []\n',
+    '(\'\'\'Use "--search-path".\'\'\' " More documentation.")\n',
+])
+def test_prose_does_not_require_a_pack_flag_registry_entry(owned_census, text):
+    owned_census(text)
+
+
+@pytest.mark.parametrize('name', ['argv', 'δ'])
+def test_inline_comment_does_not_change_reviewed_pack_flag_code(owned_census, name):
+    code = name + ' = ["--search-path", "cache#fragment"]'
+    owned_census(code + ' # Explain "--additional-packs" here.\n', [code])
+
+
+@pytest.mark.parametrize('text', [
+    'argv = ["--additional-packs", root]\n',
+    'argv = [b"--search-path", root]\n',
+    'argv = [f"--codescanning-config={root}"]\n',
+    'script = \'\'\'--search-path\nowned\'\'\'\n',
+    'def f(): "Documentation"; return ["--search-path", root]\n',
+    'script = \'\'\'# "--codescanning-config"\nowned\'\'\'\n',
+])
+def test_runtime_data_flag_strings_still_require_review(owned_census, text):
+    with pytest.raises(AssertionError):
+        owned_census(text)
+
+
+def test_changed_pack_flag_value_code_still_requires_review(owned_census):
+    code = 'argv = ["--search-path", reviewed_root]'
+    owned_census(code + '\n', [code])
+    with pytest.raises(AssertionError):
+        owned_census(code.replace('reviewed_root', 'target_repo') + '\n', [code])
+
+
+def test_removed_reviewed_pack_flag_site_still_fails(owned_census):
+    with pytest.raises(AssertionError):
+        owned_census('value = 1\n', ['argv = ["--search-path", reviewed_root]'])
+
+
+def test_unparseable_source_keeps_legacy_quoted_flag_detection(owned_census):
+    with pytest.raises(AssertionError):
+        owned_census('argv = ["--search-path", root\n')
+
+
+@pytest.mark.parametrize('doc', ['Use "--additional-packs".', 'π: longer documentation about "--codescanning-config".'])
+def test_unicode_inline_docstring_does_not_change_reviewed_runtime_code(owned_census, doc):
+    code = 'def δ(): ; return ["--search-path", root]'
+    owned_census(f'def δ(): {doc!r}; return ["--search-path", root]\n', [code])
+
+
+def test_existing_reviewed_public_producer_lines_are_preserved():
+    # Deliberately only already-enumerated public modules, not a local corpus walk.
+    for rel in sorted({rel for rel, line in _PINNED}):
+        path = _REPO / rel
+        assert path.is_file() and not path.is_symlink()
+        found = _quoted_flag_lines(path.read_text(encoding='utf-8', errors='replace'))
+        assert found == {line for source, line in _PINNED if source == rel}, rel
+
+
+
+
+
+
+
+
+
+
