@@ -237,3 +237,110 @@ def test_successful_read_closes_owned_descriptor(window, captured, monkeypatch):
     assert len(descriptors) == 2
     with pytest.raises(OSError):
         original_fstat(descriptors[0])
+
+
+def _history_input_facts(history, metadata):
+    return [(path.read_bytes(), path.stat().st_dev, path.stat().st_ino)
+            for path in (history, metadata)]
+
+
+@pytest.mark.parametrize('operation', ['snapshot-history', 'extract-history', 'extract-metadata'])
+def test_history_hardlink_output_cannot_overwrite_input(window, captured, operation):
+    history, metadata, output = captured
+    source = metadata if operation == 'extract-metadata' else history
+    output.hardlink_to(source)
+    before = _history_input_facts(history, metadata)
+    error = None
+    try:
+        if operation == 'snapshot-history':
+            window.snapshot(history, output)
+        else:
+            window.extract(history, metadata, output)
+    except ValueError as caught:
+        error = caught
+    assert _history_input_facts(history, metadata) == before
+    assert output.stat().st_ino == source.stat().st_ino
+    assert error is not None and 'must not overwrite' in str(error)
+
+
+@pytest.mark.parametrize('operation', ['snapshot-history', 'extract-history', 'extract-metadata'])
+def test_history_symlink_output_refusal_keeps_input_identity(window, captured, operation):
+    history, metadata, output = captured
+    source = metadata if operation == 'extract-metadata' else history
+    output.symlink_to(source)
+    before = _history_input_facts(history, metadata)
+    with pytest.raises(ValueError, match='must not overwrite'):
+        if operation == 'snapshot-history':
+            window.snapshot(history, output)
+        else:
+            window.extract(history, metadata, output)
+    assert _history_input_facts(history, metadata) == before
+
+
+@pytest.mark.parametrize('operation', ['snapshot', 'extract'])
+def test_history_equal_bytes_on_distinct_inode_are_not_aliases(window, captured, operation):
+    history, metadata, output = captured
+    source = history if operation == 'snapshot' else metadata
+    output.write_bytes(source.read_bytes())
+    assert output.stat().st_ino != source.stat().st_ino
+    before = _history_input_facts(history, metadata)
+    if operation == 'snapshot':
+        window.snapshot(history, output)
+        assert json.loads(output.read_text())['size'] == len(history.read_bytes())
+    else:
+        window.extract(history, metadata, output)
+        assert output.read_bytes() == _NEW
+    assert _history_input_facts(history, metadata) == before
+
+
+@pytest.mark.parametrize('operation', ['snapshot', 'extract'])
+def test_history_alias_metadata_error_refuses_before_write(window, captured, monkeypatch, operation):
+    history, metadata, output = captured
+    before = _history_input_facts(history, metadata)
+    samefile = Path.samefile
+    error = PermissionError('owned output identity unavailable')
+    def unavailable(self, other):
+        if self == output:
+            raise error
+        return samefile(self, other)
+    monkeypatch.setattr(Path, 'samefile', unavailable)
+    with pytest.raises(PermissionError) as seen:
+        if operation == 'snapshot':
+            window.snapshot(history, output)
+        else:
+            window.extract(history, metadata, output)
+    assert seen.value is error
+    assert not output.exists()
+    assert _history_input_facts(history, metadata) == before
+
+
+@pytest.mark.parametrize('operation', ['snapshot', 'extract'])
+@pytest.mark.parametrize('stop', [KeyboardInterrupt, SystemExit])
+def test_history_alias_protected_stop_preserves_identity(window, captured, monkeypatch, operation, stop):
+    history, metadata, output = captured
+    before = _history_input_facts(history, metadata)
+    samefile = Path.samefile
+    error = stop('owned output identity interruption')
+    def interrupted(self, other):
+        if self == output:
+            raise error
+        return samefile(self, other)
+    monkeypatch.setattr(Path, 'samefile', interrupted)
+    with pytest.raises(stop) as seen:
+        if operation == 'snapshot':
+            window.snapshot(history, output)
+        else:
+            window.extract(history, metadata, output)
+    assert seen.value is error
+    assert not output.exists()
+    assert _history_input_facts(history, metadata) == before
+
+
+def test_history_cli_hardlink_refusal_preserves_original(window, captured, capsys):
+    history, metadata, output = captured
+    output.hardlink_to(history)
+    before = _history_input_facts(history, metadata)
+    result = window.main(['snapshot', str(history), str(output)])
+    assert _history_input_facts(history, metadata) == before
+    assert result == 1
+    assert 'must not overwrite history' in capsys.readouterr().err

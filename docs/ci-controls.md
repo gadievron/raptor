@@ -298,6 +298,8 @@ selected for their event.
 
 - **Reporting-command source census** excludes test directories relative to the scanned checkout, so a parent directory named `tests` does not hide runtime declarations. Existing test filenames, source roots and bounded report-registration evidence stay unchanged. It parses command source without importing it and does not prove runtime dispatch.
 
+- **APT history output custody** — [`apt_history_window.py`](../.github/scripts/apt_history_window.py) refuses output paths that alias protected history or snapshot inputs by resolved name or inode, including hardlinks. New outputs and equal-content files on distinct inodes remain supported. Other identity-check errors stop before writing; protected interruptions propagate. This is a pre-write check, not protection against concurrent path replacement.
+
 ## Cache identities and fallback behavior
 
 Caches accelerate setup; a failed restore must leave the checks runnable.
