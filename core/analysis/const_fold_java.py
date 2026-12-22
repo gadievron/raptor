@@ -1242,7 +1242,8 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
                "Double": "java.lang.Double", "Character": "java.lang.Character",
                "URLEncoder": "java.net.URLEncoder", "Base64": "java.util.Base64",
                "Pattern": "java.util.regex.Pattern", "Matcher": "java.util.regex.Matcher", "UUID": "java.util.UUID", "URI": "java.net.URI",
-               "StandardCharsets": "java.nio.charset.StandardCharsets"}
+               "StandardCharsets": "java.nio.charset.StandardCharsets",
+               "Duration": "java.time.Duration"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1666,6 +1667,36 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method == "toString" and obj.type == "method_invocation":
+        factory_name = obj.child_by_field_name("name")
+        factory_owner = obj.child_by_field_name("object")
+        factory_args = obj.child_by_field_name("arguments")
+        units = {b"ofSeconds": "S", b"ofMinutes": "M", b"ofHours": "H"}
+        if (factory_name is not None and factory_name.text in units
+                and factory_owner is not None and factory_args is not None
+                and _indexed_static_receiver_clear(
+                    obj, factory_owner, factory_args, ext, "Duration")):
+            if (node.has_error or args_node is None or args_node.has_error
+                    or any(arg.type not in {"line_comment", "block_comment"}
+                           for arg in args)):
+                return _REFUSE
+            inputs = [arg for arg in factory_args.named_children
+                      if arg.type not in {"line_comment", "block_comment"}]
+            if (len(inputs) != 1 or inputs[0].has_error
+                    or inputs[0].type != "decimal_integer_literal"):
+                return _REFUSE
+            raw = inputs[0].text
+            if (not isinstance(raw, bytes) or not 1 <= len(raw) <= 2
+                    or any(byte not in b"0123456789" for byte in raw)
+                    or (len(raw) > 1 and raw[0] == 48)):
+                return _REFUSE
+            amount = int(raw)
+            if amount > 59:
+                return _REFUSE
+            # Only ISO text for this closed unit/range, never a Duration value.
+            if amount == 0:
+                return "PT0S"
+            return "PT" + str(amount) + units[factory_name.text]
     # Content projection only: the authentic field owner is proved using
     # its actual AST nodes. No Charset object or synthetic call is folded.
     if method == "name" and obj.type == "field_access":
