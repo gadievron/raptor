@@ -21,6 +21,10 @@ spec = importlib.util.spec_from_file_location('ci_cache_keys', SCRIPTS / 'ci_cac
 cache = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cache)
 
+yaml_spec = importlib.util.spec_from_file_location('ci_workflow_source', SCRIPTS / 'ci_workflow_yaml.py')
+workflow_source = importlib.util.module_from_spec(yaml_spec)
+yaml_spec.loader.exec_module(workflow_source)
+
 HOST = dict(system='Linux', machine='x86_64', release={'ID': 'ubuntu', 'VERSION_ID': '24.04'},
             libc=['glibc', '2.39'], image_os='ubuntu24', image_version='20261101.1')
 PYTHON = dict(implementation='cpython', version='3.14.4', cache_tag='cpython-314',
@@ -176,6 +180,8 @@ def test_cli_outputs_are_small_and_the_week_does_not_affect_venv_identity(repo, 
     assert len(output.read_bytes()) < 512
 
 
+
+
 def test_all_assembled_venv_producers_and_consumers_use_the_same_helper():
     files = [ROOT / '.github/workflows/tests.yml', ROOT / '.github/actions/setup-venv/action.yml']
     count = 0
@@ -210,6 +216,7 @@ def test_native_tool_cache_is_platform_scoped_refreshes_weekly_and_can_miss():
         assert re.search(r'^          ref: ' + pin + r'$', checkout, re.M)
         assert 'persist-credentials: false' in checkout
     assert 'ref: ${{ steps.codeql_identity.outputs.libraries_ref }}' not in workflow
+
 
 
 def test_bytecode_restores_are_optional_and_prefix_hits_validate_entries():
@@ -348,3 +355,212 @@ def test_cli_includes_selected_install_method_in_the_exact_key(repo, monkeypatch
     values = dict(line.split('=', 1) for line in output.read_text().splitlines())
     assert values['key'] == key(repo, install_method='sync')
     assert values['key'] != key(repo)
+
+
+@pytest.mark.parametrize('consumers,fault', [(1, None), (4, None),
+                                          (1, 'wrong-key'), (0, None),
+                                          (1, 'missing-producer')])
+def test_venv_wiring_contract_has_no_consumer_population_quota(tmp_path, monkeypatch, consumers, fault):
+    paths = [tmp_path / '.github/workflows/tests.yml',
+             tmp_path / '.github/actions/setup-venv/action.yml']
+    identity = ('      - name: Compute identity\n        id: venv-key\n'
+                '        run: python3 .github/scripts/ci_cache_key.py\n')
+    cache_step = ('      - name: Restore owned cache\n        uses: actions/cache/restore@owned\n'
+                  '        with:\n          path: ${{ env.VENV_PATH }}\n'
+                  '          key: ${{ steps.venv-key.outputs.key }}\n')
+    if fault == 'wrong-key':
+        cache_step = cache_step.replace('steps.venv-key.outputs.key', 'steps.other.outputs.key')
+    if fault == 'missing-producer':
+        identity = ''
+    for index, path in enumerate(paths):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        header = 'jobs:\n  owned:\n    steps:\n' if index == 0 else 'runs:\n  using: composite\n  steps:\n'
+        text = header + identity + cache_step * consumers
+        if index == 1:
+            text += '      - name: Export arguments\n        env:\n          VENV_CACHE_EXPORT_ARGS: ${{ inputs.uv-export-extra-args }}\n'
+        path.write_text(text)
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    if fault or not consumers:
+        with pytest.raises(AssertionError):
+            test_all_assembled_venv_producers_and_consumers_use_the_same_helper()
+    else:
+        test_all_assembled_venv_producers_and_consumers_use_the_same_helper()
+
+
+@pytest.mark.parametrize('missing', ['producer-id', 'helper-command'])
+@pytest.mark.parametrize('source_index', [0, 1])
+def test_venv_consumer_requires_its_own_job_identity_producer(tmp_path, monkeypatch, missing, source_index):
+    paths = ['.github/workflows/tests.yml', '.github/actions/setup-venv/action.yml']
+    for index, name in enumerate(paths):
+        text = (ROOT / name).read_text()
+        if index == source_index:
+            if missing == 'producer-id':
+                text = text.replace('id: venv-key', 'id: unrelated-owned-id', 1)
+            else:
+                text = text.replace('run: python3 .github/scripts/ci_cache_key.py',
+                                    'run: echo inert source fixture', 1)
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    with pytest.raises(AssertionError):
+        test_all_assembled_venv_producers_and_consumers_use_the_same_helper()
+
+
+@pytest.mark.parametrize('jobs,fault', [(1, None), (2, None), (3, None),
+                                     (2, 'cache-key'), (2, 'checksum'),
+                                     (2, 'library-ref'), (2, 'credentials'), (0, None)])
+def test_codeql_wiring_contract_has_no_job_population_quota(tmp_path, monkeypatch, jobs, fault):
+    text, pin = _owned_codeql_workflow(jobs)
+    if fault == 'cache-key':
+        text = text.replace('steps.codeql_identity.outputs.key', 'steps.other.outputs.key')
+    elif fault == 'checksum':
+        text = text.replace('steps.codeql_identity.outputs.sha256', 'steps.other.outputs.sha256')
+    elif fault == 'library-ref':
+        text = text.replace('ref: ' + pin, 'ref: ' + '0' * 40)
+    elif fault == 'credentials':
+        text = text.replace('persist-credentials: false', 'persist-credentials: true')
+    target = tmp_path / '.github/workflows/nightly.yml'
+    target.parent.mkdir(parents=True)
+    target.write_text(text)
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    if fault or not jobs:
+        with pytest.raises(AssertionError):
+            test_native_tool_cache_is_platform_scoped_refreshes_weekly_and_can_miss()
+    else:
+        test_native_tool_cache_is_platform_scoped_refreshes_weekly_and_can_miss()
+
+
+@pytest.mark.parametrize('missing', ['producer-id', 'helper-command', 'checksum', 'library'])
+def test_each_codeql_job_keeps_its_own_identity_and_library_contract(tmp_path, monkeypatch, missing):
+    text = (ROOT / '.github/workflows/nightly.yml').read_text()
+    if missing == 'producer-id':
+        text = text.replace('id: codeql_identity', 'id: unrelated-owned-id', 1)
+    elif missing == 'helper-command':
+        text = text.replace('run: python3 .github/scripts/ci_cache_key.py --kind codeql',
+                            'run: echo inert source fixture', 1)
+    elif missing == 'checksum':
+        text = text.replace('CODEQL_SHA256: ${{ steps.codeql_identity.outputs.sha256 }}',
+                            'UNRELATED: owned', 1)
+    else:
+        text = text.replace('repository: github/codeql', 'repository: example/owned', 1)
+    path = tmp_path / '.github/workflows/nightly.yml'
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    with pytest.raises(AssertionError):
+        test_native_tool_cache_is_platform_scoped_refreshes_weekly_and_can_miss()
+
+
+def _owned_codeql_workflow(jobs):
+    pin = json.loads((SCRIPTS / 'codeql-cli.json').read_text())['libraries_ref']
+    text = ('jobs:\n  apt:\n    steps:\n'
+            '      - name: Restore apt toolchain cache\n        continue-on-error: true\n'
+            '        env:\n          APT_CACHE_USABLE: owned\n'
+            '        with:\n          key: ${{ steps.native_venv.outputs.platform-key }}-${{ steps.native_venv.outputs.week }}\n'
+            '        run: |\n          [[ "$APT_CACHE_USABLE" == true ]] && ls\n'
+            '      - name: Install binary-analysis\n        run: echo inert source fixture\n')
+    codeql = ("    steps:\n"
+              "      - name: Read identity\n        id: codeql_identity\n"
+              "        run: python3 .github/scripts/ci_cache_key.py --kind codeql\n"
+              "      - name: Restore CodeQL\n        uses: actions/cache/restore@owned\n"
+              "        with:\n          path: ${{ runner.temp }}/java-log-codeql\n"
+              "          key: ${{ steps.codeql_identity.outputs.key }}\n"
+              "      - name: Install CodeQL CLI\n        env:\n"
+              "          CODEQL_VERSION: ${{ steps.codeql_identity.outputs.version }}\n"
+              "          CODEQL_SHA256: ${{ steps.codeql_identity.outputs.sha256 }}\n"
+              "        run: echo inert source fixture\n"
+              "      - name: Save CodeQL\n        uses: actions/cache/save@owned\n"
+              "        with:\n          path: ${{ runner.temp }}/java-log-codeql\n"
+              "          key: ${{ steps.codeql_identity.outputs.key }}\n"
+              "      - name: Checkout matching libraries\n        uses: actions/checkout@owned\n"
+              "        with:\n          repository: github/codeql\n          ref: " + pin + "\n"
+              "          persist-credentials: false\n")
+    text += ''.join(f'  owned-{index}:\n' + codeql for index in range(jobs))
+    return text, pin
+
+
+def _owned_cache_input_mapping(layout, path, key):
+    start = '        with:\n'
+    path_line = '          path: ' + path + '\n'
+    key_line = '          key: ' + key + '\n'
+    if layout == 'flow':
+        return '        with: {path: "' + path + '", key: "' + key + '"}\n'
+    if layout == 'quoted':
+        return '        "with":\n          "path": "' + path + '"\n          "key": "' + key + '"\n'
+    if layout == 'indented':
+        return start + '  ' + path_line + '  ' + key_line
+    if layout == 'key-first':
+        return start + key_line + path_line
+    if layout == 'extra-input-between':
+        return start + path_line + '          enableCrossOsArchive: false\n' + key_line
+    if layout == 'blank-line-between':
+        return start + path_line + '\n' + key_line
+    if layout == 'wrong-key':
+        return start + path_line + '          key: wrong-owner\n'
+    if layout == 'missing-key':
+        return start + path_line
+    if layout == 'duplicate-key':
+        return start + path_line + key_line + '          key: wrong-owner\n'
+    if layout == 'env-decoy':
+        return '        env:\n' + path_line + key_line
+    if layout == 'script-decoy':
+        return '        run: |\n' + path_line + key_line
+    assert layout == 'outside-input-key'
+    return start + path_line + '        key: ' + key + '\n'
+
+
+@pytest.mark.parametrize('source_index', [0, 1])
+@pytest.mark.parametrize('layout,accepted', [
+    ('flow', True), ('quoted', True), ('indented', True),
+    ('key-first', True), ('extra-input-between', True), ('blank-line-between', True),
+    ('wrong-key', False), ('missing-key', False), ('duplicate-key', False),
+    ('env-decoy', False), ('script-decoy', False), ('outside-input-key', False),
+])
+def test_venv_key_wiring_uses_same_step_inputs_not_adjacent_lines(tmp_path, monkeypatch, source_index, layout, accepted):
+    identity = ('      - name: Compute identity\n        id: venv-key\n'
+                '        run: python3 .github/scripts/ci_cache_key.py\n')
+    expected_path = '${{ env.VENV_PATH }}'
+    expected_key = '${{ steps.venv-key.outputs.key }}'
+    normal = '        with:\n          path: ' + expected_path + '\n          key: ' + expected_key + '\n'
+    names = ['.github/workflows/tests.yml', '.github/actions/setup-venv/action.yml']
+    for index, name in enumerate(names):
+        mapping = _owned_cache_input_mapping(layout, expected_path, expected_key) if index == source_index else normal
+        header = 'jobs:\n  owned:\n    steps:\n' if index == 0 else 'runs:\n  using: composite\n  steps:\n'
+        source = header + identity + '      - name: Owned cache\n        uses: actions/cache/restore@owned\n' + mapping
+        if index == 1:
+            source += '      - name: Arguments\n        env:\n          VENV_CACHE_EXPORT_ARGS: ${{ inputs.uv-export-extra-args }}\n'
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source)
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    if accepted:
+        test_all_assembled_venv_producers_and_consumers_use_the_same_helper()
+    else:
+        with pytest.raises(AssertionError):
+            test_all_assembled_venv_producers_and_consumers_use_the_same_helper()
+
+
+@pytest.mark.parametrize('layout,accepted', [
+    ('flow', True), ('quoted', True), ('indented', True),
+    ('key-first', True), ('extra-input-between', True), ('blank-line-between', True),
+    ('wrong-key', False), ('missing-key', False), ('duplicate-key', False), ('outside-input-key', False),
+])
+def test_codeql_key_wiring_uses_same_step_inputs_not_adjacent_lines(tmp_path, monkeypatch, layout, accepted):
+    source, _ = _owned_codeql_workflow(1)
+    expected_path = '${{ runner.temp }}/java-log-codeql'
+    expected_key = '${{ steps.codeql_identity.outputs.key }}'
+    normal = '        with:\n          path: ' + expected_path + '\n          key: ' + expected_key + '\n'
+    assert normal in source
+    source = source.replace(normal, _owned_cache_input_mapping(layout, expected_path, expected_key), 1)
+    target = tmp_path / '.github/workflows/nightly.yml'
+    target.parent.mkdir(parents=True)
+    target.write_text(source)
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    if accepted:
+        test_native_tool_cache_is_platform_scoped_refreshes_weekly_and_can_miss()
+    else:
+        with pytest.raises(AssertionError):
+            test_native_tool_cache_is_platform_scoped_refreshes_weekly_and_can_miss()
+
+
