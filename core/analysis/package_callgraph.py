@@ -112,7 +112,10 @@ from pathlib import Path
 from typing import Any
 
 from core.json import load_json, save_json
-from core.inventory.call_graph import _normalise_scoped_import_channel, _scoped_import_rows_match
+from core.inventory.call_graph import (
+    _SCOPED_IMPORT_CALL_CAP, _normalise_receiver_parameter,
+    _normalise_scoped_import_channel, _scoped_import_rows_match,
+)
 
 SCHEMA_VERSION = 1
 
@@ -596,6 +599,7 @@ class _DefRecord:
     end_line: int | None
     node: CallGraphNode
     nested_in_function: bool = False
+    strict_span: bool = False
     # Line span of the IMMEDIATE enclosing function when nested —
     # the only region where this def is a candidate runtime binding
     # for a bare-name call. None for non-nested defs.
@@ -621,6 +625,7 @@ class _FileFacts:
         default_factory=list)
     call_indices: list[int] = field(default_factory=list)
     receiver_unbound_calls: set[int] = field(default_factory=set)
+    receiver_parameters: dict[int, str] = field(default_factory=dict)
     scoped_import_calls: dict[int, dict] = field(default_factory=dict)
     scoped_import_loss: bool = False
     # (def line, decorator chains) per decorated def.
@@ -851,6 +856,9 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
         rec = _DefRecord(
             bare_name=bare, class_name=cls, line=line,
             end_line=end_line, node=node,
+            strict_span=(type(item.get("line_start")) is int
+                         and type(item.get("line_end")) is int
+                         and 0 < item["line_start"] <= item["line_end"] < 2 ** 31),
         )
         facts.defs.append(rec)
         facts.defs_by_bare.setdefault(bare, []).append(rec)
@@ -987,6 +995,7 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
             facts.dispatch_tables[str(tname)] = clean
 
     calls_raw = cg.get("calls")
+    named_count = 0
     for call_index, call in enumerate(calls_raw if isinstance(calls_raw, list) else []):
         if not isinstance(call, dict):
             continue
@@ -995,6 +1004,12 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
             continue
         if call.get("receiver_unbound", False) is not False:
             facts.receiver_unbound_calls.add(call_index)
+        if "receiver_parameter" in call:
+            named_count += 1
+            if named_count <= _SCOPED_IMPORT_CALL_CAP:
+                facts.receiver_unbound_calls.add(call_index)  # Pending until a matched row proves it.
+            else:
+                facts.scoped_import_loss = True
         facts.call_indices.append(call_index)
         facts.calls.append((
             asm.as_int(call.get("line")), chain,
@@ -1003,9 +1018,20 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
         ))
 
     scoped, _receipt, loss = _normalise_scoped_import_channel(cg)
-    facts.scoped_import_loss = loss
+    facts.scoped_import_loss |= loss
     facts.scoped_import_loss |= not _scoped_import_rows_match(scoped, calls_raw)
     facts.scoped_import_calls = {site["call_index"]: site for site in scoped}
+    if not facts.scoped_import_loss:
+        for site in scoped:
+            if site["import_target"] != "":
+                continue
+            raw = calls_raw[site["call_index"]]
+            parameter = _normalise_receiver_parameter(
+                raw.get("receiver_parameter"), raw.get("chain"),
+                raw.get("receiver_class"), raw.get("caller"), raw.get("line"))
+            if parameter is not None and raw.get("receiver_unbound", False) is False:
+                facts.receiver_parameters[site["call_index"]] = parameter
+                facts.receiver_unbound_calls.discard(site["call_index"])
     if facts.scoped_import_loss:
         asm.bump("malformed_facts")
         asm.mark_cap("scoped_import_facts")
@@ -1455,6 +1481,33 @@ class _EdgeSink:
             self.unresolved(facts, line, caller, chain, res.reason)
 
 
+def _resolve_named_receiver(
+    asm: _Assembler, facts: _FileFacts, parameter: str | None,
+    chain: list[str], receiver_class: str | None, caller: CallGraphNode,
+    caller_class: str | None, caller_name: str | None, line: int,
+) -> _Resolution:
+    """Consume only a matched fresh parameter fact, at convention tier."""
+    if (parameter is None or len(chain) != 2 or parameter != chain[0]
+            or receiver_class is None or caller_class != receiver_class
+            or caller is None or caller.kind != "function"):
+        return _Resolution(outcome="unresolved", reason=REASON_DYNAMIC_ATTRIBUTE)
+    records = facts.defs_by_bare.get(caller_name, ())
+    if not records or any(not record.strict_span for record in records):
+        return _Resolution(outcome="unresolved", reason=REASON_DYNAMIC_ATTRIBUTE)
+    containing = [record for record in records
+                  if record.line <= line <= record.end_line]
+    if (len(containing) != 1 or containing[0].nested_in_function
+            or containing[0].node.node_id != caller.node_id
+            or containing[0].class_name != receiver_class):
+        return _Resolution(outcome="unresolved", reason=REASON_DYNAMIC_ATTRIBUTE)
+    nodes, inherited = _find_method(asm, facts, receiver_class, chain[1])
+    if (len(nodes) != 1 or inherited or nodes[0].class_name != receiver_class
+            or nodes[0].file_path != facts.path):
+        return _Resolution(outcome="unresolved", reason=REASON_UNMATCHED_METHOD)
+    return _Resolution(outcome="edges", nodes=nodes,
+                       tier=TIER_RESOLVED_CONVENTION, kind=KIND_METHOD_CALL)
+
+
 def _emit_file_edges(asm: _Assembler, facts: _FileFacts,
                      sink: _EdgeSink) -> None:
     """Phase 4 per file: resolve every sanitised call site."""
@@ -1469,6 +1522,10 @@ def _emit_file_edges(asm: _Assembler, facts: _FileFacts,
             res = _Resolution(outcome="unresolved", reason=REASON_DYNAMIC_ATTRIBUTE)
         elif facts.scoped_import_loss:
             res = _Resolution(outcome="unresolved", reason=REASON_UNKNOWN_NAME)
+        elif receiver_class is not None and chain[0] not in ("self", "cls"):
+            res = _resolve_named_receiver(
+                asm, facts, facts.receiver_parameters.get(facts.call_indices[position]),
+                chain, receiver_class, caller, caller_class, caller_name, line)
         elif scoped is not None:
             target = scoped["import_target"]
             if target.startswith("."):
