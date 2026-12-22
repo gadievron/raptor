@@ -435,6 +435,18 @@ class JavaScriptExtractor:
     # reasonable bound while refusing pathological input (a single
     # 100 MB minified bundle would otherwise sit in this loop).
     _MAX_JS_LINE = 16 * 1024
+    _SINGLE_ARROW = re.compile(
+        r'^[ \t]*(?:export[ \t]+)?(?:const|let|var)[ \t]+'
+        r'([A-Za-z_$][\w$]{0,255})[ \t]*=[ \t]*(?:async[ \t]+)?'
+        r'[A-Za-z_$][\w$]{0,255}[ \t]*=>'
+    )
+
+    class _CodeEvents(list):
+        """Existing events plus private start-of-line lexical admission."""
+
+        def __init__(self):
+            super().__init__()
+            self.code_lines: set[int] = set()
 
     _REGEX_PREFIX = frozenset('=(:,;!&|?[~^{>%*/')
 
@@ -543,13 +555,15 @@ class JavaScriptExtractor:
         outside strings, template literals, comments and regex
         literals — the same skipping rules as :meth:`_find_end`,
         applied once instead of once per function."""
-        events: list[tuple[int, int]] = []
+        events = JavaScriptExtractor._CodeEvents()
         in_string: str | None = None
         in_regex = False
         in_block_comment = False
         prev_significant = '='
 
         for i, line in enumerate(lines):
+            if not (in_string is not None or in_regex or in_block_comment):
+                events.code_lines.add(i)
             j = 0
             while j < len(line):
                 ch = line[j]
@@ -617,7 +631,7 @@ class JavaScriptExtractor:
 
     @classmethod
     def _fill_line_ends(
-        cls, lines: list[str], functions: list[FunctionInfo],
+        cls, lines: list[str], functions: list[FunctionInfo], *, _events=None,
     ) -> None:
         """Post-pass: fill ``line_end`` for every function that lacks it.
 
@@ -655,7 +669,7 @@ class JavaScriptExtractor:
         ]
         if not todo:
             return
-        events = cls._scan_events(lines)
+        events = cls._scan_events(lines) if _events is None else _events
         m = len(events)
         if m == 0:
             return
@@ -716,12 +730,21 @@ class JavaScriptExtractor:
         seen = set()
         lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
 
+        # The existing event lexer does not model JSX/type-angle contexts.
+        # Decline only this new capability for that coarse unsupported subset.
+        single_arrow_subset = '<' not in content and all(
+            len(line) <= self._MAX_JS_LINE for line in lines)
+        single_candidates = []
         for i, line in enumerate(lines, 1):
             if len(line) > self._MAX_JS_LINE:
                 continue
             stripped = line.lstrip()
             if stripped.startswith(('//', '/*')):
                 continue
+            if single_arrow_subset:
+                single_arrow = self._SINGLE_ARROW.match(line)
+                if single_arrow is not None:
+                    single_candidates.append((i, single_arrow.group(1), stripped.startswith('export ')))
             for pattern in self.PATTERNS:
                 match = re.search(pattern, line)
                 if match:
@@ -738,9 +761,28 @@ class JavaScriptExtractor:
                         seen.add(name)
                     break
 
-        # Post-pass: fill line_end from one shared event stream (the
-        # CExtractor idiom) instead of a per-header scan to EOF.
-        self._fill_line_ends(lines, functions)
+        # Cheap bounded header discovery precedes the lexical pass. A file
+        # with no admitted headers must not allocate events from rejected text.
+        if not functions and not single_candidates:
+            return functions
+        events = self._scan_events(lines)
+        code_lines = getattr(events, 'code_lines', frozenset())
+        by_line = {item.line_start: [item] for item in functions}
+        # Legacy captures and their seen-name choices are authoritative;
+        # adding this capability must not replace an inner/property function.
+        for at, name, exported in single_candidates:
+            if (at - 1 not in code_lines or name in seen
+                    or name in ('if', 'for', 'while', 'switch', 'catch')):
+                continue
+            by_line.setdefault(at, []).append(FunctionInfo(
+                name=name, line_start=at, line_end=None,
+                metadata=FunctionMetadata(visibility="exported" if exported else None),
+            ))
+            seen.add(name)
+        functions = [item for at in range(1, len(lines) + 1)
+                     for item in by_line.get(at, ())]
+        # Reuse the same lexical pass for existing span semantics.
+        self._fill_line_ends(lines, functions, _events=events)
         return functions
 
 
