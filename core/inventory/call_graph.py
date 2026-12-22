@@ -9783,6 +9783,10 @@ def _est_call_sites(sites: "Iterable[CallSite]") -> int:
         if rt is not None and rt is not prev_recv_type:
             total += getsizeof(rt)
         prev_recv_type = rt
+        rp = c.receiver_parameter
+        if rp is not None and rp is not prev_recv_parameter:
+            total += getsizeof(rp)
+        prev_recv_parameter = rp
     return total
 
 
