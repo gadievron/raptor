@@ -1056,6 +1056,10 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if av is _REFUSE:
             return _REFUSE
         folded_args.append(av)
+    # A char/Character is not a String receiver or concat parameter.
+    # Keep String.valueOf(char) and String + char on their separate paths.
+    if method == "concat" and any(isinstance(a, _JavaChar) for a in folded_args):
+        return _REFUSE
     if receiver is TAINT_FREE:
         # Value-erasing ops on an attacker-free receiver: the result
         # carries no caller taint whatever the runtime value. charAt/
@@ -1068,7 +1072,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if any(a is TAINT_FREE for a in folded_args):
             return TAINT_FREE if method == "concat" else _REFUSE
         return TAINT_FREE
-    if not isinstance(receiver, str):
+    if not isinstance(receiver, str) or isinstance(receiver, _JavaChar):
         return _REFUSE
     if any(a is TAINT_FREE for a in folded_args):
         # Concrete RECEIVER (and any concrete args) are members of
@@ -1078,9 +1082,9 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             return _REFUSE
         return TAINT_FREE if method == "concat" else _REFUSE
     if method == "length":
-        if folded_args or not _utf16_faithful(receiver):
+        if folded_args:
             return _REFUSE
-        return len(receiver)
+        return len(_utf16_units(receiver))
     if method == "trim":
         # Java trim strips <= U+0020 specifically; refuse non-ASCII
         # receivers rather than model the difference from str.strip.
@@ -1106,24 +1110,22 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             return _REFUSE
         if not all(_is_int(a) for a in folded_args):
             return _REFUSE
-        if not _utf16_faithful(receiver):
-            return _REFUSE
+        units = _utf16_units(receiver)
         lo = folded_args[0]
-        hi = folded_args[1] if len(folded_args) == 2 else len(receiver)
-        if not (0 <= lo <= hi <= len(receiver)):
+        hi = folded_args[1] if len(folded_args) == 2 else len(units)
+        if not (0 <= lo <= hi <= len(units)):
             return _REFUSE
-        return receiver[lo:hi]
+        return _string_from_utf16_units(units[lo:hi])
     if method == "charAt":
         if len(folded_args) != 1:
             return _REFUSE
         idx = folded_args[0]
         if isinstance(idx, bool) or not isinstance(idx, int):
             return _REFUSE
-        if not _utf16_faithful(receiver):
+        units = _utf16_units(receiver)
+        if not (0 <= idx < len(units)):
             return _REFUSE
-        if not (0 <= idx < len(receiver)):
-            return _REFUSE
-        return _JavaChar(receiver[idx])
+        return _JavaChar(units[idx])
     return _REFUSE
 
 
@@ -1131,14 +1133,43 @@ def _is_int(v: Any) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+def _utf16_units(s: str) -> str:
+    """Expand astral points to Java code units; retain existing surrogates."""
+    units: list[str] = []
+    for char in s:
+        value = ord(char)
+        if value <= 0xFFFF:
+            units.append(char)
+        else:
+            value -= 0x10000
+            units.extend((chr(0xD800 + (value >> 10)),
+                          chr(0xDC00 + (value & 0x3FF))))
+    return "".join(units)
+
+
+def _string_from_utf16_units(units: str) -> str:
+    """Represent complete pairs as astral points without changing any units."""
+    chars: list[str] = []
+    index = 0
+    while index < len(units):
+        high = ord(units[index])
+        if 0xD800 <= high <= 0xDBFF and index + 1 < len(units):
+            low = ord(units[index + 1])
+            if 0xDC00 <= low <= 0xDFFF:
+                chars.append(chr(0x10000 + ((high - 0xD800) << 10) + low - 0xDC00))
+                index += 2
+                continue
+        chars.append(units[index])
+        index += 1
+    return "".join(chars)
+
+
 def _utf16_faithful(s: str) -> bool:
-    """True when every code point is BMP (<= U+FFFF): Python's
-    per-code-point ``len``/indexing then agrees exactly with Java's
-    UTF-16 code-unit ``length()``/``charAt()``/``substring()``. An
-    astral character occupies TWO Java code units but ONE Python code
-    point, so folding those methods on such a receiver yields wrong
-    VALUES in branch-selection position — the same wrong-branch hazard
-    the trim/case ops already refuse non-ASCII for."""
+    """True when Python code points already equal Java code units.
+
+    Mixed char/int comparisons still need one code unit per folded char.
+    String indexing separately expands astral points before operating.
+    """
     return all(ord(c) <= 0xFFFF for c in s)
 
 

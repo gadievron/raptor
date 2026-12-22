@@ -191,26 +191,28 @@ class TestThroughProductionMachinery:
 
 
 class TestUtf16CodeUnitSemantics:
-    """Java length()/charAt()/substring() operate on UTF-16 code
-    units; the folder uses Python code points. They agree exactly when
-    every code point is BMP — astral (non-BMP) receivers must refuse,
-    or the fold selects the WRONG branch downstream (live-branch
-    pruning is the false-suppression direction)."""
+    """Known String operations preserve Java UTF-16 code-unit geometry.
 
-    def test_astral_length_refuses(self):
+    Astral receivers may fold only with exact code-unit values, never
+    Python code-point indices that select the wrong branch downstream.
+    """
+
+    def test_astral_length_uses_code_units(self):
         # Java: "😀".length() == 2 (surrogate pair); Python len == 1.
-        assert _fold('"😀".length()') is REFUSE
+        assert _fold('"😀".length()') == 2
 
-    def test_astral_charat_refuses(self):
-        assert _fold('"a😀x".charAt(1)') is REFUSE
+    def test_astral_charat_returns_high_surrogate_unit(self):
+        assert _fold('"a😀x".charAt(1)') == chr(0xD83D)
 
-    def test_astral_substring_refuses(self):
-        assert _fold('"a😀x".substring(1)') is REFUSE
+    def test_astral_substring_preserves_units(self):
+        assert _fold('"a😀x".substring(1)') == "😀x"
 
-    def test_astral_ternary_condition_refuses(self):
+    def test_astral_ternary_never_selects_code_point_wrong_branch(self):
         # The end-to-end shape: a wrong-VALUE fold in branch-selection
         # position picked the "safe" arm while Java executes the other.
-        assert _fold('"😀".length() == 2 ? "T" : "safe"') is REFUSE
+        value = _fold('"😀".length() == 2 ? "T" : "safe"')
+        assert value == "T"
+        assert value != "safe"
 
     def test_bmp_length_still_folds(self):
         # Controls: ASCII and BMP non-ASCII agree code-unit-for-code-
