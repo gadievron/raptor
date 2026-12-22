@@ -119,13 +119,23 @@ def test_switch_breaks_do_not_exit_while_and_while_break_preserves_both_writes()
 
 
 @pytest.mark.parametrize("condition", ["true", "false"])
-def test_constant_conditions_keep_existing_liberal_loop_model(condition):
+def test_literal_constant_conditions_select_exact_exit_definitions(condition):
     cfg, _ = _cfg("while(" + condition + ") { v=changed(raw); break; }\nsink(v);")
-    # This proposal adds no loop-feasibility pruning, even for constants.
-    # Both historical may-paths remain; only break's destination changes.
+    # Explicit transition from the old liberal-loop policy: the shared
+    # literal-predicate refinement selects one exact reaching-definition set.
+    # The false AST fixture is retained only as legacy policy coverage;
+    # while(false) is not a valid Java causal witness (unreachable body).
+    initial, = [node for node in cfg.nodes()
+                if "initial" in node.calls and "v" in node.defs]
+    changed = _call(cfg, "changed")
     defs = reaching_defs(cfg).at(_call(cfg, "sink"), "v")
-    assert _call(cfg, "changed") in defs
-    assert any("initial" in node.calls for node in defs)
+    assert defs == frozenset({changed} if condition == "true" else {initial})
+    assert "loop:literal-constant" in cfg.build_notes
+    brk, = [node for node in cfg.nodes() if node.label == "break;"]
+    join, = cfg.successors(brk)
+    assert join.label.startswith("while-join")
+    assert not join.defs and not join.call_sites
+    assert _path(cfg, brk, _call(cfg, "sink"))
 
 
 def test_empty_while_body_preserves_condition_exit():

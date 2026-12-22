@@ -1155,6 +1155,9 @@ class _JavaCFGBuilder:
         #  then_entries, else_entries, has_alt) per modelled if —
         # consumed by the post-build constant-condition refinement.
         self._if_records: list[tuple] = []
+        # Explicit condition true-entry / false-exit roles. Only a closed
+        # literal predicate may refine these; no loop-variable invariance.
+        self._loop_records: list[tuple] = []
         self.build_notes: list[str] = []
 
     # ----- plumbing -----
@@ -1413,6 +1416,7 @@ class _JavaCFGBuilder:
         self._link_many(incoming, header)
         self._ambient_catch_link(header)
         after = self._make_node(lineno=-1, label="while-join")
+        base_succ = frozenset(self._adjacency.get(header, ()))
         self._loop_stack.append((after, header))
         self._break_targets.append(after)
         body = stmt.child_by_field_name("body")
@@ -1423,7 +1427,10 @@ class _JavaCFGBuilder:
         # A break bypasses the condition: re-evaluating an embedded store
         # there would kill a real loop-body definition before post-loop code.
         # Keep the ordinary body edge before the liberal condition exit.
+        true_entries = frozenset(self._adjacency.get(header, ())) - base_succ
         self._link(header, after)
+        self._loop_records.append((header, stmt.child_by_field_name("condition"),
+                                   true_entries, after, base_succ))
         self._loop_stack.pop()
         self._break_targets.pop()
         return [after]
@@ -1470,8 +1477,11 @@ class _JavaCFGBuilder:
         self._break_targets.pop()
         self._link_many(body_out, header)
         self._ambient_catch_link(header)
+        base_succ = frozenset(self._adjacency.get(header, ()))
         self._link(header, head)
         self._link(header, after)
+        self._loop_records.append((header, stmt.child_by_field_name("condition"),
+                                   frozenset({head}), after, base_succ))
         return [after]
 
     def _build_for(self, stmt: Node, incoming):
@@ -1485,6 +1495,7 @@ class _JavaCFGBuilder:
         self._link_many(cursor, header)
         self._ambient_catch_link(header)
         after = self._make_node(lineno=-1, label="for-join")
+        base_succ = frozenset(self._adjacency.get(header, ()))
         # Continue executes every update, in source order, before the
         # condition is re-tested. Preallocate that target before the body.
         updates = [self._straight_node(update)
@@ -1502,7 +1513,10 @@ class _JavaCFGBuilder:
         # Keep the normal body edge before the exit edge for legacy
         # condition-model consumers, including same-line loop bodies.
         if stmt.child_by_field_name("condition") is not None:
+            true_entries = frozenset(self._adjacency.get(header, ())) - base_succ
             self._link(header, after)
+            self._loop_records.append((header, stmt.child_by_field_name("condition"),
+                                       true_entries, after, base_succ))
         self._loop_stack.pop()
         self._break_targets.pop()
         return [after]
@@ -1899,7 +1913,7 @@ def build_java_intraproc_cfg(
     pruned: set[tuple[JavaCFGNode, JavaCFGNode]] = set()
     notes: list[str] = list(builder.build_notes)
     substrate = None
-    if builder._switch_records or builder._if_records:
+    if builder._switch_records or builder._if_records or builder._loop_records:
         try:
             substrate = _refinement_substrate(
                 builder, source_text, _method_params(decl),
@@ -1933,6 +1947,18 @@ def build_java_intraproc_cfg(
             logger.debug("if refinement failed for %s",
                          function_name, exc_info=True)
             notes.append("if:refine-error")
+
+    if builder._loop_records and substrate is not None:
+        try:
+            loop_pruned, loop_notes = _refine_literal_loops(
+                builder, substrate, root, source_text,
+            )
+            pruned |= loop_pruned
+            notes.extend(loop_notes)
+        except Exception:  # noqa: BLE001 — no proof keeps every loop edge
+            logger.debug("loop refinement failed for %s", function_name,
+                         exc_info=True)
+            notes.append("loop:refine-error")
 
     adjacency = {
         n: tuple(d for d in dsts if (n, d) not in pruned)
@@ -2200,6 +2226,103 @@ def _refine_constant_ifs(
             notes.append("if:constant-resolved")
         else:
             notes.append("if:all-branches")
+    return pruned, notes
+
+
+def _refine_literal_loops(builder, substrate, root, source_text):
+    """Refine only source-closed literal predicates, never a loop invariant.
+
+    Existing reaching-defs entry reachability excludes dead body/update GEN
+    after these condition edges are removed. Break/continue/ambient catch
+    edges are not pruning candidates; do-body entry is never pruned.
+    """
+    from core.analysis.const_fold_java import REFUSE, fold_expr_at
+
+    _interim, rd, index, _tables = substrate
+    pruned = set()
+    notes = []
+    source_ok = (index.ok and root.type == "program" and not root.has_error
+                 and root.start_byte == 0 and root.end_byte <= 65536)
+    if source_ok:
+        raw = root.text
+        source_ok = (isinstance(raw, bytes) and raw == source_text.encode("utf-8")
+                     and b"\\u" not in raw
+                     and all(byte in (9, 10, 13) or 32 <= byte <= 126 for byte in raw))
+
+    def literal_string(node):
+        for _ in range(64):
+            if node is None or node.has_error:
+                return False
+            if node.type == "string_literal":
+                return True
+            if node.type != "parenthesized_expression":
+                return False
+            children = node.named_children
+            if len(children) != 1:
+                return False
+            node = children[0]
+        return False
+
+    def closed(expr):
+        if not source_ok or expr is None or expr.has_error:
+            return False
+        owner = expr
+        for _ in range(64):
+            if owner.parent is None:
+                break
+            owner = owner.parent
+        else:
+            return False
+        if owner != root:
+            return False
+        stack = [expr]
+        visited = 0
+        allowed = {"parenthesized_expression", "true", "false", "decimal_integer_literal",
+                   "hex_integer_literal", "octal_integer_literal", "binary_integer_literal",
+                   "character_literal", "string_literal", "string_fragment", "escape_sequence",
+                   "binary_expression", "unary_expression", "ternary_expression"}
+        while stack:
+            node = stack.pop()
+            visited += 1
+            if node.has_error or visited > 256:
+                return False
+            if node.type == "method_invocation":
+                name = node.child_by_field_name("name")
+                obj = node.child_by_field_name("object")
+                args = node.child_by_field_name("arguments")
+                if name is None or name.text != b"equals" or not literal_string(obj) or args is None:
+                    return False
+                actual = [child for child in args.named_children
+                          if child.type not in {"line_comment", "block_comment"}]
+                if len(actual) != 1 or not literal_string(actual[0]):
+                    return False
+                stack.extend((obj, actual[0]))
+                continue
+            if node.type not in allowed:
+                return False
+            children = [child for child in node.named_children
+                        if child.type not in {"line_comment", "block_comment"}]
+            if len(children) > 256 - visited - len(stack):
+                return False
+            stack.extend(children)
+        return True
+
+    for header, expr, true_entries, after, ambient in builder._loop_records:
+        if not closed(expr):
+            notes.append("loop:all-branches")
+            continue
+        value = fold_expr_at(rd, header, expr, index)
+        if value is REFUSE or type(value) is not bool:
+            notes.append("loop:all-branches")
+            continue
+        candidates = {after} if value else set(true_entries)
+        local = {(header, target) for target in candidates
+                 if target not in ambient and target in builder._adjacency.get(header, ())}
+        if local:
+            pruned |= local
+            notes.append("loop:literal-constant")
+        else:
+            notes.append("loop:all-branches")
     return pruned, notes
 
 
