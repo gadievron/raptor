@@ -543,18 +543,76 @@ def _import_root_unproved(file_record, call) -> bool:
             or _java_formal_import_root_unbound(file_record, call))
 
 
-def _unbound_import_tails(file_record) -> set[str]:
+def _python_scoped_import_vetoes(file_record) -> frozenset[int] | None:
+    """Negative-only join of existing Python scoped rows to raw call objects.
+
+    None means an explicit channel is incomplete: only import-rooted routes
+    become unproved. Legacy omission retains legacy semantics. Object ids are
+    ephemeral lookup keys after the original call-index/row validation, never
+    serialised identities or a substitute for source geometry.
+    """
+    if file_record.get("language") != "python":
+        return frozenset()
+    cg = file_record.get("call_graph")
+    if not isinstance(cg, dict) or not any(key in cg for key in (
+            "scoped_import_calls", "scoped_import_receipt", "scoped_import_loss")):
+        return frozenset()
+    imports = cg.get("imports")
+    if not isinstance(imports, dict) or len(imports) > 65536:
+        return None
+    if not imports:
+        return frozenset()  # this proof only vetoes flat import bindings
+    calls = cg.get("calls")
+    if not isinstance(calls, list) or len(calls) > 65536:
+        return None
+    from core.inventory.call_graph import (
+        _normalise_scoped_import_channel, _scoped_import_rows_match,
+    )
+    sites, receipt, loss = _normalise_scoped_import_channel(cg)
+    if receipt is None or loss or not _scoped_import_rows_match(sites, calls):
+        return None
+    targets = {site["call_index"]: site["import_target"] for site in sites}
+    vetoes = set()
+    for position, call in enumerate(calls):
+        if not isinstance(call, dict):
+            return None
+        chain = call.get("chain")
+        if (not isinstance(chain, list) or not chain
+                or not isinstance(chain[0], str) or chain[0] not in imports):
+            continue
+        target = targets.get(position)
+        # Missing covered identity, explicit empty target, or a nearer scoped
+        # import disagreeing with the flat map cannot prove that flat binding.
+        expected = (_resolve_callee_chain(chain, imports)
+                    if all(isinstance(part, str) for part in chain) else None)
+        if (not target or expected is None or expected.qualified_name != target):
+            vetoes.add(id(call))
+    return frozenset(vetoes)
+
+
+def _python_import_call_vetoed(file_record, call, vetoes) -> bool:
+    if vetoes is not None:
+        return id(call) in vetoes
+    imports = (file_record.get("call_graph") or {}).get("imports")
+    chain = call.get("chain")
+    return (file_record.get("language") == "python" and isinstance(imports, dict)
+            and isinstance(chain, list) and bool(chain)
+            and isinstance(chain[0], str) and chain[0] in imports)
+
+
+def _unbound_import_tails(file_record, *, python_vetoes=frozenset()) -> set[str]:
     tails: set[str] = set()
     cg = file_record.get("call_graph") or {}
     imports = cg.get("imports")
     for call in cg.get("calls", ()):
-        if not _import_root_unproved(file_record, call):
+        python_veto = _python_import_call_vetoed(file_record, call, python_vetoes)
+        if not (_import_root_unproved(file_record, call) or python_veto):
             continue
         chain = call["chain"]
         if not all(isinstance(part, str) and part for part in chain):
             continue
         tails.add(chain[-1])
-        if (_js_formal_root_unbound(file_record, call) and len(chain) == 1
+        if ((_js_formal_root_unbound(file_record, call) or python_veto) and len(chain) == 1
                 and isinstance(imports, dict)):
             # A shadowed named-import alias may spell callback while the
             # candidate imported symbol is run. This is potential uncertainty,
@@ -1496,6 +1554,97 @@ def _python_caller_span_facts(record: dict[str, Any]) -> tuple[
     return spans, {site["call_index"] for site in sites if site["import_target"]}, homonyms
 
 
+def _current_qualified_definition_candidates(
+    idx: _AdjacencyIndex, inventory: dict[str, Any],
+) -> dict[str, set[InternalFunction]]:
+    """Existing declaration candidates, grouped before physical selection.
+
+    Keep current Java class/site guards and other-language canonical policy;
+    a shared dotted spelling does not choose between physical source units.
+    """
+    qualified_candidates: dict[str, set[InternalFunction]] = {}
+    namespace_paths = {fr.get("path") for fr in inventory.get("files", [])
+                       if isinstance(fr, dict) and fr.get("language") in _NAMESPACE_LANGUAGES}
+    go_methods = {(fr.get("path"), definition.get("id"))
+                  for fr in inventory.get("files", []) if isinstance(fr, dict)
+                  and (fr.get("call_graph") or {}).get("graph_quality_schema") == 1
+                  for definition in (fr.get("call_graph") or {}).get("definitions", [])
+                  if definition.get("method")}
+    file_packages: dict[str, str | None] = {}
+    java_declarations = {}
+    for file_record in inventory.get("files", []):
+        if not isinstance(file_record, dict):
+            continue
+        path = file_record.get("path") or ""
+        if path.endswith(".java"):
+            java_declarations[path] = (None if path in java_declarations else
+                                       _java_method_declaration_counts(file_record))
+        cg = file_record.get("call_graph")
+        if cg and not (file_record.get("language") == "go" and cg.get("graph_quality_schema") != 1):
+            pkg = cg.get("package_name")
+            if pkg:
+                file_packages[path] = pkg
+
+    for (file_path, fn_name), fns in idx.definitions.items():
+        if file_path in namespace_paths:
+            continue
+        fns = {fn for fn in fns if (file_path, fn.definition_id) not in go_methods}
+        if not fns:
+            continue
+        if file_path.endswith(".java"):
+            # Class-qualified identities are distinct even with homonymous methods.
+            # Overloads/incomplete class facts cannot prove one source-line target.
+            counts = java_declarations.get(file_path)
+            if len(fns) > 4096 or counts is None:
+                continue
+            raw_by_class, raw_by_site, _count = counts
+            by_class: dict[str, list[InternalFunction]] = {}
+            for fn in fns:
+                cls = idx.class_of_method.get(fn)
+                if not isinstance(cls, str) or not cls or len(cls) > 4096:
+                    break
+                by_class.setdefault(cls, []).append(fn)
+            else:
+                for cls, methods in by_class.items():
+                    if (len(methods) != 1
+                            or raw_by_class.get((cls, fn_name)) != 1
+                            or raw_by_site.get((fn_name, methods[0].line)) != 1):
+                        continue
+                    for candidate in _candidate_qualified_names(
+                            file_path, fn_name,
+                            package_name=file_packages.get(file_path),
+                            class_name=cls,
+                    ):
+                        qualified_candidates.setdefault(candidate, set()).add(methods[0])
+            continue
+        # Pick the lowest-line def as canonical — typically the
+        # module-level one, which is the only one externally
+        # importable. Same-name nested defs aren't reachable from
+        # outside; we don't disambiguate further.
+        canonical = min(fns, key=lambda f: f.line)
+        # Class-qualified candidates — for Java / C# / PHP / Rust
+        # impl-blocks / JS classes the externally-visible name is
+        # ``<pkg>.<Class>.<method>`` (or ``<file_module>.<Class>.
+        # <method>`` for path-derived languages). ``class_of_method``
+        # is populated above (line ~743) from each FileCallGraph's
+        # classes[].methods list. Pass None when no class — the
+        # candidate function emits the module-level form.
+        cls_name = idx.class_of_method.get(canonical)
+        for candidate in _candidate_qualified_names(
+                file_path, fn_name,
+                package_name=file_packages.get(file_path),
+                class_name=cls_name,
+        ):
+            qualified_candidates.setdefault(candidate, set()).add(canonical)
+
+    namespace_environment = _namespace_environment(inventory, idx)
+    for (_language, _name), records in namespace_environment[1].items():
+        if all(d.get("lookup_complete") and d.get("linkage") != "internal" for _, d in records):
+            for fn, definition in records:
+                qualified_candidates.setdefault(definition["qualified_name"], set()).add(fn)
+    return qualified_candidates
+
+
 def _get_or_build_index(
     inventory: dict[str, Any],
     *,
@@ -1538,11 +1687,18 @@ def _get_or_build_index(
     # Prior source-only fingerprints cannot prove class-partitioned Java aliases.
     java_method_collision = _java_method_name_collisions(inventory)
     python_caller_facts = {}
+    python_import_vetoes = {}
     python_span_sensitive = False
     remaining_python_items = 65536
     for record in inventory.get("files", ()):
         if not isinstance(record, dict):
             continue
+        vetoes = _python_scoped_import_vetoes(record)
+        python_import_vetoes[id(record)] = vetoes
+        if vetoes is None or vetoes:
+            # Source/grammar fingerprints omit this negative sideband.
+            # Never serve/persist an old flat-import edge over fresh loss.
+            import_binding_loss = True
         path = record.get("path") or ""
         if not path.endswith((".py", ".pyi")):
             continue
@@ -1815,67 +1971,7 @@ def _get_or_build_index(
             continue
         cg = file_record.get("call_graph")
         if cg and _unresolved_call_loss(cg):
-            idx.unresolved_files.add(path)
-        if cg and not (file_record.get("language") == "go" and cg.get("graph_quality_schema") != 1):
-            pkg = cg.get("package_name")
-            if pkg:
-                file_packages[path] = pkg
-
-    namespace_paths = {fr.get("path") for fr in inventory.get("files", [])
-                       if isinstance(fr, dict) and fr.get("language") in _NAMESPACE_LANGUAGES}
-    qualified_candidates: dict[str, set[InternalFunction]] = {}
-    for (file_path, fn_name), fns in idx.definitions.items():
-        if file_path in namespace_paths:
-            continue
-        fns = {fn for fn in fns if (file_path, fn.definition_id) not in go_methods}
-        if not fns:
-            continue
-        if file_path.endswith(".java"):
-            # Class-qualified identities are distinct even with homonymous methods.
-            # Overloads/incomplete class facts cannot prove one source-line target.
-            counts = java_declarations.get(file_path)
-            if len(fns) > 4096 or counts is None:
-                continue
-            raw_by_class, raw_by_site, _count = counts
-            by_class: dict[str, list[InternalFunction]] = {}
-            for fn in fns:
-                cls = idx.class_of_method.get(fn)
-                if not isinstance(cls, str) or not cls or len(cls) > 4096:
-                    break
-                by_class.setdefault(cls, []).append(fn)
-            else:
-                for cls, methods in by_class.items():
-                    if (len(methods) != 1
-                            or raw_by_class.get((cls, fn_name)) != 1
-                            or raw_by_site.get((fn_name, methods[0].line)) != 1):
-                        continue
-                    for candidate in _candidate_qualified_names(
-                            file_path, fn_name,
-                            package_name=file_packages.get(file_path),
-                            class_name=cls,
-                    ):
-                        idx.qualified_to_internal.setdefault(candidate, methods[0])
-            continue
-        # Pick the lowest-line def as canonical — typically the
-        # module-level one, which is the only one externally
-        # importable. Same-name nested defs aren't reachable from
-        # outside; we don't disambiguate further.
-        canonical = min(fns, key=lambda f: f.line)
-        # Class-qualified candidates — for Java / C# / PHP / Rust
-        # impl-blocks / JS classes the externally-visible name is
-        # ``<pkg>.<Class>.<method>`` (or ``<file_module>.<Class>.
-        # <method>`` for path-derived languages). ``class_of_method``
-        # is populated above (line ~743) from each FileCallGraph's
-        # classes[].methods list. Pass None when no class — the
-        # candidate function emits the module-level form.
-        cls_name = idx.class_of_method.get(canonical)
-        for candidate in _candidate_qualified_names(
-                file_path, fn_name,
-                package_name=file_packages.get(file_path),
-                class_name=cls_name,
-        ):
-            qualified_candidates.setdefault(candidate, set()).add(canonical)
-
+            idx.unresolved_files.add(file_record.get("path") or "")
     namespace_environment = _namespace_environment(inventory, idx)
     qualified_candidates = _current_qualified_definition_candidates(idx, inventory)
     ambiguous_qualified = frozenset(
@@ -2052,7 +2148,9 @@ def _get_or_build_index(
                 continue
 
             binding_unproved = _import_root_unproved(file_record, call)
-            callee = None if binding_unproved else _resolve_callee_chain(chain, imports)
+            import_unproved = (binding_unproved
+                               or _python_import_call_vetoed(file_record, call, python_vetoes))
+            callee = None if import_unproved else _resolve_callee_chain(chain, imports)
             if callee is not None:
                 # Canonicalise: if this external qualified name
                 # actually resolves to a project-defined function,
@@ -2078,7 +2176,7 @@ def _get_or_build_index(
             # fast-path. Strict equality keeps the rule
             # over-conservative: chains that don't literally spell
             # a known qualified name fall through to method_match.
-            if len(chain) >= 2 and not binding_unproved:
+            if len(chain) >= 2 and not import_unproved:
                 dotted = ".".join(chain)
                 aliased = qualified_to_internal.get(dotted)
                 if aliased is not None:
@@ -2096,7 +2194,7 @@ def _get_or_build_index(
             #       a peer function in the same file.
             tail = chain[-1]
             if len(chain) == 1:
-                if binding_unproved:
+                if import_unproved:
                     # A formal function value cannot prove a global/local
                     # definition merely because it has the same spelling.
                     idx.uncertain_callees.setdefault(caller_node, set()).add(tail)
