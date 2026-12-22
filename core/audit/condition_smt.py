@@ -3393,9 +3393,30 @@ def _extract_lock_object(line: str, match_end: int) -> str:
             break
         else:
             buf.append(ch)
-    raw = "".join(buf).strip().lstrip("&").strip()
-    if not raw or raw.startswith("("):
+    def unwrap(text: str) -> str:
+        # Remove only complete outer groups, never a cast or a prefix of
+        # a larger expression. Bound repeated scans of one source line.
+        for _ in range(32):
+            if not text.startswith("("):
+                return text
+            nesting = 0
+            for index, char in enumerate(text):
+                if char == "(":
+                    nesting += 1
+                elif char == ")":
+                    nesting -= 1
+                    if nesting == 0:
+                        break
+            else:
+                return ""
+            if index != len(text) - 1 or nesting != 0:
+                return ""
+            text = text[1:-1].strip()
         return ""
+
+    raw = unwrap("".join(buf).strip())
+    if raw.startswith("&"):
+        raw = unwrap(raw[1:].strip())
     return raw
 
 
@@ -3487,7 +3508,10 @@ def _find_unlocks(
             continue
         if lock_object:
             obj = _extract_lock_object(line, m.end())
-            if obj and obj != lock_object:
+            if obj != lock_object:
+                # An unparsed release operand does not identify this
+                # known acquired object. No-argument pairs retain their
+                # existing name-only path when lock_object is empty.
                 continue
         results.append(i)
     return results
