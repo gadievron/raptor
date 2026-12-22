@@ -916,6 +916,8 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
         if val is _REFUSE or val is TAINT_FREE or op is None:
             return _REFUSE
         text = op.type
+        if text == "+" and _is_int(val):
+            return val if _INT_MIN <= val <= _INT_MAX else _REFUSE
         if text == "-" and isinstance(val, int) and not isinstance(val, bool):
             v = -val
             return v if _INT_MIN <= v <= _INT_MAX else _REFUSE
