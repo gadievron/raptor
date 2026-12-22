@@ -79,7 +79,7 @@ def test_negative_envelope_fits_signed_destinations(language, expression, destin
 ])
 def test_unsigned_wider_target_stays_outside_added_model(language, expression):
     # The negative result also differs on uint32 conversion, but this
-    # proposal adds only unsignedshort16; absence is model noncoverage.
+    # model covers only unsignedshort16; absence is model noncoverage.
     result = query(code(expression, destination="unsigned int"), language)
     assert not result.narrowing_found and result.witness is None
 
@@ -128,11 +128,23 @@ def test_existing_complement_qualifier_policy(parameter, destination):
     pytest.param("~n + 0", "c", id="compound-not-added"),
     pytest.param("compl(n)", "cpp", id="cpp-group-not-added"),
     pytest.param("n", "c", id="copy-fitting"),
-    pytest.param("-n", "c", id="minus-ushort-not-added"),
+    pytest.param("-n", "c", id="minus-ushort-loss"),
 ])
 def test_complete_expression_and_byte_negation_target_limits(expression, language):
     result = query(code(expression), language)
-    assert not result.narrowing_found and result.witness is None
+    if expression == "-n":
+        # n1 promotes to int -1, then unsigned16 receives65535; n0 fits.
+        assert 0 - 1 == -1 and (-1) % 65536 == 65535
+        assert not 0 <= -1 <= 65535 and 0 <= 0 - 0 <= 65535
+        assert result.narrowing_found and result.solver_status is None
+        assert result.source_type == "int" and result.source_width == 32
+        assert result.dest_type == "unsigned short" and result.dest_width == 16
+        assert result.assign_line == 2 and result.witness == {"n": 1}
+        assert "int negation -1" in result.reasoning
+        assert "finite LP64 expression model" in result.reasoning
+        assert "not a solver SAT or source proof" in result.reasoning
+    else:
+        assert not result.narrowing_found and result.witness is None
 
 
 @pytest.mark.parametrize("source,language", [
@@ -152,14 +164,15 @@ def test_c_word_and_cpp_identifier_do_not_gain_complement_semantics(source, lang
     pytest.param("compl n", "unsigned short", "cpp", "confirmed", id="cpp-word-ushort-loss"),
     pytest.param("~n", "short", "c", "inconclusive", id="signed-short-fit"),
     pytest.param("compl n", "int", "cpp", "inconclusive", id="signed-int-fit"),
-    pytest.param("-n", "unsigned short", "c", "inconclusive", id="minus-target-noncoverage"),
+    pytest.param("-n", "unsigned short", "c", "confirmed", id="minus-target-loss"),
 ])
 def test_public_sweep_preserves_finite_diagnostic_grade(expression, destination, language, expected):
     source = code(expression, destination=destination)
     query(source, language)
     result = sweep.run_smt_verb_direct(file_path="numeric.c" if language == "c" else "numeric.cpp",
         function_name="Read", verb="check-integer-narrowing", source=source,
-        hypothesis="promoted byte complement result assigned to unsigned short")
+        hypothesis=("promoted byte negation result assigned to unsigned short" if expression == "-n"
+                    else "promoted byte complement result assigned to unsigned short"))
     assert result.outcome == expected, result
     assert result.details["oracle_scope"] == "type-width-only"
     assert not evidence_grade.is_verification_evidence(result.rule_id)
@@ -168,3 +181,8 @@ def test_public_sweep_preserves_finite_diagnostic_grade(expression, destination,
         assert result.details["source_type"] == "int" and result.details["source_width"] == 32
         assert result.details["dest_width"] == 16
         assert "not a solver SAT or source proof" in result.details["reasoning"]
+        if expression == "-n":
+            assert 0 - 1 == -1 and (-1) % 65536 == 65535
+            assert result.details["dest_type"] == "unsigned short"
+            assert result.details["witness"] == {"n": 1}
+            assert "int negation -1" in result.details["reasoning"]
