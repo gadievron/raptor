@@ -1336,6 +1336,16 @@ def _urlconf_route(
     """One Django ``path()`` / ``re_path()`` / legacy ``url()``
     registration."""
     args = site.args
+    # The producer supplies only first-positional-literal registration sites.
+    # Preserve the known duplicate-pattern veto within this Django consumer;
+    # keyword-only patterns have no producer site and are not admitted here.
+    dotted_callee = _dotted_for_chain(site.chain, facts.import_table)
+    pattern_keyword = ("regex" if dotted_callee == "django.conf.urls.url" else
+                       "route" if dotted_callee in _DJANGO_URLCONF_CALLS else None)
+    if (args.arg_count >= 1 and pattern_keyword is not None
+            and any(pattern_keyword in values for values in (
+                args.kw_strings, args.kw_string_lists, args.kw_refs, args.kw_call_refs))):
+        pattern_lit = None
     if pattern_lit is None:
         asm.add_unresolved(
             facts.path, site.line, REASON_DYNAMIC_PATTERN,
@@ -1345,7 +1355,20 @@ def _urlconf_route(
     # ``include(...)`` mounts a sub-urlconf — an explicit marker;
     # the included module's own registrations are extracted
     # separately (un-prefixed, see the known-gaps note).
-    call_ref = _first_positional_call_ref(args)
+    # Django's view is positional slot 1 or the explicit view keyword.
+    # Later kwargs/name references cannot supply a missing dynamic view.
+    if args.arg_count >= 2:
+        if any("view" in values for values in (
+                args.kw_strings, args.kw_string_lists, args.kw_refs, args.kw_call_refs)):
+            asm.add_unresolved(
+                facts.path, site.line, REASON_HANDLER_UNRESOLVED,
+                FRAMEWORK_DJANGO, detail=".".join(site.chain))
+            return
+        call_ref = next((chain for pos, chain in args.call_ref_args if pos == 1), None)
+        handler_chain = next((chain for pos, chain in args.ref_args if pos == 1), None)
+    else:
+        call_ref = args.kw_call_refs.get("view")
+        handler_chain = args.kw_refs.get("view")
     if call_ref is not None and call_ref[-1] == "include":
         asm.add_unresolved(
             facts.path, site.line, REASON_INCLUDE_NOT_FOLLOWED,
@@ -1374,7 +1397,6 @@ def _urlconf_route(
         )
         return
 
-    handler_chain = _first_positional_ref(args)
     if handler_chain is None:
         asm.add_unresolved(
             facts.path, site.line, REASON_HANDLER_UNRESOLVED,
