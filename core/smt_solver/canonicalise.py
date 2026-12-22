@@ -237,6 +237,8 @@ def canonicalise(text: str) -> str:
     offset = 0
     for span in non_code_spans(out):
         code = rewrite_code(out[start:span.start])
+        if start == 0:
+            code = code.lstrip()
         pieces.append(code)
         offset += len(code)
         opaque = out[span.start:span.end]
@@ -244,5 +246,9 @@ def canonicalise(text: str) -> str:
         protected_spans.append((offset, offset + len(opaque), span.comment))
         offset += len(opaque)
         start = span.end
-    pieces.append(rewrite_code(out[start:]))
-    return _rewrite_word_operators(''.join(pieces), protected_spans).strip()
+    # Trim only outer code, stopping at either protected boundary.
+    tail = rewrite_code(out[start:]).rstrip()
+    if start == 0:
+        tail = tail.lstrip()
+    pieces.append(tail)
+    return _rewrite_word_operators(''.join(pieces), protected_spans)
