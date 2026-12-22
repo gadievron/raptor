@@ -783,6 +783,8 @@ def type_ref_index_from_inventory(
         return None
 
     index: dict[str, dict[str, str]] = {}
+    seen_names: set[str] = set()
+    ambiguous_names: set[str] = set()
 
     def _record(type_str: str, fn_name: str, usage: str) -> None:
         for tok in _distinctive_type_tokens(type_str):
@@ -800,6 +802,9 @@ def type_ref_index_from_inventory(
             name = item.get("name")
             if not isinstance(name, str) or not name:
                 continue
+            if name in seen_names:
+                ambiguous_names.add(name)
+            seen_names.add(name)
             meta = item.get("metadata")
             meta = meta if isinstance(meta, dict) else {}
             param_types = _param_type_strs(meta)
@@ -815,10 +820,14 @@ def type_ref_index_from_inventory(
                         _record(m.group(1) or m.group(2), name,
                                 "signature")
 
-    cohorts = {
-        t: members for t, members in index.items()
-        if 2 <= len(members) <= max_cohort_size
-    }
+    # The public index carries bare names, so a subset of gap functions
+    # cannot prove which full-inventory homonym supplied a type reference.
+    cohorts = {}
+    for t, members in index.items():
+        members = {name: usage for name, usage in members.items()
+                   if name not in ambiguous_names}
+        if 2 <= len(members) <= max_cohort_size:
+            cohorts[t] = members
     if not cohorts:
         return None
 
