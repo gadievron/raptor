@@ -1006,6 +1006,28 @@ class FileCallGraph:
         definitions = _normalise_python_definitions(self.python_definitions)
         if definitions is not None:
             out["python_definitions"] = definitions
+        channel = {}
+        if self.scoped_import_calls:
+            channel["scoped_import_calls"] = self.scoped_import_calls
+        if self.scoped_import_receipt is not None:
+            channel["scoped_import_receipt"] = self.scoped_import_receipt
+        if self.scoped_import_loss is not False:
+            channel["scoped_import_loss"] = self.scoped_import_loss
+        if channel:
+            channel.setdefault("scoped_import_calls", self.scoped_import_calls)
+            scoped, receipt, loss = _normalise_scoped_import_channel(channel)
+            loss |= not _scoped_import_rows_match(scoped, calls)
+            out["scoped_import_calls"] = scoped
+            if receipt is not None:
+                out["scoped_import_receipt"] = receipt
+            if loss:
+                out["scoped_import_loss"] = True
+        private_methods = _normalise_python_private_methods(self.python_private_methods)
+        if private_methods is not None:
+            out["python_private_methods"] = private_methods
+        definitions = _normalise_python_definitions(self.python_definitions)
+        if definitions is not None:
+            out["python_definitions"] = definitions
         if (self.unresolved_parse_incomplete
                 or not _function_alias_payload_is_valid(self.function_aliases)):
             out["unresolved_parse_incomplete"] = True
