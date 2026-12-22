@@ -106,10 +106,15 @@ def _extract_python_dunder_all(content: str) -> list[str] | None:
     def _literal_names(value: ast.expr) -> list[str] | None:
         """Names from a literal list/tuple/set, or None when computed."""
         if isinstance(value, (ast.List, ast.Tuple, ast.Set)):
-            return [
-                el.value for el in value.elts
-                if isinstance(el, ast.Constant) and isinstance(el.value, str)
-            ]
+            harvested: list[str] = []
+            for element in value.elts:
+                if not (isinstance(element, ast.Constant)
+                        and isinstance(element.value, str)):
+                    # A partial export set is not an authoritative contract.
+                    # Starred/computed/unsupported entries may add other names.
+                    return None
+                harvested.append(element.value)
+            return harvested
         return None
 
     names: list[str] = []
