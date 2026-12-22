@@ -118,6 +118,7 @@ jobs:
             apt-get install -y --no-install-recommends build-essential
           fi
       - name: Run tests
+        id: test_profiles
         env:
           TEST_PATH: ${{ inputs.test_path }}
           PYTEST_EXTRA: ${{ inputs.pytest_args }}
@@ -158,6 +159,7 @@ jobs:
       # subset, so only growth past the recorded count trips here; the
       # force-full events and the nightlies provide the exact check.
       - name: Check skip count against the lane's recorded budget
+        id: skip_budget
         env:
           TIER: ${{ inputs.tier }}
         run: |
@@ -233,6 +235,7 @@ jobs:
           uv export --locked --extra grammars --no-hashes --output-file "$RUNNER_TEMP/tier-requirements.txt"
           uv pip sync --system "$RUNNER_TEMP/tier-requirements.txt"
       - name: Run tests
+        id: test_profiles
         env:
           TEST_PATH: ${{ inputs.test_path }}
           PYTEST_EXTRA: ${{ inputs.pytest_args }}
@@ -270,6 +273,7 @@ jobs:
       # own lane key — this path installs onto the bare runner, so
       # optional-tool skips legitimately differ from the image's.
       - name: Check skip count against the lane's recorded budget
+        id: skip_budget
         env:
           TIER: ${{ inputs.tier }}
         run: |

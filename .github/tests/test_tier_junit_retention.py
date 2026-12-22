@@ -1,5 +1,6 @@
 """Check tier report-publication policy without executing workflows or actions."""
 
+import importlib.util
 from pathlib import Path
 import re
 
@@ -9,35 +10,53 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / '.github/workflows/_tier.yml'
 UPLOAD = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-TIERS = {'source_intel', 'engine', 'codeql', 'llm_analysis', 'cve_diff',
-         'fuzzing', 'sage', 'orchestration'}
+
+
+yaml_spec = importlib.util.spec_from_file_location(
+    'tier_report_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py',
+)
+workflow_source = importlib.util.module_from_spec(yaml_spec)
+yaml_spec.loader.exec_module(workflow_source)
+
+
+def _source(path):
+    return workflow_source.load_mapping(path.read_text())
 
 
 def job_steps(branch):
-    text = WORKFLOW.read_text()
-    body = text.split(f'  {branch}:\n', 1)[1]
-    body = re.split(r'^  [a-z][a-z_-]*:\n', body, maxsplit=1, flags=re.M)[0]
-    return re.split(r'^      - name: ', body, flags=re.M)[1:]
+    steps = _source(WORKFLOW)['jobs'][branch]['steps']
+    assert isinstance(steps, list) and all(isinstance(step, dict) for step in steps)
+    return steps
+
+
+def _required_step(branch, identity):
+    matches = [step for step in job_steps(branch) if step.get('id') == identity]
+    assert len(matches) == 1, 'missing or ambiguous owner: ' + identity
+    return matches[0]
 
 
 def publication(branch):
-    steps = job_steps(branch)
-    uploads = [step for step in steps if 'uses: actions/upload-artifact@' in step]
+    uploads = [step for step in job_steps(branch)
+               if isinstance(step.get('uses'), str) and step['uses'].startswith('actions/upload-artifact@')]
     assert len(uploads) == 1, f'{branch} must retain its existing JUnit reports'
     return uploads[0]
 
 
 def field(step, name):
-    match = re.search(rf'^\s+{re.escape(name)}: (.+)$', step, re.M)
-    assert match is not None, name
-    return match[1]
+    value = step.get(name)
+    assert isinstance(value, str), name
+    return value
+
+
+def input_field(step, name):
+    inputs = step.get('with')
+    assert isinstance(inputs, dict), 'literal action/workflow inputs required'
+    return field(inputs, name)
 
 
 def report_paths(step, runner_temp):
     """Resolve only the declared report inputs, not the upload action itself."""
-    match = re.search(r'^          path: \|\n((?:            [^\n]+\n)+)', step, re.M)
-    assert match is not None
-    paths = [line.strip() for line in match[1].splitlines()]
+    paths = [line.strip() for line in input_field(step, 'path').splitlines()]
     assert paths == ['${{ runner.temp }}/pytest-junit.xml',
                      '${{ runner.temp }}/pytest-native-junit.xml']
     return [Path(path.replace('${{ runner.temp }}', str(runner_temp))) for path in paths]
@@ -76,21 +95,22 @@ def test_owned_report_inputs_keep_partitions_optional_without_broad_upload(tmp_p
     assert selected == list(present)
     # This pins input availability and the configured missing-file policy.
     # It does not emulate upload transport or prove all partition coverage.
-    assert field(step, 'if-no-files-found') == 'error'
+    assert input_field(step, 'if-no-files-found') == 'error'
     assert bool(selected) == bool(present)
 
 
 def test_artifact_names_distinguish_existing_callers_paths_and_attempts():
     callers = []
     for workflow in (ROOT / '.github/workflows').glob('*.y*ml'):
-        for block in re.split(r'(?=^  [a-z][a-z0-9_-]*:\n)', workflow.read_text(), flags=re.M):
-            if 'uses: ./.github/workflows/_tier.yml' in block:
-                callers.append(field(block, 'tier'))
-    assert set(callers) == TIERS
-    assert len(callers) == len(TIERS)
+        jobs = _source(workflow).get('jobs', {})
+        assert isinstance(jobs, dict) and all(isinstance(job, dict) for job in jobs.values())
+        callers.extend(input_field(job, 'tier') for job in jobs.values()
+                       if job.get('uses') == './.github/workflows/_tier.yml')
+    assert callers, 'no reusable-tier callers discovered'
+    assert len(callers) == len(set(callers)), 'duplicate tier names can collide in report artifacts'
     names = []
     for branch in ('image', 'runner'):
-        template = field(publication(branch), 'name')
+        template = input_field(publication(branch), 'name')
         for tier in callers:
             for attempt in ('1', '2'):
                 name = template.replace('${{ inputs.tier }}', tier)
@@ -98,28 +118,106 @@ def test_artifact_names_distinguish_existing_callers_paths_and_attempts():
                 name = name.replace('${{ github.run_attempt }}', attempt)
                 assert '${{' not in name
                 names.append(name)
-    assert len(set(names)) == 2 * len(TIERS) * 2
+    assert len(set(names)) == len(names), 'tier/job/attempt report artifacts must not collide'
 
 
 @pytest.mark.parametrize('branch', ['image', 'runner'])
 def test_publication_keeps_test_failure_precedence_and_profile_guards(branch):
-    step = next(step for step in job_steps(branch) if step.startswith('Run tests\n'))
-    assert 'RAPTOR_MAX_TEST_SECONDS: "10"' in step
-    assert 'exec python -m pytest $TEST_PATH $PYTEST_EXTRA' in step
-    assert 'RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA' in step
-    assert '-m "$NATIVE_PYTEST_MARKERS"' in step
-    assert '--junitxml="$RUNNER_TEMP/pytest-junit.xml"' in step
-    assert '--junitxml="$RUNNER_TEMP/pytest-native-junit.xml"' in step
-    assert 'exit "$fast_status"' in step and 'exit "$native_status"' in step
-    assert 'if [ "$fast_status" -eq 5 ] && [ "$native_status" -eq 5 ]; then' in step
-    assert 'exit 5' in step
-    assert 'continue-on-error:' not in step
+    step = _required_step(branch, 'test_profiles')
+    script = field(step, 'run')
+    assert step.get('env', {}).get('RAPTOR_MAX_TEST_SECONDS') == '10'
+    assert 'exec python -m pytest $TEST_PATH $PYTEST_EXTRA' in script
+    assert 'RAPTOR_MAX_TEST_SECONDS="" python -m pytest $TEST_PATH $PYTEST_EXTRA' in script
+    assert '-m "$NATIVE_PYTEST_MARKERS"' in script
+    assert '--junitxml="$RUNNER_TEMP/pytest-junit.xml"' in script
+    assert '--junitxml="$RUNNER_TEMP/pytest-native-junit.xml"' in script
+    assert 'exit "$fast_status"' in script and 'exit "$native_status"' in script
+    assert 'if [ "$fast_status" -eq 5 ] && [ "$native_status" -eq 5 ]; then' in script
+    assert 'exit 5' in script
+    assert 'continue-on-error' not in step
 
 
 def test_publication_keeps_reusable_only_entry_and_read_permissions():
-    text = WORKFLOW.read_text()
-    header = text.split('jobs:\n', 1)[0]
-    assert '  workflow_call:\n' in header
-    assert not re.search(r'^  (?:push|pull_request|schedule|workflow_dispatch):', header, re.M)
-    assert re.search(r'^permissions:\n  contents: read\n  packages: read\n', header, re.M)
-    assert not re.search(r'^\s+(?:contents|packages|actions): write$', text, re.M)
+    source = _source(WORKFLOW)
+    events = source.get('on')
+    assert isinstance(events, dict) and 'workflow_call' in events
+    assert not {'push', 'pull_request', 'schedule', 'workflow_dispatch'} & events.keys()
+    permissions = source.get('permissions')
+    assert isinstance(permissions, dict)
+    assert permissions.get('contents') == 'read' and permissions.get('packages') == 'read'
+    for owner in [source, *source['jobs'].values()]:
+        permissions = owner.get('permissions', {})
+        if isinstance(permissions, str):
+            assert permissions == 'read-all', 'unsupported or writable permissions'
+        else:
+            assert isinstance(permissions, dict)
+            assert all(permissions.get(name) != 'write' for name in ('contents', 'packages', 'actions'))
+
+
+
+
+
+
+
+
+@pytest.mark.parametrize('variant,accepted', [
+    ('flow-mappings', True), ('renamed-labels', True),
+    ('wrong-report-path', False), ('unguarded-upload', False),
+    ('duplicate-upload', False), ('missing-budget', False),
+    ('caller-decoy', False), ('nested-write-permission', False),
+    ('input-env-decoy', False), ('artifact-name-collision', False),
+])
+def test_owned_tier_report_fields_and_actual_caller_roles(tmp_path, monkeypatch, variant, accepted):
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('owned_tier_yaml', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    source = reader.load_mapping(WORKFLOW.read_text())
+    for branch in ('image', 'runner'):
+        steps = source['jobs'][branch]['steps']
+        for step in steps:
+            if step.get('name') == 'Run tests':
+                step['id'] = 'test_profiles'
+            if step.get('name') == "Check skip count against the lane's recorded budget":
+                step['id'] = 'skip_budget'
+        upload = next(step for step in steps if str(step.get('uses', '')).startswith('actions/upload-artifact@'))
+        if variant == 'renamed-labels':
+            for i, step in enumerate(steps):
+                step['name'] = 'Owned display ' + str(i)
+        elif variant == 'wrong-report-path':
+            upload['with']['path'] = '${{ runner.temp }}/unrelated.xml'
+        elif variant == 'unguarded-upload':
+            upload['if'] = 'success()'
+        elif variant == 'duplicate-upload':
+            steps.append(dict(upload))
+        elif variant == 'missing-budget':
+            next(step for step in steps if step.get('id') == 'skip_budget').pop('id')
+        elif variant == 'input-env-decoy':
+            upload['with'].pop('if-no-files-found')
+            upload['env'] = {'if-no-files-found': 'error'}
+        elif variant == 'artifact-name-collision':
+            upload['with']['name'] = 'same-artifact'
+    if variant == 'nested-write-permission':
+        source['jobs']['image']['permissions'] = {'contents': 'write'}
+    workflows = tmp_path / '.github/workflows'
+    workflows.mkdir(parents=True)
+    reusable = workflows / '_tier.yml'
+    reusable.write_text(json.dumps(source))  # Valid flow YAML; scripts remain literal data.
+    caller = {'uses': './.github/workflows/_tier.yml', 'with': {'tier': 'owned-tier'}}
+    if variant == 'caller-decoy':
+        caller = {'env': {'EXAMPLE': 'uses: ./.github/workflows/_tier.yml'}, 'with': {'tier': 'owned-tier'}}
+    (workflows / 'caller.yml').write_text(json.dumps({'jobs': {'owned': caller}}))
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    monkeypatch.setitem(globals(), 'WORKFLOW', reusable)
+    def verify():
+        for branch in ('image', 'runner'):
+            test_each_path_retains_reports_after_failure(branch)
+            report_paths(publication(branch), tmp_path)
+        test_artifact_names_distinguish_existing_callers_paths_and_attempts()
+        test_publication_keeps_reusable_only_entry_and_read_permissions()
+    if accepted:
+        verify()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            verify()
