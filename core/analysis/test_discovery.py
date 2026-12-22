@@ -281,7 +281,7 @@ def _test_tree_fingerprint(target: Path) -> str:
     def _items():
         # Owned model identity: file bytes alone cannot invalidate mappings
         # produced by the former next-test-header Python body heuristic.
-        yield "<test-discovery-model>", b"python-function-spans-code-assertions-v2"
+        yield "<test-discovery-model>", b"python-function-spans-code-assertions-name-boundaries-v3"
         for f in test_files:
             try:
                 yield str(f.relative_to(target)), read_bytes_gated(
@@ -697,6 +697,11 @@ def _extract_assertions(body: str, *, file_suffix: str = "") -> List[str]:
             text = match.group(0)
             first = match.start() + len(text) - len(text.lstrip())
             if any(start <= first < end for start, end in noncode):
+                continue
+            # A recognized assertion spelling must end at a name boundary:
+            # "asserted" / "assertion_text" are ordinary identifiers.
+            boundary = match.start(1)
+            if re.fullmatch(r"\w{2}", body[boundary - 1:boundary + 1]):
                 continue
         assertion_text = match.group(0).strip()
         assertion_text = assertion_text[:120]
