@@ -1540,6 +1540,60 @@ def _count_braces_outside_strings(line: str) -> int:
     return cleaned.count("{") - cleaned.count("}")
 
 
+def _java_regex_code_mask(content: str) -> str | None:
+    """Blank lexical noncode at identical offsets for Java regex fallback.
+
+    This is not Unicode-escape preprocessing or Java grammar validation.
+    Raw Unicode escapes decline this mask: their decoded delimiters/line
+    breaks cannot safely share the physical row model. The caller retains
+    its entire legacy input on decline, never a partial masked prefix.
+    """
+    if "\\u" in content:
+        # Includes ineligible escapes; no guessed preprocessing parity.
+        return None
+    out = list(content)
+    state = "code"
+    i = 0
+    while i < len(content):
+        c = content[i]
+        width = 1
+        if state == "code":
+            if content.startswith("//", i):
+                state, width = "line", 2
+            elif content.startswith("/*", i):
+                state, width = "block", 2
+            elif content.startswith('"""', i):
+                state, width = "text", 3
+            elif c in ("\"", "'"):
+                state = c
+            else:
+                i += 1
+                continue
+        elif state == "line":
+            if c in "\r\n":
+                state = "code"
+        elif state == "block":
+            if content.startswith("*/", i):
+                state, width = "code", 2
+        elif state == "text":
+            if c == "\\":
+                width = min(2, len(content) - i)
+            elif content.startswith('"""', i):
+                state, width = "code", 3
+        elif c == "\\":
+            width = min(2, len(content) - i)
+        elif c == state:
+            state = "code"
+        # Unterminated ordinary literals remain masked instead of making
+        # recovered source text look like a known method declaration.
+        for at in range(i, i + width):
+            if content[at] in "\r\n":
+                continue
+            out[at] = " "
+        i += width
+    return "".join(out)
+
+
 class JavaExtractor:
     """Extract methods from Java files using regex.
 
@@ -1592,7 +1646,9 @@ class JavaExtractor:
         brace_depth = 0
         class_depth = -1
 
-        for i, line in enumerate(content.split('\n'), 1):  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
+        masked = _java_regex_code_mask(content)
+        masked_lines = (content if masked is None else masked).split('\n')
+        for i, (raw_line, line) in enumerate(zip(content.split('\n'), masked_lines), 1):  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
             stripped = line.lstrip()
 
             # Comment-only lines never affect brace depth — count
@@ -1614,7 +1670,7 @@ class JavaExtractor:
 
             # Cap line length before regex match — see PATTERN comment
             # for the ReDoS rationale.
-            if len(line) > self._MAX_JAVA_LINE:
+            if len(raw_line) > self._MAX_JAVA_LINE:
                 continue
 
             matches = []
