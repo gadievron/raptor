@@ -1189,6 +1189,17 @@ def _fold_binop(op: str, left: Any, right: Any) -> Any:
             return {"<": left < right, "<=": left <= right,
                     ">": left > right, ">=": left >= right}[op]
     if op in ("==", "!="):
+        # The caller already proved primitive equality semantics. Mixed
+        # char/int equality compares numeric values after Java promotion;
+        # this does not add character arithmetic or String comparisons.
+        if isinstance(left, _JavaChar) and _is_int(right):
+            if len(left) != 1 or not _utf16_faithful(left):
+                return _REFUSE
+            left = ord(left)
+        elif isinstance(right, _JavaChar) and _is_int(left):
+            if len(right) != 1 or not _utf16_faithful(right):
+                return _REFUSE
+            right = ord(right)
         # By-value equality is faithful only where Java's runtime
         # ``==`` is a value comparison — the caller (_fold) gates on
         # _eq_semantics_are_value before reaching here (reference
