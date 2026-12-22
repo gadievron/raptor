@@ -857,6 +857,12 @@ class FileCallGraph:
                 entry["caller"] = intern(c.caller)
             if c.receiver_class is not None:
                 entry["receiver_class"] = intern(c.receiver_class)
+            parameter = _normalise_receiver_parameter(
+                c.receiver_parameter, list(c.chain), c.receiver_class, c.caller, c.line)
+            if c.receiver_unbound is not False or (c.receiver_parameter is not None and parameter is None):
+                entry["receiver_unbound"] = True
+            elif parameter is not None:
+                entry["receiver_parameter"] = intern(parameter)
             if c.receiver_type is not None:
                 entry["receiver_type"] = intern(c.receiver_type)
             # argument_identifiers omitted from serialised form when
