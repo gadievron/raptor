@@ -2406,6 +2406,137 @@ class GenericExtractor:
         'switch', 'do', 'catch', 'when',
     })
 
+    # Optional C#-only raw escaped method declarations. This deliberately
+    # reuses the C-style lexical subset mask, never a new C# lexer/type binder.
+    _CS_ESCAPED_SOURCE_CAP = 65536
+    _CS_ESCAPED_TYPE = (
+        r"\b(?!(?<!@)(?:new|return|throw|public|private|protected|internal|static|"
+        r"abstract|sealed|virtual|override|extern|unsafe|readonly|volatile|const|"
+        r"event|class|struct|interface|enum|namespace|record|delegate|ref|out|in|"
+        r"params|this|base|if|else|while|for|foreach|switch|case|default|try|catch|"
+        r"finally|using|lock|fixed|checked|unchecked|goto|break|continue)\b)\w+"
+    )
+    _CS_ESCAPED_BRACE_PATTERN = (
+        r"(?:(?:public|private|protected)\s+)?(?:static\s+)?"
+        + _CS_ESCAPED_TYPE
+        + r"[ \t]+(@[A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\([^)]{0,1000}\)[ \t]*\{"
+    )
+    _CS_ESCAPED_ALLMAN_HEAD = (
+        r"(?:(?:public|private|protected)\s+)?(?:static\s+)?"
+        + _CS_ESCAPED_TYPE
+        + r"[ \t]+(@[A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\([^)]{0,1000}\)[ \t]*$"
+    )
+
+    @classmethod
+    def _escaped_csharp_methods(cls, content: str) -> list[FunctionInfo]:
+        if (len(content) > cls._CS_ESCAPED_SOURCE_CAP or "@" not in content
+                or any(marker in content for marker in ('@"', '$"', '"""', "\\u", "\\U"))):
+            return []
+        # Ordinary C-style comments/quoted literals share this exact-offset
+        # mask. C# verbatim/raw/interpolated/preprocessed contexts decline.
+        masked = _java_regex_code_mask(content)
+        if masked is None:
+            return []
+        lines = masked.split("\n")
+        if any(line.lstrip().startswith("#") for line in lines):
+            return []
+        found = []
+        for i, line in enumerate(lines, 1):
+            if len(line) > cls._MAX_LINE:
+                continue
+            for match in re.finditer(cls._CS_ESCAPED_BRACE_PATTERN, line):
+                found.append(FunctionInfo(name=match.group(1), line_start=i))
+            match = re.search(cls._CS_ESCAPED_ALLMAN_HEAD, line)
+            if match is None:
+                continue
+            j = i
+            stop = min(len(lines), i + 1 + cls._ALLMAN_BRACE_LOOKAHEAD)
+            while j < stop and not lines[j].strip():
+                j += 1
+            if j < stop and lines[j].lstrip().startswith("{"):
+                found.append(FunctionInfo(name=match.group(1), line_start=i))
+        return found
+
+    _KT_BACKTICK_HEAD = re.compile(
+        r'^[ \t]*(?:(?:public|private|internal|protected|suspend|inline|tailrec|'
+        r'operator|infix|override|open|final|external)[ \t]+){0,8}fun[ \t]+'
+        r'(`[A-Za-z_][A-Za-z0-9_ ]{0,126}[A-Za-z0-9_]`|`[A-Za-z_]`)[ \t]*'
+        r'\([^)]{0,1000}\)[ \t]*(?::[ \t]*[A-Za-z_][A-Za-z0-9_.?]{0,127}[ \t]*)?\{'
+    )
+
+    @classmethod
+    def _backtick_kotlin_functions(cls, content: str) -> list[FunctionInfo]:
+        # Reuse only the shared ordinary quoted-string/line-comment subset.
+        # Kotlin interpolation, raw strings and nested block comments are
+        # outside this admission; this is not a Kotlin lexer or name binder.
+        if (len(content) > 65536 or "`" not in content
+                or any(marker in content for marker in ('$', '\"\"\"', '/*', '<', "\\u", "\\U"))):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None:
+            return []
+        lines = masked.split("\n")
+        if any(line.lstrip().startswith("#") for line in lines):
+            return []
+        found = []
+        for i, line in enumerate(lines, 1):
+            if "`" not in line:
+                continue
+            if len(line) > cls._MAX_LINE:
+                return []
+            match = cls._KT_BACKTICK_HEAD.match(line)
+            if match is None:
+                return []
+            # Every code-context backtick must belong to this exact closed
+            # declaration name. Calls/imports/other escaped names decline.
+            if any(char == "`" for char in line[:match.start(1)] + line[match.end(1):]):
+                return []
+            found.append(FunctionInfo(name=match.group(1), line_start=i))
+        return found
+
+    _RUST_RAW_FN_HEAD = re.compile(
+        r'^[ \t]*(?:pub[ \t]+)?(?:async[ \t]+)?fn[ \t]+'
+        r'(r\#[A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*'
+        r'\([ \t]*(?:[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*:[ \t]*'
+        r'[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*'
+        r'(?:,[ \t]*[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*:[ \t]*'
+        r'[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*)*)?\)[ \t]*'
+        r'(?:->[ \t]*[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*)?\{'
+    )
+
+    @classmethod
+    def _raw_rust_functions(cls, content: str) -> list[FunctionInfo]:
+        # Only a deliberately closed Rust source subset is shared with the
+        # existing line-comment mask. No quote/raw-string, lifetime, escape,
+        # nested block-comment or attribute lexer is inferred from Java.
+        if (len(content) > 65536 or "r#" not in content
+                or any(marker in content for marker in ('"', "'", "/*", "\\"))):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None:
+            return []
+        # Unexpanded macro token trees are not declarations. Decline this
+        # optional route for visible macro contexts rather than expand them.
+        # A code bang also conservatively excludes ordinary negation here.
+        if "!" in masked or re.search(r"\b(?:macro|macro_rules)\b", masked):
+            return []
+        found = []
+        for i, line in enumerate(masked.split("\n"), 1):
+            if "#" not in line:
+                continue
+            if len(line) > cls._MAX_LINE:
+                return []
+            match = cls._RUST_RAW_FN_HEAD.match(line)
+            if (match is None or match.end() - match.start() > 4096
+                    or match.group(1)[2:] in {"self", "Self", "super", "crate", "_"}):
+                return []
+            # Every code-context # must be the exact raw declaration token.
+            # Attributes, calls and other raw identifiers remain unsupported.
+            if "#" in line[:match.start(1)] + line[match.end(1):]:
+                return []
+            found.append(FunctionInfo(name=match.group(1), line_start=i))
+        return found
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions = []
         seen = set()
@@ -2443,6 +2574,14 @@ class GenericExtractor:
                 functions.append(FunctionInfo(name=name, line_start=i))
                 seen.add(name)
 
+        if str(_filepath).lower().endswith(".cs"):
+            for function in self._escaped_csharp_methods(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            # Preserve every existing row and its relative order; raw escaped
+            # display names are distinct observations, not canonical aliases.
+            functions.sort(key=lambda function: function.line_start)
         return functions
 
 
