@@ -1965,7 +1965,6 @@ def _get_or_build_index(
     # declaration writes it into ``FileCallGraph.package_name``;
     # we read it here and combine with the function name to seed
     # ``qualified_to_internal``.
-    java_declarations = {}
     for file_record in inventory.get("files", []):
         if not isinstance(file_record, dict):
             continue
@@ -2060,7 +2059,6 @@ def _get_or_build_index(
         has_wildcard = INDIRECTION_WILDCARD_IMPORT in flags
         python_vetoes = python_import_vetoes.get(id(file_record), frozenset())
         unbound_import_tails = _unbound_import_tails(file_record, python_vetoes=python_vetoes)
-        unbound_import_tails = _unbound_import_tails(file_record)
         caller_facts = python_caller_facts.get(path)
         caller_scope_tails: set[str] = set()
 
