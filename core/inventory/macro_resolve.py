@@ -389,6 +389,36 @@ def build_macro_table(target_path: Path) -> dict[str, tuple[str, str]]:
     return table
 
 
+def _macro_parameter_bindings(params: str) -> frozenset[str] | None:
+    """Closed formal-name negatives, never macro expansion/substitution.
+
+    Unknown parameter syntax preserves the old lexical dependency view.
+    Only a complete bounded ordinary identifier list excludes its own names.
+    """
+    if type(params) is not str or len(params) > 4096:
+        return None
+    if params == '':
+        return frozenset()  # Object-like macro has no bound formal names.
+    if not params.startswith('(') or not params.endswith(')'):
+        return None
+    inner = params[1:-1].strip(' \t\r\v\f')
+    if not inner:
+        return frozenset()
+    parts = inner.split(',')
+    if len(parts) > 32:
+        return None
+    names = set()
+    for part in parts:
+        name = part.strip(' \t\r\v\f')
+        if (not 1 <= len(name) <= 128 or not name.isascii()
+                or name[0] not in 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_'
+                or any(char not in 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_0123456789' for char in name)
+                or name in names):
+            return None
+        names.add(name)
+    return frozenset(names)
+
+
 def resolve_macros(
     target_path: Path,
     source: str,
@@ -430,6 +460,9 @@ def resolve_macros(
 
         if depth < max_depth:
             body_idents = set(_MACRO_IDENT_RE.findall(body)) - _SKIP_IDENTS_C
+            bound_params = _macro_parameter_bindings(params)
+            if bound_params is not None:
+                body_idents -= bound_params
             worklist.extend((child, depth + 1) for child in body_idents if child not in visited and child in table)
 
     if not resolved:
