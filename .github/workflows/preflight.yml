@@ -15,12 +15,10 @@ name: PR preflight
 #                           (the set derives from the dependency group,
 #                           so new wheels are hidden
 #                           automatically).
-#   duration-guard        — RAPTOR_MAX_TEST_SECONDS over the changed
-#                           files (root conftest.py flag-not-kill
-#                           guard), single-process so durations are
-#                           honest.
-#   tree-hygiene          — git status --porcelain must be empty after
-#                           the run: tests must not dirty the checkout.
+#   duration + hygiene   — one unshuffled run enforces the duration
+#                           guard and checks git status --porcelain
+#                           afterwards, even when tests fail. Single
+#                           process keeps per-test durations honest.
 #   shuffle-a / shuffle-b — two seeded random orders (root conftest.py
 #                           RAPTOR_RANDOMISE_TESTS) to surface
 #                           order-dependence inside the changed files.
@@ -85,9 +83,10 @@ jobs:
             hide: optional-deps
           - sim: hidden-tree-sitter
             hide: tree-sitter
-          - sim: duration-guard
+          # Both checks use the same unshuffled test set and environment;
+          # checking the resulting checkout needs no second test run.
+          - sim: duration-guard-and-tree-hygiene
             max_test_seconds: "10"
-          - sim: tree-hygiene
             tree_check: "true"
           # Two distinct seeds per run, both reproducible from the run
           # id (the root conftest prints the seed in the pytest
