@@ -3018,6 +3018,7 @@ class _GoCallGraph:
         self._value_bindings: list[set[str]] = []
         self._package_values: set[str] = set()
         self._unique_function_values: set[str] = set()
+        self._closed_generic_functions: set[str] = set()
         self._interface_methods: dict[str | None, set[str]] = {}
         self._parameter_methods: list[dict[str | None, set[str]]] = []
 
@@ -3209,16 +3210,26 @@ class _GoCallGraph:
         # candidates. Returned values are observations, never synthetic calls.
         from core.inventory._go_names import go_declaration_name
         counts: dict[str, int] = {}
+        generic: set[str] = set()
+        # New admission proves its own package namespace without a new binder.
+        closed = (self._source_matches and not self.graph.parse_errors
+                  and node.type == "source_file" and len(node.named_children) <= 256
+                  and all(child.type in {self._PKG_CLAUSE_NODE, self._FUNC_DECL_NODE,
+                                         "comment"} for child in node.named_children))
         if self._source_matches:
             for declaration in node.named_children:
                 if declaration.type == self._FUNC_DECL_NODE:
                     name = go_declaration_name(declaration, self._source)
                     if name is not None:
                         counts[name] = counts.get(name, 0) + 1
+                        if closed and self._one_generic_parameter(declaration):
+                            generic.add(name)
         self._unique_function_values = {
             name for name, count in counts.items()
             if count == 1 and name not in self._package_values
         }
+        self._closed_generic_functions = (self._unique_function_values & generic
+                                         if "int" not in counts else set())
         self._collect_interfaces(node)
         _drive_visit(self, node)
 
@@ -3334,6 +3345,10 @@ class _GoCallGraph:
         if node.type == self._CALL_NODE:
             self._visit_call(node)
             # Continue recursion to capture nested calls in args.
+        elif node.type == "type_conversion_expression":
+            proof = self._closed_generic_callee(node)
+            if proof is not None:
+                self._visit_call(node, generic_callee=proof[0], argument_nodes=proof[1])
 
         for child in node.children:
             yield child
@@ -3436,7 +3451,7 @@ class _GoCallGraph:
     # Calls + indirection
     # ------------------------------------------------------------------
 
-    def _visit_call(self, node: Node) -> None:
+    def _visit_call(self, node: Node, *, generic_callee=None, argument_nodes=None) -> None:
         """Every ``call_expression``. Detect:
 
           * Plain ``foo()`` and ``a.b.c()`` → recorded as CallSite.
@@ -3444,8 +3459,9 @@ class _GoCallGraph:
           * Calls without exact caller/callee/argument identity are
             retained as unresolved events, never named edges.
         """
-        callee = self._call_callee(node)
-        chain = self._callee_chain(callee) if callee is not None else None
+        callee = generic_callee if generic_callee is not None else self._call_callee(node)
+        chain = ([self._token(callee)] if generic_callee is not None else
+                 self._callee_chain(callee) if callee is not None else None)
         # A selected interface method passed as data is not an invocation.
         # Preserve its unclosed callback use without synthesising a call edge.
         for arguments in node.named_children:
@@ -3461,7 +3477,8 @@ class _GoCallGraph:
                         if (name in self._unique_function_values
                                 and not any(name in scope for scope in self._value_bindings)):
                             self._loss("function_value_argument")
-        original_arguments = self._original_identifier_args(node)
+        original_arguments = (self._original_identifier_args(node, argument_nodes=argument_nodes)
+                              if argument_nodes is not None else self._original_identifier_args(node))
         original_caller = self._enclosing[-1] if self._enclosing else None
         original_unknown = bool(self._enclosing) and original_caller is None
         original_reasons = []
@@ -3513,8 +3530,80 @@ class _GoCallGraph:
             caller_status=("known" if caller is not None else "unknown" if self._enclosing else "module"),
             callee_status="candidate" if method_candidate else "known" if chain and not value_dispatch else "unknown",
             start_byte=node.start_byte, end_byte=node.end_byte,
-            argument_identifiers=(self._call_identifier_args(node) if original_arguments is not None else []),
+            argument_identifiers=((self._call_identifier_args(node, argument_nodes=argument_nodes)
+                                   if argument_nodes is not None else self._call_identifier_args(node))
+                                  if original_arguments is not None else []),
         ))
+
+    def _one_generic_parameter(self, declaration) -> bool:
+        parameters = declaration.child_by_field_name("type_parameters")
+        if (parameters is None or parameters.type != "type_parameter_list"
+                or parameters.has_error or parameters.is_missing or parameters.has_changes
+                or parameters.child_count > 32
+                or parameters.end_byte - parameters.start_byte > 4096):
+            return False
+        names = []
+        for parameter in parameters.named_children:
+            if parameter.type == "comment":
+                continue
+            if parameter.has_error or parameter.is_missing or parameter.has_changes:
+                return False
+            owned = parameter.children_by_field_name("name")
+            if not owned:
+                return False
+            names.extend(self._token(token) for token in owned)
+        return len(names) == 1 and names[0] is not None
+
+    def _closed_generic_callee(self, node):
+        # A retained grammar can parse Target[int](1) as a conversion. Only a
+        # unique source-owned generic FUNCTION, never a generic type or unknown
+        # root, can authorize this extra call. The authentic operand tuple uses
+        # both original argument paths; no argument-list node or arity is invented.
+        if (not self._source_matches or self.graph.parse_errors
+                or not self._enclosing or self._enclosing[-1] is None
+                or node.has_error or node.is_missing or node.has_changes
+                or node.child_count > 16 or node.end_byte - node.start_byte > 4096
+                or not self._closed_generic_functions
+                or any(scope is None for scope in self._value_scopes)):
+            return None
+        typ = node.child_by_field_name("type")
+        operand = node.child_by_field_name("operand")
+        if (typ is None or typ.type != "generic_type" or typ.has_error
+                or typ.is_missing or typ.has_changes or operand is None
+                or operand.type != "int_literal" or operand.has_error
+                or operand.is_missing or operand.has_changes or operand.child_count):
+            return None
+        children = [child for child in node.named_children if child.type != "comment"]
+        if children != [typ, operand]:
+            return None  # Exactly one authentic operand, never a zero-arg shortcut.
+        number = operand.text
+        if (not isinstance(number, bytes) or not 1 <= len(number) <= 64
+                or any(byte < 48 or byte > 57 for byte in number)):
+            return None
+        candidates = []
+        pending = [typ]
+        visited = 0
+        while pending:
+            current = pending.pop()
+            visited += 1
+            if visited > 32 or current.child_count > 32:
+                return None
+            if current.start_byte == typ.start_byte:
+                name = self._token(current)
+                if (name is not None and name.isascii()
+                        and name in self._closed_generic_functions
+                        and typ.text == name.encode("ascii") + b"[int]"):
+                    candidates.append((current, name))
+            pending.extend(current.named_children)
+        if len(candidates) != 1:
+            return None
+        callee, name = candidates[0]
+        # Unlike the selector-only receiver helper, this also closes BARE roots.
+        if (name in self._package_values or name in self.graph.imports
+                or any(name in scope or "int" in scope for scope in self._value_bindings)
+                or any(name in scope or "int" in scope for scope in self._value_scopes)):
+            return None
+        return callee, (operand,)
 
     def _call_callee(self, call_node):
         """First non-trivia named child is the callee."""
@@ -3525,7 +3614,7 @@ class _GoCallGraph:
                 return c
         return None
 
-    def _original_identifier_args(self, call_node) -> list[str] | None:
+    def _original_identifier_args(self, call_node, *, argument_nodes=None) -> list[str] | None:
         """Bare-identifier argument names at this call site, in order.
 
         ``http.HandleFunc("/x", handler)`` → ``["handler"]`` (string
@@ -3549,10 +3638,10 @@ class _GoCallGraph:
             if c.type == self._ARG_LIST_NODE:
                 args = c
                 break
-        if args is None:
+        if args is None and argument_nodes is None:
             return []
         out: list[str] = []
-        for c in args.children:
+        for c in (args.children if argument_nodes is None else argument_nodes):
             if not c.is_named:
                 continue
             if c.type == self._IDENT_NODE:
@@ -3563,7 +3652,7 @@ class _GoCallGraph:
         return out
 
 
-    def _call_identifier_args(self, call_node) -> list[str]:
+    def _call_identifier_args(self, call_node, *, argument_nodes=None) -> list[str]:
         """Bare-identifier argument names at this call site, in order.
 
         ``http.HandleFunc("/x", handler)`` → ``["handler"]`` (string
@@ -3587,10 +3676,10 @@ class _GoCallGraph:
             if c.type == self._ARG_LIST_NODE:
                 args = c
                 break
-        if args is None:
+        if args is None and argument_nodes is None:
             return []
         out: list[str] = []
-        for c in args.children:
+        for c in (args.children if argument_nodes is None else argument_nodes):
             if not c.is_named:
                 continue
             if c.type == self._IDENT_NODE:
