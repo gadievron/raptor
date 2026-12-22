@@ -217,7 +217,10 @@ def _code_view(text: str) -> str:
     return _strip_noncode(text)
 
 
-def _crate_roots(target: Path) -> list[Path]:
+_MAX_DEFAULT_TARGET_ENTRIES = 4096
+
+
+def _crate_roots(target: Path) -> list[Path] | None:
     """Default-layout crate roots. Path overrides in Cargo.toml and workspace
     members are not resolved (best-effort); missing a root only causes
     conservative noise, never a false negative."""
@@ -238,6 +241,28 @@ def _crate_roots(target: Path) -> list[Path]:
     build_rs = target / "build.rs"
     if build_rs.is_file():
         roots.append(build_rs)
+    # Cargo also auto-discovers one-level directory targets: NAME/main.rs.
+    # Do not recursively scan the tree or follow an escaping target directory.
+    try:
+        root = target.resolve()
+        entries = 0
+        for directory in (src / "bin", target / "examples",
+                          target / "tests", target / "benches"):
+            if not _in_root(directory, root) or not directory.is_dir():
+                continue
+            for child in directory.iterdir():
+                entries += 1
+                if entries > _MAX_DEFAULT_TARGET_ENTRIES:
+                    return None  # incomplete root discovery cannot prove absence
+                if not _in_root(child, root) or not child.is_dir():
+                    continue
+                candidate = child / "main.rs"
+                if _in_root(candidate, root) and candidate.is_file():
+                    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*", child.name) is None:
+                        return None  # present target with unproved name policy
+                    roots.append(candidate)
+    except (OSError, RuntimeError, ValueError):
+        return None
     return roots
 
 
