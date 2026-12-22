@@ -91,17 +91,88 @@ def test_eager_decorator_expression_keeps_enclosing_owner():
 @pytest.mark.parametrize("inner_async", [False, True])
 @pytest.mark.parametrize("header", ["value=dep.run()", "value: dep.run()"])
 def test_header_observation_does_not_gain_body_caller_from_containing_span(inner_async, header):
+    from core.inventory.call_graph import (
+        _normalise_scoped_import_channel, _scoped_import_rows_match,
+    )
+
+    # The qualified module-function default observation stays a positive
+    # project-level fact without becoming that function's named-body edge.
+    module_default = _inventory("import dep\ndef entry(value=dep.run()):\n    pass\n")
+    positive = module_default["files"][0]["call_graph"]
+    positive_calls = [(index, call) for index, call in enumerate(positive["calls"])
+                      if call["line"] == 2 and call["chain"] == ["dep", "run"]]
+    assert len(positive_calls) == 1
+    assert positive_calls[0][1].get("python_eager_default_import") == "dep.run"
+    positive_sites, positive_receipt, positive_loss = _normalise_scoped_import_channel(positive)
+    assert positive_receipt is not None and positive_loss is False
+    assert _scoped_import_rows_match(positive_sites, positive["calls"])
+    positive_rows = [site for site in positive_sites
+                     if site["call_index"] == positive_calls[0][0]]
+    assert len(positive_rows) == 1 and positive_rows[0]["import_target"] == ""
+    assert reach.function_called(module_default, "dep.run").verdict is reach.Verdict.CALLED
+    assert reach.callers_of(module_default, TARGET).definitive == ()
+    entry = reach.InternalFunction(PATH, "entry", 2)
+    assert reach.call_lines_of(module_default, entry, TARGET) == ()
+    assert TARGET not in reach.callees_of(module_default, entry).definitive
+
     inv = _inventory("import dep\ndef helper():\n    " + ("async " if inner_async else "") + "def helper(" + header + "):\n        pass\n    return helper\n")
-    _assert_owners(inv, {}, unresolved=True)
-    # The raw observation remains available; this correction is not a
-    # suppression-grade claim that no call occurs in the source.
-    assert reach.function_called(inv, "dep.run").verdict is reach.Verdict.CALLED
+    raw = inv["files"][0]["call_graph"]
+    calls = [(index, call) for index, call in enumerate(raw["calls"])
+             if call["line"] == 3 and call["chain"] == ["dep", "run"]]
+    assert len(calls) == 1, "nested header raw call was lost"
+    assert calls[0][1]["caller"] == "helper"
+    assert "python_eager_default_import" not in calls[0][1]
+    sites, receipt, loss = _normalise_scoped_import_channel(raw)
+    assert receipt is not None and loss is False
+    assert _scoped_import_rows_match(sites, raw["calls"])
+    rows = [site for site in sites if site["call_index"] == calls[0][0]]
+    assert len(rows) == 1 and rows[0]["import_target"] == ""
+    result = reach.function_called(inv, "dep.run")
+    assert result.verdict is reach.Verdict.UNCERTAIN
+    assert result.evidence == ()
+    assert result.uncertain_reasons == ((PATH, "receiver_unbound"),)
+    _assert_owners(inv, {})
+    assert reach.callers_of(inv, TARGET).uncertain
+    for line in (2, 3):
+        caller = reach.InternalFunction(PATH, "helper", line)
+        callees = reach.callees_of(inv, caller)
+        assert "dep.run" in callees.uncertain
+        assert callees.has_method_dispatch is False
+    # Uncertainty retains the raw source observation. It is not a claim that
+    # the eager nested default cannot run or that the annotation is absent.
 
 
 @pytest.mark.parametrize("expression", ["lambda: dep.run()", "(dep.run() for value in (1,))"])
 def test_deferred_anonymous_body_does_not_gain_ordinary_named_owner(expression):
+    from core.inventory.call_graph import (
+        _normalise_scoped_import_channel, _scoped_import_rows_match,
+    )
+
     inv = _inventory("import dep\ndef helper():\n    def helper():\n        pass\n    lazy = " + expression + "\n")
-    _assert_owners(inv, {}, unresolved=True)
+    raw = inv["files"][0]["call_graph"]
+    calls = [(index, call) for index, call in enumerate(raw["calls"])
+             if call["line"] == 5 and call["chain"] == ["dep", "run"]]
+    assert len(calls) == 1, "deferred anonymous raw call was lost"
+    index, call = calls[0]
+    assert call["caller"] == "helper"
+    assert "python_eager_default_import" not in call
+    sites, receipt, loss = _normalise_scoped_import_channel(raw)
+    assert receipt is not None and loss is False
+    assert _scoped_import_rows_match(sites, raw["calls"])
+    rows = [site for site in sites if site["call_index"] == index]
+    assert len(rows) == 1 and rows[0]["import_target"] == ""
+
+    result = reach.function_called(inv, "dep.run")
+    assert result.verdict is reach.Verdict.UNCERTAIN
+    assert result.evidence == ()
+    assert result.uncertain_reasons == ((PATH, "receiver_unbound"),)
+    _assert_owners(inv, {})
+    assert reach.callers_of(inv, TARGET).uncertain
+    for line in (2, 3):
+        caller = reach.InternalFunction(PATH, "helper", line)
+        callees = reach.callees_of(inv, caller)
+        assert "dep.run" in callees.uncertain
+        assert callees.has_method_dispatch is False
 
 
 @pytest.mark.parametrize("expression", ["lambda value=dep.run(): value", "(value for value in dep.run())"])
@@ -129,8 +200,19 @@ def test_incomplete_or_inconsistent_spans_do_not_reuse_greatest_start(damage):
 
 @pytest.mark.parametrize("damage", ["receipt", "count", "loss", "row", "negative"])
 def test_missing_or_unmatched_scoped_observation_cannot_upgrade_outer_owner(damage):
-    inv = _inventory("import dep\ndef helper():\n    def helper():\n        pass\n    dep.run()\n")
+    import copy
+    from core.inventory.call_graph import (
+        _normalise_scoped_import_channel, _scoped_import_rows_match,
+    )
+
+    source = "import dep\ndef helper():\n    def helper():\n        pass\n    dep.run()\n"
+    pristine = _inventory(source)
+    assert reach.function_called(pristine, "dep.run").verdict is reach.Verdict.CALLED
+    _assert_owners(pristine, {2: (5,)})
+
+    inv = _inventory(source)
     graph = inv["files"][0]["call_graph"]
+    raw_calls = copy.deepcopy(graph["calls"])
     if damage == "receipt":
         graph.pop("scoped_import_receipt")
     elif damage == "count":
@@ -141,7 +223,31 @@ def test_missing_or_unmatched_scoped_observation_cannot_upgrade_outer_owner(dama
         graph["scoped_import_calls"][0]["caller"] = "different"
     else:
         graph["scoped_import_calls"][0]["import_target"] = ""
-    _assert_owners(inv, {}, unresolved=True)
+    assert graph["calls"] == raw_calls
+    calls = [(index, call) for index, call in enumerate(graph["calls"])
+             if call["line"] == 5 and call["chain"] == ["dep", "run"]]
+    assert len(calls) == 1, "unproved binding erased its raw call observation"
+    sites, receipt, loss = _normalise_scoped_import_channel(graph)
+    if damage == "negative":
+        assert receipt is not None and loss is False
+        assert _scoped_import_rows_match(sites, graph["calls"])
+        rows = [site for site in sites if site["call_index"] == calls[0][0]]
+        assert len(rows) == 1 and rows[0]["import_target"] == ""
+    else:
+        assert receipt is None or loss or not _scoped_import_rows_match(sites, graph["calls"])
+
+    result = reach.function_called(inv, "dep.run")
+    assert result.verdict is reach.Verdict.UNCERTAIN
+    assert result.evidence == ()
+    assert result.uncertain_reasons == ((PATH, "receiver_unbound"),)
+    _assert_owners(inv, {})
+    assert reach.callers_of(inv, TARGET).uncertain
+    for line in (2, 3):
+        caller = reach.InternalFunction(PATH, "helper", line)
+        callees = reach.callees_of(inv, caller)
+        assert "dep.run" in callees.uncertain
+        assert callees.has_method_dispatch is False
+    assert graph["calls"] == raw_calls
 
 
 def test_legacy_missing_end_spans_are_not_new_caller_proof():
