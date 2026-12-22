@@ -1591,6 +1591,24 @@ class JavaExtractor:
                 # words a statement can put before `Name(...) {`.
                 if return_type in ('new', 'return', 'throw', 'else'):
                     continue
+                if masked is not None:
+                    # Reserved modifiers cannot be Java return types: without
+                    # this check an indented constructor can look like a method.
+                    if return_type in {
+                        "public", "private", "protected", "static", "final",
+                        "abstract", "native", "synchronized", "strictfp",
+                        "default", "transient", "volatile",
+                    }:
+                        continue
+                    # `record` is contextual. Prove only an ordinary top-level
+                    # record declaration; preserve ambiguous nested/type uses.
+                    if (return_type == "record"
+                            and brace_depth - _count_braces_outside_strings(line) == 0
+                            and re.fullmatch(
+                                r"[ \t]*(?:(?:public|final|abstract)[ \t]+)*record[ \t]+",
+                                line[:match.start(3)],
+                            ) is not None):
+                        continue
                 if name not in ('if', 'for', 'while', 'switch', 'try', 'catch'):
                     visibility = None
                     for v in ('public', 'private', 'protected'):
