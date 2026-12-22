@@ -108,24 +108,25 @@ def test_ruff_rules_live_in_root_pyproject() -> None:
 
 
 def test_lint_workflow_uses_ruff_config_instead_of_inline_rule_flags() -> None:
-    workflow = _read(".github/workflows/lint.yml")
-    assert "ruff check --select" not in workflow
-    assert workflow.count("ruff check --output-format=github") == 2
+    jobs = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/lint.yml'))['jobs']
+    import re
+
+    for name,body in _job_run_scripts({name: jobs[name] for name in ('ruff-pr', 'ruff-tree')}).items():
+        assert 'ruff check --output-format=github' in body, f'missing Ruff command: {name}'
+        assert re.search(r'(?:^|\s)--select(?:=|\s|$)', body) is None, (
+            f'Ruff rule selection must come from pyproject.toml: {name}'
+        )
 
 
 def test_ruff_tree_owns_main_pushes_and_pr_lint_owns_proposals() -> None:
-    workflow = _read(".github/workflows/lint.yml")
-    tree_block = workflow.split("\n  ruff-tree:", 1)[1].split(
-        "\n  command-metadata:", 1
-    )[0]
-    assert "github.event_name == 'push'" in tree_block
-    assert "needs: [command-metadata]" in tree_block
-    assert "needs.command-metadata.outputs.ruff_run == 'true'" in tree_block
-    pr_block = workflow.split("\n  ruff-pr:", 1)[1].split(
-        "\n  ruff-tree:", 1
-    )[0]
-    assert "github.event_name == 'pull_request'" in pr_block
-    assert "github.event_name == 'merge_group'" in pr_block
+    jobs = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/lint.yml'))['jobs']
+    tree = jobs['ruff-tree']
+    assert "github.event_name == 'push'" in tree.get('if', '')
+    assert tree.get('needs') == ['command-metadata']
+    assert "needs.command-metadata.outputs.ruff_run == 'true'" in tree.get('if', '')
+    pr = jobs['ruff-pr']
+    assert "github.event_name == 'pull_request'" in pr.get('if', '')
+    assert "github.event_name == 'merge_group'" in pr.get('if', '')
 
 
 def test_workflows_do_not_substitute_prior_runs_for_current_validation() -> None:
@@ -167,27 +168,25 @@ def test_auto_pr_publishers_rebase_onto_main() -> None:
     conflicted PR (recorded incident; the fix had been copied to five
     of the six publishers and skipped the one writing the most
     conflict-prone file). The universe is derived: any workflow
-    carrying the family's force-with-lease branch push is a member."""
+    carrying the family's force-with-lease branch push in a job's run fields
+    is a member; rebase evidence must belong to that same job.
+    The number of publishers may change when workflows are consolidated."""
     workflows_dir = REPO / ".github" / "workflows"
     # The family signature: a lease-guarded push of the workflow's own
     # PR branch (quoted "$BRANCH" variable or a literal branch name —
     # sca-self-bump spells its branch inline).
     push_marker = "git push --force-with-lease origin "
-    members = sorted(
-        p.name for p in workflows_dir.glob("*.y*ml")
-        if push_marker in p.read_text(encoding="utf-8")
-    )
-    assert len(members) >= 6, (
-        f"auto-PR publisher derivation went vacuous ({members})"
-    )
-    missing = sorted(
-        name for name in members
-        if "git rebase origin/main"
-        not in (workflows_dir / name).read_text(encoding="utf-8")
-    )
+    publishers = {
+        f'{path.name}:{name}': body
+        for path in _workflow_files(workflows_dir)
+        for name,body in _workflow_job_scripts(path).items()
+        if push_marker in body
+    }
+    assert publishers, f'auto-PR publisher derivation went vacuous ({publishers})'
+    missing = sorted(name for name,body in publishers.items() if 'git rebase origin/main' not in body)
     assert not missing, (
-        f"auto-PR publisher(s) without the fetch+rebase-onto-main "
-        f"block: {missing}"
+        f'auto-PR publisher job(s) without the fetch+rebase-onto-main '
+        f'block: {missing}'
     )
 
 
@@ -1666,8 +1665,80 @@ def test_ci_lint_job_installs_its_test_subject_tools() -> None:
     ).read_text(encoding="utf-8")
 
 
+def test_source_invariant_sweep_is_manual_with_per_change_coverage() -> None:
+    sweep = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/miswiring-scan.yml')).get('on')
+    assert isinstance(sweep, dict) and set(sweep) == {'workflow_dispatch'}
+    lint = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/lint.yml')).get('on')
+    assert isinstance(lint, dict)
+    assert {'pull_request', 'push', 'merge_group', 'workflow_dispatch'} <= set(lint)
+    for options in lint.values():
+        assert isinstance(options, dict) or options == '', 'literal event configuration required'
+        if isinstance(options, dict):
+            assert not {'paths', 'paths-ignore'} & set(options)
 
 
 
 
+@pytest.mark.parametrize('variant,accepted', [
+    ('flow-jobs', True), ('rule-env-example', True), ('command-env-decoy', False),
+    ('inline-rule-select', False), ('tree-condition-env-decoy', False),
+    ('needs-env-decoy', False), ('scheduled-sweep', False), ('filtered-lint', False),
+])
+def test_owned_lint_policy_reads_actual_jobs_and_events(tmp_path, monkeypatch, variant, accepted):
+    import json
+    lint = """name: owned lint
+on:
+  pull_request:
+  push:
+  merge_group:
+  workflow_dispatch:
+concurrency: owned
+jobs:
+  ruff-pr:
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    needs: [command-metadata]
+    steps:
+      - run: ruff check --output-format=github .
+  ruff-tree:
+    if: github.event_name == 'push' && needs.command-metadata.outputs.ruff_run == 'true'
+    needs: [command-metadata]
+    steps:
+      - run: ruff check --output-format=github .
+  command-metadata:
+    steps: []
+"""
+    sweep = 'name: owned sweep\non:\n  workflow_dispatch:\nconcurrency: owned\njobs: {}\n'
+    if variant == 'flow-jobs':
+        lint = json.dumps(_WORKFLOW_SOURCE.load_mapping(lint))
+        sweep = json.dumps(_WORKFLOW_SOURCE.load_mapping(sweep))
+    elif variant == 'rule-env-example':
+        lint = lint.replace('    steps:', '    env:\n      EXAMPLE: --select F\n    steps:')
+    elif variant == 'command-env-decoy':
+        lint = lint.replace('      - run: ruff check --output-format=github .',
+                            '      - env:\n          EXAMPLE: ruff check --output-format=github .\n        run: echo owned')
+    elif variant == 'inline-rule-select':
+        lint = lint.replace('ruff check --output-format=github .', 'ruff check --output-format=github --select F .')
+    elif variant == 'tree-condition-env-decoy':
+        literal = "github.event_name == 'push' && needs.command-metadata.outputs.ruff_run == 'true'"
+        lint = lint.replace('    if: ' + literal, '    if: false\n    env:\n      EXAMPLE: ' + literal)
+    elif variant == 'needs-env-decoy':
+        lint = lint.replace('    needs: [command-metadata]', '    env:\n      EXAMPLE: "needs: [command-metadata]"')
+    elif variant == 'scheduled-sweep':
+        sweep = sweep.replace('  workflow_dispatch:', "  schedule:\n    - cron: '0 0 * * *'\n  workflow_dispatch:")
+    elif variant == 'filtered-lint':
+        lint = lint.replace('  push:', '  push:\n    paths: [owned/**]')
+    directory = tmp_path / '.github/workflows'
+    directory.mkdir(parents=True)
+    (directory / 'lint.yml').write_text(lint)
+    (directory / 'miswiring-scan.yml').write_text(sweep)
+    monkeypatch.setitem(globals(), 'REPO', tmp_path)
+    def verify_fields():
+        test_lint_workflow_uses_ruff_config_instead_of_inline_rule_flags()
+        test_ruff_tree_owns_main_pushes_and_pr_lint_owns_proposals()
+        test_source_invariant_sweep_is_manual_with_per_change_coverage()
+    if accepted:
+        verify_fields()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            verify_fields()
 
