@@ -1120,7 +1120,7 @@ def _substitute_calls(
                                     or builder is _sizeof_summary
                                     or result_signedness == [False]):
                                 unsigned_sink.add(placeholder)
-                out.append(placeholder)
+                out.append(f" {placeholder} ")
                 i = j
                 continue
             # Unbalanced: fall through and copy the head char-by-char so
