@@ -893,7 +893,34 @@ def declared_signedness(var_name: str, source: str) -> bool | None:
     signs: set[bool] = set()
     for match in type_re.finditer(visible):
         if declaration.match(visible, match.end()) is None:
-            continue
+            # Extend only a complete statement-anchored scalar builtin list.
+            # The legacy first-declarator path above keeps its old behavior.
+            begin = match.start()
+            while begin and visible[begin - 1].isspace():
+                begin -= 1
+            if begin and visible[begin - 1] not in ";{}":
+                continue
+            if not all(token in {"signed", "unsigned", "int", "long", "short", "char",
+                                 "const", "volatile"}
+                       for token in match.group(1).split()):
+                continue
+            end = visible.find(";", match.end(), match.end() + 4097)
+            if end < 0:
+                continue
+            fields = visible[match.end():end].split(",")
+            if not 2 <= len(fields) <= 16:
+                continue
+            names = []
+            for field in fields:
+                scalar = re.fullmatch(
+                    r"\s*([A-Za-z_][A-Za-z_0-9]*)(?:\s*=\s*[+-]?(?:0|[1-9][0-9]*))?\s*",
+                    field,
+                )
+                if scalar is None:
+                    break
+                names.append(scalar.group(1))
+            if len(names) != len(fields) or len(set(names)) != len(names) or var_name not in names:
+                continue
         tokens = [token for token in match.group(1).split()
                   if token not in {"const", "volatile"}]
         if not tokens:
