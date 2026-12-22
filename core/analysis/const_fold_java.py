@@ -1214,7 +1214,9 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     require a concrete String and preserve content only; no pool effects or
     reference comparisons are inferred. ``startsWith``, ``indexOf`` and
     ``lastIndexOf`` also admit an explicit signed-int UTF-16 offset on bounded
-    concrete Strings; the int-code-point search overloads remain unsupported.
+    concrete Strings. A separate bounded int-code-point search subset requires
+    complete source admission and canonical signed-int arguments; it preserves
+    UTF-16 index units without inferring character/long overload typing.
     Like ``charAt``/``substring``, index values rely on valid Java call typing
     and the original resolver's canonical-int contract, not scalar type proof.
     Indexed consumers may additionally fold ``Boolean.parseBoolean`` on a
@@ -1392,6 +1394,34 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Keep String.valueOf(char) and String + char on their separate paths.
     if method == "concat" and any(isinstance(a, _JavaChar) for a in folded_args):
         return _REFUSE
+    if method in ("indexOf", "lastIndexOf") and type(folded_args[0]) is int:
+        # New overload capability, separate from the unchanged String-needle
+        # model below. Values rely on the original canonical-int resolver
+        # contract; do not infer char/long widening or a dynamic receiver type.
+        codepoint = folded_args[0]
+        if (type(receiver) is not str or len(receiver) > 4096
+                or not _INT_MIN <= codepoint <= _INT_MAX
+                or not _string_valueof_pattern_clear(node)):
+            return _REFUSE
+        units = _utf16_units(receiver)
+        if len(units) > 4096:
+            return _REFUSE
+        offset = (folded_args[1] if len(folded_args) == 2 else
+                  0 if method == "indexOf" else len(units) - 1)
+        if type(offset) is not int or not _INT_MIN <= offset <= _INT_MAX:
+            return _REFUSE
+        if not 0 <= codepoint <= 0x10FFFF:
+            return -1  # Java has no matching UTF-16 representation.
+        # BMP values (including lone surrogate units) match one code unit;
+        # supplementary values match their ordered high/low surrogate pair.
+        target = _utf16_units(chr(codepoint))
+        if method == "indexOf":
+            start = min(max(offset, 0), len(units))
+            return units.find(target, start)
+        if offset < 0:
+            return -1
+        start = min(offset, len(units) - 1)
+        return units.rfind(target, 0, start + len(target))
     if method in ("startsWith", "indexOf", "lastIndexOf") and len(folded_args) == 2:
         argument, offset = folded_args
         if (type(receiver) is not str or type(argument) is not str

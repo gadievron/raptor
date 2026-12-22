@@ -153,8 +153,15 @@ def test_noncanonical_or_unknown_offset_never_becomes_a_known_or_abstract_result
 @pytest.mark.parametrize('method', ['startsWith', 'indexOf', 'lastIndexOf'])
 @pytest.mark.parametrize('argument', [None, folder.TAINT_FREE, folder._JavaChar('a'), _Text('a'), 97, True])
 def test_unknown_or_nonstring_needle_does_not_enable_int_codepoint_overloads(method, argument):
-    assert _fold('"abc".' + method + '(needle, 0)', {'needle': argument},
-                 allow_taint_free=True) is folder.REFUSE
+    value = _fold('"abc".' + method + '(needle, 0)', {'needle': argument},
+                  allow_taint_free=True)
+    if method in ('indexOf', 'lastIndexOf') and type(argument) is int and argument == 97:
+        # Known canonical int U+0061 now selects this exact supported
+        # overload. startsWith and every other old nonstring guard refuse.
+        assert type(value) is int
+        assert value == 0
+    else:
+        assert value is folder.REFUSE
 
 
 @pytest.mark.parametrize('expression', [
@@ -164,7 +171,14 @@ def test_unknown_or_nonstring_needle_does_not_enable_int_codepoint_overloads(met
     '"abc".endsWith("a", 0)', 'unknown.indexOf("a", 0)',
 ])
 def test_other_overloads_arities_class_and_unknown_paths_remain_refused(expression):
-    assert _fold(expression) is folder.REFUSE
+    value = _fold(expression)
+    if expression in ('"abc".indexOf(97, 0)', '"abc".lastIndexOf(97, 0)'):
+        # Exact UNKNOWN -> 0 transition for the newly modelled int
+        # overloads; all remaining old arity/type/unknown cases stay refused.
+        assert type(value) is int
+        assert value == 0
+    else:
+        assert value is folder.REFUSE
 
 
 @pytest.mark.parametrize('method,expected', [('indexOf', 4095), ('lastIndexOf', 4095), ('startsWith', True)])
