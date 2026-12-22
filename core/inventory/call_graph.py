@@ -1898,6 +1898,8 @@ class _PythonCallGraph(ast.NodeVisitor):
             chain=chain,
             caller=caller,
             receiver_class=receiver_class,
+            receiver_unbound=receiver_unbound,
+            receiver_parameter=receiver_parameter,
         ))
         # Registration-shape fact: first positional argument is a
         # literal string AND some argument is function-reference
