@@ -2340,6 +2340,8 @@ class _JsCallGraph:
                 if pushed:
                     self._enclosing.pop()
                 self._local_types = saved_locals
+                self._class_stack = saved_class_stack
+                self._field_types = saved_field_types
             return
 
         # Top-level shapes we care about. Calls come first because
