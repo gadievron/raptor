@@ -2041,7 +2041,7 @@ def _get_or_build_index(
             if not (non_wildcard_masking or has_wildcard):
                 # Existing uncertainty storage is file-scoped. Only observed
                 # unbound-selector tails participate; unrelated names do not.
-                mentioned_tails.intersection_update(go_unbound_tails)
+                mentioned_tails.intersection_update(go_unbound_tails | caller_scope_tails)
             if file_internal_fns and mentioned_tails:
                 flag_label = (
                     sorted(non_wildcard_masking)[0]
