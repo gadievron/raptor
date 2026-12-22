@@ -1765,7 +1765,7 @@ def _get_or_build_index(
             # fast-path. Strict equality keeps the rule
             # over-conservative: chains that don't literally spell
             # a known qualified name fall through to method_match.
-            if len(chain) >= 2:
+            if len(chain) >= 2 and not binding_unproved:
                 dotted = ".".join(chain)
                 aliased = qualified_to_internal.get(dotted)
                 if aliased is not None:
