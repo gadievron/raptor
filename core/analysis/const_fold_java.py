@@ -1985,6 +1985,29 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             if method == "isLeapYear":
                 return leap
             return sum(days[:month - 1]) + day
+    if (method == "equals"
+            and _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects")):
+        inputs = [arg for arg in args
+                  if arg.type not in {"line_comment", "block_comment"}]
+        if len(inputs) != 2:
+            return _REFUSE
+        values = []
+        for argument in inputs:
+            if argument.type == "null_literal":
+                values.append(None)  # Local proof bit; no global folded null.
+                continue
+            if (argument.type != "string_literal" or argument.has_error
+                    or argument.has_changes
+                    or not 2 <= argument.end_byte - argument.start_byte <= 16386):
+                return _REFUSE
+            value = _fold_basic_escaped_literal(argument, '"')
+            if (type(value) is not str or len(value) > 4096
+                    or any(ord(char) > 127 for char in value)):
+                return _REFUSE
+            values.append(value)
+        # Both eagerly evaluated arguments are closed before null shortcuts.
+        # This is nullable String content equality, never reference identity.
+        return values[0] == values[1]
     if (method == "disjoint"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Collections")):
         inputs = [arg for arg in args
