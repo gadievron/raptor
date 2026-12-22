@@ -2117,6 +2117,14 @@ class AsmExtractor:
 
     _EXPORTED_NAME_RE = re.compile(r'[A-Za-z_][\w.$]*')
 
+    _EXPORT_LIST_RE = re.compile(r'^[ \t]*(\.globa?l|global)[ \t]+(.*)$')
+
+    _EXPORT_SYMBOL_RE = re.compile(r'[A-Za-z_][\w.$]*')
+
+    _MAX_EXPORT_LIST_LINE = 16 * 1024
+
+    _MAX_EXPORT_LIST_NAMES = 256
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
         exported: set[str] = set()
@@ -2131,8 +2139,24 @@ class AsmExtractor:
                 name = operand.strip().partition(":")[0]
                 if self._EXPORTED_NAME_RE.fullmatch(name):
                     exported.add(name)
+        # No multiline literal/block-comment lexer is added by this capability.
+        # Such files retain only the original first-symbol protocol.
+        list_subset = not any(token in content for token in ('"', "'", '/*', '*/'))
         labels: list[tuple] = []  # (name, 0-based line index)
         for i, line in enumerate(lines):
+            # Extend the legacy first-symbol contract only for a complete,
+            # bounded simple list. Unsupported suffixes retain legacy behavior.
+            declaration = (self._EXPORT_LIST_RE.match(line)
+                           if list_subset and len(line) <= self._MAX_EXPORT_LIST_LINE else None)
+            if declaration is not None:
+                directive, tail = declaration.groups()
+                tail = tail.partition(';')[0]
+                if directive.startswith('.'):
+                    tail = tail.partition('#')[0]
+                names = [name.strip(" \t\r") for name in tail.split(',')]
+                if (2 <= len(names) <= self._MAX_EXPORT_LIST_NAMES
+                        and all(self._EXPORT_SYMBOL_RE.fullmatch(name) for name in names)):
+                    exported.update(names)
             m = self._LABEL_RE.match(line)
             if not m:
                 continue
