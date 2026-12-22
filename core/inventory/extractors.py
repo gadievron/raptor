@@ -1711,6 +1711,7 @@ class LuaExtractor:
         r'\b(?:function|if|for|while)\b',
     )
     # ``repeat`` opens a block closed by ``until``, not ``end``.
+    _BLOCK_EVENT = re.compile(r"\b(?:function|if|for|while|end)\b")
     _REPEAT = re.compile(r'\brepeat\b')
     _UNTIL = re.compile(r'\buntil\b')
     _END = re.compile(r'\bend\b')
@@ -1908,26 +1909,15 @@ class LuaExtractor:
     ) -> None:
         """Compute ``line_end`` for each function from ONE depth pass.
 
-        Linear, not per-function — the CExtractor._fill_line_ends
-        idiom: calling :meth:`_find_end` per function re-strips and
-        re-scans every line to EOF whenever the block never closes,
-        O(N²) on a crafted file of never-closing headers. Instead,
-        strip each masked line ONCE, precompute per-line open counts
-        and the prefix block depth, and answer each function with the
-        reference scanner's per-LINE semantics: the end is the first
-        line at/after the function's first opener line where the
-        depth relative to the function's start returns to ≤ 0.
+        Strip each masked line once and retain keyword events in source
+        order. Per-line minimum depths detect an end BEFORE a later opener
+        on that same row. The first opener's own baseline excludes any
+        preceding closer when a caller starts on a mixed-token row.
 
-        The "first prefix-depth ≤ base at/after line o" query is
-        answered with a sparse-table range-minimum + binary search
-        (per-line deltas are arbitrary, so the ±1 monotonic-stack
-        trick the brace extractors use does not apply).
-
-        The reference scanner's ``repeat``/``until`` counters are
-        tracked but never consulted by its return condition
-        (``until`` closes a block ``end`` does not), so the depth
-        pass carries only the ``end``-closed depth — differential-
-        tested equal to the reference.
+        Shared scanning remains linear in source tokens; range-minimum
+        preprocessing and per-function binary queries retain the existing
+        O(lines log lines) / O(log lines) bounds. No new Lua lexer: the
+        existing string/comment and standalone-do limitations remain.
         """
         todo = [f for f in functions if f.line_end is None]
         if not todo:
@@ -1937,15 +1927,31 @@ class LuaExtractor:
         if n == 0:
             return
         opens: list[int] = []
-        prefix: list[int] = []
+        minima: list[int] = []
+        first_open_base: list[int | None] = []
+        first_open_min: list[int | None] = []
         d = 0
         for raw in masked:
             stripped = self._strip_strings_and_comments(raw)
-            n_open = sum(1 for _ in self._BLOCK_OPEN.finditer(stripped))
-            n_end = sum(1 for _ in self._END.finditer(stripped))
+            n_open = 0
+            low: int | None = None
+            base: int | None = None
+            after_open: int | None = None
+            for event in self._BLOCK_EVENT.finditer(stripped):
+                if event.group(0) == "end":
+                    d -= 1
+                else:
+                    if base is None:
+                        base = d
+                    n_open += 1
+                    d += 1
+                low = d if low is None else min(low, d)
+                if base is not None:
+                    after_open = d if after_open is None else min(after_open, d)
             opens.append(n_open)
-            d += n_open - n_end
-            prefix.append(d)
+            minima.append(d if low is None else low)
+            first_open_base.append(base)
+            first_open_min.append(after_open)
         # next_open_line[i]: first line >= i with an opener.
         next_open_line: list[int | None] = [None] * n
         no: int | None = None
@@ -1957,7 +1963,7 @@ class LuaExtractor:
         log = [0] * (n + 1)
         for i in range(2, n + 1):
             log[i] = log[i >> 1] + 1
-        table: list[list[int]] = [prefix]
+        table: list[list[int]] = [minima]
         k = 1
         while (1 << k) <= n:
             prev = table[k - 1]
@@ -1993,8 +1999,10 @@ class LuaExtractor:
             o = next_open_line[start0]
             if o is None:
                 continue
-            base = prefix[start0 - 1] if start0 > 0 else 0
-            j = _first_leq(o, base)
+            base = first_open_base[o]
+            low = first_open_min[o]
+            assert base is not None and low is not None
+            j = o if low <= base else _first_leq(o + 1, base)
             if j is not None:
                 func.line_end = j + 1  # 1-based
 
@@ -2008,31 +2016,19 @@ class LuaExtractor:
         depth-pass path is differential-tested against.
         """
         depth = 0
-        repeat_depth = 0
         found_open = False
-
         for i in range(start_idx, len(lines)):
             stripped = self._strip_strings_and_comments(lines[i])
-
-            # Count block openers (function, if, for, while, do).
-            for _ in self._BLOCK_OPEN.finditer(stripped):
-                depth += 1
-                found_open = True
-
-            # ``repeat`` opens a block closed by ``until``.
-            for _ in self._REPEAT.finditer(stripped):
-                repeat_depth += 1
-
-            for _ in self._UNTIL.finditer(stripped):
-                repeat_depth = max(0, repeat_depth - 1)
-
-            # ``end`` closes one block (not repeat blocks).
-            for _ in self._END.finditer(stripped):
-                depth -= 1
-
-            if found_open and depth <= 0:
-                return i + 1  # 1-based
-
+            for event in self._BLOCK_EVENT.finditer(stripped):
+                if event.group(0) == "end":
+                    if not found_open:
+                        continue
+                    depth -= 1
+                    if depth <= 0:
+                        return i + 1
+                else:
+                    found_open = True
+                    depth += 1
         return None
 
 
