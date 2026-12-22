@@ -4679,6 +4679,19 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
     if unsigned_arithmetic is not None:
         operator, divisor = unsigned_arithmetic.groups()
         divisor = int(divisor)
+        if operator == "%" and source_range[0] < 0 and 0 < divisor <= 32767:
+            from .function_execution_frame import builtin_type_context_known
+
+            target = guards._initializer_at(line, column)
+            declarator = target.child_by_field_name("declarator") if target is not None else None
+            # The symmetric envelope also encloses unsigned-literal
+            # conversions; do not clip it to the original signed range.
+            if (low <= -(divisor - 1) and divisor - 1 <= high
+                    and declarator is not None and declarator.type == "identifier"
+                    and builtin_type_context_known(target.parent, guards.data, guards.language)
+                    and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+                return True, None
+            return False, None
         # For unsigned values and a positive representable literal, C's
         # integer promotions preserve these nonnegative operand values.
         # Keep signed operands, zero/large divisors and unknown syntax out.
