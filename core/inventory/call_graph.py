@@ -2121,7 +2121,7 @@ def extract_call_graph_javascript(
             logger.debug("call_graph: %s parse failed (%s)", language, e)
             return _stamp_call_extraction(FileCallGraph(), content)
 
-    walker = _JsCallGraph()
+    walker = _JsCallGraph(language=language)
     walker.walk(tree.root_node)
     return _stamp_call_extraction(walker.graph, content, tree)
 
