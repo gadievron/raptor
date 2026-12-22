@@ -71,6 +71,7 @@ error.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import re
 import sys
@@ -175,6 +176,12 @@ class Step:
 def _indent(line: str) -> int:
     return len(line) - len(line.lstrip(" "))
 
+
+_yaml_spec = importlib.util.spec_from_file_location(
+    'pipeline_workflow_source', Path(__file__).with_name('ci_workflow_yaml.py'),
+)
+workflow_source = importlib.util.module_from_spec(_yaml_spec)
+_yaml_spec.loader.exec_module(workflow_source)
 
 def parse_steps(workflow_name: str, text: str) -> list[Step]:
     """Extract every job's steps (name, shell, run body) without a
@@ -299,6 +306,7 @@ def parse_steps(workflow_name: str, text: str) -> list[Step]:
     return steps
 
 
+
 def parse_action_steps(action_name: str, text: str) -> list[Step]:
     """Composite-action variant of :func:`parse_steps`: one flat
     ``steps:`` list under ``runs:`` instead of per-job lists, so the
@@ -403,18 +411,10 @@ def parse_action_steps(action_name: str, text: str) -> list[Step]:
     return steps
 
 
+
 def _pipe_count(line: str) -> int:
-    code = _EXPR_RE.sub("", line)
-    code = _SQUOTE_RE.sub("''", code)
-    code = _DQUOTE_RE.sub('""', code)
-    # Trailing unquoted comment — word-boundary aware (see
-    # _COMMENT_RE): ``${FILE#./}`` and URL fragments are not
-    # comments, and truncating at a mid-word ``#`` hid real pipes.
-    m = _COMMENT_RE.search(code)
-    if m is not None:
-        code = code[:m.start()]
-    code = code.replace("||", "")
-    return code.count("|")
+    _, code = _shell_line_views(_EXPR_RE.sub("", line))
+    return code.replace("||", "").count("|")
 
 
 def _has_pipe(line: str) -> bool:
@@ -448,7 +448,7 @@ def _pipestatus_credit(line: str) -> bool:
     return "PIPESTATUS" in executable
 
 
-def _unprotected_pipes(step: Step) -> int:
+def _unprotected_pipes(step: Step, *, pipefail_on: bool = False) -> int:
     """Count of pipes in the step's body without protection IN EFFECT
     at the pipe. The pipefail credit is line-ordered: a ``set -o
     pipefail`` AFTER the pipeline (or revoked by ``set +o pipefail``
@@ -459,7 +459,6 @@ def _unprotected_pipes(step: Step) -> int:
     if any(_pipestatus_credit(ln) for ln in step.run_body):
         return 0
     pipes = 0
-    pipefail_on = False
     for ln in step.run_body:
         if _PIPEFAIL_RE.match(ln):
             pipefail_on = True
@@ -470,6 +469,7 @@ def _unprotected_pipes(step: Step) -> int:
         if not pipefail_on:
             pipes += _pipe_count(ln)
     return pipes
+
 
 
 def step_findings(steps: list[Step]) -> list[Step]:
@@ -517,6 +517,7 @@ def scan_tree(root: Path) -> list[Step]:
             )
             findings.extend(step_findings(steps))
     return findings
+
 
 
 def load_baseline(path: Path) -> dict:
@@ -649,6 +650,26 @@ def main() -> int:
           f"({len(baseline)} baselined, {len(stale)} stale, "
           f"{len(shrunk)} shrunk).")
     return 0
+
+
+
+
+
+
+def _shell_line_views(line: str) -> tuple[str, str]:
+    """Return uncommented text and its quote-masked pipeline view.
+
+    Keep positions and word boundaries while hiding quoted hashes/pipes;
+    status inspection still needs the original (possibly quoted) text.
+    This shares the detector's existing approximate quote grammar.
+    """
+    def mask(match):
+        return "x" * len(match.group())
+
+    code = _DQUOTE_RE.sub(mask, _SQUOTE_RE.sub(mask, line))
+    comment = _COMMENT_RE.search(code)
+    end = comment.start() if comment is not None else len(line)
+    return line[:end], code[:end]
 
 
 if __name__ == "__main__":

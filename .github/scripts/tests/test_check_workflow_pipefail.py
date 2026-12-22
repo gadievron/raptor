@@ -12,6 +12,75 @@ _SCRIPT = Path(__file__).resolve().parents[1] / "check_workflow_pipefail.py"
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
+class TestFlowStyleRefusal:
+    """Flow-style steps never match the block-form parser (it would
+    see zero steps and every pipe would be invisible), so they must
+    fail loudly instead of passing silently."""
+
+    def test_flow_style_steps_list_refused(self, lint, tmp_path):
+        root = _tree(tmp_path, (
+            "name: Fixture\n"
+            "on: push\n"
+            "jobs:\n"
+            "  build:\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps: [{name: x, run: false | tee gate.log}]\n"
+        ))
+        with pytest.raises(lint.UnsupportedFlowStyleError):
+            lint.scan_tree(root)
+
+    def test_flow_style_steps_on_next_line_refused(self, lint, tmp_path):
+        root = _tree(tmp_path, (
+            "name: Fixture\n"
+            "on: push\n"
+            "jobs:\n"
+            "  build:\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps:\n"
+            "      [{name: x, run: false | tee gate.log}]\n"
+        ))
+        with pytest.raises(lint.UnsupportedFlowStyleError):
+            lint.scan_tree(root)
+
+    def test_flow_style_step_item_refused(self, lint, tmp_path):
+        root = _tree(tmp_path, _wf(
+            "      - {name: x, run: false | tee gate.log}\n"
+        ))
+        with pytest.raises(lint.UnsupportedFlowStyleError):
+            lint.scan_tree(root)
+
+    def test_flow_style_action_steps_refused(self, lint, tmp_path):
+        root = _action_tree(tmp_path, (
+            "name: Fixture action\n"
+            "description: fixture\n"
+            "runs:\n"
+            "  using: composite\n"
+            "  steps: [{name: x, run: false | tee gate.log}]\n"
+        ))
+        with pytest.raises(lint.UnsupportedFlowStyleError):
+            lint.scan_tree(root)
+
+    def test_main_reports_flow_style_and_exits_2(
+        self, lint, tmp_path, monkeypatch, capsys,
+    ):
+        root = _tree(tmp_path, (
+            "name: Fixture\n"
+            "on: push\n"
+            "jobs:\n"
+            "  build:\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps: [{name: x, run: false | tee gate.log}]\n"
+        ))
+        baseline = tmp_path / "b.json"
+        baseline.write_text("{}", encoding="utf-8")
+        monkeypatch.setattr("sys.argv", [
+            "check_workflow_pipefail.py",
+            "--root", str(root), "--baseline", str(baseline),
+        ])
+        assert lint.main() == 2
+        assert "flow-style" in capsys.readouterr().err
+
+
 @pytest.fixture(scope="module")
 def lint():
     spec = importlib.util.spec_from_file_location(
@@ -319,73 +388,6 @@ class TestNonPipes:
         assert [f.key for f in findings] == ["wf.yml::build::step-0"]
 
 
-class TestFlowStyleRefusal:
-    """Flow-style steps never match the block-form parser (it would
-    see zero steps and every pipe would be invisible), so they must
-    fail loudly instead of passing silently."""
-
-    def test_flow_style_steps_list_refused(self, lint, tmp_path):
-        root = _tree(tmp_path, (
-            "name: Fixture\n"
-            "on: push\n"
-            "jobs:\n"
-            "  build:\n"
-            "    runs-on: ubuntu-latest\n"
-            "    steps: [{name: x, run: false | tee gate.log}]\n"
-        ))
-        with pytest.raises(lint.UnsupportedFlowStyleError):
-            lint.scan_tree(root)
-
-    def test_flow_style_steps_on_next_line_refused(self, lint, tmp_path):
-        root = _tree(tmp_path, (
-            "name: Fixture\n"
-            "on: push\n"
-            "jobs:\n"
-            "  build:\n"
-            "    runs-on: ubuntu-latest\n"
-            "    steps:\n"
-            "      [{name: x, run: false | tee gate.log}]\n"
-        ))
-        with pytest.raises(lint.UnsupportedFlowStyleError):
-            lint.scan_tree(root)
-
-    def test_flow_style_step_item_refused(self, lint, tmp_path):
-        root = _tree(tmp_path, _wf(
-            "      - {name: x, run: false | tee gate.log}\n"
-        ))
-        with pytest.raises(lint.UnsupportedFlowStyleError):
-            lint.scan_tree(root)
-
-    def test_flow_style_action_steps_refused(self, lint, tmp_path):
-        root = _action_tree(tmp_path, (
-            "name: Fixture action\n"
-            "description: fixture\n"
-            "runs:\n"
-            "  using: composite\n"
-            "  steps: [{name: x, run: false | tee gate.log}]\n"
-        ))
-        with pytest.raises(lint.UnsupportedFlowStyleError):
-            lint.scan_tree(root)
-
-    def test_main_reports_flow_style_and_exits_2(
-        self, lint, tmp_path, monkeypatch, capsys,
-    ):
-        root = _tree(tmp_path, (
-            "name: Fixture\n"
-            "on: push\n"
-            "jobs:\n"
-            "  build:\n"
-            "    runs-on: ubuntu-latest\n"
-            "    steps: [{name: x, run: false | tee gate.log}]\n"
-        ))
-        baseline = tmp_path / "b.json"
-        baseline.write_text("{}", encoding="utf-8")
-        monkeypatch.setattr("sys.argv", [
-            "check_workflow_pipefail.py",
-            "--root", str(root), "--baseline", str(baseline),
-        ])
-        assert lint.main() == 2
-        assert "flow-style" in capsys.readouterr().err
 
 
 class TestBaselineSemantics:
@@ -630,3 +632,75 @@ class TestCompositeActions:
             "actions/demo/action.yml::runs::Fetch",
             "wf.yml::build::Run gate",
         ]
+
+
+
+
+
+
+def _status_comment_fixture(tmp_path, kind, lines):
+    if kind == 'workflow':
+        return _tree(tmp_path, _wf('      - name: Gate\n        run: |\n' +
+                                  ''.join('          ' + line + '\n' for line in lines)))
+    path = tmp_path / '.github/actions/owned/action.yml'
+    path.parent.mkdir(parents=True)
+    path.write_text('runs:\n  using: composite\n  steps:\n    - name: Gate\n'
+                    '      shell: bash -e {0}\n      run: |\n' +
+                    ''.join('        ' + line + '\n' for line in lines))
+    return tmp_path
+
+
+@pytest.mark.parametrize('kind', ['workflow', 'action'])
+@pytest.mark.parametrize('lines', [
+    ['false | true # inspect PIPESTATUS elsewhere'],
+    ['false | true # ${PIPESTATUS[@]}'],
+    ['false | true', 'echo done # ${PIPESTATUS[@]}'],
+])
+def test_inline_pipestatus_comments_do_not_protect_pipeline(lint, tmp_path, kind, lines):
+    root = _status_comment_fixture(tmp_path, kind, lines)
+    assert len(lint.scan_tree(root)) == 1
+
+
+@pytest.mark.parametrize('kind', ['workflow', 'action'])
+@pytest.mark.parametrize('read', [
+    'saved=("${PIPESTATUS[@]}") # actual inspection',
+    'printf "# %s" "${PIPESTATUS[@]}"',
+    'echo value#${PIPESTATUS[0]}',
+])
+def test_real_status_reads_survive_quoted_and_midword_hashes(lint, tmp_path, kind, read):
+    root = _status_comment_fixture(tmp_path, kind, ['false | true', read])
+    assert lint.scan_tree(root) == []
+
+
+@pytest.mark.parametrize('kind', ['workflow', 'action'])
+def test_full_line_status_comment_still_has_no_credit(lint, tmp_path, kind):
+    root = _status_comment_fixture(tmp_path, kind, ['false | true', '# inspect PIPESTATUS'])
+    assert len(lint.scan_tree(root)) == 1
+
+
+
+
+
+
+
+
+
+@pytest.mark.parametrize("shell,enable_in_script", [("bash", False), ("", True)])
+@pytest.mark.parametrize("disable", [False, True])
+def test_public_scan_honors_pipefail_state_revocation(
+    lint, tmp_path, shell, enable_in_script, disable,
+):
+    lines = []
+    if enable_in_script:
+        lines.append("set -o pipefail")
+    if disable:
+        lines.append("set +o pipefail")
+    lines.append("false | cat")
+    step = "      - name: Owned toggle\n"
+    if shell:
+        step += "        shell: " + shell + "\n"
+    step += "        run: |\n" + "".join("          " + line + "\n" for line in lines)
+    findings = lint.scan_tree(_tree(tmp_path, _wf(step)))
+    assert len(findings) == int(disable)
+    if disable:
+        assert findings[0].name == "Owned toggle" and findings[0].pipes == 1
