@@ -3476,6 +3476,8 @@ class _GoCallGraph:
         self._closed_generic_functions: set[str] = set()
         self._interface_methods: dict[str | None, set[str]] = {}
         self._parameter_methods: list[dict[str | None, set[str]]] = []
+        self._value_scopes: list[set[str] | None] = []
+        self._active_value_names = 0
 
     def _loss(self, reason: str) -> None:
         self.graph.quality_losses[reason] = self.graph.quality_losses.get(reason, 0) + 1
