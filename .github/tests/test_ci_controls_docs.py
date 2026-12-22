@@ -1677,6 +1677,57 @@ def test_source_invariant_sweep_is_manual_with_per_change_coverage() -> None:
             assert not {'paths', 'paths-ignore'} & set(options)
 
 
+@pytest.mark.parametrize('variant,accepted', [
+    ('flow-jobs', True), ('later-job-decoy', True), ('run-env-decoy', False),
+    ('missing-detector', False), ('extra-detector', False),
+    ('missing-advisory', False), ('empty-blocking', False), ('comment-decoy', False),
+])
+def test_owned_manual_sweep_parity_reads_only_job_run_fields(tmp_path, monkeypatch, variant, accepted):
+    import json
+    directory = tmp_path / '.github/workflows'
+    directory.mkdir(parents=True)
+    lint_steps = [{'run': 'python3 .github/scripts/check_owned.py'}]
+    sweep_steps = [{'run': 'python3 .github/scripts/check_owned.py'},
+                   {'run': 'python3 .github/scripts/check_vocab_lists.py'}]
+    lint = {'jobs': {'repo-invariants': {'steps': lint_steps}}}
+    sweep = {'jobs': {'owned': {'steps': sweep_steps}}}
+    if variant == 'later-job-decoy':
+        lint['jobs']['unrelated'] = {'steps': [{'run': 'python3 .github/scripts/check_other.py'}]}
+    elif variant == 'run-env-decoy':
+        sweep_steps[0] = {'env': {'EXAMPLE': 'python3 .github/scripts/check_owned.py'}, 'run': 'echo owned'}
+    elif variant == 'missing-detector':
+        sweep_steps.pop(0)
+    elif variant == 'extra-detector':
+        sweep_steps.append({'run': 'python3 .github/scripts/check_other.py'})
+    elif variant == 'missing-advisory':
+        sweep_steps.pop()
+    elif variant == 'empty-blocking':
+        lint_steps.clear()
+        sweep_steps.pop(0)
+    elif variant == 'comment-decoy':
+        sweep_steps[0]['run'] = '# python3 .github/scripts/check_owned.py'
+    def render(source):
+        text = 'jobs:\n'
+        for name,job in source['jobs'].items():
+            text += '  ' + name + ':\n    steps:\n'
+            for item in job['steps']:
+                text += '      - name: Owned source\n'
+                for key,value in item.items():
+                    if isinstance(value, dict):
+                        text += '        ' + key + ':\n'
+                        for name,literal in value.items():
+                            text += '          ' + name + ': ' + literal + '\n'
+                    else:
+                        text += '        ' + key + ': |\n' + ''.join('          ' + line + '\n' for line in value.splitlines())
+        return text
+    for name,source in [('lint.yml', lint), ('miswiring-scan.yml', sweep)]:
+        (directory / name).write_text(json.dumps(source) if variant == 'flow-jobs' else render(source))
+    monkeypatch.setitem(globals(), 'REPO', tmp_path)
+    if accepted:
+        test_manual_sweep_covers_every_repo_invariant_detector()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            test_manual_sweep_covers_every_repo_invariant_detector()
 
 
 @pytest.mark.parametrize('variant,accepted', [
