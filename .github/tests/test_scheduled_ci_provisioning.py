@@ -47,19 +47,19 @@ def _run_owner(items, marker):
 
 
 def job(file, name):
-    source = (ROOT / '.github/workflows' / file).read_text().split('\njobs:\n', 1)[1]
-    match = re.search(r'^  ' + re.escape(name) + r':\n(.*?)(?=^  [\w-]+:|\Z)',
-                      source, re.M | re.S)
-    assert match is not None
-    return match[1]
+    owner = _workflow_source.load_mapping((ROOT / '.github/workflows' / file).read_text())['jobs'][name]
+    assert isinstance(owner, dict), 'literal job required'
+    return owner
 
 
 def steps(source):
-    return re.split(r'^      - ', source, flags=re.M)[1:]
+    items = source.get('steps', [])  # Reusable-workflow jobs have no local steps.
+    assert isinstance(items, list) and all(isinstance(item, dict) for item in items)
+    return items
 
 
 def named_step(source, name):
-    matches = [body for body in steps(source) if body.splitlines()[0] == f'name: {name}']
+    matches = [item for item in steps(source) if item.get('name') == name]
     assert len(matches) == 1, f'expected one {name} step'
     return matches[0]
 
@@ -67,12 +67,9 @@ def named_step(source, name):
 
 
 def script(body):
-    run = re.search(r'^        run: \|\n((?:          .*\n|\n)+)', body, re.M)
-    if run:
-        return textwrap.dedent(run[1])
-    run = re.search(r'^        run: (.+)$', body, re.M)
-    assert run is not None
-    return run[1]
+    run = body.get('run')
+    assert isinstance(run, str), 'literal run field required'
+    return run
 
 
 def test_semgrep_pin_has_one_exact_version():
@@ -152,7 +149,7 @@ def test_selftest_still_runs_the_full_tier_zero_and_refuses_missing_toolchains()
 @pytest.mark.parametrize('file,name', CONSUMERS)
 def test_real_semgrep_install_shell_uses_the_setup_python_and_exact_pin(tmp_path, file, name):
     source = job(file, name)
-    installer = next(body for body in steps(source) if 'uv tool install' in body and 'semgrep' in body)
+    installer = next(body for body in steps(source) if 'uv tool install' in body.get('run', '') and 'semgrep' in body['run'])
     command = script(installer)
     assert 'source ' not in command, 'standalone tools must not bind to the project venv'
     pin = tmp_path / PIN
@@ -188,13 +185,14 @@ def test_tool_pin_changes_have_a_ci_lint_owner():
 def test_shuffled_nightly_reuses_grammar_profile_and_keeps_order_coverage():
     source = job('nightly_shuffled.yml', 'shuffled-fast')
     restore = named_step(source, 'Restore or rebuild venv (with grammars)')
-    assert '        uses: ./.github/actions/setup-venv\n' in restore
-    assert '          cache-key-prefix: venv-grammars\n' in restore
-    assert '          install-method: sync\n' in restore
-    assert '          uv-export-extra-args: --extra grammars\n' in restore
-    assert "          save-on-rebuild: 'true'\n" in restore
-    assert 'uv sync' not in source
-    assert '        iteration: [1, 2, 3]\n' in source
+    assert restore.get('uses') == './.github/actions/setup-venv'
+    inputs = restore['with']
+    assert inputs.get('cache-key-prefix') == 'venv-grammars'
+    assert inputs.get('install-method') == 'sync'
+    assert inputs.get('uv-export-extra-args') == '--extra grammars'
+    assert inputs.get('save-on-rebuild') == 'true'
+    assert all('uv sync' not in body for _,_,body in _run_bodies(steps(source)))
+    assert source['strategy']['matrix']['iteration'] == ['1', '2', '3']
     run = script(named_step(source, 'Shuffled default-tier tests (seed ${{ matrix.iteration }})'))
     assert 'seed="${{ github.run_id }}-${{ matrix.iteration }}"' in run
     assert 'RAPTOR_RANDOMISE_TESTS="$seed"' in run
@@ -204,8 +202,8 @@ def test_shuffled_nightly_reuses_grammar_profile_and_keeps_order_coverage():
     assert '--lane nightly-default --full' in budget
     # Keep grammar extras aligned; install methods remain separately keyed.
     other = named_step(job('nightly.yml', 'intentional-crashes'), 'Restore or rebuild venv')
-    assert 'cache-key-prefix: venv-grammars' in other
-    assert 'uv-export-extra-args: --extra grammars' in other
+    assert other['with'].get('cache-key-prefix') == 'venv-grammars'
+    assert other['with'].get('uv-export-extra-args') == '--extra grammars'
 
 
 def test_corpus_job_keeps_real_drivers_and_toolchain_skip_refusal():
@@ -235,8 +233,8 @@ def test_warm_venv_callers_do_not_restore_an_unused_uv_download_cache(file, name
 
 def test_preflight_activates_cached_environment_before_all_hazard_checks():
     source = job('preflight.yml', 'preflight')
-    text = (ROOT / '.github/workflows/preflight.yml').read_text()
-    assert '  VENV_PATH: .venv\n' in text
+    workflow = _workflow_source.load_mapping((ROOT / '.github/workflows/preflight.yml').read_text())
+    assert workflow['env'].get('VENV_PATH') == '.venv'
     run = script(named_step(source, 'Run changed tests under simulation'))
     activate = 'source "$VENV_PATH/bin/activate"'
     assert activate in run
@@ -244,9 +242,10 @@ def test_preflight_activates_cached_environment_before_all_hazard_checks():
     assert 'python .github/scripts/preflight_scope.py' in run
     assert '--base "$BASE_SHA" --repo . --run' in run
     assert 'if [ "$rc" -eq 5 ]; then exit 0; fi' in run
-    assert 'hidden-optional-deps' in source and 'hidden-tree-sitter' in source
-    assert 'duration-guard' in source and 'tree-hygiene' in source
-    assert 'shuffle-a' in source and 'shuffle-b' in source
+    simulations = [item['sim'] for item in source['strategy']['matrix']['include']]
+    assert 'hidden-optional-deps' in simulations and 'hidden-tree-sitter' in simulations
+    assert any('duration-guard' in sim and 'tree-hygiene' in sim for sim in simulations)
+    assert 'shuffle-a' in simulations and 'shuffle-b' in simulations
 
 
 @pytest.mark.parametrize('file,name', [
@@ -255,43 +254,45 @@ def test_preflight_activates_cached_environment_before_all_hazard_checks():
     ('tests.yml', 'python-unit-tests-exploit-feasibility'),
 ])
 def test_remaining_consumers_save_exact_fallback_before_checks(file, name):
-    source = job(file, name)
-    restore = next(step for step in steps(source)
-                   if 'uses: ./.github/actions/setup-venv\n' in step)
-    assert "          save-on-rebuild: 'true'\n" in restore
-    if (file,name)==('tests.yml','python-unit-tests-sca'):
-        # SCA corpus definitions use the same locked grammar profile as deps.
-        assert '          cache-key-prefix: venv-grammars\n' in restore
-        assert '          uv-export-extra-args: --extra grammars\n' in restore
+    _, items = job_fields(file, name)
+    restores = [(index, item) for index,item in enumerate(items) if item.get('uses') == './.github/actions/setup-venv']
+    assert len(restores) == 1
+    index, restore = restores[0]
+    inputs = restore['with']
+    assert inputs.get('save-on-rebuild') == 'true'
+    if (file, name) == ('tests.yml', 'python-unit-tests-sca'):
+        assert inputs.get('cache-key-prefix') == 'venv-grammars'
+        assert inputs.get('uv-export-extra-args') == '--extra grammars'
     else:
-        assert 'cache-key-prefix' not in restore
-        assert 'uv-export-extra-args' not in restore
-    assert 'install-method' not in restore
-    assert source.index('actions/setup-python@') < source.index('uses: ./.github/actions/setup-venv')
+        assert 'cache-key-prefix' not in inputs
+        assert 'uv-export-extra-args' not in inputs
+    assert 'install-method' not in inputs
+    python = [i for i,item in enumerate(items) if isinstance(item.get('uses'), str) and item['uses'].startswith('actions/setup-python@')]
+    assert len(python) == 1 and python[0] < index
 
 
 def test_floor_canary_owns_its_inputs_and_keeps_fresh_install_and_same_test_subset():
-    source = (ROOT / '.github/workflows/python-floor-canary.yml').read_text()
-    events = source.split('\nconcurrency:', 1)[0]
-    assert set(re.findall(r"^      - '([^']+)'$", events, re.M)) == {
+    workflow = _workflow_source.load_mapping((ROOT / '.github/workflows/python-floor-canary.yml').read_text())
+    assert set(workflow['on']['pull_request']['paths']) == {
         'pyproject.toml', 'uv.lock', 'uv.toml', '.github/workflows/python-floor-canary.yml',
         '.github/scripts/pytest_workers.py', '.github/actions/enable-userns/action.yml',
     }
-    body = job('python-floor-canary.yml', 'floor-canary')
-    assert body.count('uses: ./.github/actions/enable-userns') == 1
-    assert body.index('uses: actions/checkout@') < body.index('uses: ./.github/actions/enable-userns')
-    assert body.index('uses: ./.github/actions/enable-userns') < body.index('- name: Import smoke')
-    assert 'RAPTOR_ALLOW_DEGRADED_UNTRUSTED' not in body
+    body, items = job_fields('python-floor-canary.yml', 'floor-canary')
+    userns = [i for i,item in enumerate(items) if item.get('uses') == './.github/actions/enable-userns']
+    checkout = [i for i,item in enumerate(items) if isinstance(item.get('uses'), str) and item['uses'].startswith('actions/checkout@')]
+    assert len(userns) == len(checkout) == 1
+    assert checkout[0] < userns[0] < items.index(named_step(body, 'Import smoke'))
+    assert 'RAPTOR_ALLOW_DEGRADED_UNTRUSTED' not in json.dumps(body)
     install = named_step(body, 'Create venv from the lockfile on the floor interpreter')
-    assert '        shell: bash\n' in install
+    assert install.get('shell') == 'bash'
     assert 'uv export --locked --extra grammars --no-hashes | uv pip install -r -' in script(install)
-    assert 'uses: ./.github/actions/setup-venv' not in body  # Fresh install is the canary's contract.
+    assert all(item.get('uses') != './.github/actions/setup-venv' for item in items)
     run = script(named_step(body, 'Fast test subset'))
     assert 'python .github/scripts/pytest_workers.py core/inventory core/dataflow' in run
     assert 'python -m pytest core/inventory core/dataflow -q -n "$workers" --dist loadfile' in run
     assert '-n auto' not in run
     assert 'python - <<' in script(named_step(body, 'Import smoke'))
-    assert '  PYTHON_VERSION: \'3.13\'' in source
+    assert workflow['env'].get('PYTHON_VERSION') == '3.13'
 
 
 @pytest.mark.parametrize('failure', ['', 'venv', 'export', 'pip'])
@@ -365,30 +366,31 @@ INTERPRETER_CONSUMERS = RUNTIME_CONSUMERS + [(file, name) for file, name, _, _ i
 
 @pytest.mark.parametrize('file,name', RUNTIME_CONSUMERS)
 def test_sca_consumers_share_only_the_runtime_profile(file, name):
-    source = job(file, name)
+    source, items = job_fields(file, name)
     restore = named_step(source, 'Restore or rebuild runtime venv')
-    assert 'uses: ./.github/actions/setup-venv' in restore
-    assert '          cache-key-prefix: venv-runtime\n' in restore
-    assert '          uv-export-extra-args: --no-dev\n' in restore
-    assert "          save-on-rebuild: 'true'\n" in restore
-    assert 'install-method:' not in restore  # Preserve locked export/install.
-    assert 'astral-sh/setup-uv@' not in source
-    assert 'uv pip install' not in source
-    text = (ROOT / '.github/workflows' / file).read_text()
-    assert '\nenv:\n  VENV_PATH: .venv\n' in text
+    assert restore.get('uses') == './.github/actions/setup-venv'
+    inputs = restore['with']
+    assert inputs.get('cache-key-prefix') == 'venv-runtime'
+    assert inputs.get('uv-export-extra-args') == '--no-dev'
+    assert inputs.get('save-on-rebuild') == 'true'
+    assert 'install-method' not in inputs  # Preserve locked export/install.
+    assert all(not str(item.get('uses', '')).startswith('astral-sh/setup-uv@') for item in items)
+    assert all('uv pip install' not in body for _,_,body in _run_bodies(items))
+    workflow = _workflow_source.load_mapping((ROOT / '.github/workflows' / file).read_text())
+    assert workflow['env'].get('VENV_PATH') == '.venv'
     expose = named_step(source, 'Expose runtime interpreter to subsequent steps')
-    assert source.index('actions/setup-python@') < source.index(restore)
-    assert source.index(restore) < source.index(expose)
-    assert 'shell: bash' in expose
+    python = [i for i,item in enumerate(items) if isinstance(item.get('uses'), str) and item['uses'].startswith('actions/setup-python@')]
+    assert len(python) == 1 and python[0] < items.index(restore) < items.index(expose)
+    assert expose.get('shell') == 'bash'
     if file != 'typosquat-reaudit.yml':
-        paths = set(re.findall(r"^      - '([^']+)'$", text, re.M))
+        paths = set(workflow['on']['pull_request']['paths'])
         assert {'uv.toml', '.github/scripts/ci_cache_key.py'} <= paths
         if file == 'sca-compromise-check.yml':
             assert {'pyproject.toml', 'uv.lock', '.github/workflows/sca-compromise-check.yml',
                     '.github/actions/setup-venv/action.yml',
                     '.github/actions/enable-userns/action.yml'} <= paths
     else:
-        assert 'pull_request:' not in text
+        assert 'pull_request' not in workflow['on']
 
 
 @pytest.mark.parametrize('file,name', INTERPRETER_CONSUMERS)
@@ -424,31 +426,36 @@ def test_sca_path_handoff_selects_the_restored_interpreter(tmp_path, file, name,
 
 def test_runtime_cache_does_not_replace_the_compromise_or_reaudit_checks():
     compromise = job('sca-compromise-check.yml', 'compromise-check')
-    run = script(named_step(compromise, 'Run compromise-detection harness'))
+    step = named_step(compromise, 'Run compromise-detection harness')
+    run = script(step)
     assert 'packages/sca/scripts/raptor-sca-compromise-check' in run
     assert 'test/data/sca-e2e/compromise-corpus' in run and '--no-offline' in run
-    assert "_RAPTOR_TRUSTED: '1'" in compromise
+    assert step['env'].get('_RAPTOR_TRUSTED') == '1'
     reaudit = job('typosquat-reaudit.yml', 'reaudit')
     run = script(named_step(reaudit, 'Re-audit reviewed-legit (mechanical, no LLM)'))
     assert 'python -m packages.sca.supply_chain.typosquat_audit --reaudit' in run
-    assert 'name: Open / update issue when entries are flagged' in reaudit
+    named_step(reaudit, 'Open / update issue when entries are flagged')
 
 
 @pytest.mark.parametrize('file,name,prefix,args', CVSS_CONSUMERS)
 def test_cvss_jobs_cache_the_locked_extra_and_keep_dependency_groups(file, name, prefix, args):
-    source = job(file, name)
+    source, items = job_fields(file, name)
     restore = named_step(source, 'Restore or rebuild CVSS venv')
-    assert 'uses: ./.github/actions/setup-venv' in restore
-    assert f'          cache-key-prefix: {prefix}\n' in restore
-    assert f'          uv-export-extra-args: {args}\n' in restore
-    assert "          save-on-rebuild: 'true'\n" in restore
-    assert 'install-method:' not in restore
-    assert 'astral-sh/setup-uv@' not in source
-    assert 'uv pip install' not in source
-    assert 'cvss==' not in source
+    assert restore.get('uses') == './.github/actions/setup-venv'
+    inputs = restore['with']
+    assert inputs.get('cache-key-prefix') == prefix
+    assert inputs.get('uv-export-extra-args') == args
+    assert inputs.get('save-on-rebuild') == 'true'
+    assert 'install-method' not in inputs
+    assert all(not str(item.get('uses', '')).startswith('astral-sh/setup-uv@') for item in items)
+    commands = '\n'.join(body for _,_,body in _run_bodies(items))
+    assert 'uv pip install' not in commands
+    assert 'cvss==' not in commands
     expose = named_step(source, 'Expose runtime interpreter to subsequent steps')
-    assert source.index('actions/setup-python@') < source.index(restore) < source.index(expose)
-    assert '\nenv:\n  VENV_PATH: .venv\n' in (ROOT / '.github/workflows' / file).read_text()
+    python = [i for i,item in enumerate(items) if isinstance(item.get('uses'), str) and item['uses'].startswith('actions/setup-python@')]
+    assert len(python) == 1 and python[0] < items.index(restore) < items.index(expose)
+    workflow = _workflow_source.load_mapping((ROOT / '.github/workflows' / file).read_text())
+    assert workflow['env'].get('VENV_PATH') == '.venv'
 
 
 def test_shuffled_nightly_uses_the_pr_fast_tripwire_lifecycle():
@@ -458,15 +465,16 @@ def test_shuffled_nightly_uses_the_pr_fast_tripwire_lifecycle():
     stop = 'Stop LLM hostname tripwire and check connections'
     assert script(named_step(source, start)) == script(named_step(pr, start))
     assert script(named_step(source, stop)) == script(named_step(pr, stop))
-    assert '        if: always()\n' in named_step(source, stop)
+    assert named_step(source, stop).get('if') == 'always()'
     test = 'Shuffled default-tier tests (seed ${{ matrix.iteration }})'
     for name in (start, test, stop):
         step = named_step(source, name)
-        assert re.findall(r'^        continue-on-error: (.+)$', step, re.M) in ([], ['false'])
+        assert step.get('continue-on-error', 'false') == 'false'
         if name != stop:
-            assert not re.search(r'^        if:', step, re.M)
-    assert source.index(start) < source.index('Shuffled default-tier tests') < source.index(stop)
-    assert source.index(stop) < source.index('Check default-tier skip count')
+            assert 'if' not in step
+    items = steps(source)
+    assert items.index(named_step(source, start)) < items.index(named_step(source, test)) < items.index(named_step(source, stop))
+    assert items.index(named_step(source, stop)) < items.index(named_step(source, 'Check default-tier skip count against its recorded budget'))
 
 
 def _shuffled_guard_shell(tmp_path, command, *, fail_verb='', pytest_status=0):
@@ -584,16 +592,16 @@ def test_shuffled_cleanup_shell_preserves_connection_verdict(tmp_path, failure):
 def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
     source = job('nightly_shuffled.yml', 'shuffled-fast')
     upload = named_step(source, 'Upload test results')
-    assert '        if: always()\n' in upload
-    assert '          retention-days: 14\n' in upload
-    assert set(re.findall(r'^            (.+)$', upload, re.M)) == {
+    assert upload.get('if') == 'always()'
+    assert upload['with'].get('retention-days') == '14'
+    assert set(upload['with']['path'].splitlines()) == {
         '${{ runner.temp }}/fast-iter-${{ matrix.iteration }}.xml',
         '${{ runner.temp }}/llm-tripwire/**/*.jsonl',
         '${{ runner.temp }}/llm-hosts/*.jsonl',
         '${{ runner.temp }}/llm-hosts/endpoints.json',
         '${{ runner.temp }}/llm-hosts/server.log',
     }
-    assert sum('uses: actions/upload-artifact@' in step for step in steps(source)) == 1
+    assert sum(str(item.get('uses', '')).startswith('actions/upload-artifact@') for item in steps(source)) == 1
 
 
 
@@ -671,3 +679,54 @@ def test_owned_scheduled_job_policies_use_action_and_command_fields(tmp_path, mo
             verify_fields()
 
 
+@pytest.mark.parametrize('variant,accepted', [
+    ('block', True), ('flow', True), ('quoted-run', True), ('aliases', True),
+    ('mutable-action', False), ('duplicate-action', False),
+    ('run-env-decoy', False), ('duplicate-command', False),
+])
+def test_owned_scheduled_readers_decode_fields_without_executing_them(tmp_path, monkeypatch, variant, accepted):
+    ref = 'astral-sh/setup-uv@' + 'a' * 40
+    program = 'printf owned > NEVER-EXECUTE'
+    setup = {'name': 'Tool', 'uses': ref}
+    command = {'name': 'Command', 'run': program}
+    items = [setup, command]
+    if variant == 'mutable-action':
+        setup['uses'] = 'astral-sh/setup-uv@main'
+    elif variant == 'duplicate-action':
+        items.append(dict(setup))
+    elif variant == 'run-env-decoy':
+        command['env'] = {'EXAMPLE': command.pop('run')}
+    elif variant == 'duplicate-command':
+        items.append(dict(command))
+    if variant == 'flow':
+        text = json.dumps({'jobs': {'owned': {'steps': items}}})
+    elif variant == 'aliases':
+        text = ('action: &action ' + ref + '\nprogram: &program ' + json.dumps(program)
+                + '\njobs:\n  owned:\n    steps:\n      - name: Tool\n        uses: *action\n'
+                + '      - name: Command\n        run: *program\n')
+    else:
+        text = 'name: Owned\njobs:\n  owned:\n    steps:\n'
+        for item in items:
+            text += '      - name: ' + item['name'] + '\n'
+            for key, value in item.items():
+                if key == 'name':
+                    continue
+                if isinstance(value, dict):
+                    text += '        env: ' + json.dumps(value) + '\n'
+                else:
+                    literal = json.dumps(value) if variant == 'quoted-run' and key == 'run' else value
+                    text += '        ' + key + ': ' + literal + '\n'
+    workflow = tmp_path / '.github/workflows/owned.yml'
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text(text)
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    def read():
+        owner = job('owned.yml', 'owned')
+        pinned_action_step(owner, 'astral-sh/setup-uv')
+        return script(named_step(owner, 'Command')).strip()
+    if accepted:
+        assert read() == program
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            read()
+    assert not (tmp_path / 'NEVER-EXECUTE').exists()
