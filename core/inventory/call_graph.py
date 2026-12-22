@@ -3787,6 +3787,20 @@ class _JavaCallGraph:
         """Generator visitor (driven by ``_drive_visit``). Push/pop
         enclosing-method stack so ``CallSite.caller`` carries the
         innermost named method."""
+        if node.type in ("block", "constructor_body"):
+            # Local declarations belong to this lexical body. In particular,
+            # an inner local may shadow a field, but cannot supply that field's
+            # receiver type after the block ends. Preserve enclosing parameters
+            # and locals while visiting, then restore exactly their old hints.
+            saved_locals = self._local_types
+            self._local_types = dict(saved_locals)
+            try:
+                for child in node.children:
+                    yield child
+            finally:
+                self._local_types = saved_locals
+            return
+
         if node.type == self._METHOD_DECL:
             name = self._first_child_of_type(node, (self._IDENT,))
             method_name = name.text.decode() if name else "<anon>"
