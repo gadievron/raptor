@@ -1042,6 +1042,11 @@ class FileCallGraph:
         scoped, receipt, loss = _normalise_scoped_import_channel(d)
         loss = loss or not _scoped_import_rows_match(scoped, d.get("calls"))
         return cls(
+            python_definitions=_normalise_python_definitions(d.get("python_definitions")),
+            python_private_methods=_normalise_python_private_methods(d.get("python_private_methods")),
+            scoped_import_calls=scoped,
+            scoped_import_loss=loss,
+            scoped_import_receipt=receipt,
             imports=dict(d.get("imports") or {}),
             calls=[
                 CallSite(
