@@ -1860,7 +1860,7 @@ def _get_or_build_index(
                 flag_label = (
                     sorted(non_wildcard_masking)[0]
                     if non_wildcard_masking
-                    else INDIRECTION_WILDCARD_IMPORT
+                    else INDIRECTION_WILDCARD_IMPORT if has_wildcard else "receiver_unbound"
                 )
                 idx.masked_file_callers[path] = (
                     flag_label,
