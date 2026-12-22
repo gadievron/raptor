@@ -3995,6 +3995,11 @@ class TreeSitterExtractor:
             if child.type in ("parameters", "formal_parameters", "parameter_list"):
                 for param in child.children:
                     name, ptype = self._parse_param(param)
+                    if (self.language == "java" and child.type == "formal_parameters"
+                            and child.has_error):
+                        # Recovered header fragments cannot prove a truncated
+                        # scalar type when declarator dimensions were lost.
+                        ptype = None
                     if (name and name not in ("(", ")", ",", "this")
                             and (name != "self" or self.language == "java")):
                         params.append((name, ptype))
@@ -4002,6 +4007,62 @@ class TreeSitterExtractor:
             if child.type == "function_declarator":
                 params.extend(self._extract_parameters(child))
         return params
+
+    @staticmethod
+    def _java_dimension_text(node) -> str | None:
+        if node is None:
+            return ""
+        if node.type != "dimensions" or node.has_error or node.is_missing:
+            return None
+        kinds = [child.type for child in node.children
+                 if child.type not in ("line_comment", "block_comment")]
+        if any(kind not in ("[", "]", "annotation", "marker_annotation") for kind in kinds):
+            return None
+        brackets = [kind for kind in kinds if kind in ("[", "]")]
+        if (not brackets or len(brackets) % 2
+                or any(kind != ("[" if at % 2 == 0 else "]")
+                       for at, kind in enumerate(brackets))):
+            return None
+        if any(kind in ("annotation", "marker_annotation") for kind in kinds):
+            # Keep annotation spelling, including any bracket-like string data.
+            return " " + node.text.decode().strip()
+        return "[]" * (len(brackets) // 2)
+
+    def _java_array_declarator_type(self, node) -> str | None:
+        """Complete only Java array types from real type/declarator dimensions."""
+        if node.has_error or node.is_missing:
+            return None
+        current = node.child_by_field_name("type")
+        postfix = node.child_by_field_name("dimensions")
+        suffixes = []
+        annotated_prefix = False
+        while current is not None and current.type == "array_type":
+            if current.has_error or current.is_missing:
+                return None
+            dimensions = current.child_by_field_name("dimensions")
+            element = current.child_by_field_name("element")
+            rendered = self._java_dimension_text(dimensions)
+            if dimensions is None or element is None or rendered is None:
+                return None
+            annotated_prefix |= any(child.type in ("annotation", "marker_annotation")
+                                    for child in dimensions.children)
+            suffixes.append(rendered)
+            current = element
+        if current is None or current.has_error or current.is_missing:
+            return None
+        rendered_postfix = self._java_dimension_text(postfix)
+        if rendered_postfix is None:
+            return None
+        if postfix is not None:
+            # Joining annotated dimensions across the type/declarator split
+            # requires dimension-order semantics this inventory does not model.
+            annotated_postfix = any(child.type in ("annotation", "marker_annotation")
+                                    for child in postfix.children)
+            if ((suffixes and (annotated_prefix or annotated_postfix))
+                    or current.type == "annotated_type"):
+                return None
+        base = current.text.decode()
+        return base + "".join(reversed(suffixes)) + rendered_postfix if base else None
 
     def _parse_param(self, node) -> tuple[str | None, str | None]:
         """Extract (name, type) from a parameter node."""
@@ -4029,6 +4090,11 @@ class TreeSitterExtractor:
             if len(parts) >= 2:
                 name = parts[-1].lstrip("*")
                 ptype = " ".join(parts[:-1]).replace("  ", " ")
+        if self.language == "java" and node.type == "formal_parameter":
+            declared = node.child_by_field_name("type")
+            if ((declared is not None and declared.type == "array_type")
+                    or node.child_by_field_name("dimensions") is not None):
+                ptype = self._java_array_declarator_type(node)
         # Anonymous parameter (e.g. C `void *` with no identifier,
         # `int(*)(void)` function-pointer typedef, or a forward-
         # declared function whose param has only a type). Pre-fix
@@ -4053,6 +4119,11 @@ class TreeSitterExtractor:
         return name, ptype
 
     def _extract_return_type(self, node) -> str | None:
+        if self.language == "java" and node.type == "method_declaration":
+            declared = node.child_by_field_name("type")
+            if ((declared is not None and declared.type == "array_type")
+                    or node.child_by_field_name("dimensions") is not None):
+                return self._java_array_declarator_type(node)
         # Grammar-stamped fields first — they cover the shapes a
         # positional child walk misses (Java/C# generics, C/C++
         # pointer and reference returns): java stamps `type`, c/c++
