@@ -22,6 +22,10 @@ _WORKFLOW_SOURCE = importlib.util.module_from_spec(_WORKFLOW_SPEC)
 _WORKFLOW_SPEC.loader.exec_module(_WORKFLOW_SOURCE)
 
 
+def _workflow_files(directory: Path) -> list[Path]:
+    """One flat workflow universe for every policy in this module."""
+    return sorted(path for path in directory.iterdir()
+                  if path.is_file() and path.name.endswith((".yml", ".yaml")))
 
 
 
@@ -570,7 +574,7 @@ def _default_token_offenders(workflows_dir: Path) -> tuple[list[str], int]:
     checked = 0
     # ``*.y*ml``: GHA accepts both workflow extensions — a .yaml
     # workflow must not escape the universe.
-    for wf in sorted(workflows_dir.glob("*.y*ml")):
+    for wf in _workflow_files(workflows_dir):
         lines = wf.read_text(encoding="utf-8").splitlines()
         jobs = _job_write_scopes(lines)
         if not any(scopes for _, _, scopes in jobs):
@@ -657,10 +661,9 @@ def test_write_token_confined_to_publish_steps() -> None:
     _SCOPE_PUBLISH_VERBS row are default-deny (no step can be blessed
     in a job holding only those).
     """
-    offenders, checked = _default_token_offenders(
-        REPO / ".github/workflows"
-    )
-    assert checked >= 2, "token-grant enumeration broke (none found)"
+    workflows_dir = REPO / ".github/workflows"
+    assert _workflow_files(workflows_dir), "workflow discovery found no files"
+    offenders, _ = _default_token_offenders(workflows_dir)
     assert not offenders, (
         "write-capable default token reachable outside publish steps:\n"
         + "\n".join(offenders)
@@ -696,7 +699,7 @@ def _checkout_persistence_offenders(
     """
     offenders: list[str] = []
     checked = 0
-    for wf in sorted(workflows_dir.glob("*.y*ml")):
+    for wf in _workflow_files(workflows_dir):
         lines = wf.read_text(encoding="utf-8").splitlines()
         jobs = _job_write_scopes(lines)
         if not any(scopes for _, _, scopes in jobs):
@@ -739,10 +742,9 @@ def test_checkout_persists_no_credentials_in_write_jobs() -> None:
     ``persist-credentials: false`` — the credential-persistence
     default is an ungated re-grant channel the token-value gate cannot
     see (see _checkout_persistence_offenders)."""
-    offenders, checked = _checkout_persistence_offenders(
-        REPO / ".github/workflows"
-    )
-    assert checked >= 2, "checkout enumeration broke (none found)"
+    workflows_dir = REPO / ".github/workflows"
+    assert _workflow_files(workflows_dir), "workflow discovery found no files"
+    offenders, _ = _checkout_persistence_offenders(workflows_dir)
     assert not offenders, (
         "checkout credential persistence in write-capable job(s):\n"
         + "\n".join(offenders)
@@ -1262,20 +1264,106 @@ jobs:
         assert (not offenders) is accepted, command
 
 
+@pytest.mark.parametrize('count, missing_rebase', [(1, False), (2, False), (6, True), (0, False)])
+def test_publisher_guard_checks_members_not_a_fixed_workflow_count(
+    tmp_path, monkeypatch, count, missing_rebase,
+):
+    workflows = tmp_path / '.github/workflows'
+    workflows.mkdir(parents=True)
+    for number in range(count):
+        rebase = '' if missing_rebase and number == 0 else '          git rebase origin/main\n'
+        (workflows / f'publisher-{number}.yml').write_text(
+            'name: Owned publisher fixture\non: workflow_dispatch\n'
+            'jobs:\n  update:\n    steps:\n      - run: |\n' + rebase
+            + '          git push --force-with-lease origin "$BRANCH"\n'
+        )
+    # Invoke the actual CI assertion against owned source-only fixtures;
+    # none of these publication commands is executed.
+    monkeypatch.setitem(globals(), 'REPO', tmp_path)
+    if not count or missing_rebase:
+        with pytest.raises(AssertionError):
+            test_auto_pr_publishers_rebase_onto_main()
+    else:
+        test_auto_pr_publishers_rebase_onto_main()
 
 
 
+def _security_policy_tree(tmp_path, monkeypatch, policy, *, read_only=False, unsafe=False, copies=1):
+    monkeypatch.setitem(globals(), 'REPO', tmp_path)
+    workflows = tmp_path / '.github/workflows'
+    workflows.mkdir(parents=True)
+    text = '''permissions:
+  contents: WRITE_LEVEL
+jobs:
+  owned:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@inert-fixture
+        with:
+          persist-credentials: false
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: git push origin owned-fixture
+'''.replace('WRITE_LEVEL', 'read' if read_only else 'write')
+    if unsafe:
+        text = (text.replace('git push origin owned-fixture', 'python parse_untrusted.py')
+                if policy == 'token' else text.replace('persist-credentials: false', 'persist-credentials: true'))
+    for i in range(copies):
+        (workflows / f'owned-{i}.yaml').write_text(text)
+    return workflows
+
+
+@pytest.mark.parametrize('policy', ['token', 'checkout'])
+@pytest.mark.parametrize('read_only', [False, True], ids=['one-publisher', 'read-only'])
+def test_security_policies_do_not_require_two_members(tmp_path, monkeypatch, policy, read_only):
+    _security_policy_tree(tmp_path, monkeypatch, policy, read_only=read_only)
+    if policy == 'token':
+        test_write_token_confined_to_publish_steps()
+    else:
+        test_checkout_persists_no_credentials_in_write_jobs()
+
+
+@pytest.mark.parametrize('policy', ['token', 'checkout'])
+def test_security_policy_still_rejects_unsafe_workflows(tmp_path, monkeypatch, policy):
+    _security_policy_tree(tmp_path, monkeypatch, policy, unsafe=True, copies=2)
+    if policy == 'token':
+        with pytest.raises(AssertionError, match='write-capable default token reachable outside publish steps'):
+            test_write_token_confined_to_publish_steps()
+    else:
+        with pytest.raises(AssertionError, match='checkout credential persistence in write-capable job'):
+            test_checkout_persists_no_credentials_in_write_jobs()
+
+
+@pytest.mark.parametrize('policy', ['token', 'checkout'])
+def test_security_policy_still_requires_workflow_discovery(tmp_path, monkeypatch, policy):
+    monkeypatch.setitem(globals(), 'REPO', tmp_path)
+    (tmp_path / '.github/workflows').mkdir(parents=True)
+    with pytest.raises(AssertionError):
+        (test_write_token_confined_to_publish_steps if policy == 'token'
+         else test_checkout_persists_no_credentials_in_write_jobs)()
 
 
 
+def test_workflow_file_universe_uses_exact_flat_extensions(tmp_path):
+    for name in ('one.yml', 'two.yaml', 'ignored.yexampleml', 'note.md'):
+        (tmp_path / name).write_text('inert source only\n')
+    (tmp_path / 'directory.yaml').mkdir()
+    nested = tmp_path / 'nested'
+    nested.mkdir()
+    (nested / 'not-a-root-workflow.yml').write_text('inert\n')
+    assert [p.name for p in _workflow_files(tmp_path)] == ['one.yml', 'two.yaml']
 
 
-
-
-
-
-
-
+@pytest.mark.parametrize('policy', ['token', 'checkout'])
+def test_unsafe_single_workflow_is_rejected_by_policy_not_population(tmp_path, monkeypatch, policy):
+    _security_policy_tree(tmp_path, monkeypatch, policy, unsafe=True)
+    if policy == 'token':
+        with pytest.raises(AssertionError, match='write-capable default token reachable outside publish steps'):
+            test_write_token_confined_to_publish_steps()
+    else:
+        with pytest.raises(AssertionError, match='checkout credential persistence in write-capable job'):
+            test_checkout_persists_no_credentials_in_write_jobs()
 
 
 
