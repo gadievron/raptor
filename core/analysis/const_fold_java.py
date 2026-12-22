@@ -1421,7 +1421,8 @@ def _indexed_constructor_type_clear(node, ext, type_name="BigDecimal"):
     This is not a general Java binder: no index/explicit import/plain owner,
     or any value/static-import/pattern/source uncertainty, means refusal.
     """
-    targets = {"BigDecimal": "java.math.BigDecimal", "String": "java.lang.String"}
+    targets = {"BigDecimal": "java.math.BigDecimal", "String": "java.lang.String",
+               "BigInteger": "java.math.BigInteger"}
     if node is None or node.type != "object_creation_expression" or node.has_error:
         return False
     obj = node.child_by_field_name("type")
@@ -1664,6 +1665,47 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method == "toString" and obj.type == "method_invocation":
+        power_name = obj.child_by_field_name("name")
+        creation = obj.child_by_field_name("object")
+        power_args = obj.child_by_field_name("arguments")
+        if (power_name is not None and power_name.text == b"pow"
+                and creation is not None
+                and _indexed_constructor_type_clear(creation, ext, "BigInteger")):
+            if (node.has_error or args_node is None or args_node.has_error
+                    or any(arg.type not in {"line_comment", "block_comment"}
+                           for arg in args)
+                    or power_args is None or power_args.has_error):
+                return _REFUSE
+            constructor_args = creation.child_by_field_name("arguments")
+            inputs = [arg for arg in constructor_args.named_children
+                      if arg.type not in {"line_comment", "block_comment"}]
+            exponents = [arg for arg in power_args.named_children
+                         if arg.type not in {"line_comment", "block_comment"}]
+            if (len(inputs) != 1 or inputs[0].has_error
+                    or inputs[0].type != "string_literal"
+                    or len(exponents) != 1 or exponents[0].has_error
+                    or exponents[0].type != "decimal_integer_literal"):
+                return _REFUSE
+            raw = inputs[0].text
+            exponent = exponents[0].text
+            # Bound and validate before int conversion or multiplication.
+            # At most nine base digits and exponent eight give <=72 digits.
+            if (not isinstance(raw, bytes) or not 3 <= len(raw) <= 11
+                    or raw[:1] != b'"' or raw[-1:] != b'"'
+                    or not isinstance(exponent, bytes) or len(exponent) != 1
+                    or exponent not in b"012345678"):
+                return _REFUSE
+            digits = raw[1:-1]
+            if (any(byte not in b"0123456789" for byte in digits)
+                    or (len(digits) > 1 and digits[0] == 48)):
+                return _REFUSE
+            base = int(digits)
+            result = 1
+            for _ in range(exponent[0] - 48):
+                result *= base
+            # Only terminal decimal String content, never a BigInteger value.
+            return str(result)
     if method in {"getScheme", "getHost", "getPath"} and obj.type == "method_invocation":
         factory_name = obj.child_by_field_name("name")
         factory_obj = obj.child_by_field_name("object")
