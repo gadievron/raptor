@@ -34,6 +34,8 @@ def mk_val(v: int, width: int) -> Any:
     require_width(width)
     if type(v) is not int:
         raise ValueError("bitvector value must be an integer")
+    if v.bit_length() >= width:
+        v %= 1 << width
     return z3.BitVecVal(v, width)
 
 
