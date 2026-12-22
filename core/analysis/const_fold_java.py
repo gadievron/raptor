@@ -3266,6 +3266,20 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             if magnitude == 0:
                 return ("-" if negative else "") + "".join(reversed(result))
         return _REFUSE
+    if method == "signum":
+        # Unary signed-int sign extraction is a separate closed library call.
+        # Source typing and authentic indexed owner proof precede scalar math.
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 1 or not _shift_left_is_int(actual_args[0]):
+            return _REFUSE
+        value = _fold(actual_args[0], resolve_name, depth + 1, array_resolver,
+                      config_resolver, conduit_resolver, ext)
+        if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
+            return _REFUSE
+        return (value > 0) - (value < 0)
     if method in {"compare", "compareUnsigned"}:
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
             return _REFUSE
