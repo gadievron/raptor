@@ -36,6 +36,7 @@ import hashlib
 import json as json_mod
 import math
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -643,7 +644,7 @@ def main() -> int:
         tests = by_env[env]
         if not tests:
             continue
-        file_args = " ".join(str(t) for t in tests)
+        file_args = shlex.join(str(t) if t.is_absolute() else "./" + str(t) for t in tests)
         if env == "standard":
             print(f"\n  # Standard environment ({len(tests)} files)")
         else:

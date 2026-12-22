@@ -504,9 +504,74 @@ def test_impact_incomplete_graph_retains_candidate_tests_fresh_and_cached(tmp_pa
 
 
 
+def _impact_filename_input(tmp_path, monkeypatch, name, *, as_json=False):
+    target = tmp_path / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text('def test_owned(): pass\n')
+    if '*' in name:
+        (tmp_path / name.replace('*', 'decoy')).write_text('def test_decoy(): pass\n')
+    if '?' in name:
+        (tmp_path / name.replace('?', 'x')).write_text('def test_decoy(): pass\n')
+    if '$OWNED_FILENAME_PART' in name:
+        (tmp_path / name.replace('$OWNED_FILENAME_PART', 'decoy')).write_text('def test_decoy(): pass\n')
+    monkeypatch.setattr(test_impact, '_cache_path', lambda _: None)
+    monkeypatch.setattr(sys, 'argv', ['test_impact.py', '--repo', str(tmp_path), '--no-cache',
+                                    *(['--json'] if as_json else []), '--', name])
 
 
+@pytest.mark.skipif(os.name == 'nt', reason='POSIX-shell filename contract')
+@pytest.mark.parametrize('name', [
+    'core/tests/test_with spaces.py', 'core/tests/test_with\ttab.py',
+    'core/tests/test_with\nnewline.py', "core/tests/test_single'quote.py",
+    'core/tests/test_double"quote.py', 'core/tests/test_star*.py',
+    'core/tests/test_query?.py', 'core/tests/test_$OWNED_FILENAME_PART.py',
+    '@owned_test.py', '--owned_test.py', 'core/tests/test_ordinary.py',
+])
+def test_printed_pytest_command_preserves_literal_file_arguments(tmp_path, monkeypatch, capsys, name):
+    import shlex
+    import shutil
+    import subprocess
+
+    _impact_filename_input(tmp_path, monkeypatch, name)
+    assert test_impact.main() == 0
+    output = capsys.readouterr().out
+    tail = output.partition('=== Pytest commands ===\n')[2]
+    assert tail
+    start = tail.index('  pytest ')
+    command = tail[start + 2:].removesuffix('\n')
+    # Reject malformed/extra commands before exercising the Bash argv sink.
+    tokens = shlex.split(command)
+    assert tokens[:3] == ['pytest', '-m', 'not integration and not slow and not corpus']
+    assert len(tokens) == 4 and Path(tokens[3]) == Path(name)
+    assert not tokens[3].startswith(('-', '@')), 'literal path may become a pytest option/argfile'
+    record = tmp_path / 'captured-args'
+    script = r'''pytest() { printf '%s\0' "$@" > "$CAPTURE_ARGS"; }
+''' + command
+    # Only an owned argv sink (printf), never pytest or the selected sources.
+    bash = shutil.which('bash')
+    assert bash is not None, 'POSIX command-rendering test requires Bash'
+    result = subprocess.run([bash, '--noprofile', '--norc', '-e', '-u',
+                             '-o', 'pipefail', '-c', script], cwd=tmp_path,
+                            env={'PATH': '/usr/bin:/bin', 'CAPTURE_ARGS': str(record),
+                                 'OWNED_FILENAME_PART': 'decoy', 'LC_ALL': 'C'},
+                            capture_output=True, timeout=5)
+    assert result.returncode == 0, result.stderr
+    args = [os.fsdecode(value) for value in record.read_bytes().split(b'\0')[:-1]]
+    assert args[:2] == ['-m', 'not integration and not slow and not corpus']
+    assert len(args) == 3 and Path(args[2]) == Path(name)
 
 
+@pytest.mark.parametrize('name', ['core/tests/test_owned[case].py', 'core/tests/[owned]/test_case.py'])
+def test_command_output_refuses_unrepresentable_pytest_files(tmp_path, monkeypatch, capsys, name):
+    _impact_filename_input(tmp_path, monkeypatch, name)
+    assert test_impact.main() == 2
+    captured = capsys.readouterr()
+    assert 'pytest selection' in captured.err
+    assert '  pytest -m ' not in captured.out
 
 
+@pytest.mark.parametrize('name', ['core/tests/test_owned[case].py', 'core/tests/[owned]/test_case.py'])
+def test_json_planning_still_describes_unrepresentable_filenames(tmp_path, monkeypatch, capsys, name):
+    _impact_filename_input(tmp_path, monkeypatch, name, as_json=True)
+    assert test_impact.main() == 0
+    assert json.loads(capsys.readouterr().out)['affected_tests'] == [name]
