@@ -201,6 +201,7 @@ def lookup_function(checklist: dict[str, Any], file_path: str, line: int,
     # EXACT match. Exact candidates and the fuzzy fallback both
     # consider every entry's items before deciding.
     best_fuzzy = None
+    fuzzy_blocked = False
     for file_entry in _file_index(checklist, repo_root).get(norm_path, ()):
         for func in (file_entry.get("items", file_entry.get("functions", [])) or []):
             # Only FUNCTION items enclose a "function" — globals, macros,
@@ -226,9 +227,15 @@ def lookup_function(checklist: dict[str, Any], file_path: str, line: int,
             # exact-match return order stays unambiguous.
             kind = func.get("kind", "function")
             if kind != "function":
-                if kind != "interstitial":
-                    continue
-                if script_handler_stamp(func) is not True:
+                if kind != "interstitial" or script_handler_stamp(func) is not True:
+                    # A known noncallable span disproves only the legacy
+                    # unknown-end hint. An exact function or stamped handler
+                    # found anywhere in the matching entries still wins.
+                    if kind in ("global", "macro", "class", "top_level", "interstitial"):
+                        start, end = func.get("line_start"), func.get("line_end")
+                        if (type(start) is int and type(end) is int
+                                and type(line) is int and 0 < start <= line <= end):
+                            fuzzy_blocked = True
                     continue
             func_start = func.get("line_start", 0)
             func_end = func.get("line_end")
@@ -257,4 +264,6 @@ def lookup_function(checklist: dict[str, Any], file_path: str, line: int,
             ):
                 best_fuzzy = func
 
-    return best_exact if best_exact is not None else best_fuzzy
+    if best_exact is not None:
+        return best_exact
+    return None if fuzzy_blocked else best_fuzzy
