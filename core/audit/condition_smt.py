@@ -864,13 +864,13 @@ def declared_signedness(var_name: str, source: str) -> bool | None:
     """Signedness of ``var_name``'s declared type in ``source``.
 
     Returns True (unsigned), False (signed), or None when no
-    declaration is found — the caller must treat None as unknown, not
-    guess.
+    declaration is found or plain char lacks target signedness context.
+    The caller must treat None as unknown, not guess.
     """
     if not source or not var_name:
         return None
     type_re = re.compile(
-        r"\b((?:unsigned\s+)?(?:int|long(?:\s+long)?|short|char)"
+        r"\b(signed\s+char|(?:unsigned\s+)?(?:int|long(?:\s+long)?|short|char)"
         r"|[su]?int(?:8|16|32|64)_t"
         r"|__[su](?:8|16|32|64)"
         r"|[su](?:8|16|32|64)"
@@ -884,6 +884,10 @@ def declared_signedness(var_name: str, source: str) -> bool | None:
     if not m:
         return None
     type_str = m.group(1).strip()
+    if type_str == "char":
+        return None
+    if re.fullmatch(r"signed\s+char", type_str):
+        return False
     if type_str.startswith("unsigned") or type_str in _UNSIGNED_TYPE_NAMES:
         return True
     if type_str in _SIGNED_TYPE_NAMES:
