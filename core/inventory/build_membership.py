@@ -93,6 +93,9 @@ _GO_PACKAGE = re.compile(r"^\s*package\s+\w+")
 
 
 def _detect_go(content: str) -> BuildExcluded | None:
+    # Go permits one UTF-8 BOM only at the beginning of a source file.
+    if content.startswith("\ufeff"):
+        content = content[1:]
     in_block = False
     legacy_ignore = None
     for i, raw in enumerate(content.split("\n"), 1):  # line-model: raw LF; strip retains existing CRLF tolerance
