@@ -51,7 +51,6 @@ _MOD_DECL = re.compile(
     # Reserved raw forms do not acquire a new edge from this narrow admission.
     r'\bmod\s+(?:r#(?!(?:crate|self|super|Self|_)\b))?([A-Za-z_]\w*)\s*;',
 )
-_SPECIAL_ROOT_NAMES = frozenset({"lib.rs", "main.rs", "mod.rs"})
 
 # Narrow include! admission: an ordinary literal .rs path, with no escapes.
 # Other macro argument forms remain unknown rather than being evaluated.
@@ -266,11 +265,13 @@ def _crate_roots(target: Path) -> list[Path] | None:
     return roots
 
 
-def _module_base_dir(parent_file: Path) -> Path:
+def _module_base_dir(parent_file: Path, *, crate_root: bool = False) -> Path:
     """Directory Rust searches for a child ``mod`` of ``parent_file``.
-    ``lib.rs`` / ``main.rs`` / ``mod.rs`` search their own directory; any other
-    module file ``foo.rs`` searches the ``foo/`` subdirectory."""
-    if parent_file.name in _SPECIAL_ROOT_NAMES:
+    Every explicit crate root searches its own directory, regardless of its
+    filename. Only mod.rs shares that directory convention as an ordinary
+    module; ordinary lib.rs/main.rs use their stems like other file modules.
+    """
+    if crate_root or parent_file.name == "mod.rs":
         return parent_file.parent
     return parent_file.parent / parent_file.stem
 
@@ -291,11 +292,12 @@ def _in_root(cand: Path, root: Path) -> bool:
 
 
 def _resolve_child(parent_file: Path, mod_name: str,
-                   path_attr: str | None, root: Path) -> Path | None:
+                   path_attr: str | None, root: Path, *,
+                   crate_root: bool = False) -> Path | None:
     if path_attr:
         cand = parent_file.parent / path_attr
         return cand if _in_root(cand, root) and cand.is_file() else None
-    base = _module_base_dir(parent_file)
+    base = _module_base_dir(parent_file, crate_root=crate_root)
     for cand in (base / f"{mod_name}.rs", base / mod_name / "mod.rs"):
         if _in_root(cand, root) and cand.is_file():
             return cand
@@ -457,16 +459,19 @@ def extract_rust_crate_modules(target: Path) -> frozenset | None:
         return None
     reachable = set()
     include_leaf_cache: set[Path] = set()
-    queue: list[Path] = list(roots)
+    visited: set[tuple[str, bool]] = set()
+    queue: list[tuple[Path, bool]] = [(path, True) for path in roots]
     while queue:
-        f = queue.pop()
+        f, crate_root = queue.pop()
         try:
             rf = f.resolve()
         except OSError:
             continue  # unresolvable → containment unverifiable, skip
         key = str(rf)
-        if key in reachable or not rf.is_relative_to(root) or not f.is_file():
+        context = (key, crate_root)
+        if context in visited or not rf.is_relative_to(root) or not f.is_file():
             continue
+        visited.add(context)
         reachable.add(key)
         if len(reachable) > _MAX_REACHABLE_FILES:
             return None
@@ -483,9 +488,9 @@ def extract_rust_crate_modules(target: Path) -> frozenset | None:
         if mods is None:
             return None  # An unrepresented lexical owner invalidates membership.
         for path_attr, mod_name in mods:
-            child = _resolve_child(f, mod_name, path_attr, root)
+            child = _resolve_child(f, mod_name, path_attr, root, crate_root=crate_root)
             if child is not None:
-                queue.append(child)
+                queue.append((child, False))
     return frozenset(reachable) if reachable else None
 
 
