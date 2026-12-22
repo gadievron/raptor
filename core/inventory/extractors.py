@@ -2579,22 +2579,37 @@ class PerlExtractor:
         r'(?=$|[\s({;#]|:(?!:))'
     )
 
+    _LEXICAL_SUB_RE = re.compile(
+        r'^[ \t]*(?:my|state)[ \t]+sub[ \t]+'
+        r'([A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\{'
+    )
+    _LEXICAL_SUB_LINE_CAP = 16 * 1024
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         from .perl_literal import lexical_perl_view
 
         functions: list[FunctionInfo] = []
-        lines = lexical_perl_view(content).text.split('\n')  # line-model: LF physical Perl lines; prefix headers and whitespace/brace scanning tolerate trailing CR
+        view = lexical_perl_view(content)
+        lines = view.text.split('\n')  # line-model: LF physical Perl lines; prefix headers and whitespace/brace scanning tolerate trailing CR
+        lexical_rows: set[int] = set()
         for i, line in enumerate(lines):
             stripped = line.strip()
             if stripped.startswith('#'):
                 continue
             m = self._SUB_RE.match(line)
             if not m:
-                continue
+                # New lexical declarations need a closed noncode view and a
+                # body opener on this same bounded physical header row.
+                if view.reasons or len(line) > self._LEXICAL_SUB_LINE_CAP:
+                    continue
+                m = self._LEXICAL_SUB_RE.match(line)
+                if not m:
+                    continue
+                lexical_rows.add(i + 1)
             name = m.group(1)
             # Forward declarations (``sub name;``) carry no body.
             rest = line[m.end():].lstrip()
-            if rest.startswith(';'):
+            if i + 1 not in lexical_rows and rest.startswith(';'):
                 continue
             functions.append(FunctionInfo(
                 name=name,
@@ -2603,7 +2618,9 @@ class PerlExtractor:
                 signature=f"sub {name}",
             ))
         _fill_hash_brace_ends(lines, functions)
-        return functions
+        # Do not let a bodyless/unterminated new header acquire an unknown span.
+        return [function for function in functions
+                if function.line_start not in lexical_rows or function.line_end is not None]
 
 
 class ShellExtractor:
