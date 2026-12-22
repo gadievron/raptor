@@ -1030,8 +1030,6 @@ class FileCallGraph:
                 out["scoped_import_loss"] = True
         private_methods = _normalise_python_private_methods(self.python_private_methods)
         definitions = _normalise_python_definitions(self.python_definitions)
-        if definitions is not None:
-            out["python_definitions"] = definitions
         return out
 
     @classmethod
