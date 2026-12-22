@@ -3445,6 +3445,28 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if method == "parseUnsignedInt":
             return value if value <= _INT_MAX else value - 0x100000000
         return -value if negative else value
+    if method in {"compress", "expand"}:
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 2 or not all(_shift_left_is_int(arg) for arg in actual_args):
+            return _REFUSE
+        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+                        config_resolver, conduit_resolver, ext) for arg in actual_args]
+        if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX for value in values):
+            return _REFUSE
+        # All inputs are proven before even a zero mask can produce a value.
+        bits, mask = (value & 0xFFFFFFFF for value in values)
+        result = packed = 0
+        for position in range(32):
+            if mask & (1 << position):
+                source_bit, target_bit = ((position, packed) if method == "compress"
+                                          else (packed, position))
+                if bits & (1 << source_bit):
+                    result |= 1 << target_bit
+                packed += 1
+        return result if result <= _INT_MAX else result - 0x100000000
     if method in {"reverse", "reverseBytes", "rotateLeft", "rotateRight"}:
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
             return _REFUSE
