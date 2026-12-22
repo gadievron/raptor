@@ -955,6 +955,21 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
         right = _fold(node.child_by_field_name("right"), resolve_name, depth + 1, array_resolver, config_resolver, conduit_resolver, ext)  # type: ignore[arg-type]
         if right is _REFUSE:
             return _REFUSE
+        if op in ("<<", ">>", ">>>"):
+            # Values alone erase int-vs-long width. Only a source-proven
+            # int left operand permits Java's five-bit distance mask.
+            if (node.has_error or not _shift_left_is_int(left_node)
+                    or type(left) is not int or type(right) is not int
+                    or not (_INT_MIN <= left <= _INT_MAX
+                            and _INT_MIN <= right <= _INT_MAX)):
+                return _REFUSE
+            distance = right & 31
+            if op == ">>":
+                return left >> distance
+            shifted = (left << distance if op == "<<"
+                       else (left & 0xFFFFFFFF) >> distance)
+            bits = shifted & 0xFFFFFFFF
+            return bits if bits <= _INT_MAX else bits - 0x100000000
         if left is TAINT_FREE or right is TAINT_FREE:
             # Taint-free algebra: string concatenation of
             # constant/taint-free operands is taint-free (an attacker
@@ -1302,6 +1317,52 @@ def _paren_unwrap(n: Node | None) -> Node | None:
         n = inner[0]
     return n
 
+
+_SHIFT_TYPE_NODE_CAP = 128
+
+
+def _shift_left_is_int(node: Node | None) -> bool:
+    """Prove int width using capped syntax, never an untyped scalar value.
+
+    This is not a type binder. Shift result width follows its left
+    operand; other numeric operators require int proof on both sides.
+    """
+    pending = [(node, 0)]
+    visited = 0
+    while pending:
+        current, depth = pending.pop()
+        visited += 1
+        if (visited > _SHIFT_TYPE_NODE_CAP or current is None
+                or current.has_error or depth > _MAX_DEPTH):
+            return False
+        kind = current.type
+        if kind in ("decimal_integer_literal", "hex_integer_literal",
+                    "octal_integer_literal", "binary_integer_literal"):
+            raw = current.text
+            if not isinstance(raw, bytes) or raw.endswith((b"l", b"L")):
+                return False
+            continue
+        if kind == "parenthesized_expression":
+            children = [child for child in current.children if child.is_named]
+            if len(children) != 1:
+                return False
+            pending.append((children[0], depth + 1))
+            continue
+        operator = current.child_by_field_name("operator")
+        op = operator.type if operator is not None else ""
+        if kind == "unary_expression" and op in ("+", "-", "~"):
+            pending.append((current.child_by_field_name("operand"), depth + 1))
+            continue
+        if kind == "binary_expression":
+            if op in ("<<", ">>", ">>>"):
+                pending.append((current.child_by_field_name("left"), depth + 1))
+                continue
+            if op in ("+", "-", "*", "/", "%", "&", "|", "^"):
+                pending.append((current.child_by_field_name("left"), depth + 1))
+                pending.append((current.child_by_field_name("right"), depth + 1))
+                continue
+        return False
+    return True
 
 # Expression shapes whose Java runtime type is a PRIMITIVE int (never
 # a boxed Integer): integer literals, arithmetic (binary/unary
