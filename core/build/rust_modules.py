@@ -41,7 +41,9 @@ _MOD_DECL = re.compile(
     # the rest of hostile source — quadratic; real visibility paths are
     # tiny)
     r'(?:pub\s*(?:\([^)]{0,200}\)\s*)?)?'            # optional pub / pub(...)
-    r'\bmod\s+([A-Za-z_]\w*)\s*;',
+    # A raw identifier's r# is token spelling, never part of its filename.
+    # Reserved raw forms do not acquire a new edge from this narrow admission.
+    r'\bmod\s+(?:r#(?!(?:crate|self|super|Self|_)\b))?([A-Za-z_]\w*)\s*;',
 )
 _SPECIAL_ROOT_NAMES = frozenset({"lib.rs", "main.rs", "mod.rs"})
 

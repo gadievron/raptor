@@ -304,6 +304,9 @@ def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
     receiver_bindings: dict[tuple[str, int, int], str] = {}
     receiver_info: dict[tuple[str, int, int], tuple[str, str]] = {}
     records = []
+    raw_content = content
+    ordinary_declarations: dict[str, list[int]] = {}
+    source_functions: frozenset[str] = frozenset()
     content = _go_code_only(content)
     # A visible package/local/receiver binding adds another same-name token.
     # Comments and literal payloads cannot declare a boolean identifier.
@@ -316,10 +319,15 @@ def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
     literal_conditions = frozenset(literal_conditions)
 
     def functions(source):
-        nonlocal active_results, active_receiver_name
-        for record in _extract_go_functions(
+        nonlocal active_results, active_receiver_name, source_functions
+        parsed = _extract_go_functions(
             source, result_shapes, receiver_info=receiver_info, receiver_bindings=receiver_bindings,
-        ):
+            ordinary_declarations=ordinary_declarations,
+        )
+        source_functions = _go_source_declared_builtin_calls(
+            raw_content, source, parsed, ordinary_declarations,
+        )
+        for record in parsed:
             active_results = result_shapes[record[2]]
             active_receiver_name = receiver_bindings.get((record[0], record[2], record[3]))
             records.append(record)
@@ -331,9 +339,12 @@ def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
             local_names=(active_receiver_name,) if active_receiver_name is not None else (),
         )
 
+    def callees(body):
+        return _extract_callees_go(body, source_functions=source_functions)
+
     results = _extract_summaries_generic(
         content, file_path, functions, _GO_SINKS,
-        _extract_go_preconditions, _extract_callees_go,
+        _extract_go_preconditions, callees,
         extract_extra_flows=flows, _param_occurs=_go_formal_occurs,
     )
     counts: dict[str, int] = {}
@@ -885,6 +896,7 @@ def _extract_go_functions(
     result_shapes: dict[int, tuple[list[str], int] | None] | None = None,
     *, receiver_info: dict[tuple[str, int, int], tuple[str, str]] | None = None,
     receiver_bindings: dict[tuple[str, int, int], str] | None = None,
+    ordinary_declarations: dict[str, list[int]] | None = None,
 ) -> list[tuple[str, list[str], int, int]]:
     """Extract Go function definitions."""
     results = []
@@ -936,6 +948,9 @@ def _extract_go_functions(
                     if receiver_info is not None and not content[match.end():open_pos].strip():
                         # Retagging keeps its narrower simple-void contract.
                         receiver_info[key] = receiver.group(1, 2)
+            if (ordinary_declarations is not None
+                    and re.fullmatch(r"func\s+", content[match.start():match.start(1)])):
+                ordinary_declarations.setdefault(name, []).append(match.start(1))
             results.append((name, params, body_start, body_end))
     return results
 
@@ -1478,11 +1493,87 @@ def _extract_go_preconditions(
     return preconditions
 
 
+_GO_BUILTIN_CALLEE_NOISE = frozenset({
+    "make", "len", "cap", "append", "copy", "delete", "close", "new",
+})
+
+
+def _go_source_declared_builtin_calls(raw, code, records, declarations):
+    """Closed same-file declaration/call roles, not a package or value binder.
+
+    Unknown imports, declarations, selectors and non-call uses retain the
+    builtin stoplist. Only new callee spelling hints use this bounded proof.
+    """
+    if len(raw) > 65536 or len(code) != len(raw) or len(records) > 128:
+        return frozenset()
+    # Default import names require external package knowledge. This closed
+    # subset needs only the canonical standard exec import used by the source
+    # declaration; aliases, groups, dot/other imports remain unsupported here.
+    for number, match in enumerate(re.finditer(r"\bimport\b", code), 1):
+        if number > 16:
+            return frozenset()
+        end = raw.find("\n", match.start())
+        line = raw[match.start():len(raw) if end < 0 else end]
+        if re.fullmatch(r'import[ \t]+"os/exec"[ \t]*(?://[^\r\n]*)?\r?', line) is None:
+            return frozenset()
+    spans = []
+    previous_end = total = 0
+    for _name, _params, start, end in sorted(records, key=lambda row: row[2]):
+        if not 0 <= previous_end <= start < end <= len(code):
+            return frozenset()
+        previous_end = end
+        total += end - start
+        if total > 65536 or code[end - 1] != "}":
+            return frozenset()
+        body = code[start:end - 1]
+        if "{" not in body and "}" not in body:
+            spans.append((start, end - 1))
+    allowed = set()
+    for name in _GO_BUILTIN_CALLEE_NOISE:
+        declared = declarations.get(name, ())
+        if len(declared) != 1:
+            continue  # Methods do not establish an ordinary package function.
+        positions = []
+        for match in re.finditer(rf"\b{re.escape(name)}\b", code):
+            positions.append((match.start(), match.end()))
+            if len(positions) > 128:
+                break
+        if len(positions) > 128 or not positions:
+            continue
+        clear = True
+        for start, end in positions:
+            opening = end
+            while opening < len(code) and code[opening] in " \t":
+                opening += 1
+            if opening >= len(code) or code[opening] != "(":
+                clear = False
+                break  # Parameter, local, field, import alias or value use.
+            if start == declared[0]:
+                continue
+            if not any(first <= start and end <= last for first, last in spans):
+                clear = False
+                break  # Header/interface/method or unsupported nested context.
+            previous = start - 1
+            while previous >= 0 and code[previous].isspace():
+                previous -= 1
+            if previous >= 0 and code[previous] == ".":
+                clear = False
+                break
+            if _go_signature_group(code, opening, opening + 402) is None:
+                clear = False
+                break
+        if clear:
+            allowed.add(name)
+    return frozenset(allowed)
+
+
 # Word-start anchor + bounded chain — see _JAVA_CALLEE_RE.
 _GO_CALLEE_RE = re.compile(r"(?<!\w)(\w{1,200}(?:\.\w{1,200}){0,20})\s*\(")
 
 
-def _extract_callees_go(body: str) -> list[str]:
+def _extract_callees_go(
+    body: str, *, source_functions: frozenset[str] = frozenset(),
+) -> list[str]:
     """Extract function calls from Go body."""
     pattern = _GO_CALLEE_RE
     callees: list[str] = []
@@ -1490,8 +1581,9 @@ def _extract_callees_go(body: str) -> list[str]:
     for match in pattern.finditer(body):
         callee = match.group(1)
         if callee in ("if", "for", "switch", "select", "go", "defer",
-                      "return", "range", "func", "make", "len", "cap",
-                      "append", "copy", "delete", "close", "new"):
+                      "return", "range", "func"):
+            continue
+        if callee in _GO_BUILTIN_CALLEE_NOISE and callee not in source_functions:
             continue
         if callee not in seen:
             seen.add(callee)
