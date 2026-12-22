@@ -1588,6 +1588,172 @@ class _PythonCallGraph(ast.NodeVisitor):
                     and child.value.id in self._import_names):
                 self._copy_names.add(child.targets[0].id)
         self.generic_visit(node)
+        if (self._import_names or self._copy_names or self.graph.scoped_import_calls
+                or self.graph.scoped_import_loss):
+            copy_count = sum(site.get("binding_kind") == "function_copy"
+                             for site in self.graph.scoped_import_calls)
+            self.graph.scoped_import_receipt = {
+                "version": 2 if copy_count else 1,
+                "count": len(self.graph.scoped_import_calls),
+            }
+            if copy_count:
+                self.graph.scoped_import_receipt["copy_count"] = copy_count
+                for site in self.graph.scoped_import_calls:
+                    site.setdefault("binding_kind", "import")
+
+    def _scoped_function_copy_target(self, chain: list[str], node: ast.Call) -> str | None:
+        root = chain[0]
+        if root not in self._copy_names:
+            return None
+        if (len(chain) != 1 or root in self._mutable_import_names or self._implicit_depth
+                or self._import_frames[-1]["class"]
+                or self._import_frames[-1]["depth"] != len(self._enclosing)):
+            return ""
+        for frame in reversed(self._import_frames):
+            if frame["class"] and frame["depth"] < len(self._enclosing):
+                # A method/nested callable can close over the compiler's
+                # implicit class cell instead of a same-spelled outer import.
+                # A nearer explicit local binding was already considered.
+                if root == "__class__":
+                    return ""
+                # Class value locals are skipped in method lookup, but the
+                # surrounding generic annotation scope can bind type names.
+                if frame["type_parameters"] is None or root in frame["type_parameters"]:
+                    return ""
+                continue
+            if root not in frame["bound"] and not frame["opaque"]:
+                if frame["type_parameters"] is None or root in frame["type_parameters"]:
+                    return ""
+                continue
+            record = frame["copies"].get(root)
+            if record is None:
+                # Preserve independent ordinary imports/definitions with the same spelling.
+                if (not frame["opaque"] and root not in frame["written"]
+                        and (frame["imports"].get(root) or root in frame["definitions"])):
+                    return None
+                return ""
+            target, line, column = record
+            if (frame is self._import_frames[0] or frame["depth"] != len(self._enclosing)
+                    or (line, column) >= (node.lineno, node.col_offset)):
+                return ""
+            return target if len(target) <= 4096 else ""
+        return ""
+
+    def _scoped_import_target(self, chain: list[str], node: ast.Call) -> str | None:
+        root = chain[0]
+        if root not in self._import_names:
+            return None
+        if (root in self._mutable_import_names or self._implicit_depth
+                or self._import_frames[-1]["class"]
+                or self._import_frames[-1]["depth"] != len(self._enclosing)):
+            return ""
+        for frame in reversed(self._import_frames):
+            if frame["class"] and frame["depth"] < len(self._enclosing):
+                # A method/nested callable can close over the compiler's
+                # implicit class cell instead of a same-spelled outer import.
+                # A nearer explicit local binding was already considered.
+                if root == "__class__":
+                    return ""
+                # Class value locals are skipped in method lookup, but the
+                # surrounding generic annotation scope can bind type names.
+                if frame["type_parameters"] is None or root in frame["type_parameters"]:
+                    return ""
+                continue
+            if root not in frame["bound"] and not frame["opaque"]:
+                if frame["type_parameters"] is None or root in frame["type_parameters"]:
+                    return ""
+                continue
+            records = frame["imports"].get(root, [])
+            if (root in frame["definitions"] and not records
+                    and root not in frame["written"] and not frame["opaque"]):
+                return None
+            exact = (not frame["opaque"] and root not in frame["written"]
+                     and root not in frame["definitions"]
+                     and len(records) == 1 and records[0][3])
+            if not exact:
+                return ""
+            target, line, column, _direct = records[0]
+            # Keep relative levels encoded for the package consumer to validate.
+            if frame is not self._import_frames[0]:
+                if (frame["depth"] != len(self._enclosing)
+                        or (line, column) >= (node.lineno, node.col_offset)):
+                    return ""
+            dotted = ".".join([target, *chain[1:]])
+            return dotted if len(dotted) <= 4096 else ""
+        return ""
+
+    def visit_arg(self, node: ast.arg) -> None:
+        # Annotation syntax is not the named function's executing body.
+        # Preserve raw lexical calls, but give no exact caller authority.
+        self._implicit_depth += 1
+        try:
+            self.generic_visit(node)
+        finally:
+            self._implicit_depth -= 1
+
+    def _visit_annotation_type_parameter(self, node) -> None:
+        # Bounds/defaults belong to lazy annotation scopes, including class
+        # type parameters visited outside any function-header traversal.
+        self._implicit_depth += 1
+        try:
+            self.generic_visit(node)
+        finally:
+            self._implicit_depth -= 1
+
+    visit_TypeVar = _visit_annotation_type_parameter
+    visit_TypeVarTuple = _visit_annotation_type_parameter
+    visit_ParamSpec = _visit_annotation_type_parameter
+
+    def visit_TypeAlias(self, node: ast.TypeAlias) -> None:
+        # Python 3.14 TypeAlias value and type-parameter bounds/defaults are
+        # lazy annotation scopes, not the enclosing named function's body.
+        # Preserve generic AST observation order (name has no calls), but
+        # never turn these raw lexical sites into an exact caller proof.
+        self._implicit_depth += 1
+        self._type_alias_depth += 1
+        try:
+            self.generic_visit(node)
+        finally:
+            self._type_alias_depth -= 1
+            self._implicit_depth -= 1
+
+    def visit_Lambda(self, node: ast.Lambda) -> None:
+        self.visit(node.args)
+        self._implicit_depth += 1
+        try:
+            self.visit(node.body)
+        finally:
+            self._implicit_depth -= 1
+
+    def _visit_comprehension(self, node) -> None:
+        first = id(node.generators[0]) if node.generators else None
+        self._eager_comprehensions.add(first)
+        self._implicit_depth += 1
+        try:
+            self.generic_visit(node)
+        finally:
+            self._implicit_depth -= 1
+            self._eager_comprehensions.discard(first)
+
+    def visit_comprehension(self, node: ast.comprehension) -> None:
+        # Preserve the original AST observation order. Only execution-scope
+        # metadata changes for the first iterable, which runs eagerly outside.
+        self.visit(node.target)
+        eager = id(node) in self._eager_comprehensions
+        if eager:
+            self._implicit_depth -= 1
+        try:
+            self.visit(node.iter)
+        finally:
+            if eager:
+                self._implicit_depth += 1
+        for condition in node.ifs:
+            self.visit(condition)
+
+    visit_ListComp = _visit_comprehension
+    visit_SetComp = _visit_comprehension
+    visit_DictComp = _visit_comprehension
+    visit_GeneratorExp = _visit_comprehension
 
     # ------------------------------------------------------------------
     # Imports
