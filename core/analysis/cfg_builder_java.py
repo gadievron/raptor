@@ -1404,7 +1404,7 @@ class _JavaCFGBuilder:
 
     def _build_while(self, stmt: Node, incoming):
         header = self._cond_node(stmt, "while")
-        self._link_many(incoming, header)
+        self._link(iterable, header)
         self._ambient_catch_link(header)
         after = [header]
         self._loop_stack.append((header, header))
@@ -1508,17 +1508,26 @@ class _JavaCFGBuilder:
         var = _node_text(name_node) if name_node is not None else None
         calls, embedded_defs, uses, css = _payload_from_subtree(
             value, self.resolver)
-        header_defs = (
-            frozenset({var}) if var else frozenset()) | embedded_defs
-        header = self._make_node(
-            lineno=stmt.start_point[0] + 1,
-            label=f"for {var} : {self._short_label(value)}",
+        # The iterable expression executes once on loop entry. Its stores
+        # must not kill loop-carried definitions again on continue/backedges.
+        iterable = self._make_node(
+            lineno=value.start_point[0] + 1 if value is not None else stmt.start_point[0] + 1,
+            label=f"for iterable : {self._short_label(value)}",
             calls=calls,
-            defs=header_defs,
+            defs=embedded_defs,
             uses=uses, call_sites=css,
             may_escape=self._escapes(value),
         )
-        self._link_many(incoming, header)
+        self._link_many(incoming, iterable)
+        self._ambient_catch_link(iterable)
+        # Repeated iteration is deliberately abstract: no invented iterator
+        # calls or source expressions. Only the iteration variable is written.
+        header = self._make_node(
+            lineno=stmt.start_point[0] + 1,
+            label=f"for {var} : {self._short_label(value)}",
+            defs=frozenset({var}) if var else frozenset(),
+        )
+        self._link(iterable, header)
         self._ambient_catch_link(header)
         self._loop_stack.append((header, header))
         self._break_targets.append(header)
