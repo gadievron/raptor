@@ -4667,7 +4667,14 @@ class _RubyCallGraph:
             # method-name shape — the first ``identifier`` after the
             # ``def`` keyword. Singleton methods inside a module
             # body are the typical ``self.x`` module function form.
-            name = self._first_child_of_type(node, (self._IDENT,))
+            if node.type == self._SINGLETON_METHOD:
+                # The receiver may itself be an identifier; it is not the name.
+                name = node.child_by_field_name("name")
+                if (name is not None and (name.type != self._IDENT
+                        or name.has_error or name.is_missing)):
+                    name = None
+            else:
+                name = self._first_child_of_type(node, (self._IDENT,))
             method_name = name.text.decode() if name else "<anon>"
             if self._class_stack and not self._enclosing:
                 self._class_stack[-1].methods.append(

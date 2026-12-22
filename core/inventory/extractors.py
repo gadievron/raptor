@@ -4412,6 +4412,13 @@ class TreeSitterExtractor:
         return visibility, class_name
 
     def _get_name(self, node) -> str | None:
+        if self.language == "ruby" and node.type == "singleton_method":
+            # Keep only the existing name kinds, from their actual native slot.
+            name = node.child_by_field_name("name")
+            if (name is not None and name.type in ("identifier", "operator")
+                    and not name.has_error and not name.is_missing):
+                return name.text.decode()
+            return None
         # Lua: function_declaration names can be identifier,
         # dot_index_expression (M.foo), or method_index_expression (C:m).
         if self.language == "lua" and node.type == "function_declaration":
