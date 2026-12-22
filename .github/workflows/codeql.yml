@@ -52,14 +52,15 @@ permissions:
 jobs:
   # Per-language path scoping — the analyze matrix gates each entry on
   # its corresponding filter so a python-only PR skips the c-cpp and
-  # actions matrix entries, etc. Reuses tests.yml's compute_filters.py
-  # for filter logic so both workflows stay in sync.
+  # actions matrix entries. Changed-file discovery is shared with Test Suite;
+  # compute_filters.py owns this workflow's per-language decisions.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
       codeql_python: ${{ steps.filter.outputs.codeql_python }}
       codeql_cpp: ${{ steps.filter.outputs.codeql_cpp }}

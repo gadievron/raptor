@@ -233,3 +233,12 @@ def test_real_resolver_and_shell_keep_unverified_paths(tmp_path, workflow, scena
             assert values["base"] == "0" * 40 and values["compare"] == ""
 
 
+@pytest.mark.parametrize("workflow", ["tests.yml", "codeql.yml"])
+def test_scope_job_declares_required_metadata_read_permissions(workflow):
+    source = (ROOT / ".github/workflows" / workflow).read_text()
+    block = job_block(source, "changes")
+    # A job-level permissions map replaces the inherited workflow map.
+    permissions = block if "    permissions:\n" in block else source.split("\njobs:\n", 1)[0]
+    lines = {line.strip() for line in permissions.splitlines()}
+    for role in ("contents", "actions", "pull-requests"):
+        assert role + ": read" in lines, f"{workflow}: metadata reader lacks {role}: read"
