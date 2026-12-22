@@ -5761,6 +5761,16 @@ def main() -> int:
     )
 
     args = parser.parse_args()
+    if args.command == "record" and sys.platform == "darwin":
+        # Darwin retains the original unowned record path. This decision is
+        # made before Linux bootstrap; a failed owning selection never falls
+        # back here. Existing or incomplete owning contexts still refuse.
+        from core.startup._journal_initial_origin import (
+            InitialJournalOriginRefused, _initial_journal_origin_if_present,
+        )
+        if _initial_journal_origin_if_present() is not None:
+            raise InitialJournalOriginRefused("original Linux record selection required")
+        return _dispatch_original_parsed_audit(args, parser)
     if args.command == "record":
         from core.llm.budget_errors import LLMBudgetExceededError
         from core.startup._journal_initial_origin import original_journal_invocation
