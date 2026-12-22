@@ -78,14 +78,18 @@ def test_real_losing_neighbors_remain_candidates(language, rhs, destination, ass
 
 
 @pytest.mark.parametrize("language,rhs,destination", [
-    pytest.param("c", "0xff & n", "unsigned char", id="C-hex-not-added"),
+    pytest.param("c", "0xff & n", "unsigned char", id="C-hex-fit"),
     pytest.param("c", "32768 & n", "unsigned short", id="C-over-existing-cap"),
     pytest.param("cpp", "32768 bitand n", "unsigned short", id="CPP-over-existing-cap"),
 ])
 def test_existing_literal_and_cap_noncoverage_is_not_expanded(language, rhs, destination):
-    # These are retained diagnostic candidates, not claims that their masked
-    # values lose value. This proposal changes only complete operand order.
-    assert query(code(rhs, destination=destination), language).narrowing_found is True
+    # This explicit hex-row successor fits; the two original over-cap rows
+    # remain noncoverage candidates, never claims of value loss.
+    if rhs == "0xff & n":
+        assert (255 & -1) == 255 and (255 & 256) == 0
+        assert query(code(rhs, destination=destination), language).narrowing_found is False
+    else:
+        assert query(code(rhs, destination=destination), language).narrowing_found is True
 
 
 @pytest.mark.parametrize("name", ["nn", "n2"], ids=["longer-name", "digit-name"])

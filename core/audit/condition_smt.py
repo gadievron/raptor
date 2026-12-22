@@ -5237,8 +5237,8 @@ def check_integer_narrowing(
 
                 # A complete scalar mask initializer supplies the masked value,
                 # not the unrestricted source variable queried below. Admit only
-                # small decimal integer literals with standard suffixes; other
-                # expressions retain the existing diagnostic behavior.
+                # small decimal literals with standard suffixes, followed by bounded
+                # unsuffixed hex; other expressions retain diagnostic behavior.
                 mask_operator = r"(?:&|\bbitand\b)" if language == "cpp" else "&"
                 mask = re.fullmatch(
                     rf"{re.escape(src_var)}\s*{mask_operator}\s*(0|[1-9][0-9]{{0,19}})"
@@ -5251,10 +5251,27 @@ def check_integer_narrowing(
                         rf"\s*{mask_operator}\s*{re.escape(src_var)}",
                         rhs.strip(),
                     )
+                mask_value = int(mask.group(1)) if mask is not None else None
+                if mask is None:
+                    # Only bounded unsuffixed ASCII hex tokens supplement the
+                    # existing decimal/suffix path; octal remains unmodeled.
+                    hex_mask = re.fullmatch(
+                        rf"{re.escape(src_var)}\s*{mask_operator}\s*(0[xX][0-9a-fA-F]{{1,20}})",
+                        rhs.strip(),
+                    )
+                    if hex_mask is None:
+                        hex_mask = re.fullmatch(
+                            rf"(0[xX][0-9a-fA-F]{{1,20}})\s*{mask_operator}\s*{re.escape(src_var)}",
+                            rhs.strip(),
+                        )
+                    if hex_mask is not None:
+                        from .integer_literals import integer_literal_value
+
+                        mask_value = integer_literal_value(hex_mask.group(1))
                 destination_range = integer_range(dest_type, dest_width)
-                if (mask is not None and destination_range is not None
+                if (mask_value is not None and destination_range is not None
                         and destination_range[0] <= 0
-                        and int(mask.group(1)) <= min(destination_range[1], 32767)):
+                        and 0 <= mask_value <= min(destination_range[1], 32767)):
                     continue
 
                 z3_result = _try_z3_integer_narrowing(
