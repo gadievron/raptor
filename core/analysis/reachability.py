@@ -1858,7 +1858,7 @@ def _get_or_build_index(
         caller_facts = python_caller_facts.get(path)
         caller_scope_tails: set[str] = set()
 
-        for call in cg.get("calls") or []:
+        for call_index, call in enumerate(cg.get("calls") or []):
             if _go_package_value_call(file_record, call, go_package_values):
                 continue
             if ((file_record.get("language") == "go" or cg.get("graph_quality_schema") == 1) and
