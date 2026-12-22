@@ -113,6 +113,48 @@ def _fold_basic_escaped_literal(node, quote: str) -> Any:
     return value
 
 
+def _fold_zero_margin_text_block(node) -> Any:
+    """One closed source layout, not general incidental-indent decoding."""
+    if (node.type != "string_literal" or node.has_error or node.has_changes
+            or not 7 <= node.end_byte - node.start_byte <= 4103
+            or node.end_point[1] != 3):
+        return _REFUSE
+    root = node
+    for _ in range(64):
+        if root.parent is None:
+            break
+        root = root.parent
+    else:
+        return _REFUSE
+    if (root.type != "program" or root.has_error or root.has_changes
+            or root.start_byte != 0 or root.end_byte > 65536):
+        return _REFUSE
+    source = root.text
+    if not isinstance(source, bytes) or len(source) != root.end_byte:
+        return _REFUSE
+    from core.source.java_unicode import java_unicode_unverified
+
+    try:
+        if java_unicode_unverified(source.decode("utf-8"), language="java"):
+            return _REFUSE
+    except UnicodeDecodeError:
+        return _REFUSE
+    raw = node.text
+    if (not isinstance(raw, bytes) or not raw.startswith(b'"""\n')
+            or not raw.endswith(b'"""')
+            or source[node.start_byte:node.end_byte] != raw):
+        return _REFUSE
+    body = raw[4:-3]
+    if (len(body) > 4096 or (body and not body.endswith(b"\n"))
+            or any(byte != 10 and (not 32 <= byte <= 126 or byte in (34, 39, 92))
+                   for byte in body)
+            or any(line.endswith(b" ") for line in body.split(b"\n"))):
+        return _REFUSE
+    # Closing margin zero removes no leading indentation. Every admitted
+    # line has no trailing whitespace, no escapes, and already uses LF.
+    return body.decode("ascii")
+
+
 def _constant_conversion_is_identity(value: Any, target_type: bytes | None) -> bool:
     """Declared boundaries must stay within the folder's value model."""
     if target_type in (b"float", b"double", b"Character", b"java.lang.Character"):
@@ -911,14 +953,8 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
         if len(raw) < 2:
             return _REFUSE
         if raw.startswith('"""'):
-            # Java text block (tree-sitter types it string_literal
-            # too): ``"""x"""`` would slice to ``""x""`` — a wrong
-            # value that compares UNEQUAL where Java says EQUAL, and
-            # a wrong-unequal in branch-selection position prunes the
-            # TRUE arm (the false-suppression direction). Text-block
-            # semantics (incidental-whitespace stripping) are not
-            # modelled — refuse, the folder's standing posture.
-            return _REFUSE
+            # General text-block indentation/escape semantics stay unknown.
+            return _fold_zero_margin_text_block(node)
         return raw[1:-1]
     if t in ("true", "false"):
         return t == "true"
