@@ -1643,6 +1643,17 @@ class _PythonCallGraph(ast.NodeVisitor):
             if node.target.id in self._typed_dispatch_tables and isinstance(node.value, ast.Dict):
                 self._record_dispatch_table(node.target.id, node.value)
             self._record_constructed(node.target.id, node.value)
+        if (self._enclosing and not self._import_frames[-1]["class"]
+                and node.value is None and isinstance(node.target, ast.Name)):
+            self.visit(node.target)
+            # Raw lexical annotation observations remain, but local type-only
+            # syntax never supplies a new executable import-call proof.
+            self._implicit_depth += 1
+            try:
+                self.visit(node.annotation)
+            finally:
+                self._implicit_depth -= 1
+            return
         self.generic_visit(node)
 
     def _record_dispatch_table(self, name: str, value: ast.Dict) -> None:
