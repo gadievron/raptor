@@ -67,6 +67,40 @@ class _JavaChar(str):
     """A folded UTF-16 character, distinct from a Java String value."""
 
 
+def _fold_basic_escaped_literal(node, quote: str) -> Any:
+    """Only the eight single-letter/symbol Java escapes; no preprocessing.
+
+    This scanner consumes source spelling once. It never interprets decoded
+    backslashes again, and intentionally refuses every raw Unicode-escape
+    introducer, including spellings Java might make ineligible.
+    """
+    raw = node.text.decode()
+    if node.has_error or len(raw) < 2 or raw[0] != quote or raw[-1] != quote:
+        return _REFUSE
+    if raw.startswith('"""') or "\\u" in raw:
+        return _REFUSE
+    escapes = {"b": "\b", "t": "\t", "n": "\n", "f": "\f", "r": "\r",
+               '"': '"', "'": "'", "\\": "\\"}
+    body = raw[1:-1]
+    result: list[str] = []
+    i = 0
+    while i < len(body):
+        ch = body[i]
+        if ch in ("\r", "\n", quote):
+            return _REFUSE
+        if ch == "\\":
+            i += 1
+            if i == len(body) or body[i] not in escapes:
+                return _REFUSE
+            ch = escapes[body[i]]
+        result.append(ch)
+        i += 1
+    value = "".join(result)
+    if quote == "'":
+        return _JavaChar(value) if len(value) == 1 and _utf16_faithful(value) else _REFUSE
+    return value
+
+
 def _constant_conversion_is_identity(value: Any, target_type: bytes | None) -> bool:
     """Declared boundaries must stay within the folder's value model."""
     if target_type in (b"float", b"double", b"Character", b"java.lang.Character"):
@@ -768,9 +802,11 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
         # made "a" + "b" fold to a value that compared unequal to the
         # folded "ab" — a wrong False in exactly the branch-selection
         # position where it could pick the wrong ternary/switch arm.
-        # Escapes refuse rather than risk a mis-decode.
+        # Escapes use a closed, single-pass Java subset.
         raw = node.text.decode()  # type: ignore[union-attr]
-        if len(raw) < 2 or "\\" in raw:
+        if "\\" in raw:
+            return _fold_basic_escaped_literal(node, '"')
+        if len(raw) < 2:
             return _REFUSE
         if raw.startswith('"""'):
             # Java text block (tree-sitter types it string_literal
@@ -789,9 +825,11 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
     if t == "character_literal":
         # Preserve char identity through name/field resolution; addition
         # of two characters must not use String concatenation. Escaped
-        # chars refuse.
+        # chars use the same closed subset and retain _JavaChar provenance.
         raw = node.text.decode()  # type: ignore[union-attr]
-        if len(raw) != 3 or "\\" in raw:
+        if "\\" in raw:
+            return _fold_basic_escaped_literal(node, "'")
+        if len(raw) != 3:
             return _REFUSE
         return _JavaChar(raw[1:-1])
     if t == "method_invocation":
