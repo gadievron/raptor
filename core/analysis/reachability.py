@@ -2046,7 +2046,8 @@ def _get_or_build_index(
                 flag_label = (
                     sorted(non_wildcard_masking)[0]
                     if non_wildcard_masking
-                    else INDIRECTION_WILDCARD_IMPORT if has_wildcard else "receiver_unbound"
+                    else INDIRECTION_WILDCARD_IMPORT if has_wildcard
+                    else "receiver_unbound" if go_unbound_tails else "caller_scope_unknown"
                 )
                 idx.masked_file_callers[path] = (
                     flag_label,
