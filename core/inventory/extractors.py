@@ -5848,6 +5848,49 @@ def _extract_top_level_ts(root_node, language: str, *,
     unit instead of anonymous interstitial. Script-like languages only."""
     if language not in _TOP_LEVEL_LANGS:
         return []
+    python_expr_decisions: dict[tuple[int, int], list[bool]] | None = None
+    if (language == "python" and type(_content) is str
+            and len(_content) <= _PYTHON_TOP_LEVEL_AST_MAX_BYTES):
+        try:
+            encoded = _content.encode("utf-8")
+            if (len(encoded) <= _PYTHON_TOP_LEVEL_AST_MAX_BYTES
+                    and root_node.type == "module" and not root_node.has_error
+                    and root_node.text == encoded
+                    and b"\r" not in encoded.replace(b"\r\n", b"")):
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", SyntaxWarning)
+                    parsed = ast.parse(_content)
+                # AST columns count UTF8 bytes. LF offsets retain original
+                # CRLF bytes; bare CR line models remain unsupported here.
+                raw_lines = encoded.split(b"\n")
+                starts = [0]
+                for raw_line in raw_lines[:-1]:
+                    starts.append(starts[-1] + len(raw_line) + 1)
+                python_expr_decisions = {}
+                admission = PythonExtractor()
+                for expression in parsed.body:
+                    if not isinstance(expression, ast.Expr):
+                        continue
+                    row = expression.lineno
+                    end_row = expression.end_lineno
+                    col = expression.col_offset
+                    end_col = expression.end_col_offset
+                    if (not all(type(value) is int for value in (row, end_row, col, end_col))
+                            or not 1 <= row <= end_row <= len(raw_lines)
+                            or not 0 <= col <= len(raw_lines[row - 1].removesuffix(b"\r"))
+                            or not 0 <= end_col <= len(raw_lines[end_row - 1].removesuffix(b"\r"))):
+                        continue
+                    span = (starts[row - 1] + col, starts[end_row - 1] + end_col)
+                    if not 0 <= span[0] < span[1] <= len(encoded):
+                        continue
+                    # Reuse the original admission rule on this genuine parsed
+                    # expression; the Module wrapper adds no source evidence.
+                    accepted = bool(admission._top_level_items(
+                        ast.Module(body=[expression], type_ignores=[])))
+                    python_expr_decisions.setdefault(span, []).append(accepted)
+        except (SyntaxError, ValueError, RecursionError, UnicodeError):
+            # Missing AST support cannot prove a native candidate deferred.
+            python_expr_decisions = None
     out: list[CodeItem] = []
     for child in root_node.children:
         runtime_container = language == "python" and child.type in ("class_definition", "decorated_definition") or (
