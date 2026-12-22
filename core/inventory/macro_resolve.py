@@ -160,6 +160,31 @@ def _iter_enum_bodies(text: str):
         pos = close + 1
 
 
+def _iter_enumerator_assignments(syntax: str):
+    """Match an explicit name only at a top-level enumerator item start.
+
+    Parenthesis nesting is the existing raw-value delimiter model, not C
+    expression evaluation. A name inside sizeof or a comparison operand
+    must not become a second enumerator merely because it precedes '='.
+    """
+    depth = 0
+    item_start = True
+    for pos, char in enumerate(syntax):
+        if item_start:
+            if char.isspace():
+                continue
+            match = _ENUMERATOR_NAME_RE.match(syntax, pos)
+            if match is not None:
+                yield match
+            item_start = False
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif char == "," and depth == 0:
+            item_start = True
+
+
 def _parse_enumerator_value(text: str, start: int, *,
                             syntax: str | None = None) -> str:
     """Extract the original value using same-offset delimiter syntax."""
@@ -387,7 +412,7 @@ def build_macro_table(target_path: Path) -> dict[str, tuple[str, str]]:
                         for raw, code in zip(body, syntax_body))
                     if _macro_replacement_identifiers(validation) is None:
                         continue
-                for ev in _ENUMERATOR_NAME_RE.finditer(syntax_body):
+                for ev in _iter_enumerator_assignments(syntax_body):
                     ename = ev.group(1).strip()
                     evalue = _parse_enumerator_value(
                         body, syntax_body.index("=", ev.end(1), ev.end()) + 1,
