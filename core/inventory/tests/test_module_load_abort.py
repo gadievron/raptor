@@ -1686,7 +1686,7 @@ def test_ruby_indented_body_inside_col0_opener_still_fires_below():
     _requires_lexical_grammar("ruby")
     src = (
         "class C\n"
-        "  if x\n"
+        "  def value\n"
         "    y = 1\n"
         "  end\n"
         "end\n"
