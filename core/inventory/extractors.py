@@ -1707,6 +1707,16 @@ class JavaExtractor:
         r"(?=[ \t\r\f])|[ \t\r\f]){1,64})",
         1,
     )
+    _QUALIFIED_THROWS_PATTERN = PATTERN.replace(
+        r"(?:throws\s[\w,\s]{1,500})?",
+        r"throws[ \t]{1,64}[^{};\r\n]{1,500}",
+        1,
+    ).replace(
+        r"((?:public|private|protected|static|\s){1,64})",
+        r"((?:(?<![^ \t\r\f{};)])(?:public|private|protected|static|final|synchronized|strictfp|abstract|native|default)"
+        r"(?=[ \t\r\f])|[ \t\r\f]){1,64})",
+        1,
+    )
     _EXTENDED_LITERAL_NAME_PATTERN = PATTERN.replace(
         r"(\w+)", r"([^\s(){};]{1,128})", 1,
     ).replace(
@@ -1821,6 +1831,43 @@ class JavaExtractor:
         return additional
 
     @classmethod
+    def _qualified_throws_matches(cls, line: str):
+        """Closed one-row qualified exception lists; no exception type binding."""
+        for match in re.finditer(cls._QUALIFIED_THROWS_PATTERN, line):
+            prefix = line[:match.start()].rstrip(" \t\r\f")
+            if (prefix.endswith((".", "@"))
+                    or not re.fullmatch(
+                        r"[A-Za-z_][A-Za-z0-9_]*(?:<[A-Za-z0-9_<>]+>)?(?:\[\]){0,8}",
+                        match.group(2),
+                    )
+                    or match.group(2) in cls._QUALIFIED_RETURN_KEYWORDS - {
+                        "boolean", "byte", "char", "double", "float", "int",
+                        "long", "short", "void",
+                    }
+                    or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", match.group(3))
+                    or match.group(3) in cls._QUALIFIED_RETURN_KEYWORDS):
+                continue
+            # Parameter annotations/nested expression syntax are outside this
+            # extra path, as are line continuations and raw non-ASCII headers.
+            if (any(char in match.group(4) for char in "@(){};=")
+                    or not all(char in " \t\r\f" or "!" <= char <= "~"
+                               for char in match.group(0))):
+                continue
+            tail = line[match.end(4):match.end()]
+            clause = re.fullmatch(r"\)[ \t]*throws[ \t]+([^{};\r\n]{1,500})\{", tail)
+            if clause is None:
+                continue
+            names = [name.strip(" \t") for name in clause.group(1).split(",")]
+            if not 1 <= len(names) <= 8 or not any("." in name for name in names):
+                continue
+            if any(not re.fullmatch(
+                    r"[A-Za-z_][A-Za-z0-9_]{0,63}(?:\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,7}", name,
+                    ) or any(part in cls._QUALIFIED_RETURN_KEYWORDS for part in name.split("."))
+                   for name in names):
+                continue
+            yield match
+
+    @classmethod
     def _same_row_direct_member_matches(cls, masked: str, multiline=None):
         """Prove owners for extra plain and qualified-type headers in named classes.
 
@@ -1854,7 +1901,8 @@ class JavaExtractor:
                             or any(part in cls._QUALIFIED_RETURN_KEYWORDS for part in components)):
                         continue
                     qualified.append(match)
-                for match in [*plain, *qualified, *multiline.get(row, ())]:
+                throws = list(cls._qualified_throws_matches(line))
+                for match in [*plain, *qualified, *throws, *multiline.get(row, ())]:
                     if (match.group(2) != "record" and len(match.group(2)) <= 256
                             and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", match.group(3))):
                         candidates[match.start(3)] = match
