@@ -479,6 +479,7 @@ def build_include_graph(
     # distinct 1a resolutions — a single-slot dict let the second
     # overwrite the first, hiding it from the 1b supersede pass.
     resolved_1a: dict[tuple[str, int], list[tuple[str, dict[str, Any]]]] = {}
+    edge_site_counts: dict[tuple[str, int], int] = {}
 
     def _resolve_to(target: str, basis: str,
                     includer: str, e: dict[str, Any]) -> None:
@@ -493,6 +494,9 @@ def build_include_graph(
 
     for path in sorted(edges_by_file):
         for e in edges_by_file[path]:
+            site_line = e.get("line") if isinstance(e.get("line"), int) else 0
+            site = (path, site_line)
+            edge_site_counts[site] = edge_site_counts.get(site, 0) + 1
             shape = str(e.get("shape") or "dynamic")
             pos = ("function_body"
                    if e.get("position") == "function_body"
@@ -659,8 +663,11 @@ def build_include_graph(
                         refs.remove(old_ref)
                         if not refs:
                             included_by.pop(old_target, None)
-            if not olds:
-                # The edge left the 1a census (env grounded it).
+            if not olds and edge_site_counts.get((includer, line)) == 1:
+                # The walk identifies resolutions only by file and line.
+                # A line shared by several include sites cannot discharge
+                # its other unresolved edges; retain the census conservatively.
+                # The sole edge left the 1a census (env grounded it).
                 before = len(unresolved)
                 unresolved[:] = [
                     u for u in unresolved
