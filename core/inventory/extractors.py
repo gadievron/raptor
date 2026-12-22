@@ -5702,7 +5702,7 @@ def extract_items(filepath: str, language: str, content: str,
             quality["failed_phases"].append("globals")
             logger.debug("tree-sitter globals extraction failed for %s", filepath, exc_info=True)
         try:
-            items.extend(_extract_top_level_ts(tree.root_node, language))
+            items.extend(_extract_top_level_ts(tree.root_node, language, _content=content))
             items.extend(_extract_initializers_ts(tree.root_node, language))
         except Exception:
             quality["failed_phases"].append("top_level")
