@@ -339,6 +339,12 @@ def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
     counts: dict[str, int] = {}
     for name, _params, _start, _end in records:
         counts[name] = counts.get(name, 0) + 1
+    # The public short-name map cannot represent distinct declarations with
+    # the same name (for example methods on different receiver types).
+    # Missing means no summary, not an empty/clean summary for either owner.
+    for name, count in counts.items():
+        if count > 1:
+            results.pop(name, None)
     for name, _params, start, end in records:
         receiver = receiver_info.get((name, start, end))
         if (counts[name] != 1 or receiver is None or receiver[0] != "exec"
