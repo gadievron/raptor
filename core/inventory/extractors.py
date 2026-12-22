@@ -2457,6 +2457,8 @@ class GenericExtractor:
                 found.append(FunctionInfo(name=match.group(1), line_start=i))
         return found
 
+
+
     _KT_BACKTICK_HEAD = re.compile(
         r'^[ \t]*(?:(?:public|private|internal|protected|suspend|inline|tailrec|'
         r'operator|infix|override|open|final|external)[ \t]+){0,8}fun[ \t]+'
@@ -2579,6 +2581,12 @@ class GenericExtractor:
                 if function.name not in seen:
                     functions.append(function)
                     seen.add(function.name)
+            functions.sort(key=lambda function: function.line_start)
+        if str(_filepath).lower().endswith(".scala"):
+            for function in self._symbolic_scala_functions(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
             # Preserve every existing row and its relative order; raw escaped
             # display names are distinct observations, not canonical aliases.
             functions.sort(key=lambda function: function.line_start)
@@ -2600,6 +2608,45 @@ class RubyExtractor:
 
     _DEF_RE = re.compile(r'^\s*def\s+(?:self\.)?([A-Za-z_]\w*[?!=]?)')
 
+    # Optional operator declarations use a deliberately closed decoded-source
+    # subset. No new Ruby lexer: unsupported literal/data markers refuse the
+    # ENTIRE new route, preserving all legacy named-method observations.
+    _OPERATOR_DEF_RE = re.compile(
+        r"^[ \t]*def[ \t]+(?:self\.)?"
+        r"(\[\]=|<=>|===|\*\*|<<|>>|<=|>=|==|!=|=~|!~|\+@|-@|\[\]|[+\-*/%&|^~!<>`])"
+        r"(?=$|[ \t(;#])"
+    )
+    _OPERATOR_SOURCE_CAP = 65536
+    _OPERATOR_LINE_CAP = 16384
+    _OPERATOR_COUNT_CAP = 256
+
+    @classmethod
+    def _operator_methods(cls, content: str) -> list[FunctionInfo]:
+        if len(content) > cls._OPERATOR_SOURCE_CAP:
+            return []
+        found = []
+        for i, raw in enumerate(content.split("\n"), 1):
+            line = raw.removesuffix("\r")
+            if len(line) > cls._OPERATOR_LINE_CAP or "\r" in line:
+                return []
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            if line.lstrip().startswith(("=begin", "=end", "__END__")):
+                return []
+            match = cls._OPERATOR_DEF_RE.match(line)
+            # Exempt only a complete admitted operator-name token, never its
+            # parameters/body/tail. A heredoc default still contains its <<.
+            checked = (line[:match.start(1)] + " " * len(match.group(1)) + line[match.end(1):]
+                       if match is not None else line)
+            if any(marker in checked for marker in ("'", '"', "`", "/", "%", "<<", "\\")):
+                return []
+            if match is not None:
+                if len(found) >= cls._OPERATOR_COUNT_CAP:
+                    return []
+                name = match.group(1)
+                found.append(FunctionInfo(name=name, line_start=i, signature=f"def {name}"))
+        return found
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions: list[FunctionInfo] = []
         seen: set = set()
@@ -2618,6 +2665,11 @@ class RubyExtractor:
                 signature=f"def {name}",
             ))
             seen.add(name)
+        for function in self._operator_methods(content):
+            if function.name not in seen:
+                functions.append(function)
+                seen.add(function.name)
+        functions.sort(key=lambda function: function.line_start)
         return functions
 
 
