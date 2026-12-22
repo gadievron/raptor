@@ -1,6 +1,7 @@
 """Index-content changes require rebuilding valid prior-epoch entries."""
 import hashlib
 import json
+import pytest
 from core.analysis import _reach_cache as cache
 from core.analysis import reachability as reach
 from core.inventory.call_graph import extract_call_graph_python
@@ -8,7 +9,8 @@ from core.inventory.extractors import PythonExtractor
 from core.testing.reachability_state import isolated_reachability_caches
 
 
-def test_valid_v13_entry_misses_and_rebuilds_without_schema_or_security_migration(tmp_path, monkeypatch):
+@pytest.mark.parametrize("legacy_version", [13, 14])
+def test_valid_previous_entry_misses_and_rebuilds_without_schema_or_security_migration(tmp_path, monkeypatch, legacy_version):
     monkeypatch.setattr(cache, "_CACHE_DIR", tmp_path / "owned-cache")
     source = "import dep\ndef caller():\n    dep.run()\n"
     inventory = {"files": [{
@@ -19,13 +21,13 @@ def test_valid_v13_entry_misses_and_rebuilds_without_schema_or_security_migratio
     }]}
     target = reach.ExternalFunction("dep.run")
     caller = reach.InternalFunction("sample.py", "caller", 2)
-    assert cache._CACHE_VERSION == 14
-    assert cache._HEADER_MAGIC == b"RAPTOR-REACHABILITY-CACHE-V14\n"
+    assert cache._CACHE_VERSION == 15
+    assert cache._HEADER_MAGIC == b"RAPTOR-REACHABILITY-CACHE-V15\n"
     # Use the original cache writer/reader with only the declared historical
     # epoch constants selected. The JSON format and source/API facts are real.
     with monkeypatch.context() as legacy_epoch:
-        legacy_epoch.setattr(cache, "_CACHE_VERSION", 13)
-        legacy_epoch.setattr(cache, "_HEADER_MAGIC", b"RAPTOR-REACHABILITY-CACHE-V13\n")
+        legacy_epoch.setattr(cache, "_CACHE_VERSION", legacy_version)
+        legacy_epoch.setattr(cache, "_HEADER_MAGIC", f"RAPTOR-REACHABILITY-CACHE-V{legacy_version}\n".encode("ascii"))
         with isolated_reachability_caches():
             legacy_fingerprint = cache.compute_fingerprint(inventory)
             assert legacy_fingerprint is not None

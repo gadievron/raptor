@@ -18,8 +18,9 @@ def _build(target, output, allow_unreachable):
     )
 
 
+@pytest.mark.parametrize("legacy_generation", [None, "source-identities-1"])
 @pytest.mark.parametrize("allow_unreachable", [False, True])
-def test_original_build_refreshes_legacy_source_facts_then_reuses_same_generation(tmp_path, monkeypatch, allow_unreachable):
+def test_original_build_refreshes_legacy_source_facts_then_reuses_same_generation(tmp_path, monkeypatch, allow_unreachable, legacy_generation):
     target = tmp_path / "target"
     target.mkdir()
     path = target / "sample.js"
@@ -34,6 +35,7 @@ def test_original_build_refreshes_legacy_source_facts_then_reuses_same_generatio
     monkeypatch.setattr(builder, "extract_items", counted_extract)
     first = _build(target, output, allow_unreachable)
     assert parsed == [str(path)]
+    assert builder._EXTRACTOR_GENERATION == "source-identities-2"
     stamp = "|extractor=" + builder._EXTRACTOR_GENERATION
     assert first["parse_fingerprint"].endswith(stamp)
     first_file = next(file for file in first["files"] if file["path"] == "sample.js")
@@ -50,6 +52,8 @@ def test_original_build_refreshes_legacy_source_facts_then_reuses_same_generatio
         assert legacy["parse_fingerprint"].endswith("|unreachable")
     else:
         assert "|unreachable" not in legacy["parse_fingerprint"]
+    if legacy_generation is not None:
+        legacy["parse_fingerprint"] += "|extractor=" + legacy_generation
     legacy_file = next(file for file in legacy["files"] if file["path"] == "sample.js")
     legacy_file["call_graph"]["calls"][0].pop("receiver_unbound")
     caller_item = next(item for item in legacy_file["items"] if item.get("kind") == "function" and item["name"] == "caller")
