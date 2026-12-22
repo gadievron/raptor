@@ -1215,7 +1215,7 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
     """
     targets = {"Boolean": "java.lang.Boolean", "Math": "java.lang.Math",
                "Locale": "java.util.Locale", "Integer": "java.lang.Integer",
-               "Objects": "java.util.Objects"}
+               "Objects": "java.util.Objects", "String": "java.lang.String"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1308,6 +1308,36 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
     return True
 
 
+def _ascii_string_template(template, arguments) -> Any:
+    """Only literal ASCII plus %s and %% on known native String contents."""
+    if (type(template) is not str or len(template) > 4096 or not template.isascii()
+            or len(arguments) > 32 or any(type(value) is not str
+                or len(value) > 4096 or not value.isascii() for value in arguments)):
+        return _REFUSE
+    pieces: list[str] = []
+    size = index = used = 0
+    while index < len(template):
+        piece = template[index]
+        index += 1
+        if piece == "%":
+            if index == len(template):
+                return _REFUSE
+            conversion = template[index]
+            index += 1
+            if conversion == "%":
+                piece = "%"
+            elif conversion == "s" and used < len(arguments):
+                piece = arguments[used]
+                used += 1
+            else:
+                return _REFUSE
+        size += len(piece)
+        if size > 4096:
+            return _REFUSE
+        pieces.append(piece)
+    return "".join(pieces) if used == len(arguments) else _REFUSE
+
+
 def _fold_pure_call(node: Node, resolve_name, depth: int,
                     array_resolver=None,
           config_resolver=None, conduit_resolver=None, ext=None) -> Any:
@@ -1397,6 +1427,41 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         # Checked JDK arithmetic throws on overflow; never wrap or return a
         # known value for that exceptional case. Operands bound work to int32.
         return result if _INT_MIN <= result <= _INT_MAX else _REFUSE
+    if method in {"format", "formatted"}:
+        if (node.has_error or args_node is None or args_node.has_error
+                or ext is None or ext.receiver_is_value is None
+                or not _string_valueof_pattern_clear(node)):
+            return _REFUSE
+        root = node
+        for _ in range(64):
+            if root.parent is None:
+                break
+            root = root.parent
+        else:
+            return _REFUSE
+        if root.end_byte - root.start_byte > 65536:
+            return _REFUSE
+        raw = root.text
+        if (not isinstance(raw, bytes) or b"\\u" in raw
+                or any(byte not in (9, 10, 13) and not 32 <= byte <= 126 for byte in raw)):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if method == "format":
+            if (not _indexed_static_receiver_clear(node, obj, args_node, ext, "String")
+                    or not 1 <= len(actual_args) <= 33):
+                return _REFUSE
+            template_node, *value_nodes = actual_args
+        else:
+            if len(actual_args) > 32:
+                return _REFUSE
+            template_node, value_nodes = obj, actual_args
+        template = _fold(template_node, resolve_name, depth + 1, array_resolver,
+                         config_resolver, conduit_resolver, ext)
+        values = [_fold(argument, resolve_name, depth + 1, array_resolver,
+                        config_resolver, conduit_resolver, ext)
+                  for argument in value_nodes]
+        return _ascii_string_template(template, values)
     if method in {"toString", "toUnsignedString"} and obj.type == "identifier" and obj.text == b"Integer":
         # One explicit-radix int32 representation domain. The existing
         # String.toString arm remains unchanged for genuine String receivers.
