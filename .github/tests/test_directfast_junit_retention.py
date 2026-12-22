@@ -130,6 +130,30 @@ def test_retention_keeps_tripwire_publication_separate():
     assert 'pytest-fast.xml' not in path
 
 
+@pytest.mark.parametrize("variant,accepted", [('no-comment', True), ('reworded', True), ('spacing', True), ('wrong-sha', False), ('wrong-action', False), ('trailing-junk', False), ('comment-only', False), ('glued-comment', False)])
+def test_upload_pin_ignores_only_optional_comment_spelling(monkeypatch, variant, accepted):
+    reference = UPLOAD
+    values = {
+        'no-comment': reference,
+        'reworded': reference + ' # reviewed immutable upload pin',
+        'spacing': reference + '\t  # documentation only',
+        'wrong-sha': reference.split('@')[0] + '@' + '0' * 40 + ' # ' + reference,
+        'wrong-action': reference.replace('actions/upload-artifact', 'owned/upload-artifact'),
+        'trailing-junk': reference + ' extra',
+        'comment-only': '# ' + reference,
+        'glued-comment': reference + '#not-a-YAML-comment',
+    }
+    original_field = field
+
+    def owned_field(step, name):
+        return values[variant] if name == 'uses' else original_field(step, name)
+
+    monkeypatch.setitem(globals(), 'field', owned_field)
+    if accepted:
+        test_retention_is_strict_and_eligible_after_test_failure()
+    else:
+        with pytest.raises(AssertionError):
+            test_retention_is_strict_and_eligible_after_test_failure()
 
 
 @pytest.mark.parametrize('variant,accepted', [

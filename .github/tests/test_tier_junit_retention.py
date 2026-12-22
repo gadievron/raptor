@@ -66,15 +66,14 @@ def report_paths(step, runner_temp):
 def test_each_path_retains_reports_after_failure(branch):
     step = publication(branch)
     assert field(step, 'if') == 'always()'
-    assert field(step, 'uses') == UPLOAD + ' # v7.0.2'
-    assert field(step, 'if-no-files-found') == 'error'
+    assert re.fullmatch(re.escape(UPLOAD) + r'(?:[ \t]+#.*)?[ \t]*', field(step, 'uses'))
+    assert input_field(step, 'if-no-files-found') == 'error'
     # Publication is deliberately fallible: missing reports, transport or
     # action timeout can fail an otherwise successful job.
-    assert 'continue-on-error:' not in step
-    assert 'overwrite:' not in step
+    assert 'continue-on-error' not in step
+    assert 'overwrite' not in step.get('with', {})
     steps = job_steps(branch)
-    assert steps.index(step) > next(i for i, s in enumerate(steps)
-                                    if s.startswith("Check skip count against the lane's recorded budget\n"))
+    assert steps.index(step) > steps.index(_required_step(branch, 'skip_budget'))
 
 
 @pytest.mark.parametrize('branch', ['image', 'runner'])
@@ -195,6 +194,30 @@ def test_artifact_collision_guard_rejects_lost_name_dimensions(tmp_path, monkeyp
         test_artifact_names_distinguish_existing_callers_paths_and_attempts()
 
 
+@pytest.mark.parametrize("variant,accepted", [('no-comment', True), ('reworded', True), ('spacing', True), ('wrong-sha', False), ('wrong-action', False), ('trailing-junk', False), ('comment-only', False), ('glued-comment', False)])
+def test_upload_pin_ignores_only_optional_comment_spelling(monkeypatch, variant, accepted):
+    reference = UPLOAD
+    values = {
+        'no-comment': reference,
+        'reworded': reference + ' # reviewed immutable upload pin',
+        'spacing': reference + '\t  # documentation only',
+        'wrong-sha': reference.split('@')[0] + '@' + '0' * 40 + ' # ' + reference,
+        'wrong-action': reference.replace('actions/upload-artifact', 'owned/upload-artifact'),
+        'trailing-junk': reference + ' extra',
+        'comment-only': '# ' + reference,
+        'glued-comment': reference + '#not-a-YAML-comment',
+    }
+    original_field = field
+
+    def owned_field(step, name):
+        return values[variant] if name == 'uses' else original_field(step, name)
+
+    monkeypatch.setitem(globals(), 'field', owned_field)
+    if accepted:
+        test_each_path_retains_reports_after_failure('image')
+    else:
+        with pytest.raises(AssertionError):
+            test_each_path_retains_reports_after_failure('image')
 
 
 @pytest.mark.parametrize('variant,accepted', [
