@@ -2157,7 +2157,7 @@ def _get_or_build_index(
         # Original Go quality records retain unknown files separately. A
         # lost invocation does not identify every declaration as its caller.
         # Preserve the legacy masking join for other/older graph families.
-        if ((non_wildcard_masking or has_wildcard)
+        if ((non_wildcard_masking or has_wildcard or unbound_import_tails or caller_scope_tails)
                 and not (file_record.get("language") == "go"
                          and cg.get("graph_quality_schema") == 1)):
             file_internal_fns = fns_by_path.get(path, ())
