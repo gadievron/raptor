@@ -860,7 +860,7 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
                   config_resolver, conduit_resolver, ext)
         if v is TAINT_FREE:
             return v
-        return v if isinstance(v, str) else _REFUSE
+        return v if isinstance(v, str) and not isinstance(v, _JavaChar) else _REFUSE
     if t == "array_access" and array_resolver is not None:
         return array_resolver(node, resolve_name, depth + 1)
     if t == "decimal_integer_literal":
