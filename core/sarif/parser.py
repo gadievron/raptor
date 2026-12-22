@@ -623,11 +623,12 @@ def scope_conflicting_driver_rules(runs: list[Any]) -> list[Any]:
             continue
         results = run.get("results")
         if isinstance(results, list) and any(isinstance(result, dict) for result in results):
-            grouped.setdefault(get_tool_name(run), []).append((index, run))
+            grouped.setdefault(_normalise_tool_name(get_tool_name(run)), []).append((index, run))
     output = runs
     for tool_runs in grouped.values():
         if len(tool_runs) < 2:
             continue
+        mixed_aliases = len({get_tool_name(run) for _, run in tool_runs}) > 1
         variants: dict[str, tuple[dict, dict] | None] = {}
         conflicts: set[str] = set()
         records = []
@@ -635,6 +636,11 @@ def scope_conflicting_driver_rules(runs: list[Any]) -> list[Any]:
             tool = _as_dict(run.get("tool"))
             driver = _as_dict(tool.get("driver"))
             header = {key: value for key, value in driver.items() if key != "rules"}
+            # Match finding deduplication's tool namespace. Normalize comparison
+            # and scope payload only for mixed aliases, so equal aliases share
+            # provenance while existing same-spelling scope IDs stay unchanged.
+            if mixed_aliases and isinstance(header.get("name"), str) and header["name"]:
+                header["name"] = _normalise_tool_name(header["name"])
             rules = driver.get("rules")
             unique: dict[str, dict | None] = {}
             for rule in rules if isinstance(rules, list) else []:
