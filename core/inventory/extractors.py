@@ -330,14 +330,33 @@ class PythonExtractor:
     def _extract_function(self, node: ast.AST, class_name: str | None,
                           class_attributes: Sequence[str] = ()) -> FunctionInfo:
         """Extract a single function with full metadata."""
-        args = node.args.args  # type: ignore[attr-defined]
-        # Build signature
-        arg_strs = []
-        for arg in args:
-            s = arg.arg
+        arguments = node.args  # type: ignore[attr-defined]
+        # Metadata keeps actual source names; only the written signature
+        # carries positional-only / and keyword-only * kind boundaries.
+        args = [*arguments.posonlyargs, *arguments.args]
+        if arguments.vararg is not None:
+            args.append(arguments.vararg)
+        args.extend(arguments.kwonlyargs)
+        if arguments.kwarg is not None:
+            args.append(arguments.kwarg)
+
+        def render(arg, prefix=""):
+            result = prefix + arg.arg
             if arg.annotation:
-                s += f": {ast.unparse(arg.annotation)}"
-            arg_strs.append(s)
+                result += f": {ast.unparse(arg.annotation)}"
+            return result
+
+        arg_strs = [render(arg) for arg in arguments.posonlyargs]
+        if arguments.posonlyargs:
+            arg_strs.append("/")
+        arg_strs.extend(render(arg) for arg in arguments.args)
+        if arguments.vararg is not None:
+            arg_strs.append(render(arguments.vararg, "*"))
+        elif arguments.kwonlyargs:
+            arg_strs.append("*")
+        arg_strs.extend(render(arg) for arg in arguments.kwonlyargs)
+        if arguments.kwarg is not None:
+            arg_strs.append(render(arguments.kwarg, "**"))
         signature = f"def {node.name}({', '.join(arg_strs)})"  # type: ignore[attr-defined]
         if isinstance(node, ast.AsyncFunctionDef):
             signature = "async " + signature
