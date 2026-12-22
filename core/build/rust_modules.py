@@ -12,6 +12,12 @@ determined (no ``Cargo.toml``, or no recognizable crate root — e.g. a bare
 workspace root). ``None`` means UNKNOWN: the build-membership witness must not
 fire.
 
+Direct top-level literal ``include!("leaf.rs");`` is supported at a crate root
+when both the root's namespace and the included text are closed for this
+scan. Included leaves add membership only; their contents are not traversed
+under an invented module-file base. Nested/computed/macro-shadowable include
+contexts return UNKNOWN (``None``), rather than a guessed reachable set.
+
 Heuristic / surface-only, like the C/C++ counterpart. The mod scan is regex
 based (no tree-sitter dependency, so it works on every CI path), and errs
 toward INCLUSION: a missed ``mod`` edge under-counts the reachable set, which
@@ -46,6 +52,14 @@ _MOD_DECL = re.compile(
     r'\bmod\s+(?:r#(?!(?:crate|self|super|Self|_)\b))?([A-Za-z_]\w*)\s*;',
 )
 _SPECIAL_ROOT_NAMES = frozenset({"lib.rs", "main.rs", "mod.rs"})
+
+# Narrow include! admission: an ordinary literal .rs path, with no escapes.
+# Other macro argument forms remain unknown rather than being evaluated.
+_INCLUDE_ANY = re.compile(r"\binclude\s*!")
+_INCLUDE_LITERAL = re.compile(
+    r'(?<![\w:.#])include\s*!\s*\(\s*"([^"\\\r\n]*)"\s*\)\s*;'
+)
+_INCLUDE_NAMESPACE_UNPROVEN = re.compile(r"[#!]|\b(?:mod|use|extern|macro|macro_rules)\b")
 
 # Non-code region openers for the fallback scanner: comments, raw
 # strings with the FULL prefix family from the Rust reference grammar
@@ -322,6 +336,86 @@ def _file_mods(file: Path) -> list[tuple[str | None, str]] | None:
     return mods
 
 
+
+def _literal_leaf_includes(
+    file: Path, root: Path, *, crate_root: bool, leaf_cache: set[Path],
+) -> list[Path] | None:
+    """Closed top-level root includes; None means expansion ownership unknown.
+
+    Included text is inserted into the caller's lexical owner. It must not be
+    traversed as an ordinary module file (whose stem determines child paths).
+    This narrow proof therefore accepts leaf text only: no module declarations,
+    nested macros, attributes, or import/macro namespace changes. It never
+    evaluates macro arguments or guesses the expansion's module-base context.
+    """
+    from core.source import read_text_capped
+
+    got = read_text_capped(file, _MAX_RS_BYTES)
+    if got is None:
+        return []  # Retain the existing per-file unreadable/over-budget policy.
+    text = got[0]
+    view = _code_view(text)
+    if len(view) != len(text):
+        view = _strip_noncode(text)
+    markers = _INCLUDE_ANY.finditer(view)
+    paths: list[Path] = []
+    spans: list[tuple[int, int]] = []
+    depth = position = 0
+    for count, marker in enumerate(markers):
+        if got[1] or count >= _MAX_REACHABLE_FILES or not crate_root:
+            return None  # Whole-file proof, bounded directives, root namespace.
+        for char in view[position:marker.start()]:
+            if char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+        if depth != 0:
+            return None
+        # A macro path may have comments/layout between :: and include!.
+        # Only an unqualified builtin spelling has this leaf-edge authority.
+        previous = marker.start() - 1
+        while previous >= 0 and view[previous].isspace():
+            previous -= 1
+        if previous >= 0 and view[previous] == ":":
+            return None
+        match = _INCLUDE_LITERAL.match(view, marker.start())
+        if match is None:
+            return None
+        original = _INCLUDE_LITERAL.fullmatch(text[match.start():match.end()])
+        if original is None:
+            return None  # In particular, escaped/raw/computed paths stay unknown.
+        candidate = file.parent / original.group(1)
+        if (candidate.suffix != ".rs" or not _in_root(candidate, root)
+                or not candidate.is_file()):
+            return None
+        candidate = candidate.resolve()
+        if candidate not in leaf_cache:
+            leaf = read_text_capped(candidate, _MAX_RS_BYTES)
+            if leaf is None or leaf[1]:
+                return None  # A prefix cannot prove absence of later declarations.
+            leaf_view = _code_view(leaf[0])
+            if len(leaf_view) != len(leaf[0]):
+                leaf_view = _strip_noncode(leaf[0])
+            if _INCLUDE_NAMESPACE_UNPROVEN.search(leaf_view):
+                return None
+            leaf_cache.add(candidate)
+            if len(leaf_cache) > _MAX_REACHABLE_FILES:
+                return None
+        paths.append(candidate)
+        spans.append(match.span())
+        position = match.end()
+    if not spans:
+        return []  # No includes: preserve ordinary module-tree behavior exactly.
+    # Reject source-defined/imported macros and mixed module-owner contexts.
+    # Blanking admitted includes keeps their own ! from poisoning this proof.
+    ordinary = list(view)
+    for first, last in spans:
+        ordinary[first:last] = " " * (last - first)
+    if _INCLUDE_NAMESPACE_UNPROVEN.search("".join(ordinary)):
+        return None
+    return paths
+
+
 def extract_rust_crate_modules(target: Path) -> frozenset | None:
     """Set of absolute ``.rs`` paths compiled into the crate(s) under
     ``target`` (resolved to match the inventory builder's paths), or ``None``
@@ -337,6 +431,7 @@ def extract_rust_crate_modules(target: Path) -> frozenset | None:
     if not roots:
         return None
     reachable = set()
+    include_leaf_cache: set[Path] = set()
     queue: list[Path] = list(roots)
     while queue:
         f = queue.pop()
@@ -350,6 +445,15 @@ def extract_rust_crate_modules(target: Path) -> frozenset | None:
         reachable.add(key)
         if len(reachable) > _MAX_REACHABLE_FILES:
             return None
+        includes = _literal_leaf_includes(
+            rf, root, crate_root=crate_root, leaf_cache=include_leaf_cache,
+        )
+        if includes is None:
+            return None
+        for included in includes:
+            reachable.add(str(included))
+            if len(reachable) > _MAX_REACHABLE_FILES:
+                return None
         mods = _file_mods(f)
         if mods is None:
             return None  # An unrepresented lexical owner invalidates membership.
