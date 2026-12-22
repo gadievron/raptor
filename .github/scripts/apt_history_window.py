@@ -27,7 +27,8 @@ def _complete(data: bytes, *, empty_ok: bool):
         raise ValueError('history must end at a line boundary')
     active = False
     transactions = 0
-    for line in data.splitlines():
+    # CR inside field data cannot start another LF-delimited record.
+    for line in data.split(b"\n"):
         if not line.strip():
             continue
         if line.startswith(b'Start-Date:'):

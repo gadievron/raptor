@@ -344,3 +344,57 @@ def test_history_cli_hardlink_refusal_preserves_original(window, captured, capsy
     assert _history_input_facts(history, metadata) == before
     assert result == 1
     assert 'must not overwrite history' in capsys.readouterr().err
+
+
+
+@pytest.mark.parametrize('operation', ['snapshot', 'extract'])
+@pytest.mark.parametrize('payload,accepted', [
+    (b'Start-Date: owned\rEnd-Date: owned\n', False),
+    (b'Start-Date: owned\nCommandline: tool\rEnd-Date: owned\n', False),
+    (b'Start-Date: owned\r\nCommandline: tool\rEnd-Date: owned\n', False),
+    (b'Start-Date: owned\nEnd-Date: owned', False),
+    (b'outside transaction\n', False),
+    (b'Start-Date: owned\nEnd-Date: owned\n', True),
+    (b'Start-Date: owned\r\nEnd-Date: owned\r\n', True),
+    (b'Start-Date: owned\nComment: text\rStart-Date: data\nEnd-Date: owned\n', True),
+    (b'Start-Date: owned\rvalue\nEnd-Date: owned\n', True),
+    (b'Start-Date: owned\nComment: text\vStart-Date: data\nEnd-Date: owned\n', True),
+    (b'Start-Date: owned\nComment: text\fStart-Date: data\nEnd-Date: owned\n', True),
+    (b'Start-Date: owned\nComment: text\x85Start-Date: data\nEnd-Date: owned\n', True),
+])
+def test_history_record_boundaries_use_lf_without_rewriting_fields(
+    window, tmp_path, operation, payload, accepted,
+):
+    history = tmp_path / 'history.log'
+    metadata = tmp_path / 'snapshot.json'
+    output = tmp_path / 'result'
+    if operation == 'extract':
+        history.write_bytes(_PRIOR)
+        window.snapshot(history, metadata)
+        history.write_bytes(_PRIOR + payload)
+        metadata_before = metadata.read_bytes()
+    else:
+        history.write_bytes(payload)
+    history_before = history.read_bytes()
+
+    def capture():
+        if operation == 'snapshot':
+            window.snapshot(history, output)
+        else:
+            window.extract(history, metadata, output)
+
+    try:
+        if accepted:
+            capture()
+            if operation == 'extract':
+                assert output.read_bytes() == payload
+            else:
+                assert json.loads(output.read_text())['size'] == len(payload)
+        else:
+            with pytest.raises(ValueError):
+                capture()
+            assert not output.exists()
+    finally:
+        assert history.read_bytes() == history_before
+        if operation == 'extract':
+            assert metadata.read_bytes() == metadata_before
