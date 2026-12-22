@@ -1564,6 +1564,31 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         elif method == "toLowerCase" and 65 <= code <= 90:
             code += 32
         return _JavaChar(chr(code))
+    if method in {"checkIndex", "checkFromToIndex", "checkFromIndexSize"}:
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        arity = 2 if method == "checkIndex" else 3
+        if len(actual_args) != arity or not all(
+                _shift_left_is_int(arg) for arg in actual_args):
+            return _REFUSE
+        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+                        config_resolver, conduit_resolver, ext)
+                  for arg in actual_args]
+        if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX
+               for value in values):
+            return _REFUSE
+        if method == "checkIndex":
+            index, length = values
+            return index if 0 <= index < length else _REFUSE
+        start, bound, length = values
+        if method == "checkFromToIndex":
+            return start if 0 <= start <= bound <= length else _REFUSE
+        # Subtraction retains the mathematical range condition without a
+        # Java signed-int start+size overflow or a guessed wraparound result.
+        return start if (start >= 0 and bound >= 0 and length >= 0
+                         and start <= length - bound) else _REFUSE
     if method == "requireNonNull":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
             return _REFUSE
