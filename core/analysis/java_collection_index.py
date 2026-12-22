@@ -287,6 +287,11 @@ def _enclosing_block_end(n) -> int:
     while cur is not None:
         if cur.type in ("block", "constructor_body"):
             return cur.end_byte
+        if cur.type in {
+            "field_declaration", "constant_declaration", "class_body",
+            "enum_body", "interface_body", "annotation_type_body",
+        }:
+            return -1  # A field cannot borrow an enclosing creator's block.
         cur = cur.parent
     return -1
 
@@ -487,6 +492,8 @@ def build_local_collection_index(
                 idx._lhs_writers[key] = idx._lhs_writers.get(key, 0) + 1
                 kind = _fresh_collection_kind(value, idx._resolver) if value is not None \
                     else None
+                if kind is not None and _enclosing_block_end(n) < 0:
+                    kind = None  # Only an owned local block can vouch freshness.
                 if kind is not None:
                     # Second fresh declaration of the same name is
                     # shadowing the index can't order — untrack.
