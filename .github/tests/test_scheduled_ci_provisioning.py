@@ -28,6 +28,9 @@ _workflow_spec.loader.exec_module(_workflow_source)
 
 
 
+def job_fields(file, name):
+    owner = job(file, name)
+    return owner, steps(owner)
 
 
 
@@ -108,17 +111,26 @@ def test_all_semgrep_installers_use_the_pin_and_include_it_in_download_cache_inp
     ('weekly_corpus.yml', 'corpus-drivers'), ('preflight.yml', 'preflight'),
 ])
 def test_scheduled_jobs_use_shared_exact_venv_and_save_successful_rebuilds(file, name):
-    source = job(file, name)
-    restore = named_step(source, 'Restore or rebuild venv')
-    assert '        uses: ./.github/actions/setup-venv\n' in restore
-    assert "          save-on-rebuild: 'true'\n" in restore
-    assert 'uv-export-extra-args' not in restore  # Same base/dev dependency selection.
-    assert 'cache-key-prefix' not in restore  # Base environment, with method in its key.
+    _, items = job_fields(file, name)
+    restores = [(index, item) for index,item in enumerate(items)
+                if item.get('uses') == './.github/actions/setup-venv']
+    assert len(restores) == 1, 'one shared venv action required'
+    restore_index, restore = restores[0]
+    inputs = restore.get('with')
+    assert isinstance(inputs, dict), 'literal setup inputs required'
+    assert inputs.get('save-on-rebuild') == 'true'
+    assert 'uv-export-extra-args' not in inputs  # Same base/dev dependency selection.
+    assert 'cache-key-prefix' not in inputs  # Base environment, with method in its key.
     if file in {'preflight.yml', 'weekly_corpus.yml'}:
-        assert '          install-method: sync\n' in restore
-    assert 'uv venv' not in source
-    assert 'uv sync' not in source
-    assert source.index('actions/setup-python@') < source.index('uses: ./.github/actions/setup-venv')
+        assert inputs.get('install-method') == 'sync'
+    scripts = [item['run'] for item in items if 'run' in item]
+    assert all(isinstance(script, str) for script in scripts), 'literal run field required'
+    commands = '\n'.join(scripts)
+    assert 'uv venv' not in commands
+    assert 'uv sync' not in commands
+    python = [index for index,item in enumerate(items)
+              if isinstance(item.get('uses'), str) and item['uses'].startswith('actions/setup-python@')]
+    assert len(python) == 1 and python[0] < restore_index
 
 
 def test_canary_still_probes_and_asserts_the_real_host_before_cache_restore():
@@ -610,6 +622,62 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
 
 
 
+@pytest.mark.parametrize('variant,accepted', [
+    ('flow-jobs', True), ('renamed-label', True), ('save-env-decoy', False),
+    ('extra-env-example', True), ('command-env-example', True),
+    ('producer-env-decoy', False), ('duplicate-restore', False),
+    ('wrong-profile', False), ('reversed-setup', False),
+])
+def test_owned_scheduled_venv_policy_reads_actual_action_and_inputs(tmp_path, monkeypatch, variant, accepted):
+    setup = {'name': 'Owned Python', 'uses': 'actions/setup-python@' + 'a' * 40}
+    restore = {'name': 'Restore or rebuild venv', 'uses': './.github/actions/setup-venv',
+               'with': {'save-on-rebuild': 'true'}}
+    owner = {'steps': [setup, restore]}
+    if variant == 'renamed-label':
+        restore['name'] = 'Display only'
+    elif variant == 'save-env-decoy':
+        restore['env'] = {'save-on-rebuild': restore['with'].pop('save-on-rebuild')}
+    elif variant == 'extra-env-example':
+        restore['env'] = {'uv-export-extra-args': '--example'}
+    elif variant == 'command-env-example':
+        owner['env'] = {'EXAMPLE': 'uv venv'}
+    elif variant == 'producer-env-decoy':
+        owner['steps'].pop(0)
+        owner['env'] = {'EXAMPLE': setup['uses']}
+    elif variant == 'duplicate-restore':
+        owner['steps'].append(dict(restore, name='Additional restore'))
+    elif variant == 'wrong-profile':
+        restore['with']['uv-export-extra-args'] = '--no-dev'
+    elif variant == 'reversed-setup':
+        owner['steps'].reverse()
+    source = {'jobs': {'self-test': owner}}
+    if variant == 'flow-jobs':
+        text = json.dumps(source)
+    else:
+        text = 'jobs:\n  self-test:\n'
+        if 'env' in owner:
+            text += '    env:\n' + ''.join('      ' + key + ': ' + value + '\n' for key,value in owner['env'].items())
+        text += '    steps:\n'
+        for item in owner['steps']:
+            text += '      - name: ' + item['name'] + '\n'
+            for key,value in item.items():
+                if key == 'name':
+                    continue
+                if isinstance(value, dict):
+                    text += '        ' + key + ':\n'
+                    for field,literal in value.items():
+                        text += '          ' + field + ': ' + ("'true'" if literal == 'true' else literal) + '\n'
+                else:
+                    text += '        ' + key + ': ' + value + '\n'
+    path = tmp_path / '.github/workflows/nightly-self-test.yml'
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    if accepted:
+        test_scheduled_jobs_use_shared_exact_venv_and_save_successful_rebuilds('nightly-self-test.yml', 'self-test')
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            test_scheduled_jobs_use_shared_exact_venv_and_save_successful_rebuilds('nightly-self-test.yml', 'self-test')
 
 
 @pytest.mark.parametrize('variant,accepted', [
