@@ -2220,8 +2220,9 @@ class PerlExtractor:
 class ShellExtractor:
     """Extract physical shell headers with bounded brace/subshell ownership."""
 
-    _POSIX_RE = re.compile(r'^[ \t]*([A-Za-z_][\w.-]*)[ \t]*\([ \t]*\)')
-    _BASH_RE = re.compile(r'^[ \t]*function[ \t]+([A-Za-z_][\w.-]*)[ \t]*(?:\([ \t]*\))?')
+    _NAME = r'[A-Za-z_][\w.-]*(?:::[A-Za-z_][\w.-]*)*'
+    _POSIX_RE = re.compile(r'^[ \t]*(' + _NAME + r')[ \t]*\([ \t]*\)')
+    _BASH_RE = re.compile(r'^[ \t]*function[ \t]+(' + _NAME + r')(?=$|[ \t(])[ \t]*(?:\([ \t]*\))?')
 
     def extract(self, filepath: str, content: str) -> list[FunctionInfo]:
         functions, _ = self.extract_with_limitations(filepath, content)
