@@ -1144,6 +1144,62 @@ _PURE_STRING_METHODS = frozenset({
 })
 
 
+def _string_valueof_pattern_clear(node: Node) -> bool:
+    """Negative-only pattern uncertainty veto, not a binding/flow proof."""
+    root = node
+    for _ in range(64):
+        if root.parent is None:
+            break
+        root = root.parent
+    else:
+        return False
+    if root.has_error or root.end_byte - root.start_byte > 65536:
+        return False
+    raw = root.text
+    if not isinstance(raw, bytes) or b"\\u" in raw:
+        return False  # Java preprocessing can hide a pattern's value name.
+    pending = [root]
+    visited = 0
+    separate_bodies = {
+        "method_declaration", "constructor_declaration", "compact_constructor_declaration",
+        "lambda_expression", "class_body", "interface_body", "enum_body",
+        "annotation_type_body", "field_declaration", "constant_declaration",
+        "static_initializer", "block",
+    }
+    while pending:
+        current = pending.pop()
+        visited += 1
+        if visited > 4096:
+            return False
+        contains_call = (current.start_byte <= node.start_byte
+                         and node.end_byte <= current.end_byte)
+        if current.type in separate_bodies and not contains_call:
+            continue  # These lexical bodies cannot export pattern variables.
+        if current.type in {"switch_expression", "switch_statement"}:
+            return False  # No switch-pattern flow binding is established here.
+        names = []
+        if current.type == "instanceof_expression":
+            name = current.child_by_field_name("name")
+            if name is not None:
+                names.append(name)
+        elif current.type in {"type_pattern", "record_pattern_component"}:
+            names = [child for child in current.children if child.type == "identifier"]
+            if not names:
+                return False
+        elif "pattern" in current.type:
+            return False
+        for name in names:
+            text = name.text
+            if (name.type != "identifier" or not isinstance(text, bytes)
+                    or text == b"String" or any(not 32 <= byte <= 126 for byte in text)):
+                return False
+        children = current.children
+        if len(children) > 4096 - visited - len(pending):
+            return False
+        pending.extend(children)
+    return True
+
+
 def _fold_pure_call(node: Node, resolve_name, depth: int,
                     array_resolver=None,
           config_resolver=None, conduit_resolver=None, ext=None) -> Any:
@@ -1282,6 +1338,8 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             and cast(bytes, obj.text).decode() == "String" and len(args) == 1 \
             and not _receiver_is_shadowed(obj, ext) \
             and _is_jvm_string_name(obj, ext):  # type: ignore[union-attr]
+        if not _string_valueof_pattern_clear(node):
+            return _REFUSE
         v = _fold(args[0], resolve_name, depth + 1, array_resolver,
                   config_resolver, conduit_resolver, ext)
         if v is TAINT_FREE:
