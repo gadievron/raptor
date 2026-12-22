@@ -115,7 +115,6 @@ def test_original_constant_name_resolution_supplies_concrete_string(known, expec
     '"Aa".hashCode() == "BB".hashCode()',
     'String.valueOf("abc".hashCode()) == "96354"',
     '"abc".hashCode() * 2147483647',
-    '"x".equalsIgnoreCase("X")',
 ])
 def test_wrong_type_arity_unknown_reference_and_other_overflow_refusals(expression):
     assert _fold(expression) is folder.REFUSE
@@ -235,3 +234,7 @@ def test_new_hash_model_has_an_explicit_utf16_work_bound(kind, expected):
 
 def test_hash_work_bound_does_not_change_other_string_models():
     assert _fold('"' + 'a' * 4097 + '".length()') == 4097
+
+
+def test_ascii_equals_ignore_case_capability_transition():
+    assert _fold('"x".equalsIgnoreCase("X")') is True
