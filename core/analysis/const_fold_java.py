@@ -2022,8 +2022,9 @@ def _eq_semantics_are_value(left_node: Node | None, right_node: Node | None,
     syntactically a PRIMITIVE-producing expression (the other side
     then unboxes, JLS 15.21):
 
-    * ``null`` on either side — reference-vs-null matches the value
-      model (a folded non-null constant is never null);
+    * explicit reference-vs-null tests, or two known null references;
+      a null-valued identifier is NOT evidence that a primitive comparison
+      can avoid unboxing (which may throw instead of yielding a boolean);
     * both booleans — folded booleans come from literals / logical
       expressions (primitives), and autoboxing yields the canonical
       cached ``Boolean`` objects, so even boxed-vs-boxed reference
@@ -2040,12 +2041,29 @@ def _eq_semantics_are_value(left_node: Node | None, right_node: Node | None,
     the idiomatic spelling for value comparison anyway) and
     identifier-vs-identifier ints (both sides could be boxed).
     """
-    if left is None or right is None:
-        return True
-    if isinstance(left, bool) and isinstance(right, bool):
-        return True
     ln = _paren_unwrap(left_node)
     rn = _paren_unwrap(right_node)
+    if left is None or right is None:
+        if left is None and right is None:
+            return True
+        explicit_left = ln is not None and ln.type == "null_literal"
+        explicit_right = rn is not None and rn.type == "null_literal"
+        if explicit_left or explicit_right:
+            other_node, other = (rn, right) if explicit_left else (ln, left)
+            # A literal null establishes reference comparison only on valid
+            # reference operands. Direct primitive syntax is not such proof.
+            if isinstance(other, _JavaChar) or (
+                    type(other) in (int, bool) and other_node is not None
+                    and (other_node.type in _PRIMITIVE_INT_NODES
+                         or other_node.type in {"true", "false"})):
+                return False
+            return True
+        # A plain folded String is a reference. Other scalar values erase
+        # boxed-vs-primitive identity: do not turn null unboxing into False.
+        other = right if left is None else left
+        return type(other) is str
+    if isinstance(left, bool) and isinstance(right, bool):
+        return True
     if isinstance(left, str) or isinstance(right, str):
         return (ln is not None and ln.type == "character_literal") or \
             (rn is not None and rn.type == "character_literal")
