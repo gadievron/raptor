@@ -373,16 +373,43 @@ def write_census():
     return _census()
 
 
+def _review_line_code(line):
+    """Compare full statements by AST; keep the existing token/raw fallback."""
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(line).readline))
+    except (tokenize.TokenError, IndentationError):
+        return ('raw', line)
+    if any(token.type == tokenize.ERRORTOKEN for token in tokens):
+        return ('raw', line)
+    ignored = {tokenize.ENDMARKER, tokenize.NEWLINE, tokenize.NL,
+               tokenize.INDENT, tokenize.DEDENT, tokenize.COMMENT, tokenize.ENCODING}
+    code = tuple((token.type, token.string) for token in tokens if token.type not in ignored)
+    if not code:
+        return ('raw', line)
+    try:
+        statement = ast.parse(line.lstrip())
+    except (SyntaxError, ValueError):
+        # Context-only headers and ordinary parse refusals retain the old
+        # token key; no new literal-spelling equivalence is guessed.
+        return ('code', code)
+    return ('ast', ast.dump(statement, include_attributes=False))
 
 
+def _review_site_counts(keys):
+    """Keep the raw census API; count code-equivalent spellings together."""
+    counts = Counter()
+    for (rel, line), count in keys.items():
+        counts[(rel, _review_line_code(line))] += count
+    return counts
 
 
 def test_no_unadjudicated_write_side_sites(write_census) -> None:
     found, _keys = write_census
+    reviewed = {(rel, _review_line_code(line)) for rel, line in _ALLOWLIST}
     unlisted = [
         f"{rel}:{lineno}: [{why}] {line}"
         for rel, line, lineno, why in found
-        if (rel, line) not in _ALLOWLIST
+        if (rel, _review_line_code(line)) not in reviewed
     ]
     assert not unlisted, (
         "write-side symlink/FIFO hazard(s) outside the adjudicated "
@@ -525,10 +552,11 @@ def test_allowlist_entries_still_live(write_census) -> None:
     """A stale entry means the site changed or moved — re-adjudicate
     rather than carry a dead exemption."""
     _found, keys = write_census
+    counts = _review_site_counts(keys)
     stale = [
         f"{rel}: {line}"
         for (rel, line) in _ALLOWLIST
-        if keys[(rel, line)] == 0
+        if counts[(rel, _review_line_code(line))] == 0
     ]
     assert not stale, (
         "allowlist entries no longer match any flagged site "
@@ -540,17 +568,18 @@ def test_allowlist_entries_still_live(write_census) -> None:
 def test_allowlist_entries_match_exactly_one_site(write_census) -> None:
     """An allowlist entry is the adjudication record of ONE site. The
     (relpath, stripped-line) key is not injective: a SECOND hazard
-    with byte-identical source text in the same file would ride the
+    with code-equivalent source text in the same file would ride the
     existing entry straight past the unlisted check with no
     adjudication of its own. Refuse multiplicity — the >1 direction
     that ``test_allowlist_entries_still_live``'s ==0 staleness check
     does not cover — so every new site earns its own entry (rework
     the duplicate line, or route it through a hardened helper)."""
     _found, keys = write_census
+    counts = _review_site_counts(keys)
     multi = [
-        f"{rel}: {line} (matches {keys[(rel, line)]} flagged sites)"
+        f"{rel}: {line} (matches {counts[(rel, _review_line_code(line))]} flagged sites)"
         for (rel, line) in _ALLOWLIST
-        if keys[(rel, line)] > 1
+        if counts[(rel, _review_line_code(line))] > 1
     ]
     assert not multi, (
         "allowlist entries matching more than one flagged site — a "
@@ -638,19 +667,73 @@ def test_protected_append_adjudication_stops_propagate(monkeypatch, stage):
 
 
 
+def _owned_reviewed_write_snapshot(tmp_path, monkeypatch, source, reviewed):
+    path = tmp_path / 'packages/web/owned.py'
+    path.parent.mkdir(parents=True)
+    path.write_text(source)
+    monkeypatch.setitem(globals(), 'repo_root', lambda: tmp_path)
+    monkeypatch.setitem(globals(), 'runtime_file_universe', lambda: [path])
+    monkeypatch.setitem(globals(), '_ALLOWLIST', {('packages/web/owned.py', reviewed): 'Owned source-census fixture only'})
+    return _census()
+
+
+@_path_pytest.mark.parametrize('source', [
+    'p.write_text( data )\n', 'p.write_text(data)  # owned explanation\n',
+    'p.write_text(\tdata\t)\n',
+])
+def test_reviewed_complete_line_ignores_only_noncode_formatting(tmp_path, monkeypatch, source):
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch, source, 'p.write_text(data)')
+    test_no_unadjudicated_write_side_sites(snapshot)
+    test_allowlist_entries_still_live(snapshot)
+    test_allowlist_entries_match_exactly_one_site(snapshot)
+
+
+@_path_pytest.mark.parametrize('source,reviewed', [
+    ('target = open(path, "a")\n', 'stream = open(path, "a")'),
+    ('p.write_text("changed")\n', 'p.write_text("original")'),
+    ('p.write_text("#changed")\n', 'p.write_text("#original")'),
+    ('other.write_text(data)\n', 'p.write_text(data)'),
+    ('p.write_text(data); extra()\n', 'p.write_text(data)'),
+    ('p .write_text(\n    data\n)\n', 'p.write_text('),
+])
+def test_reviewed_line_keeps_code_data_targets_and_unknown_fragments_strict(tmp_path, monkeypatch, source, reviewed):
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch, source, reviewed)
+    with _path_pytest.raises(AssertionError):
+        test_no_unadjudicated_write_side_sites(snapshot)
+
+
+def test_formatted_duplicate_writer_can_never_pass_the_combined_census(tmp_path, monkeypatch):
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch,
+        'p.write_text(data)\np.write_text( data ) # another site\n', 'p.write_text(data)')
+    # Before normalization the unreviewed spelling fails; after normalization
+    # multiplicity must still fail. This is not a new writer-safety exemption.
+    with _path_pytest.raises(AssertionError):
+        test_no_unadjudicated_write_side_sites(snapshot)
+        test_allowlist_entries_match_exactly_one_site(snapshot)
 
 
 
+def test_review_records_have_distinct_code_keys():
+    keys = [(rel, _review_line_code(line)) for rel, line in _ALLOWLIST]
+    assert len(keys) == len(set(keys)), 'ambiguous code-equivalent review records'
 
 
+def test_formatted_duplicate_is_seen_by_the_multiplicity_guard(tmp_path, monkeypatch):
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch,
+        'p.write_text(data)\np.write_text( data ) # another site\n', 'p.write_text(data)')
+    test_no_unadjudicated_write_side_sites(snapshot)
+    test_allowlist_entries_still_live(snapshot)
+    with _path_pytest.raises(AssertionError, match='matches 2'):
+        test_allowlist_entries_match_exactly_one_site(snapshot)
 
 
-
-
-
-
-
-
+def test_protected_review_tokenizer_stop_propagates(monkeypatch):
+    def stop(*args, **kwargs):
+        raise KeyboardInterrupt
+    with monkeypatch.context() as patch:
+        patch.setattr(tokenize, 'generate_tokens', stop)
+        with _path_pytest.raises(KeyboardInterrupt):
+            _review_line_code('p.write_text(data)')
 
 
 @_path_pytest.mark.parametrize("source,reviewed", [("p.write_text('owned')\n", 'p.write_text("owned")'), ('p.write_text(r"owned")\n', 'p.write_text("owned")'), ('p.write_text(("owned"))\n', 'p.write_text("owned")'), ('p.write_text("own" "ed")\n', 'p.write_text("owned")'), ('p.write_text("\\u006fwned")\n', 'p.write_text("owned")'), ('stream = open(path, "w", buffering=1_024)\n', 'stream = open(path, "w", buffering=1024)'), ('stream = open(path, "w", buffering=0x400)\n', 'stream = open(path, "w", buffering=1024)')])
