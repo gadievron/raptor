@@ -671,6 +671,8 @@ jobs:
 
       - name: Run SCA tests (group ${{ matrix.group }} of ${{ matrix.groups }})
         env:
+          RAPTOR_PYTEST_GUARD_REPORT: ${{ runner.temp }}/guards-sca.json
+          RAPTOR_PYTEST_GUARD_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-sca-${{ matrix.group }}
           SCA_FILES: ${{ needs.changes.outputs.sca_files }}
         run: |
           source $VENV_PATH/bin/activate
@@ -678,7 +680,7 @@ jobs:
           rc=0
           python -m pytest -n auto --splits ${{ matrix.groups }} --group ${{ matrix.group }} \
             --durations-path packages/sca/test-durations.json $SCA_FILES \
-            || rc=$?
+            --junitxml="$RUNNER_TEMP/pytest-sca.xml" || rc=$?
           # Exit 5 = "no tests collected" — legitimate when path filtering
           # narrows SCA_FILES to fewer cases than split groups, so THIS
           # group drew nothing. Legitimate only while the selection as a
@@ -750,8 +752,11 @@ jobs:
           # `core` is included in the args (e.g. `pytest core packages`).
           set -f
           workers="$(python .github/scripts/pytest_workers.py $SANDBOX_FILES)"
-          python -m pytest -n "$workers" --dist loadfile $SANDBOX_FILES
+          python -m pytest -n "$workers" --dist loadfile $SANDBOX_FILES \
+            --junitxml="$RUNNER_TEMP/pytest-sandbox.xml"
         env:
+          RAPTOR_PYTEST_GUARD_REPORT: ${{ runner.temp }}/guards-sandbox.json
+          RAPTOR_PYTEST_GUARD_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-sandbox
           SANDBOX_FILES: ${{ needs.changes.outputs.sandbox_files }}
 
       # Darwin-emulation gate: the same sandbox files again with
@@ -768,6 +773,8 @@ jobs:
       # Linux pass, including the gate's nested-pytest contract tests.
       - name: Run sandbox tests (emulated darwin platform)
         env:
+          RAPTOR_PYTEST_GUARD_REPORT: ${{ runner.temp }}/guards-sandbox-emulated.json
+          RAPTOR_PYTEST_GUARD_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-sandbox-emulated
           SANDBOX_FILES: ${{ needs.changes.outputs.sandbox_files }}
           RAPTOR_TEST_EMULATE_PLATFORM: darwin
         run: |
@@ -775,7 +782,8 @@ jobs:
           set -f
           rc=0
           workers="$(python .github/scripts/pytest_workers.py $SANDBOX_FILES)"
-          python -m pytest -n "$workers" --dist loadfile $SANDBOX_FILES || rc=$?
+          python -m pytest -n "$workers" --dist loadfile $SANDBOX_FILES \
+            --junitxml="$RUNNER_TEMP/pytest-sandbox-emulated.xml" || rc=$?
           # Exit 5 = "no tests collected" — legitimate when path
           # filtering narrows SANDBOX_FILES to files that are entirely
           # *_native-marked (all deselected under emulation). Legitimate
@@ -816,6 +824,8 @@ jobs:
       # namespace/mount work these tests do.
       - name: Run sandbox slow/integration tier
         env:
+          RAPTOR_PYTEST_GUARD_REPORT: ${{ runner.temp }}/guards-sandbox-native.json
+          RAPTOR_PYTEST_GUARD_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-sandbox-native
           # Blank out the workflow-level 10s per-test guard for this
           # step only — slow-marked tests legitimately exceed it, same
           # rationale as nightly.yml not setting it. Empty string
@@ -1105,12 +1115,15 @@ jobs:
 
       - name: Run exploit_feasibility integration tests
         env:
+          RAPTOR_PYTEST_GUARD_REPORT: ${{ runner.temp }}/guards-exploit.json
+          RAPTOR_PYTEST_GUARD_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-exploit
           EXPLOIT_FILES: ${{ needs.changes.outputs.exploit_feasibility_files }}
         run: |
           source $VENV_PATH/bin/activate
           set -f
           workers="$(python .github/scripts/pytest_workers.py $EXPLOIT_FILES)"
-          python -m pytest -n "$workers" --dist loadfile $EXPLOIT_FILES
+          python -m pytest -n "$workers" --dist loadfile $EXPLOIT_FILES \
+            --junitxml="$RUNNER_TEMP/pytest-exploit.xml"
 
       # Second invocation, mirroring the sandbox job's slow/integration
       # step for THIS package's gate: an exploit-feasibility-only PR
@@ -1231,7 +1244,19 @@ jobs:
         run: |
           # `python -m pytest` so `from core.security...` resolves
           # without needing the repo on PYTHONPATH.
-          python -m pytest core/security/tests/test_prompt_envelope_audit.py -q
+          python -m pytest core/security/tests/test_prompt_envelope_audit.py -q \
+            --junitxml="$RUNNER_TEMP/pytest-prompt-audit.xml"
+
+      - name: Upload specialty test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: pytest-specialty-${{ github.job }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/pytest-prompt-audit.xml
+            ${{ runner.temp }}/guards-prompt-audit.json
+          retention-days: 7
+          if-no-files-found: error
 
   # The ReDoS idiom census now rides lint.yml's repo-invariants job
   # (same whole-repo-invariant shape, shared checkout, and lint's
