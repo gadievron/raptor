@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import sys
+import importlib.util
 from pathlib import Path
+
+import pytest
 
 # tomllib is stdlib on 3.11+; older interpreters need the `tomli` backport.
 if sys.version_info >= (3, 11):
@@ -13,6 +16,68 @@ else:  # pragma: no cover — env-dependent
 
 
 REPO = Path(__file__).resolve().parents[2]
+
+_WORKFLOW_SPEC = importlib.util.spec_from_file_location('ci_controls_workflow_source', REPO / '.github/scripts/ci_workflow_yaml.py')
+_WORKFLOW_SOURCE = importlib.util.module_from_spec(_WORKFLOW_SPEC)
+_WORKFLOW_SPEC.loader.exec_module(_WORKFLOW_SOURCE)
+
+
+def test_daily_sweep_covers_every_repo_invariant_detector() -> None:
+    """lint.yml's repo-invariants job and miswiring-scan.yml's daily
+    sweep are two hand-lists of ONE detector set, and they had
+    drifted (the sweep ran five of lint's seven, so two detectors'
+    stale-baseline warn lanes never reached the calm-cadence triage
+    surface the sweep's own header promises). Exact-set parity ends
+    the drift class: every detector step in lint's repo-invariants
+    job must have a daily-sweep job running the same script, and the
+    sweep must not run detectors lint dropped."""
+    import re
+
+    def _live_detector_scripts(text: str) -> set[str]:
+        # Comment lines don't run: a commented-out
+        # ``# python3 .github/scripts/check_x.py`` must not satisfy
+        # parity — only executable lines count.
+        live = "\n".join(
+            line for line in text.splitlines()
+            if not line.lstrip().startswith("#")
+        )
+        return set(re.findall(
+            r"python3 (\.github/scripts/check_\w+\.py)", live,
+        ))
+
+    lint = _read(".github/workflows/lint.yml")
+    lint_scripts = _live_detector_scripts(
+        lint.split("\n  repo-invariants:", 1)[1],
+    )
+    sweep_scripts = _live_detector_scripts(
+        _read(".github/workflows/miswiring-scan.yml"),
+    )
+    # Per-run artifact checks cannot be replayed against the repository
+    # in a daily source sweep. Their report wiring has its own tests.
+    artifact_checks = {".github/scripts/check_skip_budget.py"}
+    lint_scripts -= artifact_checks
+    sweep_scripts -= artifact_checks
+    assert lint_scripts, "repo-invariants step extraction went vacuous"
+    missing = sorted(lint_scripts - sweep_scripts)
+    extra = sorted(sweep_scripts - lint_scripts)
+    assert not missing, (
+        f"repo-invariant detector(s) with no daily-sweep job: "
+        f"{missing} — their stale-baseline warn lanes only appear in "
+        "PR logs; add the job(s) to miswiring-scan.yml"
+    )
+    assert not extra, (
+        f"daily-sweep job(s) running detectors lint's repo-invariants "
+        f"job dropped: {extra} — remove or re-gate them"
+    )
+
+
+
+
+
+
+
+def _workflow_job_scripts(path: Path) -> dict[str, str]:
+    return _job_run_scripts(_WORKFLOW_SOURCE.load_mapping(path.read_text(encoding='utf-8')).get('jobs'))
 
 
 def _read(relative: str) -> str:
@@ -70,53 +135,8 @@ def test_image_access_output_stays_with_scope_and_keeps_fork_fallback() -> None:
     assert "needs.changes.outputs.pkg_access != 'true'" in workflow
 
 
-def test_daily_sweep_covers_every_repo_invariant_detector() -> None:
-    """lint.yml's repo-invariants job and miswiring-scan.yml's daily
-    sweep are two hand-lists of ONE detector set, and they had
-    drifted (the sweep ran five of lint's seven, so two detectors'
-    stale-baseline warn lanes never reached the calm-cadence triage
-    surface the sweep's own header promises). Exact-set parity ends
-    the drift class: every detector step in lint's repo-invariants
-    job must have a daily-sweep job running the same script, and the
-    sweep must not run detectors lint dropped."""
-    import re
 
-    def _live_detector_scripts(text: str) -> set[str]:
-        # Comment lines don't run: a commented-out
-        # ``# python3 .github/scripts/check_x.py`` must not satisfy
-        # parity — only executable lines count.
-        live = "\n".join(
-            line for line in text.splitlines()
-            if not line.lstrip().startswith("#")
-        )
-        return set(re.findall(
-            r"python3 (\.github/scripts/check_\w+\.py)", live,
-        ))
 
-    lint = _read(".github/workflows/lint.yml")
-    lint_scripts = _live_detector_scripts(
-        lint.split("\n  repo-invariants:", 1)[1],
-    )
-    sweep_scripts = _live_detector_scripts(
-        _read(".github/workflows/miswiring-scan.yml"),
-    )
-    # Per-run artifact checks cannot be replayed against the repository
-    # in a daily source sweep. Their report wiring has its own tests.
-    artifact_checks = {".github/scripts/check_skip_budget.py"}
-    lint_scripts -= artifact_checks
-    sweep_scripts -= artifact_checks
-    assert lint_scripts, "repo-invariants step extraction went vacuous"
-    missing = sorted(lint_scripts - sweep_scripts)
-    extra = sorted(sweep_scripts - lint_scripts)
-    assert not missing, (
-        f"repo-invariant detector(s) with no daily-sweep job: "
-        f"{missing} — their stale-baseline warn lanes only appear in "
-        "PR logs; add the job(s) to miswiring-scan.yml"
-    )
-    assert not extra, (
-        f"daily-sweep job(s) running detectors lint's repo-invariants "
-        f"job dropped: {extra} — remove or re-gate them"
-    )
 
 
 def test_auto_pr_publishers_rebase_onto_main() -> None:
@@ -171,37 +191,12 @@ def test_workflow_pytest_installs_use_the_single_source_pin() -> None:
         )
 
 
-def test_ci_lint_job_installs_its_test_subject_tools() -> None:
-    """ci-lint-tests is the only owner of suites whose SUBJECTS are
-    pytest-xdist (the wall-budget worker gates importorskip it) and
-    ruff (the contact-gate tier tests shell out to it). Without the
-    installs those suites skipped in every lane forever — nightly
-    deselects them and no other lane collects the dirs. Pins come from
-    pyproject.toml via the grep idiom."""
-    text = (REPO / ".github" / "workflows" / "tests.yml").read_text(
-        encoding="utf-8"
-    )
-    job = text.split("\n  ci-lint-tests:\n", 1)[1].split("\n  python-unit", 1)[0]
-    install = job.split("- name: Install pytest", 1)[1].split("- name: ", 1)[0]
-    for pin in ("pytest==", "pytest-xdist==", "ruff=="):
-        assert f"$(grep -oE '{pin}[0-9.]+' pyproject.toml)" in install, (
-            f"ci-lint-tests must install {pin.rstrip('=')} via the "
-            "pyproject grep idiom"
-        )
-    # The reason the installs exist — if these subject suites move out
-    # of the lane, re-home the installs with them.
-    assert 'importorskip("xdist")' in (
-        REPO / ".github" / "tests" / "test_wall_budget_marker.py"
-    ).read_text(encoding="utf-8")
-    assert "ruff" in (
-        REPO / ".github" / "tests" / "test_contact_gate_tiers.py"
-    ).read_text(encoding="utf-8")
-
-
 def test_readme_links_to_ci_controls_doc() -> None:
     readme = _read("README.md")
     assert "## How RAPTOR checks itself" in readme
     assert "docs/ci-controls.md" in readme
+
+
 
 
 def test_documented_control_paths_exist() -> None:
@@ -254,22 +249,6 @@ def test_documented_control_paths_exist() -> None:
     assert not missing, f"CI controls docs point at missing paths: {missing}"
 
 
-# Workflows that are legitimately absent from docs/ci-controls.md: they
-# build or ship artifacts rather than verify the tree, so they are not
-# CI *controls*. Everything else under .github/workflows/ must be
-# referenced in the doc — the required-paths list above only checks
-# docs -> disk, so without this inverse gate a workflow (or its doc row)
-# can silently drop out of the controls doc.
-_WORKFLOWS_EXEMPT_FROM_CONTROLS_DOC = {
-    # Reusable callee only — the tests.yml tiers that call it are the
-    # documented control; it has no trigger of its own.
-    "_tier.yml",
-    # Publish/infrastructure surfaces, not verification controls.
-    "ci-deps-image.yml",
-    "dockerhub-publish.yml",
-    "release.yml",
-}
-
 
 def test_every_workflow_is_referenced_in_ci_controls_doc() -> None:
     # Anchored on the doc's link form, not bare-name substring
@@ -295,91 +274,10 @@ def test_every_workflow_is_referenced_in_ci_controls_doc() -> None:
 
 import re as _re
 
-# Scheduled workflows whose cadence is documented in PR-gate prose
-# (a bullet naming the cron) rather than a scheduled-table row —
-# their schedule is a secondary re-run of a control whose primary
-# documentation home is the gates list. Each row needs a rationale;
-# liveness is asserted (the prose line must still carry the link AND
-# a cadence word), so a stale row cannot outlive its bullet.
-_SCHEDULED_CADENCE_PROSE_DOCUMENTED = {
-    # "Full-tree Python lint audit" bullet: the weekly cron re-runs
-    # the same ruff audit the push-time job runs.
-    "lint.yml": "full-tree lint audit bullet names the weekly cron",
-    # "Code scanning" bullet: the weekly cron is a re-run of the
-    # PR/push CodeQL control.
-    "codeql.yml": "code-scanning bullet names the weekly cron",
-}
-
-_CADENCE_WORD_RE = _re.compile(
-    r"\b(daily|weekly|monthly|nightly|cron)\b", _re.IGNORECASE
-)
 
 
-def test_scheduled_workflows_keep_a_cadence_documented_reference() -> None:
-    """Every workflow with a ``schedule:`` trigger must hold a doc
-    reference IN CADENCE CONTEXT — a scheduled-table row (a ``|``
-    table line carrying its link and a cadence word), or an
-    adjudicated prose bullet with the same content. The whole-doc
-    substring gate above is vacuous against row-stripping for
-    multiply-referenced workflows (tests.yml carries 15 references;
-    deleting its scheduled-table row passed), so the row/cadence
-    grain is pinned separately here.
 
-    Grain bound, stated honestly: only the SCHEDULED reference is
-    pinned to its context. A multiply-referenced workflow's
-    non-cadence rows (hardening-practices table, PR-gate bullets)
-    can still be stripped with this gate green — pinning every
-    reference's row membership would freeze the doc's prose. The
-    cadence-word match strips the workflow's own filename first so
-    nightly*/weekly_* names cannot self-satisfy it.
-    """
-    doc = _read("docs/ci-controls.md")
-    lines = doc.splitlines()
-    offenders: list[str] = []
-    checked = 0
-    for wf in sorted((REPO / ".github/workflows").glob("*.y*ml")):
-        if wf.name in _WORKFLOWS_EXEMPT_FROM_CONTROLS_DOC:
-            continue
-        if not _re.search(
-            r"(?m)^\s{0,4}schedule:\s*(#.*)?$",
-            wf.read_text(encoding="utf-8"),
-        ):
-            continue
-        checked += 1
-        link = f"(../.github/workflows/{wf.name})"
 
-        def _cadence_line(ln: str) -> bool:
-            return link in ln and bool(
-                _CADENCE_WORD_RE.search(ln.replace(wf.name, ""))
-            )
-
-        if wf.name in _SCHEDULED_CADENCE_PROSE_DOCUMENTED:
-            if not any(
-                _cadence_line(ln) for ln in lines
-                if not ln.lstrip().startswith("|")
-            ):
-                offenders.append(
-                    f"{wf.name}: prose-documented adjudication went "
-                    "stale (no non-table doc line carries its link + "
-                    "a cadence word)"
-                )
-            continue
-        if not any(
-            _cadence_line(ln) for ln in lines
-            if ln.lstrip().startswith("|")
-        ):
-            offenders.append(
-                f"{wf.name}: scheduled workflow without a scheduled-"
-                "table row (a | table line carrying its link and its "
-                "cadence)"
-            )
-    assert checked >= 10, (
-        f"scheduled-workflow enumeration broke (found {checked})"
-    )
-    assert not offenders, (
-        "scheduled workflows lost their cadence-context doc row:\n"
-        + "\n".join(offenders)
-    )
 
 
 def test_release_republishes_dockerhub_image_from_stamped_tag() -> None:
@@ -1400,3 +1298,218 @@ jobs:
         offenders, checked = _default_token_offenders(tmp_path)
         assert checked == 1
         assert (not offenders) is accepted, command
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@pytest.mark.parametrize('variant,accepted', [
+    ('flow-jobs', True), ('push-env-decoy', True), ('push-comment-decoy', True),
+    ('rebase-env-decoy', False), ('rebase-comment-decoy', False),
+    ('rebase-sibling-job', False), ('missing-rebase', False), ('empty', False),
+])
+def test_owned_publisher_census_uses_same_job_run_evidence(tmp_path, monkeypatch, variant, accepted):
+    import json
+    directory = tmp_path / '.github/workflows'
+    directory.mkdir(parents=True)
+    script = 'git rebase origin/main\ngit push --force-with-lease origin "$BRANCH"'
+    source = {'jobs': {'publisher': {'steps': [{'run': script}]}}}
+    if variant in {'rebase-env-decoy', 'rebase-comment-decoy', 'rebase-sibling-job', 'missing-rebase'}:
+        source['jobs']['publisher']['steps'][0]['run'] = 'git push --force-with-lease origin "$BRANCH"'
+    if variant == 'rebase-env-decoy':
+        source['jobs']['publisher']['env'] = {'EXAMPLE': 'git rebase origin/main'}
+    elif variant == 'rebase-comment-decoy':
+        source['jobs']['publisher']['steps'][0]['run'] = '# git rebase origin/main\n' + source['jobs']['publisher']['steps'][0]['run']
+    elif variant == 'rebase-sibling-job':
+        source['jobs']['other'] = {'steps': [{'run': 'git rebase origin/main'}]}
+    elif variant == 'empty':
+        source['jobs']['publisher']['steps'][0]['run'] = 'echo owned'
+    (directory / 'publisher.yml').write_text(json.dumps(source))
+    if variant in {'push-env-decoy', 'push-comment-decoy'}:
+        body = {'env': {'EXAMPLE': 'git push --force-with-lease origin "$BRANCH"'}} if variant == 'push-env-decoy' else {'run': '# git push --force-with-lease origin "$BRANCH"'}
+        (directory / 'example.yml').write_text(json.dumps({'jobs': {'example': {'steps': [body]}}}))
+    monkeypatch.setitem(globals(), 'REPO', tmp_path)
+    if accepted:
+        test_auto_pr_publishers_rebase_onto_main()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            test_auto_pr_publishers_rebase_onto_main()
+
+
+@pytest.mark.parametrize('kind,accepted', [('environment', True), ('comment', True), ('actual-command', False)])
+def test_owned_pytest_pin_census_ignores_noncommands(tmp_path, monkeypatch, kind, accepted):
+    import json
+    directory = tmp_path / '.github/workflows'
+    directory.mkdir(parents=True)
+    pin = 'pip install pytest==9.9.9'
+    item = {'env': {'EXAMPLE': pin}, 'run': 'echo owned'} if kind == 'environment' else {'run': '# ' + pin if kind == 'comment' else pin}
+    (directory / 'owned.yml').write_text(json.dumps({'jobs': {'owned': {'steps': [item]}}}))
+    monkeypatch.setitem(globals(), 'REPO', tmp_path)
+    if accepted:
+        test_workflow_pytest_installs_use_the_single_source_pin()
+    else:
+        with pytest.raises(AssertionError):
+            test_workflow_pytest_installs_use_the_single_source_pin()
+
+
+
+
+
+
+
+import re as _re
+
+# Scheduled workflows whose cadence is documented in PR-gate prose
+# (a bullet naming the cron) rather than a scheduled-table row —
+# their schedule is a secondary re-run of a control whose primary
+# documentation home is the gates list. Each row needs a rationale;
+# liveness is asserted (the prose line must still carry the link AND
+# a cadence word), so a stale row cannot outlive its bullet.
+_SCHEDULED_CADENCE_PROSE_DOCUMENTED = {
+    # "Code scanning" bullet: the weekly cron is a re-run of the
+    # PR/push CodeQL control.
+    "codeql.yml": "code-scanning bullet names the weekly cron",
+}
+
+_CADENCE_WORD_RE = _re.compile(
+    r"\b(daily|weekly|monthly|nightly|cron)\b", _re.IGNORECASE
+)
+
+
+def test_scheduled_workflows_keep_a_cadence_documented_reference() -> None:
+    """Every workflow with a ``schedule:`` trigger must hold a doc
+    reference IN CADENCE CONTEXT — a scheduled-table row (a ``|``
+    table line carrying its link and a cadence word), or an
+    adjudicated prose bullet with the same content. The whole-doc
+    substring gate above is vacuous against row-stripping for
+    multiply-referenced workflows (tests.yml carries 15 references;
+    deleting its scheduled-table row passed), so the row/cadence
+    grain is pinned separately here.
+
+    Grain bound, stated honestly: only the SCHEDULED reference is
+    pinned to its context. A multiply-referenced workflow's
+    non-cadence rows (hardening-practices table, PR-gate bullets)
+    can still be stripped with this gate green — pinning every
+    reference's row membership would freeze the doc's prose. The
+    cadence-word match strips the workflow's own filename first so
+    nightly*/weekly_* names cannot self-satisfy it.
+    """
+    doc = _read("docs/ci-controls.md")
+    lines = doc.splitlines()
+    offenders: list[str] = []
+    checked = 0
+    for wf in sorted((REPO / ".github/workflows").glob("*.y*ml")):
+        if wf.name in _WORKFLOWS_EXEMPT_FROM_CONTROLS_DOC:
+            continue
+        if not _re.search(
+            r"(?m)^\s{0,4}schedule:\s*(#.*)?$",
+            wf.read_text(encoding="utf-8"),
+        ):
+            continue
+        checked += 1
+        link = f"(../.github/workflows/{wf.name})"
+
+        def _cadence_line(ln: str) -> bool:
+            return link in ln and bool(
+                _CADENCE_WORD_RE.search(ln.replace(wf.name, ""))
+            )
+
+        if wf.name in _SCHEDULED_CADENCE_PROSE_DOCUMENTED:
+            if not any(
+                _cadence_line(ln) for ln in lines
+                if not ln.lstrip().startswith("|")
+            ):
+                offenders.append(
+                    f"{wf.name}: prose-documented adjudication went "
+                    "stale (no non-table doc line carries its link + "
+                    "a cadence word)"
+                )
+            continue
+        if not any(
+            _cadence_line(ln) for ln in lines
+            if ln.lstrip().startswith("|")
+        ):
+            offenders.append(
+                f"{wf.name}: scheduled workflow without a scheduled-"
+                "table row (a | table line carrying its link and its "
+                "cadence)"
+            )
+    assert checked >= 10, (
+        f"scheduled-workflow enumeration broke (found {checked})"
+    )
+    assert not offenders, (
+        "scheduled workflows lost their cadence-context doc row:\n"
+        + "\n".join(offenders)
+    )
+
+
+
+
+def test_ci_lint_job_installs_its_test_subject_tools() -> None:
+    """ci-lint-tests is the only owner of suites whose SUBJECTS are
+    pytest-xdist (the wall-budget worker gates importorskip it) and
+    ruff (the contact-gate tier tests shell out to it). Without the
+    installs those suites skipped in every lane forever — nightly
+    deselects them and no other lane collects the dirs. Pins come from
+    pyproject.toml via the grep idiom."""
+    text = (REPO / ".github" / "workflows" / "tests.yml").read_text(
+        encoding="utf-8"
+    )
+    job = text.split("\n  ci-lint-tests:\n", 1)[1].split("\n  python-unit", 1)[0]
+    install = job.split("- name: Install pytest", 1)[1].split("- name: ", 1)[0]
+    for pin in ("pytest==", "pytest-xdist==", "ruff=="):
+        assert f"$(grep -oE '{pin}[0-9.]+' pyproject.toml)" in install, (
+            f"ci-lint-tests must install {pin.rstrip('=')} via the "
+            "pyproject grep idiom"
+        )
+    # The reason the installs exist — if these subject suites move out
+    # of the lane, re-home the installs with them.
+    assert 'importorskip("xdist")' in (
+        REPO / ".github" / "tests" / "test_wall_budget_marker.py"
+    ).read_text(encoding="utf-8")
+    assert "ruff" in (
+        REPO / ".github" / "tests" / "test_contact_gate_tiers.py"
+    ).read_text(encoding="utf-8")
+
+
+
+
+
+
+
