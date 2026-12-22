@@ -1798,6 +1798,51 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method == "regionMatches":
+        # Closed case-sensitive relation between two independently offset
+        # literal windows. No arbitrary value/type or ignoreCase inference.
+        if (node.has_error or node.has_changes or args_node is None
+                or args_node.has_error or args_node.has_changes
+                or args_node.child_count > 32):
+            return _REFUSE
+        inputs = [arg for arg in args
+                  if arg.type not in {"line_comment", "block_comment"}]
+        if len(inputs) != 4:
+            return _REFUSE
+        literals = (obj, inputs[1])
+        values = []
+        for literal in literals:
+            if (literal.type != "string_literal" or literal.has_error
+                    or literal.has_changes
+                    or not 2 <= literal.end_byte - literal.start_byte <= 16386):
+                return _REFUSE
+            value = _fold_basic_escaped_literal(literal, '"')
+            if (type(value) is not str or len(value) > 4096
+                    or any(ord(char) > 127 for char in value)):
+                return _REFUSE
+            values.append(value)
+        coordinates = []
+        for argument in (inputs[0], inputs[2], inputs[3]):
+            if (argument.type != "decimal_integer_literal"
+                    or argument.has_error or argument.has_changes):
+                return _REFUSE
+            raw = argument.text
+            if (not isinstance(raw, bytes) or not 1 <= len(raw) <= 4
+                    or any(not 48 <= byte <= 57 for byte in raw)
+                    or (len(raw) > 1 and raw[0] == 48)):
+                return _REFUSE
+            coordinate = int(raw)
+            if coordinate > 4096:
+                return _REFUSE
+            coordinates.append(coordinate)
+        left, right = values
+        left_start, right_start, length = coordinates
+        if (left_start > len(left) or right_start > len(right)
+                or length > len(left) - left_start
+                or length > len(right) - right_start):
+            return False
+        return (left[left_start:left_start + length]
+                == right[right_start:right_start + length])
     if method in {"size", "isEmpty"} and obj.type == "method_invocation":
         factory_name = obj.child_by_field_name("name")
         factory_owner = obj.child_by_field_name("object")
