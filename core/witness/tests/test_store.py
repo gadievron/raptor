@@ -417,6 +417,14 @@ def test_concurrent_distinct_hash_writes_succeed(tmp_path):
     store = WitnessStore(tmp_path / "witnesses")
     errors = []
     barrier = threading.Barrier(N)
+    stop = threading.Event()
+    signal_stop, is_stopped, abort = stop.set, stop.is_set, barrier.abort
+    
+    def release():
+        try:
+            signal_stop()
+        finally:
+            abort()
 
     def worker(tid):
         try:
@@ -425,6 +433,8 @@ def test_concurrent_distinct_hash_writes_succeed(tmp_path):
             except threading.BrokenBarrierError:
                 return
             for i in range(PER):
+                if is_stopped():
+                    return
                 data = f"thread-{tid}-write-{i}".encode()
                 w = Witness(
                     bytes_hash=compute_bytes_hash(data),
@@ -440,7 +450,7 @@ def test_concurrent_distinct_hash_writes_succeed(tmp_path):
     threads = [
         threading.Thread(target=worker, args=(i,)) for i in range(N)
     ]
-    with retiring_threads(threads, release=barrier.abort, timeout=5):
+    with retiring_threads(threads, release=release, timeout=5):
         for t in threads:
             t.start()
         for t in threads:
@@ -453,6 +463,7 @@ def test_concurrent_distinct_hash_writes_succeed(tmp_path):
     )
     assert len(blobs) == N * PER
     assert len(manifests) == N * PER
+
 
 
 # ----------------------------------------------------------------------
