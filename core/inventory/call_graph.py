@@ -1694,6 +1694,9 @@ class _PythonCallGraph(ast.NodeVisitor):
         try:
             self.generic_visit(node)
         finally:
+            self._direct_class_method_calls.pop()
+            self._import_frames.pop()
+            self._class_enclosing_depths.pop()
             self._class_stack.pop()
 
     # ------------------------------------------------------------------
