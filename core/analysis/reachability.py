@@ -713,7 +713,9 @@ def function_called(
             calls = [call for call in calls if call.get("callee_status") == "known"
                      and not _go_package_value_call(file_record, call, index.go_package_values)]
         flags = set(cg.get("indirection") or [])
-        if target_func in _go_unbound_receiver_tails(file_record):
+        if (target_func in _unbound_import_tails(file_record)
+                or (len(target_func) >= 4096
+                    and _js_unbound_alias_could_have_tail(file_record, target_func))):
             uncertain_reasons.append((path, "receiver_unbound"))
 
         getattr_targets = set(cg.get("getattr_targets") or [])
