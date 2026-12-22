@@ -19,32 +19,26 @@ _YAML = importlib.util.module_from_spec(_YAML_SPEC)
 _YAML_SPEC.loader.exec_module(_YAML)
 
 
-def named_step(name):
-    matches = [step for step in workflow_steps()
-               if step.splitlines()[0] == f'name: {name}']
-    assert len(matches) == 1
+def workflow_steps():
+    items = _YAML.load_mapping(WORKFLOW.read_text())['jobs']['diff'].get('steps')
+    assert isinstance(items, list) and all(isinstance(item, dict) for item in items)
+    return items
+
+
+def step(identity):
+    matches = [item for item in workflow_steps() if item.get('id') == identity]
+    assert len(matches) == 1, 'missing or ambiguous owner: ' + identity
     return matches[0]
 
 
-def workflow_steps():
-    # Read this workflow's literal job/step layout without an optional YAML
-    # dependency: ci-lint-tests intentionally installs only its test tools.
-    jobs = WORKFLOW.read_text().split('\njobs:\n', 1)[1]
-    job = re.search(r'^  diff:\n(.*?)(?=^  [\w-]+:|\Z)', jobs, re.M | re.S)
-    assert job is not None
-    return re.split(r'^      - ', job[1], flags=re.M)[1:]
-
-
-
-
-def run_script(step):
-    run = re.search(r'^        run: \|\n((?:          .*\n|\n)+)', step, re.M)
-    assert run is not None, 'expected a literal shell script'
-    return textwrap.dedent(run[1])
+def run_script(item):
+    run = item.get('run')
+    assert isinstance(run, str), 'literal run field required'
+    return run
 
 
 def baseline_step():
-    return named_step('Scan PR base tree')
+    return step('base_scan')
 
 
 def scanner(label):
@@ -167,17 +161,17 @@ def test_missing_merge_parents_refuse_before_scanning(history, tmp_path, depth, 
 
 
 def test_workflow_keeps_merge_checkout_and_shallow_history():
-    checkouts = [step for step in workflow_steps()
-                 if re.search(r'^        uses: actions/checkout@', step, re.M)]
+    checkouts = [item for item in workflow_steps()
+                 if isinstance(item.get('uses'), str) and item['uses'].startswith('actions/checkout@')]
     assert len(checkouts) == 1
-    options = re.search(r'^        with:\n((?:          .*\n|\n)+)', checkouts[0], re.M)
-    assert options is not None
-    assert re.search(r'^          fetch-depth: 2$', options[1], re.M)
-    assert not re.search(r'^          ref:', options[1], re.M)
-    assert re.search(r'^          persist-credentials: false$', options[1], re.M)
-    step = baseline_step()
-    assert re.search(r'^        shell: bash$', step, re.M)
-    script = run_script(step)
+    options = checkouts[0].get('with')
+    assert isinstance(options, dict)
+    assert options.get('fetch-depth') == '2'
+    assert 'ref' not in options
+    assert options.get('persist-credentials') == 'false'
+    item = baseline_step()
+    assert item.get('shell') == 'bash'
+    script = run_script(item)
     assert 'git fetch' not in script
     assert script.index('trap cleanup_baseline EXIT') < script.index('git worktree add')
 
@@ -219,10 +213,10 @@ else:
 ''')
     gh.chmod(0o755)
     body_checked = tmp_path / 'body-checked'
-    step = named_step('Post PR comment')
-    assert re.search(r'^        continue-on-error: true$', step, re.M)
+    comment = step('comment')
+    assert comment.get('continue-on-error') == 'true'
     # Relocate only the fixed report fixture; execute the actual shell block.
-    script = run_script(step).replace('/tmp/sca-diff.md', '"$GH_REPORT"')
+    script = run_script(comment).replace('/tmp/sca-diff.md', '"$GH_REPORT"')
     env = dict(os.environ, PATH=str(gh.parent) + os.pathsep + os.environ['PATH'],
                RUNNER_TEMP=str(runner_temp), GITHUB_OUTPUT=str(output),
                REPO='fixture/owned', PR='42', GH_CALLS=str(calls),
@@ -248,6 +242,44 @@ else:
             assert invocations[1][:3] == ['pr', 'comment', '42']
 
 
+@pytest.mark.parametrize('variant,accepted', [
+    ('flow-jobs', True), ('renamed-label', True), ('missing-base', False),
+    ('duplicate-base', False), ('checkout-env-decoy', False),
+    ('checkout-ref-override', False), ('checkout-credentials', False),
+    ('missing-cleanup-trap', False),
+])
+def test_owned_sca_baseline_fields_preserve_checkout_and_cleanup_contract(tmp_path, monkeypatch, variant, accepted):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('owned_sca_baseline_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    source = reader.load_mapping(WORKFLOW.read_text())
+    items = source['jobs']['diff']['steps']
+    base = next(item for item in items if item.get('id') == 'base_scan')
+    base['id'] = 'base_scan'
+    checkout = next(item for item in items if str(item.get('uses', '')).startswith('actions/checkout@'))
+    if variant == 'renamed-label':
+        base['name'] = 'Original base analysis'
+    elif variant == 'missing-base':
+        base.pop('id')
+    elif variant == 'duplicate-base':
+        items.append(dict(base))
+    elif variant == 'checkout-env-decoy':
+        checkout.setdefault('env', {})['fetch-depth'] = checkout['with'].pop('fetch-depth')
+    elif variant == 'checkout-ref-override':
+        checkout['with']['ref'] = 'main'
+    elif variant == 'checkout-credentials':
+        checkout['with']['persist-credentials'] = 'true'
+    elif variant == 'missing-cleanup-trap':
+        base['run'] = base['run'].replace('trap cleanup_baseline EXIT', '# trap removed')
+    path = tmp_path / 'workflow.yml'
+    path.write_text(json.dumps(source))
+    monkeypatch.setitem(globals(), 'WORKFLOW', path)
+    if accepted:
+        test_workflow_keeps_merge_checkout_and_shallow_history()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            test_workflow_keeps_merge_checkout_and_shallow_history()
 
 
 @pytest.mark.parametrize('variant', ['flow-jobs', 'renamed-label'])
