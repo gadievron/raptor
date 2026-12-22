@@ -3122,6 +3122,20 @@ def callers_of(
         fn for (fn, _flag) in uncertain_pairs
         if fn not in definitive_set
     }
+    if len(target_tail) >= 4096:
+        # The existing import inverse index retains the actual long bound
+        # tail independently of the bounded uncertainty-tail storage. Reuse
+        # its candidate files and the existing factored file/function record;
+        # do not expand every long symbol across every function at build time.
+        lookup = _get_function_called_index(inventory)
+        files = inventory.get("files") or []
+        for file_index in lookup.files_by_token.get(target_tail, ()):
+            record = files[file_index]
+            if not _js_unbound_alias_could_have_tail(record, target_tail):
+                continue
+            entry = idx.masked_file_callers.get(record.get("path") or "")
+            if entry is not None:
+                uncertain_set.update(fn for fn in entry[1] if fn not in definitive_set)
 
     if isinstance(target, InternalFunction) and not target.definition_id:
         physical = [fn for fn in idx.definitions.get((target.file_path, target.name), ()) if not target.line or fn.line == target.line]
