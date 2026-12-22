@@ -1706,6 +1706,7 @@ def _get_or_build_index(
     # we read it here and combine with the function name to seed
     # ``qualified_to_internal``.
     file_packages: dict[str, str | None] = {}
+    java_declarations = {}
     for file_record in inventory.get("files", []):
         if not isinstance(file_record, dict):
             continue
