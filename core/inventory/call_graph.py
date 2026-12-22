@@ -802,6 +802,13 @@ class FileCallGraph:
     # include graph ("dual" is a query over includer-index +
     # this field, never a stored label).
     direct_access_guard: dict | None = None
+    # Additive per-call lexical-import bindings. Raw legacy observations are
+    # unchanged; only consumers supporting this sideband gain scoped identity.
+    scoped_import_calls: list[dict] = field(default_factory=list, kw_only=True)
+    scoped_import_loss: bool = field(default=False, kw_only=True)
+    python_definitions: list[dict] | None = field(default=None, kw_only=True)
+    python_private_methods: list[dict] | None = field(default=None, kw_only=True)
+    scoped_import_receipt: dict | None = field(default=None, kw_only=True)
 
     # Appended: older positional FileCallGraph construction retains its order.
     unresolved_calls: list[UnresolvedCallSite] = field(default_factory=list)
