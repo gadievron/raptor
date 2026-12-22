@@ -1397,6 +1397,38 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         # Checked JDK arithmetic throws on overflow; never wrap or return a
         # known value for that exceptional case. Operands bound work to int32.
         return result if _INT_MIN <= result <= _INT_MAX else _REFUSE
+    if method in {"toString", "toUnsignedString"} and obj.type == "identifier" and obj.text == b"Integer":
+        # One explicit-radix int32 representation domain. The existing
+        # String.toString arm remains unchanged for genuine String receivers.
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 2 or not all(_shift_left_is_int(arg) for arg in actual_args):
+            return _REFUSE
+        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+                        config_resolver, conduit_resolver, ext)
+                  for arg in actual_args]
+        if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX
+               for value in values):
+            return _REFUSE
+        value, radix = values
+        if not 2 <= radix <= 36:
+            return _REFUSE  # JDK defaults outside range are not this subset.
+        negative = method == "toString" and value < 0
+        magnitude = -value if negative else value
+        if method == "toUnsignedString":
+            magnitude = value & 0xFFFFFFFF
+        if magnitude == 0:
+            return "0"
+        digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+        result: list[str] = []
+        for _ in range(32):
+            magnitude, digit = divmod(magnitude, radix)
+            result.append(digits[digit])
+            if magnitude == 0:
+                return ("-" if negative else "") + "".join(reversed(result))
+        return _REFUSE
     if method in {"divideUnsigned", "remainderUnsigned"}:
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
             return _REFUSE
