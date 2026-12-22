@@ -243,6 +243,9 @@ class _FunctionRecord:
     # resolve through them (shadow guard).
     _local_bindings: frozenset[str] | None = None
     _nondef_local_bindings: frozenset[str] | None = None
+    # Private per-build proof cache. Empty means the closed parent refused.
+    _enclosing_direct_targets: dict[str, str] | None = None
+    _enclosing_direct_members: frozenset[int] | None = None
 
     def local_bindings(self) -> frozenset[str]:
         if self._local_bindings is None:
@@ -2351,6 +2354,79 @@ def _enclosing_function_chain(
     return candidates[0]
 
 
+def _closed_enclosing_direct_def(caller, name, records):
+    """Closed lexical sibling/self hint, never a general closure binder."""
+    parent_name, separator, _ = caller.qualified_name.rpartition(".")
+    if not separator or len(records.get(caller.qualified_name, ())) != 1:
+        return None
+    # Closure-visible bindings are preloaded separately from own-scope writes.
+    if name in caller.nondef_local_bindings():
+        return None
+    parents = records.get(parent_name, ())
+    if len(parents) != 1:
+        return None
+    parent = parents[0]
+    tree = parent.ast_node
+    function_types = (ast.FunctionDef, ast.AsyncFunctionDef)
+    if not isinstance(tree, function_types):
+        return None
+    if parent._enclosing_direct_members is None:
+        parent._enclosing_direct_members = frozenset(
+            id(child) for child in tree.body if isinstance(child, function_types)
+        )
+    if id(caller.ast_node) not in parent._enclosing_direct_members:
+        return None
+    if parent._enclosing_direct_targets is None:
+        # Compute once per parent record, including refusal. No call-site
+        # rescans of the parent subtree or target headers.
+        parent._enclosing_direct_targets = {}
+        definitions = []
+        for position, statement in enumerate(tree.body):
+            if isinstance(statement, function_types):
+                args = statement.args
+                if (statement.decorator_list or args.defaults
+                        or any(value is not None for value in args.kw_defaults)
+                        or statement.returns is not None
+                        or getattr(statement, "type_params", ())
+                        or any(arg.annotation is not None for arg in
+                               (*args.posonlyargs, *args.args, *args.kwonlyargs))
+                        or (args.vararg is not None and args.vararg.annotation is not None)
+                        or (args.kwarg is not None and args.kwarg.annotation is not None)):
+                    return None
+                definitions.append(statement)
+            elif isinstance(statement, ast.Pass):
+                continue
+            elif isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant) and isinstance(statement.value.value, str):
+                continue
+            elif (isinstance(statement, ast.Return)
+                  and position == len(tree.body) - 1
+                  and isinstance(statement.value, ast.Name)
+                  and any(child.name == statement.value.id for child in definitions)):
+                continue
+            else:
+                return None
+        call_names = set()
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Global, ast.Nonlocal, ast.ClassDef, ast.Lambda)):
+                return None
+            if isinstance(node, ast.Call):
+                if not isinstance(node.func, ast.Name):
+                    return None
+                call_names.add(node.func.id)
+        bindings = parent.nondef_local_bindings()
+        targets = {}
+        for definition in definitions:
+            target_name = definition.name
+            candidates = records.get(parent_name + "." + target_name, ())
+            if (target_name not in bindings
+                    and call_names <= {target_name}
+                    and len(candidates) == 1
+                    and candidates[0].ast_node is definition):
+                targets[target_name] = candidates[0].qualified_name
+        parent._enclosing_direct_targets = targets
+    return parent._enclosing_direct_targets.get(name)
+
+
 def _resolve_callee(
     chain: list[str],
     caller: _FunctionRecord | None,
@@ -2404,6 +2480,12 @@ def _resolve_callee(
                     # Keep the declaration nodes, but do not guess a callee.
                     return None
                 return nested
+        if caller is not None:
+            enclosing = _closed_enclosing_direct_def(
+                caller, name, function_records_by_name,
+            )
+            if enclosing is not None:
+                return enclosing
         if caller is not None and name in caller.local_bindings():
             # Locally rebound (and not the nested def handled above)
             # — the module-level entry is not the runtime callee.
