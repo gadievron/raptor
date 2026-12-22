@@ -99,12 +99,9 @@ def _read(relative: str) -> str:
 def test_ruff_rules_live_in_root_pyproject() -> None:
     config = tomllib.loads(_read("pyproject.toml"))
     assert config["tool"]["ruff"]["target-version"] == "py313"
-    assert config["tool"]["ruff"]["lint"]["select"] == [
-        "F401",
-        "F811",
-        "F821",
-        "F841",
-    ]
+    rules = config["tool"]["ruff"]["lint"]["select"]
+    assert isinstance(rules, list) and rules, "root Ruff rule selection must be explicit"
+    assert all(isinstance(rule, str) and rule.strip() for rule in rules)
 
 
 def test_lint_workflow_uses_ruff_config_instead_of_inline_rule_flags() -> None:
@@ -1432,6 +1429,22 @@ def test_ruff_command_contract_tracks_owners_not_population(monkeypatch, variant
         test_lint_workflow_uses_ruff_config_instead_of_inline_rule_flags()
 
 
+@pytest.mark.parametrize("rules", [
+    '["F401", "F811", "F821", "F841", "F822"]',
+    '["F841", "F821", "F811", "F401"]',
+    '[]',
+    '[""]',
+    '"F401"',
+])
+def test_ruff_root_rule_selection_has_one_policy_owner(monkeypatch, rules):
+    config = '[tool.ruff]\ntarget-version = "py313"\n[tool.ruff.lint]\nselect = ' + rules + '\n'
+    original_read = _read
+    monkeypatch.setitem(globals(), "_read", lambda path: config if path == "pyproject.toml" else original_read(path))
+    if rules in ('[]', '[""]', '"F401"'):
+        with pytest.raises(AssertionError):
+            test_ruff_rules_live_in_root_pyproject()
+    else:
+        test_ruff_rules_live_in_root_pyproject()
 
 
 
