@@ -1815,7 +1815,7 @@ def _get_or_build_index(
             # narrow by hierarchy; other unresolved chains carry
             # ``receiver_class=None`` and remain fully over-
             # inclusive.
-            receiver_class = call.get("receiver_class")
+            receiver_class = None if binding_unproved else call.get("receiver_class")
             idx.method_match.setdefault(tail, set()).add(
                 (caller_node, receiver_class),
             )
