@@ -440,6 +440,71 @@ def _python_default_call_owners(content: str) -> tuple[tuple[int, int, int], ...
     return tuple(sorted(rows))
 
 
+# Anonymous bodies keep the graph's enclosing named caller, but cannot
+# establish that named body's direct call links. Bound retained call rows.
+_PYTHON_DEFERRED_CALL_SCOPE_CAP = 2000
+
+
+@lru_cache(maxsize=8)
+def _python_deferred_call_owners(content: str) -> tuple[tuple[int, int, int], ...] | None:
+    """Deferred call rows and affected named spans; never execution evidence.
+
+    Lambda defaults and a generator's first iterable keep their surrounding
+    context. Generator bodies, filters and later iterables are deferred. Rows
+    are line-only, so a mixed eager/deferred row cannot supply ownership.
+    """
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(content)
+        pending = [(tree, None, False)]
+        rows: set[tuple[int, int, int]] = set()
+
+        def add(children, owner, deferred):
+            pending.extend((child, owner, deferred) for child in children)
+
+        while pending:
+            node, owner, deferred = pending.pop()
+            if isinstance(node, ast.Call) and deferred:
+                lo, hi = owner if owner is not None else (0, 0)
+                rows.add((node.lineno, lo, hi))
+                if len(rows) > _PYTHON_DEFERRED_CALL_SCOPE_CAP:
+                    return None
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                end = getattr(node, "end_lineno", None)
+                if type(end) is not int or end < node.lineno:
+                    return None
+                current = (node.lineno, end)
+                # Match original visitor ownership: decorators precede push.
+                add(node.decorator_list, owner, deferred)
+                for name, value in ast.iter_fields(node):
+                    if name == "decorator_list":
+                        continue
+                    if isinstance(value, ast.AST):
+                        children = (value,)
+                    elif isinstance(value, list):
+                        children = (item for item in value if isinstance(item, ast.AST))
+                    else:
+                        continue
+                    add(children, current, deferred)
+                continue
+            if isinstance(node, ast.Lambda):
+                add((node.args,), owner, deferred)
+                add((node.body,), owner, True)
+                continue
+            if isinstance(node, ast.GeneratorExp):
+                add((node.elt,), owner, True)
+                for index, generator in enumerate(node.generators):
+                    add((generator.target,), owner, True)
+                    add(generator.ifs, owner, True)
+                    add((generator.iter,), owner, deferred if index == 0 else True)
+                continue
+            add(ast.iter_child_nodes(node), owner, deferred)
+        return tuple(sorted(rows))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+
+
 def _same_python_function_span(content: str, left: int, right: int) -> bool:
     """Require one innermost definition behind equal Python caller names.
 
@@ -925,9 +990,11 @@ def validate_structurally(
                         # Rejected/unknown ownership is not absence evidence.
                         link_attribution_resolved = False
                     default_owners = _python_default_call_owners(content)
-                    if default_owners is None:
+                    deferred_owners = _python_deferred_call_owners(content)
+                    if default_owners is None or deferred_owners is None:
                         default_endpoint_unknown = True
                     else:
+                        default_owners = (*default_owners, *deferred_owners)
                         default_lines = {at for at, _lo, _hi in default_owners}
                         default_endpoint_unknown = line in default_lines or next_line in default_lines
                         removed_lines = {call.line for call in endpoint_calls
@@ -942,8 +1009,8 @@ def validate_structurally(
                                 or (lo > 0 and (lo <= line <= hi or lo <= next_line <= hi)))
                                for at, lo, hi in default_owners):
                             link_attribution_resolved = False
-                        # Do not let a default observation stand in for a body
-                        # call, including an inseparable same-line body call.
+                        # Defaults and deferred anonymous bodies cannot prove
+                        # named-body links, including inseparable same-line rows.
                         endpoint_calls = [call for call in endpoint_calls
                                           if call.line not in default_lines]
                     link_graph = replace(graph, calls=endpoint_calls)
