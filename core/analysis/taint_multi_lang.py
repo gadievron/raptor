@@ -178,7 +178,7 @@ _GO_RECEIVER_TYPE_ARGS = (
 )
 
 _GO_FUNC = re.compile(
-    r"func\s+(?:\(\s*\w+\s+\*?\w+"
+    r"func\s+(?:\(\s*(?:\w+\s+)?\*?\w+"
     rf"(?:\s*{_GO_RECEIVER_TYPE_ARGS})?\s*\)\s+)?(?!func\b)(\w+)\s*\(([^)]{{0,400}})\)"
 )
 
