@@ -1928,6 +1928,40 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         # Java line gets one LF; empty input has no lines/output.
         prefix = " " * max(amount, 0)
         return "".join(prefix + text[start:end] + "\n" for start, end in records)
+    if (method == "valueOf"
+            and _indexed_static_receiver_clear(node, obj, args_node, ext, "String")):
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) == 1 and actual_args[0].type == "method_invocation":
+            terminal = actual_args[0]
+            terminal_name = terminal.child_by_field_name("name")
+            terminal_args = terminal.child_by_field_name("arguments")
+            stream = terminal.child_by_field_name("object")
+            if (terminal_name is not None and terminal_name.text == b"sum"
+                    and terminal_args is not None and not terminal_args.has_error
+                    and not [arg for arg in terminal_args.named_children
+                             if arg.type not in {"line_comment", "block_comment"}]
+                    and stream is not None and stream.type == "method_invocation"):
+                stream_name = stream.child_by_field_name("name")
+                stream_args = stream.child_by_field_name("arguments")
+                literal = stream.child_by_field_name("object")
+                if (stream_name is not None and stream_name.text == b"chars"
+                        and stream_args is not None and not stream_args.has_error
+                        and not [arg for arg in stream_args.named_children
+                                 if arg.type not in {"line_comment", "block_comment"}]
+                        and literal is not None and literal.type == "string_literal"
+                        and not literal.has_error):
+                    text = _fold(literal, resolve_name, depth + 1, array_resolver,
+                                 config_resolver, conduit_resolver, ext)
+                    if type(text) is not str or len(text) > 4096 or not text.isascii():
+                        return _REFUSE
+                    # ASCII is one UTF-16 unit per character. The complete
+                    # reduction is <=4096*127=520192, so int sum cannot wrap.
+                    total = 0
+                    for character in text:
+                        total += ord(character)
+                    return str(total)  # No Stream/int terminal scalar exported.
+        # Unrecognized shapes retain every original valueOf path below.
     if method == "requireNonNull":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
             return _REFUSE
