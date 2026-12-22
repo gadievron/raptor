@@ -1666,12 +1666,58 @@ class LuaExtractor:
             i += 1
         return ''.join(out)
 
+    @classmethod
+    def _leading_comment_header_lines(cls, content: str) -> list[str] | None:
+        """Mask only a bounded, closed long-comment prefix for headers.
+
+        After the first code/unknown token, the legacy scanner is unchanged.
+        No quote, long-string, nested-comment or whole-file lexical proof.
+        """
+        if len(content) > 64 * 1024:
+            return None
+        pos = 0
+        ranges: list[tuple[int, int]] = []
+        for _ in range(256):
+            while pos < len(content) and content[pos] in " \t\r\n":
+                pos += 1
+            if not content.startswith("--", pos):
+                break
+            opener = cls._LONG_COMMENT_OPEN.match(content, pos)
+            if opener is None:
+                newline = content.find("\n", pos)
+                if newline < 0:
+                    break
+                pos = newline + 1
+                continue
+            close = "]" + opener.group(1) + "]"
+            stop = content.find(close, opener.end())
+            if stop < 0:
+                return None
+            # Nested-looking comment delimiters are outside this closed
+            # admission domain, even though Lua itself does not nest them.
+            if cls._LONG_COMMENT_OPEN.search(content, opener.end(), stop):
+                return None
+            end = stop + len(close)
+            ranges.append((pos, end))
+            pos = end
+        else:
+            return None
+        if not ranges:
+            return None
+        masked = list(content)
+        for start, end in ranges:
+            for i in range(start, end):
+                if masked[i] not in "\r\n":
+                    masked[i] = " "
+        return "".join(masked).split("\n")
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
         functions: list[FunctionInfo] = []
         seen: set = set()
 
-        for i, raw_line in enumerate(lines, 1):
+        header_lines = self._leading_comment_header_lines(content)
+        for i, raw_line in enumerate(lines if header_lines is None else header_lines, 1):
             line = raw_line.strip()
             if line.startswith('--'):
                 continue
