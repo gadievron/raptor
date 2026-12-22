@@ -5227,8 +5227,9 @@ def check_integer_narrowing(
                 # not the unrestricted source variable queried below. Admit only
                 # small decimal integer literals with standard suffixes; other
                 # expressions retain the existing diagnostic behavior.
+                mask_operator = r"(?:&|\bbitand\b)" if language == "cpp" else "&"
                 mask = re.fullmatch(
-                    rf"{re.escape(src_var)}\s*&\s*(0|[1-9][0-9]{{0,19}})"
+                    rf"{re.escape(src_var)}\s*{mask_operator}\s*(0|[1-9][0-9]{{0,19}})"
                     r"(?:[uU](?:[lL]|ll|LL)?|(?:[lL]|ll|LL)[uU]?)?",
                     rhs.strip(),
                 )
