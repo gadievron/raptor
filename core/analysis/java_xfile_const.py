@@ -677,7 +677,8 @@ class XFileConst:
                     stmts = [c for c in (body.children if body else ())
                              if c.is_named and c.type not in {"line_comment", "block_comment"}]
                     if len(stmts) == 1 and stmts[0].type == "return_statement":
-                        exprs = [c for c in stmts[0].children if c.is_named]
+                        exprs = [c for c in stmts[0].children
+                                 if c.is_named and c.type not in {"line_comment", "block_comment"}]
                         if len(exprs) == 1:
                             names = _method_parameter_names(decls[0])
                             if names is not None and context is not None:
