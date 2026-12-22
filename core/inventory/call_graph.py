@@ -3623,9 +3623,19 @@ class _JavaCallGraph:
             saved_locals = self._local_types
             self._local_types = self._collect_param_types(
                 self._first_child_of_type(node, (self._FORMAL_PARAMS,)))
+            own_bindings = self._formal_names(
+                self._first_child_of_type(node, (self._FORMAL_PARAMS,)))
+            body = node.child_by_field_name("body")
             try:
                 for child in node.children:
-                    yield child
+                    if child == body:
+                        self._formal_bindings.append(own_bindings)
+                        try:
+                            yield child
+                        finally:
+                            self._formal_bindings.pop()
+                    else:
+                        yield child
             finally:
                 self._enclosing.pop()
                 self._local_types = saved_locals
@@ -3643,9 +3653,19 @@ class _JavaCallGraph:
             saved_locals = self._local_types
             self._local_types = self._collect_param_types(
                 self._first_child_of_type(node, (self._FORMAL_PARAMS,)))
+            own_bindings = self._formal_names(
+                self._first_child_of_type(node, (self._FORMAL_PARAMS,)))
+            body = node.child_by_field_name("body")
             try:
                 for child in node.children:
-                    yield child
+                    if child == body:
+                        self._formal_bindings.append(own_bindings)
+                        try:
+                            yield child
+                        finally:
+                            self._formal_bindings.pop()
+                    else:
+                        yield child
             finally:
                 self._enclosing.pop()
                 self._local_types = saved_locals
@@ -3839,6 +3859,50 @@ class _JavaCallGraph:
             )
             return self._type_name(base)
         return None  # primitives (integral_type/void_type/…) — no dispatch
+
+    def _formal_names(self, params_node) -> set[str] | None:
+        """Negative imported-root evidence only, not a Java value/type binder."""
+        if params_node is None or len(self._formal_bindings) >= 64:
+            return None
+        # A recovered identifier can omit a Unicode escape that still lives
+        # in its original formal container. Admit the complete raw frame,
+        # not only the recovered name field. Check geometry BEFORE Node.text
+        # copies source bytes; oversized/unverified frames remain unknown.
+        start, end = params_node.start_byte, params_node.end_byte
+        if (type(start) is not int or type(end) is not int
+                or start < 0 or end < start or end - start > 64 * 1024):
+            return None
+        raw = params_node.text
+        if (not isinstance(raw, bytes) or len(raw) != end - start
+                or b"\\u" in raw):
+            return None  # no Java Unicode-preprocessing/binding proof
+        names: set[str] = set()
+        for count, param in enumerate(params_node.named_children):
+            if count >= 2000:
+                return None
+            if param.type in ("line_comment", "block_comment", "receiver_parameter"):
+                continue
+            if param.type not in (self._FORMAL_PARAM, self._SPREAD_PARAM):
+                return None
+            name = param.child_by_field_name("name")
+            if name is None and param.type == self._SPREAD_PARAM:
+                decl = self._first_child_of_type(param, (self._VAR_DECLARATOR,))
+                name = decl.child_by_field_name("name") if decl is not None else None
+            if name is None or name.type != self._IDENT:
+                return None
+            text = name.text.decode("utf-8", errors="replace")
+            if not text or "\\" in text:
+                return None  # raw Unicode preprocessing cannot prove absence
+            names.add(text)
+        if sum(len(frame) for frame in self._formal_bindings if frame is not None) + len(names) > 2000:
+            return None
+        return names
+
+    def _formal_import_root_unproved(self, chain: list[str]) -> bool:
+        if (len(chain) < 2 or chain[0] not in self.graph.imports
+                or not self._formal_bindings):
+            return False
+        return any(frame is None or chain[0] in frame for frame in self._formal_bindings)
 
     def _collect_param_types(self, params_node) -> dict[str, str]:
         """``name → declared type`` for a ``formal_parameters`` node."""

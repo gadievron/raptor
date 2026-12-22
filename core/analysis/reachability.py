@@ -530,9 +530,18 @@ def _js_formal_root_unbound(file_record, call) -> bool:
             and call.get("receiver_unbound", False) is not False)
 
 
+def _java_formal_import_root_unbound(file_record, call) -> bool:
+    """A Java formal value cannot prove the identically named type import."""
+    chain = call.get("chain")
+    return (file_record.get("language") == "java" and isinstance(chain, list)
+            and len(chain) >= 2
+            and call.get("receiver_unbound", False) is not False)
+
+
 def _import_root_unproved(file_record, call) -> bool:
     return (_go_receiver_unbound(file_record, call)
-            or _js_formal_root_unbound(file_record, call))
+            or _js_formal_root_unbound(file_record, call)
+            or _java_formal_import_root_unbound(file_record, call))
 
 
 def _unbound_import_tails(file_record) -> set[str]:
