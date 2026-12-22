@@ -59,6 +59,8 @@ try:
         file_in_fast_tier,
         file_matches_tier,
         is_test_file,
+        helper_reference_inputs,
+        with_helper_references,
         resolve_test_drivers,
         with_private_test_drivers,
         script_reference_seeds,
@@ -403,7 +405,11 @@ def main() -> int:
         reverse_graph, parse_failures = cached
         cache_status = "hit"
     else:
-        reverse_graph, parse_failures = build_graph(all_py, repo)
+        helpers, references = helper_reference_inputs(all_py)
+        reverse_graph, parse_failures = build_graph(
+            all_py, repo, literal_references=references or None,
+        )
+        reverse_graph = with_helper_references(reverse_graph, helpers, references)
         if cache_file is not None:
             _save_graph_cache(
                 cache_file, fingerprint, reverse_graph, parse_failures,

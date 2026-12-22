@@ -1398,8 +1398,24 @@ def main() -> int:
 
 
 
+def helper_reference_inputs(all_py):
+    """Derive standalone test-helper references for the existing AST walk."""
+    helpers = [path for path in all_py if "tests" in path.parts
+               and not is_test_file(path)
+               and path.name not in {"__init__.py", "conftest.py"}]
+    references = {literal: set() for path in helpers
+                  for literal in (str(path), path.name)}
+    return helpers, references
 
 
+def with_helper_references(reverse_graph, helpers, references):
+    """Keep filename-launched dependencies alongside ordinary import edges."""
+    graph = dict(reverse_graph)
+    for helper in helpers:
+        consumers = references.get(str(helper), set()) | references.get(helper.name, set())
+        if consumers:
+            graph[helper] = set(reverse_graph.get(helper, ())) | consumers
+    return graph
 
 
 
