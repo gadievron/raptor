@@ -67,6 +67,14 @@ def named_step(source, name):
     return matches[0]
 
 
+def pinned_action_step(source, action):
+    """Select the unique action owner, independent of its display label."""
+    owners = [item for item in steps(source) if isinstance(item.get('uses'), str)
+              and (item['uses'] == action or item['uses'].startswith(action + '@'))]
+    assert len(owners) == 1, f'missing or ambiguous setup action: {action}'
+    owner = owners[0]
+    assert re.fullmatch(re.escape(action) + r'@[0-9a-f]{40}', owner['uses']), f'setup action must have one immutable literal reference: {action}'
+    return owner
 
 
 def script(body):
@@ -618,6 +626,41 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
 
 
 
+@pytest.mark.parametrize('variant,accepted', [
+    ('original-title', True), ('renamed-title', True), ('unnamed', True),
+    ('quoted-ref', True), ('wrong-action', False), ('tag-ref', False),
+    ('ambiguous-action', False), ('missing-input', False), ('missing-action', False),
+])
+def test_semgrep_cache_guard_uses_action_owner_not_display_label(tmp_path, monkeypatch, variant, accepted):
+    reference = 'astral-sh/setup-uv@' + 'a' * 40
+    if variant == 'wrong-action':
+        reference = 'actions/setup-python@' + 'a' * 40
+    elif variant == 'tag-ref':
+        reference = 'astral-sh/setup-uv@v10'
+    elif variant == 'quoted-ref':
+        reference = repr(reference)
+    title = 'Prepare tool download cache' if variant == 'renamed-title' else 'Install uv'
+    setup = ('      - uses: ' + reference + '\n' if variant == 'unnamed'
+             else '      - name: ' + title + '\n        uses: ' + reference + '\n')
+    dependencies = ['uv.lock', 'pyproject.toml', 'uv.toml', PIN]
+    if variant == 'missing-input':
+        dependencies.remove('uv.toml')
+    setup += '        with:\n          cache-dependency-glob: |\n' + ''.join('            ' + name + '\n' for name in dependencies)
+    if variant == 'missing-action':
+        setup = ''
+    elif variant == 'ambiguous-action':
+        setup += '      - name: Later uv setup\n        uses: astral-sh/setup-uv@v10\n'
+    install = ('      - name: Install standalone Semgrep\n        run: |\n'
+               '          uv tool install "$(cat ' + PIN + ')"\n')
+    workflow = tmp_path / '.github/workflows/owned.yml'
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text('jobs:\n  owned:\n    steps:\n' + setup + install)
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    if accepted:
+        test_all_semgrep_installers_use_the_pin_and_include_it_in_download_cache_inputs()
+    else:
+        with pytest.raises(AssertionError):
+            test_all_semgrep_installers_use_the_pin_and_include_it_in_download_cache_inputs()
 
 
 
