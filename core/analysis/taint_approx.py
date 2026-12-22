@@ -276,8 +276,17 @@ def _extract_params(fn_node) -> list[str]:
     for c in decl.children:  # type: ignore[union-attr]
         if c.type == _PARAMETER_LIST:
             for pc in c.children:
-                if pc.type == _PARAMETER_DECLARATION:
-                    name = _param_name(pc)
+                if pc.type in (_PARAMETER_DECLARATION, "optional_parameter_declaration"):
+                    if pc.type == "optional_parameter_declaration":
+                        # The default expression is not the declared name.
+                        # Admit only the direct scalar-name shape here; other
+                        # declarators still hold their positional slot below.
+                        declarator = pc.child_by_field_name("declarator")
+                        name = (declarator.text.decode("utf-8", errors="replace")
+                                if declarator is not None
+                                and declarator.type == _IDENTIFIER else None)
+                    else:
+                        name = _param_name(pc)
                     if name:
                         params.append(name)
                     elif pc.text != b"void":
