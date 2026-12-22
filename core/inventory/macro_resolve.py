@@ -352,7 +352,7 @@ def build_macro_table(target_path: Path) -> dict[str, tuple[str, str]]:
                     continue
             except OSError:
                 continue
-            text = text.replace("\\\n", " ")
+            text = text.replace("\\\n", "")
             for m in _iter_macro_definitions(text):
                 name = m.group(1)
                 params = m.group(2) or ""
