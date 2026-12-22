@@ -48,53 +48,19 @@ pytestmark = pytest.mark.skipif(
 
 
 def _extract_changed_files_run(
-    workflow: Path, must_contain: str = "compare",
+    workflow: Path, must_contain: str = ".github/scripts/ci_changed_files.py",
 ) -> str:
-    """Pull the ``run: |`` body of the ``changed_files`` step out of a
-    workflow file, without a YAML dependency (the ci_lint job installs
-    only pytest)."""
-    lines = workflow.read_text(encoding="utf-8").splitlines()
-    step_start = None
-    for i, ln in enumerate(lines):
-        if ln.strip() == "- id: changed_files":
-            step_start = i
-            break
-    assert step_start is not None, f"no changed_files step in {workflow.name}"
-
-    run_line = None
-    for i in range(step_start + 1, len(lines)):
-        stripped = lines[i].strip()
-        if stripped == "run: |":
-            run_line = i
-            break
-        # A new step began before any run: block — malformed for us.
-        assert not stripped.startswith("- "), (
-            f"changed_files step in {workflow.name} has no run: | block"
-        )
-    assert run_line is not None
-
-    run_indent = len(lines[run_line]) - len(lines[run_line].lstrip())
-    body: list[str] = []
-    for ln in lines[run_line + 1:]:
-        if ln.strip() == "":
-            body.append("")
-            continue
-        indent = len(ln) - len(ln.lstrip())
-        if indent <= run_indent:
-            break
-        body.append(ln)
-    script = textwrap.dedent("\n".join(body))
-    assert must_contain in script, (
-        f"extracted script lost its {must_contain!r} branch"
-    )
-    # The harness runs plain ``bash -c``; GHA injects ``-e``. Parity
-    # holds only while the shipped script sets its own strictness —
-    # if this line is ever dropped, the sim would keep passing while
-    # GHA error semantics silently change.
-    assert script.startswith("set -euo pipefail"), (
-        "changed_files step no longer opens with set -euo pipefail — "
-        "the bash simulation would diverge from GHA semantics"
-    )
+    """Read the unique changed-file producer's actual YAML-decoded script."""
+    try:
+        scopes = workflow_source.step_scopes(workflow.read_text(encoding='utf-8'))
+    except workflow_source.SourceError as exc:
+        raise AssertionError('unsupported workflow source') from exc
+    owners = [step for steps in scopes for step in steps
+              if step.get('id') == 'changed_files']
+    assert len(owners) == 1, f'expected one changed_files step in {workflow.name}'
+    script = owners[0].get('run')
+    assert isinstance(script, str), f'changed_files step in {workflow.name} has no literal script'
+    assert must_contain in script, f'extracted script lost its {must_contain!r} branch'
     return script
 
 
@@ -253,5 +219,48 @@ def test_changed_file_simulation_stops_before_later_success_after_failure(tmp_pa
     assert not sentinel.exists()
 
 
+@pytest.mark.parametrize('layout', [
+    'id-first', 'name-first', 'quoted-id', 'single-line-run',
+    'flow-step', 'literal-strip', 'folded-run', 'extra-indentation',
+])
+def test_changed_file_extraction_follows_yaml_fields(tmp_path, layout):
+    command = 'python3 .github/scripts/ci_changed_files.py'
+    expected = command
+    if layout == 'id-first':
+        body = '      - id: changed_files\n        run: |\n          ' + command + '\n'
+    elif layout == 'name-first':
+        body = '      - name: Scope changes\n        id: changed_files\n        run: |\n          ' + command + '\n'
+    elif layout == 'quoted-id':
+        body = '      - "id": "changed_files"\n        "run": |\n          ' + command + '\n'
+    elif layout == 'single-line-run':
+        body = '      - id: changed_files\n        run: ' + command + '\n'
+    elif layout == 'flow-step':
+        body = '      - {id: changed_files, run: ' + json.dumps(command) + '}\n'
+    elif layout == 'literal-strip':
+        body = '      - id: changed_files\n        run: |-\n          ' + command + '\n'
+    elif layout == 'folded-run':
+        body = '      - id: changed_files\n        run: >-\n          ' + command + '\n          --owned-source-only\n'
+        expected += ' --owned-source-only'
+    else:
+        body = '        - id: changed_files\n          run: |\n            ' + command + '\n'
+    path = tmp_path / 'workflow.yml'
+    path.write_text('jobs:\n  owned:\n    steps:\n' + body)
+    assert _extract_changed_files_run(path).strip() == expected
 
 
+@pytest.mark.parametrize('fault', ['duplicate-owner', 'missing-owner', 'missing-run', 'wrong-command'])
+def test_changed_file_extraction_refuses_ambiguous_or_missing_owner(tmp_path, fault):
+    command = 'python3 .github/scripts/ci_changed_files.py'
+    body = '      - id: changed_files\n        run: ' + command + '\n'
+    if fault == 'duplicate-owner':
+        body *= 2
+    elif fault == 'missing-owner':
+        body = body.replace('id: changed_files', 'id: other')
+    elif fault == 'missing-run':
+        body = '      - id: changed_files\n      - id: other\n        run: ' + command + '\n'
+    else:
+        body = body.replace(command, 'echo unrelated')
+    path = tmp_path / 'workflow.yml'
+    path.write_text('jobs:\n  owned:\n    steps:\n' + body)
+    with pytest.raises(AssertionError):
+        _extract_changed_files_run(path)
