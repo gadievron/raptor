@@ -2156,7 +2156,7 @@ class PerlExtractor:
 
     _SUB_RE = re.compile(
         r'^\s*sub\s+([A-Za-z_]\w*+(?:::[A-Za-z_]\w*+)*+)'
-        r"(?![\w']|::)"
+        r'(?=$|[\s({;#]|:(?!:))'
     )
 
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
