@@ -1902,6 +1902,15 @@ def _get_or_build_index(
             else:
                 caller_node = _resolve_caller(idx, path, caller_name, line)
             if caller_node is None:
+                if caller_name and path.endswith((".py", ".pyi")):
+                    possible_callers = idx.definitions.get((path, caller_name), ())
+                    if possible_callers:
+                        # Keep the observed site unresolved, not silently absent.
+                        caller_scope_tails.add(chain[-1])
+                        for possible in possible_callers:
+                            idx.uncertain_callees.setdefault(possible, set()).add(
+                                ".".join(chain),
+                            )
                 # Module-level call OR enclosing function not in the
                 # inventory's items (rare; could happen for code
                 # extracted from a file the items pass skipped).
