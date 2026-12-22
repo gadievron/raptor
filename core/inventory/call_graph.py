@@ -1646,11 +1646,26 @@ class _PythonCallGraph(ast.NodeVisitor):
                 "args", "body", "returns", "type_comment", "type_params",
             ):
                 child = getattr(node, child_name, None)
-                if isinstance(child, list):
-                    for item in child:
-                        self.visit(item)
-                elif child is not None and hasattr(child, "_fields"):
-                    self.visit(child)
+                if child_name == "body":
+                    self._import_frames.append(_python_import_frame(node, len(self._enclosing)))
+                    self._receiver_frames.append(_python_receiver_frame(
+                        node, len(self._enclosing), receiver_method,
+                        id(node) in self._named_receiver_methods, method_context))
+                annotation_header = child_name in {"returns", "type_params"}
+                if annotation_header:
+                    self._implicit_depth += 1
+                try:
+                    if isinstance(child, list):
+                        for item in child:
+                            self.visit(item)
+                    elif child is not None and hasattr(child, "_fields"):
+                        self.visit(child)
+                finally:
+                    if annotation_header:
+                        self._implicit_depth -= 1
+                    if child_name == "body":
+                        self._import_frames.pop()
+                        self._receiver_frames.pop()
         finally:
             self._enclosing.pop()
 
