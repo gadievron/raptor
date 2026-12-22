@@ -334,6 +334,28 @@ def extract_dataflow_path(
     return primary
 
 
+def _offset_fields(region: Any) -> dict[str, int]:
+    """Retain opaque primary offset anchors; never convert coordinate units.
+
+    Offsets are zero-based, so explicit zero is meaningful. A length alone
+    has no anchor. Strict integers prevent booleans and malformed values
+    from manufacturing a location. This is identity bookkeeping only, not
+    support for offset-based source slicing or validation of a whole region.
+    """
+    region = _as_dict(region)
+    fields: dict[str, int] = {}
+    for offset_name, length_name in (("byteOffset", "byteLength"),
+                                     ("charOffset", "charLength")):
+        offset = region.get(offset_name)
+        if type(offset) is not int or offset < 0:
+            continue
+        fields[offset_name] = offset
+        length = region.get(length_name)
+        if type(length) is int and length >= 0:
+            fields[length_name] = length
+    return fields
+
+
 def deduplicate_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Retain distinct tool evidence and collapse repeated reports.
 
@@ -374,6 +396,10 @@ def deduplicate_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]
         if finding.get("columnKind") == "unicodeCodePoints":
             identity += ("columnKind", "unicodeCodePoints")
         return identity
+
+    def offset_identity(finding):
+        fields = _offset_fields(finding)
+        return ("offsets", tuple(fields.items())) if fields else ()
 
     owners: dict[str, tuple] = {}
     collisions: set[str] = set()
@@ -432,6 +458,7 @@ def deduplicate_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]
             finding.get("rule_id"),
             fid,
             *column_identity(finding),
+            *offset_identity(finding),
         )
         if isinstance(fid, str) and fid:
             if owners.setdefault(fid, fp) != fp:
@@ -458,7 +485,7 @@ def deduplicate_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]
     def source_key(finding):
         return (finding["finding_id"], finding_scope(finding), finding.get("file"),
                 finding.get("startLine"), finding.get("endLine"), finding.get("rule_id"),
-                *column_identity(finding))
+                *column_identity(finding), *offset_identity(finding))
 
     sources = {source_key(finding) for finding in unique
                if isinstance(finding.get("finding_id"), str)
@@ -556,6 +583,9 @@ def _result_key(
     native_id = _as_dict(result.get("fingerprints")).get("matchBasedId/v1")
     if isinstance(native_id, str) and native_id and native_id != rule_id:
         key += ("matchBasedId/v1", native_id)
+    offsets = _offset_fields(region)
+    if offsets:
+        key += ("offsets", tuple(offsets.items()))
     return key
 
 
@@ -1925,6 +1955,7 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                     columns[field] = column
 
             codepoint_primary = codepoint_columns and bool(columns)
+            offsets = _offset_fields(region)
             file_uri = uri_resolver.resolve(artifact)
 
             # finding_id resolution:
@@ -1966,7 +1997,14 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                 # rule-only key would re-introduce the collision,
                 # so fall through to the content sha instead.
                 if any(key[1:]):
-                    if codepoint_primary:
+                    if offsets:
+                        # Opaque offset units are retained, never mapped to line
+                        # or column coordinates. This frame is disjoint from
+                        # legacy keys and the recognized column-unit frame.
+                        identity = json.dumps(["raptor.offsetLocation.v1",
+                                              "unicodeCodePoints" if codepoint_primary else None,
+                                              key], ensure_ascii=True, separators=(",", ":"))
+                    elif codepoint_primary:
                         # A versioned three-item frame is disjoint from legacy
                         # six-plus-item key arrays, US joins and object fallbacks.
                         identity = json.dumps(["raptor.columnKind.v1", "unicodeCodePoints", key],
@@ -2085,6 +2123,7 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                     "startLine": _coerce_line(region.get("startLine")),
                     "endLine": _coerce_line(region.get("endLine")),
                     **columns,
+                    **offsets,
                     "snippet": snippet,
                     "level": level,
                     "cwe_id": _extract_cwe_from_rule(result) or rule_cwe,
