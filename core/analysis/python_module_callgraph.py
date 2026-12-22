@@ -2491,14 +2491,18 @@ def _class_body_shadowed_calls(tree):
                 for target in node.targets:
                     names.update(target_names(target))
                 pending.append(("delete", names, roots, readonly))
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                # Explicit imports bind class roots, never positive callees.
+                names = {alias.asname or alias.name.split(".", 1)[0]
+                         for alias in node.names if alias.name != "*"}
+                pending.append(("bind", names, roots, readonly))
             elif isinstance(node, ast.TypeAlias):
                 # Alias value/type parameters use their own deferred frame.
                 pending.extend(("visit", child, None, False) for child in
                                reversed(tuple(ast.iter_child_nodes(node))))
                 continue
-            elif isinstance(node, (ast.Import, ast.ImportFrom, ast.AugAssign,
-                                   ast.NamedExpr)):
-                # No new import/value/type-alias binder is introduced.
+            elif isinstance(node, (ast.AugAssign, ast.NamedExpr)):
+                # No new value/type-alias binder is introduced.
                 readonly = True
             elif isinstance(node, ast.stmt) and not isinstance(node, (ast.Expr, ast.Pass)):
                 readonly = True
