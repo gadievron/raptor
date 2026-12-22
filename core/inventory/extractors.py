@@ -2794,6 +2794,65 @@ class RubyExtractor:
                 found.append(FunctionInfo(name=name, line_start=i, signature=f"def {name}"))
         return found
 
+    _LITERAL_HEREDOC_OPEN = re.compile(
+        r"^[ \t]*([a-z_][A-Za-z0-9_]{0,127})[ \t]*=[ \t]*"
+        r"<<'([A-Za-z_][A-Za-z0-9_]{0,63})'[ \t]*(?:#.*)?$"
+    )
+    _HEREDOC_RESERVED = frozenset({
+        "alias", "and", "begin", "break", "case", "class", "def", "defined",
+        "do", "else", "elsif", "end", "ensure", "false", "for", "if", "in",
+        "module", "next", "nil", "not", "or", "redo", "rescue", "retry",
+        "return", "self", "super", "then", "true", "undef", "unless",
+        "until", "when", "while", "yield",
+    })
+
+    @classmethod
+    def _literal_heredoc_header_lines(cls, content: str) -> list[str] | None:
+        """Blank one proved single-quoted heredoc, or preserve all legacy text.
+
+        Only a standalone local assignment and exact column-zero terminator
+        are admitted. Outside that literal, unsupported lexical markers
+        decline the whole filter. No interpolation or general Ruby lexer.
+        """
+        if (len(content) > cls._OPERATOR_SOURCE_CAP
+                or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
+            return None
+        lines = content.split('\n')
+        masked = list(lines)
+        seen = False
+        at = 0
+        while at < len(lines):
+            raw = lines[at]
+            line = raw.removesuffix('\r')
+            if len(line) > cls._OPERATOR_LINE_CAP or '\r' in line:
+                return None
+            opener = cls._LITERAL_HEREDOC_OPEN.match(line)
+            if opener is not None:
+                if seen or opener.group(1) in cls._HEREDOC_RESERVED:
+                    return None
+                seen = True
+                label = opener.group(2)
+                at += 1
+                while at < len(lines):
+                    body = lines[at].removesuffix('\r')
+                    if len(body) > cls._OPERATOR_LINE_CAP or '\r' in body:
+                        return None
+                    masked[at] = ''
+                    if body == label:
+                        break
+                    at += 1
+                if at == len(lines):
+                    return None
+            else:
+                # With no admitted literal opener, '#' is a code comment;
+                # all other quote/regex/percent/heredoc contexts are unknown.
+                code = line.split('#', 1)[0]
+                if (code.lstrip(' \t').startswith(('=begin', '=end', '__END__'))
+                        or any(marker in code for marker in ("'", '"', '`', '/', '%', '<<', '\\'))):
+                    return None
+            at += 1
+        return masked if seen else None
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions: list[FunctionInfo] = []
         seen: set = set()
@@ -2810,7 +2869,8 @@ class RubyExtractor:
                     content = prefix
                     lines = lines[:offset]
                 break
-        for i, line in enumerate(lines, 1):  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
+        header_lines = self._literal_heredoc_header_lines(content)
+        for i, line in enumerate(lines if header_lines is None else header_lines, 1):  # unchanged physical LF rows
             if line.lstrip().startswith('#'):
                 continue
             m = self._DEF_RE.match(line)
