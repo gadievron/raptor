@@ -564,3 +564,62 @@ def test_codeql_key_wiring_uses_same_step_inputs_not_adjacent_lines(tmp_path, mo
             test_native_tool_cache_is_platform_scoped_refreshes_weekly_and_can_miss()
 
 
+@pytest.mark.parametrize('layout,accepted', [
+    ('reordered', True), ('ref-first', True), ('credentials-first', True),
+    ('comment-expression', True), ('credential-comment', True),
+    ('wrong-ref', False), ('computed-ref', False), ('wrong-credentials', False),
+    ('missing-ref', False), ('missing-credentials', False), ('decoy-ref', False),
+    ('decoy-credentials', False), ('all-env', False), ('duplicate-ref', False),
+    ('foreign-repository', False), ('credential-prefix', False),
+])
+def test_library_checkout_contract_binds_same_inputs_not_source_order(tmp_path, monkeypatch, layout, accepted):
+    source, pin = _owned_codeql_workflow(1)
+    repository = '          repository: github/codeql\n'
+    reference = '          ref: ' + pin + '\n'
+    credentials = '          persist-credentials: false\n'
+    normal = '        with:\n' + repository + reference + credentials
+    replacement = normal
+    if layout == 'reordered':
+        replacement = '        with:\n' + credentials + reference + repository
+    elif layout == 'ref-first':
+        replacement = '        with:\n' + reference + repository + credentials
+    elif layout == 'credentials-first':
+        replacement = '        with:\n' + credentials + repository + reference
+    elif layout == 'comment-expression':
+        source += '          # ref: ${{ steps.codeql_identity.outputs.libraries_ref }}\n'
+    elif layout == 'credential-comment':
+        replacement = normal.replace(credentials, credentials.rstrip() + ' # explicit false remains required\n')
+    elif layout == 'wrong-ref':
+        replacement = normal.replace(reference, '          ref: ' + '0' * 40 + '\n')
+    elif layout == 'computed-ref':
+        replacement = normal.replace(reference, '          ref: ${{ steps.codeql_identity.outputs.libraries_ref }}\n')
+    elif layout == 'wrong-credentials':
+        replacement = normal.replace(credentials, '          persist-credentials: true\n')
+    elif layout == 'missing-ref':
+        replacement = normal.replace(reference, '')
+    elif layout == 'missing-credentials':
+        replacement = normal.replace(credentials, '')
+    elif layout == 'decoy-ref':
+        replacement = '        with:\n' + repository + credentials + '        env:\n' + reference
+    elif layout == 'decoy-credentials':
+        replacement = '        with:\n' + repository + reference + '        env:\n' + credentials
+    elif layout == 'all-env':
+        replacement = '        env:\n' + repository + reference + credentials
+    elif layout == 'duplicate-ref':
+        replacement = normal.replace(reference, reference + '          ref: ' + '0' * 40 + '\n')
+    elif layout == 'foreign-repository':
+        replacement = normal.replace(repository, '          repository: example/owned\n')
+    else:
+        assert layout == 'credential-prefix'
+        replacement = normal.replace(credentials, '          persist-credentials: false-but-not-a-boolean\n')
+    assert normal in source
+    source = source.replace(normal, replacement, 1)
+    path = tmp_path / '.github/workflows/nightly.yml'
+    path.parent.mkdir(parents=True)
+    path.write_text(source)
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    if accepted:
+        test_native_tool_cache_is_platform_scoped_refreshes_weekly_and_can_miss()
+    else:
+        with pytest.raises(AssertionError):
+            test_native_tool_cache_is_platform_scoped_refreshes_weekly_and_can_miss()
