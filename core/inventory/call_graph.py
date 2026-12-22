@@ -1886,6 +1886,9 @@ class _PythonCallGraph(ast.NodeVisitor):
         # case is safe (``self.foo`` resolves on ``self``); longer
         # chains like ``self.x.foo`` route through an attribute of
         # unknown type and shouldn't drive narrowing.
+        candidate = self._named_receiver_candidate(chain)
+        receiver_unbound = self._receiver_unbound(chain)
+        receiver_parameter = candidate if not receiver_unbound else None
         receiver_class = None
         if (self._class_stack and not self._class_stack[-1].nested
                 and len(chain) == 2 and chain[0] in ("self", "cls")):
