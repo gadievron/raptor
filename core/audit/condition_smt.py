@@ -4643,6 +4643,7 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         rf"(?:{name}\s*\+\s*([1-9][0-9]{{0,4}})|([1-9][0-9]{{0,4}})\s*\+\s*{name})",
         rhs.strip(),
     )
+    byte_subtraction = re.fullmatch(rf"{name}\s*-\s*([1-9][0-9]{{0,4}})", rhs.strip())
     byte_complement = re.fullmatch(rf"~\s*{name}", rhs.strip())
     zero_product = re.fullmatch(
         rf"(?:{name}\s*\*\s*0|0\s*\*\s*{name})", rhs.strip(),
@@ -4652,7 +4653,7 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         if guards.language == "c" else None
     )
     if (selected is None and scaled is None and unsigned_arithmetic is None
-            and boolean_cast is None and unsigned_shift is None and zero_product is None and byte_product is None and byte_left_shift is None and byte_addition is None and byte_complement is None
+            and boolean_cast is None and unsigned_shift is None and zero_product is None and byte_product is None and byte_left_shift is None and byte_addition is None and byte_subtraction is None and byte_complement is None
             or not _first_scalar_parameter_result(guards, variable, source_type, line, column)):
         return False, None
     low, high = destination_range
@@ -4699,12 +4700,14 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
                         )
                 return True, None
         return False, None
-    if byte_addition is not None:
+    if byte_addition is not None or byte_subtraction is not None:
         from core.smt_solver.integer_types import integer_type
         from .integer_comparison_types import comparison_frame
         from .function_execution_frame import builtin_type_context_known
 
-        increment = int(next(value for value in byte_addition.groups() if value is not None))
+        increment = (int(byte_subtraction.group(1)) if byte_subtraction is not None
+                     else int(next(value for value in byte_addition.groups() if value is not None)))
+        adjustment = -increment if byte_subtraction is not None else increment
         source_kind = integer_type(source_type, "lp64")
         destination_kind = integer_type(destination_type, "lp64")
         literal_kind = integer_type("int", "lp64")
@@ -4720,17 +4723,19 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
                 and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
             common = comparison_frame(source_kind, literal_kind)
             if (common.width == 32 and common.signed
-                    and -(1 << 31) <= source_range[0] + increment
-                    and source_range[1] + increment < (1 << 31)):
+                    and -(1 << 31) <= source_range[0] + adjustment
+                    and source_range[1] + adjustment < (1 << 31)):
+                description = (f"minus {increment} gives int difference"
+                               if byte_subtraction is not None else f"plus {increment} gives int sum")
                 for value in range(source_range[0], source_range[1] + 1):
-                    total = value + increment
+                    total = value + adjustment
                     if not low <= total <= high:
                         return True, IntegerNarrowingResult(
                             narrowing_found=True, source_type="int", dest_type=destination_type,
                             source_width=32, dest_width=destination_width, assign_line=line + 1,
                             witness={variable: value},
                             reasoning=(f"finite LP64 expression model: {variable}={value} "
-                                       f"plus {increment} gives int sum {total}, outside "
+                                       f"{description} {total}, outside "
                                        f"{destination_type} range; not a solver SAT or source proof"),
                         )
                 return True, None
