@@ -35,6 +35,7 @@ from __future__ import annotations
 from typing import Any
 
 from core.analysis.const_fold_java import REFUSE, fold_expr
+from core.source.java_unicode import java_unicode_unverified
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -106,7 +107,10 @@ def _initializer_elements(value_node) -> list | None:
             return None
     else:
         return None
-    return [c for c in init.children if c.is_named]
+    # Comments are named grammar nodes, not array positions. Count/index
+    # only actual element expressions, as for argument-list trivia.
+    return [c for c in init.children if c.is_named
+            and c.type not in {"line_comment", "block_comment"}]
 
 
 def _initializer_conversions_supported(declarator, value, elements) -> bool:
@@ -139,6 +143,47 @@ def _initializer_conversions_supported(declarator, value, elements) -> bool:
     return True
 
 
+def _local_table_read_owned(ident, declarator) -> bool:
+    """Negative-only declaration/owner check, not an inheritance/type binder."""
+    declaration = declarator.parent
+    if declaration is None:
+        return False
+    field = declaration.type == "field_declaration"
+    scope = declaration.parent
+    if field:
+        # Private confinement is not enough across nested class bodies: an
+        # inherited field there can shadow this enclosing class's table.
+        if scope is None or scope.type not in {
+            "class_body", "enum_body_declarations", "enum_body",
+            "interface_body", "annotation_type_body",
+        }:
+            return False
+    elif (declaration.type != "local_variable_declaration"
+            or scope is None or scope.type not in {"block", "constructor_body", "for_statement"}
+            or declarator.has_error or declaration.has_error
+            or ident.start_byte < declarator.end_byte
+            or not (scope.start_byte <= ident.start_byte
+                    and ident.end_byte <= scope.end_byte)):
+        return False
+    current = ident.parent
+    for _ in range(64):
+        if current is None:
+            return False
+        if current.id == scope.id:
+            return True
+        if current.type in {
+            "class_body", "enum_body_declarations", "enum_body",
+            "interface_body", "annotation_type_body",
+        } or (not field and current.type in {
+            "method_declaration", "constructor_declaration", "lambda_expression",
+        }):
+            # Local tables need their same execution body. Field tables may
+            # be read by owner methods/lambdas but not by another class body.
+            return False
+        current = current.parent
+    return False
+
+
 class ArrayTableIndex:
     """Per-file index of constant-table candidates (see module doc)."""
 
@@ -147,6 +192,11 @@ class ArrayTableIndex:
         self.ok = False
         self._elements: dict[str, list[Any]] = {}
         self._refused: set[str] = set()
+        # Raw comment/identifier boundaries are not Java element coordinates
+        # when pre-lexical Unicode translation is unverified. Refuse before
+        # parsing, including conservatively ineligible introducers.
+        if java_unicode_unverified(source_text, language="java"):
+            return
         parser = _parser()
         if parser is None:
             return
@@ -159,6 +209,7 @@ class ArrayTableIndex:
         # so cross-traversal comparisons key on byte spans, never
         # object identity.
         declarator_name_spans: set[tuple[int, int]] = set()
+        table_declarators: dict[str, Any] = {}
 
         # Pass 1 — collect candidate tables.
         stack = [tree.root_node]
@@ -188,6 +239,7 @@ class ArrayTableIndex:
                         self._refused.add(name)
                     else:
                         self._elements[name] = elements
+                        table_declarators[name] = n
                         declarator_name_spans.add(
                             (name_node.start_byte, name_node.end_byte))
             stack.extend(n.children)
@@ -202,7 +254,7 @@ class ArrayTableIndex:
                 if name in self._elements and name not in self._refused:
                     if not self._appearance_allowed(
                             n, parent, grandparent,  # type: ignore[arg-type]
-                            declarator_name_spans):
+                            declarator_name_spans, table_declarators):
                         self._refused.add(name)
             stack2.extend((c, n, parent) for c in n.children)
         self.ok = True
@@ -214,7 +266,7 @@ class ArrayTableIndex:
                 and a.end_byte == b.end_byte)
 
     def _appearance_allowed(self, ident: Node, parent: Node | None, grandparent: Node | None,
-                            declarator_name_spans) -> bool:
+                            declarator_name_spans, table_declarators) -> bool:
         if parent is None:
             return False
         # (a) the recorded initializing declarator's own name node
@@ -225,6 +277,9 @@ class ArrayTableIndex:
         # (b) the base of an array_access READ
         if parent.type == _ARRAY_ACCESS and self._spans_match(
                 parent.child_by_field_name("array"), ident):  # type: ignore[arg-type]
+            declarator = table_declarators.get(ident.text.decode())
+            if declarator is None or not _local_table_read_owned(ident, declarator):
+                return False
             # Parentheses preserve an array element's variable identity.
             # Inspect the containing expression before accepting it as a read.
             while grandparent is not None and grandparent.type == "parenthesized_expression":
