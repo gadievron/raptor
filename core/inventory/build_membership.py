@@ -93,21 +93,42 @@ _GO_PACKAGE = re.compile(r"^\s*package\s+\w+")
 
 
 def _detect_go(content: str) -> BuildExcluded | None:
-    for i, raw in enumerate(content.split("\n"), 1):  # line-model: byte-decoded inventory content; every guard runs on strip()-normalised lines
+    in_block = False
+    for i, raw in enumerate(content.split("\n"), 1):  # line-model: raw LF; strip retains existing CRLF tolerance
         line = raw.strip()
-        if _GO_PACKAGE.match(raw):
-            # Build constraints must precede the package clause; once we
-            # reach it, no exclusion was found in the header.
-            return None
-        m = _GO_BUILD_LINE.match(line)
-        if m and m.group(1).strip() == "ignore":
-            return BuildExcluded(line=i, summary="//go:build ignore")
-        m = _GO_LEGACY_BUILD_LINE.match(line)
-        # Legacy ``// +build`` args are space-separated OR-terms; only a lone
-        # ``ignore`` term means never-built. ``// +build ignore foo`` is
-        # ``ignore OR foo`` → satisfiable, so not flagged.
-        if m and m.group(1).split() == ["ignore"]:
-            return BuildExcluded(line=i, summary="// +build ignore")
+        # Only a whole leading line comment can be a build directive. A
+        # matching-looking line inside /* ... */ is documentation, not a
+        # constraint, even when it precedes the package declaration.
+        if not in_block and line.startswith("//"):
+            m = _GO_BUILD_LINE.match(line)
+            if m and m.group(1).strip() == "ignore":
+                return BuildExcluded(line=i, summary="//go:build ignore")
+            m = _GO_LEGACY_BUILD_LINE.match(line)
+            # Legacy terms are OR-ed; only a lone ignore is recognized.
+            if m and m.group(1).split() == ["ignore"]:
+                return BuildExcluded(line=i, summary="// +build ignore")
+            continue
+        # Consume only ordinary comments/whitespace in the leading header.
+        # Do not interpret strings, declarations or malformed source as a
+        # source of exclusion. Unknown code ends the proof, as does EOF in
+        # an unclosed block comment (the ordinary None result below).
+        position = 0
+        while position < len(raw):
+            if in_block:
+                close = raw.find("*/", position)
+                if close < 0:
+                    break
+                in_block = False
+                position = close + 2
+            elif raw[position].isspace():
+                position += 1
+            elif raw.startswith("/*", position):
+                in_block = True
+                position += 2
+            elif raw.startswith("//", position):
+                break  # after another comment: not a whole-line directive
+            else:
+                return None  # package or any other non-comment source
     return None
 
 
