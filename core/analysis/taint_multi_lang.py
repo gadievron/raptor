@@ -289,10 +289,22 @@ def extract_js_summaries(content: str, file_path: str) -> dict[str, Any]:
 
 def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from Go source."""
+    result_shapes: dict[int, tuple[list[str], int] | None] = {}
+    active_results = None
+
+    def functions(source):
+        nonlocal active_results
+        for record in _extract_go_functions(source, result_shapes):
+            active_results = result_shapes[record[2]]
+            yield record
+
+    def flows(params, body):
+        return _extract_go_alias_flows(params, body, active_results)
+
     return _extract_summaries_generic(
-        content, file_path, _extract_go_functions, _GO_SINKS,
+        content, file_path, functions, _GO_SINKS,
         _extract_go_preconditions, _extract_callees_go,
-        extract_extra_flows=_extract_go_alias_flows,
+        extract_extra_flows=flows,
     )
 
 
@@ -700,6 +712,7 @@ def _go_signature_body(content: str, start: int, limit: int) -> int | None:
 
 def _extract_go_functions(
     content: str,
+    result_shapes: dict[int, tuple[list[str], int] | None] | None = None,
 ) -> list[tuple[str, list[str], int, int]]:
     """Extract Go function definitions."""
     results = []
@@ -731,6 +744,14 @@ def _extract_go_functions(
             content, open_pos, next_start, scan_state,
         )
         if body_end > body_start:
+            if result_shapes is not None:
+                shape = _go_result_shape(content[group[0]:open_pos])
+                if shape is not None and (
+                    any(name in params for name in shape[0] if name != "_")
+                    or len(params) + len(shape[0]) > 128
+                ):
+                    shape = None
+                result_shapes[body_start] = shape
             results.append((name, params, body_start, body_end))
     return results
 
@@ -761,6 +782,44 @@ def _parse_go_params(params_str: str) -> list[str] | None:
                 return None
             params.append(name)
     return params
+
+
+def _go_result_shape(text: str) -> tuple[list[str], int] | None:
+    """Recover simple result names/arity, without guessing complex types."""
+    text = text.strip()
+    if len(text) > _MAX_GO_PARAM_CHARS:
+        return None
+    if not text:
+        return [], 0
+    if text.isidentifier():
+        return [], 1
+    group = _go_signature_group(text, 0, len(text))
+    if not text.startswith("(") or group is None or group[0] != len(text):
+        return None
+    starts = [1] + [comma + 1 for comma in group[1]]
+    ends = group[1] + [len(text) - 1]
+    parts = [text[start:end].strip() for start, end in zip(starts, ends)]
+    if parts and not parts[-1]:
+        parts.pop()  # A trailing comma is legal in a result list.
+    if any(not part for part in parts) or len(parts) > 128:
+        return None
+    if all(part.isidentifier() for part in parts):
+        return [], len(parts)  # Unnamed simple result types.
+    names, pending = [], []
+    for part in parts:
+        tokens = part.split()
+        if not all(token.isidentifier() for token in tokens):
+            return None
+        if len(tokens) == 1:
+            pending.append(tokens[0])
+        elif len(tokens) == 2:
+            names.extend([*pending, tokens[0]])
+            pending = []
+        else:
+            return None
+    if pending or len(set(names) - {"_"}) != len([n for n in names if n != "_"]):
+        return None
+    return names, len(names)
 
 
 def _go_alias_statements(body: str) -> list[str] | None:
@@ -809,8 +868,40 @@ def _go_alias_statements(body: str) -> list[str] | None:
     return statements if len(statements) <= 128 else None
 
 
+def _go_value_origins(right: str, bindings: dict[str, set[int]]) -> list[set[int]] | None:
+    """Read an inert expression list against one pre-assignment environment."""
+    group = _go_signature_group("(" + right + ")", 0, len(right) + 2)
+    if group is None or group[0] != len(right) + 2:
+        return None
+    wrapped = "(" + right + ")"
+    starts = [1] + [comma + 1 for comma in group[1]]
+    ends = group[1] + [len(wrapped) - 1]
+    values = [wrapped[start:end].strip() for start, end in zip(starts, ends)]
+    pending = []
+    for value in values:
+        if value in bindings:
+            pending.append(set(bindings[value]))
+        elif value in ("true", "false", "nil", '""') or re.fullmatch(r"[0-9]+", value):
+            pending.append(set())
+        elif "+" in value:
+            # A string literal forces built-in string + in valid Go.
+            operands = [operand.strip() for operand in value.split("+")]
+            if '""' not in operands or any(
+                operand != '""' and operand not in bindings for operand in operands
+            ):
+                return None
+            origins = set()
+            for operand in operands:
+                origins.update(bindings.get(operand, ()))
+            pending.append(origins)
+        else:
+            return None
+    return pending
+
+
 def _extract_go_alias_flows(
     params: list[str], body: str,
+    result_shape: tuple[list[str], int] | None = None,
 ) -> list[tuple[str, int, str, int]]:
     """Add parameter→copy→sink hints, preserving Go parallel assignment.
 
@@ -820,13 +911,33 @@ def _extract_go_alias_flows(
     control flow or callback effects. Existing direct hints remain unchanged.
     """
     statements = _go_alias_statements(body)
-    if statements is None or not any("=" in statement for statement in statements):
+    if statements is None or (
+        (result_shape is None or result_shape[1] == 0)
+        and not any("=" in statement for statement in statements)
+    ):
         return []
     bindings = {name: {index} for index, name in enumerate(params) if name != "_"}
+    result_names, result_count = result_shape if result_shape is not None else ([], 0)
+    bindings.update((name, set()) for name in result_names if name != "_")
     direct = set(_find_flows_to_sinks(params, body, _GO_SINKS))
     seen = set(direct)
     flows = []
     for statement in statements:
+        if re.match(r"return(?:\s|$)", statement) and result_shape is not None:
+            value = statement[len("return"):].strip()
+            pending = (_go_value_origins(value, bindings) if value else
+                       [set(bindings.get(name, ())) for name in result_names])
+            if pending is not None:
+                if len(pending) == result_count:
+                    for position, origins in enumerate(pending):
+                        for index in sorted(origins):
+                            key = (index, "return", position)
+                            if key not in seen and len(seen) < 30:
+                                seen.add(key)
+                                flows.append((params[index], index, "return", position))
+                break
+            # A returned call may still have its original sink-argument hint;
+            # never infer that its result is a raw passthrough.
         declaration = statement.startswith("var ") or statement.startswith("var\t")
         if declaration:
             # Only initialized identifier declarations, optionally string,
@@ -898,37 +1009,9 @@ def _extract_go_alias_flows(
             break
         if operator == ":=" and all(name in bindings or name == "_" for name in names):
             break
-        group = _go_signature_group("(" + right + ")", 0, len(right) + 2)
-        if group is None or group[0] != len(right) + 2:
-            break
-        wrapped = "(" + right + ")"
-        starts = [1] + [comma + 1 for comma in group[1]]
-        ends = group[1] + [len(wrapped) - 1]
-        values = [wrapped[start:end].strip() for start, end in zip(starts, ends)]
-        if len(values) != len(names) or len(bindings) + len(names) > 128:
-            break
-        pending = []
-        for value in values:
-            if value in bindings:
-                pending.append(set(bindings[value]))
-            elif value in ("true", "false", "nil", '""') or re.fullmatch(r"[0-9]+", value):
-                pending.append(set())
-            elif "+" in value:
-                # A string literal forces built-in string + in valid Go.
-                # Bare tracked names/literals cannot call code or mutate
-                # sibling RHS bindings. Other expression shapes refuse.
-                operands = [operand.strip() for operand in value.split("+")]
-                if '""' not in operands or any(
-                    operand != '""' and operand not in bindings for operand in operands
-                ):
-                    break
-                origins = set()
-                for operand in operands:
-                    origins.update(bindings.get(operand, ()))
-                pending.append(origins)
-            else:
-                break
-        if len(pending) != len(names):
+        pending = _go_value_origins(right, bindings)
+        if (pending is None or len(pending) != len(names)
+                or len(bindings) + len(names) > 128):
             break
         # All RHS values use the old environment, including a,b = b,a.
         for name, origins in zip(names, pending):
