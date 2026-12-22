@@ -433,6 +433,7 @@ _PL_SCALAR_ASSIGN_RE = re.compile(
 # with perl interpolation (``${prefix}_encrypt_kernel:``).
 # Local (.L*) and numeric labels are not routines (AsmExtractor rule).
 _PL_LABEL_DEF_RE = re.compile(r"^([A-Za-z_$][\w.${}]*):[ \t]*$")
+_PL_SIZE_DIRECTIVE_RE = re.compile(r"^[ \t]*\.size[ \t]+([A-Za-z_$][\w.${}]*)[ \t]*,")
 _PL_VAR_RE = re.compile(r"\$\{(\w+)\}|\$(\w+)")
 
 
@@ -491,8 +492,8 @@ def pl_kernel_items(pl_text: str, kernel_names: set[str]) -> list:
         seen.add(literal)
         end = None
         for j in range(ln, len(lines)):
-            stripped = lines[j].strip()
-            if stripped.startswith(".size") and literal in stripped:
+            size = _PL_SIZE_DIRECTIVE_RE.match(lines[j])
+            if size is not None and size.group(1) == literal:
                 end = j + 1
                 break
         if end is None:
