@@ -142,6 +142,25 @@ def _method_parameter_names(decl) -> frozenset[str] | None:
     return frozenset(names)
 
 
+def _method_accepts_arity(decl, argc: int) -> bool:
+    """Require an applicable declared parameter count, without overload binding."""
+    params = decl.child_by_field_name("parameters")
+    if params is None:
+        return False
+    fixed = 0
+    variadic = False
+    for param in params.named_children:
+        if param.type == "receiver_parameter" and fixed == 0 and not variadic:
+            continue
+        if param.type == "formal_parameter" and not variadic:
+            fixed += 1
+        elif param.type == "spread_parameter" and not variadic:
+            variadic = True
+        else:
+            return False
+    return argc >= fixed if variadic else argc == fixed
+
+
 class XFileConst:
     """Per-finding cross-file resolver; every lookup memoized, every
     failure a refusal (``None``)."""
@@ -549,7 +568,7 @@ class XFileConst:
                         nm = n.child_by_field_name("name")
                         if nm is not None and _text(nm) == method:
                             decls.append(n)
-                if len(decls) == 1:
+                if len(decls) == 1 and _method_accepts_arity(decls[0], argc):
                     body = decls[0].child_by_field_name("body")
                     stmts = [c for c in (body.children if body else ())
                              if c.is_named and c.type not in {"line_comment", "block_comment"}]
