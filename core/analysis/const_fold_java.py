@@ -770,6 +770,55 @@ def _receiver_is_shadowed(node, ext) -> bool:
             or (ext.receiver_is_value is not None and ext.receiver_is_value(node, head)))
 
 
+def _fold_direct_int_array_length(node, resolve_name, depth, array_resolver,
+                                  config_resolver, conduit_resolver, ext):
+    """One indexed fresh int-initializer cardinality, never an array value."""
+    if ext is None or ext.receiver_is_value is None or depth + 3 > _MAX_DEPTH:
+        return _REFUSE
+    array = node.child_by_field_name("object")
+    field = node.child_by_field_name("field")
+    if (array is None or array.type != "array_creation_expression"
+            or field is None or field.type != "identifier" or field.text != b"length"):
+        return _REFUSE
+    # Bound the original source/tree before inspecting any initializer list.
+    if (node.has_error or node.has_changes or array.has_error or array.has_changes
+            or not _string_valueof_pattern_clear(node)):
+        return _REFUSE
+    parts = [child for child in array.named_children
+             if child.type not in {"line_comment", "block_comment"}]
+    if (len(parts) != 3 or parts[0].type != "integral_type"
+            or parts[0].text != b"int" or parts[1].type != "dimensions"
+            or parts[1].text != b"[]" or parts[2].type != "array_initializer"):
+        return _REFUSE
+    elements = [child for child in parts[2].named_children
+                if child.type not in {"line_comment", "block_comment"}]
+    if len(elements) > 256:
+        return _REFUSE
+    # The existing Arrays models' closed signed-int syntax and width proof.
+    # Validate every eager element even though only cardinality escapes.
+    for element in elements:
+        literal = element
+        if element.type == "unary_expression":
+            operator = element.child_by_field_name("operator")
+            literal = element.child_by_field_name("operand")
+            if operator is None or operator.text != b"-" or depth + 4 > _MAX_DEPTH:
+                return _REFUSE
+        if (literal is None or literal.has_error or literal.has_changes
+                or literal.type != "decimal_integer_literal"):
+            return _REFUSE
+        raw = literal.text
+        if (not isinstance(raw, bytes) or not 1 <= len(raw) <= 10
+                or any(byte not in b"0123456789" for byte in raw)
+                or (len(raw) > 1 and raw[0] == 48)
+                or not _shift_left_is_int(element)):
+            return _REFUSE
+        value = _fold(element, resolve_name, depth + 3, array_resolver,
+                      config_resolver, conduit_resolver, ext)
+        if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
+            return _REFUSE
+    return len(elements)
+
+
 def _fold_field_access(node: Node, ext) -> Any:
     """``File.separator``-class taint-free fields and cross-file
     static-final resolution. Only fires under an extension context —
@@ -974,6 +1023,11 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
                  config_resolver, conduit_resolver, ext) \
             if len(inner) == 1 else _REFUSE
     if t == "field_access":
+        cardinality = _fold_direct_int_array_length(
+            node, resolve_name, depth, array_resolver,
+            config_resolver, conduit_resolver, ext)
+        if cardinality is not _REFUSE:
+            return cardinality
         return _fold_field_access(node, ext)
     if t == "object_creation_expression":
         return _fold_ascii_byte_string_constructor(node, ext)
