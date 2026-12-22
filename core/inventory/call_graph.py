@@ -56,6 +56,7 @@ import logging
 from collections import defaultdict
 import sys
 import warnings
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 from typing import TYPE_CHECKING
