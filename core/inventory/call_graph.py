@@ -9753,8 +9753,16 @@ def _est_call_sites(sites: "Iterable[CallSite]") -> int:
     prev_recv_type = None
     symbol_seen: set[int] = set()
     for c in sites:
-        total += (_EST_CALL_SITE_BYTES + _est_strs(c.chain)
-                  + _est_strs(c.argument_identifiers))
+        base = _EST_CALL_SITE_BYTES + 16
+        strings = _est_strs(c.chain) + _est_strs(c.argument_identifiers)
+        if c.receiver_parameter is not None:
+            # Fresh receiver proofs own additional storage. Charge their
+            # shallow skeleton and strings without the legacy share discount.
+            base = max(base, getsizeof(c) + getsizeof(c.chain)
+                       + getsizeof(c.argument_identifiers) + getsizeof(c.line))
+            strings = (sum(getsizeof(s) for s in c.chain)
+                       + sum(getsizeof(s) for s in c.argument_identifiers))
+        total += base + strings
         # Seven new slots exist even when a language has no symbol records.
         # Leaf/header memory is measured separately, without counting the
         # temporary argument tuple as retained graph storage.
