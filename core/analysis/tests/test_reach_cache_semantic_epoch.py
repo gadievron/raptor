@@ -9,7 +9,7 @@ from core.inventory.extractors import PythonExtractor
 from core.testing.reachability_state import isolated_reachability_caches
 
 
-@pytest.mark.parametrize("legacy_version", [13, 14])
+@pytest.mark.parametrize("legacy_version", [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71])
 def test_valid_previous_entry_misses_and_rebuilds_without_schema_or_security_migration(tmp_path, monkeypatch, legacy_version):
     monkeypatch.setattr(cache, "_CACHE_DIR", tmp_path / "owned-cache")
     source = "import dep\ndef caller():\n    dep.run()\n"
@@ -20,18 +20,24 @@ def test_valid_previous_entry_misses_and_rebuilds_without_schema_or_security_mig
         "call_graph": extract_call_graph_python(source).to_dict(),
     }]}
     target = reach.ExternalFunction("dep.run")
-    caller = reach.InternalFunction("sample.py", "caller", 2)
-    assert cache._CACHE_VERSION == 15
-    assert cache._HEADER_MAGIC == b"RAPTOR-REACHABILITY-CACHE-V15\n"
+    # Definition IDs are part of actual ad physical identities.
+    expected_caller_identity = ("sample.py", "caller", 2)
+    assert cache._CACHE_VERSION == 72
+    assert cache._HEADER_MAGIC == b"RAPTOR-REACHABILITY-CACHE-V72\n"
     # Use the original cache writer/reader with only the declared historical
-    # epoch constants selected. The JSON format and source/API facts are real.
+    # epoch constants selected. Payloads use the actual current ad schema;
+    # only the historical namespace is selected, not an old backend or fake node.
     with monkeypatch.context() as legacy_epoch:
         legacy_epoch.setattr(cache, "_CACHE_VERSION", legacy_version)
         legacy_epoch.setattr(cache, "_HEADER_MAGIC", f"RAPTOR-REACHABILITY-CACHE-V{legacy_version}\n".encode("ascii"))
         with isolated_reachability_caches():
             legacy_fingerprint = cache.compute_fingerprint(inventory)
             assert legacy_fingerprint is not None
-            assert reach.callers_of(inventory, target).definitive == (caller,)
+            callers = reach.callers_of(inventory, target).definitive
+            assert len(callers) == 1
+            caller = callers[0]
+            assert isinstance(caller, reach.InternalFunction)
+            assert (caller.file_path, caller.name, caller.line) == expected_caller_identity
             loaded = cache.load_index(legacy_fingerprint)
             assert loaded is not None and loaded.reverse[target] == {caller}
             legacy_path = cache._cache_path_for(legacy_fingerprint)
