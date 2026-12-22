@@ -3538,6 +3538,12 @@ class RubyExtractor:
             m = self._DEF_RE.match(line)
             if not m:
                 continue
+            # A receiver prefix is not a method identity. Check the unmatched
+            # suffix after the greedy legacy match (no regex backtracking into
+            # a shorter name); dynamic/qualified receivers stay unsupported.
+            tail = line[m.end():].lstrip(" \t")
+            if tail.startswith((".", "::")):
+                continue
             name = m.group(1)
             functions.append(FunctionInfo(
                 name=name,
