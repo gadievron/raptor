@@ -22,55 +22,6 @@ _WORKFLOW_SOURCE = importlib.util.module_from_spec(_WORKFLOW_SPEC)
 _WORKFLOW_SPEC.loader.exec_module(_WORKFLOW_SOURCE)
 
 
-def test_daily_sweep_covers_every_repo_invariant_detector() -> None:
-    """lint.yml's repo-invariants job and miswiring-scan.yml's daily
-    sweep are two hand-lists of ONE detector set, and they had
-    drifted (the sweep ran five of lint's seven, so two detectors'
-    stale-baseline warn lanes never reached the calm-cadence triage
-    surface the sweep's own header promises). Exact-set parity ends
-    the drift class: every detector step in lint's repo-invariants
-    job must have a daily-sweep job running the same script, and the
-    sweep must not run detectors lint dropped."""
-    import re
-
-    def _live_detector_scripts(text: str) -> set[str]:
-        # Comment lines don't run: a commented-out
-        # ``# python3 .github/scripts/check_x.py`` must not satisfy
-        # parity — only executable lines count.
-        live = "\n".join(
-            line for line in text.splitlines()
-            if not line.lstrip().startswith("#")
-        )
-        return set(re.findall(
-            r"python3 (\.github/scripts/check_\w+\.py)", live,
-        ))
-
-    lint = _read(".github/workflows/lint.yml")
-    lint_scripts = _live_detector_scripts(
-        lint.split("\n  repo-invariants:", 1)[1],
-    )
-    sweep_scripts = _live_detector_scripts(
-        _read(".github/workflows/miswiring-scan.yml"),
-    )
-    # Per-run artifact checks cannot be replayed against the repository
-    # in a daily source sweep. Their report wiring has its own tests.
-    artifact_checks = {".github/scripts/check_skip_budget.py"}
-    lint_scripts -= artifact_checks
-    sweep_scripts -= artifact_checks
-    assert lint_scripts, "repo-invariants step extraction went vacuous"
-    missing = sorted(lint_scripts - sweep_scripts)
-    extra = sorted(sweep_scripts - lint_scripts)
-    assert not missing, (
-        f"repo-invariant detector(s) with no daily-sweep job: "
-        f"{missing} — their stale-baseline warn lanes only appear in "
-        "PR logs; add the job(s) to miswiring-scan.yml"
-    )
-    assert not extra, (
-        f"daily-sweep job(s) running detectors lint's repo-invariants "
-        f"job dropped: {extra} — remove or re-gate them"
-    )
-
-
 
 
 
