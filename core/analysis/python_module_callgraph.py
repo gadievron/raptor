@@ -242,11 +242,20 @@ class _FunctionRecord:
     # :meth:`local_bindings`; the bare-name callee arm refuses to
     # resolve through them (shadow guard).
     _local_bindings: frozenset[str] | None = None
+    _nondef_local_bindings: frozenset[str] | None = None
 
     def local_bindings(self) -> frozenset[str]:
         if self._local_bindings is None:
             self._local_bindings = local_binding_names(self.ast_node)
         return self._local_bindings
+
+    def nondef_local_bindings(self) -> frozenset[str]:
+        """Own-scope bindings competing with an ordinary nested function def."""
+        if self._nondef_local_bindings is None:
+            self._nondef_local_bindings = local_binding_names(
+                self.ast_node, _exclude_function_definitions=True,
+            )
+        return self._nondef_local_bindings
 
 
 def _function_params(
@@ -397,7 +406,9 @@ def _definition_header_expressions(node: ast.AST) -> Iterable[ast.AST]:
         yield from (value for value in node.args.kw_defaults if value is not None)
 
 
-def local_binding_names(fn_ast: ast.AST) -> frozenset[str]:
+def local_binding_names(
+    fn_ast: ast.AST, *, _exclude_function_definitions: bool = False,
+) -> frozenset[str]:
     """Every name the function's OWN scope binds, flow-insensitively.
 
     The summary/binding joins downstream (``taint_summaries``'s
@@ -427,6 +438,8 @@ def local_binding_names(fn_ast: ast.AST) -> frozenset[str]:
       function's names (a walrus inside a comprehension DOES — it is
       an ordinary ``NamedExpr`` in the walk and is collected).
     """
+    # Private negative-only mode ignores function-def name events, while
+    # retaining their eagerly evaluated headers and every other binding kind.
     out: set[str] = set()
     args = getattr(fn_ast, "args", None)
     if args is not None:
@@ -449,7 +462,9 @@ def local_binding_names(fn_ast: ast.AST) -> frozenset[str]:
 
     def _walk(node: ast.AST) -> None:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
-            if not isinstance(node, ast.Lambda):
+            if (not isinstance(node, ast.Lambda)
+                    and not (_exclude_function_definitions
+                             and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)))):
                 out.add(node.name)
             for expr in _definition_header_expressions(node):
                 _walk(expr)
@@ -2381,6 +2396,13 @@ def _resolve_callee(
         if caller is not None:
             nested = f"{caller.qualified_name}.{name}"
             if nested in function_records_by_name:
+                variants = function_records_by_name[nested]
+                if (all(isinstance(record.ast_node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                        for record in variants)
+                        and name in caller.nondef_local_bindings()):
+                    # The nested def is not the only binding of this slot.
+                    # Keep the declaration nodes, but do not guess a callee.
+                    return None
                 return nested
         if caller is not None and name in caller.local_bindings():
             # Locally rebound (and not the nested def handled above)
