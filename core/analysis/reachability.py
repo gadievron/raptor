@@ -2580,6 +2580,9 @@ def _resolve_caller(
     file_path: str,
     caller_name: str | None,
     call_line: int,
+    *,
+    caller_span_facts: tuple[dict[str, dict[int, int] | None], set[int], set[str]] | None = None,
+    body_proved: bool = False,
 ) -> InternalFunction | None:
     """Map ``caller_name`` (lexical enclosing fn-name in ``file_path``)
     to its :class:`InternalFunction` definition record.
