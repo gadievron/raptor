@@ -1508,6 +1508,29 @@ def _resolve_named_receiver(
                        tier=TIER_RESOLVED_CONVENTION, kind=KIND_METHOD_CALL)
 
 
+def _resolve_imported_function_copy(
+    asm: _Assembler, facts: _FileFacts, target: str,
+    caller: CallGraphNode, caller_name: str | None, line: int,
+) -> _Resolution:
+    """Private v2 copy facts admit only unique source functions at proven callers."""
+    unknown = _Resolution(outcome="unresolved", reason=REASON_UNKNOWN_NAME)
+    if not caller_name or caller is None or caller.kind != "function":
+        return unknown
+    records = facts.defs_by_bare.get(caller_name, ())
+    if not records or any(not record.strict_span for record in records):
+        return unknown
+    containing = [record for record in records
+                  if record.line <= line <= record.end_line]
+    if len(containing) != 1 or containing[0].node.node_id != caller.node_id:
+        return unknown
+    nodes = asm.functions_q.get(target, ())
+    if (len(nodes) != 1 or nodes[0].class_name is not None
+            or target in asm.classes_q or target in asm.modules_q):
+        return unknown
+    return _Resolution(outcome="edges", nodes=tuple(nodes), tier=TIER_RESOLVED_STATIC,
+                       kind=KIND_CALL)
+
+
 def _emit_file_edges(asm: _Assembler, facts: _FileFacts,
                      sink: _EdgeSink) -> None:
     """Phase 4 per file: resolve every sanitised call site."""
@@ -1535,8 +1558,12 @@ def _emit_file_edges(asm: _Assembler, facts: _FileFacts,
                 if not facts.is_init and package_parts:
                     package_parts = package_parts[:-1]
                 target = _resolve_relative_target(package_parts, level, relative_module, name) or ""
-            res = (_resolve_dotted(asm, target) if target else
-                   _Resolution(outcome="unresolved", reason=REASON_UNKNOWN_NAME))
+            if scoped.get("binding_kind") == "function_copy":
+                res = _resolve_imported_function_copy(
+                    asm, facts, target, caller, caller_name, line)
+            else:
+                res = (_resolve_dotted(asm, target) if target else
+                       _Resolution(outcome="unresolved", reason=REASON_UNKNOWN_NAME))
         else:
             res = _resolve_chain(
                 asm, facts, chain, receiver_class=receiver_class,
