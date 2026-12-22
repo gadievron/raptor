@@ -4934,7 +4934,7 @@ class _RustCallGraph:
                     # resolver's qualified-name convention) even
                     # though Rust source uses ``::``. Keeps OSV
                     # symbol matching uniform across ecosystems.
-                    self.graph.imports[bound] = ".".join(parts)
+                    self.graph.imports[bound] = self._import_path(parts, source_path=c)
             elif c.type in (self._SCOPED_USE_LIST, self._USE_LIST):
                 self._handle_scoped_use_list(c)
             elif c.type == self._USE_AS_CLAUSE:
@@ -4945,7 +4945,7 @@ class _RustCallGraph:
             elif c.type == self._IDENT:
                 # ``use foo;`` (rare standalone)
                 name = c.text.decode()
-                self.graph.imports[name] = name
+                self.graph.imports[name] = self._import_path((name,))
 
     def _handle_scoped_use_list(self, node) -> None:
         # Complete use groups are walked iteratively. Prefixes belong to each
@@ -5001,7 +5001,7 @@ class _RustCallGraph:
                 continue
             elif current.type == self._IDENT:
                 name = current.text.decode()
-                self.graph.imports[name] = ".".join((*inherited, name))
+                self.graph.imports[name] = self._import_path((*inherited, name))
             elif current.type == self._USE_AS_CLAUSE:
                 original = next((part for part in current.children if part.is_named), None)
                 if (original is not None and
@@ -5011,7 +5011,7 @@ class _RustCallGraph:
             elif current.type == self._SCOPED_IDENT:
                 parts = path_parts(current)
                 if parts:
-                    self.graph.imports[parts[-1]] = ".".join((*inherited, *parts))
+                    self.graph.imports[parts[-1]] = self._import_path((*inherited, *parts))
 
     def _handle_use_as(self, node, *, prefix=()) -> None:
         """``Original as Alias`` (use_as_clause). The original
@@ -5031,8 +5031,30 @@ class _RustCallGraph:
                     alias = c.text.decode()
         if not original_parts or alias is None:
             return
-        full = ".".join(list(prefix) + original_parts)
+        full = self._import_path((*prefix, *original_parts), source_path=original_node)
         self.graph.imports[alias] = full
+
+    @staticmethod
+    def _import_path(parts, *, source_path=None) -> str:
+        # Typed Rust identifier nodes retain raw spelling (r#type), but the
+        # referenced export's semantic name is type. Keep local binding keys,
+        # call chains and definition/caller spellings unchanged: consumers join
+        # those raw source names before reading this qualified target value.
+        # No Unicode normalization, module-root inference or signature rewrite.
+        if source_path is not None:
+            pending = [source_path]
+            while pending:
+                current = pending.pop()
+                if current.type == "identifier":
+                    continue
+                if current.type != "scoped_identifier":
+                    return ".".join(parts)
+                children = [child for child in current.children if child.is_named
+                            and child.type not in ("line_comment", "block_comment")]
+                if len(children) != 2:
+                    return ".".join(parts)
+                pending.extend(children)
+        return ".".join(part[2:] if part.startswith("r#") else part for part in parts)
 
     def _scoped_parts(self, node) -> list[str]:
         """``foo::bar::Baz`` -> ``["foo", "bar", "Baz"]``."""
