@@ -429,7 +429,7 @@
     "core/llm/scorecard/tests/conftest.py": "d570edd0128440c26dd92f32b602a015ec6f5a5ce48691b50b07bf15cfc695b0",
     "core/llm/scorecard/tests/test_cli.py": "cce74f183697c136e936689047e0d57b0252c0fb145f5a5413f68708d284a368",
     "core/llm/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "core/llm/tests/conftest.py": "f6a3fd21e9fc63ba1a90c1271acddd79a750e410661e9cd2be515c2ff75dc1bc",
+    "core/llm/tests/conftest.py": "e4cc140039f5e772c20e97e30d7330bc2c9e05e27de83a352f0ea7dc304f127e",
     "core/llm/tests/test_ask_isolation.py": "4c211dd19db2cf952d60b858e35e968c41b028233a38af1787a22990ab5c747a",
     "core/llm/tests/test_cc_adapter.py": "6f1bde4f916181b070ada7a41f7059eef2145bfd1e6cd2f98a5d9dd7f53d8819",
     "core/llm/tests/test_cc_streaming_pipes.py": "94ca544103e51618633ef0c46c79124e5a72ec66468a68d5e4f9bbf0d1a66b3b",
@@ -1399,7 +1399,8 @@
     "core/security/tests/test_original_nested_fork_state.py": "4ceca72e7c71b164eda3a07a9a18ea71639bee41876c47c7970442b928b2319c",
     "core/security/tests/test_original_store_native_view.py": "b8f1c94cf7ffa8ef7e975b154dd1f4c3cea2b93c0d3fda301ece6c549761cbad",
     "core/security/tests/test_record_platform_dispatch.py": "3f7a94a0ce5a486d230033823860df8f366b380795404d3853bc1d5a5e6267a5",
-    "core/llm/tests/test_gemini_demand_import.py": "d028c140c84d37425afa5c828adeaa6e91d768c3edb603ed4be2ec8f9ad8722c"
+    "core/llm/tests/test_gemini_demand_import.py": "d028c140c84d37425afa5c828adeaa6e91d768c3edb603ed4be2ec8f9ad8722c",
+    "core/llm/tests/test_scorecard_import_isolation.py": "d98c083c878aba6590a5a6b9e0e95180444961b73382a30ee0f4e9026483fb81"
   },
   "sites": [
     {
@@ -54129,6 +54130,22 @@
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": "Fresh Python child imports the real provider module with a delegating availability observer and checks explicit public flag and wildcard identities. The caller supplies source-first PYTHONPATH, captures child output and waits with a 60-second subprocess timeout; the script does not invoke provider constructors."
+    },
+    {
+      "path": "core/llm/tests/conftest.py",
+      "scope": "_isolate_scorecard.OwnerLoader.exec_module",
+      "signature": "0a466f594c453a1905de7b84bd036f6587b9c0b2a50ca6f5953fe00d9b70e8f5",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Fixture-owned loader delegates execution of the actual client module, restores original loader and spec metadata before exec, and suppresses direct flushes on the completed class. The target import lock, owned finder and class patches retire with the fixture owner."
+    },
+    {
+      "path": "core/llm/tests/test_scorecard_import_isolation.py",
+      "scope": "test_cold_real_import_nested_owners_reload_and_loader_metadata",
+      "signature": "f9ae089efd8f8ea93caec6ee809da084087dcf309c6f40517ac8c089ec4a313a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Fresh -B Python child exercises the actual scorecard fixture through cold client import, nested owners and reload, checking loader metadata and restoration of real methods. The caller supplies source-first PYTHONPATH, captures child output and waits with a 60-second subprocess timeout; no SDK client is constructed."
     }
   ],
   "shell_routers": {
