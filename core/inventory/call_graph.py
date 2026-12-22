@@ -939,6 +939,12 @@ class FileCallGraph:
                 out["parse_errors"] = True
             if self.boundaries:
                 out["boundaries"] = [dict(b) for b in self.boundaries]
+        private_methods = _normalise_python_private_methods(self.python_private_methods)
+        if private_methods is not None:
+            out["python_private_methods"] = private_methods
+        definitions = _normalise_python_definitions(self.python_definitions)
+        if definitions is not None:
+            out["python_definitions"] = definitions
         if (self.unresolved_parse_incomplete
                 or not _function_alias_payload_is_valid(self.function_aliases)):
             out["unresolved_parse_incomplete"] = True
@@ -1318,6 +1324,55 @@ def _stable_annotated_dispatch_tables(tree: ast.AST) -> set[str]:
                 and node.func.id in ("exec", "eval", "globals", "locals", "vars", "setattr", "delattr")):
             return set()
     return eligible - refused
+
+
+def _python_direct_class_method_calls(node: ast.ClassDef) -> set[int]:
+    """Negative-only proof for the first direct eager class-body call.
+
+    A plain class's preceding undecorated method definition binds its class
+    dictionary, not the module namespace. Unknown prefix effects decline;
+    this is not a class binder or a source of exact method targets.
+    """
+    if (node.bases or node.keywords or node.decorator_list or node.type_params
+            or len(node.body) > _SCOPED_IMPORT_CALL_CAP):
+        return set()
+    definitions: dict[str, list[ast.AST]] = {}
+    for statement in node.body:
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            args = statement.args
+            if (statement.decorator_list or statement.returns is not None
+                    or statement.type_params or args.defaults
+                    or any(value is not None for value in args.kw_defaults)
+                    or any(argument.annotation is not None for argument in (
+                        *args.posonlyargs, *args.args, *args.kwonlyargs,
+                        *((args.vararg,) if args.vararg else ()),
+                        *((args.kwarg,) if args.kwarg else ())))):
+                return set()
+            definitions.setdefault(statement.name, []).append(statement)
+            continue
+        if isinstance(statement, ast.Pass) or (isinstance(statement, ast.Expr)
+                and isinstance(statement.value, ast.Constant)
+                and type(statement.value.value) is str):
+            continue
+        # Any executable prefix, conditional, import, write/delete or nested
+        # class ends this tiny proof. No snapshots of future bindings apply.
+        if not (isinstance(statement, ast.Expr)
+                and isinstance(statement.value, ast.Call)
+                and isinstance(statement.value.func, ast.Name)):
+            return set()
+        call = statement.value
+        candidates = definitions.get(call.func.id, ())
+        if len(candidates) != 1:
+            return set()
+        previous = candidates[0]
+        end = (getattr(previous, "end_lineno", None),
+               getattr(previous, "end_col_offset", None))
+        start = (getattr(call, "lineno", None), getattr(call, "col_offset", None))
+        if (all(type(value) is int and value >= 0 for value in (*end, *start))
+                and end < start):
+            return {id(call)}
+        return set()
+    return set()
 
 
 class _PythonCallGraph(ast.NodeVisitor):
@@ -1968,6 +2023,27 @@ class _JsCallGraph:
         ``CallSite.caller`` field is the innermost NAMED enclosing
         function — anonymous functions / arrows are walked-through
         without affecting the caller attribution."""
+        # A parameter decorator belongs to the enclosing definition phase,
+        # not its parameter environment. Retain all genuinely outer frames.
+        if node.type == "decorator" and self._parameter_headers:
+            header = self._parameter_headers[-1]
+            parent = node.parent
+            own_parameter_decorator = (header is not None and parent is not None
+                and (parent == header or (parent.type in self._PARAM_NODES
+                                          and parent.parent == header)))
+            if own_parameter_decorator:
+                own_bindings = self._parameter_bindings.pop()
+                if own_bindings is not None:
+                    self._parameter_name_count -= len(own_bindings)
+                try:
+                    for child in node.children:
+                        yield child
+                finally:
+                    self._parameter_bindings.append(own_bindings)
+                    if own_bindings is not None:
+                        self._parameter_name_count += len(own_bindings)
+                return
+
         if node.type in (self._CLASS_DECL, "abstract_class_declaration"):
             # TS class names are ``type_identifier`` (JS uses ``identifier``).
             # Without type_identifier the class was never pushed onto the
@@ -2450,6 +2526,62 @@ class _JsCallGraph:
                 or any(c not in b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$0123456789" for c in value)):
             return None
         return value.decode("ascii")
+
+    def _formal_binding_names(self, node) -> set[str] | None:
+        """Bounded simple formal patterns; unknown patterns never prove imports.
+
+        JS parameter bindings scope their initializers as well as the body.
+        Only binding positions are read, never default values or type names.
+        """
+        params = self._first_child_of_type(node, (self._FORMAL_PARAMS,))
+        if params is not None:
+            pending = [part for part in params.children if part.is_named
+                       and part.type not in ("line_comment", "block_comment", "decorator")]
+        elif node.type == "arrow_function":
+            parameter = self._first_child_of_type(node, (self._IDENT_NODE,))
+            if parameter is None:
+                return None
+            pending = [parameter]
+        else:
+            return None
+        names: set[str] = set()
+        visited = 0
+        while pending:
+            part = pending.pop()
+            visited += 1
+            if visited > 2000:
+                return None
+            if part.type in (self._IDENT_NODE, "shorthand_property_identifier_pattern"):
+                name = part.text.decode()
+                if not name or len(name) > 4096 or "\\" in name:
+                    # Binding identifiers can spell Unicode with escapes.
+                    # Raw spelling is not canonical identity; do not decode or
+                    # let an incomplete frame prove an import unshadowed.
+                    return None
+                names.add(name)
+            elif part.type in ("object_pattern", "array_pattern"):
+                pending.extend(child for child in part.children if child.is_named
+                               and child.type not in ("line_comment", "block_comment"))
+            elif part.type == "pair_pattern":
+                components = [child for child in part.children if child.is_named
+                              and child.type not in ("line_comment", "block_comment")]
+                if len(components) != 2:
+                    return None
+                pending.append(components[-1])  # The property key is not a value binding.
+            elif part.type in (*self._PARAM_NODES, "assignment_pattern", "rest_pattern",
+                               "object_assignment_pattern"):
+                binding = next((child for child in part.children if child.is_named
+                                and child.type not in (self._TYPE_ANNOTATION,
+                                    "accessibility_modifier", "line_comment", "block_comment", "decorator")), None)
+                if binding is None:
+                    return None
+                if binding.type != "this":  # TypeScript's erased receiver annotation.
+                    pending.append(binding)
+            else:
+                # Destructuring/other unmodelled formal syntax is incomplete,
+                # not evidence that an imported root is unshadowed.
+                return None
+        return names
 
     def _function_name(self, node) -> str | None:
         """Best-effort name extraction for a function-shape node.
@@ -3427,6 +3559,14 @@ class _GoCallGraph:
         """``foo`` → ``["foo"]``;
         ``foo.Bar`` → ``["foo", "Bar"]``;
         ``foo.Bar.Baz`` → ``["foo", "Bar", "Baz"]``."""
+        # Parentheses preserve the function operand's identity. Unwrap
+        # only that grammar node; indexing, function literals and call
+        # results must still pass the original static-chain checks.
+        while callee.type == "parenthesized_expression":
+            children = callee.named_children
+            if len(children) != 1:
+                return None
+            callee = children[0]
         if callee.type == self._IDENT_NODE:
             name = self._token(callee)
             return [name] if name is not None else None
@@ -3914,6 +4054,10 @@ class _JavaCallGraph:
                 continue
             type_node = self._first_child_of_type(p, self._TYPE_NODES)
             name_node = self._first_child_of_type(p, (self._IDENT,))
+            if name_node is None and p.type == self._SPREAD_PARAM:
+                declarator = self._first_child_of_type(p, (self._VAR_DECLARATOR,))
+                name_node = (declarator.child_by_field_name("name")
+                             if declarator is not None else None)
             tn = self._type_name(type_node)
             if tn and name_node is not None:
                 out[name_node.text.decode("utf-8", errors="replace")] = tn
@@ -4457,24 +4601,54 @@ class _RustCallGraph:
                 self.graph.imports[name] = name
 
     def _handle_scoped_use_list(self, node) -> None:
-        prefix: list[str] = []
-        list_node = None
-        for c in node.children:
-            if c.type == self._IDENT:
-                prefix.append(c.text.decode())
-            elif c.type == self._SCOPED_IDENT:
-                prefix.extend(self._scoped_parts(c))
-            elif c.type == self._USE_LIST:
-                list_node = c
-        if list_node is None:
-            return
-        for c in list_node.children:
-            if c.type == self._IDENT:
-                name = c.text.decode()
-                self.graph.imports[name] = ".".join(prefix + [name])
-            elif c.type == self._USE_AS_CLAUSE:
-                self._handle_use_as(c, prefix=tuple(prefix))
-            elif c.type == self._USE_WILDCARD:
+        # Complete use groups are walked iteratively. Prefixes belong to each
+        # stack entry, so sibling subgroups cannot borrow each other's path.
+        def path_parts(path_node):
+            pending = [path_node]
+            while pending:
+                part = pending.pop()
+                if part.type in ("line_comment", "block_comment"):
+                    continue  # Rust grammar extras do not change path identity.
+                if part.type not in (self._IDENT, self._SCOPED_IDENT):
+                    return None  # self/crate/super need module context we lack.
+                children = [child for child in part.children if child.is_named
+                            and child.type not in ("line_comment", "block_comment")]
+                if part.type == self._SCOPED_IDENT and len(children) != 2:
+                    # The legacy helper assumes path+name. Unary leading-::
+                    # nodes lack that proof and would duplicate their name.
+                    return None
+                pending.extend(children)
+            return self._scoped_parts(path_node)
+
+        pending = [(node, ())]
+        while pending:
+            current, inherited = pending.pop()
+            if current.type == self._SCOPED_USE_LIST:
+                prefix = list(inherited) if inherited is not None else None
+                list_node = None
+                for child in current.children:
+                    if child.type == self._USE_LIST:
+                        list_node = child
+                    elif child.type == self._IDENT:
+                        if prefix is not None:
+                            prefix.append(child.text.decode())
+                    elif child.type == self._SCOPED_IDENT:
+                        parts = path_parts(child)
+                        if parts and prefix is not None:
+                            prefix.extend(parts)
+                        else:
+                            prefix = None
+                    elif child.is_named and child.type not in ("line_comment", "block_comment"):
+                        prefix = None
+                if list_node is not None:
+                    pending.append((list_node, tuple(prefix) if prefix is not None else None))
+                continue
+            if current.type == self._USE_LIST:
+                pending.extend((child, inherited) for child in reversed(current.children))
+                continue
+            if current.type == self._USE_WILDCARD:
+                # This is real wildcard syntax even if its module prefix
+                # cannot be resolved; never fabricate the flag for a cap.
                 self.graph.indirection.add(INDIRECTION_WILDCARD_IMPORT)
             elif c.type == self._SCOPED_IDENT:
                 parts = self._scoped_parts(c)
@@ -7543,6 +7717,41 @@ class _CppCallGraph(_CCallGraph):
             return ""
         return ""
 
+    def visit_arg(self, node: ast.arg) -> None:
+        # Annotation syntax is not the named function's executing body.
+        # Preserve raw lexical calls, but give no exact caller authority.
+        self._implicit_depth += 1
+        try:
+            self.generic_visit(node)
+        finally:
+            self._implicit_depth -= 1
+
+    def _visit_annotation_type_parameter(self, node) -> None:
+        # Bounds/defaults belong to lazy annotation scopes, including class
+        # type parameters visited outside any function-header traversal.
+        self._implicit_depth += 1
+        try:
+            self.generic_visit(node)
+        finally:
+            self._implicit_depth -= 1
+
+    visit_TypeVar = _visit_annotation_type_parameter
+    visit_TypeVarTuple = _visit_annotation_type_parameter
+    visit_ParamSpec = _visit_annotation_type_parameter
+
+    def visit_TypeAlias(self, node: ast.TypeAlias) -> None:
+        # Python 3.14 TypeAlias value and type-parameter bounds/defaults are
+        # lazy annotation scopes, not the enclosing named function's body.
+        # Preserve generic AST observation order (name has no calls), but
+        # never turn these raw lexical sites into an exact caller proof.
+        self._implicit_depth += 1
+        self._type_alias_depth += 1
+        try:
+            self.generic_visit(node)
+        finally:
+            self._type_alias_depth -= 1
+            self._implicit_depth -= 1
+
     # ------------------------------------------------------------------
     # Calls (override to set receiver_class + handle qualified callees)
     # ------------------------------------------------------------------
@@ -7817,6 +8026,8 @@ class _LuaCallGraph:
     def __init__(self) -> None:
         self.graph = FileCallGraph()
         self._enclosing: list[str] = []
+        self._value_scopes: list[set[str] | None] = []
+        self._active_value_names = 0
 
     def walk(self, node) -> None:
         _drive_visit(self, node)
@@ -8104,8 +8315,7 @@ class _ScalaCallGraph:
                 )
             self._enclosing.append(fn_name)
             try:
-                for child in node.children:
-                    yield child
+                yield from self._visit_function_children(node)
             finally:
                 self._enclosing.pop()
             return
@@ -8936,6 +9146,18 @@ def estimate_call_graph_bytes(graph: FileCallGraph) -> int:
         graph.unresolved_source_sha256))
     for k, v in graph.imports.items():
         total += 60 + getsizeof(k) + getsizeof(v)
+    if graph.python_private_methods is not None:
+        total += getsizeof(graph.python_private_methods)
+        for row in graph.python_private_methods:
+            total += getsizeof(row) + sum(getsizeof(k) + getsizeof(v) for k, v in row.items())
+    if graph.python_definitions is not None:
+        total += getsizeof(graph.python_definitions)
+        for row in graph.python_definitions:
+            total += getsizeof(row) + sum(getsizeof(k) + getsizeof(v)
+                                         for k, v in row.items())
+            for site in row["calls"]:
+                total += (getsizeof(site) + getsizeof(site["line"])
+                          + getsizeof(site["chain"]) + _est_strs(site["chain"]))
     total += _est_call_sites(graph.calls)
     total += _est_call_sites(graph.subscript_calls)
     for s in graph.indirection:
