@@ -1060,7 +1060,8 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
                     rendered = "true" if value else "false"
                 if sum(2 if ord(char) > 0xFFFF else 1 for char in text) + len(rendered) > 4096:
                     return _REFUSE
-                return text + rendered if type(left) is str else rendered + text
+                joined = text + rendered if type(left) is str else rendered + text
+                return _string_from_utf16_units(_utf16_units(joined))
             # Two char literals undergo numeric promotion, not String
             # concatenation. Their Python str representation loses that
             # distinction; numeric char arithmetic is not modelled here.
@@ -1860,7 +1861,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     if method == "concat":
         if len(folded_args) != 1 or not isinstance(folded_args[0], str):
             return _REFUSE
-        return receiver + folded_args[0]
+        return _string_from_utf16_units(_utf16_units(receiver + folded_args[0]))
     if method == "substring":
         if len(folded_args) not in (1, 2):
             return _REFUSE
@@ -2050,7 +2051,9 @@ def _fold_binop(op: str, left: Any, right: Any) -> Any:
     if op == "+" and isinstance(left, str) and isinstance(right, str):
         if isinstance(left, _JavaChar) and isinstance(right, _JavaChar):
             return _REFUSE  # Numeric promotion, outside the modelled subset.
-        return left + right
+        # Preserve the Java units while canonicalizing a pair newly completed
+        # across the join. Lone/reversed surrogate units remain unchanged.
+        return _string_from_utf16_units(_utf16_units(left + right))
     if _is_int(left) and _is_int(right):
         if op in ("&", "|", "^"):
             # Exact signed-32 operands give the same two's-complement
