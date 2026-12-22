@@ -337,6 +337,28 @@ def strip_shell_comments(text: str) -> str:
     while i < n:
         c = text[i]
 
+        if c == "$" and i + 1 < n and text[i + 1] == "'":
+            # ANSI-C quotes preserve escaped apostrophes as literal content.
+            # An escaped dollar or adjacent-dollar expansion is not proof of
+            # this opener; keep the existing ordinary-quote path there.
+            before = i - 1
+            while before >= 0 and text[before] == "\\":
+                before -= 1
+            if ((i - 1 - before) % 2 == 0
+                    and (i == 0 or text[i - 1] != "$")):
+                out.append("$'")
+                i += 2
+                while i < n:
+                    qc = text[i]
+                    out.append(qc)
+                    i += 1
+                    if qc == "\\" and i < n:
+                        out.append(text[i])
+                        i += 1
+                    elif qc == "'":
+                        break
+                continue
+
         if c == "'":
             out.append(c)
             i += 1
