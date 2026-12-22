@@ -1029,6 +1029,28 @@ def _go_alias_statements(body: str) -> list[str] | None:
     code = _go_mask_copy_body(body)
     if code is None or "{" in code or "}" in code:
         return None
+    # A var group introduces sequential declaration specs, not a local scope.
+    # Expand only complete bounded groups at an existing statement boundary;
+    # each spec must still pass the original initialized-declaration checks.
+    grouped_var = re.compile(r"(?:\A|(?<=[;\n]))[ \t]*var\s*\(")
+    pieces = []
+    position = 0
+    while match := grouped_var.search(code, position):
+        opening = code.find("(", match.start(), match.end())
+        group = _go_signature_group(code, opening, opening + 402)
+        if group is None:
+            return None
+        following = code[group[0]:].lstrip(" \t\r")
+        if following and following[0] not in ";\n":
+            return None
+        specs = [part.strip() for part in re.split(
+            r"[;\n]", code[opening + 1:group[0] - 1],
+        ) if part.strip()]
+        pieces.append(code[position:match.start()])
+        pieces.append(";".join("var " + spec for spec in specs))
+        position = group[0]
+    pieces.append(code[position:])
+    code = "".join(pieces)
     statements = [part.strip() for part in re.split(r"[;\n]", code) if part.strip()]
     return statements if len(statements) <= 128 else None
 
@@ -1206,7 +1228,7 @@ def _extract_go_alias_flows(
                        or statement.startswith("var\t"))
         if declaration:
             # Only initialized identifier declarations, optionally string,
-            # share the copy rules. Grouped/complex types stay unsupported.
+            # share the copy rules. Complex types stay unsupported.
             match = re.fullmatch(
                 r"(?:var|const)\s+(\w+(?:\s*,\s*\w+)*)"
                 r"(?:\s+string)?\s*=\s*(.+)", statement,
@@ -1291,7 +1313,8 @@ def _extract_go_alias_flows(
             break
         if operator == "=" and any(name not in bindings and name != "_" for name in names):
             break
-        if operator == ":=" and all(name in bindings or name == "_" for name in names):
+        if (operator == ":=" and not declaration
+                and all(name in bindings or name == "_" for name in names)):
             break
         pending = _go_value_origins(right, bindings, literal_only=constant_declaration)
         if (pending is None or len(pending) != len(names)
