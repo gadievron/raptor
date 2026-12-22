@@ -78,6 +78,11 @@ from .translation_view import detect_macro_call_targets, preprocess_view
 
 logger = logging.getLogger(__name__)
 
+# Stable semantic generation for this unpublished extractor bundle. Keep the
+# existing cache directory/config identity; only parsed-entry reuse needs to
+# distinguish graphs/items emitted before these source-identity corrections.
+_EXTRACTOR_GENERATION = "source-identities-1"
+
 def _extract_python_dunder_all(content: str) -> list[str] | None:
     """Return the list of names declared in module-level ``__all__``, or
     ``None`` if not declared (or the file isn't valid Python).
@@ -868,7 +873,8 @@ def build_inventory(
     # entries parsed under a STALE macro config / TU set (stale
     # ``build_excluded`` marks, stale #ifdef blanking) after
     # compile_commands.json changes.
-    parse_fingerprint = "symbols=8|go-quality=9|unresolved-calls=1|typed-dispatch=1|python-function-alias=3|script-literals=2|shell-body=1|script-physical=1|perl-prologue=2|perl-qualified=1|perl-lexical=1|objc-physical=2|objc-signature=1|objc-header=3|c-source-review=1|python-worker=1|header-code-probe=1|tu-macros=1|" + cfg_fp + ("|unreachable" if allow_unreachable else "")
+    parse_fingerprint = ("symbols=8|go-quality=9|unresolved-calls=1|typed-dispatch=1|python-function-alias=3|script-literals=2|shell-body=1|script-physical=1|perl-prologue=2|perl-qualified=1|perl-lexical=1|objc-physical=2|objc-signature=1|objc-header=3|c-source-review=1|python-worker=1|header-code-probe=1|tu-macros=1|" + cfg_fp + ("|unreachable" if allow_unreachable else "")
+                         + "|extractor=" + _EXTRACTOR_GENERATION)
     old_parse_fp = (
         old_inventory.get('parse_fingerprint', '')
         if isinstance(old_inventory, dict) else ''
@@ -887,7 +893,7 @@ def build_inventory(
                 old_files_by_path[f['path']] = f
     elif isinstance(old_inventory, dict):
         logger.info(
-            "inventory: build configuration changed since the cached "
+            "inventory: parse configuration or extractor generation changed since the cached "
             "checklist was written — re-parsing all files (coverage "
             "marks are still carried forward)",
         )
