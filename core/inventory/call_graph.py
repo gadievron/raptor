@@ -9834,6 +9834,18 @@ def estimate_call_graph_bytes(graph: FileCallGraph) -> int:
                 total += (getsizeof(site) + getsizeof(site["line"])
                           + getsizeof(site["chain"]) + _est_strs(site["chain"]))
     total += _est_call_sites(graph.calls)
+    total += 24 + getsizeof(graph.scoped_import_calls)
+    if graph.scoped_import_receipt is not None:
+        total += _EST_RECORD_BYTES + getsizeof(graph.scoped_import_receipt)
+        if "copy_count" in graph.scoped_import_receipt:
+            total += getsizeof("copy_count") + getsizeof(graph.scoped_import_receipt["copy_count"])
+    for site in graph.scoped_import_calls:
+        if "binding_kind" in site:
+            total += getsizeof("binding_kind") + getsizeof(site["binding_kind"])
+        total += (getsizeof(site) + getsizeof(site["chain"])
+                  + getsizeof(site["call_index"]) + getsizeof(site["line"])
+                  + _est_strs(site["chain"]) + getsizeof(site["import_target"])
+                  + (getsizeof(site["caller"]) if site["caller"] else 0))
     total += _est_call_sites(graph.subscript_calls)
     for s in graph.indirection:
         total += 20 + getsizeof(s)
