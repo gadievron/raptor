@@ -1412,17 +1412,21 @@ class _JavaCFGBuilder:
         header = self._cond_node(stmt, "while")
         self._link_many(incoming, header)
         self._ambient_catch_link(header)
-        after = [header]
-        self._loop_stack.append((header, header))
-        self._break_targets.append(header)
+        after = self._make_node(lineno=-1, label="while-join")
+        self._loop_stack.append((after, header))
+        self._break_targets.append(after)
         body = stmt.child_by_field_name("body")
         body_out = self._build_stmts(body, [header]) \
             if body is not None else []
         for tail in body_out:
             self._link(tail, header)
+        # A break bypasses the condition: re-evaluating an embedded store
+        # there would kill a real loop-body definition before post-loop code.
+        # Keep the ordinary body edge before the liberal condition exit.
+        self._link(header, after)
         self._loop_stack.pop()
         self._break_targets.pop()
-        return after
+        return [after]
 
     def _build_do(self, stmt: Node, incoming):
         # ``do body while (cond)`` — a synthetic loop-head node makes
