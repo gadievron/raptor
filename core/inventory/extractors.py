@@ -1659,7 +1659,7 @@ class GoExtractor:
     # decimal digits. Capture candidates, then reject Python \w's broader
     # numeric categories. Preserve spelling: confusables are distinct names.
     # Go whitespace is explicit; Python \s would also accept e.g. NBSP.
-    PATTERN = r'^[ \t\r]*func[ \t\r]+(?:\((\w+)[ \t\r]+(\*?\w+)\)[ \t\r]+)?(\w+)[ \t\r]*\('
+    PATTERN = r'^[ \t\r]*func[ \t\r]+(?:\((?:(\w+)[ \t\r]+)?(\*?\w+)\)[ \t\r]+)?(\w+)[ \t\r]*\('
     _KEYWORDS = frozenset({
         'break', 'default', 'func', 'interface', 'select',
         'case', 'defer', 'go', 'map', 'struct',
