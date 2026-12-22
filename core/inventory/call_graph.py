@@ -1506,6 +1506,87 @@ class _PythonCallGraph(ast.NodeVisitor):
             # have no calls. No synthetic invocation or caller is invented.
             self.graph.unresolved_parse_incomplete = True
             self.graph.indirection.add(INDIRECTION_INCOMPLETE_PARSE)
+        self._classmethod_global_write_possible = _python_eager_class_global_classmethod_write(node)
+        self._import_frames = [_python_import_frame(node, 0)]
+        for child in ast.walk(node):
+            if isinstance(child, ast.ClassDef):
+                if child.name in self._class_name_counts:
+                    self._class_name_counts[child.name] = 2
+                elif len(self._class_name_counts) < _SCOPED_IMPORT_CALL_CAP:
+                    self._class_name_counts[child.name] = 1
+                else:
+                    self._named_classes_complete = False
+            if isinstance(child, (ast.Global, ast.Nonlocal)):
+                self._mutable_import_names.update(child.names)
+            if isinstance(child, (ast.Import, ast.ImportFrom)):
+                for alias in child.names:
+                    if alias.name != "*":
+                        self._import_names.add(alias.asname or
+                            (alias.name.split(".")[0] if isinstance(child, ast.Import) else alias.name))
+        for owner in node.body:
+            if (not self._named_classes_complete or not self._named_methods_complete
+                    or not isinstance(owner, ast.ClassDef) or owner.decorator_list
+                    or owner.bases or owner.keywords
+                    or self._class_name_counts.get(owner.name) != 1):
+                continue
+            if not any(
+                    isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and not item.decorator_list
+                    and item.name not in {"__new__", "__init_subclass__", "__class_getitem__"}
+                    and (item.args.posonlyargs or item.args.args)
+                    and [*item.args.posonlyargs, *item.args.args][0].arg not in ("self", "cls")
+                    for item in owner.body):
+                continue
+            method_names = set()
+            ambiguous = False
+            pending = list(owner.body)
+            while pending:
+                item = pending.pop()
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    if item.name in method_names:
+                        ambiguous = True
+                        break
+                    if len(method_names) >= _SCOPED_IMPORT_CALL_CAP:
+                        self._named_methods_complete = False
+                        self._named_receiver_methods.clear()
+                        break
+                    method_names.add(item.name)
+                    continue
+                if not isinstance(item, ast.Lambda):
+                    pending.extend(ast.iter_child_nodes(item))
+            bindings = _python_import_frame(owner, 0)
+            rebound = (bindings["opaque"] or any(
+                name in bindings["written"] or name in bindings["imports"]
+                for name in method_names))
+            del bindings
+            if ambiguous or rebound:
+                continue
+            for method in owner.body:
+                if not self._named_methods_complete:
+                    break
+                if (not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))
+                        or method.decorator_list
+                        or method.name in {"__new__", "__init_subclass__", "__class_getitem__"}):
+                    continue
+                args = [*method.args.posonlyargs, *method.args.args]
+                if not args or args[0].arg in ("self", "cls"):
+                    continue
+                if _normalise_receiver_parameter(
+                        args[0].arg, [args[0].arg, "method"], owner.name,
+                        method.name, method.lineno) is None:
+                    self._named_methods_complete = False
+                    self._named_receiver_methods.clear()
+                elif len(self._named_receiver_methods) < _SCOPED_IMPORT_CALL_CAP:
+                    self._named_receiver_methods.add(id(method))
+                else:
+                    self._named_methods_complete = False
+                    self._named_receiver_methods.clear()
+        for child in ast.walk(node):
+            if (isinstance(child, ast.Assign) and len(child.targets) == 1
+                    and isinstance(child.targets[0], ast.Name)
+                    and isinstance(child.value, ast.Name)
+                    and child.value.id in self._import_names):
+                self._copy_names.add(child.targets[0].id)
         self.generic_visit(node)
 
     # ------------------------------------------------------------------
