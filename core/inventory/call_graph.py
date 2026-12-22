@@ -1039,6 +1039,8 @@ class FileCallGraph:
         rel = d.get("relative_imports") or []
         alias_payload = d.get("function_aliases", {})
         alias_loss = not _function_alias_payload_is_valid(alias_payload)
+        scoped, receipt, loss = _normalise_scoped_import_channel(d)
+        loss = loss or not _scoped_import_rows_match(scoped, d.get("calls"))
         return cls(
             imports=dict(d.get("imports") or {}),
             calls=[
