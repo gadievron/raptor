@@ -142,16 +142,24 @@ def _rewrite_word_operators(code: str) -> str:
         elif char == ')' and opens:
             matching_open[index] = opens.pop()
 
+    last_actual_rewrite = -1
+
     def replace(match: re.Match[str]) -> str:
+        nonlocal last_actual_rewrite
         left = match.start() - 1
         if code[left] == ')' and code[match.end()] in '+-(':
             opening = matching_open.get(left)
-            if opening is not None and _GROUPED_NAMES.fullmatch(code, opening + 1, left):
+            if (
+                opening is not None
+                and _GROUPED_NAMES.fullmatch(code, opening + 1, left)
+                and not (opening < last_actual_rewrite < left)
+            ):
                 before = opening - 1
                 while before >= 0 and code[before] in ' \t':
                     before -= 1
                 if before < 0 or not (code[before].isalnum() or code[before] in '_)]'):
                     return match.group()
+        last_actual_rewrite = match.start()
         return ' ' + _WORD_OPERATORS[match.group(1).casefold()] + ' '
 
     return _WORD_OPERATOR_RE.sub(replace, code)
