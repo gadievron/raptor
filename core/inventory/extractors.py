@@ -1394,6 +1394,12 @@ class JavaExtractor:
     PATTERN = r'(?<!\s)((?:public|private|protected|static|\s){1,64})([\w<>\[\]]{1,256})\s+(\w+)\s*\(([^)]{0,1000})\)\s*(?:throws\s[\w,\s]{1,500})?\{'
     _MAX_JAVA_LINE = 16 * 1024
 
+    # Additional ASCII Java method-name domain only. Keep the original
+    # Unicode-word pattern/captures untouched; raw $ spelling is not an alias.
+    _DOLLAR_PATTERN = PATTERN.replace(
+        r"(\w+)", r"([A-Za-z_$][A-Za-z0-9_$]{0,127})", 1,
+    )
+
     @staticmethod
     def _split_params_respecting_generics(params_str: str) -> list[str]:
         """Split parameter string on top-level commas only."""
@@ -1445,8 +1451,38 @@ class JavaExtractor:
             if len(line) > self._MAX_JAVA_LINE:
                 continue
 
+            matches = []
             match = re.search(self.PATTERN, line)
-            if match:
+            if match is not None:
+                matches.append(match)
+            if masked is not None:
+                # New names need the existing exact-offset code mask. The
+                # legacy fallback on unverified raw Unicode input stays as-is.
+                for candidate in re.finditer(self._DOLLAR_PATTERN, line):
+                    if ("$" in candidate.group(3)
+                            # Only the new identifier domain is narrowed: a
+                            # declaration/modifier keyword is not a return
+                            # type (records and indented constructors otherwise
+                            # resemble this approximate method header).
+                            and candidate.group(2) not in {
+                                "abstract", "assert", "break", "case", "catch",
+                                "class", "const", "continue", "default", "do",
+                                "else", "enum", "exports", "extends", "final",
+                                "finally", "for", "goto", "if", "implements",
+                                "import", "instanceof", "interface", "module",
+                                "native", "new", "open", "opens", "package",
+                                "permits", "private", "protected", "provides",
+                                "public", "record", "requires", "return",
+                                "sealed", "static", "strictfp", "super",
+                                "switch", "synchronized", "this", "throw",
+                                "throws", "to", "transient", "transitive",
+                                "try", "uses", "var", "volatile", "while",
+                                "with", "yield", "true", "false", "null",
+                            }
+                            and all(char in " \t\r\f" or "!" <= char <= "~"
+                                    for char in candidate.group(0))):
+                        matches.append(candidate)
+            for match in sorted(matches, key=lambda match: match.start(3)):
                 modifiers = match.group(1).strip()
                 return_type = match.group(2)
                 name = match.group(3)
