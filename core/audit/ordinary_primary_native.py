@@ -102,13 +102,27 @@ _ISFINITE = math.isfinite
 _ABSENT_FIELD = object()
 
 
+class _DictionaryDescriptorProbe:
+    pass
+
+
+_SHARED_DICTIONARY_DESCRIPTOR = type.__getattribute__(
+    _DictionaryDescriptorProbe, '__dict__')['__dict__']
+if (type(_SHARED_DICTIONARY_DESCRIPTOR) is not GetSetDescriptorType
+        or _SHARED_DICTIONARY_DESCRIPTOR.__objclass__ is not object
+        or _SHARED_DICTIONARY_DESCRIPTOR.__name__ != '__dict__'):
+    _SHARED_DICTIONARY_DESCRIPTOR = None
+
+
 def _class_layout(cls, names):
     if type(cls) is not type:
         raise ValueError('ordinary_native_pure_class_metatype')
     mro = type.__getattribute__(cls, '__mro__')
     dictionary = type.__getattribute__(cls, '__dict__').get('__dict__')
     if (type(dictionary) is not GetSetDescriptorType
-            or dictionary.__objclass__ is not cls or dictionary.__name__ != '__dict__'):
+            or (dictionary.__objclass__ is not cls
+                    and not (dictionary is _SHARED_DICTIONARY_DESCRIPTOR
+                             and dictionary.__objclass__ is object)) or dictionary.__name__ != '__dict__'):
         raise ValueError('ordinary_native_pure_original_dictionary_descriptor')
     rows = []
     for base in mro:

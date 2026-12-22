@@ -110,7 +110,8 @@ def seal_original_panel_producers():
         from .knowledge_runtime import AuditKnowledgeRuntime
         runtime = tuple(c for c in AuditKnowledgeRuntime.wrap_review.__code__.co_consts
                         if type(c) is CodeType and c.co_name == 'review')
-        from core.coverage.ordinary_commit import _capture_g_layout,_ABSENT as original_map_absent
+        from core.coverage.ordinary_commit import (
+        _capture_g_layout, _SHARED_DICTIONARY_DESCRIPTOR, _ABSENT as original_map_absent)
         from .assessment_publication import AssessmentOwner, AssessmentOwners
         from .attempt_reservations import AttemptReservations
         from core.llm.client import LLMClient
@@ -168,7 +169,11 @@ def seal_original_panel_producers():
         dictionary_owner = None
         for base in type.__getattribute__(multi_review.OriginalSelfConsistencyAdapter,'__mro__'):
             dictionary = type.__getattribute__(base,'__dict__').get('__dict__')
-            if type(dictionary) is GetSetDescriptorType and dictionary.__objclass__ is base:
+            if (type(dictionary) is GetSetDescriptorType
+                    and (dictionary.__objclass__ is base
+                         or (dictionary is _SHARED_DICTIONARY_DESCRIPTOR
+                             and dictionary.__objclass__ is object
+                             and dictionary.__name__ == '__dict__'))):
                 dictionary_owner = (base,dictionary)
                 break
         if dictionary_owner is None:

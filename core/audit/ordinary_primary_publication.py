@@ -32,6 +32,7 @@ if TYPE_CHECKING is True:
 from weakref import ref, ReferenceType
 from core.coverage.ordinary_commit import (
     _capture_g_layout, _check_g_layout, _read_g_fields, _identity_get, _identity_set, _identity_pop,
+    _SHARED_DICTIONARY_DESCRIPTOR,
     _g_builtin_pin, _g_clone_data, _raw_snapshot, _original_journal_layout, _construct_g_record,
 )
 from .ordinary_primary_native import (
@@ -1147,7 +1148,9 @@ def original_processing_return(outcome):
                 elif (CType(dictionary) is not CGetSet
                         or dictionary.__name__ != "__dict__"
                         or not CAny(base is dictionary.__objclass__ for base in mro)
-                        or CType.__getattribute__(dictionary.__objclass__, "__dict__").get("__dict__") is not dictionary
+                        or (CType.__getattribute__(dictionary.__objclass__, "__dict__").get("__dict__") is not dictionary
+                            and not (dictionary is _SHARED_DICTIONARY_DESCRIPTOR
+                                     and dictionary.__objclass__ is object))
                         or slots is not None):
                     raise CError("source_claim_pin_dictionary")
             if CAny(left[0] is right[0] for index, left in CEnumerate(layouts)
@@ -3019,7 +3022,9 @@ def _original_panel_bound(name):
     if (type(adapter[5]) is not tuple or len(adapter[5]) != 3 or type(adapter[5][2]) is not type
             or type(adapter[5][0]) is not adapter[5][2]
             or type(adapter[5][1]) is not GetSetDescriptorType
-            or adapter[5][1].__objclass__ is not adapter[5][0]
+            or (adapter[5][1].__objclass__ is not adapter[5][0]
+                    and not (adapter[5][1] is _SHARED_DICTIONARY_DESCRIPTOR
+                             and adapter[5][1].__objclass__ is object))
             or adapter[5][1].__name__ != '__dict__'
             or type.__getattribute__(adapter[5][0],'__dict__').get('__dict__') is not adapter[5][1]):
         raise ValueError('original_panel_adapter_dictionary_changed')
@@ -3436,7 +3441,24 @@ def _original_caller_panel_bound(name):
             or len(retained[0])>4096 or not frozenset(map(id,map(type,dict.keys(retained[0])))).issubset((id(str),))
             or dict.get(retained[0],'_RetainedCallerData') is not retained[1]
             or dict.get(retained[0],'_RETAINED_LAYOUT') is not retained[2]
-            or not _original_scalar_function_binding_current(retained[3],None)
+            or not (type(retained[3]) is tuple and len(retained[3])==6
+                and type(retained[3][0]) is dict and len(retained[3][0])<=16384
+                and frozenset(map(id,map(type,dict.keys(retained[3][0])))).issubset((id(str),))
+                and type(retained[3][1]) is str and retained[3][1]=='append_audit_log'
+                and type(retained[3][2]) is FunctionType
+                and dict.get(retained[3][0],retained[3][1]) is retained[3][2]
+                and retained[3][2].__globals__ is retained[3][0]
+                and retained[3][2].__code__ is retained[3][3]
+                and retained[3][4] is None and retained[3][2].__defaults__ is retained[3][4]
+                and retained[3][2].__kwdefaults__ is retained[3][5]
+                and type(retained[3][5]) is dict and len(retained[3][5])==1
+                and all(type(key) is str for key in dict.keys(retained[3][5]))
+                and dict.__contains__(retained[3][5],'expected_data_home')
+                and dict.__getitem__(retained[3][5],'expected_data_home') is None
+                and retained[3][2].__closure__ is None
+                and retained[3][3].co_argcount==2 and retained[3][3].co_posonlyargcount==0
+                and retained[3][3].co_kwonlyargcount==1 and not retained[3][3].co_flags&12
+                and retained[3][3].co_varnames[:3]==('out_dir','entry','expected_data_home'))
             or not _original_scalar_function_binding_current(retained[5],None)):
         raise ValueError('original_caller_retained_definition_changed')
     if (type(retained[4]) is not tuple or len(retained[4])!=3
