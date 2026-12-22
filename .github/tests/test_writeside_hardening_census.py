@@ -53,8 +53,9 @@ never follows a symlink; ``open_exclusive_artifact`` /
 ``append_jsonl``, and kept-fd writes through a ``mkstemp`` fd.
 
 Every remaining site must be adjudicated in ``_ALLOWLIST`` below,
-keyed by (relpath, exact stripped source line) with the reason it is
-safe as written. Both directions are enforced: an unlisted site fails
+keyed by (relpath, reviewed source line) with the reason it is
+safe as written. Complete lines match code tokens, ignoring only non-code
+whitespace/comments; unsupported fragments retain exact matching. Both directions are enforced: an unlisted site fails
 (the class regrew), and a stale entry fails (the site changed or
 moved — re-adjudicate it). Tests, fixtures, conftest and subsystem
 ``scripts/`` dirs are outside the runtime universe and exempt by
@@ -72,7 +73,9 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import io
 import sys
+import tokenize
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -99,22 +102,13 @@ with (_path_patch.object(sys, "path", sys.path.copy())
     # the site is safe as written. Keep entries tight: every one is an
     # adjudication record, not an exemption of convenience.
     _ALLOWLIST: dict[tuple[str, str], str] = {
+        ('packages/binary_analysis/graph_store.py', 'with dest.open("wb") as out:'): 'snapshot copy destination inside a fresh process-private mkdtemp verify dir created two lines above the call; the hazardous side (the source db) is opened O_NOFOLLOW with an fstat regular-file check',
         (
             "packages/binary_analysis/corpus_profile.py",
             "obj_path.write_bytes(_wrap_bpf_object(code))",
         ): (
             "candidate object written into a fresh process-private "
             "TemporaryDirectory created in the enclosing with-block"
-        ),
-        (
-            "packages/binary_analysis/graph_store.py",
-            'with dest.open("wb") as out:',
-        ): (
-            "snapshot copy destination inside a fresh "
-            "process-private mkdtemp verify dir created two "
-            "lines above the call; the hazardous side (the "
-            "source db) is opened O_NOFOLLOW with an fstat "
-            "regular-file check"
         ),
         (
             "packages/fuzzing/afl_runner.py",
@@ -317,12 +311,12 @@ def _flagged_calls(text: str) -> list[tuple[ast.Call, str]]:
     ]
 
 
-# One adjudicated custom-opener call. The complete producer and hardened
-# dependency are pinned: a renamed/misbound opener, changed lambda, extra
+# One adjudicated custom-opener call. The complete producer AST and hardened
+# dependency bytes are pinned: a renamed/misbound opener, changed lambda, extra
 # unreviewed call, or helper modification must return to the hazard census.
 # Builtin open owns descriptor cleanup if text wrapping fails; the delegating
 # opener supplies core.atomic_fs nofollow/nonblock/regular-file admission.
-_TELEMETRY_APPEND_SOURCE = "b94920ef9a18efe135e1b90464c650e82585c547ea6c0f4833dc958d29544805"
+_TELEMETRY_APPEND_MODULE_AST = "e2cc943a68f8322ca70036f8501bc335bacdda2f521ae2eb163b55f743c1dcea"
 _TELEMETRY_APPEND_AST = "b92265c762a9e73fe57289b1fef587567d627fd6c02ae028392fae6cb0b70861"
 _TELEMETRY_APPEND_DEPENDENCY = "78d2b9049b4e73f926eaca3c536af8d1d1abc5304c8ed5fad44b5dc3da204b23"
 
@@ -370,6 +364,10 @@ def write_census():
     # The source tree is fixed during a test run. Share only this snapshot;
     # planted-source mechanics continue to execute their own extraction.
     return _census()
+
+
+
+
 
 
 def test_no_unadjudicated_write_side_sites(write_census) -> None:
@@ -552,3 +550,96 @@ def test_allowlist_entries_match_exactly_one_site(write_census) -> None:
         "site added after the entry was minted is riding another "
         "site's adjudication:\n" + "\n".join(sorted(multi))
     )
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+@_path_pytest.mark.parametrize("source,reviewed", [("p.write_text('owned')\n", 'p.write_text("owned")'), ('p.write_text(r"owned")\n', 'p.write_text("owned")'), ('p.write_text(("owned"))\n', 'p.write_text("owned")'), ('p.write_text("own" "ed")\n', 'p.write_text("owned")'), ('p.write_text("\\u006fwned")\n', 'p.write_text("owned")'), ('stream = open(path, "w", buffering=1_024)\n', 'stream = open(path, "w", buffering=1024)'), ('stream = open(path, "w", buffering=0x400)\n', 'stream = open(path, "w", buffering=1024)')])
+def test_review_records_accept_equivalent_complete_statement_spelling(tmp_path, monkeypatch, source, reviewed):
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch, source, reviewed)
+    test_no_unadjudicated_write_side_sites(snapshot)
+    test_allowlist_entries_still_live(snapshot)
+    test_allowlist_entries_match_exactly_one_site(snapshot)
+
+
+@_path_pytest.mark.parametrize("source,reviewed", [('p.write_text(b"owned")\n', 'p.write_text("owned")'), ('p.write_text(f"owned")\n', 'p.write_text("owned")'), ('p.write_text("own" + "ed")\n', 'p.write_text("owned")'), ('stream = open(path, "w", closefd=True)\n', 'stream = open(path, "w", closefd=1)')])
+def test_review_records_keep_typed_values_and_operators_distinct(tmp_path, monkeypatch, source, reviewed):
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch, source, reviewed)
+    with _path_pytest.raises(AssertionError):
+        test_no_unadjudicated_write_side_sites(snapshot)
+
+
+
+def test_contextual_review_header_keeps_existing_token_matching(tmp_path, monkeypatch):
+    reviewed = 'with open(path, "w") as stream:'
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch,
+        'with open( path, "w" ) as stream:\n    pass\n', reviewed)
+    test_no_unadjudicated_write_side_sites(snapshot)
+    test_allowlist_entries_still_live(snapshot)
+    test_allowlist_entries_match_exactly_one_site(snapshot)
+    assert _review_line_code(reviewed)[0] == 'code'
+
+
+def test_lexically_incomplete_review_fragment_remains_exact():
+    original = 'p.write_text('
+    assert _review_line_code(original) == ('raw', original)
+    assert _review_line_code('p .write_text(') != _review_line_code(original)
+
+
+
+def test_literal_spelling_duplicate_is_counted_as_two_review_sites(tmp_path, monkeypatch):
+    snapshot = _owned_reviewed_write_snapshot(tmp_path, monkeypatch,
+        "p.write_text('owned')\np.write_text(\"owned\")\n", 'p.write_text("owned")')
+    test_no_unadjudicated_write_side_sites(snapshot)
+    test_allowlist_entries_still_live(snapshot)
+    with _path_pytest.raises(AssertionError, match='matches 2'):
+        test_allowlist_entries_match_exactly_one_site(snapshot)
+
+
+def test_protected_statement_parser_stop_propagates(monkeypatch):
+    def stop(*args, **kwargs):
+        raise KeyboardInterrupt
+    with monkeypatch.context() as patch:
+        patch.setattr(ast, 'parse', stop)
+        with _path_pytest.raises(KeyboardInterrupt):
+            _review_line_code('p.write_text(data)')
+
+
+@_path_pytest.mark.parametrize('error', [SyntaxError, ValueError, UnicodeError])
+def test_ordinary_statement_parse_refusal_preserves_token_key(monkeypatch, error):
+    def refuse(*args, **kwargs):
+        raise error('owned parse refusal')
+    with monkeypatch.context() as patch:
+        patch.setattr(ast, 'parse', refuse)
+        first = _review_line_code('p.write_text("owned")')
+        second = _review_line_code("p.write_text('owned')")
+    assert first[0] == second[0] == 'code'
+    assert first != second
