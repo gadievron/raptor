@@ -4644,6 +4644,7 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         rhs.strip(),
     )
     byte_subtraction = re.fullmatch(rf"{name}\s*-\s*([1-9][0-9]{{0,4}})", rhs.strip())
+    byte_bitwise = re.fullmatch(rf"{name}\s*([|^])\s*([1-9][0-9]{{0,4}})", rhs.strip())
     byte_complement = re.fullmatch(rf"~\s*{name}", rhs.strip())
     zero_product = re.fullmatch(
         rf"(?:{name}\s*\*\s*0|0\s*\*\s*{name})", rhs.strip(),
@@ -4653,10 +4654,61 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         if guards.language == "c" else None
     )
     if (selected is None and scaled is None and unsigned_arithmetic is None
-            and boolean_cast is None and unsigned_shift is None and zero_product is None and byte_product is None and byte_left_shift is None and byte_addition is None and byte_subtraction is None and byte_complement is None
+            and boolean_cast is None and unsigned_shift is None and zero_product is None and byte_product is None and byte_left_shift is None and byte_addition is None and byte_subtraction is None and byte_complement is None and byte_bitwise is None
             or not _first_scalar_parameter_result(guards, variable, source_type, line, column)):
         return False, None
     low, high = destination_range
+    if byte_bitwise is not None:
+        from core.smt_solver.integer_types import integer_type
+        from .integer_comparison_types import comparison_frame
+        from .function_execution_frame import builtin_type_context_known
+
+        operator, literal = byte_bitwise.groups()
+        constant = int(literal)
+        source_kind = integer_type(source_type, "lp64")
+        literal_kind = integer_type("int", "lp64")
+        destination_kind = integer_type(destination_type, "lp64")
+        target = guards._initializer_at(line, column)
+        declarator = target.child_by_field_name("declarator") if target is not None else None
+        if (1 <= constant <= 32767 and source_kind is not None and not source_kind.signed and source_kind.width == 8
+                and source_kind.promoted_signed and source_kind.promoted_width == 32
+                and source_range == (0, 255)
+                and destination_kind is not None and not destination_kind.signed and destination_kind.width == 8
+                and destination_width == 8
+                and " ".join(token for token in destination_type.split()
+                             if token not in {"const", "volatile"}) == "unsigned char"
+                and destination_range == (0, 255)
+                and comparison_frame(source_kind, literal_kind).width == 32
+                and comparison_frame(source_kind, literal_kind).signed
+                and declarator is not None and declarator.type == "identifier"
+                and builtin_type_context_known(target.parent, guards.data, guards.language)
+                and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+            declaration = target.parent
+            function = declaration.parent.parent
+            if (all(child == target or child == declaration.child_by_field_name("type")
+                    or child.type == "comment"
+                    or (child.type == "type_qualifier"
+                        and guards._node_source(child) in {"const", "volatile"})
+                    for child in declaration.named_children)
+                    and all(child in (function.child_by_field_name("type"),
+                                      function.child_by_field_name("declarator"),
+                                      function.child_by_field_name("body"))
+                            or child.type == "comment" for child in function.named_children)):
+                for value in range(256):
+                    result = value | constant if operator == "|" else value ^ constant
+                    if not 0 <= result < (1 << 31):
+                        return False, None
+                    if not low <= result <= high:
+                        return True, IntegerNarrowingResult(
+                            narrowing_found=True, source_type="int", dest_type=destination_type,
+                            source_width=32, dest_width=8, assign_line=line + 1,
+                            witness={variable: value},
+                            reasoning=(f"finite LP64 expression model: {variable}={value} "
+                                       f"has int bitwise result {result} for {operator} {constant}, outside "
+                                       f"{destination_type} range; not a solver SAT or source proof"),
+                        )
+                return True, None
+        return False, None
     if byte_complement is not None:
         from core.smt_solver.integer_types import integer_type
         from .function_execution_frame import builtin_type_context_known
