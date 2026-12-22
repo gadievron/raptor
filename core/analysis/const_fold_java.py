@@ -1229,7 +1229,8 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
     """
     targets = {"Boolean": "java.lang.Boolean", "Math": "java.lang.Math",
                "Locale": "java.util.Locale", "Integer": "java.lang.Integer",
-               "Objects": "java.util.Objects", "String": "java.lang.String"}
+               "Objects": "java.util.Objects", "String": "java.lang.String",
+               "Double": "java.lang.Double"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1322,6 +1323,40 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
     return True
 
 
+def _closed_double_category(node, ext):
+    """Classify a tiny source-backed double domain without producing floats."""
+    if node is None or node.has_error:
+        return None
+    if node.type == "field_access":
+        receiver = node.child_by_field_name("object")
+        field = node.child_by_field_name("field")
+        if (receiver is None or field is None or field.type != "identifier"
+                or not _indexed_static_receiver_clear(node, receiver, field, ext, "Double")):
+            return None
+        if field.text == b"NaN":
+            return "nan"
+        if field.text in {b"POSITIVE_INFINITY", b"NEGATIVE_INFINITY"}:
+            return "infinite"
+        return None
+    if node.type == "unary_expression":
+        operator = node.child_by_field_name("operator")
+        if operator is None or operator.type not in {"+", "-"}:
+            return None
+        node = node.child_by_field_name("operand")
+    if node is None or node.has_error or node.type != "decimal_floating_point_literal":
+        return None
+    # Plain decimal source only, bounded away from overflow and nonzero
+    # underflow: at most six digits on each side, no exponent/suffix/separator.
+    raw = node.text
+    if not isinstance(raw, bytes) or len(raw) > 13:
+        return None
+    parts = raw.split(b".")
+    if (len(parts) != 2 or not all(1 <= len(part) <= 6 for part in parts)
+            or any(byte < 48 or byte > 57 for part in parts for byte in part)):
+        return None
+    return "finite"
+
+
 def _ascii_string_template(template, arguments) -> Any:
     """Only literal ASCII plus %s and %% on known native String contents."""
     if (type(template) is not str or len(template) > 4096 or not template.isascii()
@@ -1381,7 +1416,10 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     admits one such expression, including Java's MIN_VALUE overflow rule.
     ``Math.floorDiv``/``Math.floorMod`` admit two such expressions with a
     nonzero divisor, retaining signed-floor semantics and int overflow. No scalar-only
-    overload typing is inferred. Every other call refuses as before."""
+    overload typing is inferred. Closed indexed Double category predicates
+    additionally classify direct standard nonfinite fields or short plain decimal
+    double literals, returning bool only; standalone floating values still refuse.
+    Every other call refuses as before."""
     name_node = node.child_by_field_name("name")
     obj = node.child_by_field_name("object")
     if name_node is None or obj is None:
@@ -1393,6 +1431,18 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method in {"isNaN", "isInfinite", "isFinite"}:
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Double"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 1:
+            return _REFUSE
+        category = _closed_double_category(actual_args[0], ext)
+        if category is None:
+            return _REFUSE
+        return category == {"isNaN": "nan", "isInfinite": "infinite",
+                            "isFinite": "finite"}[method]
     if method == "requireNonNull":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
             return _REFUSE
