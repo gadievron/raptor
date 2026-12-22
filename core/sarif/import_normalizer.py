@@ -344,6 +344,11 @@ def _resolve_uri(
     if not _uri_origin_is_local(uri):
         return _fail()  # type: ignore[func-returns-value]
 
+    # Query/fragment components are not source filename text. Their local
+    # resource semantics are unknown here; encoded %3F/%23 remain path bytes.
+    if "?" in uri or "#" in uri:
+        return _fail()  # type: ignore[func-returns-value]
+
     def _ok(resolved: str) -> str:
         if (resolved_memo is not None
                 and len(resolved_memo) < _MAX_RESOLVED_URI_MEMO):
@@ -355,6 +360,10 @@ def _resolve_uri(
     except UnicodeDecodeError:
         # Never replace malformed URI bytes with U+FFFD: that can select a
         # different local filename and attach unrelated source evidence.
+        return _fail()  # type: ignore[func-returns-value]
+    # Path.parts discards a final separator. Preserve the URI's directory
+    # identity instead of borrowing a regular file or a basename substitute.
+    if clean.endswith("/"):
         return _fail()  # type: ignore[func-returns-value]
     if clean.startswith("/"):
         clean = clean.lstrip("/")
