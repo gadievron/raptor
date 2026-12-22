@@ -147,6 +147,42 @@ def _sanitize_step_properties(props: Any) -> dict[str, Any]:
     return out
 
 
+def _cached_json_values_agree(left: Any, right: Any) -> bool:
+    """Compare bounded JSON values without bool/number equality coercion."""
+    pending = [(left, right, 0)]
+    remaining = 4096
+    while pending:
+        if remaining <= 0:
+            return False
+        remaining -= 1
+        a, b, depth = pending.pop()
+        if depth > 64:
+            return False
+        if type(a) is bool or type(b) is bool:
+            if type(a) is not type(b) or a != b:
+                return False
+        elif type(a) in (int, float) and type(b) in (int, float):
+            if ((type(a) is float and not math.isfinite(a))
+                    or (type(b) is float and not math.isfinite(b)) or a != b):
+                return False
+        elif type(a) is dict and type(b) is dict:
+            if len(a) != len(b) or len(a) > remaining - len(pending):
+                return False
+            if any(type(key) is not str or key not in b for key in a):
+                return False
+            pending.extend((value, b[key], depth + 1) for key, value in a.items())
+        elif type(a) is list and type(b) is list:
+            if len(a) != len(b) or len(a) > remaining - len(pending):
+                return False
+            pending.extend((x, y, depth + 1) for x, y in zip(a, b))
+        elif type(a) is str and type(b) is str:
+            if a != b:
+                return False
+        elif a is not None or b is not None:
+            return False
+    return True
+
+
 def _thread_flow_location(wrapper: Any, cached_locations: Any) -> dict[str, Any] | None:
     """Resolve one run-owned cached hop; reject conflicting or chained references.
 
@@ -167,7 +203,9 @@ def _thread_flow_location(wrapper: Any, cached_locations: Any) -> dict[str, Any]
         return None
     if "index" in cached and (type(cached["index"]) is not int or cached["index"] != index):
         return None
-    if any(key != "index" and value != cached.get(key) for key, value in wrapper.items()):
+    if any(key != "index" and (key not in cached
+                              or not _cached_json_values_agree(value, cached[key]))
+           for key, value in wrapper.items()):
         return None
     return cached
 
