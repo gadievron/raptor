@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "image": "danielcuthbert/raptor",
-  "digest": "sha256:f46c0d938ca57a152723463774c84e1e10347ba146b3dca8fbcb426b1ed2747d",
-  "source_commit": "e058be148d5708bcf3628c424e3c446ad57d9836",
-  "image_inputs": "7a25d4ca3edee4e2e774127ead616ced3489e9012c43c5e28160ed332fdefe66",
-  "run_id": 49804759342,
+  "digest": "sha256:1a7c8888b61c98c9ec3bced8ca22b14c2a6af9967096579e84931ebf58466589",
+  "source_commit": "4699adfb6df55d71d3d59ed4da934d87eea43181",
+  "image_inputs": "a68f303ae5ecc918180206b2d1558da2776c2d734781b75ff0f5b4ac1eb29e5e",
+  "run_id": 51201194795,
   "run_attempt": 1,
-  "published_at": 1797427278,
-  "run_url": "https://github.com/gadievron/raptor/actions/runs/49804759342"
+  "published_at": 1797983711,
+  "run_url": "https://github.com/gadievron/raptor/actions/runs/51201194795"
 }

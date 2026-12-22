@@ -190,11 +190,11 @@ container. The image digest pins the tools environment separately from RAPTOR:
 ```bash
 git clone --branch v3.1.0 https://github.com/gadievron/raptor.git
 cd raptor
-docker pull docker.io/danielcuthbert/raptor:latest@sha256:f46c0d938ca57a152723463774c84e1e10347ba146b3dca8fbcb426b1ed2747d
+docker pull docker.io/danielcuthbert/raptor:latest@sha256:1a7c8888b61c98c9ec3bced8ca22b14c2a6af9967096579e84931ebf58466589
 docker run -it \
   -v "$PWD:/workspaces/raptor" \
   -v "/path/to/target-folder:/workspaces/target" \
-  docker.io/danielcuthbert/raptor:latest@sha256:f46c0d938ca57a152723463774c84e1e10347ba146b3dca8fbcb426b1ed2747d
+  docker.io/danielcuthbert/raptor:latest@sha256:1a7c8888b61c98c9ec3bced8ca22b14c2a6af9967096579e84931ebf58466589
 ```
 
 Replace the target path with your own, or omit that mount. For an existing
