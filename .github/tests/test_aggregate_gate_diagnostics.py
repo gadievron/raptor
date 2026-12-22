@@ -33,12 +33,18 @@ def aggregate_job(workflow):
     return owners[0]
 
 
+def aggregate_step(workflow):
+    items = aggregate_job(workflow).get('steps')
+    assert isinstance(items, list) and all(isinstance(item, dict) for item in items)
+    candidates = [item for item in items if item.get('shell') == 'python']
+    assert len(candidates) == 1, 'missing or ambiguous aggregate Python step'
+    return candidates[0]
 
 
 def source_script(workflow):
-    body = workflow.rsplit('        run: |\n', 1)[1]
-    return ''.join(line[10:] if line.startswith('          ') else line
-                   for line in body.splitlines(True))
+    program = aggregate_step(workflow).get('run')
+    assert isinstance(program, str), 'aggregate Python step must own a literal run field'
+    return program
 
 
 @pytest.fixture(params=WORKFLOWS)
@@ -47,18 +53,11 @@ def gate_script(request):
 
 
 def needs_spec(workflow):
-    block = list(re.finditer(r'(?m)^  [\w-]+:\n', workflow))[-1]
-    gate = workflow[block.start():]
-    declared = re.search(r'(?m)^    needs: \[([^\n]+)\]', gate)
-    if declared:
-        names = [name.strip() for name in declared[1].split(',')]
-    else:
-        declared = re.search(r'(?m)^    needs:\n((?:      - [\w-]+\n)+)', gate)
-        assert declared, 'aggregate prerequisites must be explicit'
-        names = re.findall(r'(?m)^      - ([\w-]+)$', declared[1])
-    payload = re.search(r'(?m)^          NEEDS_JSON: >-\n((?:            [^\n]*\n)+)', gate)
-    assert payload, 'the full needs object must not enter the process environment'
-    spec = json.loads(' '.join(line.strip() for line in payload[1].splitlines()))
+    names = aggregate_job(workflow).get('needs')
+    assert isinstance(names, list) and names and all(isinstance(name, str) for name in names), 'aggregate prerequisites must be explicit'
+    payload = aggregate_step(workflow).get('env', {}).get('NEEDS_JSON')
+    assert isinstance(payload, str), 'the full needs object must not enter the process environment'
+    spec = json.loads(payload)
     assert set(spec) == set(names), 'result mapping drifted from declared prerequisites'
     for name, fields in spec.items():
         assert set(fields) == {'result'}, 'prerequisite outputs must not be forwarded'
@@ -197,3 +196,46 @@ def test_gate_harness_refuses_missing_or_ambiguous_owner(fault):
 
 
 
+@pytest.mark.parametrize('variant,accepted', [
+    ('block', True), ('flow', True), ('quoted-run', True), ('aliases', True),
+    ('payload-in-other-step', False), ('output-leak', False),
+    ('wrong-reference', False), ('duplicate-python', False),
+])
+def test_owned_aggregate_reader_binds_program_and_result_payload_to_same_step(variant, accepted):
+    program = 'raise AssertionError("must not execute the reader witness")\n'
+    expected = {'first': {'result': "${{ needs['first'].result }}"}}
+    payload = json.loads(json.dumps(expected))
+    if variant == 'output-leak':
+        payload['first']['outputs'] = {'files': 'unbounded'}
+    elif variant == 'wrong-reference':
+        payload['first']['result'] = "${{ needs['other'].result }}"
+    item = {'name': 'Gate', 'shell': 'python', 'env': {'NEEDS_JSON': json.dumps(payload)}, 'run': program}
+    items = [item]
+    if variant == 'payload-in-other-step':
+        items.append({'name': 'Unrelated', 'env': item.pop('env'), 'run': 'echo owned\n'})
+    elif variant == 'duplicate-python':
+        items.append(dict(item))
+    owner = {'needs': ['first'], 'steps': items}
+    if variant == 'flow':
+        text = json.dumps({'jobs': {'owned-passed': owner}})
+    else:
+        text = ('owned_shell: &shell python\nowned_program: &program ' + json.dumps(program) + '\n' if variant == 'aliases' else '')
+        text += 'jobs:\n  owned-passed:\n    needs: [first]\n    steps:\n'
+        for step in items:
+            text += '      - name: ' + step['name'] + '\n'
+            if 'shell' in step:
+                text += '        shell: ' + ('*shell' if variant == 'aliases' else step['shell']) + '\n'
+            if 'env' in step:
+                text += '        env:\n          NEEDS_JSON: >-\n            ' + step['env']['NEEDS_JSON'] + '\n'
+            if variant in {'quoted-run', 'aliases'}:
+                text += '        run: ' + ('*program' if variant == 'aliases' else json.dumps(step['run'])) + '\n'
+            else:
+                text += '        run: |\n' + ''.join('          ' + line + '\n' for line in step['run'].splitlines())
+    def read():
+        assert source_script(text).strip() == program.strip()
+        assert needs_spec(text) == expected
+    if accepted:
+        read()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            read()
