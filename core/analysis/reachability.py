@@ -1971,6 +1971,17 @@ def _get_or_build_index(
         for call_index, call in enumerate(cg.get("calls") or []):
             if _go_package_value_call(file_record, call, go_package_values):
                 continue
+            local_target = _go_local_function_target(file_record, call)
+            if local_target is not None:
+                callers = idx.definitions.get((path, call.get('caller')), ())
+                targets = idx.definitions.get((path, local_target['name']), ())
+                caller_node = next((fn for fn in callers if fn.definition_id == call.get('caller_definition_id')), None)
+                target_node = next((fn for fn in targets if fn.definition_id == local_target['id']), None)
+                if caller_node is not None and target_node is not None:
+                    idx.forward.setdefault(caller_node, set()).add(target_node)
+                    idx.reverse.setdefault(target_node, set()).add(caller_node)
+                    _record_call_line(call_lines_acc, caller_node, target_node, call.get('line', 0))
+                continue
             if ((file_record.get("language") == "go" or cg.get("graph_quality_schema") == 1) and
                     (cg.get("graph_quality_schema") != 1 or call.get("caller_status") != "known"
                      or call.get("callee_status") not in ("known", "candidate"))):
