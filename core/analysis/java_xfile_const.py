@@ -36,6 +36,7 @@ from typing import Any
 from typing import TYPE_CHECKING
 
 from core.source import DEFAULT_MAX_SOURCE_CHARS, read_contained_bytes
+from core.source.java_unicode import java_unicode_unverified
 
 if TYPE_CHECKING:
     from tree_sitter import Node
@@ -52,7 +53,10 @@ def _read_java_source(root: Path, path: Path) -> str | None:
     content = read_contained_bytes(root, path.absolute(), _MAX_SOURCE_BYTES)
     if content is None or content[1]:
         return None
-    return content[0].decode("utf-8", errors="replace")
+    text = content[0].decode("utf-8", errors="replace")
+    if java_unicode_unverified(text, language="java"):
+        raise _UnicodeSourceUnverified("Java Unicode translation profile unverified")
+    return text
 
 
 def _parser():
@@ -106,6 +110,10 @@ def _chain_text(node) -> str | None:
 
 class _Refused(Exception):
     pass
+
+
+class _UnicodeSourceUnverified(_Refused):
+    """The raw source cannot vouch for a translated Java program."""
 
 
 def _declared_members(root):
@@ -173,6 +181,7 @@ class XFileConst:
         self.ok = self._parser is not None and self._root is not None \
             and self._root.is_dir()
         self._imports: dict[str, str] = {}
+        self._source_unverified = False
         self._class_cache: dict[str, tuple[Any, Path] | None] = {}
         self._class_refusals: set[str] = set()
         # simple class name -> does ANY <Simple>.java exist under the
@@ -184,21 +193,30 @@ class XFileConst:
         # System.setProperty exists somewhere (any key may be written);
         # otherwise the frozenset of literally-written property keys.
         self._setproperty_scan: frozenset[str] | tuple[str] | None = None
-        # imports are needed even without a source root: the JDK tier
-        # resolves imported simple names (ResultSet -> java.sql.*)
-        # from them, and JDK resolution reads no tree files.
-        if self._parser is not None:
+        # Admission precedes parsing, import facts and every value tier. An
+        # unavailable or Unicode-unverified caller cannot fall back to a JDK
+        # prefix merely because its import map would otherwise be empty.
+        text = None
+        try:
+            text = _read_java_source(
+                self._root or self._file.absolute().parent, self._file)
+            if text is None:
+                raise _Refused("current source unavailable")
+        except Exception:  # noqa: BLE001 — unknown source supplies no authority
+            self._source_unverified = True
+            self.ok = False
+        # A readable admitted caller without a source root still supports the
+        # existing namespace-only JDK tier; no target JVM identity is proved.
+        if self._parser is not None and text is not None:
             try:
-                text = _read_java_source(
-                    self._root or self._file.absolute().parent, self._file)
-                if text is None:
-                    raise _Refused("current source unavailable")
                 tree = self._parser.parse(
                     text.encode("utf-8", errors="replace"))
                 from core.analysis.cfg_builder_java import build_import_map
                 types, _statics = build_import_map(tree.root_node)
                 self._imports = dict(types)
-            except Exception:  # noqa: BLE001 — no imports, same-package only
+            except Exception:  # noqa: BLE001 — no parsed current-source facts
+                self._source_unverified = True
+                self.ok = False
                 self._imports = {}
 
     def _context_for_file(self, path: Path) -> XFileConst | None:
@@ -291,6 +309,8 @@ class XFileConst:
 
     def source_class_may_exist(self, chain: str) -> bool:
         """A located source or refused lookup cannot vouch for a JDK miss."""
+        if self._source_unverified:
+            return True
         if chain not in self._class_cache and len(self._class_cache) >= _MAX_CLASS_CACHE:
             return True
         return self._locate_class(chain) is not None or chain in self._class_refusals
@@ -504,6 +524,8 @@ class XFileConst:
                       allow_taint_free: bool) -> Any:
         """``chain.field`` → constant | TAINT_FREE | REFUSE."""
         from core.analysis.const_fold_java import REFUSE, TAINT_FREE
+        if self._source_unverified:
+            return REFUSE
         if self.is_jdk_chain(chain):
             # Namespace prefix is not identity: ``javax.*`` is
             # user-definable — only ``java.*`` is JVM-classloader-
@@ -562,7 +584,9 @@ class XFileConst:
         covered: set[str]
         uncovered: set[str]
         covered, uncovered = set(), set()
-        if self._parser is None:
+        if (self._source_unverified or self._parser is None
+                or not isinstance(source_text, str)
+                or java_unicode_unverified(source_text, language="java")):
             return covered
         try:
             tree = self._parser.parse(
@@ -630,6 +654,8 @@ class XFileConst:
         name (any arity — overloads refuse wholesale) whose body is a
         single ``return <restricted-foldable>;``."""
         from core.analysis.const_fold_java import REFUSE, TAINT_FREE
+        if self._source_unverified:
+            return REFUSE
         key = (chain, method, argc)
         if key in self._method_cache:
             val = self._method_cache[key]
@@ -717,9 +743,9 @@ def make_xfile_resolver(java_file_path: str | None,
         return None
     try:
         r = XFileConst(java_file_path, repo_root)
-        # ok=False (no root / no parser) still serves the JDK tier,
-        # which resolves from the import map alone; every tree lookup
-        # keeps refusing through the ok gate.
+        # An admitted readable caller with ok=False (no root / no parser)
+        # may still serve the JDK tier. Unavailable/unverified source refuses
+        # in every public value path; tree lookups retain the ok gate.
         return r if (r.ok or r._imports or r._parser is not None) \
             else None
     except Exception:  # noqa: BLE001 — refusal direction
