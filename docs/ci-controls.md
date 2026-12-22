@@ -198,6 +198,16 @@ These reusable or publication workflows are part of the same documented workflow
 
 - **Nightly integration retries** — a full first pass records every result. Only ordinary test failures with a matching isolated pytest cache qualify for one failed-case retry; collection and session-level failures return immediately. The effective `integration.xml` retains first-pass successes and skips, replacing only failed cases. Missing, extra or skipped retry cases fail validation. Both raw attempts are retained for diagnosis, and skip budgeting uses the complete effective report.
 
+### Shared dependency-manifest scope
+
+The local impact planner uses CI's existing root dependency-manifest predicate,
+rather than a second filename list. A matching change retains all discovered
+test candidates across environments, followed by the existing private-driver
+routing and slow-test exclusion. Fresh and cached graphs use the same
+policy. Nested lookalike filenames do not gain root-manifest status; the legacy
+requirements-directory fast-tier fallback remains. This is a conservative test
+plan, not execution or qualification of the listed native environments.
+
 ### Reviewing invariant findings
 
 Baselines under `.github/scripts/*_baseline.json` are reviewed exception

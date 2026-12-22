@@ -575,3 +575,96 @@ def test_json_planning_still_describes_unrepresentable_filenames(tmp_path, monke
     _impact_filename_input(tmp_path, monkeypatch, name, as_json=True)
     assert test_impact.main() == 0
     assert json.loads(capsys.readouterr().out)['affected_tests'] == [name]
+
+
+
+def _dependency_impact_repo(tmp_path, monkeypatch):
+    sources = {
+        'core/app/model.py': 'VALUE = 1\n',
+        'core/app/tests/test_model.py': 'from core.app import model\n',
+        'core/app/tests/test_slow.py': 'import pytest\npytestmark = pytest.mark.slow\ndef test_owned(): pass\n',
+        'core/sandbox/tests/test_boundary.py': 'def test_owned(): pass\n',
+        'packages/sca/tests/test_dependency.py': 'def test_owned(): pass\n',
+        'engine/demo/tests/test_rule.py': 'def test_owned(): pass\n',
+        '.github/scripts/tests/test_scope.py': 'def test_owned(): pass\n',
+        'packages/ghidra/tests/worker_server_cases.py': 'def test_case(): pass\n',
+        'packages/ghidra/tests/test_server.py': 'def test_driver(): pass\n',
+    }
+    for name in ('uv.lock', 'uv.toml', 'pyproject.toml', 'requirements-dev.txt',
+                 'requirements.py', 'requirements/base.txt', 'nested/uv.lock',
+                 'nested/pyproject.toml', 'docs/overview.md'):
+        sources[name] = ''
+    for name, source in sources.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source)
+    monkeypatch.setattr(test_impact, '_cache_path', lambda repo: tmp_path / 'graph.json')
+    expected = {
+        'core/app/tests/test_model.py', 'core/sandbox/tests/test_boundary.py',
+        'packages/sca/tests/test_dependency.py', 'engine/demo/tests/test_rule.py',
+        '.github/scripts/tests/test_scope.py', 'packages/ghidra/tests/test_server.py',
+    }
+    return expected
+
+
+def _dependency_impact_json(tmp_path, monkeypatch, capsys, changed, cached):
+    expected = Path(__file__).resolve().parents[1] / 'scripts/test_impact.py'
+    assert Path(test_impact.__file__).resolve() == expected
+    assert Path(test_impact.main.__code__.co_filename).resolve() == expected
+    if cached:
+        primed = _impact_json(tmp_path, monkeypatch, capsys, ['docs/overview.md'])
+        assert primed['graph_cache'] == 'miss'
+    result = _impact_json(tmp_path, monkeypatch, capsys, changed)
+    assert result['graph_cache'] == ('hit' if cached else 'miss')
+    assert result['graph_parse_failures'] == 0
+    return result
+
+
+@pytest.mark.parametrize('cached', [False, True], ids=['fresh', 'cached'])
+@pytest.mark.parametrize('changed', [
+    ['uv.lock'], ['uv.toml'], ['pyproject.toml'], ['requirements-dev.txt'],
+    ['requirements.py'], ['uv.lock', 'core/app/model.py'],
+], ids=['lock', 'uv-config', 'project', 'requirements', 'python-named-manifest', 'mixed'])
+def test_root_dependency_changes_retain_all_candidate_environments(
+    tmp_path, monkeypatch, capsys, changed, cached,
+):
+    expected = _dependency_impact_repo(tmp_path, monkeypatch)
+    result = _dependency_impact_json(tmp_path, monkeypatch, capsys, changed, cached)
+    assert set(result['affected_tests']) == expected
+    assert result['slow_excluded'] == 1
+    assert 'packages/ghidra/tests/worker_server_cases.py' not in result['affected_tests']
+    assert result['by_environment']['sandbox'] == ['core/sandbox/tests/test_boundary.py']
+    assert 'packages/sca/tests/test_dependency.py' in result['by_environment']['standard']
+    assert result['by_environment']['engine'] == ['engine/demo/tests/test_rule.py']
+
+
+@pytest.mark.parametrize('cached', [False, True], ids=['fresh', 'cached'])
+@pytest.mark.parametrize('changed,expected', [
+    (['nested/uv.lock'], set()),
+    (['nested/pyproject.toml'], set()),
+    (['core/app/model.py'], {'core/app/tests/test_model.py'}),
+    (['requirements/base.txt'], {
+        'core/app/tests/test_model.py', 'packages/ghidra/tests/test_server.py',
+    }),
+], ids=['nested-lock', 'nested-project', 'ordinary-source', 'legacy-directory'])
+def test_nonmanifest_changes_keep_narrow_and_legacy_impact_policy(
+    tmp_path, monkeypatch, capsys, changed, expected, cached,
+):
+    _dependency_impact_repo(tmp_path, monkeypatch)
+    result = _dependency_impact_json(tmp_path, monkeypatch, capsys, changed, cached)
+    assert set(result['affected_tests']) == expected
+
+
+@pytest.mark.parametrize('cached', [False, True], ids=['fresh', 'cached'])
+@pytest.mark.parametrize('changed', [
+    ['docs/uv.lock'], ['docs/pyproject.toml'],
+], ids=['docs-lock', 'docs-project'])
+def test_nested_docs_manifests_retain_ordinary_ci_lint_routing(
+    tmp_path, monkeypatch, capsys, changed, cached,
+):
+    _dependency_impact_repo(tmp_path, monkeypatch)
+    changed_path = tmp_path / changed[0]
+    changed_path.parent.mkdir(parents=True, exist_ok=True)
+    changed_path.write_text('')
+    result = _dependency_impact_json(tmp_path, monkeypatch, capsys, changed, cached)
+    assert set(result['affected_tests']) == {'.github/scripts/tests/test_scope.py'}

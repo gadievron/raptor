@@ -61,6 +61,7 @@ try:
         expand_conftest,
         file_in_fast_tier,
         file_matches_tier,
+        is_dependency_manifest,
         is_test_file,
         helper_reference_inputs,
         _owning_package_seeds,
@@ -477,10 +478,12 @@ def main() -> int:
                 if (repo / fp).is_file() and is_test_file(fp):
                     outside_tests.add(fp)
 
-    # Non-Python infrastructure changes trigger the full fast tier.
-    infra_triggered = any(
-        f.startswith("requirements") or f == "pyproject.toml"
-        for f in changed_non_py
+    # Share CI's root-manifest policy across all discovered test environments.
+    dependency_changed = any(is_dependency_manifest(f) for f in changed)
+    # Keep the existing fast-tier fallback for legacy requirements-directory
+    # paths which are outside that root-manifest policy.
+    infra_triggered = not dependency_changed and any(
+        f.startswith("requirements") for f in changed_non_py
     )
 
     # Data-file dependencies: if a fixture file changed, pull in
@@ -507,8 +510,9 @@ def main() -> int:
 
     # Collect candidate tests.
     all_affected = closure | outside_tests | data_triggered
+    candidate_inputs = all_affected | set(all_py) if dependency_changed else all_affected
     candidate_tests = sorted(
-        f for f in all_affected
+        f for f in candidate_inputs
         if is_test_file(f) and f.name != "conftest.py"
     )
     if infra_triggered:

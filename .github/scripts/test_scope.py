@@ -1227,12 +1227,9 @@ def compute_tier_dispatch(
     # tiers that install from the same files.)
     fast_files = [f for f in closure
                   if file_in_fast_tier(f) and (repo / f).is_file()]
-    # Also trigger fast tier for non-Python changes that affect the
-    # test infrastructure (requirements, pyproject.toml, etc.).
-    infra_changed = any(
-        f.startswith("requirements") or f in {"pyproject.toml", "uv.lock"}
-        for f in changed_non_py
-    )
+    # Root dependency manifests already returned full dispatch above.
+    # Keep only the legacy requirements-directory fast-tier fallback here.
+    infra_changed = any(f.startswith("requirements") for f in changed_non_py)
     if infra_changed and not fast_files:
         fast_files = _discover_fast_tier_files(repo)
     fast_files = resolve_test_drivers(fast_files, repo)
