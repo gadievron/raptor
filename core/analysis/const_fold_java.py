@@ -1079,10 +1079,10 @@ def _fold_xfile_call(node: Node, ext) -> Any:
 
 # String pure functions computed on folded-constant receivers. Each is
 # total on its checked domain, side-effect free, and locale-independent
-# as restricted below. Finite allowlist of eighteen modelled method names.
+# as restricted below. Finite allowlist of twenty-two modelled method names.
 _PURE_STRING_METHODS = frozenset({
     "charAt", "length", "substring", "toLowerCase", "toUpperCase",
-    "trim", "concat", "isEmpty", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace", "repeat",
+    "trim", "concat", "isEmpty", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace", "repeat", "codePointAt", "codePointBefore", "codePointCount", "offsetByCodePoints",
 })
 
 
@@ -1091,11 +1091,11 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
           config_resolver=None, conduit_resolver=None, ext=None) -> Any:
     """Fold the pure-function allowlist on a receiver that itself
     folds: ``charAt``/``length`` (the original pair), plus
-    ``substring``/``toLowerCase``/``toUpperCase``/``trim``/``concat``/``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``/``repeat``
+    ``substring``/``toLowerCase``/``toUpperCase``/``trim``/``concat``/``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``/``repeat``/``codePointAt``/``codePointBefore``/``codePointCount``/``offsetByCodePoints``
     (zero-arg case variants only — the Locale-taking overloads refuse)
     and static ``String.valueOf`` on an already-folded value. A
     TAINT_FREE receiver stays TAINT_FREE through the value-erasing
-    string ops except ``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``/``repeat``, which require concrete Strings; every
+    string ops except ``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``/``repeat``/``codePointAt``/``codePointBefore``/``codePointCount``/``offsetByCodePoints``, which require concrete Strings; every
     argument must still fold to a constant. Every other call refuses
     as before."""
     name_node = node.child_by_field_name("name")
@@ -1124,6 +1124,12 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         return _REFUSE
     if method not in _PURE_STRING_METHODS:
         return _REFUSE
+    if method in ("codePointAt", "codePointBefore", "codePointCount", "offsetByCodePoints"):
+        if node.has_error or args_node is None or args_node.has_error:
+            return _REFUSE
+        args = [a for a in args if a.type not in {"line_comment", "block_comment"}]
+        if len(args) != (1 if method in ("codePointAt", "codePointBefore") else 2):
+            return _REFUSE
     if method in ("isEmpty", "hashCode"):
         if node.has_error or args_node is None or args_node.has_error or any(
                 a.type not in {"line_comment", "block_comment"} for a in args):
@@ -1158,6 +1164,75 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Keep String.valueOf(char) and String + char on their separate paths.
     if method == "concat" and any(isinstance(a, _JavaChar) for a in folded_args):
         return _REFUSE
+    if method in ("codePointAt", "codePointBefore", "codePointCount", "offsetByCodePoints"):
+        # Code-point traversal is concrete-only. Never turn abstract scalar
+        # arguments into a clean result via generic TAINT_FREE propagation.
+        if (type(receiver) is not str or len(receiver) > 4096
+                or any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX
+                       for value in folded_args)):
+            return _REFUSE
+        units = _utf16_units(receiver)
+        size = len(units)
+        if size > 4096:
+            return _REFUSE
+        if method == "codePointAt":
+            index = folded_args[0]
+            if not 0 <= index < size:
+                return _REFUSE
+            high = ord(units[index])
+            if 0xD800 <= high <= 0xDBFF and index + 1 < size:
+                low = ord(units[index + 1])
+                if 0xDC00 <= low <= 0xDFFF:
+                    return 0x10000 + ((high - 0xD800) << 10) + low - 0xDC00
+            return high
+        if method == "codePointBefore":
+            index = folded_args[0]
+            if not 0 < index <= size:
+                return _REFUSE
+            low = ord(units[index - 1])
+            if 0xDC00 <= low <= 0xDFFF and index > 1:
+                high = ord(units[index - 2])
+                if 0xD800 <= high <= 0xDBFF:
+                    return 0x10000 + ((high - 0xD800) << 10) + low - 0xDC00
+            return low
+        if method == "codePointCount":
+            index, end = folded_args
+            if not 0 <= index <= end <= size:
+                return _REFUSE
+            count = 0
+            while index < end:
+                high = ord(units[index])
+                index += 1
+                if (0xD800 <= high <= 0xDBFF and index < end
+                        and 0xDC00 <= ord(units[index]) <= 0xDFFF):
+                    index += 1
+                count += 1
+            return count
+        index, offset = folded_args
+        # Even offset zero requires a valid starting index. Every step
+        # consumes at least one unit, so reject impossible huge offsets
+        # before either bounded traversal loop (at most 4096 iterations).
+        if not 0 <= index <= size or abs(offset) > size:
+            return _REFUSE
+        while offset > 0:
+            if index >= size:
+                return _REFUSE
+            high = ord(units[index])
+            index += 1
+            if (0xD800 <= high <= 0xDBFF and index < size
+                    and 0xDC00 <= ord(units[index]) <= 0xDFFF):
+                index += 1
+            offset -= 1
+        while offset < 0:
+            if index <= 0:
+                return _REFUSE
+            low = ord(units[index - 1])
+            index -= 1
+            if (0xDC00 <= low <= 0xDFFF and index > 0
+                    and 0xD800 <= ord(units[index - 1]) <= 0xDBFF):
+                index -= 1
+            offset += 1
+        return index
     if method == "repeat":
         # Concrete String/int only; refuse abstract values before generic
         # TAINT_FREE propagation. A negative count throws, even on "".
