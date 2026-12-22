@@ -4759,6 +4759,35 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
     if unsigned_arithmetic is not None:
         operator, divisor = unsigned_arithmetic.groups()
         divisor = int(divisor)
+        signed_short_quotient = re.fullmatch(
+            rf"{name}\s*/\s*(0|[1-9][0-9]{{0,4}})", rhs.strip(),
+        )
+        if signed_short_quotient is not None and 0 < divisor <= 32767:
+            from core.smt_solver.integer_types import integer_type
+            from .integer_comparison_types import comparison_frame
+            from .function_execution_frame import builtin_type_context_known
+
+            source_kind = integer_type(source_type, "lp64")
+            destination_kind = integer_type(destination_type, "lp64")
+            literal_kind = integer_type("int", "lp64")
+            target = guards._initializer_at(line, column)
+            declarator = target.child_by_field_name("declarator") if target is not None else None
+            if (source_kind is not None and source_kind.signed and source_kind.width == 16
+                    and "short" in source_type.split()
+                    and source_kind.promoted_signed and source_kind.promoted_width == 32
+                    and source_range == (-32768, 32767)
+                    and destination_kind is not None
+                    and declarator is not None and declarator.type == "identifier"
+                    and builtin_type_context_known(target.parent, guards.data, guards.language)
+                    and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+                common = comparison_frame(source_kind, literal_kind)
+                if common.width == 32 and common.signed:
+                    # Positive division is monotone. Negate a positive
+                    # magnitude quotient for C truncation toward zero.
+                    minimum = -((-source_range[0]) // divisor)
+                    maximum = source_range[1] // divisor
+                    if low <= minimum <= maximum <= high:
+                        return True, None
         byte_unsigned_remainder = re.fullmatch(
             rf"{name}\s*%\s*(0|[1-9][0-9]{{0,4}})[uU]", rhs.strip(),
         )
