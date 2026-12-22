@@ -447,6 +447,19 @@ class CallSite:
     receiver_unbound: bool = False
     receiver_parameter: str | None = None
     go_local_function_target: dict | None = field(default=None, kw_only=True)
+    python_eager_default_import: str | None = field(default=None, kw_only=True)
+
+
+def _normalise_python_eager_default_import(value, chain, caller, line):
+    """Optional whole-project observation; never a named-body edge fact."""
+    if (type(value) is not str or not 1 <= len(value) <= 4096
+            or not all(part.isidentifier() for part in value.split('.'))
+            or type(chain) is not list or not 1 <= len(chain) <= 64
+            or not all(type(part) is str and part.isidentifier() and len(part) <= 4096 for part in chain)
+            or type(caller) is not str or not caller.isidentifier() or len(caller) > 4096
+            or type(line) is not int or line < 1):
+        return None
+    return value
 
 
 def _normalise_go_local_function_target(value):
@@ -887,6 +900,10 @@ class FileCallGraph:
             local_target = _normalise_go_local_function_target(c.go_local_function_target)
             if local_target is not None:
                 entry["go_local_function_target"] = local_target
+            eager_default = _normalise_python_eager_default_import(
+                c.python_eager_default_import, list(c.chain), c.caller, c.line)
+            if eager_default is not None:
+                entry["python_eager_default_import"] = eager_default
             calls.append(entry)
 
         # Intern import keys + values — the same dependency name
@@ -1064,6 +1081,8 @@ class FileCallGraph:
                     ),
                     receiver_type=c.get("receiver_type"),
                     go_local_function_target=_normalise_go_local_function_target(c.get("go_local_function_target")),
+                    python_eager_default_import=_normalise_python_eager_default_import(
+                        c.get("python_eager_default_import"), c.get("chain"), c.get("caller"), c.get("line")),
                     start_byte=c.get("start_byte"), end_byte=c.get("end_byte"), scope_id=c.get("scope_id"),
                     caller_definition_id=c.get("caller_definition_id"),
                     lookup_complete=c.get("lookup_complete") is True,
@@ -2324,6 +2343,7 @@ class _PythonCallGraph(ast.NodeVisitor):
         self._mutable_import_names: set[str] = set()
         self._implicit_depth = 0
         self._type_alias_depth = 0
+        self._eager_default_depth = 0
         self._receiver_frames: list[dict] = []
         self._named_receiver_methods: set[int] = set()
         self._class_enclosing_depths: list[int] = []
@@ -2521,6 +2541,44 @@ class _PythonCallGraph(ast.NodeVisitor):
             dotted = ".".join([target, *chain[1:]])
             return dotted if len(dotted) <= 4096 else ""
         return ""
+
+    def visit_arguments(self, node: ast.arguments) -> None:
+        # Preserve generic_visit field order; only executable defaults get this
+        # separate observation channel. Annotations keep their existing loss.
+        for name, value in ast.iter_fields(node):
+            eager = name in {"defaults", "kw_defaults"}
+            if eager:
+                self._eager_default_depth += 1
+            try:
+                values = value if isinstance(value, list) else (value,)
+                for child in values:
+                    if isinstance(child, ast.AST):
+                        self.visit(child)
+            finally:
+                if eager:
+                    self._eager_default_depth -= 1
+
+    def _eager_default_import_target(self, chain, node):
+        # Deliberately only a direct module function's default expression.
+        # No class, nested function, implicit scope or relative-import binder.
+        if (self._eager_default_depth != 1 or self._implicit_depth
+                or self._class_stack or len(self._enclosing) != 1
+                or len(self._import_frames) != 1 or len(chain) > 64):
+            return None
+        root = chain[0]
+        frame = self._import_frames[0]
+        records = frame["imports"].get(root, ())
+        if (frame["opaque"] or root in self._mutable_import_names
+                or root in frame["written"] or root in frame["definitions"]
+                or len(records) != 1):
+            return None
+        target, line, column, direct = records[0]
+        if (not direct or target.startswith('.')
+                or (line, column) >= (node.lineno, node.col_offset)
+                or self.graph.imports.get(root) != target):
+            return None
+        return _normalise_python_eager_default_import(
+            '.'.join([target, *chain[1:]]), list(chain), self._enclosing[-1], node.lineno)
 
     def visit_arg(self, node: ast.arg) -> None:
         # Annotation syntax is not the named function's executing body.
@@ -3026,6 +3084,7 @@ class _PythonCallGraph(ast.NodeVisitor):
             receiver_class=receiver_class,
             receiver_unbound=receiver_unbound,
             receiver_parameter=receiver_parameter,
+            python_eager_default_import=self._eager_default_import_target(chain, node),
         ))
         shadow = self._formal_namespace_shadow(chain)
         if shadow and (not self._named_classes_complete or not self._named_methods_complete):
@@ -10931,6 +10990,7 @@ def _est_call_sites(sites: "Iterable[CallSite]") -> int:
             c.lookup_complete, c.absolute, c.lookup_mode,
             c.caller_status, c.callee_status), symbol_seen)
         total += 8 + _est_symbol_payload((c.go_local_function_target,), symbol_seen)
+        total += 8 + _est_symbol_payload((c.python_eager_default_import,), symbol_seen)
         caller = c.caller
         if caller is not None and caller is not prev_caller:
             total += getsizeof(caller)

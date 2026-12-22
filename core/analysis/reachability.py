@@ -590,6 +590,47 @@ def _python_scoped_import_vetoes(file_record) -> frozenset[int] | None:
     return frozenset(vetoes)
 
 
+def _python_eager_default_observations(file_record) -> dict[int, str]:
+    """Matched positive default observations for function_called ONLY.
+
+    Empty scoped rows still never establish a named-body caller edge.
+    Missing, malformed or incomplete optional data adds no positive fact.
+    """
+    if file_record.get("language") != "python":
+        return {}
+    cg = file_record.get("call_graph")
+    if not isinstance(cg, dict):
+        return {}
+    calls, imports = cg.get("calls"), cg.get("imports")
+    if not isinstance(calls, list) or len(calls) > 65536 or not isinstance(imports, dict):
+        return {}
+    from core.inventory.call_graph import (
+        _normalise_scoped_import_channel, _scoped_import_rows_match,
+        _normalise_python_eager_default_import,
+    )
+    sites, receipt, loss = _normalise_scoped_import_channel(cg)
+    if receipt is None or loss or not _scoped_import_rows_match(sites, calls):
+        return {}
+    observed = {}
+    for site in sites:
+        index = site["call_index"]
+        call = calls[index]
+        if site["import_target"] or not isinstance(call, dict):
+            continue
+        chain = call.get("chain")
+        target = _normalise_python_eager_default_import(
+            call.get("python_eager_default_import"), chain, call.get("caller"), call.get("line"))
+        if target is None or call.get("receiver_unbound", False) is not False:
+            continue
+        binding = imports.get(chain[0])
+        if (type(binding) is not str or not binding or binding.startswith('.')
+                or not all(part.isidentifier() for part in binding.split('.'))):
+            continue
+        if '.'.join([binding, *chain[1:]]) == target:
+            observed[id(call)] = target
+    return observed
+
+
 def _python_import_call_vetoed(file_record, call, vetoes) -> bool:
     if vetoes is not None:
         return id(call) in vetoes
@@ -780,6 +821,7 @@ def function_called(
                      and not _go_package_value_call(file_record, call, index.go_package_values)]
         flags = set(cg.get("indirection") or [])
         python_vetoes = _python_scoped_import_vetoes(file_record)
+        eager_defaults = _python_eager_default_observations(file_record)
         if (target_func in _unbound_import_tails(file_record, python_vetoes=python_vetoes)
                 or (len(target_func) >= 4096
                     and _js_unbound_alias_could_have_tail(file_record, target_func))):
@@ -815,6 +857,10 @@ def function_called(
         file_has_evidence = False
         if target_in_imports:
             for call in calls:
+                if eager_defaults.get(id(call)) == qualified_name:
+                    file_has_evidence = True
+                    evidence.append((path, int(call.get("line", 0) or 0)))
+                    continue
                 if (_import_root_unproved(file_record, call)
                         or _python_import_call_vetoed(file_record, call, python_vetoes)):
                     continue
