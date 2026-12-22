@@ -172,8 +172,14 @@ _JAVA_FUNC = re.compile(
     r"(\w+)\s*\(([^)]{0,400})\)\s*(?:throws\s[^{]{0,400})?\{"
 )
 
+_GO_RECEIVER_TYPE_ARGS = (
+    r"(?=\[[^\]]{1,400}\])"
+    r"\[\s*[^\W\d]\w*(?:\s*,\s*[^\W\d]\w*)*(?:\s*,)?\s*\]"
+)
+
 _GO_FUNC = re.compile(
-    r"func\s+(?:\(\s*\w+\s+\*?\w+\s*\)\s+)?(\w+)\s*\(([^)]{0,400})\)"
+    r"func\s+(?:\(\s*\w+\s+\*?\w+"
+    rf"(?:\s*{_GO_RECEIVER_TYPE_ARGS})?\s*\)\s+)?(?!func\b)(\w+)\s*\(([^)]{{0,400}})\)"
 )
 
 # The whitespace before the parameter list rides inside the optional

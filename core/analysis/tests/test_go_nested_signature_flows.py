@@ -81,11 +81,21 @@ def test_malformed_or_over_budget_signature_has_no_partial_summary(parameters):
     assert extract_go_summaries(source, "owned.go") == {}
 
 
-def test_unsupported_generic_receiver_stays_unmatched():
-    # This bounded declaration seed has never modeled generic receivers.
-    # Recovering callback types must not invent support for that syntax.
+def test_supported_generic_receiver_keeps_callback_parameter_indices():
+    # Current generic-receiver support composes with the older callback parser.
     source = "func (s *Server[T]) run(cb func(int), command string) { exec.Command(command) }"
-    assert _extract_go_functions(source) == []
+    functions = _extract_go_functions(source)
+    assert len(functions) == 1
+    assert functions[0][0:2] == ("run", ["cb", "command"])
+    summaries = extract_go_summaries(source, "owned.go")
+    assert any(rule.source_param == "command" and rule.source_index == 1
+               and rule.sink_call == "exec.Command" and rule.sink_arg_index == 0
+               for rule in summaries["run"].taint_rules)
+    assert not any(rule.source_param == "cb" and rule.source_index == 0
+                   and rule.sink_call == "exec.Command"
+                   for rule in summaries["run"].taint_rules)
+    assert all(rule.evidence_tier.name == "HEURISTIC"
+               for rule in summaries["run"].taint_rules)
 
 
 def test_comment_delimiters_inside_callback_type_are_not_parameters():
