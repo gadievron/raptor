@@ -2355,27 +2355,8 @@ class PerlExtractor:
 
         functions: list[FunctionInfo] = []
         lines = lexical_perl_view(content).text.split('\n')  # line-model: LF physical Perl lines; prefix headers and whitespace/brace scanning tolerate trailing CR
-        leading = True
-        in_leading_pod = False
         for i, line in enumerate(lines):
             stripped = line.strip()
-            # The physical line model splits LF, retaining a CR from CRLF.
-            # Normalize only directive comparison, never source/span bytes.
-            directive = line.removesuffix("\r")
-            # Only a documentation block before any executable/unknown
-            # source is proven not to be a heredoc or multiline quote.
-            # Never reactivate this guard after the first code line.
-            if in_leading_pod:
-                if re.match(r"^=cut(?:[ \t]|$)", directive):
-                    in_leading_pod = False
-                continue
-            if leading:
-                if not stripped or stripped.startswith('#'):
-                    continue
-                if re.match(r"^=pod(?:[ \t]|$)", directive):
-                    in_leading_pod = True
-                    continue
-                leading = False
             if stripped.startswith('#'):
                 continue
             m = self._SUB_RE.match(line)
@@ -2385,18 +2366,6 @@ class PerlExtractor:
             # Forward declarations (``sub name;``) carry no body.
             rest = line[m.end():].lstrip()
             if rest.startswith(';'):
-                continue
-            # A closed ordinary prototype followed by ';' is still a
-            # bodyless forward declaration. Do not let it claim seen/name
-            # or borrow a later definition's brace span. Unknown suffixes
-            # retain the existing fallback behavior.
-            if re.fullmatch(r'\([ \t$@%&*;+]*\)[ \t]*;[ \t]*(?:#[^\r\n]*)?\r?', rest):
-                continue
-            # A closed ordinary prototype followed by ';' is still a
-            # bodyless forward declaration. Do not let it claim seen/name
-            # or borrow a later definition's brace span. Unknown suffixes
-            # retain the existing fallback behavior.
-            if re.fullmatch(r'\([ \t$@%&*;+]*\)[ \t]*;[ \t]*(?:#[^\r\n]*)?\r?', rest):
                 continue
             functions.append(FunctionInfo(
                 name=name,
