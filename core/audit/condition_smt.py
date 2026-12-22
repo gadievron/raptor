@@ -4692,6 +4692,11 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         operator, bound, alternative = selected.groups()
         bound, alternative = int(bound), int(alternative)
         maximum = bound if operator == "<=" else bound - 1
+        # In the admitted nonnegative parameter model, n < 0 has no
+        # consequent values. Only the alternative can reach the conversion.
+        if (source_range[0] >= 0 and operator == "<" and bound == 0
+                and 0 <= alternative <= 32767 and low <= alternative <= high):
+            return True, None
         if (source_range[0] >= 0 and 0 <= bound <= 32767
                 and 0 <= alternative <= 32767
                 and low <= 0 <= maximum <= high and low <= alternative <= high):
