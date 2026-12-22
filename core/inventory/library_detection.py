@@ -29,6 +29,7 @@ import io
 import json
 import os
 import re
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -218,11 +219,23 @@ def _check_python(manifests, root):
         app = f"{_rel(manifests['pymain'][0], root)}"
     for p in manifests["pyproject"]:
         text = _read_text(p) or ""
-        if (_RE_PYPROJECT_PROJECT.search(text)
-                or _RE_PYPROJECT_POETRY.search(text)):
+        try:
+            parsed = tomllib.loads(text)
+        except (ValueError, RecursionError):
+            continue  # An unreadable table cannot supply a positive hint.
+        project = parsed.get("project")
+        tool = parsed.get("tool")
+        poetry = tool.get("poetry") if isinstance(tool, dict) else None
+        # Keep the original header-hint domain, but require a real table:
+        # a header-shaped line inside a TOML string is not package metadata.
+        if ((_RE_PYPROJECT_PROJECT.search(text) and isinstance(project, dict))
+                or (_RE_PYPROJECT_POETRY.search(text) and isinstance(poetry, dict))):
             package = package or f"{_rel(p, root)} ([project]/[tool.poetry])"
-        if (_RE_PYPROJECT_SCRIPTS.search(text)
-                or _RE_PYPROJECT_POETRY_SCRIPTS.search(text)):
+        project_scripts = (isinstance(project, dict) and any(
+            isinstance(project.get(key), dict) for key in ("scripts", "gui-scripts")))
+        poetry_scripts = isinstance(poetry, dict) and isinstance(poetry.get("scripts"), dict)
+        if ((_RE_PYPROJECT_SCRIPTS.search(text) and project_scripts)
+                or (_RE_PYPROJECT_POETRY_SCRIPTS.search(text) and poetry_scripts)):
             app = app or f"{_rel(p, root)} ([project.scripts])"
     for p in manifests["setup"]:
         text = _read_text(p) or ""
@@ -238,62 +251,6 @@ def _check_python(manifests, root):
     if app:
         return ("application", f"Python app entry: {app}")
     return (None, "")
-
-
-def _csproj_comment_context(text: str) -> str | None:
-    """Mask complete comments in a closed tag/quote context only.
-
-    This is not XML validation or MSBuild evaluation. CDATA, processing
-    instructions, declarations/entities and malformed lexical context keep
-    the old manifest hint view wholesale. Never reinterpret their contents.
-    """
-    if len(text) > _MAX_MANIFEST_BYTES:
-        return None
-    pieces: list[str] = []
-    cursor = 0
-    copied = 0
-    while cursor < len(text):
-        start = text.find("<", cursor)
-        if start < 0:
-            break
-        if text.startswith("<!--", start):
-            end = text.find("-->", start + 4)
-            if (end < 0 or "--" in text[start + 4:end]
-                    or (end > start + 4 and text[end - 1] == "-")):
-                return None
-            end += 3
-            pieces.append(text[copied:start])
-            # Keep source width/layout; only comment contents lose hint power.
-            pieces.append("".join("\n" if char == "\n" else " "
-                                  for char in text[start:end]))
-            copied = cursor = end
-            continue
-        if text.startswith(("<!", "<?"), start):
-            return None
-        position = start + 1
-        if position < len(text) and text[position] == "/":
-            position += 1
-        if position >= len(text) or not (
-                text[position] in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"):
-            return None
-        quote = None
-        while position < len(text):
-            char = text[position]
-            if char == "<":
-                return None  # Not an XML attribute character or nested tag.
-            if quote is not None:
-                if char == quote:
-                    quote = None
-            elif char in ("\"", "'"):
-                quote = char
-            elif char == ">":
-                cursor = position + 1
-                break
-            position += 1
-        else:
-            return None
-    pieces.append(text[copied:])
-    return "".join(pieces)
 
 
 def _csproj_comment_context(text: str) -> str | None:
