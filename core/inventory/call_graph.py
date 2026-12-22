@@ -3859,7 +3859,6 @@ class _JsCallGraph:
             caller=caller,
             receiver_class=receiver_class,
             argument_identifiers=self._call_identifier_args(node),
-            receiver_unbound=self._receiver_binding_unproved(chain),
             receiver_type=receiver_type,
             receiver_unbound=(chain[0] not in ("this", "super")
                               and any(bindings is None or chain[0] in bindings
@@ -3869,7 +3868,6 @@ class _JsCallGraph:
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
-
 
     def _formal_binding_names(self, node) -> set[str] | None:
         """Bounded simple formal patterns; unknown patterns never prove imports.
@@ -5642,70 +5640,6 @@ class _JavaCallGraph:
         for child in node.children:
             yield child
 
-    # Negative lexical facts only: never infer a package/runtime type from a
-    # value. Retain at most 2000 active names, 4096 bytes/name and binding
-    # detail for 64 active scopes. Errors/caps use unknown sentinels while raw
-    # calls keep walking; selectors then cannot borrow an import identity.
-    def _push_value_scope(self, names) -> None:
-        if len(self._value_scopes) >= 64:
-            names = None
-        self._value_scopes.append(names)
-        if names is not None:
-            self._active_value_names += len(names)
-
-    def _pop_value_scope(self) -> None:
-        names = self._value_scopes.pop()
-        if names is not None:
-            self._active_value_names -= len(names)
-
-    def _bind_value_nodes(self, nodes, *, incomplete=False) -> None:
-        if not self._value_scopes or self._value_scopes[-1] is None:
-            return
-        names = self._value_scopes[-1]
-        for node in nodes:
-            text = node.text
-            if (node.type not in {"identifier", "type_identifier", "blank_identifier"}
-                    or not isinstance(text, bytes) or len(text) > 4096):
-                incomplete = True
-                break
-            if text == b"_":
-                continue
-            name = text.decode("utf-8", errors="replace")
-            if name not in names:
-                if self._active_value_names >= 2000:
-                    incomplete = True
-                    break
-                names.add(name)
-                self._active_value_names += 1
-        if incomplete:
-            self._active_value_names -= len(names)
-            self._value_scopes[-1] = None
-
-    def _visit_function_children(self, node):
-        body = node.child_by_field_name("body")
-        for child in node.children:
-            if child != body:
-                yield child
-                continue
-            self._push_value_scope(set() if not node.has_error else None)
-            try:
-                for field in ("receiver", "parameters", "result", "type_parameters"):
-                    parameters = node.child_by_field_name(field)
-                    if parameters is None or parameters.type not in {"parameter_list", "type_parameter_list"}:
-                        continue
-                    for parameter in parameters.named_children:
-                        if parameter.type in {"comment", "line_comment", "block_comment"}:
-                            continue
-                        self._bind_value_nodes(parameter.children_by_field_name("name"),
-                                               incomplete=parameter.has_error)
-                yield child
-            finally:
-                self._pop_value_scope()
-
-    def _receiver_binding_unproved(self, chain) -> bool:
-        return len(chain) >= 2 and any(
-            scope is None or chain[0] in scope for scope in self._value_scopes)
-
     # ------------------------------------------------------------------
     # Imports
     # ------------------------------------------------------------------
@@ -5861,7 +5795,6 @@ class _JavaCallGraph:
                 or not self._formal_bindings):
             return False
         return any(frame is None or chain[0] in frame for frame in self._formal_bindings)
-
 
     def _collect_param_types(self, params_node) -> dict[str, str | None]:
         """``name → declared type`` for a ``formal_parameters`` node."""
@@ -9641,41 +9574,6 @@ class _CppCallGraph(_CCallGraph):
             return ""
         return ""
 
-    def visit_arg(self, node: ast.arg) -> None:
-        # Annotation syntax is not the named function's executing body.
-        # Preserve raw lexical calls, but give no exact caller authority.
-        self._implicit_depth += 1
-        try:
-            self.generic_visit(node)
-        finally:
-            self._implicit_depth -= 1
-
-    def _visit_annotation_type_parameter(self, node) -> None:
-        # Bounds/defaults belong to lazy annotation scopes, including class
-        # type parameters visited outside any function-header traversal.
-        self._implicit_depth += 1
-        try:
-            self.generic_visit(node)
-        finally:
-            self._implicit_depth -= 1
-
-    visit_TypeVar = _visit_annotation_type_parameter
-    visit_TypeVarTuple = _visit_annotation_type_parameter
-    visit_ParamSpec = _visit_annotation_type_parameter
-
-    def visit_TypeAlias(self, node: ast.TypeAlias) -> None:
-        # Python 3.14 TypeAlias value and type-parameter bounds/defaults are
-        # lazy annotation scopes, not the enclosing named function's body.
-        # Preserve generic AST observation order (name has no calls), but
-        # never turn these raw lexical sites into an exact caller proof.
-        self._implicit_depth += 1
-        self._type_alias_depth += 1
-        try:
-            self.generic_visit(node)
-        finally:
-            self._type_alias_depth -= 1
-            self._implicit_depth -= 1
-
     # ------------------------------------------------------------------
     # Calls (override to set receiver_class + handle qualified callees)
     # ------------------------------------------------------------------
@@ -9950,8 +9848,6 @@ class _LuaCallGraph:
     def __init__(self) -> None:
         self.graph = FileCallGraph()
         self._enclosing: list[str] = []
-        self._value_scopes: list[set[str] | None] = []
-        self._active_value_names = 0
 
     def walk(self, node) -> None:
         _drive_visit(self, node)
