@@ -1323,7 +1323,8 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     establish that capability. Raw folding without authentic index binding
     facts refuses this call. The same indexed target proof additionally admits
     explicit-import ``Math.min``/``Math.max`` with two source-proven literal int
-    expressions whose folded values are canonical signed-int32; no scalar-only
+    expressions whose folded values are canonical signed-int32; ``Math.abs``
+    admits one such expression, including Java's MIN_VALUE overflow rule. No scalar-only
     overload typing is inferred. Every other call refuses as before."""
     name_node = node.child_by_field_name("name")
     obj = node.child_by_field_name("object")
@@ -1350,6 +1351,20 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX for value in values):
             return _REFUSE
         return min(values) if method == "min" else max(values)
+    if method == "abs":
+        # Java int abs keeps MIN_VALUE on its sole overflow case; Python's
+        # unbounded abs would incorrectly produce positive 2147483648.
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Math"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 1 or not _shift_left_is_int(actual_args[0]):
+            return _REFUSE
+        value = _fold(actual_args[0], resolve_name, depth + 1, array_resolver,
+                      config_resolver, conduit_resolver, ext)
+        if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
+            return _REFUSE
+        return value if value == _INT_MIN else abs(value)
     if method == "parseBoolean":
         # A deliberately closed static capability. Only index consumers carry
         # the authentic positional value-binding oracle; raw scalar folders
