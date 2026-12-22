@@ -4708,6 +4708,9 @@ class TreeSitterExtractor:
         container-managed / serialised class are reachable)."""
         if self.language not in ("javascript", "typescript", "tsx"):
             return None
+        name_node = node.child_by_field_name("name")
+        if name_node is not None and name_node.type == "private_property_identifier":
+            return "private"
         for child in node.children:
             if child.type == "accessibility_modifier":
                 return child.text.decode().strip()
