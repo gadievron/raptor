@@ -1147,7 +1147,7 @@ def _fold_xfile_call(node: Node, ext) -> Any:
 # Finite allowlist of twenty-four modelled method names.
 _PURE_STRING_METHODS = frozenset({
     "charAt", "length", "substring", "toLowerCase", "toUpperCase",
-    "trim", "concat", "isEmpty", "isBlank", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace", "repeat", "codePointAt", "codePointBefore", "codePointCount", "offsetByCodePoints", "toString", "intern",
+    "trim", "concat", "isEmpty", "isBlank", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace", "replaceAll", "replaceFirst", "matches", "repeat", "codePointAt", "codePointBefore", "codePointCount", "offsetByCodePoints", "toString", "intern",
 })
 
 
@@ -1611,11 +1611,11 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                 a.type not in {"line_comment", "block_comment"} for a in args):
             return _REFUSE
         args = []  # Only trivia may remain in this zero-argument call.
-    if method in ("replace", "repeat"):
+    if method in ("replace", "replaceAll", "replaceFirst", "matches", "repeat"):
         if node.has_error or args_node is None or args_node.has_error:
             return _REFUSE
         args = [a for a in args if a.type not in {"line_comment", "block_comment"}]
-        if len(args) != (2 if method == "replace" else 1):
+        if len(args) != (2 if method in ("replace", "replaceAll", "replaceFirst") else 1):
             return _REFUSE
     if method in ("equalsIgnoreCase", "equals", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf"):
         if node.has_error or args_node is None or args_node.has_error:
@@ -1794,6 +1794,46 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                 index -= 1
             offset += 1
         return index
+    if method in ("replaceAll", "replaceFirst", "matches"):
+        # One closed regular language only: maximal ASCII digit runs. No
+        # regex engine, capture/group syntax, replacement expansion or TF
+        # conclusion is inferred from this constant-value capability.
+        if (ext is None or ext.receiver_is_value is None
+                or not _string_valueof_pattern_clear(node)):
+            return _REFUSE
+        values = [receiver, *folded_args]
+        if any(type(value) is not str or len(value) > 4096
+               or not value.isascii() for value in values):
+            return _REFUSE
+        pattern = folded_args[0]
+        if pattern != "[0-9]+":
+            return _REFUSE
+        if method == "matches":
+            # Whole input, never a search; + requires at least one unit.
+            return bool(receiver) and all("0" <= char <= "9" for char in receiver)
+        replacement = folded_args[1]
+        if "$" in replacement or "\\" in replacement:
+            return _REFUSE
+        pieces: list[str] = []
+        size = 0
+        position = 0
+        replaced = False
+        while position < len(receiver):
+            if ("0" <= receiver[position] <= "9"
+                    and (method == "replaceAll" or not replaced)):
+                position += 1
+                while position < len(receiver) and "0" <= receiver[position] <= "9":
+                    position += 1
+                piece = replacement
+                replaced = True
+            else:
+                piece = receiver[position]
+                position += 1
+            size += len(piece)
+            if size > 4096:
+                return _REFUSE
+            pieces.append(piece)
+        return "".join(pieces)
     if method == "repeat":
         # Concrete String/int only; refuse abstract values before generic
         # TAINT_FREE propagation. A negative count throws, even on "".
