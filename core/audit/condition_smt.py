@@ -4734,7 +4734,7 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
                 and source_range == ((-128, 127) if source_kind.signed else (0, 255))
                 and (byte_negation is None or (source_type == destination_type
                                               and source_type in {"signed char", "unsigned char"})
-                     or (source_type == "unsigned char"
+                     or (source_type in {"signed char", "unsigned char"}
                          and destination_type in {"unsigned short", "unsigned short int"}))
                 and destination_kind is not None
                 and ((destination_kind.width == 8 and destination_width == 8
@@ -4742,7 +4742,7 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
                                    if token not in {"const", "volatile"}) in {"signed char", "unsigned char"}
                       and destination_range == ((-128, 127) if destination_kind.signed else (0, 255)))
                      or ((byte_complement is not None
-                          or (byte_negation is not None and not source_kind.signed))
+                          or byte_negation is not None)
                          and destination_kind.width == 16
                          and not destination_kind.signed and destination_width == 16
                          and " ".join(token for token in destination_type.split()

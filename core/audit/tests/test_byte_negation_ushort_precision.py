@@ -105,7 +105,7 @@ def test_existing_byte_negation_and_unsigned16_complement(language, expression, 
 
 
 @pytest.mark.parametrize("source,language", [
-    pytest.param(code(parameter="signed char"), "c", id="signed-byte-residual-not-safety"),
+    pytest.param(code(parameter="signed char"), "c", id="signed-byte-ushort-loss"),
     pytest.param(code(parameter="char"), "c", id="plain-char-not-added"),
     pytest.param(code(parameter="unsigned short"), "c", id="wider-source-not-added"),
     pytest.param(code(parameter="_Bool"), "c", id="C-bool-not-added"),
@@ -118,11 +118,22 @@ def test_existing_byte_negation_and_unsigned16_complement(language, expression, 
     pytest.param(code(destination="volatile unsigned short"), "c", id="volatile-target-refused-for-minus"),
 ])
 def test_unchanged_type_width_and_qualifier_boundaries(source, language):
-    # Signedbyte-to-ushort and uint32 targets can also lose values; absence
-    # here is deliberate residual coverage, never an assertion of safety.
+    # The signed-byte pair now has finite authority; other unsupported
+    # domains/targets retain residual noncoverage, never a safety assertion.
     result = query(source, language)
-    assert not result.narrowing_found and result.witness is None
-    assert "finite LP64 expression model" not in result.reasoning
+    if source == code(parameter="signed char"):
+        assert -128 <= 1 <= 127 and 0 - 1 == -1
+        assert (-1) % 65536 == 65535 and not 0 <= -1 <= 65535
+        assert 0 - (-128) == 128 and 0 <= 128 <= 65535
+        assert result.narrowing_found and result.solver_status is None
+        assert result.source_type == "int" and result.source_width == 32
+        assert result.dest_type == "unsigned short" and result.dest_width == 16
+        assert result.assign_line == 2 and result.witness == {"n": 1}
+        assert "int negation -1" in result.reasoning
+        assert "not a solver SAT or source proof" in result.reasoning
+    else:
+        assert not result.narrowing_found and result.witness is None
+        assert "finite LP64 expression model" not in result.reasoning
 
 
 @pytest.mark.parametrize("source", [
