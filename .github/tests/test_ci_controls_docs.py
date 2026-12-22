@@ -286,6 +286,17 @@ def test_every_workflow_is_referenced_in_ci_controls_doc() -> None:
 
 import re as _re
 
+def _workflow_documentation_fixture(tmp_path):
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "example.yaml").write_text(
+        "name: Example\non:\n  schedule:\n    - cron: '0 0 * * *'\n"
+        "jobs:\n  check:\n    runs-on: ubuntu-latest\n"
+        "    steps:\n      - run: echo check\n"
+    )
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    return docs / "ci-controls.md"
 
 
 
@@ -1329,13 +1340,57 @@ jobs:
 
 
 
+@pytest.mark.parametrize('documentation,rejected', [
+    ('[config](../pyproject.toml)', False),
+    ('[missing](../.github/controls-doc-missing-fixture.txt)', True),
+    ('[outside](../../controls-doc-outside-fixture.txt)', True),
+    ('[external](https://example.invalid/no-network) and [section](#heading)', False),
+    ('`[example](../missing-example.txt)`\n```text\n[example](../missing-example.txt)\n```\n', False),
+])
+def test_control_paths_are_derived_from_actual_document_links(monkeypatch, documentation, rejected):
+    original = _read
+    monkeypatch.setitem(globals(), '_read', lambda path: documentation if path == 'docs/ci-controls.md' else original(path))
+    if rejected:
+        with pytest.raises(AssertionError):
+            test_documented_control_paths_exist()
+    else:
+        test_documented_control_paths_exist()
+
+
+def test_document_links_support_owned_encoded_paths(tmp_path, monkeypatch):
+    docs = tmp_path / 'docs'
+    docs.mkdir()
+    (tmp_path / 'my config.toml').write_text('inert metadata')
+    (docs / 'ci-controls.md').write_text('[config](../my%20config.toml#section)\n')
+    monkeypatch.setitem(globals(), 'REPO', tmp_path)
+    test_documented_control_paths_exist()
+
+
+@pytest.mark.parametrize('name', ['_tier.yml', 'ci-deps-image.yml', 'dockerhub-publish.yml', 'release.yml'])
+@pytest.mark.parametrize('referenced', [False, True])
+def test_workflow_documentation_needs_no_filename_exemptions(tmp_path, monkeypatch, name, referenced):
+    workflow = tmp_path / '.github/workflows' / name
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text('name: inert source fixture\n')
+    docs = tmp_path / 'docs'
+    docs.mkdir()
+    (docs / 'ci-controls.md').write_text(f'[workflow](../.github/workflows/{name})\n' if referenced else 'No workflow link.\n')
+    monkeypatch.setitem(globals(), 'REPO', tmp_path)
+    if referenced:
+        test_every_workflow_is_referenced_in_ci_controls_doc()
+    else:
+        with pytest.raises(AssertionError, match=name):
+            test_every_workflow_is_referenced_in_ci_controls_doc()
 
 
 
-
-
-
-
+def test_control_links_support_angle_paths_and_titles(tmp_path, monkeypatch):
+    docs = tmp_path / 'docs'
+    docs.mkdir()
+    (tmp_path / 'my config.toml').write_text('inert metadata')
+    (docs / 'ci-controls.md').write_text('[config](<../my config.toml> "configuration")\n')
+    monkeypatch.setitem(globals(), 'REPO', tmp_path)
+    test_documented_control_paths_exist()
 
 
 
@@ -1446,14 +1501,11 @@ def test_scheduled_workflows_keep_a_cadence_documented_reference() -> None:
     lines = doc.splitlines()
     offenders: list[str] = []
     checked = 0
-    for wf in sorted((REPO / ".github/workflows").glob("*.y*ml")):
-        if wf.name in _WORKFLOWS_EXEMPT_FROM_CONTROLS_DOC:
+    for wf in _workflow_files(REPO / ".github/workflows"):
+        events = _WORKFLOW_SOURCE.load_mapping(wf.read_text(encoding="utf-8")).get('on', {})
+        if not isinstance(events, dict) or 'schedule' not in events:
             continue
-        if not _re.search(
-            r"(?m)^\s{0,4}schedule:\s*(#.*)?$",
-            wf.read_text(encoding="utf-8"),
-        ):
-            continue
+        assert isinstance(events['schedule'], list) and events['schedule'], wf.name
         checked += 1
         link = f"(../.github/workflows/{wf.name})"
 
