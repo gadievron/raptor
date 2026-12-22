@@ -209,78 +209,47 @@ def test_readme_links_to_ci_controls_doc() -> None:
     assert "docs/ci-controls.md" in readme
 
 
+def _local_document_links(doc: str) -> set[Path]:
+    """One scoped inline-link interpretation for path and workflow checks."""
+    from urllib.parse import unquote, urlsplit
+
+    # The page uses ordinary fenced examples and inline Markdown links.
+    # Examples are not links; this is not a general Markdown/anchor validator.
+    doc = _re.sub(r"(?ms)^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[ \t]*(?:\n|$)", "", doc)
+    doc = _re.sub(r"(`+).*?\1", "", doc, flags=_re.DOTALL)
+    pattern = r"\]\((?:<([^>\n]+)>|([^\s)]+))(?:[ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'))?[ \t]*\)"
+    paths = set()
+    root = REPO.resolve()
+    for angle, plain in _re.findall(pattern, doc):
+        target = urlsplit(angle or plain)
+        if target.scheme or target.netloc or not target.path:
+            continue  # External URLs and same-page anchors are not fetched.
+        path = (REPO / "docs" / unquote(target.path)).resolve()
+        assert path.is_relative_to(root), f"documented link escapes repository: {angle or plain}"
+        paths.add(path)
+    return paths
 
 
 def test_documented_control_paths_exist() -> None:
-    required = [
-        "pyproject.toml",
-        "pytest.ini",
-        ".github/workflows/lint.yml",
-        ".github/workflows/tests.yml",
-        ".github/workflows/nightly.yml",
-        ".github/workflows/nightly_shuffled.yml",
-        ".github/workflows/preflight.yml",
-        ".github/workflows/codeql.yml",
-        ".github/workflows/miswiring-scan.yml",
-        ".github/workflows/corpus-labels.yml",
-        ".github/workflows/sca-pr-gate.yml",
-        ".github/workflows/sca-self-bump.yml",
-        ".github/workflows/sca-compromise-check.yml",
-        ".github/workflows/sca-stress-sweep.yml",
-        ".github/workflows/refresh-sca-calibration.yml",
-        ".github/workflows/refresh-sca-project-samples.yml",
-        ".github/workflows/refit-sca-calibration.yml",
-        ".github/workflows/refresh-sca-data.yml",
-        ".github/workflows/typosquat-reaudit.yml",
-        ".github/workflows/weekly_corpus.yml",
-        ".github/workflows/sandbox-matrix.yml",
-        ".github/workflows/sandbox-matrix-image.yml",
-        ".github/workflows/nightly-self-test.yml",
-        ".github/workflows/ubuntu26-canary.yml",
-        ".github/scripts/check_command_metadata.py",
-        ".github/scripts/check_miswiring.py",
-        ".github/scripts/check_env_docs.py",
-        ".github/scripts/check_vocab_lists.py",
-        ".github/scripts/check_optional_dep_imports.py",
-        ".github/scripts/test_scope.py",
-        ".github/scripts/codeql_scope.py",
-        ".github/scripts/sarif_known_fp_suppressions.py",
-        ".github/scripts/miswiring_baseline.json",
-        ".github/scripts/vocab_baseline.json",
-        ".github/scripts/env_docs_baseline.json",
-        ".github/scripts/optional_dep_imports_baseline.json",
-        ".github/codeql/codeql-config.yml",
-        "core/security/tests/test_prompt_envelope_audit.py",
-        "test/data/sca-e2e/compromise-corpus",
-        "packages/sca/data/calibration",
-        "packages/sca/data/calibration/stress_baseline.json",
-        ".semgrepignore",
-    ]
-
-    missing = [path for path in required if not (REPO / path).exists()]
-    assert not missing, f"CI controls docs point at missing paths: {missing}"
+    """Check this page's inline link targets, not a second path inventory."""
+    root = REPO.resolve()
+    paths = _local_document_links(_read("docs/ci-controls.md"))
+    missing = sorted(str(path.relative_to(root)) for path in paths if not path.exists())
+    assert not missing, f"CI controls docs link to missing paths: {missing}"
 
 
 
 def test_every_workflow_is_referenced_in_ci_controls_doc() -> None:
-    # Anchored on the doc's link form, not bare-name substring
-    # presence: `wf.name in doc` would also be satisfied by a future
-    # workflow whose name is a substring of existing doc text.
-    doc = _read("docs/ci-controls.md")
+    linked = _local_document_links(_read("docs/ci-controls.md"))
     missing = sorted(
         wf.name
-        # ``*.y*ml``: GHA accepts both workflow extensions — a .yaml
-        # workflow must not escape the universe (same idiom as the
-        # token/checkout gates below).
-        for wf in (REPO / ".github/workflows").glob("*.y*ml")
-        if wf.name not in _WORKFLOWS_EXEMPT_FROM_CONTROLS_DOC
-        and f"(../.github/workflows/{wf.name})" not in doc
+        # The same exact .yml/.yaml universe as the security policies.
+        for wf in _workflow_files(REPO / ".github/workflows")
+        if wf.resolve() not in linked
     )
     assert not missing, (
         "workflows missing from docs/ci-controls.md (document them "
-        "with a (../.github/workflows/<name>) link or, for "
-        "publish/infra surfaces only, add them to "
-        f"_WORKFLOWS_EXEMPT_FROM_CONTROLS_DOC): {missing}"
+        f"with a local workflow link): {missing}"
     )
 
 
@@ -299,8 +268,25 @@ def _workflow_documentation_fixture(tmp_path):
     return docs / "ci-controls.md"
 
 
+@pytest.mark.parametrize("documentation", [
+    "Run [the checks](../.github/workflows/example.yaml) when investigating.\n",
+    "| Check | Purpose |\n| [Example](../.github/workflows/example.yaml) | Inspect source |\n",
+    "See [Example](../.github/workflows/example.yaml) for its triggers.\n",
+])
+def test_workflow_documentation_allows_rewording(tmp_path, monkeypatch, documentation):
+    doc = _workflow_documentation_fixture(tmp_path)
+    doc.write_text(documentation)
+    monkeypatch.setitem(globals(), "REPO", tmp_path)
+    test_every_workflow_is_referenced_in_ci_controls_doc()
 
 
+@pytest.mark.parametrize("documentation", ["", "The example.yaml workflow checks source.\n"])
+def test_workflow_documentation_still_requires_links(tmp_path, monkeypatch, documentation):
+    doc = _workflow_documentation_fixture(tmp_path)
+    doc.write_text(documentation)
+    monkeypatch.setitem(globals(), "REPO", tmp_path)
+    with pytest.raises(AssertionError, match="example.yaml"):
+        test_every_workflow_is_referenced_in_ci_controls_doc()
 
 
 def test_release_republishes_dockerhub_image_from_stamped_tag() -> None:
@@ -1394,6 +1380,28 @@ def test_control_links_support_angle_paths_and_titles(tmp_path, monkeypatch):
 
 
 
+@pytest.mark.parametrize('documentation,rejected', [
+    ('[Example](../.github/workflows/example.yaml)', False),
+    ('[Example](../.github/workflows/example.yaml "workflow")', False),
+    ('[Example](<../.github/workflows/example.yaml>)', False),
+    ('[Example](../.github/workflows/example.yaml#jobs)', False),
+    ('[Example](../.github/workflows/example.yaml?plain=1)', False),
+    ('[Example](../.github/workflows/example%2Eyaml)', False),
+    ('`[Example](../.github/workflows/example.yaml)`', True),
+    ('```markdown\n[Example](../.github/workflows/example.yaml)\n```\n', True),
+    ('example.yaml is mentioned without a link', True),
+    ('[Example](../.github/workflows/example.yaml', True),
+    ('[Example](https://example.invalid/.github/workflows/example.yaml)', True),
+])
+def test_workflow_coverage_uses_link_targets_not_source_spelling(tmp_path, monkeypatch, documentation, rejected):
+    doc = _workflow_documentation_fixture(tmp_path)
+    doc.write_text(documentation)
+    monkeypatch.setitem(globals(), 'REPO', tmp_path)
+    if rejected:
+        with pytest.raises(AssertionError, match='example.yaml'):
+            test_every_workflow_is_referenced_in_ci_controls_doc()
+    else:
+        test_every_workflow_is_referenced_in_ci_controls_doc()
 
 
 
