@@ -458,6 +458,7 @@ class TestResolverLayer:
     @requires_ts("c")
     def test_l9_groups_join_and_never_claim(self):
         from core.analysis.peer_groups import resolve_peer_groups
+        from core.audit.consistency_dimensions import function_spans
 
         sources = {"a.c": (
             _clone_fn("copy_a") + _clone_fn("copy_b")
@@ -465,8 +466,8 @@ class TestResolverLayer:
         )}
         index = build_clone_index(sources, seed=b"t")
         functions = [
-            {"name": n, "file": "a.c", "line": 1}
-            for n in ("copy_a", "copy_b", "copy_c")
+            {"name": name, "file": path, "line": line}
+            for path, name, line, _body in function_spans(sources)
         ]
 
         class _Table:
@@ -503,6 +504,7 @@ class TestResolverLayer:
     @requires_ts("c")
     def test_caps_note_propagates_to_resolver_notes(self):
         from core.analysis.peer_groups import resolve_peer_groups
+        from core.audit.consistency_dimensions import function_spans
 
         n = 90
         sources = {"flood.c": "".join(
@@ -511,8 +513,8 @@ class TestResolverLayer:
         index = build_clone_index(sources, seed=b"t")
         assert index is not None and index.caps_hit
         functions = [
-            {"name": f"copy_{i:03d}", "file": "flood.c", "line": 1}
-            for i in range(n)
+            {"name": name, "file": path, "line": line}
+            for path, name, line, _body in function_spans(sources)
         ]
         notes: list[str] = []
         resolve_peer_groups(
