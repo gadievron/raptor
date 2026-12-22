@@ -31,10 +31,43 @@ def _rules(parameters, body, receiver="", declarations=""):
             for r in summary.taint_rules}
 
 
+@pytest.mark.parametrize("parameters, source_name, source_index", [
+    ("raw(string)", "raw", 0),
+    ("raw(string), other int", "raw", 0),
+    ("left, right(string)", "right", 1),
+    ("cb(func(string)), raw string", "raw", 1),
+    ("cb(func(string, int) error), raw string", "raw", 1),
+    ("cb(func(a, b string)), raw string", "raw", 1),
+    ("cb(func()), raw string", "raw", 1),
+    ("string(string)", "string", 0),
+    ("Func(string)", "Func", 0),
+])
+def test_compact_parenthesized_type_keeps_formal_name_and_index(
+    parameters, source_name, source_index,
+):
+    assert (source_name, source_index, "exec.Command", 0) in _rules(
+        parameters, f"alias := {source_name}; exec.Command(alias)"
+    )
 
 
+@pytest.mark.parametrize("parameters", [
+    "raw (string)", "cb (func(string, int)), raw string", "raw string",
+])
+def test_spaced_named_type_neighbors_remain_supported(parameters):
+    source_index = 1 if parameters.startswith("cb") else 0
+    assert ("raw", source_index, "exec.Command", 0) in _rules(
+        parameters, "alias := raw; exec.Command(alias)"
+    )
 
 
+@pytest.mark.parametrize("parameters", [
+    "raw()", "raw(unknown(string))", "raw(func(unknown(string)))",
+    "raw(string)junk", "raw(string), other", "raw(string",
+    "raw(string),, other string", "raw, raw string",
+])
+def test_compact_type_does_not_invent_bindings_from_malformed_or_value_syntax(parameters):
+    assert _parse_go_params(parameters) is None
+    assert ("raw", 0, "exec.Command", 0) not in _rules(parameters, "exec.Command(raw)")
 
 
 @pytest.mark.parametrize("parameters, count", [

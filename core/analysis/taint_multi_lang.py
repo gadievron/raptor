@@ -916,6 +916,45 @@ def _extract_go_functions(
     return results
 
 
+def _go_parenthesized_param_type(text: str) -> bool:
+    """Admit bounded parenthesized simple/callback types, never value calls."""
+    group = _go_signature_group(text, 0, len(text))
+    if not text.startswith("(") or group is None or group[0] != len(text):
+        return False
+    inner = text[1:-1].strip()
+    if _go_simple_result_type(inner):
+        return True
+    callback = re.match(r"func\s*\(", inner)
+    if callback is None:
+        return False
+    opening = callback.end() - 1
+    args = _go_signature_group(inner, opening, len(inner))
+    if args is None:
+        return False
+    starts = [opening + 1] + [comma + 1 for comma in args[1]]
+    ends = args[1] + [args[0] - 1]
+    parts = [inner[start:end].strip() for start, end in zip(starts, ends)]
+    if parts and not parts[-1]:
+        parts.pop()
+    if any(not part for part in parts):
+        return False
+    if not all(_go_simple_result_type(part) for part in parts):
+        pending = False
+        for part in parts:
+            tokens = part.split()
+            if len(tokens) == 1 and _go_identifier(tokens[0]):
+                pending = True
+            elif (len(tokens) == 2 and _go_identifier(tokens[0])
+                  and _go_simple_result_type(tokens[1])):
+                pending = False
+            else:
+                return False
+        if pending:
+            return False
+    result = inner[args[0]:].strip()
+    return not result or _go_result_shape(result) is not None
+
+
 def _parse_go_params(params_str: str) -> list[str] | None:
     """Recover names without splitting nested callback or aggregate types."""
     if len(params_str) > _MAX_GO_PARAM_CHARS:
@@ -959,7 +998,8 @@ def _parse_go_params(params_str: str) -> list[str] | None:
             return None  # An unnamed type keyword is never a formal binding.
         remainder = part[leading.end():]
         if remainder.startswith("("):
-            return None  # Compact parenthesized type capability follows separately.
+            if not _go_parenthesized_param_type(remainder):
+                return None
         elif len(tokens) == 1 and _go_identifier(part):
             pending.append(part)
             continue
