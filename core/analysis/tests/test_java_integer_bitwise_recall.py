@@ -101,7 +101,6 @@ def test_original_resolver_callback_supplies_known_bounded_ints(operator, expect
 
 
 @pytest.mark.parametrize('expression', [
-    'true & false', 'true | false', 'true ^ false',
     "'a' & 7", "7 | 'a'", "'a' ^ 'b'",
     '"a" & 1', '1 | "a"', 'null ^ 1',
     'unknown & 0', '0 & unknown', '-1 | unknown',
@@ -162,3 +161,12 @@ def test_new_masked_signed32_shift_capability(expression, expected):
     value = _fold(expression)
     assert type(value) is int
     assert value == expected
+
+
+@pytest.mark.parametrize('expression,expected', [
+    ('true & false', False), ('true | false', True), ('true ^ false', True),
+])
+def test_known_boolean_eager_overload_capability_transition(expression, expected):
+    result = _fold(expression)
+    assert type(result) is bool
+    assert result is expected
