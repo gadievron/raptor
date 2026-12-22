@@ -855,7 +855,9 @@ def _extract_go_alias_flows(
                 unsupported_call = True
                 break
             prefix = statement[:call.start()].strip()
-            supported_context = prefix in ("", "return")
+            # go/defer evaluate direct arguments at this statement. Keep
+            # the existing stop after a call; infer no later call effects.
+            supported_context = prefix in ("", "return", "go", "defer")
             if not supported_context:
                 prefix_operator = ":=" if ":=" in prefix else "="
                 lhs, separator, remainder = prefix.partition(prefix_operator)
