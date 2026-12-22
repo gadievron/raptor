@@ -1208,7 +1208,8 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
     or any value/static-import/pattern/source uncertainty, means refusal.
     """
     targets = {"Boolean": "java.lang.Boolean", "Math": "java.lang.Math",
-               "Locale": "java.util.Locale", "Integer": "java.lang.Integer"}
+               "Locale": "java.util.Locale", "Integer": "java.lang.Integer",
+               "Objects": "java.util.Objects"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1342,6 +1343,23 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method == "requireNonNull":
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) not in (1, 2):
+            return _REFUSE
+        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+                        config_resolver, conduit_resolver, ext)
+                  for arg in actual_args]
+        # Only known non-null Strings, optionally with a known String message.
+        # Do not infer the Supplier overload, boxed values, null or TF content.
+        if any(type(value) is not str or len(value) > 4096 for value in values):
+            return _REFUSE
+        if any(len(_utf16_units(value)) > 4096 for value in values):
+            return _REFUSE
+        return values[0]
     if method in {"addExact", "subtractExact", "multiplyExact",
                   "incrementExact", "decrementExact", "negateExact"}:
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Math"):

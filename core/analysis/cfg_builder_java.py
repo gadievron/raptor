@@ -15,7 +15,9 @@ complete while execution bypasses it):
   enumerate cause the whole build to REFUSE (return ``None``):
   lambdas, method references, anonymous / local classes,
   pattern-matching ``switch`` labels (``case Integer i when …``),
-  ``yield``, and ``switch`` used in VALUE position (its result
+  ``yield``, assertions (enablement and optional operand evaluation are
+  not inputs to this builder), explicit stores in lazy boolean RHS/ternary
+  arms (no conditional GEN/KILL model), and ``switch`` used in VALUE position (its result
   feeding an expression). The resolver surfaces the refusal as a
   :class:`~core.analysis.finding_resolver.ResolutionFailure`, so the
   finding survives to the LLM — never a silent wrong graph.
@@ -599,12 +601,26 @@ def _subtree_may_escape(n, resolver) -> bool:
 def _subtree_has_refused(n) -> bool:
     if n is None:
         return False
-    stack = [n]
+    # One walk retains execution context: lazy RHS/ternary arms may not
+    # execute, so their explicit GEN/KILL stores cannot be mandatory payloads.
+    # No boolean feasibility or conditional-effect graph is inferred here.
+    stack = [(n, False)]
     while stack:
-        cur = stack.pop()
+        cur, optional = stack.pop()
         if cur.type in _REFUSED_NODE_TYPES:
             return True
-        stack.extend(c for c in cur.children if c.is_named)
+        if optional and cur.type in (_ASSIGNMENT, _UPDATE):
+            raise _RefusedConstruct("conditionally evaluated store")
+        optional_children = ()
+        if cur.type == "binary_expression":
+            operator = cur.child_by_field_name("operator")
+            if operator is not None and operator.type in ("&&", "||"):
+                optional_children = (cur.child_by_field_name("right"),)
+        elif cur.type == "ternary_expression":
+            optional_children = (cur.child_by_field_name("consequence"),
+                                 cur.child_by_field_name("alternative"))
+        stack.extend((child, optional or child in optional_children)
+                     for child in cur.children if child.is_named)
     return False
 
 
@@ -1226,6 +1242,11 @@ class _JavaCFGBuilder:
 
     def _build_stmt(self, stmt: Node, incoming):
         t = stmt.type
+        if t == "assert_statement":
+            # With assertions disabled neither condition nor detail executes.
+            # A mandatory GEN/KILL payload can erase a real reaching def;
+            # there is no assertion-mode/optional-evaluation model here.
+            raise _RefusedConstruct("assertion enablement")
         # Statement-position switch is modelled; expression_statement-
         # wrapped switch is the same statement position in older
         # grammars. Value-position switch still refuses via the
