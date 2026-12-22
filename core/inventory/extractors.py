@@ -2549,7 +2549,7 @@ class TreeSitterExtractor:
     # Node types that represent functions/methods per language
     _FUNC_TYPES: ClassVar[dict[str, tuple]] = {
         "python": ("function_definition",),
-        "java": ("method_declaration", "constructor_declaration"),
+        "java": ("method_declaration", "constructor_declaration", "compact_constructor_declaration"),
         "javascript": ("function_declaration", "generator_function_declaration", "method_definition", "arrow_function"),
         "typescript": ("function_declaration", "generator_function_declaration", "method_definition", "arrow_function"),
         "tsx": ("function_declaration", "generator_function_declaration", "method_definition", "arrow_function"),
@@ -2592,7 +2592,7 @@ class TreeSitterExtractor:
     _CLASS_TYPES: ClassVar[dict[str, tuple]] = {
         "python": ("class_definition",),
         "java": ("class_declaration", "interface_declaration",
-                 "enum_declaration"),
+                 "enum_declaration", "record_declaration"),
         "javascript": ("class_declaration",),
         "typescript": ("class_declaration", "abstract_class_declaration"),
         "tsx": ("class_declaration", "abstract_class_declaration"),
@@ -2674,8 +2674,14 @@ class TreeSitterExtractor:
             symbols = analyse_symbols(content, self.language, _tree)
             self._symbol_definitions = {d["start_byte"]: d for d in symbols["definitions"]}
         functions: list[FunctionInfo] = []
-        self._walk(_tree.root_node, functions, class_name=None, class_attributes=(),
-                   raise_on_error=raise_on_error)
+        if self.language == "java":
+            # This exact tree/walk owns eligibility, including on reentry.
+            compact_records = self._index_java_compact_records(_tree.root_node)
+            self._walk(_tree.root_node, functions, class_name=None, class_attributes=(),
+                       raise_on_error=raise_on_error, java_compact_records=compact_records)
+        else:
+            self._walk(_tree.root_node, functions, class_name=None, class_attributes=(),
+                       raise_on_error=raise_on_error)
         if self.language == "php" and self._php_recovered:
             # Resolve the spans the lone-token recovery deferred and
             # clamp parsed spans that error-recovery inflated over a
@@ -2858,7 +2864,8 @@ class TreeSitterExtractor:
         return out
 
     def _walk(self, node, functions: list[FunctionInfo], class_name: str | None,
-              class_attributes: Sequence[str] = (), *, raise_on_error: bool = False) -> None:
+              class_attributes: Sequence[str] = (), *, raise_on_error: bool = False,
+              java_compact_records: dict | None = None) -> None:
         # Iterative (explicit stack), not recursive: real source parses
         # deeply enough to blow Python's recursion limit (openssl's
         # s3_lib.c reaches ~1000 levels), and the resulting
@@ -3025,7 +3032,11 @@ class TreeSitterExtractor:
                     child = self._find_child(parent, self.func_types) or child
 
                 try:
-                    fi = self._extract_function(child, class_name, attrs, class_attributes)
+                    if self.language == "java":
+                        fi = self._extract_function(child, class_name, attrs, class_attributes,
+                                                    java_compact_records=java_compact_records)
+                    else:
+                        fi = self._extract_function(child, class_name, attrs, class_attributes)
                     if fi:
                         if self.language == "go":
                             from core.inventory._go_names import go_definition_id
@@ -3433,9 +3444,38 @@ class TreeSitterExtractor:
                     (c, inner_end) for c in reversed(child.children)
                 )
 
+    @staticmethod
+    def _index_java_compact_records(root) -> dict:
+        """Admit one compact body per record before sharing header metadata.
+
+        Duplicate compact bodies are invalid Java even when the syntax tree
+        is clean. Reject their owner rather than amplify one M-component
+        header into K copies of metadata. Each tree edge is visited once;
+        direct record-body children receive one additional bounded scan.
+        """
+        owners = {}
+        pending = [root]
+        while pending:
+            node = pending.pop()
+            if node.type == "record_declaration":
+                body = node.child_by_field_name("body")
+                selected = None
+                if body is not None and body.type == "class_body":
+                    for child in body.named_children:
+                        if child.type == "compact_constructor_declaration":
+                            if selected is not None:
+                                selected = None
+                                break
+                            selected = child
+                    if selected is not None:
+                        owners[selected.id] = node
+            pending.extend(node.children)
+        return owners
+
     def _extract_function(self, node: "Node", class_name: str | None,
                           attrs: list[str],
-                          class_attributes: Sequence[str] = ()) -> FunctionInfo | None:
+                          class_attributes: Sequence[str] = (), *,
+                          java_compact_records: dict | None = None) -> FunctionInfo | None:
         name = self._get_name(node)
         if not name:
             return None
@@ -3478,11 +3518,46 @@ class TreeSitterExtractor:
         # → ``Reader``).
         if class_name is None and self.language in ("c", "cpp"):
             class_name = self._cpp_scope_qualifier(node)
-        parameters = self._extract_parameters(node)
+        compact_record = self.language == "java" and node.type == "compact_constructor_declaration"
+        if compact_record:
+            owner = java_compact_records.get(node.id) if java_compact_records is not None else None
+            if owner is None:
+                return None
+            body = node.parent
+            header = owner.child_by_field_name("parameters") if owner is not None else None
+            if (node.has_error or body is None or body.type != "class_body"
+                    or owner is None or owner.type != "record_declaration"
+                    or owner.child_by_field_name("body") != body
+                    or self._get_name(owner) != name or header is None or header.has_error):
+                return None
+            # Admit only complete ordinary component names. The general
+            # parameter parser has legacy skip/sentinel rules for other shapes;
+            # those must not turn a record header into false canonical arity.
+            component_names = []
+            for component in header.named_children:
+                if component.type in ("line_comment", "block_comment"):
+                    continue
+                if component.type != "formal_parameter" or component.has_error:
+                    return None
+                identifier = component.child_by_field_name("name")
+                if (identifier is None or identifier.type != "identifier"
+                        or identifier.is_missing):
+                    return None
+                component_names.append(identifier.text.decode())
+            parameters = self._extract_parameters(owner)
+            if [parameter_name for parameter_name, _type in parameters] != component_names:
+                return None
+            class_name = name
+        else:
+            parameters = self._extract_parameters(node)
         return_type = self._extract_return_type(node)
 
-        param_strs = [f"{n}: {t}" if t else n for n, t in parameters]
-        sig = f"{name}({', '.join(param_strs)})"
+        if compact_record:
+            # Semantic parameters belong in metadata, not a fabricated header.
+            sig = name
+        else:
+            param_strs = [f"{n}: {t}" if t else n for n, t in parameters]
+            sig = f"{name}({', '.join(param_strs)})"
         if return_type:
             sig += f" -> {return_type}"
 
@@ -3920,7 +3995,8 @@ class TreeSitterExtractor:
             if child.type in ("parameters", "formal_parameters", "parameter_list"):
                 for param in child.children:
                     name, ptype = self._parse_param(param)
-                    if name and name not in ("(", ")", ",", "self", "this"):
+                    if (name and name not in ("(", ")", ",", "this")
+                            and (name != "self" or self.language == "java")):
                         params.append((name, ptype))
             # C/C++: params are inside function_declarator → parameter_list
             if child.type == "function_declarator":
