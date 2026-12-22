@@ -3577,6 +3577,7 @@ class RubyExtractor:
 
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions: list[FunctionInfo] = []
+        seen: set = set()
         lines = content.split('\n')
         if len(content) <= self._OPERATOR_SOURCE_CAP:
             # Only the first exact physical column-zero marker is considered.
@@ -3604,11 +3605,14 @@ class RubyExtractor:
             if tail.startswith((".", "::")):
                 continue
             name = m.group(1)
+            if name in seen:
+                continue
             functions.append(FunctionInfo(
                 name=name,
                 line_start=i,
                 signature=f"def {name}",
             ))
+            seen.add(name)
         for function in self._operator_methods(content) or ():
             if function.name not in seen:
                 functions.append(function)
