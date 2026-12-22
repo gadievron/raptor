@@ -1086,9 +1086,9 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             return _REFUSE
         return len(_utf16_units(receiver))
     if method == "trim":
-        # Java trim strips <= U+0020 specifically; refuse non-ASCII
-        # receivers rather than model the difference from str.strip.
-        if folded_args or not receiver.isascii():
+        # Java trim strips only <= U+0020, even in a Unicode String.
+        # A folded char is not a String receiver for these methods.
+        if folded_args or type(receiver) is not str:
             return _REFUSE
         return receiver.strip("".join(chr(code) for code in range(0x21)))
     if method in ("toLowerCase", "toUpperCase"):

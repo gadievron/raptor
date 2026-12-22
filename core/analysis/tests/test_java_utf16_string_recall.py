@@ -106,7 +106,7 @@ def test_split_pairs_preserve_units_without_normalization_claim(expression, expe
     '"😀".charAt(0) + "😀".charAt(1)',
     '"😀".charAt(0) + 1',
     '"😀".charAt(0) == 55357', '"😀".charAt(1) != 56832',
-    '"😀".trim()', '"😀".toLowerCase()', '"😀".toUpperCase()',
+    '"😀".toLowerCase()', '"😀".toUpperCase()',
     'unknown.length()',
 ])
 def test_existing_unknown_reference_arithmetic_and_bounds_refusals(expression):
@@ -117,7 +117,8 @@ def test_existing_unknown_reference_arithmetic_and_bounds_refusals(expression):
     ('"".length()', 0), ('"abc".length()', 3), ('"é".length()', 1),
     ('"abc".substring(1)', "bc"), ('"abc".substring(1, 2)', "b"),
     ('"abc".charAt(1)', "b"), ('"a".concat("b")', "ab"),
-    ('" a ".trim()', "a"), ('"ABC".toLowerCase()', "abc"),
+    ('" a ".trim()', "a"), ('"😀".trim()', "😀"),
+    ('"ABC".toLowerCase()', "abc"),
 ])
 def test_existing_bmp_and_ascii_positives(expression, expected):
     assert _fold(expression) == expected
