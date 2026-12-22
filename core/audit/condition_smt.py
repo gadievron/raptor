@@ -4473,7 +4473,7 @@ def _first_scalar_parameter_result(guards, variable, source_type, line, column):
 def _narrowing_result_override(guards, variable, source_type, source_range,
                                destination_type, destination_width, destination_range,
                                line, column, rhs):
-    """Two finite builtin result rules; unknown expressions retain old behavior."""
+    """Finite builtin result rules; unknown expressions retain old behavior."""
     if source_range is None or destination_range is None:
         return False, None
     name = re.escape(variable)
@@ -4485,10 +4485,25 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         rf"\(\s*{name}\s*(!=|==|>=|<=|>|<)\s*0\s*\)\s*\*\s*(0|[1-9][0-9]{{0,4}})",
         rhs.strip(),
     )
-    if (selected is None and scaled is None
+    unsigned_arithmetic = re.fullmatch(
+        rf"{name}\s*([/%])\s*{literal}", rhs.strip(),
+    )
+    if (selected is None and scaled is None and unsigned_arithmetic is None
             or not _first_scalar_parameter_result(guards, variable, source_type, line, column)):
         return False, None
     low, high = destination_range
+    if unsigned_arithmetic is not None:
+        operator, divisor = unsigned_arithmetic.groups()
+        divisor = int(divisor)
+        # For unsigned values and a positive representable literal, C's
+        # integer promotions preserve these nonnegative operand values.
+        # Keep signed operands, zero/large divisors and unknown syntax out.
+        if source_range[0] >= 0 and 0 < divisor <= 32767 and low <= 0:
+            maximum = (source_range[1] // divisor if operator == "/"
+                       else min(source_range[1], divisor - 1))
+            if maximum <= high:
+                return True, None
+        return False, None
     if selected is not None:
         operator, bound, alternative = selected.groups()
         bound, alternative = int(bound), int(alternative)
