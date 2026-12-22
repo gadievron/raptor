@@ -2548,6 +2548,9 @@ class GenericExtractor:
                 found.append(FunctionInfo(name=match.group(1), line_start=i))
         return found
 
+    # Closed Kotlin type-parameter headers; raw declaration observations only.
+
+
     # Simple receiver-bearing Kotlin declarations, not receiver/type binding.
     _KT_EXTENSION_IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
     _KT_EXTENSION_PARAM = (_KT_EXTENSION_IDENT + r"[ \t]*:[ \t]*"
@@ -2718,6 +2721,10 @@ class GenericExtractor:
                     functions.append(function)
                     seen.add(function.name)
             for function in self._extension_kotlin_functions(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            for function in self._generic_kotlin_functions(content):
                 if function.name not in seen:
                     functions.append(function)
                     seen.add(function.name)
