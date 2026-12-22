@@ -720,6 +720,13 @@ _MAX_GO_SIGNATURE_DEPTH = 16
 _GO_GROUP_CLOSE = {"(": ")", "[": "]", "{": "}"}
 
 
+def _go_identifier(name: str) -> bool:
+    """Go names use underscore, Unicode letters and decimal digits."""
+    return bool(name) and (name[0] == "_" or name[0].isalpha()) and all(
+        ch == "_" or ch.isalpha() or ch.isdecimal() for ch in name[1:]
+    )
+
+
 def _go_signature_group(
     content: str, opening: int, limit: int,
 ) -> tuple[int, list[int]] | None:
@@ -914,7 +921,7 @@ def _parse_go_params(params_str: str) -> list[str] | None:
             name = tokens[0]
             if name.startswith("*") or name.startswith("..."):
                 name = name.lstrip("*.")
-            if not name.isidentifier():
+            if not _go_identifier(name):
                 return None
             params.append(name)
     return params
@@ -927,7 +934,7 @@ def _go_result_shape(text: str) -> tuple[list[str], int] | None:
         return None
     if not text:
         return [], 0
-    if text.isidentifier():
+    if _go_identifier(text):
         return [], 1
     group = _go_signature_group(text, 0, len(text))
     if not text.startswith("(") or group is None or group[0] != len(text):
@@ -939,12 +946,12 @@ def _go_result_shape(text: str) -> tuple[list[str], int] | None:
         parts.pop()  # A trailing comma is legal in a result list.
     if any(not part for part in parts) or len(parts) > 128:
         return None
-    if all(part.isidentifier() for part in parts):
+    if all(_go_identifier(part) for part in parts):
         return [], len(parts)  # Unnamed simple result types.
     names, pending = [], []
     for part in parts:
         tokens = part.split()
-        if not all(token.isidentifier() for token in tokens):
+        if not all(_go_identifier(token) for token in tokens):
             return None
         if len(tokens) == 1:
             pending.append(tokens[0])
@@ -1172,12 +1179,14 @@ def _extract_go_alias_flows(
             # Only initialized identifier declarations, optionally string,
             # share the copy rules. Grouped/complex types stay unsupported.
             match = re.fullmatch(
-                r"var\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)"
+                r"var\s+(\w+(?:\s*,\s*\w+)*)"
                 r"(?:\s+string)?\s*=\s*(.+)", statement,
             )
             if match is None:
                 break
             names = [name.strip() for name in match.group(1).split(",")]
+            if not all(_go_identifier(name) for name in names):
+                break
             if any(name in bindings for name in names if name != "_"):
                 break  # var cannot redeclare a binding in the same scope.
             statement = match.group(1) + " := " + match.group(2)
@@ -1205,7 +1214,7 @@ def _extract_go_alias_flows(
                 prefix_operator = ":=" if ":=" in prefix else "="
                 lhs, separator, remainder = prefix.partition(prefix_operator)
                 supported_context = bool(separator) and not remainder.strip() and all(
-                    name.strip().isidentifier() for name in lhs.split(",")
+                    _go_identifier(name.strip()) for name in lhs.split(",")
                 )
             if not supported_context or statement[group[0]:].strip():
                 unsupported_call = True
@@ -1213,7 +1222,7 @@ def _extract_go_alias_flows(
             starts = [opening + 1] + [comma + 1 for comma in group[1]]
             ends = group[1] + [group[0] - 1]
             arguments = [statement[start:end].strip() for start, end in zip(starts, ends)]
-            if any(not argument.isidentifier() and argument != '""'
+            if any(not _go_identifier(argument) and argument != '""'
                    and not re.fullmatch(r"[0-9]+", argument)
                    for argument in arguments):
                 unsupported_call = True
@@ -1229,7 +1238,7 @@ def _extract_go_alias_flows(
         operator = ":=" if ":=" in statement else "="
         left, separator, right = statement.partition(operator)
         names = [name.strip() for name in left.split(",")]
-        if (not separator or not all(name.isidentifier() for name in names)
+        if (not separator or not all(_go_identifier(name) for name in names)
                 or len(set(names) - {"_"}) != len([n for n in names if n != "_"])):
             # A call may mutate a value through an alias or receiver. Keep
             # evidence for this call, but do not assume bindings survive it.
