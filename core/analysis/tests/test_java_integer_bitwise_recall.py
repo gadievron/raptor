@@ -105,7 +105,6 @@ def test_original_resolver_callback_supplies_known_bounded_ints(operator, expect
     "'a' & 7", "7 | 'a'", "'a' ^ 'b'",
     '"a" & 1', '1 | "a"', 'null ^ 1',
     'unknown & 0', '0 & unknown', '-1 | unknown',
-    '1 << 2', '8 >> 1', '-1 >>> 1',
     '2147483648 & 1', '1 | 2147483648', '2147483648L ^ 1',
     '1L & 1', '1.0 | 1', '1 ^ 1.0',
     '(2147483647 + 1) & 0',
@@ -156,3 +155,10 @@ def test_complement_capability_transition_retains_exact_value():
     result = _fold('~0')
     assert result == -1
     assert type(result) is int
+
+
+@pytest.mark.parametrize('expression,expected', [('1 << 2', 4), ('8 >> 1', 4), ('-1 >>> 1', 2147483647)])
+def test_new_masked_signed32_shift_capability(expression, expected):
+    value = _fold(expression)
+    assert type(value) is int
+    assert value == expected

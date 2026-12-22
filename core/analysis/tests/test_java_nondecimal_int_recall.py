@@ -111,7 +111,6 @@ def test_original_parser_preserves_actual_numeral_kind(expression, kind):
     '-0x80000000', '-020000000000', '-0b10000000000000000000000000000000',
     '0x7fffffff + 1', '0x80000000 - 1',
     '0x1p0', '0x1.0p0',
-    '0xff << 1', '0xff >> 1', '0xff >>> 1',
     '0xff + true', '0xff + unknown',
 ])
 def test_other_widths_float_overflow_unknown_and_unimplemented_operators_refuse(expression):
@@ -162,3 +161,10 @@ def test_complement_capability_transition_retains_exact_value():
     result = _fold('~0xff')
     assert result == -256
     assert type(result) is int
+
+
+@pytest.mark.parametrize('expression,expected', [('0xff << 1', 510), ('0xff >> 1', 127), ('0xff >>> 1', 127)])
+def test_new_masked_signed32_shift_capability(expression, expected):
+    value = _fold(expression)
+    assert type(value) is int
+    assert value == expected

@@ -77,7 +77,6 @@ def test_name_resolution_preserves_known_signed_int_domain(value, expected):
     '~true', '~false', "~'A'", '~"text"', '~1L', '~1.0', '~null', '~unknown',
     '~2147483648', '~(2147483647 + 1)', '~(-2147483648 - 1)',
     '~(true ? 1 : unknown)', '~(known++)', '~(++known)',
-    '1 << 2', '8 >> 1', '-1 >>> 1',
 ])
 def test_unsupported_domains_and_neighbor_operators_still_refuse(expression):
     assert _fold(expression, {'known': 1}) is folder.REFUSE
@@ -135,3 +134,10 @@ def test_partial_diagnostic_pins_refuse(monkeypatch):
     monkeypatch.setenv(_PIN_NAMES[0], str(Path(__file__).resolve().parents[3]))
     with pytest.raises(AssertionError, match='partial or empty'):
         _assert_original_origins()
+
+
+@pytest.mark.parametrize('expression,expected', [('1 << 2', 4), ('8 >> 1', 4), ('-1 >>> 1', 2147483647)])
+def test_new_masked_signed32_shift_capability(expression, expected):
+    value = _fold(expression)
+    assert type(value) is int
+    assert value == expected
