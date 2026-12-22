@@ -74,7 +74,7 @@ _DECL_RE = re.compile(
     r"(\w+)"                       # capture: function name
     r"\s*\([^)]{0,4096}\)"         # parameter list
     r"\s*(?:__attribute__\s*\(\([^()]{0,1024}(?:\([^()]{0,1024}\)[^()]{0,1024}){0,8}\)\)\s*){0,8}"
-    r";",                          # ends with `;`
+    r"(?=;)",                      # retain statement boundary for the next declaration
     re.MULTILINE,
 )
 
@@ -235,6 +235,15 @@ def scan_public_api(
             headers_scanned += 1
             content = _strip_comments(content)
             for m in _DECL_RE.finditer(content):
+                # A function-type typedef has the same trailing name(args)
+                # shape as a prototype, but declares no callable function.
+                # Prefix annotations precede the bounded word/star qualifier
+                # span in _DECL_RE; do not treat their string arguments as
+                # storage-class tokens. Consume the entire match before
+                # refusing, so a split declaration cannot restart mid-type.
+                qualifiers = content[m.start():m.start(1)].rsplit(")", 1)[-1]
+                if re.search(r"(?a)\btypedef\b", qualifiers):
+                    continue
                 name = m.group(1)
                 if name and name not in _SKIP_NAMES and not name.startswith("_"):
                     names.add(name)
