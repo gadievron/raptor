@@ -52,7 +52,14 @@ def _resolver(tmp_path, caller_package, sources, *, imports="", missing_current=
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
     resolver = java_xfile_const.XFileConst(str(current), str(tmp_path))
-    assert resolver.ok, "original retained Java grammar required; unavailable is not a pass"
+    if missing_current:
+        assert not resolver.ok, "unreadable caller must fail original source admission"
+        # Source admission failure is distinct from grammar availability. Use
+        # the already-written owned fixture to retain genuine API readiness.
+        ready = java_xfile_const.XFileConst(str(tmp_path / "Names.java"), str(tmp_path))
+        assert ready.ok, "original retained Java grammar required; unavailable is not a pass"
+    else:
+        assert resolver.ok, "original retained Java grammar required; unavailable is not a pass"
     return resolver
 
 
