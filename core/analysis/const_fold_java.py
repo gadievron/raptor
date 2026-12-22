@@ -113,6 +113,20 @@ def _fold_basic_escaped_literal(node, quote: str) -> Any:
     return value
 
 
+def _strip_indent_ascii(text: str) -> Any:
+    """Normalize incidental indentation in a closed bounded ASCII String."""
+    if type(text) is not str or len(text) > 4096 or not text.isascii():
+        return _REFUSE
+    whitespace = "\t\n\v\f\r\x1c\x1d\x1e\x1f "
+    # Keep the final empty line: a terminal line break opts out of outdenting.
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    counts = [len(line) - len(line.lstrip(whitespace)) for line in lines]
+    margin = min(count for position, (line, count) in enumerate(zip(lines, counts))
+                 if position == len(lines) - 1 or line.strip(whitespace))
+    return "\n".join(line[margin:].rstrip(whitespace)
+                     if line.strip(whitespace) else "" for line in lines)
+
+
 def _translate_ascii_runtime_escapes(text: str) -> Any:
     """One runtime translation pass, never Java source preprocessing."""
     if not text.isascii() or len(text) > 4096:
@@ -1354,7 +1368,7 @@ def _fold_xfile_call(node: Node, ext) -> Any:
 # Finite allowlist of twenty-four modelled method names.
 _PURE_STRING_METHODS = frozenset({
     "charAt", "length", "substring", "toLowerCase", "toUpperCase",
-    "trim", "concat", "isEmpty", "isBlank", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace", "replaceAll", "replaceFirst", "matches", "repeat", "codePointAt", "codePointBefore", "codePointCount", "offsetByCodePoints", "toString", "intern", "translateEscapes",
+    "trim", "concat", "isEmpty", "isBlank", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace", "replaceAll", "replaceFirst", "matches", "repeat", "codePointAt", "codePointBefore", "codePointCount", "offsetByCodePoints", "toString", "intern", "translateEscapes", "stripIndent",
 })
 
 
@@ -3745,8 +3759,25 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if (literal is None or literal.type != "string_literal" or literal.has_error
                 or literal.has_changes or literal.text.startswith(b'"""')):
             return _REFUSE
+    if method == "stripIndent":
+        if (array_resolver is not None or config_resolver is not None
+                or conduit_resolver is not None):
+            return _REFUSE
+        # Admit only ordinary source-backed literal receivers, never user objects,
+        # abstract values or an inner callback projection borrowed from a name.
+        if (node.has_error or node.has_changes or args_node is None
+                or args_node.has_error or args_node.has_changes
+                or any(a.type not in {"line_comment", "block_comment"} for a in args)):
+            return _REFUSE
+        literal = _paren_unwrap(obj)
+        if (literal is None or literal.type != "string_literal" or literal.has_error
+                or literal.has_changes or literal.text.startswith(b'"""')):
+            return _REFUSE
+        args = []
     receiver = _fold(obj, resolve_name, depth + 1, array_resolver,
                      config_resolver, conduit_resolver, ext)
+    if method == "stripIndent":
+        return _strip_indent_ascii(receiver)
     if method == "translateEscapes":
         if type(receiver) is not str:
             return _REFUSE
