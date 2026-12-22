@@ -4934,7 +4934,7 @@ class _RustCallGraph:
                     # though Rust source uses ``::``. Keeps OSV
                     # symbol matching uniform across ecosystems.
                     self.graph.imports[bound] = ".".join(parts)
-            elif c.type == self._SCOPED_USE_LIST:
+            elif c.type in (self._SCOPED_USE_LIST, self._USE_LIST):
                 self._handle_scoped_use_list(c)
             elif c.type == self._USE_AS_CLAUSE:
                 # Top-level ``use foo::bar::Baz as Q;`` — no prefix.
@@ -4996,13 +4996,21 @@ class _RustCallGraph:
                 # This is real wildcard syntax even if its module prefix
                 # cannot be resolved; never fabricate the flag for a cap.
                 self.graph.indirection.add(INDIRECTION_WILDCARD_IMPORT)
-            elif c.type == self._SCOPED_IDENT:
-                parts = self._scoped_parts(c)
+            elif inherited is None:
+                continue
+            elif current.type == self._IDENT:
+                name = current.text.decode()
+                self.graph.imports[name] = ".".join((*inherited, name))
+            elif current.type == self._USE_AS_CLAUSE:
+                original = next((part for part in current.children if part.is_named), None)
+                if (original is not None and
+                        (original.type == self._IDENT or
+                         (original.type == self._SCOPED_IDENT and path_parts(original)))):
+                    self._handle_use_as(current, prefix=inherited)
+            elif current.type == self._SCOPED_IDENT:
+                parts = path_parts(current)
                 if parts:
-                    bound = parts[-1]
-                    self.graph.imports[bound] = ".".join(
-                        prefix + parts
-                    )
+                    self.graph.imports[parts[-1]] = ".".join((*inherited, *parts))
 
     def _handle_use_as(self, node, *, prefix=()) -> None:
         """``Original as Alias`` (use_as_clause). The original
