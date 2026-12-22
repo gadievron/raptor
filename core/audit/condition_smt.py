@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 _NARROW_TYPE_IMPL = type
 
-_SMT_AND_WORD_RE = re.compile(r"\band\b")
+_SMT_AND_WORD_RE = re.compile(r"(?<![\w.])and(?![\w.])")
 _SMT_ELSE_WORD_RE = re.compile(r"\belse\b")
 _SMT_LOCK_CALL_RE = re.compile(r"\b(\w+_lock)\s*\(")
 _SMT_GO_DECL_RE = re.compile(r"\s*(?:package|func)\b")
@@ -440,7 +440,7 @@ _LOGICAL_NOT_RE = re.compile(r"!(?!=)")
 
 # Python/word-form boolean operators (``or`` / ``not``) — same modeling
 # hazard as ``||`` / ``!`` in C-family guards.
-_WORD_BOOL_RE = re.compile(r"\b(?:or|not)\b")
+_WORD_BOOL_RE = re.compile(r"(?<![\w.])(?:or|not)(?![\w.])")
 
 
 def _boolean_structure_tractable(text: str) -> bool:
