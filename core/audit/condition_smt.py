@@ -865,9 +865,16 @@ def declared_signedness(var_name: str, source: str) -> bool | None:
 
     Returns True (unsigned), False (signed), or None when no
     declaration is found or plain char lacks target signedness context.
+    Only lexically admitted visible code supplies declarations. Incomplete
+    literals/comments or unnormalised translation spellings return None.
     The caller must treat None as unknown, not guess.
     """
     if not source or not var_name:
+        return None
+    from core.smt_solver.call_arguments import mask_non_code
+
+    visible, complete = mask_non_code(source)
+    if not complete:
         return None
     type_re = re.compile(
         r"\b(signed\s+char|(?:unsigned\s+)?(?:int|long(?:\s+long)?|short|char)"
@@ -880,7 +887,7 @@ def declared_signedness(var_name: str, source: str) -> bool | None:
         # quadratic on a type token followed by a whitespace run.
         r"\s+(?:\*+\s*)?" + re.escape(var_name) + r"\b",
     )
-    m = type_re.search(source)
+    m = type_re.search(visible)
     if not m:
         return None
     type_str = m.group(1).strip()
