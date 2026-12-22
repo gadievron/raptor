@@ -1240,7 +1240,8 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
                "Locale": "java.util.Locale", "Integer": "java.lang.Integer",
                "Objects": "java.util.Objects", "String": "java.lang.String",
                "Double": "java.lang.Double", "Character": "java.lang.Character",
-               "URLEncoder": "java.net.URLEncoder", "Base64": "java.util.Base64"}
+               "URLEncoder": "java.net.URLEncoder", "Base64": "java.util.Base64",
+               "Pattern": "java.util.regex.Pattern", "Matcher": "java.util.regex.Matcher"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1715,6 +1716,33 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if method == "isLetter":
             return letter
         return letter or digit
+    if method in {"quote", "quoteReplacement"}:
+        type_name = "Pattern" if method == "quote" else "Matcher"
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if (len(actual_args) != 1 or actual_args[0].has_error
+                or actual_args[0].type != "string_literal"):
+            return _REFUSE
+        value = _fold(actual_args[0], resolve_name, depth + 1, array_resolver,
+                      config_resolver, conduit_resolver, ext)
+        if type(value) is not str or len(value) > 4096 or not value.isascii():
+            return _REFUSE
+        if method == "quote":
+            # Backslash-free content cannot contain Pattern's closing \E.
+            if "\\" in value or len(value) + 4 > 4096:
+                return _REFUSE
+            return "\\Q" + value + "\\E"
+        output_size = len(value) + value.count("\\") + value.count("$")
+        if output_size > 4096:
+            return _REFUSE
+        pieces = []
+        for char in value:
+            if char in "\\$":
+                pieces.append("\\")
+            pieces.append(char)
+        return "".join(pieces)
     if method == "toIntExact":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Math"):
             return _REFUSE
