@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import textwrap
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
@@ -16,6 +15,12 @@ ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('macos_allocation_recovery', ROOT / '.github/scripts/retry_macos_allocation.py')
 recovery = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(recovery)
+
+yaml_spec = importlib.util.spec_from_file_location('recovery_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
+workflow_source = importlib.util.module_from_spec(yaml_spec)
+yaml_spec.loader.exec_module(workflow_source)
+
+
 
 
 class API:
@@ -322,6 +327,8 @@ def test_deleted_unrelated_fork_metadata_does_not_break_freshness_check(api):
 
 
 
+
+
 def test_retry_limit_report_runs_without_checkout_or_api_access(tmp_path):
     import os
 
@@ -358,3 +365,151 @@ def test_retry_limit_report_runs_without_checkout_or_api_access(tmp_path):
     assert 'no further retry was requested' in result.stdout
     assert 'no assigned runner' in result.stdout
     assert 'manual rerun remains available' in result.stdout
+
+
+@pytest.fixture
+def recovery_report(tmp_path, monkeypatch):
+    assert Path(recovery.__file__).resolve() == ROOT / '.github/scripts/retry_macos_allocation.py'
+    event = tmp_path / 'event.json'
+    event.write_text(json.dumps({'workflow_run': {'id': 7}}))
+    summary = tmp_path / 'summary'
+    decision = {'retried': False, 'reason': 'owned inspection decision'}
+    client = object()
+    calls = []
+
+    def constructor(repository):
+        assert repository == 'owner/owned'
+        return client
+
+    def decide(fake_client, run, *, apply):
+        assert fake_client is client and run == {'id': 7}
+        calls.append(apply)
+        return deepcopy(decision)
+
+    monkeypatch.setattr(recovery, 'GitHub', constructor)
+    monkeypatch.setattr(recovery, 'recover', decide)
+    monkeypatch.setenv('GITHUB_EVENT_PATH', str(event))
+    monkeypatch.setenv('GITHUB_REPOSITORY', 'owner/owned')
+    monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
+    return SimpleNamespace(event=event, summary=summary, decision=decision, calls=calls)
+
+
+def _recovery_summary_sink(monkeypatch, summary, stage, error, close_error=None):
+    events = []
+    real_open = Path.open
+
+    class Sink:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.close()
+
+        def write(self, text):
+            events.append('write')
+            if stage == 'write':
+                raise error
+            return len(text)
+
+        def close(self):
+            events.append('close')
+            if close_error is not None:
+                raise close_error
+            if stage == 'close':
+                raise error
+
+    def opened(path, *args, **kwargs):
+        if path != summary:
+            return real_open(path, *args, **kwargs)
+        events.append('open')
+        if stage == 'open':
+            raise error
+        return Sink()
+
+    monkeypatch.setattr(Path, 'open', opened)
+    return events
+
+
+def _assert_inspection_report(state, capsys):
+    assert state.calls == [False], 'reporting changed or repeated the decision call'
+    assert json.loads(capsys.readouterr().out) == state.decision
+
+
+@pytest.mark.parametrize('stage', ['open', 'write', 'close'])
+def test_recovery_summary_io_cannot_invalidate_decision(recovery_report, monkeypatch, capsys, stage):
+    state = recovery_report
+    events = _recovery_summary_sink(monkeypatch, state.summary, stage, OSError('owned summary refusal'))
+    assert recovery.main([]) == 0
+    _assert_inspection_report(state, capsys)
+    assert events.count('close') == (0 if stage == 'open' else 1)
+
+
+def test_recovery_summary_environment_is_optional(recovery_report, monkeypatch, capsys):
+    state = recovery_report
+    monkeypatch.delenv('GITHUB_STEP_SUMMARY')
+    events = _recovery_summary_sink(monkeypatch, state.summary, 'open', AssertionError('absent sink opened'))
+    assert recovery.main([]) == 0
+    _assert_inspection_report(state, capsys)
+    assert events == []
+
+
+@pytest.mark.parametrize('stage', ['open', 'write', 'close'])
+@pytest.mark.parametrize('kind', ['interrupt', 'exit'])
+def test_recovery_summary_preserves_protected_stops(recovery_report, monkeypatch, capsys, stage, kind):
+    state = recovery_report
+    error = KeyboardInterrupt('owned reporting stop') if kind == 'interrupt' else SystemExit(17)
+    _recovery_summary_sink(monkeypatch, state.summary, stage, error)
+    with pytest.raises(type(error)) as caught:
+        recovery.main([])
+    assert caught.value is error
+    _assert_inspection_report(state, capsys)
+
+
+@pytest.mark.parametrize('kind', ['interrupt', 'exit'])
+def test_recovery_summary_close_io_preserves_protected_write_stop(recovery_report, monkeypatch, capsys, kind):
+    state = recovery_report
+    error = KeyboardInterrupt('owned write stop') if kind == 'interrupt' else SystemExit(17)
+    events = _recovery_summary_sink(monkeypatch, state.summary, 'write', error,
+                                    close_error=OSError('owned close refusal'))
+    with pytest.raises(type(error)) as caught:
+        recovery.main([])
+    assert caught.value is error and events.count('close') == 1
+    _assert_inspection_report(state, capsys)
+
+
+def test_recovery_decision_failure_stays_fatal(recovery_report, monkeypatch, capsys):
+    state = recovery_report
+    error = OSError('owned decision failure')
+
+    def fail(*args, **kwargs):
+        state.calls.append(kwargs['apply'])
+        raise error
+
+    monkeypatch.setattr(recovery, 'recover', fail)
+    with pytest.raises(OSError) as caught:
+        recovery.main([])
+    assert caught.value is error and state.calls == [False]
+    assert not state.summary.exists() and capsys.readouterr().out == ''
+
+
+def test_recovery_event_read_failure_stays_fatal(recovery_report, capsys):
+    state = recovery_report
+    state.event.unlink()
+    with pytest.raises(FileNotFoundError):
+        recovery.main([])
+    assert state.calls == [] and not state.summary.exists()
+    assert capsys.readouterr().out == ''
+
+
+def test_recovery_empty_summary_target_keeps_logged_decision(recovery_report, monkeypatch, capsys):
+    state = recovery_report
+    monkeypatch.setenv('GITHUB_STEP_SUMMARY', '')
+    assert recovery.main([]) == 0
+    _assert_inspection_report(state, capsys)
+    assert not state.summary.exists()
+
+
+
+
+
+
