@@ -3497,7 +3497,7 @@ def _find_unlocks(
     unlock_name: str,
     lock_object: str = "",
 ) -> list[int]:
-    """Find line indices where unlock_name is called on lock_object."""
+    """Find releases, extending later calls only in bounded plain sequences."""
     pat = re.compile(
         rf"\b{re.escape(unlock_name)}(?:_irq(?:restore)?|_bh)?\s*\("
     )
@@ -3506,14 +3506,57 @@ def _find_unlocks(
         m = pat.search(line)
         if not m:
             continue
-        if lock_object:
-            obj = _extract_lock_object(line, m.end())
-            if obj != lock_object:
-                # An unparsed release operand does not identify this
-                # known acquired object. No-argument pairs retain their
-                # existing name-only path when lock_object is empty.
-                continue
-        results.append(i)
+        # Preserve the existing first-match and no-argument behavior.
+        if not lock_object or _extract_lock_object(line, m.end()) == lock_object:
+            results.append(i)
+            continue
+        # A later token alone never proves that a release executes. Admit
+        # only an entire sequence of plain expected-release statements.
+        if len(line) > 4096 or not line.isascii():
+            continue
+        text = line.strip()
+        position = 0
+        objects: list[str] = []
+        admitted = True
+        for _ in range(16):
+            while position < len(text) and text[position] in " \t\r\f\v":
+                position += 1
+            if position == len(text):
+                break
+            call = pat.match(text, position)
+            if call is None:
+                admitted = False
+                break
+            end = call.end()
+            depth = 1
+            while end < len(text) and depth:
+                char = text[end]
+                if char == "(":
+                    depth += 1
+                    if depth > 32:
+                        break
+                elif char == ")":
+                    depth -= 1
+                elif not (char.isascii() and (char.isalnum() or char in "_&.-> \t\r\f\v")):
+                    break
+                end += 1
+            if depth != 0:
+                admitted = False
+                break
+            obj = _extract_lock_object(text[:end], call.end())
+            if re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*(?:(?:->|\.)[A-Za-z_][A-Za-z_0-9]*)*", obj) is None:
+                admitted = False
+                break
+            while end < len(text) and text[end] in " \t\r\f\v":
+                end += 1
+            if end == len(text) or text[end] != ";":
+                admitted = False
+                break
+            objects.append(obj)
+            position = end + 1
+        # Exhausted budgets and every trailing token refuse the extension.
+        if admitted and not text[position:].strip() and lock_object in objects:
+            results.append(i)
     return results
 
 
