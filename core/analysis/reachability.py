@@ -2865,7 +2865,8 @@ def _apply_reexport_aliases(
                     # but for the ``added`` counter, which would
                     # let us re-process every iteration).
                     continue
-                if alias_full not in idx.qualified_to_internal:
+                if (alias_full not in ambiguous_qualified
+                        and alias_full not in idx.qualified_to_internal):
                     idx.qualified_to_internal[alias_full] = target_internal
                     added += 1
     return added
