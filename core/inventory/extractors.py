@@ -2621,28 +2621,28 @@ class RubyExtractor:
     _OPERATOR_COUNT_CAP = 256
 
     @classmethod
-    def _operator_methods(cls, content: str) -> list[FunctionInfo]:
+    def _operator_methods(cls, content: str) -> list[FunctionInfo] | None:
         if len(content) > cls._OPERATOR_SOURCE_CAP:
-            return []
+            return None
         found = []
         for i, raw in enumerate(content.split("\n"), 1):
             line = raw.removesuffix("\r")
             if len(line) > cls._OPERATOR_LINE_CAP or "\r" in line:
-                return []
+                return None
             if not line.strip() or line.lstrip().startswith("#"):
                 continue
             if line.lstrip().startswith(("=begin", "=end", "__END__")):
-                return []
+                return None
             match = cls._OPERATOR_DEF_RE.match(line)
             # Exempt only a complete admitted operator-name token, never its
             # parameters/body/tail. A heredoc default still contains its <<.
             checked = (line[:match.start(1)] + " " * len(match.group(1)) + line[match.end(1):]
                        if match is not None else line)
             if any(marker in checked for marker in ("'", '"', "`", "/", "%", "<<", "\\")):
-                return []
+                return None
             if match is not None:
                 if len(found) >= cls._OPERATOR_COUNT_CAP:
-                    return []
+                    return None
                 name = match.group(1)
                 found.append(FunctionInfo(name=name, line_start=i, signature=f"def {name}"))
         return found
@@ -2650,7 +2650,20 @@ class RubyExtractor:
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions: list[FunctionInfo] = []
         seen: set = set()
-        for i, line in enumerate(content.split('\n'), 1):  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
+        lines = content.split('\n')
+        if len(content) <= self._OPERATOR_SOURCE_CAP:
+            # Only the first exact physical column-zero marker is considered.
+            # Existing closed admission proves it is not inside a literal/doc
+            # context; an unknown prefix retains the entire legacy input.
+            for offset, raw in enumerate(lines):
+                if raw.removesuffix("\r") != "__END__":
+                    continue
+                prefix = "\n".join(lines[:offset])
+                if self._operator_methods(prefix) is not None:
+                    content = prefix
+                    lines = lines[:offset]
+                break
+        for i, line in enumerate(lines, 1):  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
             if line.lstrip().startswith('#'):
                 continue
             m = self._DEF_RE.match(line)
@@ -2665,7 +2678,7 @@ class RubyExtractor:
                 signature=f"def {name}",
             ))
             seen.add(name)
-        for function in self._operator_methods(content):
+        for function in self._operator_methods(content) or ():
             if function.name not in seen:
                 functions.append(function)
                 seen.add(function.name)
