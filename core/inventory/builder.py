@@ -81,7 +81,7 @@ logger = logging.getLogger(__name__)
 # Semantic model identity included in inventory parse fingerprints.
 # Change it when persisted source facts require fresh extraction, without
 # changing cache storage identity. It is not an implementation-byte digest.
-_EXTRACTOR_GENERATION = "source-java-member-headers-v3;literal-name-currency-mark-v1;java-qualified-throws-v1;lua-local-declarations-v1;perl-lexical-sub-declarations-v1;perl-qualified-name-boundary-v1;python-eager-default-import-observation-v1"
+_EXTRACTOR_GENERATION = "source-java-member-headers-v3;literal-name-currency-mark-v1;java-qualified-throws-v1;lua-local-declarations-v1;perl-lexical-sub-declarations-v1;perl-qualified-name-boundary-v1;python-eager-default-import-observation-v1;workflow-step-list-scope-v1"
 
 def _extract_python_dunder_all(content: str) -> list[str] | None:
     """Return the list of names declared in module-level ``__all__``, or

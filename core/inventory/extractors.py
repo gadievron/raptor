@@ -2892,7 +2892,7 @@ class GitHubWorkflowExtractor:
         in_steps = False
         for i in range(start + 1, end):
             line = lines[i]
-            if not line.strip():
+            if not line.strip() or line.lstrip().startswith("#"):
                 continue
             if self._STEPS_RE.match(line):
                 in_steps = True
@@ -2901,6 +2901,10 @@ class GitHubWorkflowExtractor:
             if not in_steps:
                 continue
             m = self._STEP_ITEM_RE.match(line)
+            if step_indent is not None:
+                indent = len(line) - len(line.lstrip(" \t"))
+                if indent < step_indent or (indent == step_indent and m is None):
+                    break  # A meaningful sibling ended this steps sequence.
             if m:
                 indent = len(m.group(1))
                 if step_indent is None:

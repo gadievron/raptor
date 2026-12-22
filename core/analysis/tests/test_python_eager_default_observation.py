@@ -131,10 +131,11 @@ def test_new_optional_call_slot_and_payload_are_charged_by_existing_estimator():
 
 
 def test_functional_producer_generation_changes_the_existing_reach_cache_identity():
-    marker = ';python-eager-default-import-observation-v1'
+    marker = 'python-eager-default-import-observation-v1'
     generation = builder._EXTRACTOR_GENERATION
-    assert generation.endswith(marker), 'eager-default stored facts require producer invalidation'
-    legacy = generation[:-len(marker)]
+    tokens = generation.split(';')
+    assert tokens.count(marker) == 1, 'eager-default stored facts require one producer invalidator'
+    legacy = ';'.join(token for token in tokens if token != marker)
     inv = inventory(PREFIX + 'def entry(value=annotation.run()):\n    actual.run()\n')
     inv['parse_fingerprint'] = 'fixture|extractor=' + legacy
     old = cache.compute_fingerprint(inv)
