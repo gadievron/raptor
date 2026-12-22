@@ -2509,6 +2509,30 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                         total += ord(character)
                     return str(total)  # No Stream/int terminal scalar exported.
         # Unrecognized shapes retain every original valueOf path below.
+    if method == "requireNonNullElse":
+        # Content only for two known String/direct-null arguments. Verify
+        # both eagerly: a non-null first value cannot hide an unknown default.
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 2:
+            return _REFUSE
+        values = []
+        for argument in actual_args:
+            if argument.type == "null_literal":
+                values.append(None)  # Local proof bit, never a folded null value.
+                continue
+            value = _fold(argument, resolve_name, depth + 1, array_resolver,
+                          config_resolver, conduit_resolver, ext)
+            if (type(value) is not str or len(value) > 4096
+                    or len(_utf16_units(value)) > 4096):
+                return _REFUSE
+            values.append(value)
+        first, default = values
+        if first is not None:
+            return first
+        return default if default is not None else _REFUSE
     if method == "requireNonNull":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
             return _REFUSE
