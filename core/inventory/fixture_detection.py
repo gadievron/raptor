@@ -153,6 +153,62 @@ def is_fixture_path(file_path: str) -> tuple[bool, str]:
     return (False, "")
 
 
+def _fixture_target_is_recorded(inventory: dict[str, Any], file_path: str,
+                                function: str) -> bool:
+    """Prove one exact physical declaration, never infer an absent target.
+
+    This is only the support check for NOT_CALLED demotion. Noncanonical,
+    malformed, duplicate or capped declaration contexts remain candidates.
+    Unknown function ends are permitted: this API queries a declaration name,
+    not whether a finding line lies inside its body.
+    """
+    if (not isinstance(file_path, str) or not file_path or len(file_path) > 4096
+            or "\\" in file_path or any(p in ("", ".", "..") for p in file_path.split("/"))
+            or not isinstance(function, str) or not function or len(function) > 4096):
+        return False
+    files = inventory.get("files")
+    if not isinstance(files, list) or len(files) > 4096:
+        return False
+    matches = 0
+    remaining = 65536
+    for entry in files:
+        if not isinstance(entry, dict):
+            return False
+        path = entry.get("path")
+        if (not isinstance(path, str) or not path or len(path) > 4096
+                or "\\" in path or any(p in ("", ".", "..") for p in path.split("/"))):
+            return False
+        if path != file_path:
+            continue
+        items = entry.get("items", entry.get("functions"))
+        if not isinstance(items, list) or len(items) > 4096:
+            return False
+        remaining -= len(items)
+        if remaining < 0:
+            return False
+        for item in items:
+            if not isinstance(item, dict):
+                return False
+            kind = item.get("kind", "function")
+            if not isinstance(kind, str) or not kind:
+                return False
+            if kind != "function":
+                continue
+            name = item.get("name")
+            if not isinstance(name, str) or not name or len(name) > 4096:
+                return False
+            if name != function:
+                continue
+            start, end = item.get("line_start"), item.get("line_end")
+            if (type(start) is not int or start <= 0
+                    or (end is not None and (type(end) is not int or end < start))):
+                return False
+            matches += 1
+            if matches > 1:
+                return False
+    return matches == 1
+
+
 def detect_fixture(
     *,
     file_path: str,
@@ -279,7 +335,16 @@ def detect_fixture(
         )
 
     if result.verdict == Verdict.NOT_CALLED:
-        # No production caller. Confirmed test-harness-only.
+        if not _fixture_target_is_recorded(inventory, file_path, function):
+            evidence.append(HarnessEvidence(
+                type="reachability_check",
+                result="data_missing",
+            ))
+            return FixtureVerdict(
+                likely_test_harness="candidate",
+                evidence=tuple(evidence),
+            )
+        # No production caller for a physically recorded target.
         evidence.append(HarnessEvidence(
             type="reachability_check",
             result="not_reachable_from_prod",
