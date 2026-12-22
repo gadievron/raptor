@@ -436,8 +436,25 @@ def build_local_collection_index(
             # Object overload (remove("x")) and non-literal indices
             # are not — leave the receiver unconsumed so the leftover
             # scan untracks it (today's conservative behavior).
-            i = _int_literal(args[0])
-            if i is None:
+            operand = args[0]
+            # Parentheses retain overload identity. A reference cast
+            # selects remove(Object), not the positional overload.
+            cast_limits = []
+            while operand is not None:
+                if operand.type == "parenthesized_expression":
+                    operand = next((c for c in operand.children if c.is_named), None)
+                elif operand.type == "cast_expression":
+                    limit = {"byte": 127, "short": 32767, "char": 65535,
+                             "int": 2147483647}.get(
+                                 _text(operand.child_by_field_name("type")))
+                    if limit is None:
+                        return False
+                    cast_limits.append(limit)
+                    operand = operand.child_by_field_name("value")
+                else:
+                    break
+            i = _int_literal(operand)
+            if i is None or any(not 0 <= i <= limit for limit in cast_limits):
                 return False
             idx._list_ops.setdefault(recv, []).append(
                 (ln, col, _linear_block_id(call), "remove", i, None))
