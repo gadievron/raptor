@@ -1357,6 +1357,22 @@ def _closed_double_category(node, ext):
     return "finite"
 
 
+def _boolean_literal_syntax(node):
+    """Only a bounded native boolean literal, optionally parenthesized."""
+    for _ in range(_MAX_DEPTH + 1):
+        if node is None or node.has_error:
+            return False
+        if node.type in {"true", "false"}:
+            return node.text in {b"true", b"false"}
+        if node.type != "parenthesized_expression" or node.child_count > 8:
+            return False
+        children = [child for child in node.children if child.is_named]
+        if len(children) != 1:
+            return False
+        node = children[0]
+    return False
+
+
 def _ascii_string_template(template, arguments) -> Any:
     """Only literal ASCII plus %s and %% on known native String contents."""
     if (type(template) is not str or len(template) > 4096 or not template.isascii()
@@ -1443,6 +1459,26 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             return _REFUSE
         return category == {"isNaN": "nan", "isInfinite": "infinite",
                             "isFinite": "finite"}[method]
+    if method in {"logicalAnd", "logicalOr", "logicalXor"}:
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Boolean"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 2 or not all(_boolean_literal_syntax(arg) for arg in actual_args):
+            return _REFUSE
+        # These are eager method arguments, not Java &&/|| operators. Both
+        # source-proven literal operands must independently fold to bool.
+        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+                        config_resolver, conduit_resolver, ext)
+                  for arg in actual_args]
+        if any(type(value) is not bool for value in values):
+            return _REFUSE
+        left, right = values
+        if method == "logicalAnd":
+            return left and right
+        if method == "logicalOr":
+            return left or right
+        return left != right
     if method == "requireNonNull":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
             return _REFUSE
