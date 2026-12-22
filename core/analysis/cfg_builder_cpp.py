@@ -765,27 +765,33 @@ def _payload_from_subtree(n) -> tuple[frozenset[str], frozenset[str],
 # ---------------------------------------------------------------------------
 
 
-def _find_function_definition(root, function_name: str):
-    """A ``function_definition`` whose declarator's innermost
-    identifier matches ``function_name`` (DFS order — with multiple
-    same-named definitions the one found is NOT necessarily the
-    textually first). ``None`` if not found.
+def _find_function_definition(
+    root, function_name: str, *, at_line: int | None = None,
+):
+    """Find a named definition, optionally at its exact 1-based start line.
 
-    The walker descends into ``namespace_definition`` and
-    ``class_specifier`` for C++ but does NOT join the namespace /
-    class prefix onto the function name — ``Foo::bar`` matches a
-    request for ``bar``. Multi-definition disambiguation is the
-    caller's problem (Phase 11 will pass ``at_line`` like Phase 5
-    does for Python)."""
+    Without ``at_line``, preserve the legacy bare-name DFS selection.
+    An explicit line must identify exactly one matching definition;
+    missing or same-line ambiguous definitions remain unavailable.
+    Namespace/class names are not inferred from a bare function name.
+    """
+    if at_line is not None and (type(at_line) is not int or at_line < 1):
+        return None
+    match = None
     stack = [root]
     while stack:
         cur = stack.pop()
         if cur.type == _FN_DEFINITION:
             name = _function_name(cur)
             if name == function_name:
-                return cur
+                if at_line is None:
+                    return cur
+                if cur.start_point[0] + 1 == at_line:
+                    if match is not None:
+                        return None
+                    match = cur
         stack.extend(child for child in cur.children if child.is_named)
-    return None
+    return match
 
 
 def _function_name(fn_def: Node) -> str | None:
@@ -1770,13 +1776,17 @@ def _record_preprocessing_refusal(file_path: str, function_name: str, gaps: froz
 
 def build_cpp_intraproc_cfg(
     source: str | Path, function_name: str, *, language: str = "c",
-    _ts_tree: "Any | None" = None,
+    _ts_tree: "Any | None" = None, at_line: int | None = None,
 ) -> CPPCFG | None:
     """Build the CFG for one named C/C++ function.
 
     ``source`` is a :class:`Path` (read from disk) or a ``str`` of
     source code. ``language`` is ``"c"`` or ``"cpp"`` — picks the
     tree-sitter grammar.
+
+    ``at_line``, when supplied, is the exact 1-based start line of
+    the already selected function definition. Missing or ambiguous
+    matches refuse rather than falling back to another same-name body.
 
     Returns ``None`` when:
 
@@ -1799,6 +1809,8 @@ def build_cpp_intraproc_cfg(
     resolver (one parse per finding instead of two).
     """
     if language not in ("c", "cpp"):
+        return None
+    if at_line is not None and (type(at_line) is not int or at_line < 1):
         return None
     parser = _get_parser(language)
     if parser is None:
@@ -1824,7 +1836,9 @@ def build_cpp_intraproc_cfg(
         from core.run.gaps import parse_origin
         with parse_origin(file_path):
             tree = parser.parse(source_text.encode("utf-8", errors="replace"))
-    fn_def = _find_function_definition(tree.root_node, function_name)
+    fn_def = _find_function_definition(
+        tree.root_node, function_name, at_line=at_line,
+    )
     if fn_def is None:
         return None
     preprocessing_gaps = _preprocessing_proof_gaps(source_text, fn_def, language)
