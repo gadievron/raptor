@@ -74,6 +74,18 @@ def test_daily_sweep_covers_every_repo_invariant_detector() -> None:
 
 
 
+def _job_run_scripts(jobs) -> dict[str, str]:
+    assert isinstance(jobs, dict), 'literal job mapping required'
+    result = {}
+    for name,job in jobs.items():
+        assert isinstance(job, dict), 'literal job required'
+        items = job.get('steps', [])
+        assert isinstance(items, list) and all(isinstance(item, dict) for item in items)
+        scripts = [item['run'] for item in items if 'run' in item]
+        assert all(isinstance(script, str) for script in scripts), 'literal run field required'
+        result[name] = '\n'.join(line for script in scripts for line in script.splitlines()
+                                 if not line.lstrip().startswith('#'))
+    return result
 
 
 def _workflow_job_scripts(path: Path) -> dict[str, str]:
