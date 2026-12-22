@@ -1901,6 +1901,28 @@ class _PythonCallGraph(ast.NodeVisitor):
             receiver_unbound=receiver_unbound,
             receiver_parameter=receiver_parameter,
         ))
+        shadow = self._formal_namespace_shadow(chain)
+        if shadow and (not self._named_classes_complete or not self._named_methods_complete):
+            self.graph.scoped_import_loss = True
+        copy_target = (self._scoped_function_copy_target(chain, node)
+                       if candidate is None and not shadow else None)
+        class_method_binding = (self._direct_class_method_calls
+                                and id(node) in self._direct_class_method_calls[-1])
+        scoped_target = ("" if self._implicit_depth or candidate is not None or shadow
+                         or class_method_binding else
+                         copy_target if copy_target is not None else
+                         self._scoped_import_target(chain, node))
+        if scoped_target is not None:
+            if len(self.graph.scoped_import_calls) < _SCOPED_IMPORT_CALL_CAP:
+                self.graph.scoped_import_calls.append({
+                    "call_index": len(self.graph.calls) - 1,
+                    "line": node.lineno, "chain": list(chain), "caller": caller,
+                    "import_target": scoped_target,
+                })
+                if copy_target:
+                    self.graph.scoped_import_calls[-1]["binding_kind"] = "function_copy"
+            else:
+                self.graph.scoped_import_loss = True
         # Registration-shape fact: first positional argument is a
         # literal string AND some argument is function-reference
         # shaped — ``path("users/", views.detail)``,
