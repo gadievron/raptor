@@ -1034,10 +1034,6 @@ class FileCallGraph:
         definitions = _normalise_python_definitions(self.python_definitions)
         if definitions is not None:
             out["python_definitions"] = definitions
-        if (self.unresolved_parse_incomplete
-                or not _function_alias_payload_is_valid(self.function_aliases)):
-            out["unresolved_parse_incomplete"] = True
-            out["indirection"] = sorted(set(out["indirection"]) | {INDIRECTION_INCOMPLETE_PARSE})
         return out
 
     @classmethod
