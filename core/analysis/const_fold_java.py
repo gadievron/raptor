@@ -1833,6 +1833,49 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         aligned_left = left * (10 ** right_scale)
         aligned_right = right * (10 ** left_scale)
         return (aligned_left > aligned_right) - (aligned_left < aligned_right)
+    if (method == "valueOf"
+            and _indexed_static_receiver_clear(node, obj, args_node, ext, "String")):
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) == 1 and actual_args[0].type == "method_invocation":
+            terminal = actual_args[0]
+            terminal_name = terminal.child_by_field_name("name")
+            terminal_args = terminal.child_by_field_name("arguments")
+            stream = terminal.child_by_field_name("object")
+            if (terminal_name is not None and terminal_name.text == b"count"
+                    and terminal_args is not None and not terminal_args.has_error
+                    and not [arg for arg in terminal_args.named_children
+                             if arg.type not in {"line_comment", "block_comment"}]
+                    and stream is not None and stream.type == "method_invocation"):
+                stream_name = stream.child_by_field_name("name")
+                stream_args = stream.child_by_field_name("arguments")
+                literal = stream.child_by_field_name("object")
+                if (stream_name is not None and stream_name.text == b"lines"
+                        and stream_args is not None and not stream_args.has_error
+                        and not [arg for arg in stream_args.named_children
+                                 if arg.type not in {"line_comment", "block_comment"}]
+                        and literal is not None and literal.type == "string_literal"
+                        and not literal.has_error):
+                    text = _fold(literal, resolve_name, depth + 1, array_resolver,
+                                 config_resolver, conduit_resolver, ext)
+                    if type(text) is not str or len(text) > 4096 or not text.isascii():
+                        return _REFUSE
+                    # Java lines uses LF/CR/CRLF only. Empty input has no
+                    # lines; a final terminator adds no extra empty line.
+                    count = position = 0
+                    while position < len(text):
+                        count += 1
+                        while position < len(text) and text[position] not in "\r\n":
+                            position += 1
+                        if position < len(text):
+                            if (text[position] == "\r" and position + 1 < len(text)
+                                    and text[position + 1] == "\n"):
+                                position += 2
+                            else:
+                                position += 1
+                    # A stream/count object or long never enters scalar fold.
+                    return str(count)
+        # Unrecognized shapes retain the original valueOf path below.
     if method == "requireNonNull":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
             return _REFUSE
