@@ -2671,6 +2671,56 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if method == "logicalOr":
             return left or right
         return left != right
+    if (method == "digit"
+            and _indexed_static_receiver_clear(node, obj, args_node, ext, "Character")):
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 2:
+            return _REFUSE
+        values = []
+        for position, argument in enumerate(actual_args):
+            if position == 0 and argument.type == "character_literal":
+                value = _fold(argument, resolve_name, depth + 1, array_resolver,
+                              config_resolver, conduit_resolver, ext)
+                if type(value) is not _JavaChar or len(value) != 1 or ord(value) > 127:
+                    return _REFUSE
+                values.append(ord(value))
+                continue
+            literal = argument
+            if argument.type == "unary_expression":
+                operator = argument.child_by_field_name("operator")
+                literal = argument.child_by_field_name("operand")
+                if operator is None or operator.text != b"-":
+                    return _REFUSE
+            if (literal is None or literal.has_error
+                    or literal.type != "decimal_integer_literal"):
+                return _REFUSE
+            raw = literal.text
+            if (not isinstance(raw, bytes) or not 1 <= len(raw) <= 10
+                    or any(byte not in b"0123456789" for byte in raw)
+                    or (len(raw) > 1 and raw[0] == 48)
+                    or not _shift_left_is_int(argument)):
+                return _REFUSE
+            value = _fold(argument, resolve_name, depth + 1, array_resolver,
+                          config_resolver, conduit_resolver, ext)
+            if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
+                return _REFUSE
+            if position == 0 and not 0 <= value <= 127:
+                return _REFUSE
+            values.append(value)
+        # Validate BOTH known operands even when the radix is invalid.
+        code, radix = values
+        if not 2 <= radix <= 36:
+            return -1
+        if 48 <= code <= 57:
+            digit = code - 48
+        elif 65 <= code <= 90:
+            digit = code - 65 + 10
+        elif 97 <= code <= 122:
+            digit = code - 97 + 10
+        else:
+            return -1
+        return digit if digit < radix else -1
     if method in {"isDigit", "isLetter", "isLetterOrDigit"}:
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Character"):
             return _REFUSE
