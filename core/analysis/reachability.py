@@ -679,6 +679,8 @@ def function_called(
         file_has_evidence = False
         if target_in_imports:
             for call in calls:
+                if _go_receiver_unbound(file_record, call):
+                    continue
                 chain = call.get("chain") or []
                 if not chain:
                     continue
