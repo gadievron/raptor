@@ -3501,6 +3501,18 @@ def _find_unlocks(
     pat = re.compile(
         rf"\b{re.escape(unlock_name)}(?:_irq(?:restore)?|_bh)?\s*\("
     )
+    def simple_member_key(text: str) -> str:
+        # Admit complete tokens before removing only their separating spaces.
+        # Never join identifier interiors or split punctuators such as '- >'.
+        if len(text) > 4096 or not text.isascii():
+            return ""
+        if re.fullmatch(
+            r"[A-Za-z_][A-Za-z_0-9]*(?:[ \t\r\f\v]*(?:->|\.)[ \t\r\f\v]*[A-Za-z_][A-Za-z_0-9]*)*",
+            text,
+        ) is None:
+            return ""
+        return re.sub(r"[ \t\r\f\v]+", "", text)
+
     results: list[int] = []
     for i, line in enumerate(lines):
         m = pat.search(line)
@@ -3513,6 +3525,9 @@ def _find_unlocks(
         # A later token alone never proves that a release executes. Admit
         # only an entire sequence of plain expected-release statements.
         if len(line) > 4096 or not line.isascii():
+            continue
+        key = simple_member_key(lock_object)
+        if not key:
             continue
         text = line.strip()
         position = 0
@@ -3544,7 +3559,8 @@ def _find_unlocks(
                 admitted = False
                 break
             obj = _extract_lock_object(text[:end], call.end())
-            if re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*(?:(?:->|\.)[A-Za-z_][A-Za-z_0-9]*)*", obj) is None:
+            obj = simple_member_key(obj)
+            if not obj:
                 admitted = False
                 break
             while end < len(text) and text[end] in " \t\r\f\v":
@@ -3555,7 +3571,7 @@ def _find_unlocks(
             objects.append(obj)
             position = end + 1
         # Exhausted budgets and every trailing token refuse the extension.
-        if admitted and not text[position:].strip() and lock_object in objects:
+        if admitted and not text[position:].strip() and key in objects:
             results.append(i)
     return results
 
