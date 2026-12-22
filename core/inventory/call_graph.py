@@ -2165,7 +2165,8 @@ class _JsCallGraph:
     _ARRAY_TYPE = "array_type"
     _PROP_IDENT = "property_identifier"
 
-    def __init__(self) -> None:
+    def __init__(self, *, language: str | None = None) -> None:
+        self._language = language
         self.graph = FileCallGraph()
         self._enclosing: list[str] = []
         # Class context for ``class Foo { method() { this.x(); } }``.
