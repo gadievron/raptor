@@ -737,6 +737,8 @@ def function_called(
         # and any cross-language fully-qualified call shape.
         if not file_has_evidence:
             for call in calls:
+                if _go_receiver_unbound(file_record, call):
+                    continue
                 chain = call.get("chain") or []
                 if len(chain) >= 2 and ".".join(chain) == qualified_name:
                     file_has_evidence = True
