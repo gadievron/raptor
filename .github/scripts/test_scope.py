@@ -39,16 +39,20 @@ import sys
 from collections import defaultdict, deque
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from codeql_scope import (
-    SCAN_ROOTS,
-    build_graph,
-    discover_py_files,
-    init_imports,
-    missing_graph_covered_py,
-    transitive_dependents,
-)
+_caller_path = sys.path
+try:
+    sys.path = [str(Path(__file__).resolve().parent), *_caller_path]
+    from codeql_scope import (
+        SCAN_ROOTS,
+        build_graph,
+        discover_py_files,
+        init_imports,
+        missing_graph_covered_py,
+        transitive_dependents,
+    )
+finally:
+    sys.path = _caller_path
+    del _caller_path
 
 
 # These cases require their driver's isolated pytest process. They remain
@@ -691,6 +695,9 @@ def _owning_package_seeds(path: Path, all_py: list[Path]) -> set[Path]:
 DURATIONS_ENV = "RAPTOR_TEST_DURATIONS"
 
 
+
+
+
 def _load_duration_map() -> dict[str, float] | None:
     """The ``RAPTOR_TEST_DURATIONS`` file→seconds map, or None.
 
@@ -742,6 +749,7 @@ def _load_duration_map() -> dict[str, float] | None:
               "— falling back to count-based round-robin batching")
         return None
     return out
+
 
 
 def _round_robin(sorted_files: list[str], n_batches: int) -> list[list[str]]:
@@ -836,6 +844,7 @@ def batch_matrix(
         {"batch": i + 1, "files": " ".join(b)}
         for i, b in enumerate(batches)
     ]
+
 
 
 def _discover_tier_files(tier_config: dict, repo: Path) -> list[Path]:
@@ -1379,6 +1388,22 @@ def main() -> int:
     set_output("scope_summary", notice)
 
     return 0
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 if __name__ == "__main__":

@@ -43,25 +43,29 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from codeql_scope import (
-    build_graph,
-    discover_py_files,
-    init_imports,
-    transitive_dependents,
-)
-from test_scope import (
-    TIERS,
-    build_data_file_map,
-    expand_conftest,
-    file_in_fast_tier,
-    file_matches_tier,
-    is_test_file,
-    resolve_test_drivers,
-    with_private_test_drivers,
-    script_reference_seeds,
-)
+_caller_path = sys.path
+try:
+    sys.path = [str(Path(__file__).resolve().parent), *_caller_path]
+    from codeql_scope import (
+        build_graph,
+        discover_py_files,
+        init_imports,
+        transitive_dependents,
+    )
+    from test_scope import (
+        TIERS,
+        build_data_file_map,
+        expand_conftest,
+        file_in_fast_tier,
+        file_matches_tier,
+        is_test_file,
+        resolve_test_drivers,
+        with_private_test_drivers,
+        script_reference_seeds,
+    )
+finally:
+    sys.path = _caller_path
+    del _caller_path
 
 _EXTRA_ROOTS = (".github",)
 
@@ -572,6 +576,7 @@ def main() -> int:
           + (f" ({len(slow_files)} slow-only files excluded)"
              if slow_files else ""))
     print()
+
 
     if args.closure:
         print("=== Affected source files ===")
