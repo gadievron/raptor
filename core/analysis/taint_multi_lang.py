@@ -208,6 +208,7 @@ def _extract_summaries_generic(
     extract_preconditions: Callable,
     extract_callees: Callable,
     extract_extra_flows: Callable | None = None,
+    *, _param_occurs: Callable | None = None,
 ) -> dict[str, Any]:
     """Shared extraction logic for all language extractors.
 
@@ -223,7 +224,9 @@ def _extract_summaries_generic(
 
     for func_name, params, body_start, body_end in extract_functions(content):
         body = content[body_start:body_end]
-        taint_rules = _find_flows_to_sinks(params, body, sinks)
+        taint_rules = _find_flows_to_sinks(
+            params, body, sinks, _param_occurs=_param_occurs,
+        )
         extra_flows = (
             extract_extra_flows(params, body) if extract_extra_flows else []
         )
@@ -331,7 +334,7 @@ def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
     results = _extract_summaries_generic(
         content, file_path, functions, _GO_SINKS,
         _extract_go_preconditions, _extract_callees_go,
-        extract_extra_flows=flows,
+        extract_extra_flows=flows, _param_occurs=_go_formal_occurs,
     )
     counts: dict[str, int] = {}
     for name, _params, _start, _end in records:
@@ -378,6 +381,7 @@ def _find_flows_to_sinks(
     params: list[str],
     body: str,
     sinks: set[str],
+    *, _param_occurs: Callable | None = None,
 ) -> list[tuple[int, str, int]]:
     """Find parameter→sink flows in a function body.
 
@@ -402,7 +406,10 @@ def _find_flows_to_sinks(
             args = [a.strip() for a in args_str.split(",")]
             for arg_idx, arg in enumerate(args):
                 for param_idx, param in enumerate(params):
-                    if re.search(rf"\b{re.escape(param)}\b", arg):
+                    if _param_occurs is None:
+                        if re.search(rf"\b{re.escape(param)}\b", arg):
+                            flows.append((param_idx, sink, arg_idx))
+                    elif _param_occurs(param, arg):
                         flows.append((param_idx, sink, arg_idx))
 
     seen: set[tuple[int, str, int]] = set()
@@ -637,6 +644,17 @@ def _extract_callees_js(body: str) -> list[str]:
 
 
 # -- Go helpers --
+
+def _go_formal_occurs(param: str, arg: str) -> bool:
+    """Use the qualified Go formal/member predicate only on the Go route."""
+    occurrences = re.finditer(rf"\b{re.escape(param)}\b", arg)
+    return any(not re.search(
+        r"(?<![\w.$])[A-Za-z_][A-Za-z_0-9]*[ \t]*\.[ \t]*$",
+        arg[:occurrence.start()],
+    ) for occurrence in occurrences)
+
+
+
 
 
 def _go_code_only(content: str) -> str:
@@ -1264,7 +1282,7 @@ def _extract_go_branch_return_flows(
     branches = [first, second]
     if name in ("true", "false"):
         branches = [first if ((name == "true") != negate) else second]
-    seen = set(_find_flows_to_sinks(params, body, _GO_SINKS))
+    seen = set(_find_flows_to_sinks(params, body, _GO_SINKS, _param_occurs=_go_formal_occurs))
     flows = []
     for branch in branches:
         straight = ";".join((prefix, branch, suffix)) + "}"
@@ -1305,7 +1323,7 @@ def _extract_go_alias_flows(
     result_names, result_count = result_shape if result_shape is not None else ([], 0)
     bindings.update((name, set()) for name in result_names if name != "_")
     bindings.update((name, set()) for name in local_names if name != "_" and name not in bindings)
-    direct = set(_find_flows_to_sinks(params, body, _GO_SINKS))
+    direct = set(_find_flows_to_sinks(params, body, _GO_SINKS, _param_occurs=_go_formal_occurs))
     seen = set(direct)
     flows = []
     for statement in statements:
