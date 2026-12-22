@@ -924,23 +924,51 @@ def _parse_go_params(params_str: str) -> list[str] | None:
     group = _go_signature_group(wrapped, 0, len(wrapped))
     if group is None:
         return None
-    params = []
     starts = [1] + [comma + 1 for comma in group[1]]
     ends = group[1] + [len(wrapped) - 1]
-    for start, end in zip(starts, ends):
-        part = wrapped[start:end]
-        part = part.strip()
-        if not part:
-            continue
-        # Go: "name type" or "name, name type"
+    parts = [wrapped[start:end].strip() for start, end in zip(starts, ends)]
+    if parts and not parts[-1]:
+        parts.pop()
+    if any(not part for part in parts):
+        return None
+    if all(_go_simple_result_type(part) for part in parts):
+        # With no named declaration, these tokens are types, not bindings.
+        # Blank slots preserve positional arity without inventing formal names.
+        return ["_"] * len(parts)
+    params, pending = [], []
+    for part in parts:
         tokens = part.split()
-        if tokens:
-            name = tokens[0]
-            if name.startswith("*") or name.startswith("..."):
-                name = name.lstrip("*.")
-            if not _go_identifier(name):
+        leading = re.match(r"[^\W\d]\w*", part)
+        if leading is None:
+            # Retain the legacy explicitly typed name-prefix API forms;
+            # an unnamed pointer type alone must not become a formal name.
+            legacy = tokens[0].lstrip("*.") if tokens[0].startswith(("*", "...")) else ""
+            if len(tokens) < 2 or not _go_identifier(legacy):
                 return None
-            params.append(name)
+            params.extend([*pending, legacy])
+            pending = []
+            continue
+        if not _go_identifier(leading.group()):
+            return None
+        name = leading.group()
+        if name in {
+            "break", "case", "chan", "const", "continue", "default", "defer", "else",
+            "fallthrough", "for", "func", "go", "goto", "if", "import", "interface",
+            "map", "package", "range", "return", "select", "struct", "switch", "type", "var",
+        }:
+            return None  # An unnamed type keyword is never a formal binding.
+        remainder = part[leading.end():]
+        if remainder.startswith("("):
+            return None  # Compact parenthesized type capability follows separately.
+        elif len(tokens) == 1 and _go_identifier(part):
+            pending.append(part)
+            continue
+        elif len(tokens) < 2 or not remainder[:1].isspace():
+            return None
+        params.extend([*pending, name])
+        pending = []
+    if pending or len(set(params) - {"_"}) != len([p for p in params if p != "_"]):
+        return None
     return params
 
 

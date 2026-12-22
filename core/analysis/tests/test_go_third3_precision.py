@@ -37,22 +37,64 @@ def _rules(parameters, body, receiver="", declarations=""):
 
 
 
+@pytest.mark.parametrize("parameters, count", [
+    ("string", 1), ("string, error", 2), ("string, []byte", 2), ("Item, string", 2),
+])
+def test_unnamed_type_list_preserves_slots_without_inventing_names(parameters, count):
+    assert _parse_go_params(parameters) == ["_"] * count
 
 
+@pytest.mark.parametrize("type_name", ["string", "int", "error", "Item"])
+def test_local_type_spelling_is_not_an_unnamed_parameter_origin(type_name):
+    declarations = "type Item string\n" if type_name == "Item" else ""
+    summary = _summary(type_name, f'{type_name} := "fixed"; exec.Command({type_name})',
+                       declarations=declarations)
+    assert summary is not None
+    assert "exec.Command" in summary.callees
+    assert summary.evidence_tier.name == "HEURISTIC"
+    assert not any(rule.source_param == type_name for rule in summary.taint_rules)
 
 
+def test_second_unnamed_type_word_is_not_a_formal_binding():
+    rules = _rules("string, error", 'error := "fixed"; exec.Command(error)')
+    assert ("error", 1, "exec.Command", 0) not in rules
 
 
+def test_named_parameter_can_have_a_builtin_type_spelling():
+    assert _parse_go_params("string string") == ["string"]
+    assert ("string", 0, "exec.Command", 0) in _rules("string string", "exec.Command(string)")
 
 
+def test_grouped_named_parameters_are_not_mistaken_for_unnamed_types():
+    assert _parse_go_params("string, raw string") == ["string", "raw"]
+    assert ("raw", 1, "exec.Command", 0) in _rules(
+        "string, raw string", "alias := raw; exec.Command(alias)"
+    )
+    assert ("string", 0, "exec.Command", 0) in _rules(
+        "string, raw string", "exec.Command(string)"
+    )
 
 
+@pytest.mark.parametrize("parameters", ["*Runner", "...string", "pkg.Type", "map[string]string"])
+def test_unsupported_unnamed_types_refuse_instead_of_inventing_names(parameters):
+    assert _parse_go_params(parameters) is None
 
 
+def test_legacy_explicitly_typed_prefix_api_forms_remain_unchanged():
+    assert _parse_go_params("*conn net.Conn") == ["conn"]
+    assert _parse_go_params("...args string") == ["args"]
 
 
+@pytest.mark.parametrize("parameters", ["func(string)", "func(string) error", "chan(string)"])
+def test_unsupported_unnamed_type_keywords_never_become_formal_names(parameters):
+    assert _parse_go_params(parameters) is None
 
 
+def test_function_type_conversion_is_not_an_unnamed_callback_parameter_origin():
+    source = ('package example\nimport "fmt"\n'
+              'func run(func(string)) { fmt.Sprintf("%T", (func(string))(nil)) }')
+    summary = extract_go_summaries(source, "public.go").get("run")
+    assert summary is None or not any(r.source_param == "func" for r in summary.taint_rules)
 
 
 @pytest.mark.parametrize("receiver", [
