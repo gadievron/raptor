@@ -548,6 +548,9 @@ def _result_key(
     keeps deduping like before. Valid end columns and native match IDs append
     tagged identity material; absent or malformed values leave legacy key bytes
     unchanged. Native IDs equal to the rule ID retain the existing legacy guard.
+    Source diagnostics with all rule, fingerprint and code-flow carriers absent
+    instead retain exact-report identity: a shared source point cannot establish
+    that two otherwise unidentified diagnostics report the same check.
     """
     rule_id = result.get("ruleId", "")
     if not isinstance(rule_id, str):
@@ -586,6 +589,12 @@ def _result_key(
     offsets = _offset_fields(region)
     if offsets:
         key += ("offsets", tuple(offsets.items()))
+    if (isinstance(_as_dict(phys.get("artifactLocation")).get("uri"), str)
+            and uri and not any(name in result for name in (
+                "ruleId", "ruleIndex", "rule", "fingerprints", "partialFingerprints", "codeFlows"))):
+        # A source point alone cannot identify an otherwise anonymous diagnostic.
+        # Keep exact repeats together without borrowing a missing rule identity.
+        key += ("anonymousResult", _sarif_content_identity(result, stream=True))
     return key
 
 
