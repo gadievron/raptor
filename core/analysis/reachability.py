@@ -1286,6 +1286,135 @@ _CACHE_MAX_ENTRIES = 64
 _INDEX_CACHE_LOCK = threading.Lock()
 
 
+def _java_method_declaration_counts(record: dict[str, Any]) -> tuple[
+        dict[tuple[str, str], int], dict[tuple[str, int], int], int] | None:
+    """Count original declaration rows before physical function keys collapse."""
+    cg = record.get("call_graph")
+    classes = cg.get("classes") if isinstance(cg, dict) else None
+    if not isinstance(classes, list) or not classes or len(classes) > 4096:
+        return None
+    by_class: dict[tuple[str, str], int] = {}
+    by_site: dict[tuple[str, int], int] = {}
+    count = 0
+    for cls in classes:
+        if not isinstance(cls, dict):
+            return None
+        owner = cls.get("name")
+        methods = cls.get("methods")
+        if (not isinstance(owner, str) or not owner or len(owner) > 4096
+                or not isinstance(methods, list)):
+            return None
+        for row in methods:
+            count += 1
+            if count > 4096 or not isinstance(row, (list, tuple)) or len(row) != 2:
+                return None
+            name, line = row
+            if (not isinstance(name, str) or not name or len(name) > 4096
+                    or type(line) is not int or line <= 0):
+                return None
+            class_key = (owner, name)
+            site_key = (name, line)
+            by_class[class_key] = by_class.get(class_key, 0) + 1
+            by_site[site_key] = by_site.get(site_key, 0) + 1
+    return by_class, by_site, count
+
+
+def _java_method_name_collisions(inventory: dict[str, Any]) -> bool:
+    """Bypass old representative-only Java indexes on collisions/incomplete scan."""
+    remaining = 65536
+    for record in inventory.get("files", ()):
+        if not isinstance(record, dict) or not str(record.get("path", "")).endswith(".java"):
+            continue
+        items = record.get("items") or ()
+        if not isinstance(items, (list, tuple)) or len(items) > 4096:
+            return True
+        remaining -= len(items)
+        if remaining < 0:
+            return True
+        item_names: set[str] = set()
+        for item in items:
+            if not isinstance(item, dict):
+                return True
+            if item.get("kind", "function") != "function":
+                continue
+            name = item.get("name")
+            if not isinstance(name, str) or not name or len(name) > 4096:
+                return True
+            if name in item_names:
+                return True
+            item_names.add(name)
+        counts = _java_method_declaration_counts(record)
+        if counts is None:
+            return True
+        by_class, _by_site, count = counts
+        remaining -= count
+        if remaining < 0:
+            return True
+        names: dict[str, int] = {}
+        for (_owner, name), occurrences in by_class.items():
+            names[name] = names.get(name, 0) + occurrences
+            if names[name] > 1:
+                return True
+    return False
+
+
+def _python_caller_span_facts(record: dict[str, Any]) -> tuple[
+        dict[str, dict[int, int] | None], set[int], set[str]] | None:
+    """Ephemeral source spans and existing positive import-body observations."""
+    items = record.get("items") or ()
+    if not isinstance(items, (list, tuple)) or len(items) > 4096:
+        return None
+    spans: dict[str, dict[int, int] | None] = {}
+    counts: dict[str, int] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            return None
+        if item.get("kind") not in (None, "function"):
+            continue
+        name = item.get("name")
+        start, end = item.get("line_start"), item.get("line_end")
+        if not isinstance(name, str) or not name or len(name) > 4096:
+            return None
+        counts[name] = counts.get(name, 0) + 1
+        if (type(start) is not int or type(end) is not int
+                or start <= 0 or end < start):
+            spans[name] = None
+            continue
+        group = spans.setdefault(name, {})
+        if group is not None:
+            if start in group:
+                # Duplicate declarations cannot establish one source identity.
+                spans[name] = None
+            else:
+                group[start] = end
+    for name, group in spans.items():
+        if group is None:
+            continue
+        enclosing_ends: list[int] = []
+        for start, end in sorted(group.items()):
+            while enclosing_ends and start > enclosing_ends[-1]:
+                enclosing_ends.pop()
+            if enclosing_ends and end > enclosing_ends[-1]:
+                spans[name] = None
+                break
+            enclosing_ends.append(end)
+    homonyms = {name for name, count in counts.items() if count > 1}
+    if not homonyms:
+        return spans, set(), homonyms
+    cg = record.get("call_graph")
+    if not isinstance(cg, dict):
+        return spans, set(), homonyms
+    # Reuse the producer's bounded receipt/row validators. An empty target
+    # also covers headers and deferred expressions; never promote it here.
+    from core.inventory.call_graph import (
+        _normalise_scoped_import_channel, _scoped_import_rows_match,
+    )
+    sites, receipt, loss = _normalise_scoped_import_channel(cg)
+    if receipt is None or loss or not _scoped_import_rows_match(sites, cg.get("calls")):
+        return spans, set(), homonyms
+    return spans, {site["call_index"] for site in sites if site["import_target"]}, homonyms
+
+
 def _get_or_build_index(
     inventory: dict[str, Any],
     *,
@@ -1325,7 +1454,26 @@ def _get_or_build_index(
     go_binding_loss = any(_go_receiver_unbound(fr, call)
                           for fr in inventory.get("files", ()) if isinstance(fr, dict)
                           for call in (fr.get("call_graph") or {}).get("calls", ()))
-    persistent_fp = None if go_binding_loss else _reach_cache.compute_fingerprint(inventory)
+    # Prior source-only fingerprints cannot prove class-partitioned Java aliases.
+    java_method_collision = _java_method_name_collisions(inventory)
+    python_caller_facts = {}
+    python_span_sensitive = False
+    remaining_python_items = 65536
+    for record in inventory.get("files", ()):
+        if not isinstance(record, dict):
+            continue
+        path = record.get("path") or ""
+        if not path.endswith((".py", ".pyi")):
+            continue
+        items = record.get("items") or ()
+        remaining_python_items -= len(items) if isinstance(items, (list, tuple)) else 65537
+        facts = (_python_caller_span_facts(record)
+                 if remaining_python_items >= 0 and path not in python_caller_facts else None)
+        python_caller_facts[path] = facts
+        if facts is None or facts[2]:
+            python_span_sensitive = True
+    persistent_fp = (None if go_binding_loss or java_method_collision or python_span_sensitive
+                     else _reach_cache.compute_fingerprint(inventory))
     persisted = _reach_cache.load_index(persistent_fp)
     if persisted is not None:
         with _INDEX_CACHE_LOCK:
@@ -1578,6 +1726,32 @@ def _get_or_build_index(
             continue
         fns = {fn for fn in fns if (file_path, fn.definition_id) not in go_methods}
         if not fns:
+            continue
+        if file_path.endswith(".java"):
+            # Class-qualified identities are distinct even with homonymous methods.
+            # Overloads/incomplete class facts cannot prove one source-line target.
+            counts = java_declarations.get(file_path)
+            if len(fns) > 4096 or counts is None:
+                continue
+            raw_by_class, raw_by_site, _count = counts
+            by_class: dict[str, list[InternalFunction]] = {}
+            for fn in fns:
+                cls = idx.class_of_method.get(fn)
+                if not isinstance(cls, str) or not cls or len(cls) > 4096:
+                    break
+                by_class.setdefault(cls, []).append(fn)
+            else:
+                for cls, methods in by_class.items():
+                    if (len(methods) != 1
+                            or raw_by_class.get((cls, fn_name)) != 1
+                            or raw_by_site.get((fn_name, methods[0].line)) != 1):
+                        continue
+                    for candidate in _candidate_qualified_names(
+                            file_path, fn_name,
+                            package_name=file_packages.get(file_path),
+                            class_name=cls,
+                    ):
+                        idx.qualified_to_internal.setdefault(candidate, methods[0])
             continue
         # Pick the lowest-line def as canonical — typically the
         # module-level one, which is the only one externally
