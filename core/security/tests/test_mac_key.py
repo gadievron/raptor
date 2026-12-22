@@ -44,6 +44,73 @@ def _warn_into(calls: list[tuple]):
 
 
 class TestCreate:
+    @pytest.fixture(autouse=True)
+    def _owned_no_launch_metadata(self):
+        """Retire only this clean test's metadata; never reset launch state."""
+        import sys
+        if sys.platform != "linux":
+            yield
+            return
+        mac_key._normal_denial_process()  # Refuse inherited mutexes before use.
+        from core.security import _journal_child_descriptors as descriptors
+        from core.security import _private_key_store as store
+        from core.startup import _journal_initial_origin as origin
+
+        def require_clean_phase():
+            mac_key._normal_denial_process()
+            assert store._STORE is None and not store._FAILURE
+            assert origin._CURRENT.get() is None
+            assert mac_key._NORMAL_DENIAL_ACTIVE is None
+            assert not mac_key._NORMAL_DENIAL_FAILURE
+            assert not mac_key._NORMAL_DENIAL_SEALED
+            assert not mac_key._NORMAL_DENIAL_IMPORT_PENDING
+            assert not mac_key._NORMAL_DENIAL_PREPARING
+            assert mac_key._NORMAL_DENIAL_CALLBACK is None
+            assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+            assert mac_key._NORMAL_PARENT_DATA.get() is None
+            assert not mac_key._RETAINED_KEYS
+            assert descriptors.active_scope() is None
+            assert not descriptors._UNCERTAIN
+
+        # Keep other cooperating threads out through the entire owned interval.
+        with mac_key._NORMAL_DENIAL_LOCK:
+            require_clean_phase()
+            assert mac_key._NORMAL_METADATA_SCOPE is None
+            assert not mac_key._NORMAL_DENIAL_RECORDS
+            assert not descriptors._ACTIVE
+            scope = mac_key._original_process_metadata_scope()
+            try:
+                yield
+            finally:
+                # Refuse any launch, uncertainty or foreign ownership BEFORE
+                # cleanup; an unsafe worker must exit, not become clean here.
+                require_clean_phase()
+                assert mac_key._NORMAL_METADATA_SCOPE is scope
+                assert descriptors._ACTIVE == {scope}
+                owned = tuple(mac_key._NORMAL_DENIAL_RECORDS.items())
+                tokens = []
+                for identity, owner in owned:
+                    assert owner.identity == identity
+                    owner.require_current()
+                    for record in owner.records:
+                        token = record["child_token"]
+                        assert token.scope is scope
+                        tokens.append(token)
+                assert len(tokens) == len(scope.records)
+                assert {id(token) for token in tokens} == {id(token) for token in scope.records}
+                faults = []
+                for _, owner in owned:
+                    faults.extend(mac_key._retire_key_fd_records(owner.records))
+                faults.extend(scope.retire())
+                assert not faults, "owned metadata retirement failed; worker must exit"
+                assert scope.closed and scope not in descriptors._ACTIVE
+                assert all(token.state == "closed" for token in tokens)
+                for identity, owner in owned:
+                    assert mac_key._NORMAL_DENIAL_RECORDS[identity] is owner
+                    del mac_key._NORMAL_DENIAL_RECORDS[identity]
+                mac_key._NORMAL_METADATA_SCOPE = None
+                # Generation and permanent atfork registration stay intact.
+
     def test_creates_key_with_private_modes(
             self, key_path: Path, warn_calls: list[tuple]) -> None:
         key = mac_key.load_or_create_key(
