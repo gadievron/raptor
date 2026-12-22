@@ -305,6 +305,8 @@ def deduplicate_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]
     ID-keyed maps remain distinct.
     The original ID is retained as source_finding_id. Input rows are not
     mutated; ordinary IDs and legacy same-tool deduplication are unchanged.
+    Duplicate rows retain distinct normalized dataflow paths as alternatives
+    without multiplying findings. Other representative metadata stays first.
     """
     scopes: dict[tuple[str, str], str] = {}
 
@@ -332,8 +334,50 @@ def deduplicate_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]
 
     owners: dict[str, tuple] = {}
     collisions: set[str] = set()
-    seen: set[tuple] = set()
+    seen: dict[tuple, int] = {}
     unique: list[dict[str, Any]] = []
+    # Accumulate paths only for repeated finding identities. Finalize once,
+    # rather than repeatedly copying an ever-growing alternative-path list.
+    flow_paths: dict[int, list[dict[str, Any]]] = {}
+    flow_keys: dict[int, set[str]] = {}
+    flow_changed: set[int] = set()
+
+    def remember_paths(index: int, finding: dict[str, Any]) -> bool:
+        dataflow = finding.get("dataflow_path")
+        if finding.get("has_dataflow") is not True or not isinstance(dataflow, dict):
+            return False
+        alternatives = dataflow.get("alternative_paths")
+        candidates = [dataflow, *(alternatives if isinstance(alternatives, list) else [])]
+        added = False
+        for candidate in candidates:
+            if not isinstance(candidate, dict):
+                continue
+            source, sink, steps = (candidate.get("source"), candidate.get("sink"),
+                                   candidate.get("steps"))
+            count = candidate.get("total_steps")
+            if (not isinstance(source, dict) or not isinstance(sink, dict)
+                    or not isinstance(steps, list) or type(count) is not int
+                    or count != len(steps) + 2):
+                continue
+            hops = [source, *steps, sink]
+            if any(not isinstance(hop, dict) or not isinstance(hop.get("file"), str)
+                   or type(hop.get("line")) is not int or hop["line"] < 0
+                   or type(hop.get("column")) is not int or hop["column"] < 0
+                   or not isinstance(hop.get("label"), str)
+                   or not isinstance(hop.get("snippet"), str) for hop in hops):
+                continue
+            path = {key: value for key, value in candidate.items()
+                    if key != "alternative_paths"}
+            try:
+                key = dumps_canonical(path)
+            except (TypeError, ValueError, RecursionError):
+                continue  # Malformed evidence never supplies a new path.
+            if key not in flow_keys[index]:
+                flow_keys[index].add(key)
+                flow_paths[index].append(path)
+                added = True
+        return added
+
     for finding in findings:
         scope = finding_scope(finding)
         fid = finding.get("finding_id")
@@ -350,8 +394,20 @@ def deduplicate_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]
             if owners.setdefault(fid, fp) != fp:
                 collisions.add(fid)
         if fp not in seen:
-            seen.add(fp)
+            seen[fp] = len(unique)
             unique.append(finding)
+        else:
+            index = seen[fp]
+            if index not in flow_paths:
+                flow_paths[index], flow_keys[index] = [], set()
+                remember_paths(index, unique[index])
+            if remember_paths(index, finding):
+                flow_changed.add(index)
+
+    for index in flow_changed:
+        paths = flow_paths[index]
+        primary = dict(paths[0], alternative_paths=paths[1:])
+        unique[index] = dict(unique[index], has_dataflow=True, dataflow_path=primary)
 
     if not collisions:
         return unique
