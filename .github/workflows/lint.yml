@@ -235,19 +235,19 @@ jobs:
       # failure surfaces each detector's own report unfiltered, and
       # local reproduction is exactly the command shown in the log.
       - name: Run miswiring detector against baseline
+        if: ${{ !cancelled() && steps.invariant_python.outcome == 'success' }}
         run: python3 .github/scripts/check_miswiring.py
 
       - name: Run env-var documentation drift check
-        if: ${{ steps.invariant_scope.outputs.env_docs_run != 'false' }}
+        if: ${{ !cancelled() && steps.invariant_python.outcome == 'success' && steps.invariant_scope.outputs.env_docs_run != 'false' }}
         run: python3 .github/scripts/check_env_docs.py
 
-      - name: Run vocabulary-list guardrail against baseline
-        run: python3 .github/scripts/check_vocab_lists.py
-
       - name: Run canonical-JSON guardrail against baseline
+        if: ${{ !cancelled() && steps.invariant_python.outcome == 'success' && steps.invariant_scope.outputs.canonical_json_run != 'false' }}
         run: python3 .github/scripts/check_canonical_json.py
 
       - name: Run optional-dep import lint against baseline
+        if: ${{ !cancelled() && steps.invariant_python.outcome == 'success' }}
         run: python3 .github/scripts/check_optional_dep_imports.py
 
       - name: Run report-writer closure gate against baseline

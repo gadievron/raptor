@@ -266,12 +266,45 @@ def test_invariant_policy_tracks_steps_not_display_label_dictionary(monkeypatch,
             test_workflow_gates_only_reviewed_steps_and_preserves_failure_reporting()
 
 
+@pytest.mark.parametrize('name', ['README.md', 'docs/guide.md', 'LICENSE'])
+def test_known_noncanonical_inputs_do_not_need_a_canonical_scan(tmp_path, name):
+    # Missing output means run: mirrors the workflow's != false fallback.
+    assert Path(scope.__file__).resolve() == (SCRIPTS / 'repo_invariant_scope.py').resolve()
+    assert Path(scope.plan.__code__.co_filename).resolve() == Path(scope.__file__).resolve()
+    assert scope.plan(tmp_path, [write(tmp_path, name)]).get('canonical_json_run', True) is False
 
 
+def test_canonical_input_scope_covers_actual_gate_walk_including_dev_scripts(tmp_path):
+    for name in ['core/runtime.py', 'core/scripts/verify.py', 'packages/p/runtime.py',
+                 'plugins/hook.py', 'engine/check.py', 'entry.py',
+                 'core/tests/fixture.py', 'core/testing/fixture.py']:
+        write(tmp_path, name)
+    launcher = tmp_path / 'libexec/owned'
+    launcher.parent.mkdir()
+    launcher.write_text('#!/usr/bin/env python3\nvalue = 1\n')
+    spec = importlib.util.spec_from_file_location('owned_canonical_input_gate', SCRIPTS / 'check_canonical_json.py')
+    gate = importlib.util.module_from_spec(spec)
+    with patch.object(sys, 'path', sys.path.copy()):
+        spec.loader.exec_module(gate)
+    sources = list(gate.iter_python_files(tmp_path))
+    assert tmp_path / 'core/scripts/verify.py' in sources
+    assert launcher in sources
+    assert tmp_path / 'core/tests/fixture.py' not in sources
+    assert tmp_path / 'core/testing/fixture.py' not in sources
+    for path in sources:
+        assert scope.plan(tmp_path, [path.relative_to(tmp_path).as_posix()]).get('canonical_json_run', True)
 
 
+@pytest.mark.parametrize('changed', [None, ['deleted.py'], ['../escape.md'], ['/absolute.md']])
+def test_uncertain_changes_keep_the_canonical_scan(tmp_path, changed):
+    assert scope.plan(tmp_path, changed).get('canonical_json_run', True) is True
 
 
+@pytest.mark.parametrize('name', ['.github/scripts/check_canonical_json.py',
+                                 '.github/scripts/canonical_json_baseline.json',
+                                 '.github/scripts/runtime_universe.py', 'pyproject.toml', 'conftest.py'])
+def test_canonical_gate_metadata_keeps_the_scan(tmp_path, name):
+    assert scope.plan(tmp_path, [write(tmp_path, name)]).get('canonical_json_run', True) is True
 
 
 

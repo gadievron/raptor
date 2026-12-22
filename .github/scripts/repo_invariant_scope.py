@@ -12,10 +12,10 @@ import runtime_universe as runtime
 
 
 def plan(repo: Path, changed: list[str] | None) -> dict[str, bool]:
-    full = {"env_docs_run": True, "redos_run": True}
+    full = {"env_docs_run": True, "redos_run": True, "canonical_json_run": True}
     if changed is None:
         return full
-    env_run = redos_run = False
+    env_run = redos_run = canonical_run = False
     env_roots = {*env_docs.PY_ROOTS, *env_docs.BASH_ROOTS}
     excluded = runtime.EXCLUDED_PARTS | {runtime.DEV_SCRIPTS_PART}
     for name in changed:
@@ -40,15 +40,21 @@ def plan(repo: Path, changed: list[str] | None) -> dict[str, bool]:
             or name in {"docs/environment.md", "core/llm/model_brokers/registry.json"}
             or (any(path.is_relative_to(root) for root in env_roots) and (not path.suffix or env_docs.source_kind(repo / path) is not None))
         )
+        # Canonical JSON opts into dev scripts. Use the shared base exclusions,
+        # not ReDoS's stricter scripts exclusion; overselect data-pack/non-Python
+        # runtime edits rather than mirror the gate's legitimate-home list.
+        runtime_path = any(path.is_relative_to(root) for root in runtime.RUNTIME_ROOTS)
+        canonical_run |= (
+            root_python or (runtime_path and not runtime._is_excluded(parts, runtime.EXCLUDED_PARTS))
+        )
         # Shared pytest infrastructure can affect execution even though it
         # is outside the runtime census. Derive roots/exclusions from its
         # actual walker; do not grow another independent runtime-root list.
         redos_run |= (
             root_python or parts[:2] == ("core", "testing")
-            or (any(path.is_relative_to(root) for root in runtime.RUNTIME_ROOTS)
-                and not runtime._is_excluded(parts, excluded))
+            or (runtime_path and not runtime._is_excluded(parts, excluded))
         )
-    return {"env_docs_run": env_run, "redos_run": redos_run}
+    return {"env_docs_run": env_run, "redos_run": redos_run, "canonical_json_run": canonical_run}
 
 
 def main() -> int:

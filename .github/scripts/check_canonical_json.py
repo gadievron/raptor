@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Canonical-JSON byte-form guardrail (daily CI scan).
+"""Canonical-JSON byte-form guardrail (CI source scan).
 
 Self-contained, stdlib-only. Freezes the repo's canonical-serialisation
 sites: the ``json.dumps`` calls whose exact bytes feed an HMAC, a
