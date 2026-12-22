@@ -1738,7 +1738,8 @@ def _get_or_build_index(
                 idx.has_method_dispatch[caller_node] = True
                 continue
 
-            callee = _resolve_callee_chain(chain, imports)
+            binding_unproved = _go_receiver_unbound(file_record, call)
+            callee = None if binding_unproved else _resolve_callee_chain(chain, imports)
             if callee is not None:
                 # Canonicalise: if this external qualified name
                 # actually resolves to a project-defined function,
