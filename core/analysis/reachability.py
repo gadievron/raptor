@@ -1901,7 +1901,9 @@ def _get_or_build_index(
     idx._inventory_for_reexport_pass = inventory  # type: ignore[attr-defined]
     try:
         for _ in range(8):
-            added = _apply_reexport_aliases(idx)
+            added = _apply_reexport_aliases(
+                idx, ambiguous_qualified=ambiguous_qualified,
+            )
             if not added:
                 break
     finally:
