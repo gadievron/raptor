@@ -2268,6 +2268,7 @@ class _JsCallGraph:
                 finally:
                     self._class_stack.pop()
                     self._field_types.pop()
+                    self._expression_frame = saved_expression
                 return
             # Anon class — recurse without push.
             for child in node.children:
