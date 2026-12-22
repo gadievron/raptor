@@ -505,6 +505,201 @@ def _python_deferred_call_owners(content: str) -> tuple[tuple[int, int, int], ..
         return None
 
 
+_PYTHON_PARAMETER_CALL_SCOPE_CAP = 2000
+
+
+@lru_cache(maxsize=8)
+def _python_parameter_call_owners(content: str) -> tuple[tuple[int, str, int, int], ...] | None:
+    """Bare calls to a named function's parameters cannot prove local callees.
+
+    This is source-bound collision evidence, not a local/closure type binder.
+    Raw graph observations remain intact; callers use rows only to decline
+    a matching link proof, never to prove absence of a call.
+    """
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(content)
+        pending = [(tree, None, frozenset())]
+        rows: set[tuple[int, str, int, int]] = set()
+        while pending:
+            node, owner, parameters = pending.pop()
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                end = getattr(node, "end_lineno", None)
+                if type(end) is not int or end < node.lineno:
+                    return None
+                args = node.args
+                names = {arg.arg for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs)}
+                names.update(arg.arg for arg in (args.vararg, args.kwarg) if arg is not None)
+                current = (node.lineno, end)
+                pending.extend((child, current, frozenset(names)) for child in node.body)
+                headers = (*node.decorator_list, *args.defaults,
+                           *(item for item in args.kw_defaults if item is not None))
+                pending.extend((child, owner, parameters) for child in headers)
+                continue
+            if isinstance(node, ast.ClassDef):
+                # Class body name lookup is a separate, unmodeled scope.
+                pending.extend((child, None, frozenset()) for child in node.body)
+                headers = (*node.decorator_list, *node.bases, *node.keywords)
+                pending.extend((child, owner, parameters) for child in headers)
+                continue
+            if (owner is not None and isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name) and node.func.id in parameters):
+                rows.add((node.lineno, node.func.id, *owner))
+                if len(rows) > _PYTHON_PARAMETER_CALL_SCOPE_CAP:
+                    return None
+            pending.extend((child, owner, parameters) for child in ast.iter_child_nodes(node))
+        return tuple(sorted(rows))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+
+
+# Assignment-bound bare names cannot establish same-file function identity.
+_PYTHON_LOCAL_CALL_SCOPE_CAP = 2000
+
+
+@lru_cache(maxsize=8)
+def _python_local_call_owners(content: str) -> tuple[tuple[int, str, int, int], ...] | None:
+    """Negative evidence only; no value propagation or full local binder.
+
+    Each named body's assignments/deletions and calls share a lexical frame.
+    Nested callable bodies and comprehension iteration targets do not bind
+    that frame. Eager headers and escaping named expressions still can.
+    """
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(content)
+        rows: set[tuple[int, str, int, int]] = set()
+        for owner in ast.walk(tree):
+            if not isinstance(owner, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            end = getattr(owner, "end_lineno", None)
+            if type(end) is not int or end < owner.lineno:
+                return None
+            pending = list(owner.body)
+            bindings: set[str] = set()
+            calls: list[tuple[int, str]] = []
+            while pending:
+                node = pending.pop()
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                    args = node.args
+                    pending.extend(args.defaults)
+                    pending.extend(item for item in args.kw_defaults if item is not None)
+                    if not isinstance(node, ast.Lambda):
+                        pending.extend(node.decorator_list)
+                    continue
+                if isinstance(node, ast.ClassDef):
+                    pending.extend((*node.decorator_list, *node.bases, *node.keywords))
+                    continue
+                if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+                    # Iteration targets are private; NamedExpr targets inside
+                    # expressions bind the containing scope, unlike those targets.
+                    if isinstance(node, ast.DictComp):
+                        pending.extend((node.key, node.value))
+                    else:
+                        pending.append(node.elt)
+                    for generator in node.generators:
+                        pending.append(generator.iter)
+                        pending.extend(generator.ifs)
+                    continue
+                if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                    bindings.add(node.id)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                    calls.append((node.lineno, node.func.id))
+                pending.extend(ast.iter_child_nodes(node))
+            for at, name in calls:
+                if name in bindings:
+                    rows.add((at, name, owner.lineno, end))
+                    if len(rows) > _PYTHON_LOCAL_CALL_SCOPE_CAP:
+                        return None
+        return tuple(sorted(rows))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+
+
+@lru_cache(maxsize=8)
+def _python_declared_call_owners(content: str) -> tuple | None:
+    """Negative-only named local bindings with authentic endpoint spans.
+
+    A unique direct undecorated nested function may still be the requested
+    endpoint. Classes, conditional/repeated definitions, or incomplete facts
+    cannot prove that bare calls target a different same-named function.
+    """
+    if len(content) > 65536:
+        return None
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(content)
+        owners = []
+        budget = 0
+        # Whole-source AST traversal is linear under the 64K source cap.
+        # The proof budget counts named owner/declaration/relevant call rows,
+        # not unrelated expression/assignment nodes in an eager body.
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                budget += 1
+                if budget > _PYTHON_LOCAL_CALL_SCOPE_CAP:
+                    return None
+                owners.append(node)
+        rows = set()
+        for owner in owners:
+            end = getattr(owner, "end_lineno", None)
+            if type(end) is not int or end < owner.lineno:
+                return None
+            direct = {id(child) for child in owner.body}
+            definitions = {}
+            calls = []
+            pending = list(owner.body)
+            while pending:
+                node = pending.pop()
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    budget += 1
+                    if budget > _PYTHON_LOCAL_CALL_SCOPE_CAP:
+                        return None
+                    finish = getattr(node, "end_lineno", None)
+                    if (type(finish) is not int or not owner.lineno <= node.lineno <= finish <= end
+                            or not isinstance(node.name, str) or not node.name.isidentifier()):
+                        return None
+                    ordinary = (not isinstance(node, ast.ClassDef)
+                                and id(node) in direct and not node.decorator_list
+                                and not getattr(node, "type_params", ()))
+                    definitions.setdefault(node.name, []).append((node.lineno, finish, ordinary))
+                    pending.extend(node.decorator_list)
+                    if isinstance(node, ast.ClassDef):
+                        pending.extend((*node.bases, *node.keywords))
+                    else:
+                        pending.extend(node.args.defaults)
+                        pending.extend(value for value in node.args.kw_defaults if value is not None)
+                    continue  # Never take another named body's bindings/calls.
+                if isinstance(node, ast.Lambda):
+                    pending.extend(node.args.defaults)
+                    pending.extend(value for value in node.args.kw_defaults if value is not None)
+                    continue
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                    calls.append((node.lineno, node.func.id))
+                pending.extend(ast.iter_child_nodes(node))
+            if not definitions:
+                continue  # Complete owner scan proves no local declaration.
+            for at, name in calls:
+                bindings = definitions.get(name)
+                if not bindings:
+                    continue
+                budget += 1
+                if budget > _PYTHON_LOCAL_CALL_SCOPE_CAP:
+                    return None
+                unique = len(bindings) == 1
+                lo, hi, ordinary = bindings[0]
+                proven = unique and ordinary and hi < at
+                rows.add((at, name, owner.lineno, end, lo, hi, proven))
+                if len(rows) > _PYTHON_LOCAL_CALL_SCOPE_CAP:
+                    return None
+        return tuple(sorted(rows))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+
+
 def _same_python_function_span(content: str, left: int, right: int) -> bool:
     """Require one innermost definition behind equal Python caller names.
 
@@ -991,9 +1186,46 @@ def validate_structurally(
                         link_attribution_resolved = False
                     default_owners = _python_default_call_owners(content)
                     deferred_owners = _python_deferred_call_owners(content)
-                    if default_owners is None or deferred_owners is None:
+                    parameter_owners = _python_parameter_call_owners(content)
+                    local_owners = _python_local_call_owners(content)
+                    declared_owners = _python_declared_call_owners(content)
+                    if (default_owners is None or deferred_owners is None
+                            or parameter_owners is None or local_owners is None
+                            or declared_owners is None):
                         default_endpoint_unknown = True
                     else:
+                        parameter_keys = {(at, name) for at, name, _lo, _hi
+                                          in (*parameter_owners, *local_owners)}
+                        parameter_calls = [call for call in endpoint_calls
+                                           if len(call.chain) == 1
+                                           and (call.line, call.chain[0]) in parameter_keys]
+                        if any(call.caller in endpoint_lines for call in parameter_calls):
+                            # A bound parameter is not the same-file named callee;
+                            # removing its observation cannot prove a broken link.
+                            link_attribution_resolved = False
+                        endpoint_calls = [call for call in endpoint_calls
+                                          if not (len(call.chain) == 1
+                                                  and (call.line, call.chain[0]) in parameter_keys)]
+                        declaration_unknown = set()
+                        for call in endpoint_calls:
+                            if len(call.chain) != 1 or call.caller not in endpoint_lines:
+                                continue
+                            target_name = next_func if call.caller == func_name else func_name
+                            target_at = next_line if call.caller == func_name else line
+                            if target_name is None or call.chain[0] != target_name.split(".")[-1]:
+                                continue
+                            for at, name, _owner_lo, _owner_hi, lo, hi, proven in declared_owners:
+                                if call.line == at and call.chain == [name]:
+                                    if not proven or not lo <= target_at <= hi:
+                                        declaration_unknown.add((call.line, name))
+                        if declaration_unknown:
+                            # Discarded proof is uncertainty, never broken-link
+                            # evidence. An authentic matching unique nested
+                            # function endpoint retains the original positive.
+                            link_attribution_resolved = False
+                            endpoint_calls = [call for call in endpoint_calls
+                                              if not (len(call.chain) == 1 and
+                                                      (call.line, call.chain[0]) in declaration_unknown)]
                         default_owners = (*default_owners, *deferred_owners)
                         default_lines = {at for at, _lo, _hi in default_owners}
                         default_endpoint_unknown = line in default_lines or next_line in default_lines
