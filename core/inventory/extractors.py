@@ -2992,6 +2992,88 @@ class GenericExtractor:
             return None
         return masked.split('\n')
 
+    _CS_CTOR_CLASS = re.compile(
+        r'^[ \t]*(?:(?:public|internal|sealed|abstract|partial)[ \t]+){0,4}'
+        r'class[ \t]+([A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\{[ \t]*$'
+    )
+    _CS_CTOR_HEAD = re.compile(
+        r'^[ \t]*([A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\('
+        r'[ \t]*(?:' + _CS_EXPR_PARAM + r'(?:[ \t]*,[ \t]*' + _CS_EXPR_PARAM + r'){0,7})?'
+        r'[ \t]*\)[ \t]*\{'
+    )
+    _CS_CTOR_OTHER_OWNER = re.compile(r'\b(?:class|struct|interface|record|enum|namespace)\b')
+
+    @classmethod
+    def _default_csharp_constructors(cls, content: str) -> list[FunctionInfo]:
+        """Only a bare constructor directly inside one closed plain class.
+
+        Class-name equality plus direct member depth is source admission,
+        never emitted owner/type/visibility metadata or a complete C# parser.
+        Existing named/tuple/escaped/expression rows retain seen priority.
+        """
+        lines = cls._csharp_comment_header_lines(content)
+        if lines is None or '<' in content or '>' in content:
+            return []
+        first = next((i for i, line in enumerate(lines) if line.strip()), None)
+        if first is None:
+            return []
+        header = cls._CS_CTOR_CLASS.match(lines[first].removesuffix("\r"))
+        if header is None:
+            return []
+        owner = header.group(1)
+        if owner in cls._CONTROL_FLOW_NAMES:
+            return []
+        depth = 1
+        found = []
+        closed = False
+        fresh_member = True
+        member_equal = False
+        block_needs_semicolon = False
+        for i in range(first + 1, len(lines)):
+            line = lines[i]
+            if closed:
+                if line.strip():
+                    return []
+                continue
+            if cls._CS_CTOR_OTHER_OWNER.search(line):
+                return []  # No nested/second owner or namespace guessing.
+            if depth == 1 and fresh_member:
+                match = cls._CS_CTOR_HEAD.match(line.removesuffix("\r"))
+                if match is not None and match.group(1) == owner:
+                    if match.end() > 4096 or len(found) >= 128:
+                        return []
+                    found.append(FunctionInfo(name=owner, line_start=i + 1))
+            for col, char in enumerate(line):
+                if char == '{':
+                    if depth == 1:
+                        block_needs_semicolon = member_equal
+                        fresh_member = False
+                    depth += 1
+                elif char == '}':
+                    depth -= 1
+                    if depth == 1:
+                        # A field initializer block is not a complete member
+                        # until its semicolon; a method/ctor block can finish.
+                        fresh_member = not block_needs_semicolon
+                        if fresh_member:
+                            member_equal = False
+                    if depth == 0:
+                        if line[col + 1:].strip():
+                            return []
+                        closed = True
+                        break
+                    if depth < 0:
+                        return []
+                elif depth == 1:
+                    if char == ';':
+                        fresh_member = True
+                        member_equal = False
+                    elif not char.isspace():
+                        fresh_member = False
+                        if char == '=':
+                            member_equal = True
+        return found if closed and depth == 0 else []
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions = []
         seen = set()
@@ -3047,6 +3129,10 @@ class GenericExtractor:
                     functions.append(function)
                     seen.add(function.name)
             for function in self._expression_csharp_methods(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            for function in self._default_csharp_constructors(content):
                 if function.name not in seen:
                     functions.append(function)
                     seen.add(function.name)
