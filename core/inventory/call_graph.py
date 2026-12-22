@@ -5073,6 +5073,27 @@ class _RustCallGraph:
                 break
         if callee is None:
             return None
+        if callee.type == "generic_function":
+            # Type arguments instantiate the same named function. Only plain
+            # identifier paths establish that reference; fields/qualified types
+            # and unary absolute paths retain their existing unknown status.
+            functions = [child for child in callee.children if child.is_named
+                         and child.type not in ("type_arguments", "line_comment", "block_comment")]
+            if len(functions) != 1:
+                return None
+            callee = functions[0]
+            pending = [callee]
+            while pending:
+                part = pending.pop()
+                if part.type == self._IDENT:
+                    continue
+                if part.type != self._SCOPED_IDENT:
+                    return None
+                children = [child for child in part.children if child.is_named
+                            and child.type not in ("line_comment", "block_comment")]
+                if len(children) != 2:
+                    return None
+                pending.extend(children)
         if callee.type == self._IDENT:
             return [callee.text.decode()]
         if callee.type == self._SCOPED_IDENT:
