@@ -4825,6 +4825,32 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
                                            f"{destination_type} range; not a solver SAT or source proof"),
                             )
                     return True, None
+        unsigned_int_remainder = re.fullmatch(
+            rf"{name}\s*%\s*(0|[1-9][0-9]{{0,4}})[uU]", rhs.strip(),
+        )
+        if unsigned_int_remainder is not None and 0 < divisor <= 32767:
+            from core.smt_solver.integer_types import integer_type
+            from .integer_comparison_types import comparison_frame
+            from .function_execution_frame import builtin_type_context_known
+
+            source_kind = integer_type(source_type, "lp64")
+            destination_kind = integer_type(destination_type, "lp64")
+            literal_kind = integer_type("unsigned int", "lp64")
+            target = guards._initializer_at(line, column)
+            declarator = target.child_by_field_name("declarator") if target is not None else None
+            if (source_kind is not None and source_kind.signed and source_kind.width in (16, 32)
+                    and source_kind.promoted_signed and source_kind.promoted_width == 32
+                    and source_range == ((-32768, 32767) if source_kind.width == 16
+                                         else (-2147483648, 2147483647))
+                    and destination_kind is not None
+                    and declarator is not None and declarator.type == "identifier"
+                    and builtin_type_context_known(target.parent, guards.data, guards.language)
+                    and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+                common = comparison_frame(source_kind, literal_kind)
+                # Only an established unsigned32 common frame can discard
+                # the negative signed envelope. Long64 remains outside it.
+                if common.width == 32 and not common.signed and low <= 0 <= divisor - 1 <= high:
+                    return True, None
         if operator == "%" and source_range[0] < 0 and 0 < divisor <= 32767:
             from .function_execution_frame import builtin_type_context_known
 
