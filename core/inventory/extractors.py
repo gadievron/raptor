@@ -5834,7 +5834,13 @@ def _ts_contains_call(node, depth: int = 0) -> bool:
     return False
 
 
-def _extract_top_level_ts(root_node, language: str) -> list[CodeItem]:
+# Extra AST admission is optional: cap duplicate parsing work on large native
+# files; over-cap sources retain the legacy native candidate classification.
+_PYTHON_TOP_LEVEL_AST_MAX_BYTES = 256 * 1024
+
+
+def _extract_top_level_ts(root_node, language: str, *,
+                          _content: str | None = None) -> list[CodeItem]:
     """Module-scope executable statements (run at import) as ``top_level`` items
     — a root-level ``expression_statement`` containing a call but not an
     assignment (assignments are globals). Captures the security-relevant case
