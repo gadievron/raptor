@@ -166,7 +166,7 @@ def _read_existing_key(path: Path) -> bytes | mac_key.Refused | None:
         path, key_len=_KEY_LEN, warn=_warn_once_suspect_key)
 
 
-def _load_verify_key() -> bytes | mac_key.Refused | None:
+def _legacy_load_verify_key() -> bytes | mac_key.Refused | None:
     """Read-only key access for the VERIFY side — never creates.
 
     Verify-side lazy creation would turn a deleted or rotated key
@@ -205,7 +205,7 @@ def _load_verify_key() -> bytes | mac_key.Refused | None:
     return data
 
 
-def _load_or_create_key() -> bytes | None:
+def _legacy_load_or_create_key() -> bytes | None:
     """Read the key, lazily creating it (0700 dir, 0600 file, O_EXCL)
     if absent — the shared hardened discipline in
     :func:`core.security.mac_key.load_or_create_key`. Returns None
@@ -215,6 +215,40 @@ def _load_or_create_key() -> bytes | None:
         _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
         read_existing=_read_existing_key,
         recreate_hint="a fresh key is created on the next checklist write")
+
+def _load_or_create_key() -> bytes | None:
+    """Original ambient creator joins the Linux material-writer protocol.
+
+    This adds stable sidecar I/O on Linux; it does not migrate or replace
+    keys, select a custom root, or authorize ambient creation in strict
+    selected custody. Non-Linux retains the original creator route.
+    """
+    mac_key._require_explicit_original_descriptor_scope(None)
+    import sys
+    if sys.platform != "linux":
+        return _legacy_load_or_create_key()
+    from core.coverage import journal_mac
+    from core.security._journal_material_lock import JournalMaterialLockRefused
+    from core.security.file_policy import FilePermissionRefused
+    scope = journal_mac._verification_context_if_present()
+    if scope is not None:
+        scope._fail(mac_key.ExistingKeyRefused("verification scope cannot create purpose keys"))
+    material = journal_mac._JOURNAL_MATERIAL.get()
+    if material is not None and material._journal_descriptor_scope is not None:
+        material._fail(mac_key.ExistingKeyRefused("ambient purpose creator inside selected custody refused"))
+    key_path = _key_path()
+    data_home = key_path.parent.parent
+    try:
+        with journal_mac._journal_material_use(data_home, writer=True):
+            if _key_path() != key_path:
+                raise mac_key.ExistingKeyRefused("purpose key path changed before writer use")
+            key = _legacy_load_or_create_key()
+            if _key_path() != key_path:
+                raise mac_key.ExistingKeyRefused("purpose key path changed during writer use")
+            return key
+    except (OSError, JournalMaterialLockRefused, FilePermissionRefused):
+        return None
+
 
 
 def key_usable() -> bool:
@@ -297,7 +331,7 @@ def mint_frame(
     return {"slot": slot, "mac": mac}
 
 
-def frame_provenance(
+def _legacy_frame_provenance(
     doc: dict[str, Any], slot: str, form: str,
 ) -> str:
     """Four-state provenance of a loaded checklist frame document.
@@ -422,3 +456,106 @@ __all__ = [
     "mint_frame",
     "warn_demoted_frame",
 ]
+
+
+def _original_record_key_path(original_record_out):
+    """Private purpose locator from the genuine active record owner.
+
+    This is no caller root/issuer token. It supplies neither participation
+    by checklist issuers in journal custody nor a current-epoch guarantee.
+    """
+    from core.audit._record_input import _original_input_owner
+    owner, scope = _original_input_owner(original_record_out)
+    return owner, scope, owner._data_home / "raptor" / "checklist-frame-mac.key"
+
+
+def _original_verify_key(original_record_out):
+    from core.audit._record_input import _original_input_owner
+    owner, scope, path = _original_record_key_path(original_record_out)
+    try:
+        key = mac_key.read_existing_key(
+            path, key_len=_KEY_LEN, warn=lambda *_args: None,
+            terminal_type=owner._budget_type, strict_io=True,
+            probe_absence=True, descriptor_scope=scope, require_single_link=True)
+        current, current_scope = _original_input_owner(original_record_out)
+        if current is not owner or current_scope is not scope:
+            raise mac_key.ExistingKeyRefused("original checklist reader association changed")
+        if key is mac_key.REFUSED or (key is not None and len(key) != _KEY_LEN):
+            raise mac_key.ExistingKeyRefused("original checklist verification key refused")
+        return key
+    except BaseException as error:
+        owner._fail(error)
+
+
+def _strict_frame_provenance_body(
+    doc: dict[str, Any], slot: str, form: str, *, original_record_out,
+) -> str:
+    """Four-state provenance of a loaded checklist frame document.
+
+    *slot* is the READER'S own derived binding
+    (:func:`frame_binding`), never the token's stored claim. Never
+    raises — any verification failure lands in a tier. Key access is
+    READ-ONLY here (:func:`_load_verify_key`): an ABSENT key file
+    (deleted/rotated) demotes stamped frames to ``unstamped`` with a
+    rotation warning, and an exists-but-unusable key file demotes
+    them the same way (with the suspect-key warning) — never
+    ``tampered``, never fail-open to ``verified``: an environmental
+    key problem is not evidence of frame tamper, and refusing every
+    read until an operator fixes the key would fail the wrong
+    direction. ``tampered`` requires a USABLE key whose MAC rejects
+    the token."""
+    token = doc.get(FRAME_TOKEN_KEY)
+    if not token:
+        return FRAME_UNSTAMPED
+    if not (isinstance(token, dict)
+            and isinstance(token.get("slot"), str)
+            and isinstance(token.get("mac"), str)):
+        # Present-but-malformed: whoever wrote it claimed a stamp it
+        # cannot back. Same refusal as a wrong MAC.
+        return FRAME_TAMPERED
+    key = _load_verify_key(original_record_out=original_record_out)
+    if key is None:
+        _owner, _scope, path = _original_record_key_path(original_record_out)
+        _warn_once_absent_key(path)
+        return FRAME_UNSTAMPED
+    if isinstance(key, mac_key.Refused):
+        return FRAME_UNSTAMPED
+    claimed_slot = token["slot"]
+    try:
+        expected = hmac.new(
+            key, _mac_message(form, claimed_slot, frame_digest(doc)),
+            hashlib.sha256,
+        ).hexdigest()
+    except Exception:  # noqa: BLE001 -- strict owner latches required faults outside
+        raise
+    if not hmac.compare_digest(
+            expected, str(token["mac"]).strip().lower()):
+        return FRAME_TAMPERED
+    if claimed_slot != slot:
+        return FRAME_RELOCATED
+    return FRAME_VERIFIED
+
+
+def _load_verify_key(*, original_record_out=None) -> bytes | mac_key.Refused | None:
+    if original_record_out is None:
+        mac_key._require_explicit_original_descriptor_scope(None)
+        return _legacy_load_verify_key()
+    return _original_verify_key(original_record_out)
+
+
+def frame_provenance(doc: dict[str, Any], slot: str, form: str, *,
+                     original_record_out=None) -> str:
+    """Ordinary four tiers; selected original owner retains required faults.
+
+    No root is selected from doc, slot, form or the out-dir spelling. The
+    supplied association must resolve to a genuine active owning scope.
+    """
+    if original_record_out is None:
+        mac_key._require_explicit_original_descriptor_scope(None)
+        return _legacy_frame_provenance(doc, slot, form)
+    owner, _scope, _path = _original_record_key_path(original_record_out)
+    try:
+        return _strict_frame_provenance_body(
+            doc, slot, form, original_record_out=original_record_out)
+    except BaseException as error:
+        owner._fail(error)

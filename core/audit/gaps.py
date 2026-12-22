@@ -1578,7 +1578,7 @@ def write_not_attempted(
 
 def load_checklist(
     out_dir: Path,
-    *, frame_sink: Callable[[str], None] | None = None,
+    *, frame_sink: Callable[[str], None] | None = None, original_record_out=None,
 ) -> dict[str, Any]:
     """Load checklist.json from the output directory.
 
@@ -1596,7 +1596,10 @@ def load_checklist(
     minting) receive it here.
     """
     from core.inventory import read_checklist
-    return read_checklist(out_dir, frame_sink=frame_sink)
+    if original_record_out is None:
+        return read_checklist(out_dir, frame_sink=frame_sink)
+    return read_checklist(out_dir, frame_sink=frame_sink,
+                          original_record_out=original_record_out)
 
 
 def find_checklist_item(
@@ -2157,10 +2160,14 @@ def gap_for_site(
     return None
 
 
-def load_context_map(out_dir: Path) -> dict[str, Any] | None:
+def load_context_map(out_dir: Path, *, original_record_out=None) -> dict[str, Any] | None:
     """Load context-map.json if present."""
     path = out_dir / "context-map.json"
-    data = load_json(path, max_bytes=_MAX_CONTEXT_MAP_BYTES)
+    if original_record_out is None:
+        data = load_json(path, max_bytes=_MAX_CONTEXT_MAP_BYTES)
+    else:
+        data = load_json(path, max_bytes=_MAX_CONTEXT_MAP_BYTES,
+                         original_record_out=original_record_out)
     return data if isinstance(data, dict) else None
 
 

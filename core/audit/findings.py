@@ -136,6 +136,7 @@ def _enclosing_from_source(
     target_path: Path,
     file_path: str,
     line: int,
+    *, original_record_out=None,
 ) -> str:
     """Best-effort enclosing-function name read from the source file.
 
@@ -155,24 +156,31 @@ def _enclosing_from_source(
 
     from ._util import find_enclosing_function
 
-    try:
-        # newline="" so the finding's line number (a \n-only count
-        # from the reporting tool) indexes the same lines the tool
-        # saw: universal-newline reads turn bare \r into \n and shift
-        # every subsequent index on \r-planted sources. split_lines
-        # owns the \n-only model (and trims the \r\n carriage).
-        fh = open_regular_beneath(
-            target_path, file_path, "r",
-            encoding="utf-8", errors="replace", newline="",
-        )
-        if fh is None:
+    if original_record_out is not None:
+        from core.audit._record_input import read_original_record_beneath_text
+        from core.security._journal_refusal import original_journal_protection_check
+        # Protection errors become typed only AFTER the entire owned walk
+        # has attempted retirement; optional attribution never swallows them.
+        with original_journal_protection_check():
+            content, source_capped = read_original_record_beneath_text(
+                target_path, file_path, out_dir=original_record_out,
+                max_bytes=_MAX_ATTRIBUTION_SOURCE_BYTES,
+            )
+    else:
+        try:
+            fh = open_regular_beneath(
+                target_path, file_path, "r",
+                encoding="utf-8", errors="replace", newline="",
+            )
+            if fh is None:
+                return ""
+            with preserving_stream_error(fh):
+                content = fh.read(_MAX_ATTRIBUTION_SOURCE_BYTES)
+                source_capped = len(content) >= _MAX_ATTRIBUTION_SOURCE_BYTES
+        except (OSError, ValueError):
             return ""
-        with preserving_stream_error(fh):
-            content = fh.read(_MAX_ATTRIBUTION_SOURCE_BYTES)
-    except (OSError, ValueError):
-        return ""
     lines = split_lines(content)
-    if line > len(lines) and len(content) >= _MAX_ATTRIBUTION_SOURCE_BYTES:
+    if line > len(lines) and source_capped:
         # The claimed line lies BEYOND the capped read: clamping to the
         # last pre-cap line would stamp a confident wrong name from
         # whatever ``def`` happens to precede the cap. No basis is the
@@ -193,6 +201,7 @@ def resolve_function_attribution(
     *,
     target_path: Path | None = None,
     _items_memo: _AttributionItemsMemo | None = None,
+    original_record_out=None,
 ) -> tuple[str, str]:
     """Validate a finding's claimed function name against the run's
     checklist and return ``(resolved_name, disposition)``.
@@ -279,7 +288,9 @@ def resolve_function_attribution(
         return claimed, "validated"
 
     if line_n > 0 and target_path is not None:
-        name = _enclosing_from_source(target_path, file_path, line_n)
+        name = _enclosing_from_source(
+            target_path, file_path, line_n, original_record_out=original_record_out,
+        )
         if name and name != claimed:
             return name, "corrected"
         if name:
@@ -293,6 +304,7 @@ def stamp_function_attribution(
     *,
     target_path: Path | None = None,
     _items_memo: _AttributionItemsMemo | None = None,
+    original_record_out=None,
 ) -> dict[str, Any]:
     """Validate/correct ``finding["function"]`` in place (chokepoint
     for every findings.json writer).
@@ -314,6 +326,7 @@ def stamp_function_attribution(
             finding.get("line") or 0,
             target_path=target_path,
             _items_memo=_items_memo,
+            original_record_out=original_record_out,
         )
         if disposition == "corrected" and resolved and resolved != claimed:
             finding["function"] = resolved
@@ -321,13 +334,15 @@ def stamp_function_attribution(
                 finding["claimed_function"] = claimed
         elif disposition == "unverified" and claimed:
             finding["function_attribution"] = "unverified"
-    except Exception:  # noqa: BLE001 — best-effort stamp, never costs the finding
+    except Exception:  # noqa: BLE001 — legacy best-effort only
+        if original_record_out is not None:
+            raise
         logger.debug("function attribution stamp failed", exc_info=True)
     return finding
 
 
 @contextlib.contextmanager
-def _findings_lock(out_dir: Path):
+def _legacy_findings_lock(out_dir: Path):
     """Advisory cross-process lock for the findings.json
     read-modify-write.
 
@@ -348,6 +363,71 @@ def _findings_lock(out_dir: Path):
     lock_path = out_dir / "findings.json.lock"
     with sidecar_flock(lock_path, subject="audit findings"):
         yield
+
+def _findings_lock(out_dir: Path, *, expected_data_home=None):
+    """Keep the original unowned manager; selected locks own a real FD ledger."""
+    if expected_data_home is None:
+        return _legacy_findings_lock(out_dir)
+    return _original_findings_lock(out_dir, expected_data_home)
+
+
+@contextlib.contextmanager
+def _original_findings_lock(out_dir: Path, expected_data_home):
+    """Own the actual lock FD across RMW, without retaining material leases.
+
+    This is no bootstrap resource or grant. Its original descriptor scope
+    can be explicitly borrowed only by a genuine origin-bound reader. Key
+    and material resources must retire before payload publication begins.
+    """
+    from core.security.mac_key import _original_normal_custody, _original_parent_data_exclusion
+    with _original_normal_custody(), _original_parent_data_exclusion():
+        import os
+        import stat
+        from core.atomic_fs.fs_lock import acquire_flock_bounded, validate_lock_fd
+        from core.security._journal_writer_destination import (
+            JournalDestinationRefused, prepare_original_writer_destination,
+            open_original_writer_destination,
+        )
+        observation = prepare_original_writer_destination(expected_data_home)
+        lock_path = out_dir / "findings.json.lock"
+        flags = (os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW
+                 | os.O_CLOEXEC | os.O_NONBLOCK)
+        handle = None
+        primary = None
+        faults = []
+        try:
+            handle = open_original_writer_destination(
+                observation, lock_path, flags, 0o600, opener=os.open,
+            )
+            fd = handle.fd
+            validate_lock_fd(fd, lock_path)
+            if os.fstat(fd).st_nlink != 1:
+                raise JournalDestinationRefused("single-link original findings lock required")
+            if not acquire_flock_bounded(
+                fd, lock_path, subject="original audit findings",
+                stamp=False, holder_hint=False,
+            ):
+                raise JournalDestinationRefused("original findings lock acquisition refused")
+            held = os.fstat(fd)
+            current = lock_path.lstat()
+            if (not stat.S_ISREG(current.st_mode)
+                    or (held.st_dev, held.st_ino) != (current.st_dev, current.st_ino)):
+                raise JournalDestinationRefused("original findings lock identity changed")
+            observation.check(fd)
+            yield handle
+            observation.check(fd)
+        except BaseException as error:
+            primary = error
+        if handle is not None:
+            # Original allocator remains the sole lock-FD close owner. Close
+            # releases this independently opened flock; no explicit LOCK_UN,
+            # attempted-close retry, metadata lookup or foreign callback first.
+            handle.retire(primary, faults)
+        elif primary is not None:
+            # open_original_writer_destination retires its partial positive and
+            # raises only afterward. No handle means no close ownership here.
+            raise primary
+
 
 
 def _next_finding_id(existing: list[dict[str, Any]]) -> str:
@@ -376,6 +456,7 @@ def emit_finding(
     hypothesis: str | None = None,
     tree_class: str | None = None,
     target_path: Path | None = None,
+    expected_data_home: Path | None = None,
 ) -> dict[str, Any]:
     """Emit a finding and append to findings.json.
 
@@ -406,17 +487,46 @@ def emit_finding(
     Returns:
         The finding dict.
     """
-    try:
+    if expected_data_home is None:
+        try:
+            from core.inventory import read_checklist
+            checklist: dict[str, Any] | None = read_checklist(out_dir)
+        except Exception:  # noqa: BLE001 — legacy optional attribution
+            logger.debug("checklist read for attribution failed", exc_info=True)
+            checklist = None
+        attribution = None
+    else:
+        from core.coverage.journal_mac import existing_key_verification
         from core.inventory import read_checklist
-        checklist: dict[str, Any] | None = read_checklist(out_dir)
-    except Exception:  # noqa: BLE001 — attribution is best-effort, never costs the emit
-        logger.debug("checklist read for attribution failed", exc_info=True)
-        checklist = None
+        # All potentially source-consuming attribution completes BEFORE
+        # findings lock creation/output. No raw fallback on strict failure.
+        with existing_key_verification(
+            expected_data_home=expected_data_home, out_dir=out_dir,
+            require_material_custody=True,
+        ):
+            checklist = read_checklist(out_dir, original_record_out=out_dir)
+            attribution = {"file": file_path, "function": function_name, "line": line}
+            stamp_function_attribution(
+                attribution, checklist, target_path=target_path,
+                original_record_out=out_dir,
+            )
     # One locked read-modify-write: id derivation and the append must
     # see the same snapshot, or two parallel emitters mint the same id
     # and one finding is lost.
-    with _findings_lock(out_dir):
-        existing = load_findings(out_dir)
+    lock_context = (_findings_lock(out_dir) if expected_data_home is None else
+                    _findings_lock(out_dir, expected_data_home=expected_data_home))
+    with lock_context as original_findings_handle:
+        if expected_data_home is None:
+            existing = load_findings(out_dir)
+        else:
+            # Preserve the existing locked RMW. Lock metadata is acquired
+            # before this reader; findings payload writes occur after exit.
+            with existing_key_verification(
+                expected_data_home=expected_data_home, out_dir=out_dir,
+                require_material_custody=True,
+                descriptor_scope=original_findings_handle.scope,
+            ):
+                existing = load_findings(out_dir, original_record_out=out_dir)
         finding = {
             "id": _next_finding_id(existing),
             "file": file_path,
@@ -439,15 +549,21 @@ def emit_finding(
         if hypothesis:
             finding["hypothesis"] = hypothesis
 
-        stamp_function_attribution(
-            finding, checklist, target_path=target_path,
-        )
+        if attribution is None:
+            stamp_function_attribution(finding, checklist, target_path=target_path)
+        else:
+            for field in ("function", "claimed_function", "function_attribution"):
+                if field in attribution:
+                    finding[field] = attribution[field]
         existing.append(finding)
-        write_findings(existing, out_dir)
+        if expected_data_home is None:
+            write_findings(existing, out_dir)
+        else:
+            write_findings(existing, out_dir, _descriptor_scope=original_findings_handle.scope)
     return finding
 
 
-def load_findings(out_dir: Path) -> list[dict[str, Any]]:
+def load_findings(out_dir: Path, *, original_record_out=None) -> list[dict[str, Any]]:
     """Load findings.json from the output directory.
 
     Corrupt/oversize content degrades to ``[]`` with a warning;
@@ -457,8 +573,14 @@ def load_findings(out_dir: Path) -> list[dict[str, Any]]:
     """
     path = out_dir / "findings.json"
     try:
-        data = load_json(path, strict=True, max_bytes=_MAX_FINDINGS_BYTES)
+        data = (load_json(path, strict=True, max_bytes=_MAX_FINDINGS_BYTES)
+                if original_record_out is None else load_json(
+                    path, strict=True, max_bytes=_MAX_FINDINGS_BYTES,
+                    original_record_out=original_record_out,
+                ))
     except ValueError:
+        if original_record_out is not None:
+            raise
         logger.warning("corrupt findings.json at %s", path)
         return []
     if data is None:
@@ -474,8 +596,11 @@ def load_findings(out_dir: Path) -> list[dict[str, Any]]:
     return []
 
 
-def write_findings(findings: list[dict[str, Any]], out_dir: Path) -> Path:
+def write_findings(findings: list[dict[str, Any]], out_dir: Path, *, _descriptor_scope=None) -> Path:
     """Write findings.json to the output directory."""
     path = out_dir / "findings.json"
-    save_json(path, findings)
+    if _descriptor_scope is None:
+        save_json(path, findings)
+    else:
+        save_json(path, findings, _descriptor_scope=_descriptor_scope)
     return path

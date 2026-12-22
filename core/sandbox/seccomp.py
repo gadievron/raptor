@@ -55,6 +55,7 @@ import socket
 import sys
 
 from . import state
+from core.security._journal_refusal import JournalProtectionRefused
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +135,86 @@ _AUDIT_EXTRA_TRACE_SYSCALLS = (
 # exclusively. libseccomp's seccomp_syscall_resolve_name returns -1
 # for unsupported names on the current arch; the install loop skips
 # negative resolutions so this is harmless.
+class KeyMetadataProtectionRefused(JournalProtectionRefused):
+    """Required metadata denial cannot be installed; never a degraded tier."""
+
+
+# Whole-family denial: seccomp cannot safely compare userspace path strings.
+# This also forbids metadata changes to ordinary child files. Every spelling
+# must resolve; an old resolver or an ABI lacking a spelling is unsupported,
+# not evidence that the kernel lacks that entry point.
+_KEY_METADATA_MUTATIONS = (
+    "chmod", "fchmod", "fchmodat", "fchmodat2",
+    "chown", "lchown", "fchown", "fchownat",
+    "setxattr", "lsetxattr", "fsetxattr", "setxattrat",
+    "removexattr", "lremovexattr", "fremovexattr", "removexattrat",
+)
+_KEY_METADATA_NATIVE_ABIS = frozenset((0xC000003E, 0xC00000B7))  # x86-64, AArch64
+_X32_SYSCALL_BIT = 0x40000000
+
+
+class _MetadataBpfInstruction(ctypes.Structure):
+    _fields_ = [("code", ctypes.c_ushort), ("jt", ctypes.c_ubyte),
+                ("jf", ctypes.c_ubyte), ("k", ctypes.c_uint32)]
+
+
+class _MetadataBpfProgram(ctypes.Structure):
+    _fields_ = [("len", ctypes.c_ushort),
+                ("filter", ctypes.POINTER(_MetadataBpfInstruction))]
+
+
+def _key_metadata_number_filter():
+    """Parent-owned classic BPF: reject x32-tagged syscall numbers outright.
+
+    x32 shares x86-64's audit architecture, so BADARCH alone is insufficient.
+    Other compat architectures still require the main filter's BADARCH deny.
+    Native numbers pass this extra layer, not the complete filter stack.
+    """
+    if ctypes.sizeof(ctypes.c_void_p) != 8:
+        raise KeyMetadataProtectionRefused("key metadata filter requires a supported 64-bit ABI")
+    instructions = (_MetadataBpfInstruction * 4)(
+        _MetadataBpfInstruction(0x20, 0, 0, 0),  # LD W ABS seccomp_data.nr
+        _MetadataBpfInstruction(0x45, 0, 1, _X32_SYSCALL_BIT),  # JMP JSET K
+        _MetadataBpfInstruction(0x06, 0, 0, _SCMP_ACT_KILL_PROCESS),  # RET K
+        _MetadataBpfInstruction(0x06, 0, 0, _SCMP_ACT_ALLOW),
+    )
+    program = _MetadataBpfProgram(len(instructions), instructions)
+    return instructions, program  # Keep both backing array and header alive.
+
+
+def _install_key_metadata_number_filter(prepared, prctl):
+    """Use the captured original libc call; a failed attachment is terminal."""
+    address = ctypes.addressof(prepared[1])
+    if prctl(22, 2, address, 0, 0) != 0:  # PR_SET_SECCOMP, SECCOMP_MODE_FILTER
+        raise KeyMetadataProtectionRefused("required syscall-number exclusion failed")
+
+
+def _key_metadata_rule_plan(resolve, native_arch):
+    """Mechanical parent resolution, not kernel/ABI enforcement evidence."""
+    if type(native_arch) is not int or native_arch not in _KEY_METADATA_NATIVE_ABIS:
+        raise KeyMetadataProtectionRefused("key metadata protection has an unsupported native ABI")
+    rules = []
+    for name in _KEY_METADATA_MUTATIONS:
+        number = resolve(name)
+        if type(number) is not int or number < 0:
+            raise KeyMetadataProtectionRefused(
+                "required key metadata syscall cannot be resolved: " + name)
+        rules.append((name, number, _SCMP_ACT_ERRNO(errno.EPERM)))
+    return tuple(rules)
+
+
+def _add_key_metadata_rules(rules, add_rule):
+    """Install the exact hard denies; no audit conversion or retry."""
+    for _name, number, action in rules:
+        if add_rule(action, number) < 0:
+            raise KeyMetadataProtectionRefused("required key metadata rule installation failed")
+
+
+def _without_metadata_traces(trace_rules, denied_numbers):
+    """Keep audit aliases from installing a conflicting allow-and-log rule."""
+    return [(name, number) for name, number in trace_rules if number not in denied_numbers]
+
+
 _OBSERVE_EXTRA_TRACE_SYSCALLS = (
     "stat", "lstat",        # legacy x86_64 stat syscalls
     "newfstatat",            # AT_*-aware variant; aarch64 + modern x86_64
@@ -741,7 +822,8 @@ def _make_seccomp_preexec(profile: str, block_udp: bool = False,
                           unix_scope_export_sock=None,
                           block_ns_creation: bool = False,
                           deny_fd_exec: bool = False,
-                          deny_sysv_ipc: bool = False):
+                          deny_sysv_ipc: bool = False,
+                          deny_metadata_mutation: bool = False):
     """Create a preexec_fn that installs the seccomp filter for `profile`.
 
     Runs POST-fork in the child. Same fork-safety rules as Landlock: capture
@@ -759,6 +841,12 @@ def _make_seccomp_preexec(profile: str, block_udp: bool = False,
     the child, so UDP client-side is unnecessary. Disabled by default
     because UDP/DNS is needed for normal sandbox use (e.g. block_network=True
     with no proxy — DNS still used inside the net-ns for loopback lookups).
+
+    ``deny_metadata_mutation=True`` requires whole-family chmod/chown/xattr
+    EPERM rules even in audit/observe profiles. It refuses disabled/missing
+    filtering, unknown native ABIs and any unresolved spelling. Consequently
+    older libseccomp name tables and ABIs without legacy spellings refuse.
+    This is not a successful installed-filter or alternate-ABI attestation.
 
     ``block_ns_creation=True`` denies namespace creation to the child:
     unshare/clone with any CLONE_NEW* flag and setns return EPERM, and
@@ -914,11 +1002,19 @@ def _make_seccomp_preexec(profile: str, block_udp: bool = False,
     callers that may convert via `profile_dict["seccomp"] or None`
     (context.py) and callers that pass the raw profile name.
     """
+    # Default False preserves ordinary/non-owning profile behavior. Required
+    # metadata protection cannot take a disabled or unavailable return path.
+    if type(deny_metadata_mutation) is not bool:
+        raise KeyMetadataProtectionRefused("key metadata requirement must be explicit")
+    if deny_metadata_mutation and (sys.platform != "linux" or not profile or profile == "none"):
+        raise KeyMetadataProtectionRefused("key metadata protection requires an enabled Linux filter")
     # Seccomp is a Linux layer. Seatbelt hosts do not lose protection
     # merely because libseccomp is unavailable there.
     if sys.platform != "linux" or not profile or profile == "none":
         return None
     if not check_seccomp_available():
+        if deny_metadata_mutation:
+            raise KeyMetadataProtectionRefused("required key metadata filter is unavailable")
         # A profile was REQUESTED but the filter cannot engage — the
         # child runs without the socket-family allowlist (AF_UNIX →
         # docker.sock on Landlock-only hosts), the io_uring/keyring/bpf
@@ -980,6 +1076,15 @@ def _make_seccomp_preexec(profile: str, block_udp: bool = False,
         num = lib.seccomp_syscall_resolve_name(name.encode("ascii"))
         return num  # negative means unknown on this arch; caller checks
 
+    if deny_metadata_mutation:
+        lib.seccomp_arch_native.restype = ctypes.c_uint32
+        lib.seccomp_arch_native.argtypes = []
+        metadata_rules = _key_metadata_rule_plan(_resolve, lib.seccomp_arch_native())
+    else:
+        metadata_rules = ()
+    metadata_numbers = frozenset(number for _name, number, _action in metadata_rules)
+    metadata_number_filter = _key_metadata_number_filter() if deny_metadata_mutation else None
+
     if profile == "rr":
         if unix_scope_export_sock is not None:
             raise ValueError("rr cannot use seccomp connection notification")
@@ -1018,6 +1123,8 @@ def _make_seccomp_preexec(profile: str, block_udp: bool = False,
             # arches rather than an error.
             audit_names += list(_OBSERVE_EXTRA_TRACE_SYSCALLS)
         audit_extra = [(name, _resolve(name)) for name in audit_names]
+        # Compare actual resolved identities, including any alias spelling.
+        audit_extra = _without_metadata_traces(audit_extra, metadata_numbers)
     resolved_blocks = [(name, _resolve(name)) for name in blocked_syscalls]
     ns_syscall_nums = None
     if block_ns_creation:
@@ -1181,6 +1288,12 @@ def _make_seccomp_preexec(profile: str, block_udp: bool = False,
             if rr_drop is not None:
                 rr_drop()
 
+            if metadata_number_filter is not None:
+                # This independent layer precedes the library filter. A
+                # failed installation aborts through the existing child fatal
+                # handler; there is no audit/profile downgrade or retry.
+                _install_key_metadata_number_filter(metadata_number_filter, _libc.prctl)
+
             ctx = lib.seccomp_init(_SCMP_ACT_ALLOW)
             if not ctx:
                 # Fail-closed: was a bare `return`, which let the child
@@ -1227,6 +1340,13 @@ def _make_seccomp_preexec(profile: str, block_udp: bool = False,
                 # blocklist becomes trace-observable. See the constant
                 # for the rationale + logging residual.
                 hard_deny = _SCMP_ACT_ERRNO(errno_eperm)
+
+                # Never turn these denies into audit/observe allow-and-log.
+                def add_metadata_rule(action, number):
+                    return lib.seccomp_rule_add_array(
+                        ctx, action, number, 0, ctypes.POINTER(_ScmpArgCmp)())
+
+                _add_key_metadata_rules(metadata_rules, add_metadata_rule)
 
                 for name, num in resolved_blocks:
                     if num < 0:

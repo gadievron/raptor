@@ -50,8 +50,10 @@ skipped — the per-ns mount already serves them.
 """
 
 import ctypes
+from errno import EACCES as _EACCES
 import os
 import re
+import sys
 import stat as stat_module
 import time
 from collections.abc import Iterable
@@ -339,7 +341,11 @@ def _is_wsl_host() -> bool:
 # its rationale, after the syscall-number guard above — E402 accepted.)
 import ctypes.util as _ctypes_util  # noqa: E402
 
-_libc = ctypes.CDLL(_ctypes_util.find_library("c"), use_errno=True)
+# Linux CPython already links libc into the process namespace. Resolve its
+# actual symbols there, avoiding find_library's ldconfig/compiler discovery
+# subprocesses during cold import. Other platforms retain their old resolver.
+_libc = ctypes.CDLL(None if sys.platform == "linux"
+                   else _ctypes_util.find_library("c"), use_errno=True)
 
 
 def _mount(source: str | None, target: str,
@@ -984,19 +990,22 @@ def _recursive_bind_system_ro(source: str, inside: str) -> None:
 
 def _bind_system_ro_dir(d: str, root: str, host_dir: str, inside: str,
                         etc_overlay,
-                        etc_has_missing_targets: bool) -> None:
+                        etc_has_missing_targets: bool,
+                        protected_key_view: bool = False) -> None:
     """Bind a system directory read-only, retaining locked child mounts.
 
     /etc keeps its bounded private-copy fallback. Other directories retry
     EINVAL with a recursive bind and mandatory recursive read-only sealing.
     """
     if d == "etc" and etc_has_missing_targets:
+        if protected_key_view:
+            raise OSError(_EACCES, "key protection refuses unverified system-directory copies")
         _mount_etc_tmpfs_copy(root, host_dir, inside, etc_overlay)
         return
     try:
         _mount(host_dir, inside, None, MS_BIND)
     except OSError as exc:
-        if exc.errno != _EINVAL:
+        if exc.errno != _EINVAL or protected_key_view:
             raise
         if d != "etc":
             _recursive_bind_system_ro(host_dir, inside)
@@ -1175,7 +1184,8 @@ def _protected_read_views(paths: Iterable[str],
     return tuple(sorted(visible))
 
 
-def _mask_protected_read_files(root: str, paths: Iterable[str]) -> None:
+def _mask_protected_read_files(root: str, paths: Iterable[str],
+                               *, required: bool = False) -> None:
     """Hide existing config contents in this private namespace only.
 
     An empty file is bound over each visible regular file. The mount point
@@ -1189,6 +1199,8 @@ def _mask_protected_read_files(root: str, paths: Iterable[str]) -> None:
         stub_fd = os.open(stub, os.O_CREAT | os.O_EXCL | os.O_RDONLY
                           | os.O_NOFOLLOW | os.O_CLOEXEC, 0o000)
     except OSError as exc:
+        if required:
+            raise
         warn_post_fork(
             b"sandbox: mount_ns: models config mask unavailable "
             b"(errno=%d); existing read policy retained\n" % (exc.errno or 0)
@@ -1203,6 +1215,8 @@ def _mask_protected_read_files(root: str, paths: Iterable[str]) -> None:
                 absent += 1
                 continue
             except OSError as exc:
+                if required:
+                    raise
                 unavailable += 1
                 warn_post_fork(
                     b"sandbox: mount_ns: models config mask target unavailable "
@@ -1215,8 +1229,12 @@ def _mask_protected_read_files(root: str, paths: Iterable[str]) -> None:
                            f"/proc/self/fd/{target_fd}", None, MS_BIND)
                     masked += 1
                 else:
+                    if required:
+                        raise OSError(_EACCES, "required credential mask target is not a regular file")
                     unavailable += 1
             except OSError as exc:
+                if required:
+                    raise
                 unavailable += 1
                 warn_post_fork(
                     b"sandbox: mount_ns: models config mask failed "
@@ -1253,7 +1271,8 @@ def setup_mount_ns(target: str | None, output: str | None,
                    require_target_ro: bool = False,
                    src_fds: dict[str, int] | None = None,
                    protected_read_paths: Iterable[str] | None = None,
-                   fresh_netns: bool = False) -> None:
+                   fresh_netns: bool = False,
+                   protected_key_view: bool = False) -> None:
     """Establish pivot_root'd tmpfs sandbox root.
 
     `fresh_netns`: the caller unshared a NEW network namespace for
@@ -1480,7 +1499,8 @@ def setup_mount_ns(target: str | None, output: str | None,
             continue
         inside = f"{root}/{d}"
         _bind_system_ro_dir(d, root, host_dir, inside, etc_overlay,
-                            _etc_has_missing_targets)
+                            _etc_has_missing_targets,
+                            protected_key_view=protected_key_view)
 
     # 5. /dev: minimal per-sandbox device set (see _mount_minimal_dev
     # — the former recursive host bind carried EVERY host node,
@@ -1510,6 +1530,8 @@ def setup_mount_ns(target: str | None, output: str | None,
                 b"(incl. NIC names/MACs) stays visible in the "
                 b"sandbox\n")
     if not _fresh_sys:
+        if protected_key_view:
+            raise OSError(_EACCES, "key protection requires fresh sysfs")
         _mount("/sys", f"{root}/sys", None, MS_BIND | MS_REC)
 
     # 6. /proc: bind host /proc. Fresh procfs would require a pid-ns
@@ -1877,7 +1899,7 @@ def setup_mount_ns(target: str | None, output: str | None,
                 # whole bind is writable by declaration, so carried
                 # submounts staying rw claims nothing the top mount
                 # doesn't already.
-                if bind_exc.errno != _EINVAL or not (rw_submounts_ok
+                if protected_key_view or bind_exc.errno != _EINVAL or not (rw_submounts_ok
                                                      or _extra_rw):
                     raise
                 _bind_pinned_source(path, inside, MS_BIND | MS_REC,
@@ -2455,6 +2477,7 @@ def setup_mount_ns(target: str | None, output: str | None,
                 _config_bindings.append((os.path.realpath(_config_source), _config_destination))
         _mask_protected_read_files(
             root, _protected_read_views(protected_read_paths, _config_bindings),
+            **({"required": True} if protected_key_view else {}),
         )
 
     # 9. pivot_root. put_old must be a directory INSIDE new_root.

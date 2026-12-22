@@ -350,16 +350,21 @@ def _warn_once_suspect_key(path: Path, reason: str, remedy: str) -> None:
     )
 
 
-def _read_existing_key(path: Path) -> bytes | mac_key.Refused | None:
+def _read_existing_key(path: Path, *, terminal_type=None, strict_io=False, probe_absence=False, descriptor_scope=None, require_single_link=False) -> bytes | mac_key.Refused | None:
     """Read an EXISTING key with the shared fd-fstat discipline
     (:func:`core.security.mac_key.read_existing_key`): refuse symlinks
     (O_NOFOLLOW + fstat on the opened inode), foreign owners, and any
     group/other permission bits."""
+    if terminal_type is None and not strict_io and not probe_absence and descriptor_scope is None and not require_single_link:
+        return mac_key.read_existing_key(
+            path, key_len=_KEY_LEN, warn=_warn_once_suspect_key)
     return mac_key.read_existing_key(
-        path, key_len=_KEY_LEN, warn=_warn_once_suspect_key)
+        path, key_len=_KEY_LEN, warn=_warn_once_suspect_key,
+        terminal_type=terminal_type, strict_io=strict_io, probe_absence=probe_absence,
+        descriptor_scope=descriptor_scope, require_single_link=require_single_link)
 
 
-def _load_or_create_key() -> bytes | None:
+def _legacy_load_or_create_key() -> bytes | None:
     """Read the key, lazily creating it (0700 dir, 0600 file, O_EXCL)
     if absent — the shared hardened discipline in
     :func:`core.security.mac_key.load_or_create_key`. Returns None
@@ -446,7 +451,7 @@ def _format_token(generation: int, mac_hex: str) -> str:
     return mac_hex if generation == 1 else f"g{generation}:{mac_hex}"
 
 
-def _mint(
+def _legacy_mint(
     row: dict, domain: bytes, generation: int | None = None,
 ) -> str | None:
     scope = _verification_context_if_present()
@@ -511,12 +516,13 @@ def _verify(row: dict, token: str | None, domain: bytes) -> bool:
         return False
 
 
-def mint_row(row: dict) -> str | None:
+def mint_row(row: dict, *, expected_data_home: Path | None = None) -> str | None:
     """Hex HMAC-SHA256 token over the row's canonical payload, or
     None when no usable key is available. Writers treat None as
     "persist unstamped" — the fold then withholds credit and the
     function resurfaces for re-review."""
-    return _mint(row, _JOURNAL_DOMAIN)
+    return (_mint(row, _JOURNAL_DOMAIN) if expected_data_home is None else
+            _mint(row, _JOURNAL_DOMAIN, expected_data_home=expected_data_home))
 
 
 def verify_row(row: dict, token: str | None) -> bool:
@@ -544,7 +550,8 @@ def _audit_domain(run_binding: str) -> bytes:
             + run_binding.encode("utf-8", "surrogatepass") + b"\x00")
 
 
-def mint_audit_log_row(row: dict, run_binding: str) -> str | None:
+def mint_audit_log_row(row: dict, run_binding: str, *,
+                       expected_data_home: Path | None = None) -> str | None:
     """Token for a ``.audit-log.jsonl`` row (the journal's sibling
     suppression lane): the resume path grants ``action=record`` /
     ``orchestrator_review`` rows review-SUPPRESSION authority, and the
@@ -554,7 +561,8 @@ def mint_audit_log_row(row: dict, run_binding: str) -> str | None:
     (:func:`audit_log_run_binding` — a row replayed from a sibling
     run's log must not verify). ``None`` = persist unstamped (the row
     keeps its telemetry value; it just never suppresses)."""
-    return _mint(row, _audit_domain(run_binding))
+    return (_mint(row, _audit_domain(run_binding)) if expected_data_home is None else
+            _mint(row, _audit_domain(run_binding), expected_data_home=expected_data_home))
 
 
 def verify_audit_log_row(
@@ -848,6 +856,7 @@ __all__ = [
 # not a Runtime/Scope issuer, writer fence, immutable-file or migration API.
 _EXISTING_VERIFICATION = _ExistingContextVar("original_journal_existing_key", default=None)
 _EXISTING_VERIFICATION_SEAL = object()
+_JOURNAL_MATERIAL = _ExistingContextVar("original_journal_material_use", default=None)
 _EXISTING_VERIFICATIONS: _existing_weakref.WeakSet = _existing_weakref.WeakSet()
 
 
@@ -901,6 +910,173 @@ def _finish_existing_verification(primary, faults, budget_type):
     raise BaseException.with_traceback(selected[0], selected[1]) from (primary[0] if primary else None)
 
 
+def _require_material_lease(lease, data_home, writer):
+    from core.security._journal_material_lock import JournalMaterialLock
+    if (type(lease) is not JournalMaterialLock
+            or lease._journal_task is not _existing_task()
+            or lease._root != os.fspath(data_home) or lease._writer is not writer
+            or lease._journal_environment != tuple(os.environ.get(n) for n in ("HOME", "XDG_DATA_HOME"))):
+        error = mac_key.ExistingKeyRefused("original material scope association changed")
+        if type(lease) is JournalMaterialLock:
+            lease._fail(error)
+        raise error
+    descriptor_scope = lease._journal_descriptor_scope
+    if descriptor_scope is not None:
+        descriptor_scope.require_active()
+    lease.require_current()
+
+
+def _invalidate_original_journal_child_contexts():
+    # Copied references only; registry owns all child OS closes. This does
+    # not erase Python/HMAC memory copied at fork or authenticate a caller.
+    _JOURNAL_MATERIAL.set(None)
+    _EXISTING_VERIFICATION.set(None)
+
+
+@_existing_contextmanager
+def _journal_material_use(
+    data_home, *, writer, protect_private_fds=False, borrowed_descriptor_scope=None,
+):
+    """One original material lease; strict selected paths also track FDs.
+
+    Original key retirement and allocator cleanup precede material unlock.
+    Artifact publication remains outside this scope. Fixed configuration
+    selection and retirement complete before entry to this material scope.
+    """
+    with mac_key._original_normal_custody():
+        if writer is True and mac_key._original_metadata_material_active():
+            raise mac_key.ParentDataExclusionRefused("metadata preparation cannot acquire writer material")
+        from core.llm.budget_errors import LLMBudgetExceededError
+        from core.security._retirement_exception import exception_state as _retirement_state
+        from core.startup._journal_initial_origin import require_initial_journal_origin
+        if protect_private_fds:
+            require_initial_journal_origin(data_home)
+        from core.security._journal_material_lock import JournalMaterialLock
+        from core.security._journal_refusal import (
+            JournalProtectionRefused, JournalProtectionCheckFailed,
+        )
+
+        if type(protect_private_fds) is not bool:
+            raise mac_key.ExistingKeyRefused("original descriptor policy required")
+        if borrowed_descriptor_scope is not None and not protect_private_fds:
+            raise mac_key.ExistingKeyRefused("borrowed descriptors require original selected custody")
+        current = _JOURNAL_MATERIAL.get()
+        if current is not None:
+            _require_material_lease(current, data_home, writer)
+            if (borrowed_descriptor_scope is not None
+                    and borrowed_descriptor_scope is not current._journal_descriptor_scope):
+                current._fail(mac_key.ExistingKeyRefused("borrowed original allocator changed"))
+            if protect_private_fds and current._journal_descriptor_scope is None:
+                current._fail(mac_key.ExistingKeyRefused("late descriptor protection upgrade refused"))
+            try:
+                yield current
+            except JournalProtectionCheckFailed as transport:
+                # Keep the original first failure in the lease while retaining
+                # typed transport across this nested owner boundary. Otherwise
+                # _fail could replace transport with a cached ordinary error.
+                try:
+                    current._fail(transport.original)
+                except BaseException as selected:
+                    if (_existing_protected(selected, LLMBudgetExceededError)
+                            or isinstance(selected, JournalProtectionRefused)):
+                        raise
+                    if selected is transport.original:
+                        raise transport
+                    raise JournalProtectionCheckFailed(selected) from None
+            except BaseException as error:
+                try:
+                    current._fail(error)
+                except BaseException:
+                    # Poison remains sticky, but a body Budget/interrupt is the
+                    # protected primary; a cached ordinary failure cannot replace
+                    # it before outer retirement has a chance to select priority.
+                    if _existing_protected(error, LLMBudgetExceededError):
+                        raise error
+                    raise
+            _require_material_lease(current, data_home, writer)
+            return
+        descriptor_scope = None
+        owns_descriptor_scope = False
+        allocation_partition = None
+        lease = None
+        primary = None
+        faults = []
+        token = None
+        try:
+            if protect_private_fds:
+                # Complete this dependency/hook BEFORE the first private FD.
+                # Supported import/fork/resource profile still needs qualification.
+                from core.security._journal_child_descriptors import DescriptorScope, active_scope
+                if borrowed_descriptor_scope is None:
+                    descriptor_scope = DescriptorScope()
+                    owns_descriptor_scope = True  # Retire partial entry too.
+                    descriptor_scope.enter()
+                else:
+                    if (type(borrowed_descriptor_scope) is not DescriptorScope
+                            or active_scope() is not borrowed_descriptor_scope):
+                        raise mac_key.ExistingKeyRefused("active original borrowed allocator required")
+                    borrowed_descriptor_scope.require_active()
+                    descriptor_scope = borrowed_descriptor_scope
+                    allocation_partition = descriptor_scope._begin_allocation_partition()
+                descriptor_scope.bind_child_invalidator(_invalidate_original_journal_child_contexts)
+            lease = (JournalMaterialLock(data_home, writer=writer) if descriptor_scope is None
+                     else JournalMaterialLock(data_home, writer=writer, descriptor_scope=descriptor_scope))
+            lease._journal_descriptor_scope = descriptor_scope
+            lease._journal_task = _existing_task()
+            lease._journal_environment = tuple(os.environ.get(n) for n in ("HOME", "XDG_DATA_HOME"))
+            lease.acquire()
+            token = _JOURNAL_MATERIAL.set(lease)
+            _require_material_lease(lease, data_home, writer)
+            yield lease
+        except BaseException as error:
+            primary = error
+        if lease is not None:
+            try:
+                _require_material_lease(lease, data_home, writer)
+            except BaseException as error:
+                faults.append(error)
+        if token is not None:
+            try:
+                _JOURNAL_MATERIAL.reset(token)
+            except BaseException as error:
+                faults.append(error)
+        if descriptor_scope is not None and (owns_descriptor_scope or allocation_partition is not None):
+            try:
+                # A borrowed registry also owns an OUTER artifact token. Retire
+                # only this reader's new allocator positives before unlock.
+                errors = (descriptor_scope.flush_unadopted() if owns_descriptor_scope
+                          else allocation_partition.flush_unadopted())
+                if type(errors) is not list or any(not isinstance(e, BaseException) for e in errors):
+                    raise mac_key.ExistingKeyRefused("invalid allocator retirement acknowledgement")
+                faults.extend(errors)
+            except BaseException as error:
+                faults.append(error)
+        if lease is not None:
+            try:
+                errors = lease.close_owned()
+                if type(errors) is not list or any(not isinstance(e, BaseException) for e in errors):
+                    raise mac_key.ExistingKeyRefused("invalid material retirement acknowledgement")
+                faults.extend(errors)
+            except BaseException as error:
+                faults.append(error)
+        if descriptor_scope is not None and (owns_descriptor_scope or allocation_partition is not None):
+            try:
+                # Lease consumers have retired. A borrowed partition checks only
+                # its new records, leaving the original outer scope/FD active.
+                errors = (descriptor_scope.retire() if owns_descriptor_scope
+                          else allocation_partition.finish())
+                if type(errors) is not list or any(not isinstance(e, BaseException) for e in errors):
+                    raise mac_key.ExistingKeyRefused("invalid descriptor retirement acknowledgement")
+                faults.extend(errors)
+            except BaseException as error:
+                faults.append(error)
+        # Hold raw errors until every key/context/lease retirement was attempted.
+        # Metadata capture cannot prevent a later cleanup attempt.
+        primary_state = None if primary is None else _retirement_state(primary)
+        fault_states = [_retirement_state(error) for error in faults]
+        _finish_existing_verification(primary_state, fault_states, LLMBudgetExceededError)
+
+
 class _ExistingJournalVerification:
     """Process/thread/task-local original reader custody; never public DATA.
 
@@ -931,6 +1107,7 @@ class _ExistingJournalVerification:
         self._thread = _existing_threading.get_ident()
         self._task = _existing_task()
         self._budget_type = budget_type
+        self._material_lease = _JOURNAL_MATERIAL.get()
         self._key = None
         self._failure = None
         self._state = "new"
@@ -942,11 +1119,22 @@ class _ExistingJournalVerification:
         if self._failure is None:
             self._failure = error
         self._state = "faulted"
+        # Keep the sticky first failure, while propagating a new protected
+        # body error as the primary for the outer all-retirement selector.
+        if _existing_protected(error, self._budget_type):
+            raise error
         raise self._failure
 
     def _acquire(self):
         # Retain the original object BEFORE its acquisition can fail.
-        self._key = mac_key.prepare_existing_key(self._path, key_len=_KEY_LEN)
+        lease = self._material_lease
+        descriptor_scope = None
+        if lease is not None:
+            _require_material_lease(lease, self._data_home, False)
+            descriptor_scope = lease._journal_descriptor_scope
+        self._key = (mac_key.prepare_existing_key(self._path, key_len=_KEY_LEN)
+                     if descriptor_scope is None else mac_key.prepare_existing_key(
+                         self._path, key_len=_KEY_LEN, descriptor_scope=descriptor_scope))
         if not mac_key.is_original_existing_key(self._key):
             self._fail(mac_key.ExistingKeyRefused("original existing-key handle required"))
         if self._key.acquire() is not None:
@@ -962,6 +1150,12 @@ class _ExistingJournalVerification:
                     or _existing_threading.get_ident() != self._thread
                     or _existing_task() is not self._task):
                 raise mac_key.ExistingKeyRefused("original journal scope is not current")
+            if self._material_lease is not None:
+                _require_material_lease(self._material_lease, self._data_home, False)
+                if _JOURNAL_MATERIAL.get() is not self._material_lease:
+                    raise mac_key.ExistingKeyRefused("original material scope association changed")
+            elif _JOURNAL_MATERIAL.get() is not None:
+                raise mac_key.ExistingKeyRefused("late material protection upgrade refused")
             if self._failure is not None:
                 raise self._failure
             if (_existing_environment() != self._environment or _key_path() != self._path
@@ -1054,7 +1248,51 @@ def require_existing_key_verification(*, out_dir):
 
 
 @_existing_contextmanager
-def existing_key_verification(*, expected_data_home, out_dir):
+def existing_key_verification(
+    *, expected_data_home, out_dir, require_material_custody=False, descriptor_scope=None,
+):
+    """Preserve unselected observer compatibility; strict selection joins custody.
+
+    False adds no sidecar or native-hook requirement on any platform. True is
+    an operation request only: a genuine original initial selection must exist,
+    and material/descriptor admission still may refuse. This is not launch or
+    final-policy authority, a caller-supplied receipt, or an activation switch.
+    """
+    if type(require_material_custody) is not bool:
+        raise mac_key.ExistingKeyRefused("original material operation mode required")
+    if descriptor_scope is not None and not require_material_custody:
+        raise mac_key.ExistingKeyRefused("borrowed registry requires original material custody")
+    if not require_material_custody:
+        with _existing_key_verification_body(
+            expected_data_home=expected_data_home, out_dir=out_dir,
+        ) as value:
+            yield value
+        return
+    from core.security._journal_refusal import original_journal_protection_check
+    from core.startup._journal_initial_origin import require_initial_journal_origin
+    # Transport wraps the whole original protection scope, including entry
+    # and all retirement; environmental launch/fallback is not executed here.
+    with original_journal_protection_check():
+        require_initial_journal_origin(expected_data_home)
+        with mac_key._original_normal_custody(), mac_key._original_parent_data_exclusion():
+            current = _verification_context_if_present()
+            if current is not None and current._material_lease is None:
+                current._fail(mac_key.ExistingKeyRefused("late material protection upgrade refused"))
+            material_context = (_journal_material_use(
+                expected_data_home, writer=False, protect_private_fds=True,
+            ) if descriptor_scope is None else _journal_material_use(
+                expected_data_home, writer=False, protect_private_fds=True,
+                borrowed_descriptor_scope=descriptor_scope,
+            ))
+            with material_context:
+                with _existing_key_verification_body(
+                    expected_data_home=expected_data_home, out_dir=out_dir,
+                ) as value:
+                    yield value
+
+
+@_existing_contextmanager
+def _existing_key_verification_body(*, expected_data_home, out_dir):
     """One existing-only owning scope; nested fixed readers borrow SAME key.
 
     The caller must independently select a legitimate original key/environment
@@ -1073,6 +1311,7 @@ def existing_key_verification(*, expected_data_home, out_dir):
     # Exact original terminal type, loaded before any descriptor acquisition.
     # No LLMClient/provider construction or message-based classification.
     from core.llm.budget_errors import LLMBudgetExceededError
+    from core.security._retirement_exception import exception_state as _retirement_state
     value = _ExistingJournalVerification(
         _EXISTING_VERIFICATION_SEAL, expected_data_home, out_dir, LLMBudgetExceededError)
     token = None
@@ -1087,14 +1326,14 @@ def existing_key_verification(*, expected_data_home, out_dir):
             value._fail(mac_key.ExistingKeyRefused("invalid journal scope acknowledgement"))
         yield value
     except BaseException as error:
-        primary = (error, error.__traceback__)
+        primary = error
 
     if value._state in ("active", "faulted"):
         try:
             if value.require_current() is not None:
                 value._fail(mac_key.ExistingKeyRefused("invalid journal scope acknowledgement"))
         except BaseException as error:
-            faults.append((error, error.__traceback__))
+            faults.append(error)
     # Close known owned resources and restore context independently, even if
     # one step fails. A close-after-effect fault is UNKNOWN, never retried.
     value._state = "closed"
@@ -1104,14 +1343,17 @@ def existing_key_verification(*, expected_data_home, out_dir):
             errors = value._key.close_owned()
             if type(errors) is not list or any(not isinstance(e, BaseException) for e in errors):
                 raise mac_key.ExistingKeyRefused("invalid original key cleanup result")
-            faults.extend((error, error.__traceback__) for error in errors)
+            faults.extend(errors)
         except BaseException as error:
-            faults.append((error, error.__traceback__))
+            faults.append(error)
     if token is not None:
         try:
             _EXISTING_VERIFICATION.reset(token)
         except BaseException as error:
-            faults.append((error, error.__traceback__))
+            faults.append(error)
+    # Capture builtin exception metadata only after every local retirement attempt.
+    primary = _retirement_state(primary) if primary is not None else None
+    faults = [_retirement_state(error) for error in faults]
     _finish_existing_verification(primary, faults, LLMBudgetExceededError)
 
 
@@ -1141,3 +1383,128 @@ def verify_ordinary_commit(row, token, run_binding):
         return _verify(row, token, _ordinary_commit_domain(run_binding))
     except (TypeError, ValueError):
         return False
+
+
+def _material_data_home(expected_data_home):
+    if expected_data_home is None:
+        return _key_path().parent.parent
+    raw = os.fspath(expected_data_home)
+    if (type(raw) is not str or not raw.startswith("/") or raw == "/"
+            or "\x00" in raw or any(p in ("", ".", "..") for p in raw.split("/")[1:])):
+        raise mac_key.ExistingKeyRefused("explicit selected journal data root required")
+    environment = _existing_environment()
+    if any("\x00" in value for value in environment) or environment[1] != raw:
+        raise mac_key.ExistingKeyRefused("selected journal root and explicit environment disagree")
+    return Path(raw)
+
+
+def _load_or_create_key_body(*, expected_data_home: Path | None = None) -> bytes | None:
+    """Read the key, lazily creating it (0700 dir, 0600 file, O_EXCL)
+    if absent — the shared hardened discipline in
+    :func:`core.security.mac_key.load_or_create_key`. Returns None
+    when a key file exists but is unusable — the suspect key is never
+    used, never replaced. The creation-race loser polls through the
+    winner's create-to-write window instead of mis-flagging the
+    mid-write key as suspect (which left the loser's rows unstamped —
+    demoted to the no-reuse tier — under a false suspect-key
+    warning)."""
+    scope = _verification_context_if_present()
+    if scope is not None:
+        scope._fail(mac_key.ExistingKeyRefused("verification scope cannot load or create keys"))
+    if expected_data_home is None:
+        return mac_key.load_or_create_key(
+            _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
+            read_existing=_read_existing_key)
+    # This PATH is caller-owned selection, not an issuer capability. The
+    # actual first-party selector/dispatch must supply it before request DATA.
+    raw = os.fspath(expected_data_home)
+    if (type(raw) is not str or not raw.startswith("/") or raw == "/"
+            or "\x00" in raw or any(part in ("", ".", "..") for part in raw.split("/")[1:])):
+        raise mac_key.ExistingKeyRefused("explicit selected journal data root required")
+    environment = _existing_environment()
+    if any("\x00" in value for value in environment) or environment[1] != raw:
+        raise mac_key.ExistingKeyRefused("selected journal root and explicit environment disagree")
+    # Pass the fixed selected path into the actual original loader. Even a
+    # later ambient change cannot select another key during this operation.
+    from core.llm.budget_errors import LLMBudgetExceededError
+
+    _require_material_lease(_JOURNAL_MATERIAL.get(), Path(raw), True)
+    descriptor_scope = _JOURNAL_MATERIAL.get()._journal_descriptor_scope
+
+    # Use the actual original strict reader rather than an opaque callback.
+    # Its same-FD gate remains usable for a pre-enrolled object after sealing;
+    # malformed existing material refuses before any creator attempt.
+    key = mac_key.load_or_create_key(
+        Path(raw) / "raptor" / "journal-mac.key", key_len=_KEY_LEN,
+        warn=_warn_once_suspect_key,
+        terminal_type=LLMBudgetExceededError, cooperative_material=True,
+        descriptor_scope=descriptor_scope)
+    if _existing_environment() != environment:
+        raise mac_key.ExistingKeyRefused("journal environment changed during material operation")
+    if type(key) is not bytes or len(key) != _KEY_LEN:
+        raise mac_key.ExistingKeyRefused("selected journal key unavailable; no unstamped fallback")
+    return key
+
+
+def _load_or_create_key(*, expected_data_home: Path | None = None) -> bytes | None:
+    if expected_data_home is None:
+        mac_key._require_explicit_original_descriptor_scope(None)
+    material = _JOURNAL_MATERIAL.get()
+    if (expected_data_home is None and material is not None
+            and material._journal_descriptor_scope is not None):
+        material._fail(mac_key.ExistingKeyRefused("ambient key operation inside selected custody refused"))
+    scope = _verification_context_if_present()
+    if scope is not None:
+        scope._fail(mac_key.ExistingKeyRefused("verification scope cannot load or create keys"))
+    if expected_data_home is None:
+        if _existing_sys.platform != "linux":
+            return _legacy_load_or_create_key()
+        from core.security._journal_material_lock import JournalMaterialLockRefused
+        from core.security.file_policy import FilePermissionRefused
+        try:
+            with _journal_material_use(_material_data_home(None), writer=True):
+                return _legacy_load_or_create_key()
+        except (OSError, JournalMaterialLockRefused, FilePermissionRefused):
+            return None
+    from core.security._journal_refusal import original_journal_protection_check
+    with original_journal_protection_check():
+        with _journal_material_use(
+            _material_data_home(expected_data_home), writer=True, protect_private_fds=True,
+        ):
+            return _load_or_create_key_body(expected_data_home=expected_data_home)
+
+
+def _mint(row: dict, domain: bytes, generation: int | None = None,
+          *, expected_data_home: Path | None = None) -> str | None:
+    if expected_data_home is None:
+        mac_key._require_explicit_original_descriptor_scope(None)
+    material = _JOURNAL_MATERIAL.get()
+    if (expected_data_home is None and material is not None
+            and material._journal_descriptor_scope is not None):
+        material._fail(mac_key.ExistingKeyRefused("ambient mint inside selected custody refused"))
+    scope = _verification_context_if_present()
+    if scope is not None:
+        scope._fail(mac_key.ExistingKeyRefused("verification scope cannot mint"))
+    if expected_data_home is None:
+        if _existing_sys.platform != "linux":
+            return _legacy_mint(row, domain, generation)
+        from core.security._journal_material_lock import JournalMaterialLockRefused
+        from core.security.file_policy import FilePermissionRefused
+        try:
+            with _journal_material_use(_material_data_home(None), writer=True):
+                return _legacy_mint(row, domain, generation)
+        except (OSError, JournalMaterialLockRefused, FilePermissionRefused):
+            return None
+    from core.security._journal_refusal import original_journal_protection_check
+    with original_journal_protection_check():
+        with _journal_material_use(
+            _material_data_home(expected_data_home), writer=True, protect_private_fds=True,
+        ):
+            gen = GENERATION_CURRENT if generation is None else generation
+            key = _load_or_create_key(expected_data_home=expected_data_home)
+            if type(key) is not bytes or len(key) != _KEY_LEN:
+                raise mac_key.ExistingKeyRefused("selected original mint requires usable key")
+            mac_hex = hmac.new(
+                key, _mac_message(row_sha256(row), domain, gen), hashlib.sha256,
+            ).hexdigest()
+            return _format_token(gen, mac_hex)

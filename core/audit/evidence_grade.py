@@ -22,6 +22,9 @@ import importlib
 from dataclasses import dataclass
 from typing import Any
 
+from core.llm.budget_errors import LLMBudgetExceededError
+from core.security._journal_refusal import JournalProtectionRefused
+
 from .smt_evidence import LEGACY_GUARD_MODEL_NAMESPACES
 
 
@@ -513,6 +516,8 @@ def _is_detection_variant(part: str) -> bool:
     if classify is not None:
         try:
             return bool(classify(part))
+        except (LLMBudgetExceededError, JournalProtectionRefused):
+            raise
         except Exception:  # noqa: BLE001 — fall back to string heuristics
             pass
     # String-heuristic fallback for hosts where a channel module is

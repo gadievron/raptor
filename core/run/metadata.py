@@ -3128,7 +3128,7 @@ def tracked_run(output_dir: Path, command: str,
 
 
 def load_run_metadata(
-    run_dir: Path, *, strict: bool = False,
+    run_dir: Path, *, strict: bool = False, original_record_out: Path | None = None,
 ) -> dict[str, Any] | None:
     """Load .raptor-run.json from a run directory. Returns None if missing.
 
@@ -3152,9 +3152,15 @@ def load_run_metadata(
     for consumers that must distinguish legacy absence from tamper.
     """
     path = Path(run_dir) / RUN_METADATA_FILE
-    meta = load_json(path, strict=strict,
-                     max_bytes=RUN_METADATA_MAX_BYTES,
-                     follow_symlinks=False)
+    if original_record_out is None:
+        meta = load_json(path, strict=strict,
+                         max_bytes=RUN_METADATA_MAX_BYTES,
+                         follow_symlinks=False)
+    else:
+        meta = load_json(path, strict=strict,
+                         max_bytes=RUN_METADATA_MAX_BYTES,
+                         follow_symlinks=False,
+                         original_record_out=original_record_out)
     if meta is None or isinstance(meta, dict):
         return meta
     if strict:
@@ -3163,7 +3169,9 @@ def load_run_metadata(
     return None
 
 
-def corroborate_target_path(run_dir: Path, candidate) -> str | None:
+def corroborate_target_path(
+    run_dir: Path, candidate, *, original_record_out: Path | None = None,
+) -> str | None:
     """Check a recovered target path against the run's sealed metadata.
 
     Tools that lose the operator-supplied ``--target`` recover it from
@@ -3191,12 +3199,21 @@ def corroborate_target_path(run_dir: Path, candidate) -> str | None:
     """
     if not candidate:
         return None
-    meta = load_run_metadata(Path(run_dir))
+    if original_record_out is None:
+        meta = load_run_metadata(Path(run_dir))
+    else:
+        meta = load_run_metadata(Path(run_dir), strict=True,
+                                 original_record_out=original_record_out)
     sealed = (meta or {}).get("target_path")
     if not sealed or not isinstance(sealed, str):
         return None
     from core.run.resume_state_provenance import verified_target_path
-    if verified_target_path(meta or {}, Path(run_dir)) is None:
+    if original_record_out is None:
+        verified = verified_target_path(meta or {}, Path(run_dir))
+    else:
+        verified = verified_target_path(meta or {}, Path(run_dir),
+                                        original_record_out=original_record_out)
+    if verified is None:
         from core.security.log_sanitisation import sanitise_for_terminal
         return (
             f"the target_path sealed in {RUN_METADATA_FILE} "
@@ -3209,6 +3226,8 @@ def corroborate_target_path(run_dir: Path, candidate) -> str | None:
         if Path(sealed).resolve() == Path(candidate).resolve():
             return None
     except OSError:
+        if original_record_out is not None:
+            raise
         return None
     # The mismatch text is printed by every consumer shim (the 11
     # enrich/normalize/cpg-cache scripts) — and ``candidate`` is the

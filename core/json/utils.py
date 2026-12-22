@@ -219,6 +219,7 @@ def _read_text_gated(
     max_bytes: int | None,
     *,
     follow_symlinks: bool = True,
+    descriptor_validator=None,
 ) -> str:
     """Open-then-fstat read for :func:`load_json`.
 
@@ -235,9 +236,12 @@ def _read_text_gated(
     final-component symlink with ``ELOOP`` (an ``OSError``, so it
     rides the same strict/lenient contract).
     """
+    descriptor_options = ({} if descriptor_validator is None else
+                          {"descriptor_validator": descriptor_validator})
     return _read_text_gated_impl(
         p, max_bytes, follow_symlinks=follow_symlinks,
         budget_error=JsonBudgetExceededError,
+        **descriptor_options,
     )
 
 
@@ -248,8 +252,20 @@ def load_json(
     allow_non_finite: bool = False,
     max_bytes: int | None | _DefaultBudget = _USE_DEFAULT_BUDGET,
     follow_symlinks: bool = True,
+    original_record_out: Path | None = None,
+    original_record_required: bool = False,
 ) -> Any | None:
     r"""Load a JSON file.
+
+    ``original_record_out`` is an internal strict-record run binding, not
+    authority supplied by metadata. ``original_record_required`` carries an
+    already observed selected file: disappearance then raises rather than
+    becoming optional absence. It has no effect on unowned callers.
+    Its actual original scope admits the
+    opened file before payload; read/custody/retirement faults propagate even
+    with strict=False. Parsing/BOM policy remains below. Only finite original
+    metadata schema budgets up to256MiB are supported by that path. Its
+    oversize/custody/read/retirement refusal propagates even with strict=False.
 
     Returns None if the file does not exist. If the file exists but is
     malformed or unreadable, behaviour depends on ``strict``:
@@ -296,7 +312,7 @@ def load_json(
     (``strict=True`` raises the ``OSError``, ``strict=False`` warns
     and returns ``None``). For trust-bearing files that are always
     written as regular files — a link in their place is a plant, not
-    a configuration. The existence precheck still resolves links, so
+    a configuration. The legacy (unowned) existence precheck still resolves links, so
     a DANGLING final-component link reads as "missing" (``None`` in
     both modes). Default ``True``: config loaders legitimately read
     through links.
@@ -309,10 +325,45 @@ def load_json(
     """
     if isinstance(max_bytes, _DefaultBudget):
         max_bytes = DEFAULT_JSON_MAX_BYTES
+    if original_record_out is not None:
+        # A run binding is not caller-issued authority: require the actual
+        # live original verification scope even for optional absence.
+        from core.audit._record_input import _original_input_owner
+        _original_input_owner(original_record_out)
     p = Path(path)
-    if not p.exists():
-        return None
+    if original_record_out is None:
+        if not p.exists():
+            return None
+    else:
+        from core.audit._record_input import original_record_path_status
+        if type(original_record_required) is not bool:
+            raise ValueError("original metadata presence policy must be a bool")
+        if not original_record_required and original_record_path_status(
+                p, out_dir=original_record_out,
+                follow_symlinks=follow_symlinks) is None:
+            return None
     parse_constant = None if allow_non_finite else _reject_non_finite
+    if original_record_out is not None:
+        from core.audit._record_input import read_original_record_bytes
+        # Native/custody/read/retirement failures stay OUTSIDE the lenient
+        # parse boundary. They must not become absent optional metadata.
+        raw = read_original_record_bytes(
+            p, out_dir=original_record_out, max_bytes=max_bytes,
+            nofollow=not follow_symlinks,
+        )
+        if strict:
+            return _loads(
+                raw.decode("utf-8-sig"), parse_constant=parse_constant,
+                allow_non_finite=allow_non_finite,
+            )
+        try:
+            return _loads(
+                raw.decode("utf-8-sig"), parse_constant=parse_constant,
+                allow_non_finite=allow_non_finite,
+            )
+        except (json.JSONDecodeError, ValueError, RecursionError) as e:
+            logger.warning("load_json: failed to parse %s: %s", p, e)
+            return None
     if strict:
         return _loads(
             _read_text_gated(p, max_bytes, follow_symlinks=follow_symlinks),
@@ -472,6 +523,7 @@ def load_json_with_comments(
     *,
     max_bytes: int | None | _DefaultBudget = _USE_DEFAULT_BUDGET,
     object_pairs_hook=None,
+    _descriptor_validator=None,
 ) -> Any | None:
     """Load a JSON file that may contain ``//`` or ``#`` comments.
 
@@ -520,7 +572,9 @@ def load_json_with_comments(
         # editors). Its ValueError/OSError refusals land in the
         # warn-and-return-None handler below — the same contract as
         # a parse failure, which every caller already tolerates.
-        text = _read_text_gated(p, max_bytes)
+        descriptor_options = ({} if _descriptor_validator is None else
+                              {"descriptor_validator": _descriptor_validator})
+        text = _read_text_gated(p, max_bytes, **descriptor_options)
         stripped = _strip_json_comments(text)
         if not stripped.strip():
             return None
@@ -832,6 +886,7 @@ def save_json(
     *,
     sort_keys: bool = False,
     stream: bool = False,
+    _descriptor_scope=None,
 ) -> None:
     """Save data as pretty-printed JSON. Handles Path/datetime serialization.
 
@@ -866,11 +921,13 @@ def save_json(
               lanes use :func:`dumps_canonical`. Str-keyed objects
               only (see the same caveat on :func:`dumps_artifact`).
     """
+    descriptor_options = ({} if _descriptor_scope is None else
+                          {"_descriptor_scope": _descriptor_scope})
     if stream:
         from core.atomic_fs import write_bytes_atomically
         write_bytes_atomically(
             path, _json_chunks(data, sort_keys=sort_keys), mode=mode,
-            tmp_prefix=".~savejson-",
+            tmp_prefix=".~savejson-", **descriptor_options,
         )
         return
     if _orjson is not None:
@@ -888,7 +945,7 @@ def save_json(
             content = _stdlib_artifact_dumps(data, sort_keys=sort_keys)
     else:
         content = _stdlib_artifact_dumps(data, sort_keys=sort_keys)
-    write_text_atomically(path, content, mode=mode, tmp_prefix=".~savejson-")
+    write_text_atomically(path, content, mode=mode, tmp_prefix=".~savejson-", **descriptor_options)
 
 
 def _stdlib_artifact_dumps(data: Any, *, sort_keys: bool) -> str:

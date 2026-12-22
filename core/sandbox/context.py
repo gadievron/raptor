@@ -30,6 +30,17 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from core.security.log_sanitisation import sanitise_exception_message, sanitise_for_terminal
+from core.security._journal_refusal import JournalProtectionRefused as _JournalProtectionRefused
+from core.llm.budget_errors import LLMBudgetExceededError as _OriginalBudgetExceededError
+from core.security._journal_native_route import (
+    original_context_preparation as _original_context_preparation,
+    enter_original_context_one_shot as _enter_original_context_one_shot,
+    enter_original_context_construction as _enter_original_context_construction,
+    enter_original_context_call as _enter_original_context_call,
+    enter_original_context_native_dispatch as _enter_original_context_native_dispatch,
+    enter_original_context_floor_dispatch as _enter_original_context_floor_dispatch,
+    enter_original_context_floor_execution as _enter_original_context_floor_execution,
+)
 
 from . import landlock as _landlock
 from . import probes as _probes
@@ -2290,6 +2301,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
     (Complete member list, kept in sync with profiles.PROFILES — the
     operator-facing help in cli.py derives from the same table.)
     """
+    _original_native_context = _enter_original_context_construction()
     from .job_budget import Budget as _JobBudget
     try:
         _budget_spec = _JobBudget.parse(job_budget)
@@ -3081,7 +3093,16 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
     # module reads them uniformly. Truthy check on target/output
     # matches the rest of the module — empty string / empty list are
     # treated consistently as "not provided".
-    if sys.platform == "darwin":
+    if _original_native_context:
+        if (sys.platform != "linux" or effectively_disabled or profile != "full"
+                or restrict_reads is not True or not target or not output
+                or rootfs is not None or seccomp_profile != "full"):
+            raise _JournalProtectionRefused("selected context resolved an unsupported backend")
+        # Attempt ONLY original native setup; compatibility-probe answers are
+        # not capabilities. Mandatory actual child results decide completion.
+        use_sandbox = use_mount = True
+        use_seatbelt = False
+    elif sys.platform == "darwin":
         use_sandbox = not effectively_disabled and check_seatbelt_available()
         use_mount = False
         use_seatbelt = use_sandbox
@@ -3792,9 +3813,15 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
     def _restricted_read_allowlist() -> list[str]:
         paths = [
             "/usr", "/lib", "/lib64", "/bin", "/sbin",
-            "/etc", "/proc", "/sys",
+            "/etc",
         ]
-        if omit_proc_reads:
+        if not _original_native_context:
+            paths.extend(("/proc", "/sys"))
+        # Selected native setup builds fresh private procfs/sysfs itself.
+        # Never turn ambient defaults into binds of the parent's pseudo-FS.
+        # Explicit caller paths below remain subject to actual FD admission;
+        # no caller-requested path is silently discarded.
+        if omit_proc_reads and "/proc" in paths:
             paths.remove("/proc")
         if omit_etc_reads:
             # Swap the wholesale /etc grant for the loader/TLS minimum.
@@ -3996,9 +4023,11 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
     # legacy lane could not take them because its own `unshare`
     # bootstrap ran under the filter — the documented residual that
     # died with the lane.)
-    preexec_ns_blocked = _make_preexec_fn(
+    # Plain preexec/fallback is forbidden to selected execution. Do not build
+    # its unused filter or run that forbidden lane's compatibility probes.
+    preexec_ns_blocked = (None if _original_native_context else _make_preexec_fn(
         effective_limits, seccomp_block_ns_creation=True,
-        **_preexec_build_kwargs)
+        **_preexec_build_kwargs))
 
     # Host-fingerprint persona — opt-in. Built once per sandbox() context
     # and reused across every run() call inside it. Cleanup happens in
@@ -4154,6 +4183,9 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                     files.close()
         return owned
 
+    from core.security._journal_native_route import guard_original_context_call as _guard_key_launch
+
+    @_guard_key_launch
     @_own_input_spools
     def run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
         """Run a command inside the sandbox namespace defined by the enclosing
@@ -4177,10 +4209,29 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         path, or pass allow_path_divergence=True to state that the
         child SHOULD resolve the name against its own PATH.
         """
+        _enter_original_context_call()
         from core.config import RaptorConfig
         _job_controller = kwargs.pop('_job_controller', None)
         _execution_invocation = kwargs.pop('_execution_invocation', None)
         _input_spool_files = kwargs.pop('_input_spool_files')
+
+        # A registered live key is parent authority, never a caller-declared
+        # capability grant. Do this before output/input preparation or any
+        # dispatch whose environmental fallback could otherwise export it.
+        from ._protected_paths import prepare_key_descriptor_exclusion
+        from core.security.mac_key import ExistingKeyRefused
+        try:
+            _key_launch_exclusions = prepare_key_descriptor_exclusion(kwargs)
+        except (ExistingKeyRefused, OSError) as error:
+            raise _errors.SandboxSetupError(
+                "live key custody could not be admitted for child execution"
+            ) from error
+        if _key_launch_exclusions and (
+                not restrict_reads or effectively_disabled
+                or not use_sandbox or sys.platform != "linux"):
+            raise _errors.SandboxSetupError(
+                "live key custody requires an enforced read-restricted backend"
+            )
 
         _validate_output_redirections(kwargs)
 
@@ -4340,7 +4391,10 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # blocklist is belt-and-braces on the os.environ →
         # get_safe_env path (see core/config.py); the caller path
         # is "you know what you're doing".
-        strict_env = kwargs.pop("strict_env", False) or seccomp_profile == "rr"
+        # Selected native policy already requires credential filtering; keep
+        # original preparation and diagnostics on that same nonwaivable mode.
+        strict_env = (kwargs.pop("strict_env", False) or seccomp_profile == "rr"
+                      or _original_native_context)
         # allow_path_divergence: opt-out for the PATH-divergence gate
         # below. Default False — a bare command that resolves to a
         # DIFFERENT binary inside the sandbox than in the caller's
@@ -4441,7 +4495,10 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 raise _errors.SandboxSetupError("rr requires private PID and network namespaces")
             kwargs["start_new_session"] = True
             _rfp_kwarg = True
-        _require_fresh_procfs = bool(_rfp_kwarg)
+        # Native protected-key setup forces fresh procfs. Carry that actual
+        # contract into floor/posture bookkeeping, never run the optional
+        # compatibility probe after a mandatory successful native result.
+        _require_fresh_procfs = bool(_rfp_kwarg) or _original_native_context
 
         # ---- containment-floor contract, side 1: entry-time check ----
         # The caller's requirement is stated ONCE as a floor
@@ -4762,7 +4819,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                 # with the HOST process table visible behind nothing
                 # louder than a once-per-process warning.
                 _intended = _tiers.ContainmentTier.LANDLOCK_ONLY
-            elif use_mount and _mount_ns_avail():
+            elif use_mount and (_original_native_context or _mount_ns_avail()):
                 # The mount tiers need BOTH availability views to
                 # agree: `use_mount` (the capability probe) AND
                 # mount_ns_available() (the spawn-backend probe that
@@ -4856,6 +4913,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
             # no sandbox — refusing it would only remove the escape
             # this message names). Inert off-WSL1: two cached boolean
             # probes, fail-toward-False.
+            _enter_original_context_floor_dispatch()
             if not effectively_disabled:
                 _wsl_m = _startup_wsl()
                 if _wsl_m is not None and _wsl_m.is_wsl1():
@@ -4983,6 +5041,8 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                     [0, 1, 2, *(kwargs.get('pass_fds') or []),
                      *(kwargs.get(k) for k in ('stdin', 'stdout', 'stderr'))],
                 )
+            if _original_native_context:
+                _enter_original_context_floor_execution()
             _executed = executor()
             if _max_capture_bytes is not None:
                 # Result-size clamp for the lanes whose capture is not
@@ -5725,6 +5785,9 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                     raise TypeError(msg_0)
                 _audit = _fd_policy_problem(fd)
                 if _audit:
+                    if _key_launch_exclusions:
+                        raise _errors.SandboxSetupError(
+                            "live key custody cannot waive an out-of-policy descriptor")
                     _problem, _waivable = _audit
                     if not _waivable:
                         msg_0 = (
@@ -5776,6 +5839,9 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                     )
                 _stdin_audit = _fd_policy_problem(_stdin_audit_fd)
                 if _stdin_audit:
+                    if _key_launch_exclusions:
+                        raise _errors.SandboxSetupError(
+                            "live key custody cannot waive out-of-policy stdin")
                     _stdin_problem, _stdin_waivable = _stdin_audit
                     if not _stdin_waivable:
                         raise TypeError(
@@ -5923,7 +5989,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
         # downgrade; the operator picks `--sandbox network-only`/
         # `none`. The mount-ns layer is additionally gated by
         # check_mount_available() upstream.
-        if need_unshare:
+        if need_unshare and not _original_native_context:
             from .errors import SandboxSetupError
             from .probes import (
                 ENGAGE_FAIL_INSTRUCTIONS,
@@ -6669,7 +6735,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                             "(kernel.unprivileged_userns_clone, AppArmor "
                             "userns restrictions) and uidmap tooling.",
                         )
-                    if _spawn_mod.mount_ns_available():
+                    if _original_native_context or _spawn_mod.mount_ns_available():
                         # Union readable_paths + tool_paths into the
                         # single readable_paths list _spawn forwards as
                         # mount-ns extra_ro_paths. tool_paths is just a
@@ -6807,6 +6873,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                     }
                             _explicit_codec = (kwargs.get("encoding") is not None
                                                or kwargs.get("errors") is not None)
+                            _enter_original_context_native_dispatch()
                             _native_result = _spawn_mod.run_sandboxed(
                                 cmd,
                                 target=target, output=output,
@@ -7095,6 +7162,7 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                             _capture_grant_identities()
                             if not _spawn_without_mount else None
                         )
+
                         try:
                             result = _dispatch_floor_check(
                                 _spawn_lane,
@@ -7813,6 +7881,8 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                 "vocabulary.",
                                 setup_category=_setup_status[0],
                             )
+                except (_JournalProtectionRefused, _OriginalBudgetExceededError):
+                    raise
                 except (FileNotFoundError, RuntimeError, OSError,
                         _errors.SandboxSetupError) as _spawn_err:
                     if _spawn_execution_committed:
@@ -7932,6 +8002,9 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                          if (map_root or target) else ""),
                     )
             if not used_spawn:
+                if _key_launch_exclusions:
+                    raise _errors.SandboxSetupError(
+                        "live key custody cannot use an unaudited fallback backend")
                 # Grant-identity re-check for the demotion ladder: the
                 # fallback lanes below re-consume the caller's grants
                 # on the HOST filesystem (no bind tree), so a grant
@@ -8573,6 +8646,8 @@ def sandbox(block_network=_UNSET, target: str | None = None, output: str | None 
                                     execution_committed_callback=_mark_audit_execution_committed,
                                 ))
                                 _audit_landlock_engaged = True
+                            except (_JournalProtectionRefused, _OriginalBudgetExceededError):
+                                raise
                             except (RuntimeError, OSError) as _la_err:
                                 if _audit_execution_committed:
                                     raise
@@ -9935,101 +10010,103 @@ def run(cmd: list[str], block_network=_UNSET, target: str | None = None,
     them into a one-shot context. An omitted block_network follows the
     selected profile; an explicit boolean overrides that profile default.
     """
-    _validate_output_redirections(kwargs)
-    from contextlib import ExitStack
+    with _original_context_preparation():
+        _enter_original_context_one_shot()
+        _validate_output_redirections(kwargs)
+        from contextlib import ExitStack
 
-    from .errors import SandboxSetupError
-    with ExitStack() as _stack:
-        try:
-            _run = _stack.enter_context(sandbox(
-                block_network=block_network, target=target, output=output,
-                allowed_tcp_ports=allowed_tcp_ports, profile=profile,
-                disabled=disabled, limits=limits, map_root=map_root,
-                use_egress_proxy=use_egress_proxy,
-                proxy_hosts=proxy_hosts,
-                proxy_allowed_ports=proxy_allowed_ports,
-                require_proxy_netns=require_proxy_netns,
-                restrict_reads=restrict_reads,
-                readable_paths=readable_paths,
-                caller_label=caller_label,
-                fake_home=fake_home,
-                tool_paths=tool_paths,
-                audit=audit, audit_verbose=audit_verbose,
-                audit_run_dir=audit_run_dir,
-                audit_required=audit_required,
-                observe=observe,
-                writable_paths=writable_paths,
-                exclude_tmp_baseline=exclude_tmp_baseline,
-                sanitise_host_fingerprint=sanitise_host_fingerprint,
-                cpu_count=cpu_count,
-                require_sanitisation=require_sanitisation,
-                etc_overlay=etc_overlay,
-                degraded_net_deny=degraded_net_deny,
-                loopback_unix_bridges=loopback_unix_bridges,
-                omit_proc_reads=omit_proc_reads,
-                omit_etc_reads=omit_etc_reads,
-                rootfs=rootfs,
-                output_run_root_ok=output_run_root_ok,
-                events_output=events_output,
-                job_budget=job_budget))
-        except SandboxSetupError as _construction_refusal:
-            # Refusal PRIORITY at the one-shot boundary. Context
-            # construction refuses on capability grounds (e.g.
-            # block_network with neither a namespace backend nor
-            # Landlock ABI v4+) without ever seeing the command or
-            # the call class — but run() knows both, and two per-call
-            # surfaces outrank a capability refusal, in the per-call
-            # body's own order (floor resolution first, missing-tool
-            # second, lane dispatch last):
-            #
-            #  * the consent-chain floor refusal (never-BARE:
-            #    "--sandbox-floor none" / a bare project floor on
-            #    untrusted-class work) is not remediable by ANY
-            #    environment change, so the capability refusal's
-            #    remedies (enable userns, `--sandbox none`, the
-            #    degraded-tier waiver) are misleading for it;
-            #  * a command that resolves NOWHERE cannot execute on
-            #    any lane of any host, so the missing-tool contract
-            #    (subprocess-parity FileNotFoundError, the callers'
-            #    `except FileNotFoundError: <tool> not installed`
-            #    arm) must keep working on degraded hosts too —
-            #    nothing runs either way, no enforcement is lost.
-            #
-            # Scoped to a REFUSING construction: on hosts where the
-            # context engages, nothing here changes — the per-call
-            # body keeps owning both checks.
-            if not disabled:
-                # operator_disabled=False is exact in this arm: the
-                # operator-disabled construction path never refuses
-                # (no enforcement gates run there).
-                _explicit_tier, _explicit_src = _explicit_untrusted_floor()
-                _rfp = kwargs.get("require_fresh_procfs")
-                try:
-                    _tiers.resolve_call_floor(
-                        operator_disabled=False,
-                        require_fresh_procfs=(
-                            bool(_rfp) if _rfp is not None else None),
-                        untrusted_workload=bool(
-                            kwargs.get("_untrusted_workload", False)),
-                        waiver_active=_degraded_untrusted_waiver(),
-                        explicit_floor=_explicit_tier,
-                        explicit_source=_explicit_src,
-                        host_floor=_host_consented_floor(),
-                    )
-                except _errors.SandboxFloorError as _floor_exc:
-                    raise _record_floor_refusal(
-                        audit_run_dir or output, _floor_exc,
-                    ) from _construction_refusal
-            _resolution_cwd = kwargs.get("cwd")
-            if _resolution_cwd is None and output:
-                _resolution_cwd = os.path.abspath(output)
-            if rootfs is None and _cmd_resolves_nowhere(
-                    cmd, (kwargs.get("env") or {}).get("PATH"), cwd=_resolution_cwd):
-                raise FileNotFoundError(
-                    errno.ENOENT, os.strerror(errno.ENOENT),
-                    cmd[0]) from _construction_refusal
-            raise
-        return _run(cmd, **kwargs)
+        from .errors import SandboxSetupError
+        with ExitStack() as _stack:
+            try:
+                _run = _stack.enter_context(sandbox(
+                    block_network=block_network, target=target, output=output,
+                    allowed_tcp_ports=allowed_tcp_ports, profile=profile,
+                    disabled=disabled, limits=limits, map_root=map_root,
+                    use_egress_proxy=use_egress_proxy,
+                    proxy_hosts=proxy_hosts,
+                    proxy_allowed_ports=proxy_allowed_ports,
+                    require_proxy_netns=require_proxy_netns,
+                    restrict_reads=restrict_reads,
+                    readable_paths=readable_paths,
+                    caller_label=caller_label,
+                    fake_home=fake_home,
+                    tool_paths=tool_paths,
+                    audit=audit, audit_verbose=audit_verbose,
+                    audit_run_dir=audit_run_dir,
+                    audit_required=audit_required,
+                    observe=observe,
+                    writable_paths=writable_paths,
+                    exclude_tmp_baseline=exclude_tmp_baseline,
+                    sanitise_host_fingerprint=sanitise_host_fingerprint,
+                    cpu_count=cpu_count,
+                    require_sanitisation=require_sanitisation,
+                    etc_overlay=etc_overlay,
+                    degraded_net_deny=degraded_net_deny,
+                    loopback_unix_bridges=loopback_unix_bridges,
+                    omit_proc_reads=omit_proc_reads,
+                    omit_etc_reads=omit_etc_reads,
+                    rootfs=rootfs,
+                    output_run_root_ok=output_run_root_ok,
+                    events_output=events_output,
+                    job_budget=job_budget))
+            except SandboxSetupError as _construction_refusal:
+                # Refusal PRIORITY at the one-shot boundary. Context
+                # construction refuses on capability grounds (e.g.
+                # block_network with neither a namespace backend nor
+                # Landlock ABI v4+) without ever seeing the command or
+                # the call class — but run() knows both, and two per-call
+                # surfaces outrank a capability refusal, in the per-call
+                # body's own order (floor resolution first, missing-tool
+                # second, lane dispatch last):
+                #
+                #  * the consent-chain floor refusal (never-BARE:
+                #    "--sandbox-floor none" / a bare project floor on
+                #    untrusted-class work) is not remediable by ANY
+                #    environment change, so the capability refusal's
+                #    remedies (enable userns, `--sandbox none`, the
+                #    degraded-tier waiver) are misleading for it;
+                #  * a command that resolves NOWHERE cannot execute on
+                #    any lane of any host, so the missing-tool contract
+                #    (subprocess-parity FileNotFoundError, the callers'
+                #    `except FileNotFoundError: <tool> not installed`
+                #    arm) must keep working on degraded hosts too —
+                #    nothing runs either way, no enforcement is lost.
+                #
+                # Scoped to a REFUSING construction: on hosts where the
+                # context engages, nothing here changes — the per-call
+                # body keeps owning both checks.
+                if not disabled:
+                    # operator_disabled=False is exact in this arm: the
+                    # operator-disabled construction path never refuses
+                    # (no enforcement gates run there).
+                    _explicit_tier, _explicit_src = _explicit_untrusted_floor()
+                    _rfp = kwargs.get("require_fresh_procfs")
+                    try:
+                        _tiers.resolve_call_floor(
+                            operator_disabled=False,
+                            require_fresh_procfs=(
+                                bool(_rfp) if _rfp is not None else None),
+                            untrusted_workload=bool(
+                                kwargs.get("_untrusted_workload", False)),
+                            waiver_active=_degraded_untrusted_waiver(),
+                            explicit_floor=_explicit_tier,
+                            explicit_source=_explicit_src,
+                            host_floor=_host_consented_floor(),
+                        )
+                    except _errors.SandboxFloorError as _floor_exc:
+                        raise _record_floor_refusal(
+                            audit_run_dir or output, _floor_exc,
+                        ) from _construction_refusal
+                _resolution_cwd = kwargs.get("cwd")
+                if _resolution_cwd is None and output:
+                    _resolution_cwd = os.path.abspath(output)
+                if rootfs is None and _cmd_resolves_nowhere(
+                        cmd, (kwargs.get("env") or {}).get("PATH"), cwd=_resolution_cwd):
+                    raise FileNotFoundError(
+                        errno.ENOENT, os.strerror(errno.ENOENT),
+                        cmd[0]) from _construction_refusal
+                raise
+            return _run(cmd, **kwargs)
 
 
 def run_trusted(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
@@ -11016,6 +11093,7 @@ def run_untrusted(cmd: list[str], *, target: str | None = None, output: str | No
     keystrokes); callers needing varied network/session policy use
     sandbox() directly.
     """
+    _refuse_original_journal_execution()
     from .job_budget import load_budget
     try:
         _configured_job = load_budget(job_budget)
@@ -11267,6 +11345,7 @@ def run_untrusted_networked(
     (libexec/raptor-bq-query → core/forensics/bq_query.py), and other
     hostname-allowlisted egress consumers; see THREAT_MODEL.md.
     """
+    _refuse_original_journal_execution()
     from .job_budget import load_budget
     try:
         _configured_job = load_budget(job_budget)
@@ -11391,3 +11470,11 @@ def run_untrusted_networked(
         raise
     finally:
         _retire_untrusted_stdio(_wo_fds, primary_error=_stdio_primary)
+
+
+def _refuse_original_journal_execution():
+    """Negative-only original launch guard; no admission or key discovery."""
+    from core.security._journal_execution_policy import (
+        refuse_unsupported_original_journal_execution,
+    )
+    refuse_unsupported_original_journal_execution()

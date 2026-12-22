@@ -43,6 +43,8 @@ import logging
 import os
 import stat as _stat
 from collections import deque
+from dataclasses import dataclass
+from contextlib import nullcontext
 from collections.abc import Iterator
 from typing import Any, TYPE_CHECKING
 
@@ -96,7 +98,7 @@ def append_jsonl(
     _append_jsonl_bytes(path, line, mode=mode)
 
 
-def _append_jsonl_bytes(
+def _legacy_append_jsonl_bytes(
     path: str | Path, line: bytes, *, mode: int = 0o644,
 ) -> None:
     """Append an already-serialized JSON line through the hardened writer.
@@ -202,13 +204,15 @@ def _iter_jsonl_lines(stream: BinaryIO, remaining: int | None) -> Iterator[bytes
         yield line
 
 
-def load_jsonl(
+def _load_jsonl(
     path: str | Path,
     *,
     max_line_bytes: int | None = None,
     max_total_bytes: int | None = None,
     oversize_tail: bool = False,
     max_records: int | None = None,
+    _losses: dict[str, int],
+    _original_fd: int | None = None,
 ) -> list[Any]:
     """Read back a JSONL trail as a list of parsed records.
 
@@ -254,10 +258,10 @@ def load_jsonl(
       records win (a byte budget alone does not bound reader memory —
       parsed-object overhead is per record, so a flood of minimal
       rows under the byte budget can still retain millions of
-      objects). Trade-off, both directions: too low and a legitimate
-      dense trail loses its oldest records (the safe over-review
-      direction — every consumer of these trails treats a missing
-      record as "not yet done"); unbounded and the tiny-row flood
+      objects). Too low and a legitimate dense trail loses its oldest
+      records. Presence-only consumers can safely re-review; absence-sensitive
+      gates must inspect structured loss and cannot infer no prior record.
+      Unbounded, the tiny-row flood
       OOMs the reader through object overhead the byte budgets
       cannot see. Newest-wins (not stop-early) so last-row-per-key
       consumers keep seeing the true last row.
@@ -275,6 +279,10 @@ def load_jsonl(
     (``append_jsonl`` refuses to emit them — ``allow_nan=False`` —
     so only a foreign writer can put one in a trail.)
     """
+    def lost(reason, count=1):
+        if count:
+            _losses[reason] = _losses.get(reason, 0) + count
+
     # Budgets are caller-supplied constants, not trail data — a
     # negative one is a bug at the call site, raised loudly (the
     # best-effort contract covers what is ON DISK, not nonsense
@@ -307,20 +315,25 @@ def load_jsonl(
     # blocks forever. No-op on the regular files the fstat gate below
     # then requires (mirrors append_jsonl's open discipline).
     flags = os.O_RDONLY | _O_NOFOLLOW | _O_CLOEXEC | _O_NONBLOCK
-    try:
-        fd = os.open(str(path), flags)
-    except OSError:
-        # ENOENT (no trail yet) and ELOOP (symlink rejected) both mean
-        # "nothing trustworthy to read".
-        logger.debug("load_jsonl: cannot open %s", path, exc_info=True)
-        return []
-    with owned_fd(fd, close_fd=close_reader_fd):
+    if _original_fd is None:
+        try:
+            fd = os.open(str(path), flags)
+        except OSError:
+            lost("open_failed")
+            logger.debug("load_jsonl: cannot open %s", path, exc_info=True)
+            return []
+    else:
+        if type(_original_fd) is not int or _original_fd < 0:
+            raise ValueError("positive original JSONL descriptor required")
+        fd = _original_fd
+    with (owned_fd(fd, close_fd=close_reader_fd) if _original_fd is None else nullcontext(fd)):
         try:
             st = os.fstat(fd)
         except OSError:
             st = None
         if st is None or not _stat.S_ISREG(st.st_mode):
             setup_refused = True
+            lost("setup_refused")
             logger.warning(
                 "load_jsonl: refusing non-regular trail %s "
                 "(planted FIFO/device at the trail path?)", path,
@@ -334,6 +347,7 @@ def load_jsonl(
             if size > max_total_bytes:
                 if not oversize_tail:
                     setup_refused = True
+                    lost("oversize_refused")
                     logger.warning(
                         "load_jsonl: refusing oversize trail %s "
                         "(%d bytes > max_total_bytes=%d)",
@@ -344,12 +358,14 @@ def load_jsonl(
                     os.lseek(fd, size - max_total_bytes, os.SEEK_SET)
                 except OSError:
                     setup_refused = True
+                    lost("seek_failed")
                     logger.warning(
                         "load_jsonl: oversize trail %s is not seekable — "
                         "nothing read (%d bytes > max_total_bytes=%d)",
                         path, size, max_total_bytes,
                     )
                     return []
+                lost("tail_omitted_bytes", size - max_total_bytes)
                 discard_first_partial_line = True
                 logger.warning(
                     "load_jsonl: trail %s is over budget (%d bytes > "
@@ -362,10 +378,12 @@ def load_jsonl(
             f = os.fdopen(fd, "rb", closefd=False)
         except OSError:
             setup_refused = True
+            lost("stream_open_failed")
             logger.debug("load_jsonl: cannot read %s", path, exc_info=True)
             return records if isinstance(records, list) else list(records)
         with preserving_stream_error(f):
             try:
+                read_total = 0
                 oversize_lines = 0
                 invalid_lines = 0
                 lines = _iter_jsonl_lines(f, read_budget)
@@ -374,13 +392,16 @@ def load_jsonl(
                     # including the first newline belongs to a record
                     # whose head is beyond the budget. Bounded: at most
                     # ``max_total_bytes`` bytes remain past the seek.
-                    next(lines, None)
+                    discarded = next(lines, b"")
+                    read_total += len(discarded)
+                    lost("tail_partial_bytes", len(discarded))
                 # File iteration splits on ``\n`` only; ``splitlines`` on
                 # each chunk restores the bare-``\r`` separators the old
                 # text-mode universal-newlines read accepted (foreign
                 # writers only — no RAPTOR writer emits them). CRLF and
                 # plain-``\n`` chunks yield exactly one segment each.
                 for raw_bytes in lines:
+                    read_total += len(raw_bytes)
                     for line_bytes in raw_bytes.splitlines():
                         if (
                             max_line_bytes is not None
@@ -403,6 +424,7 @@ def load_jsonl(
                         except ValueError:
                             # json.JSONDecodeError (both backends) and the
                             # non-finite rejection are ValueError subclasses.
+                            lost("malformed_lines")
                             continue
                         except RecursionError:
                             # Python <= 3.13's stdlib parser is recursive,
@@ -410,9 +432,15 @@ def load_jsonl(
                             # instead of a decode error — same best-effort
                             # skip, or the foreign writer's bomb line kills
                             # the whole trail.
+                            lost("malformed_lines")
                             continue
             except OSError:
+                lost("read_failed")
                 logger.debug("load_jsonl: read failed for %s", path, exc_info=True)
+            if read_budget is not None and read_total < read_budget:
+                lost("short_read_bytes", read_budget - read_total)
+            lost("oversize_lines", oversize_lines)
+            lost("invalid_utf8_lines", invalid_lines)
             if oversize_lines:
                 logger.warning(
                     "load_jsonl: skipped %d line(s) over max_line_bytes=%d in %s",
@@ -424,6 +452,7 @@ def load_jsonl(
                     invalid_lines, path,
                 )
             evicted = appended_total - len(records)
+            lost("evicted_records", evicted)
             if evicted:
                 logger.warning(
                     "load_jsonl: retained only the newest %d of %d "
@@ -432,3 +461,201 @@ def load_jsonl(
                     len(records), appended_total, path,
                 )
     return records if isinstance(records, list) else list(records)
+
+
+def _strict_append_jsonl_bytes(
+    path: str | Path, line: bytes, *, mode: int = 0o644,
+    _original_destination=None,
+) -> None:
+    """Append an already-serialized JSON line through the hardened writer.
+
+    Internal seam for writers that must inspect the encoded line before
+    appending it. Callers own serialization (including allow_nan=False
+    and the trailing newline); file protections and short-write handling
+    remain shared with append_jsonl.
+    """
+    # O_NONBLOCK: trail paths live inside run dirs a sandboxed child
+    # holds (or held) write on — an append-mode open of a planted
+    # reader-less FIFO would otherwise wedge the appender forever.
+    # With the flag it fails fast (ENXIO); a FIFO that HAS a reader
+    # opens fine, so the post-open fstat refusal below is the second
+    # half of the same defence (O_NONBLOCK is a no-op on the regular
+    # files every legitimate trail is).
+    base_flags = (
+        os.O_CREAT | os.O_APPEND | _O_NOFOLLOW | _O_CLOEXEC | _O_NONBLOCK
+    )
+    # O_RDWR (not O_WRONLY): the torn-tail probe below has to READ the
+    # trail's final byte. A pre-existing write-only trail keeps its
+    # historical append path via the O_WRONLY fallback — minus the
+    # probe, which needs read permission it does not have.
+    _pread = getattr(os, "pread", None)
+    probe_tail = _pread is not None
+    # Complete strict byte-view allocation before acquiring its destination.
+    original_view = memoryview(line) if _original_destination is not None else None
+    original_faults = []
+    original_opened = None
+    if _original_destination is None:
+        try:
+            fd = os.open(str(path), os.O_RDWR | base_flags, mode)
+        except PermissionError:
+            fd = os.open(str(path), os.O_WRONLY | base_flags, mode)
+            probe_tail = False
+    else:
+        from core.security._journal_writer_destination import open_original_writer_destination
+        # Same actual destination token is checked before even the tail read.
+        # Strict acquisition refuses PermissionError; it does not retry an
+        # allocator-uncertain failed open through the legacy write-only path.
+        original_opened = open_original_writer_destination(
+            _original_destination, str(path), os.O_RDWR | base_flags, mode,
+            opener=os.open,
+        )
+        fd = original_opened.fd
+    original_primary = None
+    write_failed = False
+    view = memoryview(line) if original_opened is None else original_view
+    written = 0
+    try:
+        st = os.fstat(fd)
+        if not _stat.S_ISREG(st.st_mode):
+            raise OSError(
+                f"refusing to append to {path}: not a regular file "
+                "(planted FIFO/device at the trail path?)",
+            )
+        if probe_tail and _pread is not None and st.st_size > 0:
+            if _original_destination is not None:
+                _original_destination.check(fd)
+            # Torn-tail recovery: a writer that failed mid-record
+            # (ENOSPC/EFBIG after partial progress, SIGKILL) can leave
+            # a newline-less tail. Appending straight onto it would
+            # merge the torn tail and THIS healthy record into one
+            # malformed line the reader then skips — one old write
+            # failure silently destroying a later healthy record.
+            # Terminating the tail first confines the loss to the
+            # already-torn line. Concurrent appenders may both repair
+            # (two newlines → one blank line); readers skip blanks.
+            try:
+                tail = _pread(fd, 1, st.st_size - 1)
+            except OSError:
+                tail = b"\n"  # cannot probe — append as before
+            if tail not in (b"", b"\n"):
+                if _original_destination is not None:
+                    _original_destination.check(fd)
+                os.write(fd, b"\n")
+        # ``os.write`` may return a SHORT count (RLIMIT_FSIZE, quota,
+        # signal after partial progress). Ignoring it reported a
+        # truncated record as success — and the read side deliberately
+        # skips malformed lines, so the audit-trail record vanished
+        # silently. Loop until every byte lands; zero progress raises
+        # instead of spinning. Records are far below PIPE_BUF-ish
+        # sizes, so the first write is whole-line in practice and
+        # concurrent-append line-atomicity is unaffected.
+        while written < len(view):
+            if _original_destination is not None:
+                _original_destination.check(fd)
+            n = os.write(fd, view[written:])
+            if n <= 0:
+                raise OSError(
+                    f"short write to {path}: os.write returned {n}",
+                )
+            written += n
+    except BaseException as error:
+        original_primary = error
+        write_failed = True
+        if 0 < written < len(view):
+            # A partial record is already in the file. Best-effort
+            # terminate it so the torn tail stays ONE malformed line
+            # the reader skips, instead of poisoning the next healthy
+            # append (the probe above is the recovery when this write
+            # cannot land either, e.g. hard ENOSPC).
+            try:
+                if _original_destination is not None:
+                    _original_destination.check(fd)
+                os.write(fd, b"\n")
+            except OSError:
+                pass
+            except BaseException as repair_error:
+                if original_opened is not None:
+                    original_faults.append(repair_error)
+                raise
+        raise
+    finally:
+        if original_opened is not None:
+            original_opened.retire(original_primary, original_faults)
+        else:
+            try:
+                os.close(fd)
+            except BaseException:
+                if not write_failed:
+                    raise
+
+
+def _append_jsonl_bytes(path: str | Path, line: bytes, *, mode: int = 0o644,
+                        _original_destination=None) -> None:
+    """Default original append; strict owner supplies original observations.
+
+    This grants no authority. The strict actual FD is checked before tail
+    reads/writes; no path approve/reopen substitutes for that check.
+    """
+    if _original_destination is None:
+        return _legacy_append_jsonl_bytes(path, line, mode=mode)
+    return _strict_append_jsonl_bytes(
+        path, line, mode=mode, _original_destination=_original_destination)
+
+
+@dataclass(frozen=True)
+class JsonlReadDisclosure:
+    """Observed intake losses, not authenticated history or atomicity."""
+
+    loss_counts: tuple[tuple[str, int], ...] = ()
+
+    @property
+    def complete(self) -> bool:
+        return not self.loss_counts
+
+
+def load_jsonl(
+    path: str | Path,
+    *,
+    max_line_bytes: int | None = None,
+    max_total_bytes: int | None = None,
+    oversize_tail: bool = False,
+    max_records: int | None = None,
+) -> list[Any]:
+    """Compatibility rows-only view of the shared disclosed reader."""
+    return _load_jsonl(path, max_line_bytes=max_line_bytes,
+                       max_total_bytes=max_total_bytes, oversize_tail=oversize_tail,
+                       max_records=max_records, _losses={})
+
+
+def load_jsonl_disclosed(path, *, max_line_bytes=None, max_total_bytes=None,
+                         oversize_tail=False, max_records=None,
+                         original_record_out=None):
+    """Rows+observed loss from ONE parse, optionally on an admitted actual FD.
+
+    Complete is no observed omission in admitted bytes, not deletion/order,
+    full history, current epoch or namespace-atomic proof. Association DATA
+    cannot install an owner; actual original owning context is required.
+    """
+    if max_total_bytes is not None and max_total_bytes < 0:
+        raise ValueError(f"max_total_bytes must be >= 0, got {max_total_bytes}")
+    if max_line_bytes is not None and max_line_bytes < 0:
+        raise ValueError(f"max_line_bytes must be >= 0, got {max_line_bytes}")
+    if max_records is not None:
+        deque(maxlen=max_records)
+    losses = {}
+    options = dict(max_line_bytes=max_line_bytes, max_total_bytes=max_total_bytes,
+                   oversize_tail=oversize_tail, max_records=max_records, _losses=losses)
+    if original_record_out is None:
+        rows = _load_jsonl(path, **options)
+    else:
+        from core.audit._record_input import original_record_path_status, _original_record_data_fd
+        # Only genuine optional absence has no descriptor. Presence then
+        # openfault propagates/refuses; no uncertain allocator retry/reopen.
+        info = original_record_path_status(
+            path, out_dir=original_record_out, follow_symlinks=False)
+        if info is None:
+            rows = []
+        else:
+            with _original_record_data_fd(path, out_dir=original_record_out) as fd:
+                rows = _load_jsonl(path, _original_fd=fd, **options)
+    return rows, JsonlReadDisclosure(tuple(sorted(losses.items())))

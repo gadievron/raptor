@@ -93,6 +93,7 @@ from ._tracer_launch import prepare_tracer_launch
 from ._pathpin import canonical_bind_path as _canonical_bind_path
 from ._pathpin import is_per_process_procfs as _is_per_process_procfs
 from ._fd_sweep import close_fds_except as _close_fds_except
+from ._fd_sweep import require_plain_data_descriptor as _require_plain_data_descriptor
 from ._fork_safe_warn import warn_post_fork
 from ._unix_scope import UnixScopeSupervisor as _UnixScopeSupervisor
 from .landlock import _make_landlock_preexec
@@ -826,6 +827,37 @@ def _map_own_ids_unprivileged(child_pid: int, inside_id: int) -> None:
                 os.close(fd)
     finally:
         os.close(proc_fd)
+
+
+
+def _require_key_mapping_identity() -> None:
+    """Protected launches admit only the caller's unprivileged single IDs.
+
+    This is numeric identity validation, not account/NSS discovery. Protected
+    profiles cannot require mutable supplementary groups: the kernel own-ID
+    path denies setgroups. Existing supplementary groups are not claimed to
+    have been erased by this check or by the namespace mapping.
+    """
+    from .errors import SandboxSetupError
+
+    uid, gid = os.getuid(), os.getgid()
+    if uid == 0 or uid != os.geteuid() or gid != os.getegid():
+        raise SandboxSetupError(
+            "protected keys require non-root matching real/effective mapping identities")
+
+
+def _map_key_ids_unprivileged(child_pid: int, inside_id: int) -> None:
+    """Never discover/run a privileged helper for protected-key mapping.
+
+    A failed or partial map is terminal; no helper fallback can retry it.
+    Namespace ID 1000 is the existing protected-key child identity.
+    """
+    from .errors import SandboxSetupError
+
+    _require_key_mapping_identity()
+    if inside_id != 1000:
+        raise SandboxSetupError("protected-key namespace identity is unsupported")
+    _map_own_ids_unprivileged(child_pid, inside_id)
 
 
 def _mirror_signal_exit(
@@ -1927,8 +1959,20 @@ _POST_EXIT_DRAIN_SECONDS = 0.5
 _P_READY_DEADLINE_S = 15.0
 
 
-def _prepare_exec_fds(pass_fds, status_w):
+def _prepare_exec_fds(pass_fds, status_w, key_exclusions=(), *, original_owner_check=None):
     """Preserve only audited caller capabilities and the CLOEXEC status pipe."""
+    if key_exclusions or original_owner_check is not None:
+        # Final installed streams, including backend-created duplicates.
+        # This runs after all dup2 plumbing and before exec's positive marker.
+        # The identities were captured by original parent custody before fork.
+        for descriptor in (0, 1, 2, *pass_fds):
+            info = os.fstat(descriptor)
+            if (info.st_dev, info.st_ino, info.st_mode & 0o170000) in key_exclusions:
+                raise OSError(13, "exec descriptor exposes protected key custody")
+            if original_owner_check is not None:
+                original_owner_check(descriptor)
+            if key_exclusions:
+                _require_plain_data_descriptor(descriptor)
     if status_w in pass_fds:
         raise ValueError("caller descriptors overlap the sandbox status pipe")
     _close_fds_except({status_w, *pass_fds})
@@ -1972,6 +2016,56 @@ def _prepare_execution_handoff(owner, cmd, env, cwd, *, strict_env):
         return None
 
 
+def _make_key_exec_capability_drop(libc):
+    """Prepare real Linux capability calls in the parent, never after fork."""
+    from .errors import SandboxSetupError
+    if libc is None:
+        raise SandboxSetupError("key-protected exec capability support is unavailable")
+    import ctypes
+
+    class Header(ctypes.Structure):
+        _fields_ = [("version", ctypes.c_uint32), ("pid", ctypes.c_int32)]
+
+    class Data(ctypes.Structure):
+        _fields_ = [("effective", ctypes.c_uint32),
+                    ("permitted", ctypes.c_uint32),
+                    ("inheritable", ctypes.c_uint32)]
+
+    try:
+        capset, capget, prctl = libc.capset, libc.capget, libc.prctl
+        signature = [ctypes.POINTER(Header), ctypes.POINTER(Data)]
+        capset.argtypes = capget.argtypes = signature
+        capset.restype = capget.restype = ctypes.c_int
+    except (AttributeError, TypeError) as error:
+        raise SandboxSetupError("key-protected exec capability API is unavailable") from error
+    byref, get_errno = ctypes.byref, ctypes.get_errno
+    values = Data * 2
+
+    def install():
+        # Landlock must already have installed the irreversible exec privilege
+        # floor. No syscall result or prepared-policy label substitutes for it.
+        if prctl(39, 0, 0, 0, 0) != 1:  # PR_GET_NO_NEW_PRIVS
+            raise OSError(errno.EPERM, "key-protected exec needs no-new-privileges")
+        header = Header(0x20080522, 0)  # Linux capability ABI v3, this thread.
+        empty = values()
+        if capset(byref(header), empty) != 0:
+            raise OSError(get_errno(), "key-protected exec capability drop failed")
+        if prctl(47, 4, 0, 0, 0) != 0:  # PR_CAP_AMBIENT_CLEAR_ALL
+            raise OSError(get_errno(), "key-protected exec ambient clear failed")
+        observed = values()
+        if (capget(byref(header), observed) != 0 or header.version != 0x20080522
+                or any(item.effective or item.permitted or item.inheritable for item in observed)):
+            raise OSError(errno.EPERM, "key-protected exec capability state is uncertain")
+    return install
+
+
+from core.security._journal_native_route import (
+    bind_original_linux_native_body as _guard_original_key_launch,
+    enter_original_linux_native_body as _enter_original_linux_native_body,
+)
+
+
+@_guard_original_key_launch
 def run_sandboxed(
     cmd: Sequence[str],
     *,
@@ -2122,13 +2216,66 @@ def run_sandboxed(
     and refer to the same resources until this synchronous call returns;
     callers must not close/replace them concurrently with setup or exec.
     """
+    _enter_original_linux_native_body()
+    # Parent-only preparation: original metadata/material participants retire
+    # before endpoint conversion or native parent resources. This is negative
+    # observed-owner data; route entry above grants no readable paths.
+    from core.security._journal_grant_exclusions import (
+        prepare_original_grant_policy, prepare_original_fd_checker,
+        normalize_original_stdio,
+    )
+    _original_grant_policy = prepare_original_grant_policy()
+    _original_owner_fd_check = (
+        prepare_original_fd_checker(_original_grant_policy)
+        if _original_grant_policy is not None else None)
     # Resolve from the trusted parent's setup before child env/HOME changes.
     # Read-unrestricted helpers retain access to configuration as before.
+    from core.security.mac_key import (
+        ExistingKeyRefused, existing_key_launch_exclusions,
+    )
+    from .errors import SandboxSetupError
+    try:
+        _key_launch_exclusions = existing_key_launch_exclusions()
+    except (ExistingKeyRefused, OSError) as error:
+        raise SandboxSetupError("live key exec custody is unavailable") from error
+    if _key_launch_exclusions and (not restrict_reads or not landlock_required):
+        raise SandboxSetupError("live keys require enforced read-restricted Landlock")
+    if _key_launch_exclusions:
+        _require_key_mapping_identity()
+        if not _pathpin._HAVE_O_PATH:
+            raise SandboxSetupError("live keys require pinned filesystem objects")
+        if skip_pid_ns:
+            raise SandboxSetupError("live keys require an isolated process view")
+        if rootfs is not None:
+            raise SandboxSetupError("protected-key rootfs range mappings are unsupported")
+        if skip_mount_ns or not (target or output or rootfs):
+            # Landlock alone cannot deny chmod/chown/xattr on host objects.
+            # Do not let a child weaken key metadata for another process.
+            raise SandboxSetupError("live keys require a private filesystem view")
+        if not readable_paths:
+            raise SandboxSetupError("live keys require explicit read grants")
+        if persona is not None:
+            raise SandboxSetupError("live keys cannot use unverified persona overlays")
+        if etc_overlay:
+            # An overlay can mount a key below an otherwise unrelated grant.
+            # Until its original source FDs are admitted, do not infer safety
+            # from the destination directory's identity or caller declaration.
+            raise SandboxSetupError("live keys cannot use unverified mount overlays")
+        # A caller's /proc compatibility downgrade cannot expose the parent
+        # process's credentials or memory while original key custody is live.
+        # The existing F setup-status path refuses if fresh procfs cannot engage.
+        require_fresh_procfs = True
+        from ._protected_paths import key_protected_exec_environment
+        env = key_protected_exec_environment(env)
+        strict_env = True  # Explicit caller mappings cannot waive credential filtering.
+
     _protected_reads: tuple[str, ...] = ()
     if restrict_reads:
         from ._protected_paths import models_config_read_paths
 
         _protected_reads = models_config_read_paths()
+        if _key_launch_exclusions and not _protected_reads:
+            raise SandboxSetupError("protected credential configuration path is unavailable")
         if skip_mount_ns and _protected_reads:
             logger.info(
                 "Sandbox: models config read protection is read-allowlist-only; "
@@ -2202,6 +2349,19 @@ def run_sandboxed(
     _capture_stdout = bool(capture_output or stdout == subprocess.PIPE)
     _capture_stderr = bool(capture_output or stderr == subprocess.PIPE)
     _capture_any = _capture_stdout or _capture_stderr
+    if _original_owner_fd_check is not None:
+        stdin = normalize_original_stdio(
+            stdin, sentinels=(subprocess.PIPE, subprocess.DEVNULL),
+            inherited=None, check=_original_owner_fd_check)
+        if not _capture_stdout:
+            stdout = normalize_original_stdio(
+                stdout, sentinels=(subprocess.PIPE, subprocess.DEVNULL),
+                inherited=1, check=_original_owner_fd_check)
+        if not _capture_stderr:
+            stderr = normalize_original_stdio(
+                stderr, sentinels=(subprocess.PIPE, subprocess.DEVNULL, subprocess.STDOUT),
+                inherited=2, check=_original_owner_fd_check)
+        pass_fds = tuple(_original_owner_fd_check(fd) for fd in pass_fds)
 
     # Sandbox root directory. Created by the parent via tempfile.mkdtemp
     # so the path is random-suffixed (mode 0700) — a same-UID attacker
@@ -2777,6 +2937,10 @@ def run_sandboxed(
                     "directory), then re-run.",
                 ) from _pin_exc
             _parent_fds.update(_bind_src_fds.values())
+            if _key_launch_exclusions:
+                from ._protected_paths import require_key_mount_source_exclusion
+                require_key_mount_source_exclusion(
+                    _bind_src_fds.values(), _key_launch_exclusions)
 
         # All-or-nothing persona: without the mount-ns overlay step the
         # file half (/proc/cpuinfo, /etc/os-release, ...) never applies
@@ -2824,7 +2988,7 @@ def run_sandboxed(
         # twin of this gate already includes it.
         if (not _landlock_absent_tolerated
                 and (writable_paths or allowed_tcp_ports
-                     or (readable_paths and restrict_reads))):
+                     or restrict_reads)):
             # Mount-tree spawns use the precomputed grant plan
             # (host-custom TMPDIR dropped, bind-target grants
             # anchored, out-of-view roots carried as rw binds);
@@ -2909,9 +3073,7 @@ def run_sandboxed(
             # The setup-report at the bottom of this function already
             # reported read_allowlist only when restrict_reads — the
             # enforcement now matches it.
-            _ll_readable = (list(readable_paths)
-                            if (readable_paths and restrict_reads)
-                            else None)
+            _ll_readable = (list(readable_paths or ()) if restrict_reads else None)
             if (_ll_readable
                     and (target or output or rootfs)
                     and not skip_mount_ns):
@@ -2934,6 +3096,8 @@ def run_sandboxed(
                 # fork-safe option, and here it made a Landlock install
                 # failure indistinguishable from a target exiting 126.
                 fail_raise=True,
+                _key_exclusions=_key_launch_exclusions,
+                _original_grant_policy=_original_grant_policy,
             )
         # AF_UNIX is safe to allow exactly when this child gets the
         # mount-ns (fresh tmpfs masks /run's pathname sockets; the rest
@@ -3001,33 +3165,42 @@ def run_sandboxed(
                         "multiprocessing forkserver will not work "
                         "inside the sandbox on this host)."
                     )
-        seccomp_fn = _make_seccomp_preexec(
-            seccomp_profile, block_udp=seccomp_block_udp,
-            audit_mode=_audit_engaged,
-            observe_mode=bool(observe_mode) and _audit_engaged,
-            allow_unix_sockets=_allow_unix,
-            unix_scope_export_sock=_unix_scope_child_sock,
-            # This filter installs in the GRANDCHILD, after every
-            # namespace the sandbox itself needs already exists — an
-            # install point where denying namespace creation to the
-            # target costs nothing and closes the nested-userns
-            # kernel attack surface. The subprocess lanes carry the
-            # same rules unconditionally in their preexec (nothing
-            # they exec legitimately unshares since the unshare-CLI
-            # bootstrap lane was deleted).
-            block_ns_creation=True,
-            # Fileless-exec deny, keyed on the restrict_reads posture
-            # exactly like the plain-subprocess preexec (context.py)
-            # and Landlock's EXECUTE handling: memfd_create + execveat
-            # AT_EMPTY_PATH are refused for restricted-reads children.
-            # A memfd's SB_NOUSER inode is exempt from every Landlock
-            # rule, so this seccomp deny is the ONLY layer standing
-            # between an untrusted payload and an anonymous in-memory
-            # process image on this lane too. (The frida profile keeps
-            # memfd_create — consented instrumentation; see
-            # _make_seccomp_preexec's carve-out.)
-            deny_fd_exec=bool(restrict_reads),
-        ) if seccomp_profile else None
+        # This is original parent custody, not child env/profile authority.
+        _require_key_metadata = (
+            _original_grant_policy is not None or bool(_key_launch_exclusions))
+        from contextlib import nullcontext
+        from core.security._journal_refusal import original_journal_protection_check
+        _metadata_check = (original_journal_protection_check()
+                           if _require_key_metadata else nullcontext())
+        with _metadata_check:
+            seccomp_fn = _make_seccomp_preexec(
+                seccomp_profile, block_udp=seccomp_block_udp,
+                audit_mode=_audit_engaged,
+                observe_mode=bool(observe_mode) and _audit_engaged,
+                allow_unix_sockets=_allow_unix,
+                unix_scope_export_sock=_unix_scope_child_sock,
+                # This filter installs in the GRANDCHILD, after every
+                # namespace the sandbox itself needs already exists — an
+                # install point where denying namespace creation to the
+                # target costs nothing and closes the nested-userns
+                # kernel attack surface. The subprocess lanes carry the
+                # same rules unconditionally in their preexec (nothing
+                # they exec legitimately unshares since the unshare-CLI
+                # bootstrap lane was deleted).
+                block_ns_creation=True,
+                # Fileless-exec deny, keyed on the restrict_reads posture
+                # exactly like the plain-subprocess preexec (context.py)
+                # and Landlock's EXECUTE handling: memfd_create + execveat
+                # AT_EMPTY_PATH are refused for restricted-reads children.
+                # A memfd's SB_NOUSER inode is exempt from every Landlock
+                # rule, so this seccomp deny is the ONLY layer standing
+                # between an untrusted payload and an anonymous in-memory
+                # process image on this lane too. (The frida profile keeps
+                # memfd_create — consented instrumentation; see
+                # _make_seccomp_preexec's carve-out.)
+                deny_fd_exec=bool(restrict_reads),
+                deny_metadata_mutation=_require_key_metadata,
+            )
 
         # Tracer-ready pipe: the tracer subprocess writes a byte once
         # PTRACE_SEIZE + SETOPTIONS have succeeded; main parent reads it
@@ -3169,7 +3342,11 @@ def run_sandboxed(
         # mount-failure stderr warning on the accepted-degrade lane
         # is new signal or the known static host condition already
         # logged once + stamped per run.
+        # A mandatory fresh-procfs launch consumes the actual child's mount
+        # result below and refuses failure. Its optional compatibility probe
+        # cannot authorize anything; do not spawn that extra parent process.
         _proc_mount_expected_unavailable = (
+            False if require_fresh_procfs else
             _pidns_proc_mount_expectation(skip_pid_ns))
 
         # libc handle resolved PRE-FORK and shared with both forked
@@ -3187,10 +3364,14 @@ def run_sandboxed(
             import ctypes as _pf_ctypes
             import ctypes.util as _pf_ctypes_util
             _parent_libc = _pf_ctypes.CDLL(
-                _pf_ctypes_util.find_library("c") or "libc.so.6",
+                None if _key_launch_exclusions else
+                (_pf_ctypes_util.find_library("c") or "libc.so.6"),
                 use_errno=True,
             )
             _parent_prctl = _parent_libc.prctl
+        _key_exec_capability_drop = (
+            _make_key_exec_capability_drop(_parent_libc)
+            if _key_launch_exclusions else None)
 
         # Persona lane: step 8.5's set_uts lazily resolves
         # fingerprint's own libc binding on first use, which without
@@ -3219,7 +3400,7 @@ def run_sandboxed(
         # uses one nonzero namespace identity mapped to the SAME host caller.
         # Namespace ownership still grants setup capabilities before exec;
         # exec of the non-root Node image drops those capabilities normally.
-        _mapped_id = 1000 if seccomp_profile == "chromium" else 0
+        _mapped_id = 1000 if (seccomp_profile == "chromium" or _key_launch_exclusions) else 0
         with _DEATH_W_LOCK:
             child_pid = os.fork()
     except BaseException:
@@ -3625,7 +3806,9 @@ def run_sandboxed(
                                    src_fds=_bind_src_fds,
                                    protected_read_paths=_protected_reads,
                                    fresh_netns=bool(
-                                       ns_flags & CLONE_NEWNET))
+                                       ns_flags & CLONE_NEWNET),
+                                   **({"protected_key_view": True}
+                                      if _key_launch_exclusions else {}))
                     if _job_control_sealer is not None:
                         _status_step = b'C'
                         _job_control_sealer()
@@ -3987,8 +4170,8 @@ def run_sandboxed(
                 # wstat channel and the refusal-biased attestation stay
                 # non-forgeable even with /proc/1/fd reachable.
                 if _libc is None or _libc.prctl(4, 0, 0, 0, 0) != 0:
-                    if seccomp_profile == "chromium":
-                        _write_setup_status(status_w, b"X", "Chromium init dumpability protection failed")
+                    if seccomp_profile == "chromium" or _key_launch_exclusions:
+                        _write_setup_status(status_w, b"X", "Required init dumpability protection failed")
                         os._exit(126)
                     warn_post_fork(
                         b"_spawn: init dumpability clear failed; "
@@ -4022,6 +4205,9 @@ def run_sandboxed(
                     _pid1_split_for_waiter(
                         _tgt_wstat_w if _tgt_wstat_w >= 0 else None,
                         attest_w=att_w)
+                if _key_exec_capability_drop is not None:
+                    _status_step = b"L"
+                    _key_exec_capability_drop()
                 if _exec_payload is not None:
                     exec_env = _exec_payload[1]
                 elif env is not None:
@@ -4060,7 +4246,13 @@ def run_sandboxed(
                                            (nproc_limit, nproc_limit))
                     except (ValueError, OSError):
                         warn_post_fork(b"sandbox: _spawn grandchild RLIMIT_NPROC setrlimit failed -- fork-bomb bound not applied\n")
-                _prepare_exec_fds(pass_fds, status_w)
+                if _key_launch_exclusions or _original_owner_fd_check is not None:
+                    _status_step = b"P"
+                    _prepare_exec_fds(
+                        pass_fds, status_w, _key_launch_exclusions,
+                        original_owner_check=_original_owner_fd_check)
+                else:
+                    _prepare_exec_fds(pass_fds, status_w)
                 # POSITIVE exec confirmation, the last write before
                 # execvpe: status_w is CLOEXEC, so a successful exec
                 # leaves exactly 'G' + EOF on the pipe. Without it,
@@ -4559,90 +4751,100 @@ def run_sandboxed(
         else:
             _close_parent_fd(p_ready_r)
 
-        # Step 6: newuidmap / newgidmap.
-        # Prefer raptor-gidmap-allow when available — it writes gid_map
-        # WITHOUT denying setgroups, so targets that call setgroups(2)
-        # during init can start.  Falls back to newgidmap silently.
-        host_uid = os.getuid()
-        host_gid = os.getgid()
-        # Trusted-dirs resolution only: these setuid helpers execute
-        # in the UNSANDBOXED parent, before any containment exists —
-        # the one place a PATH-planted stub would run with the
-        # operator's full ambient authority. Mirrors the module's own
-        # _resolve_sandbox_binary doctrine (see probes.py).
-        newuidmap = _find_sandbox_binary("newuidmap")
-        gidmap_allow = _gidmap_allow_available()
-        newgidmap = gidmap_allow or _find_sandbox_binary("newgidmap")
-        if not newuidmap or not newgidmap:
-            _kill_and_reap(child_pid)
-            msg = (
-                "newuidmap/newgidmap required for mount-ns sandbox — install "
-                "the uidmap package"
-            )
-            raise FileNotFoundError(msg)
-        uid_lines = [str(_mapped_id), str(host_uid), "1"]
-        gid_lines = [str(_mapped_id), str(host_gid), "1"]
-        gidmap_binary = newgidmap
-        if rootfs is not None:
-            # Rootfs mode wants a RANGE map: container-image entrypoints
-            # chown to and setuid/initgroups as non-root uids (www-data,
-            # postgres, uid 101, ...). A single-id map makes those fail
-            # with EINVAL/EPERM. Map ns-ids 1..N onto the operator's
-            # /etc/subuid+/etc/subgid allotment; ns-root stays mapped to
-            # the caller so rootfs files created by ns-root remain
-            # owned (and cleanable) by the operator on the host side.
+        # Protected-key launches use only the kernel own-ID path. No
+        # setuid helper, capability probe or subordinate-account lookup is
+        # admitted here. Ordinary/rootfs helper semantics remain below.
+        if _key_launch_exclusions:
             try:
-                import pwd
-                _user = pwd.getpwuid(host_uid).pw_name
-            except (KeyError, OSError):
-                _user = str(host_uid)
-            _urange = _subid_range("/etc/subuid", _user, str(host_uid))
-            _grange = _subid_range("/etc/subgid", _user, str(host_gid))
-            # raptor-gidmap-allow accepts EXACTLY one triple by
-            # contract; a range map must go through plain newgidmap
-            # (setuid — no setgroups-deny involved, so setgroups to
-            # mapped gids keeps working).
-            _plain_newgidmap = _find_sandbox_binary("newgidmap")
-            if _urange and _grange and _plain_newgidmap:
-                _ucount = max(1, min(_urange[1], 65535))
-                _gcount = max(1, min(_grange[1], 65535))
-                uid_lines += ["1", str(_urange[0]), str(_ucount)]
-                gid_lines += ["1", str(_grange[0]), str(_gcount)]
-                gidmap_binary = _plain_newgidmap
-            else:
-                logger.warning(
-                    "rootfs sandbox: no usable /etc/subuid+/etc/subgid "
-                    "allotment (or plain newgidmap missing) — running "
-                    "with the single-id map; image entrypoints that "
-                    "chown/setuid to other uids will fail (EINVAL)"
+                _map_key_ids_unprivileged(child_pid, _mapped_id)
+            except BaseException:
+                _retire_parent_resources(lambda: _kill_and_reap(child_pid))
+                raise
+        else:
+            # Step 6: newuidmap / newgidmap.
+            # Prefer raptor-gidmap-allow when available — it writes gid_map
+            # WITHOUT denying setgroups, so targets that call setgroups(2)
+            # during init can start.  Falls back to newgidmap silently.
+            host_uid = os.getuid()
+            host_gid = os.getgid()
+            # Trusted-dirs resolution only: these setuid helpers execute
+            # in the UNSANDBOXED parent, before any containment exists —
+            # the one place a PATH-planted stub would run with the
+            # operator's full ambient authority. Mirrors the module's own
+            # _resolve_sandbox_binary doctrine (see probes.py).
+            newuidmap = _find_sandbox_binary("newuidmap")
+            gidmap_allow = _gidmap_allow_available()
+            newgidmap = gidmap_allow or _find_sandbox_binary("newgidmap")
+            if not newuidmap or not newgidmap:
+                _kill_and_reap(child_pid)
+                msg = (
+                    "newuidmap/newgidmap required for mount-ns sandbox — install "
+                    "the uidmap package"
                 )
-        try:
-            _own_ids_mapped = False
+                raise FileNotFoundError(msg)
+            uid_lines = [str(_mapped_id), str(host_uid), "1"]
+            gid_lines = [str(_mapped_id), str(host_gid), "1"]
+            gidmap_binary = newgidmap
+            if rootfs is not None:
+                # Rootfs mode wants a RANGE map: container-image entrypoints
+                # chown to and setuid/initgroups as non-root uids (www-data,
+                # postgres, uid 101, ...). A single-id map makes those fail
+                # with EINVAL/EPERM. Map ns-ids 1..N onto the operator's
+                # /etc/subuid+/etc/subgid allotment; ns-root stays mapped to
+                # the caller so rootfs files created by ns-root remain
+                # owned (and cleanable) by the operator on the host side.
+                try:
+                    import pwd
+                    _user = pwd.getpwuid(host_uid).pw_name
+                except (KeyError, OSError):
+                    _user = str(host_uid)
+                _urange = _subid_range("/etc/subuid", _user, str(host_uid))
+                _grange = _subid_range("/etc/subgid", _user, str(host_gid))
+                # raptor-gidmap-allow accepts EXACTLY one triple by
+                # contract; a range map must go through plain newgidmap
+                # (setuid — no setgroups-deny involved, so setgroups to
+                # mapped gids keeps working).
+                _plain_newgidmap = _find_sandbox_binary("newgidmap")
+                if _urange and _grange and _plain_newgidmap:
+                    _ucount = max(1, min(_urange[1], 65535))
+                    _gcount = max(1, min(_grange[1], 65535))
+                    uid_lines += ["1", str(_urange[0]), str(_ucount)]
+                    gid_lines += ["1", str(_grange[0]), str(_gcount)]
+                    gidmap_binary = _plain_newgidmap
+                else:
+                    logger.warning(
+                        "rootfs sandbox: no usable /etc/subuid+/etc/subgid "
+                        "allotment (or plain newgidmap missing) — running "
+                        "with the single-id map; image entrypoints that "
+                        "chown/setuid to other uids will fail (EINVAL)"
+                    )
             try:
-                _run_newuidmap(child_pid, newuidmap, uid_lines)
-            except RuntimeError:
-                # Setuid helpers can lose authority under an outer container.
-                # Plain newgidmap already denies setgroups. Preserve the custom
-                # allow-helper and rootfs/range-map contracts by refusing this
-                # alternative for those callers.
-                if host_uid == 0 or rootfs is not None or gidmap_allow is not None:
-                    raise
-                _map_own_ids_unprivileged(child_pid, _mapped_id)
-                _own_ids_mapped = True
-                logger.info("Sandbox: setuid UID mapping unavailable; mapped only the caller's own IDs without privilege")
-            # Argument contract with raptor-gidmap-allow (see the header
-            # comment in helpers/raptor-gidmap-allow.c): exactly ONE
-            # strictly-numeric triple mapping gid 0 inside the namespace
-            # to the invoker's own gid, on a namespace the invoker just
-            # created. The helper refuses foreign gids, namespaces owned
-            # by other uids, and non-numeric or oversized mappings
-            # (exit 3) — which is why the rootfs range map above swaps
-            # to plain newgidmap.
-            if not _own_ids_mapped:
-                _run_newuidmap(child_pid, gidmap_binary, gid_lines)
-        except Exception:
-            _kill_and_reap(child_pid)
-            raise
+                _own_ids_mapped = False
+                try:
+                    _run_newuidmap(child_pid, newuidmap, uid_lines)
+                except RuntimeError:
+                    # Setuid helpers can lose authority under an outer container.
+                    # Plain newgidmap already denies setgroups. Preserve the custom
+                    # allow-helper and rootfs/range-map contracts by refusing this
+                    # alternative for those callers.
+                    if host_uid == 0 or rootfs is not None or gidmap_allow is not None:
+                        raise
+                    _map_own_ids_unprivileged(child_pid, _mapped_id)
+                    _own_ids_mapped = True
+                    logger.info("Sandbox: setuid UID mapping unavailable; mapped only the caller's own IDs without privilege")
+                # Argument contract with raptor-gidmap-allow (see the header
+                # comment in helpers/raptor-gidmap-allow.c): exactly ONE
+                # strictly-numeric triple mapping gid 0 inside the namespace
+                # to the invoker's own gid, on a namespace the invoker just
+                # created. The helper refuses foreign gids, namespaces owned
+                # by other uids, and non-numeric or oversized mappings
+                # (exit 3) — which is why the rootfs range map above swaps
+                # to plain newgidmap.
+                if not _own_ids_mapped:
+                    _run_newuidmap(child_pid, gidmap_binary, gid_lines)
+            except Exception:
+                _kill_and_reap(child_pid)
+                raise
 
         # Step 7.5 (audit mode): fork the tracer subprocess and wait
         # for it to signal "attached and ready" before unblocking the

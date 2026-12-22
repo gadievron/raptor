@@ -14,6 +14,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from tempfile import mkdtemp
 
 import pytest
@@ -25,6 +26,17 @@ _CREDENTIALS = (
     "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
     "AWS_PROFILE", "GOOGLE_APPLICATION_CREDENTIALS",
 )
+
+
+class _NumericLoopbackHTTPServer(HTTPServer):
+    """Keep the real HTTP listener without reverse-resolving its numeric bind."""
+
+    def server_bind(self):
+        if self.server_address[0] != "127.0.0.1":
+            raise ValueError("tripwire requires its numeric IPv4 loopback bind")
+        TCPServer.server_bind(self)
+        self.server_name = self.server_address[0]
+        self.server_port = self.server_address[1]
 
 
 class Listener:
@@ -97,7 +109,7 @@ class Listener:
                     pass  # Disconnects cannot erase the recorded request.
 
         journal.parent.mkdir(parents=True, exist_ok=True)
-        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.server = _NumericLoopbackHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}/v1"
         self.thread = threading.Thread(
             target=lambda: self.server.serve_forever(poll_interval=0.05),

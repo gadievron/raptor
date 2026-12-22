@@ -953,7 +953,8 @@ def _fd_at_path(fd: int, path: Path) -> bool:
     return (held.st_dev, held.st_ino) == (now.st_dev, now.st_ino)
 
 
-def append_entry(out_dir: Path, entry: ReviewJournalEntry) -> None:
+def append_entry(out_dir: Path, entry: ReviewJournalEntry, *,
+                 expected_data_home: Path | None = None) -> None:
     """Locked, torn-write-safe single-line append to review-journal.jsonl.
 
     The whole encoded line is issued as ONE ``os.write`` under a
@@ -1000,6 +1001,69 @@ def append_entry(out_dir: Path, entry: ReviewJournalEntry) -> None:
     append releases the lock — the compactor's own flock acquisition
     on the live inode blocks behind ours.
     """
+    if expected_data_home is None:
+        return _append_entry_body(out_dir, entry)
+    from core.security._journal_refusal import original_journal_protection_check
+    from core.startup._journal_initial_origin import require_initial_journal_origin
+    from core.security.mac_key import _original_normal_custody, _original_parent_data_exclusion
+    # Genuine association precedes config metadata, mkdir, material and every
+    # artifact lock. No returned observation owns this lexical lifetime.
+    with original_journal_protection_check():
+        require_initial_journal_origin(expected_data_home)
+        with _original_normal_custody(), _original_parent_data_exclusion():
+            return _append_entry_body(out_dir, entry, expected_data_home=expected_data_home)
+
+
+def _append_entry_body(out_dir: Path, entry: ReviewJournalEntry, *,
+                 expected_data_home: Path | None = None) -> None:
+    """Locked, torn-write-safe single-line append to review-journal.jsonl.
+
+    The whole encoded line is issued as ONE ``os.write`` under a
+    per-process lock plus an advisory ``flock`` (cross-fd /
+    cross-process safety — a resumed segment or a sweep can append
+    concurrently from another process). A single write() syscall on a
+    regular file is not interruptible mid-copy the way a Python-level
+    write LOOP is: the pre-fix loop could be abandoned between partial
+    writes (worker killed, exception), leaving a truncated line that
+    the NEXT append glued onto — one corrupt line AND one lost entry.
+
+    Torn-write handling (house precedent: ``core.json`` save/append
+    hardening): if the single write comes back short (ENOSPC, quota),
+    the partial bytes are rolled back with ``ftruncate`` to the
+    pre-write size — legal because ``flock`` is still held, so our
+    partial line is provably the tail of the file — and the whole
+    line is retried, bounded by ``_APPEND_MAX_ATTEMPTS``. Exhaustion
+    raises ``OSError`` with the journal left line-intact when rollbacks
+    succeeded. A rollback failure raises immediately without retrying;
+    the partial tail may remain.
+
+    Raises ``OSError`` — notably ELOOP when the journal path is a
+    symlink (O_NOFOLLOW). No per-entry fsync — the caller can
+    ``flush_journal()`` at batch end.
+
+    Appends land in the journal's ACTIVE shard
+    (:func:`_append_shard_path`): once a shard crosses the roll
+    threshold, subsequent rows open the next numbered sibling, so no
+    single file grows past the loader's per-shard retained budgets.
+
+    Rename-swap safety: after the ``flock`` is acquired, the held fd
+    is re-validated against the file the shard NAME currently
+    resolves to (:func:`_fd_at_path`). A compactor's tempfile+rename
+    swap holds the flock across both passes and the swap, so a
+    foreign appender that opened the pre-swap inode blocks on the
+    lock and wakes up holding the ARCHIVED file — pre-fix its row
+    landed there, silently invisible to every live-journal reader. On
+    a (dev, ino) mismatch the fd is released and the open/flock
+    sequence retried by name (bounded by
+    ``_APPEND_REOPEN_ATTEMPTS``, loud OSError on exhaustion); the
+    shard path is re-resolved per attempt so a roll that raced the
+    wait is honoured too. With the flock held and the identity
+    verified, no cooperating compactor can swap the file until this
+    append releases the lock — the compactor's own flock acquisition
+    on the live inode blocks behind ours.
+    """
+    from core.security._private_key_store import require_original_artifact_directory
+    require_original_artifact_directory(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     # Provenance stamp (core.coverage.journal_mac): the fold trusts
     # rows for review suppression and $0 verdict reuse, so each row
@@ -1020,10 +1084,15 @@ def append_entry(out_dir: Path, entry: ReviewJournalEntry) -> None:
         entry.run_path = str(out_dir)
     row = entry.to_dict()
     row.pop(journal_mac.TOKEN_KEY, None)
-    token = journal_mac.mint_row(row)
+    token = (journal_mac.mint_row(row) if expected_data_home is None else
+             journal_mac.mint_row(row, expected_data_home=expected_data_home))
     if token:
         entry.integrity = token
         row[journal_mac.TOKEN_KEY] = token
+    original_destination = None
+    if expected_data_home is not None:
+        from core.security._journal_writer_destination import prepare_original_writer_destination
+        original_destination = prepare_original_writer_destination(expected_data_home)
     # allow_nan=False: the reader (load_journal via core.json.loads)
     # skips NaN/Infinity lines as malformed on both backends — a
     # non-finite float in any field would silently drop this MAC'd
@@ -1049,12 +1118,24 @@ def append_entry(out_dir: Path, entry: ReviewJournalEntry) -> None:
             # waited on the flock, so the active shard must be
             # re-derived, not assumed.
             journal_path = _append_shard_path(out_dir)
-            fd = os.open(
-                str(journal_path),
-                os.O_WRONLY | os.O_APPEND | os.O_CREAT
-                | _O_NOFOLLOW | _O_CLOEXEC | _O_NONBLOCK,
-                0o644,
-            )
+            original_opened = None
+            if original_destination is None:
+                fd = os.open(
+                    str(journal_path),
+                    os.O_WRONLY | os.O_APPEND | os.O_CREAT
+                    | _O_NOFOLLOW | _O_CLOEXEC | _O_NONBLOCK,
+                    0o644,
+                )
+            else:
+                from core.security._journal_writer_destination import open_original_writer_destination
+                original_opened = open_original_writer_destination(
+                    original_destination, str(journal_path),
+                    os.O_WRONLY | os.O_APPEND | os.O_CREAT
+                    | _O_NOFOLLOW | _O_CLOEXEC | _O_NONBLOCK,
+                    0o644, opener=os.open,
+                )
+                fd = original_opened.fd
+            original_primary = None
             locked = False
             failed = False
             try:
@@ -1118,6 +1199,8 @@ def append_entry(out_dir: Path, entry: ReviewJournalEntry) -> None:
                         )
                         continue
                 for attempt in range(1, _APPEND_MAX_ATTEMPTS + 1):
+                    if original_destination is not None:
+                        original_destination.check(fd)  # Actual held FD, after flock.
                     size_before = os.fstat(fd).st_size
                     written = os.write(fd, data)
                     if written == len(data):
@@ -1126,6 +1209,8 @@ def append_entry(out_dir: Path, entry: ReviewJournalEntry) -> None:
                     # journal never carries a torn tail. Safe under
                     # the held flock — no cooperating writer can have
                     # appended after our partial bytes.
+                    if original_destination is not None:
+                        original_destination.check(fd)
                     os.ftruncate(fd, size_before)
                     logger.warning(
                         "journal append short write (%d of %d bytes, "
@@ -1140,23 +1225,33 @@ def append_entry(out_dir: Path, entry: ReviewJournalEntry) -> None:
                         )
                         raise OSError(msg)
                 return
-            except BaseException:
+            except BaseException as error:
+                original_primary = error
                 failed = True
                 raise
             finally:
-                try:
+                if original_opened is not None:
+                    original_faults = []
                     if locked:
-                        fcntl.flock(fd, fcntl.LOCK_UN)
-                except BaseException:
-                    if not failed:
-                        failed = True
-                        raise
-                finally:
+                        try:
+                            fcntl.flock(fd, fcntl.LOCK_UN)
+                        except BaseException as error:
+                            original_faults.append(error)
+                    original_opened.retire(original_primary, original_faults)
+                else:
                     try:
-                        os.close(fd)
+                        if locked:
+                            fcntl.flock(fd, fcntl.LOCK_UN)
                     except BaseException:
                         if not failed:
+                            failed = True
                             raise
+                    finally:
+                        try:
+                            os.close(fd)
+                        except BaseException:
+                            if not failed:
+                                raise
 
 
 def flush_journal(out_dir: Path, *, strict: bool = False) -> None:
