@@ -3897,6 +3897,36 @@ class _GoCallGraph:
                 return None
             path = text[1:-1].replace("\r", "")
             return path or None
+        # Escape nodes split interpreted literal content. Never use a
+        # fragment as the complete import namespace. Decode only a closed
+        # ASCII hexadecimal subset from the whole quoted spelling.
+        raw = s.text
+        if isinstance(raw, bytes) and b"\\" in raw:
+            if s.has_error or len(raw) > 4096 or len(raw) < 3 \
+                    or raw[:1] != b'"' or raw[-1:] != b'"':
+                return None
+            decoded = bytearray()
+            index = 1
+            while index < len(raw) - 1:
+                value = raw[index]
+                if value == 92:
+                    if index + 3 >= len(raw) - 1 or raw[index + 1] != 120:
+                        return None
+                    digits = raw[index + 2:index + 4]
+                    if any(c not in b"0123456789abcdefABCDEF" for c in digits):
+                        return None
+                    value = int(digits, 16)
+                    index += 4
+                else:
+                    index += 1
+                if not (48 <= value <= 57 or 65 <= value <= 90
+                        or 97 <= value <= 122 or value in b"/._-~+"):
+                    return None
+                decoded.append(value)
+            path = decoded.decode("ascii")
+            if any(part in ("", ".", "..") for part in path.split("/")):
+                return None
+            return path
         content = self._first_child_of_type(
             s, (self._STRING_CONTENT_NODE,),
         )
