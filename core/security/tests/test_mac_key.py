@@ -27,6 +27,90 @@ from core.security import mac_key
 _KEY_LEN = 32
 
 
+@pytest.fixture
+def _owned_selected_read_metadata(key_path, monkeypatch, tmp_path, request):
+    """Own only these explicit cache tests' clean synthetic-key metadata."""
+    import os
+    import sys
+    if sys.platform != "linux":
+        yield
+        return
+    # These dependencies keep inherited egress and XDG/patch setup outside
+    # this interval, so retirement precedes their existing undo operations.
+    from core.security import mac_key
+    mac_key._normal_denial_process()  # Before any inherited NORMAL mutex.
+    from core.security import _journal_child_descriptors as descriptors
+    from core.security import _private_key_store as store
+    from core.security import _journal_native_route as native_route
+    from core.startup import _journal_initial_origin as origin
+
+    name = request.node.originalname
+    eligible = ('test_stale_empty_key_refused_immediately_without_retry_stall', 'test_stale_short_key_refused', 'test_far_future_mtime_reads_stale_and_refuses', 'test_recreate_hint_lands_in_remedy', 'test_chunked_read_delivers_full_key')
+    assert type(name) is str and name in eligible
+    expected_key_path = key_path
+
+    def require_clean_phase():
+        mac_key._normal_denial_process()
+        assert store._STORE is None and store._FAILURE is False
+        assert origin._CURRENT.get() is None
+        assert native_route._PREPARATION.get() is None
+        assert native_route._ROUTE.get() is None
+        assert mac_key._NORMAL_DENIAL_ACTIVE is None
+        assert mac_key._NORMAL_DENIAL_FAILURE is False
+        assert mac_key._NORMAL_DENIAL_SEALED is False
+        assert mac_key._NORMAL_DENIAL_IMPORT_PENDING is False
+        assert mac_key._NORMAL_DENIAL_PREPARING is False
+        assert mac_key._NORMAL_DENIAL_CALLBACK is None
+        assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+        assert mac_key._NORMAL_PARENT_DATA.get() is None
+        assert not mac_key._RETAINED_KEYS
+        assert descriptors.active_scope() is None
+        assert descriptors._UNCERTAIN is False
+
+    with mac_key._NORMAL_DENIAL_LOCK:
+        require_clean_phase()
+        assert mac_key._NORMAL_METADATA_SCOPE is None
+        registry = mac_key._NORMAL_DENIAL_RECORDS
+        assert type(registry) is dict and not registry
+        assert not descriptors._ACTIVE
+        scope = mac_key._original_process_metadata_scope()
+        try:
+            yield
+        finally:
+            # Never close or discard a launch, uncertain effect or foreign scope.
+            require_clean_phase()
+            assert mac_key._NORMAL_METADATA_SCOPE is scope
+            assert mac_key._NORMAL_DENIAL_RECORDS is registry
+            assert descriptors._ACTIVE == {scope}
+            owned = tuple(registry.items())
+            assert len(owned) <= 1
+            if owned:
+                expected = mac_key._retained_fd_identity(
+                    os.stat(expected_key_path, follow_symlinks=False))
+                assert owned[0][0] == expected
+            tokens = []
+            for identity, owner in owned:
+                assert owner.identity == identity
+                owner.require_current()
+                for record in owner.records:
+                    token = record["child_token"]
+                    assert token.scope is scope
+                    tokens.append(token)
+            assert len(tokens) == len(scope.records)
+            assert {id(token) for token in tokens} == {id(token) for token in scope.records}
+            faults = []
+            for _, owner in owned:
+                faults.extend(mac_key._retire_key_fd_records(owner.records))
+            faults.extend(scope.retire())
+            assert not faults, "owned metadata retirement failed; worker must exit"
+            assert scope.closed and scope not in descriptors._ACTIVE
+            assert all(token.state == "closed" for token in tokens)
+            for identity, owner in owned:
+                assert registry[identity] is owner
+                del registry[identity]
+            mac_key._NORMAL_METADATA_SCOPE = None
+
+
 @pytest.fixture()
 def key_path(tmp_path: Path) -> Path:
     return tmp_path / "data" / "test-mac.key"
@@ -247,6 +331,7 @@ def _backdate(path: Path, seconds: float = 60.0) -> None:
 
 
 class TestStaleCorruptKey:
+    @pytest.mark.usefixtures("_owned_selected_read_metadata")
     def test_stale_empty_key_refused_immediately_without_retry_stall(
             self, key_path: Path, warn_calls: list[tuple],
             monkeypatch: pytest.MonkeyPatch) -> None:
@@ -270,6 +355,7 @@ class TestStaleCorruptKey:
         # Never replaced: the torn key is left for investigation.
         assert key_path.read_bytes() == b""
 
+    @pytest.mark.usefixtures("_owned_selected_read_metadata")
     def test_stale_short_key_refused(
             self, key_path: Path, warn_calls: list[tuple]) -> None:
         key_path.parent.mkdir(mode=0o700, parents=True)
@@ -283,6 +369,7 @@ class TestStaleCorruptKey:
         assert "wrong length (5 bytes" in warn_calls[0][1]
         assert key_path.read_bytes() == b"short"
 
+    @pytest.mark.usefixtures("_owned_selected_read_metadata")
     def test_far_future_mtime_reads_stale_and_refuses(
             self, key_path: Path, warn_calls: list[tuple],
             monkeypatch: pytest.MonkeyPatch) -> None:
@@ -320,6 +407,7 @@ class TestStaleCorruptKey:
         os.utime(key_path, (near_future, near_future))
         assert mac_key._recently_modified(key_path) is True
 
+    @pytest.mark.usefixtures("_owned_selected_read_metadata")
     def test_recreate_hint_lands_in_remedy(
             self, key_path: Path, warn_calls: list[tuple]) -> None:
         key_path.parent.mkdir(mode=0o700, parents=True)
@@ -428,6 +516,7 @@ class TestReadDiscipline:
         assert got is mac_key.REFUSED
         assert "not a regular file" in warn_calls[0][1]
 
+    @pytest.mark.usefixtures("_owned_selected_read_metadata")
     def test_chunked_read_delivers_full_key(
             self, key_path: Path, warn_calls: list[tuple],
             monkeypatch: pytest.MonkeyPatch) -> None:
