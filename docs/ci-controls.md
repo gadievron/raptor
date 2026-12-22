@@ -50,7 +50,7 @@ This page is split into:
 | Workflow-pipefail guardrail | In-tree Python detector | Shell steps in `.github/workflows/*.yml` |
 | Run-dir read census | In-tree Python detector | Run-directory artifact reads vs the declared reader surface |
 | Launch-contract closure gate | In-tree Python detector | CLI launch contracts vs the reviewed catalogue (`core/testing/tests/data/cli_launch_contracts.json`) |
-| Env-var documentation drift | In-tree Python detector | Env vars read/written vs the docs and `env_docs_baseline.json` |
+| Env-var documentation drift | In-tree Python detector | Env vars read/written vs the docs; explicit external baselines remain optional |
 | Vocabulary-list guardrail | In-tree Python detector | New large literal function-name lists vs `vocab_baseline.json` |
 | Canonical-JSON byte-form guardrail | In-tree Python detector | `json.dumps` flows into MAC/hash vs `canonical_json_baseline.json` |
 | Optional-dep import lint | In-tree Python detector | Unguarded optional-package imports in test files vs `optional_dep_imports_baseline.json` |

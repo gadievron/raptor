@@ -71,10 +71,9 @@ Classification heuristics (first match wins)
    the operator may set. New knobs land here by default, so an
    undocumented one fails the scan (fail-closed toward documentation).
 
-CI semantics (baseline pattern, cf. ``check_miswiring.py``):
+CI semantics:
   * an ``operator``-class variable absent from ``docs/environment.md``
-    FAILS unless keyed in ``env_docs_baseline.json`` (target: empty —
-    document, don't baseline; every entry needs a ``note``);
+    FAILS; document it rather than maintain a repository exception catalogue;
   * a variable documented in ``docs/environment.md`` that no longer
     exists in the inventory FAILS (stale docs);
   * undocumented ``internal`` / ``external-standard`` / ``test-only``
@@ -85,6 +84,9 @@ Usage:
     python3 .github/scripts/check_env_docs.py --root <tree>
     python3 .github/scripts/check_env_docs.py --json out.json
     python3 .github/scripts/check_env_docs.py --list [class]
+
+Explicit ``--baseline <path>`` remains available for deliberate external
+compatibility. Repository CI does not supply or implicitly load one.
 
 Exit codes: 0 clean (warnings only), 1 findings, 2 usage error.
 """
@@ -993,9 +995,7 @@ def documented_vars(root: Path, inventory: Inventory | None = None) -> tuple[set
     return names, prefixes, mentioned
 
 
-# --- baseline ----------------------------------------------------------------
-
-DEFAULT_BASELINE = Path(__file__).resolve().parent / "env_docs_baseline.json"
+# --- explicit external baseline compatibility --------------------------------
 
 
 def load_baseline(path: Path) -> dict:
@@ -1012,7 +1012,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root", type=Path,
                     default=Path(__file__).resolve().parents[2])
-    ap.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE)
+    ap.add_argument("--baseline", type=Path,
+                    help="explicit custom exceptions for external use; repository CI uses none")
     ap.add_argument("--json", type=Path, help="dump inventory as JSON")
     ap.add_argument("--list", nargs="?", const="all", metavar="CLASS",
                     help="print the inventory (optionally one class)")
@@ -1052,7 +1053,7 @@ def main() -> int:
         return 0
 
     doc_names, doc_prefixes, mentioned = documented_vars(args.root, inv)
-    baseline = load_baseline(args.baseline)
+    baseline = load_baseline(args.baseline) if args.baseline is not None else {}
 
     def is_documented(name: str) -> bool:
         return name in doc_names or any(
@@ -1122,8 +1123,7 @@ def main() -> int:
         print(
             f"[env-docs] {len(failures)} finding(s). Operator-facing "
             f"variables must be documented in {DOC_PATH}; stale doc "
-            "entries must be removed. Deliberate exceptions go in "
-            f"{args.baseline.name} with a note.",
+            "entries must be removed.",
         )
         return 1
 
