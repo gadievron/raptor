@@ -826,6 +826,7 @@ def batch_matrix(
     """
     if not files:
         return []
+    validate_pytest_file_list(files)
     sorted_files = sorted(str(f) for f in files)
     n = len(sorted_files)
     n_batches = min(max_batches, max(1, math.ceil(n / target_per_batch)))
@@ -1276,6 +1277,9 @@ def _emit_outputs(
     *, python_matrix_out: Path | None = None,
 ) -> None:
     """Write tier gates, file lists, and matrices to GITHUB_OUTPUT."""
+    for tier_name, info in result.items():
+        if not tier_name.startswith("_"):
+            validate_pytest_file_list(info["files"])
     summary_parts = []
     for tier_name in sorted(result):
         if tier_name.startswith("_"):
@@ -1386,6 +1390,24 @@ def main() -> int:
 
 
 
+def validate_pytest_file_list(files, *, whitespace_separated: bool = True) -> None:
+    """Validate literal filenames, with a stricter whitespace-list transport.
+
+    This is a handoff check, not an inventory/ownership rule or a restriction
+    on intentional pytest node selectors supplied directly by callers.
+    """
+    for path in files:
+        value = str(path)
+        if "::" in value or "[" in value:
+            raise ValueError(
+                f"selected test path contains reserved pytest selection syntax "
+                f"and cannot be passed as a literal file: {value!r}"
+            )
+        if whitespace_separated and any(char.isspace() for char in value):
+            raise ValueError(
+                f"selected test path contains whitespace and cannot be represented "
+                f"by the CI file-list interface: {str(path)!r}"
+            )
 
 
 
@@ -1418,4 +1440,8 @@ FIXTURE_SOURCE_SUFFIXES = frozenset({".py", ".pyc"})
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except ValueError as exc:
+        print(f"test_scope: {exc}", file=sys.stderr)
+        sys.exit(2)

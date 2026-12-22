@@ -65,6 +65,7 @@ try:
         _owning_package_seeds,
         with_helper_references,
         resolve_test_drivers,
+        validate_pytest_file_list,
         with_private_test_drivers,
         script_reference_seeds,
     )
@@ -628,7 +629,13 @@ def main() -> int:
             suffix = f"  ({_fmt_duration(dur)})" if dur > 0 else ""
             print(f"    {t}{suffix}")
 
-    # Emit pytest commands.
+    # Emit only commands whose file arguments pytest can interpret literally.
+    # JSON analysis above remains useful even for unrepresentable filenames.
+    try:
+        validate_pytest_file_list(affected_tests, whitespace_separated=False)
+    except ValueError as error:
+        print(f"Cannot emit pytest commands: {error}", file=sys.stderr)
+        return 2
     seed = int(time.monotonic() * 1000) % 2**31
     print("\n=== Pytest commands ===")
     print(f"  # Set RAPTOR_RANDOMISE_TESTS={seed} to randomise test order")
