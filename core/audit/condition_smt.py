@@ -5063,6 +5063,7 @@ def check_parsed_int_contract(
 
     lines = source.split("\n")  # line-model: callers deliver \n-model text (universal-newline reads / split_lines span joins)
     parsed_vars: dict[str, int] = {}
+    parse_events: dict[str, set[int]] = {}
     wrapper_re = None
     if parse_wrappers:
         # Bounded assignee loop: the loop and the final name overlap
@@ -5084,6 +5085,7 @@ def check_parsed_int_contract(
             m = rex.search(line)
             if m and m.group(1) not in ("_", "err"):
                 parsed_vars.setdefault(m.group(1), i)
+                parse_events.setdefault(m.group(1), set()).add(i)
         if wrapper_re:
             m = wrapper_re.search(line)
             if m:
@@ -5095,6 +5097,7 @@ def check_parsed_int_contract(
                     var = var.strip()
                     if var and var not in _PARSED_INT_SKIP_NAMES:
                         parsed_vars.setdefault(var, i)
+                        parse_events.setdefault(var, set()).add(i)
 
     if not parsed_vars:
         return IntegerNarrowingResult(
@@ -5144,7 +5147,17 @@ def check_parsed_int_contract(
         (var, origin) for var, origin in parsed_vars.items()
         if origin != original_origins[var]
     )
-    for var, assign_idx in origin_windows:
+    # Preserve all legacy warning opportunities before additive reparse
+    # detection. One additional forward pass per repeatedly parsed name
+    # resets its unchecked state on every direct/wrapper parse event;
+    # comparisons clear only the current value, including middle parses.
+    scan_windows = [(var, origin, False) for var, origin in origin_windows]
+    scan_windows.extend(
+        (var, min(events), True) for var, events in parse_events.items()
+        if len(events) > 1
+    )
+    for var, assign_idx, reparse_only in scan_windows:
+        unchecked_reparse = False
         compare_re = re.compile(
             _PARSED_INT_COMPARE_TEMPLATE.format(var=re.escape(var)),
         )
@@ -5152,11 +5165,21 @@ def check_parsed_int_contract(
             line = lines[j]
             if line.lstrip().startswith(("//", "/*", "#", "*")):
                 continue
+            if reparse_only:
+                if j in parse_events[var]:
+                    assign_idx = j
+                    unchecked_reparse = True
+                    continue
+                if not unchecked_reparse:
+                    continue
             # This line-model may credit an ordering comparison only after
             # the parse and before a later-line consumer. A future comparison
             # cannot retroactively protect a use already encountered. Keep the
             # existing same-line/branch heuristic; this is not dominance proof.
             if compare_re.search(line):
+                if reparse_only:
+                    unchecked_reparse = False
+                    continue
                 break
             consumer = ""
             for cm in _PARSED_INT_CALL_ARG_RE.finditer(line):
