@@ -4499,6 +4499,7 @@ class _JavaCallGraph:
             caller=caller,
             receiver_class=receiver_class,
             receiver_type=receiver_type,
+            receiver_unbound=self._formal_import_root_unproved(chain),
         ))
 
     def _invocation_chain(self, node) -> list[str] | None:
