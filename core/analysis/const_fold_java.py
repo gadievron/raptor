@@ -1201,12 +1201,14 @@ def _string_valueof_pattern_clear(node: Node) -> bool:
 
 
 def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
-    """Existing closed indexed static-target proof, shared by two exact types.
+    """Existing closed indexed static-target proof for explicitly admitted JDK types.
 
     This is not a general Java binder: no index/explicit import/plain owner,
     or any value/static-import/pattern/source uncertainty, means refusal.
     """
-    if type_name not in {"Boolean", "Math"}:
+    targets = {"Boolean": "java.lang.Boolean", "Math": "java.lang.Math",
+               "Locale": "java.util.Locale"}
+    if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
             or obj.type != "identifier" or obj.text != type_name.encode("ascii")
@@ -1216,7 +1218,7 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
     from core.analysis.cfg_builder_java import _type_shadow_names_at
 
     if (type_name in _type_shadow_names_at(obj, include_top_level=True)
-            or _type_import_at(obj, type_name) != "java.lang." + type_name):
+            or _type_import_at(obj, type_name) != targets[type_name]):
         return False
     # Static value imports are a separate namespace from type imports.
     # The local/member oracle cannot exclude those bindings. Inspect only
@@ -1324,7 +1326,9 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     facts refuses this call. The same indexed target proof additionally admits
     explicit-import ``Math.min``/``Math.max`` with two source-proven literal int
     expressions whose folded values are canonical signed-int32; ``Math.abs``
-    admits one such expression, including Java's MIN_VALUE overflow rule. No scalar-only
+    admits one such expression, including Java's MIN_VALUE overflow rule.
+    ``Math.floorDiv``/``Math.floorMod`` admit two such expressions with a
+    nonzero divisor, retaining signed-floor semantics and int overflow. No scalar-only
     overload typing is inferred. Every other call refuses as before."""
     name_node = node.child_by_field_name("name")
     obj = node.child_by_field_name("object")
@@ -1365,6 +1369,26 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
             return _REFUSE
         return value if value == _INT_MIN else abs(value)
+    if method in {"floorDiv", "floorMod"}:
+        # Math's signed-floor family is not Java's truncated / and %.
+        # Preserve the same closed indexed target and source-width proof;
+        # canonical scalar values alone do not authenticate an int overload.
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Math"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 2 or not all(_shift_left_is_int(arg) for arg in actual_args):
+            return _REFUSE
+        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+                        config_resolver, conduit_resolver, ext) for arg in actual_args]
+        if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX for value in values):
+            return _REFUSE
+        dividend, divisor = values
+        if divisor == 0:
+            return _REFUSE  # Runtime ArithmeticException is not a value proof.
+        if dividend == _INT_MIN and divisor == -1:
+            return _INT_MIN if method == "floorDiv" else 0
+        return dividend // divisor if method == "floorDiv" else dividend % divisor
     if method == "parseBoolean":
         # A deliberately closed static capability. Only index consumers carry
         # the authentic positional value-binding oracle; raw scalar folders
@@ -1428,6 +1452,28 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         return _REFUSE
     if method in ("equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf") and type(receiver) is not str:
         return _REFUSE
+    if method in ("toLowerCase", "toUpperCase") and args:
+        # Explicit ROOT is a capability of authentic indexed source only.
+        # Do not fold a Locale object to a scalar or infer a default locale.
+        if node.has_error or args_node is None or args_node.has_error:
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 1:
+            return _REFUSE
+        locale = actual_args[0]
+        locale_obj = locale.child_by_field_name("object")
+        locale_field = locale.child_by_field_name("field")
+        if (locale.type != "field_access" or locale.has_error
+                or locale_obj is None or locale_field is None
+                or locale_field.type != "identifier" or locale_field.text != b"ROOT"
+                or not _indexed_static_receiver_clear(
+                    node, locale_obj, args_node, ext, "Locale")
+                or type(receiver) is not str or len(receiver) > 4096
+                or not receiver.isascii()):
+            return _REFUSE
+        return (receiver.lower() if method == "toLowerCase"
+                else receiver.upper())
     folded_args: list[Any] = []
     for a in args:
         av = _fold(a, resolve_name, depth + 1, array_resolver,
