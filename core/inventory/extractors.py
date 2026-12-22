@@ -2617,6 +2617,53 @@ class GenericExtractor:
     # never a tuple expression/type binder or a replacement for the grammar.
 
 
+    # Optional C# tuple-return headers: a closed primitive type-list only,
+    # never a tuple expression/type binder or a replacement for the grammar.
+    _CS_TUPLE_ELEMENT = (
+        r"(?:bool|byte|sbyte|short|ushort|int|uint|long|ulong|char|float|double|decimal|string|object)"
+        r"(?:[ \t]+[A-Za-z_][A-Za-z0-9_]{0,127})?"
+    )
+    _CS_TUPLE_HEAD = re.compile(
+        r"^[ \t]*(?:(?:public|private|protected|internal|static|virtual|override|sealed|new|unsafe)[ \t]+){0,8}"
+        r"\((?P<elements>" + _CS_TUPLE_ELEMENT
+        + r"(?:[ \t]*,[ \t]*" + _CS_TUPLE_ELEMENT + r"){1,3})\)"
+        r"[ \t]+(?P<name>[A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*"
+        r"\([^(){};=\n]{0,1000}\)[ \t]*(?:(?P<brace>\{)|$)"
+    )
+
+    @classmethod
+    def _tuple_csharp_methods(cls, content: str) -> list[FunctionInfo]:
+        if (len(content) > cls._CS_ESCAPED_SOURCE_CAP
+                or any(marker in content for marker in ('@"', '$"', '"""', "\\u", "\\U"))):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None:
+            return []
+        lines = masked.split("\n")
+        if any(line.lstrip().startswith("#") for line in lines):
+            return []
+        found = []
+        for i, line in enumerate(lines, 1):
+            if len(line) > cls._MAX_LINE:
+                continue
+            match = cls._CS_TUPLE_HEAD.match(line)
+            if match is None or match.group("name") in cls._CONTROL_FLOW_NAMES:
+                continue
+            # Repeated explicit element names are not an admitted tuple type.
+            names = [words[1] for element in match.group("elements").split(",")
+                     if len(words := element.split()) == 2]
+            if len(names) != len(set(names)):
+                continue
+            if match.group("brace") is None:
+                j = i
+                stop = min(len(lines), i + 1 + cls._ALLMAN_BRACE_LOOKAHEAD)
+                while j < stop and not lines[j].strip():
+                    j += 1
+                if j >= stop or not lines[j].lstrip().startswith("{"):
+                    continue
+            found.append(FunctionInfo(name=match.group("name"), line_start=i))
+        return found
+
     @classmethod
     def _escaped_csharp_methods(cls, content: str) -> list[FunctionInfo]:
         if (len(content) > cls._CS_ESCAPED_SOURCE_CAP or "@" not in content
@@ -2884,6 +2931,10 @@ class GenericExtractor:
                 seen.add(name)
 
         if str(_filepath).lower().endswith(".cs"):
+            for function in self._tuple_csharp_methods(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
             for function in self._tuple_csharp_methods(content):
                 if function.name not in seen:
                     functions.append(function)
