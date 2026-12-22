@@ -690,7 +690,11 @@ def merge_sarif(sarif_paths: list[str]) -> dict[str, Any]:
             tool = _as_dict(run.get("tool"))
             driver = _as_dict(tool.get("driver"))
             context_owned = bool(
-                _as_dict(run.get("originalUriBaseIds")) or tool.get("extensions")
+                # Recognized column units interpret both primary and flow
+                # coordinates, so this frame must survive merge boundaries.
+                (type(run.get("columnKind")) is str
+                 and run["columnKind"] == "unicodeCodePoints")
+                or _as_dict(run.get("originalUriBaseIds")) or tool.get("extensions")
                 or any(name in run for name in ("logicalLocations", "threadFlowLocations"))
                 or any(isinstance(result, dict) and ("ruleIndex" in result or "rule" in result)
                        for result in results)
@@ -741,7 +745,7 @@ def merge_sarif(sarif_paths: list[str]) -> dict[str, Any]:
                 group = {
                     "tool": tool, "header": header,
                     "rules_by_id": {}, "unresolved_ids": set(),
-                    "results": {}, "invocations": [],
+                    "results": {}, "invocations": [], "flow_variants": {},
                 }
                 tool_runs[(tool_name, f"id-only:{len(groups)}")] = group
                 groups.append(group)
@@ -766,6 +770,23 @@ def merge_sarif(sarif_paths: list[str]) -> dict[str, Any]:
                 if not isinstance(result, dict):
                     continue
                 key = _result_key(result)
+                flows = result.get("codeFlows")
+                properties = result.get("properties", {})
+                ordinary_flow = (
+                    tool_name != "compiler" and isinstance(flows, list) and bool(flows)
+                    and isinstance(properties, dict) and "code_flow_kind" not in properties
+                    and ("kind" not in result or result["kind"] == "fail")
+                )
+                if ordinary_flow:
+                    # Retain only distinct output payloads, not superseded
+                    # result metadata. Their interpretation remains run-owned.
+                    variants = group["flow_variants"].setdefault(key, {})
+                    for flow in flows:
+                        variants[_sarif_content_identity(flow, stream=True)] = flow
+                else:
+                    # A no-flow or differently classified latest occurrence
+                    # cannot inherit an older ordinary taint interpretation.
+                    group["flow_variants"].pop(key, None)
                 group["results"][key] = result
 
     # Release each input's temporary document/run/result references before
@@ -792,7 +813,23 @@ def merge_sarif(sarif_paths: list[str]) -> dict[str, Any]:
         }
         if run_data["invocations"]:
             run_out["invocations"] = run_data["invocations"]
-        run_out["results"] = list(run_data["results"].values())
+        results = []
+        for key, latest in run_data["results"].items():
+            variants = run_data["flow_variants"].get(key)
+            if not variants:
+                results.append(latest)
+                continue
+            # Keep complete codeFlow objects independent, with the latest
+            # occurrence's paths first. Never splice their hop collections.
+            latest_flows = {}
+            for flow in latest["codeFlows"]:
+                latest_flows[_sarif_content_identity(flow, stream=True)] = flow
+            flows = [*latest_flows.values(),
+                     *(flow for identity, flow in variants.items() if identity not in latest_flows)]
+            # Emit metadata once, rather than multiplying a large latest
+            # message/property bag by the number of earlier small paths.
+            results.append({**latest, "codeFlows": flows})
+        run_out["results"] = results
         merged_runs.append(run_out)
 
     return {
@@ -1813,6 +1850,11 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                     run_idx + 1,
                 )
                 continue
+            # Explicit successful/non-applicable checks are SARIF observations,
+            # not issue findings. Keep other/unknown kinds conservative.
+            kind = result.get("kind")
+            if isinstance(kind, str) and kind in ("pass", "notApplicable"):
+                continue
             rule = rule_resolver.resolve(result)
             if (compiler_diagnostic_is_candidate(result.get("ruleId", ""))
                     or compiler_diagnostic_is_candidate(rule.get("id", ""))):
@@ -1863,9 +1905,13 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                 # rule-only key would re-introduce the collision,
                 # so fall through to the content sha instead.
                 if any(key[1:]):
-                    finding_id = hashlib.sha256(
-                        "\x1f".join(str(part) for part in key).encode("utf-8")
-                    ).hexdigest()
+                    identity = "\x1f".join(str(part) for part in key)
+                    if any(isinstance(part, str) and "\x1f" in part for part in key):
+                        # Fields may contain the legacy separator. JSON framing
+                        # cannot collide with separator-delimited ordinary keys:
+                        # control characters are escaped, never literal there.
+                        identity = json.dumps(key, ensure_ascii=True, separators=(",", ":"))
+                    finding_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
                 else:
                     # Full result serialization is needed only for the
                     # locationless, fingerprintless fallback. Tool-specific
