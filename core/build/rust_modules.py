@@ -41,6 +41,15 @@ logger = logging.getLogger(__name__)
 # by an inline ``#[path = "…"]`` and visibility. Inline modules (``mod foo {``)
 # declare no file, so the trailing ``;`` is required. Attributes/visibility
 # before ``mod`` are tolerated by anchoring only on the ``mod NAME ;`` shape.
+# Closed new Unicode-initial admission only. These Latin-1/basic-Greek
+# letters are NFC-stable; the continuation alphabet excludes combining marks
+# and Hangul composition. Do not normalize or broaden from host Unicode tables.
+_CLOSED_UNICODE_MOD_START = (
+    r"\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF"
+    r"\u0391-\u03A1\u03A3-\u03A9\u03B1-\u03C9"
+)
+_MAX_CLOSED_UNICODE_MOD_BYTES = 240
+
 _MOD_DECL = re.compile(
     r'(?:#\[\s*path\s*=\s*"([^"]*)"\s*\]\s*)?'      # optional #[path="..."]
     # (visibility span bounded: unbounded, every planted "pub(" re-scans
@@ -49,7 +58,9 @@ _MOD_DECL = re.compile(
     r'(?:pub\s*(?:\([^)]{0,200}\)\s*)?)?'            # optional pub / pub(...)
     # A raw identifier's r# is token spelling, never part of its filename.
     # Reserved raw forms do not acquire a new edge from this narrow admission.
-    r'\bmod\s+(?:r#(?!(?:crate|self|super|Self|_)\b))?([A-Za-z_]\w*)\s*;',
+    r'\bmod\s+(?:r#(?!(?:crate|self|super|Self|_)\b))?'
+    r'([A-Za-z_]\w*|[' + _CLOSED_UNICODE_MOD_START
+    + r'][A-Za-z_0-9' + _CLOSED_UNICODE_MOD_START + r']*)\s*;',
 )
 
 # Narrow include! admission: an ordinary literal .rs path, with no escapes.
@@ -359,7 +370,15 @@ def _file_mods(file: Path) -> list[tuple[str | None, str]] | None:
         # blanking), so re-matching the original slice recovers it.
         m_orig = _MOD_DECL.search(text, m.start(), m.end())
         use = m_orig if m_orig is not None else m
-        mods.append((use.group(1), use.group(2)))
+        name = use.group(2)
+        if not name[0].isascii() and (
+            not name.isidentifier()
+            or len(name.encode("utf-8")) > _MAX_CLOSED_UNICODE_MOD_BYTES
+        ):
+            # A recognized new candidate outside the bounded proof is unknown;
+            # never synthesize an ASCII/NFC filename or truncate its spelling.
+            return None
+        mods.append((use.group(1), name))
     return mods
 
 
