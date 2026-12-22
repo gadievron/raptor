@@ -1241,7 +1241,7 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
                "Objects": "java.util.Objects", "String": "java.lang.String",
                "Double": "java.lang.Double", "Character": "java.lang.Character",
                "URLEncoder": "java.net.URLEncoder", "Base64": "java.util.Base64",
-               "Pattern": "java.util.regex.Pattern", "Matcher": "java.util.regex.Matcher", "UUID": "java.util.UUID"}
+               "Pattern": "java.util.regex.Pattern", "Matcher": "java.util.regex.Matcher", "UUID": "java.util.UUID", "URI": "java.net.URI"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1664,6 +1664,54 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method in {"getScheme", "getHost", "getPath"} and obj.type == "method_invocation":
+        factory_name = obj.child_by_field_name("name")
+        factory_obj = obj.child_by_field_name("object")
+        factory_args = obj.child_by_field_name("arguments")
+        # Only a proved standard URI factory enters this terminal adapter.
+        # Unproved/custom targets retain the original call-summary fallthrough.
+        if (factory_name is not None and factory_name.text == b"create"
+                and factory_obj is not None and factory_args is not None
+                and _indexed_static_receiver_clear(
+                    obj, factory_obj, factory_args, ext, "URI")):
+            if (node.has_error or args_node is None or args_node.has_error
+                    or any(arg.type not in {"line_comment", "block_comment"}
+                           for arg in args)):
+                return _REFUSE
+            inputs = [arg for arg in factory_args.named_children
+                      if arg.type not in {"line_comment", "block_comment"}]
+            if len(inputs) != 1 or inputs[0].type != "string_literal" or inputs[0].has_error:
+                return _REFUSE
+            raw = inputs[0].text
+            if (not isinstance(raw, bytes) or not 2 <= len(raw) <= 4098
+                    or raw[:1] != b'"' or raw[-1:] != b'"'):
+                return _REFUSE
+            text = raw[1:-1]
+            scheme, separator, remainder = text.partition(b"://")
+            if separator != b"://" or scheme not in {b"http", b"https"}:
+                return _REFUSE
+            host, slash, tail = remainder.partition(b"/")
+            if slash != b"/" or not 1 <= len(host) <= 253:
+                return _REFUSE
+            # A closed server-host subset: no userinfo, port, numeric IP,
+            # Unicode, escaped bytes or ambiguous authority interpretation.
+            labels = host.split(b".")
+            if any(not 1 <= len(label) <= 63
+                   or not 97 <= label[0] <= 122
+                   or label[-1] not in b"abcdefghijklmnopqrstuvwxyz0123456789"
+                   or any(byte not in b"abcdefghijklmnopqrstuvwxyz0123456789-"
+                          for byte in label) for label in labels):
+                return _REFUSE
+            # With no percent escapes, query or fragment, decoded getPath
+            # is exactly this absolute ASCII path; no normalization occurs.
+            if any(byte not in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/"
+                   for byte in tail):
+                return _REFUSE
+            if method == "getScheme":
+                return scheme.decode("ascii")
+            if method == "getHost":
+                return host.decode("ascii")
+            return "/" + tail.decode("ascii")
     if method == "toString" and obj.type == "method_invocation":
         factory_name = obj.child_by_field_name("name")
         factory_obj = obj.child_by_field_name("object")
