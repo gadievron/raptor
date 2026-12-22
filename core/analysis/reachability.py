@@ -505,6 +505,23 @@ def _get_function_called_index(
     return idx
 
 
+def _go_receiver_unbound(file_record, call) -> bool:
+    """A Go selector whose source facts cannot bind its root to a package.
+
+    This is negative evidence only. Legacy omission retains legacy semantics,
+    never proves that the new lexical scan ran. Malformed explicit markers
+    cannot turn uncertain ownership into a definitive import binding.
+    """
+    chain = call.get("chain")
+    return (file_record.get("language") == "go" and isinstance(chain, list)
+            and len(chain) >= 2 and call.get("receiver_unbound", False) is not False)
+
+
+def _go_unbound_receiver_tails(file_record) -> set[str]:
+    return {call["chain"][-1] for call in (file_record.get("call_graph") or {}).get("calls", ())
+            if _go_receiver_unbound(file_record, call)}
+
+
 def function_called(
     inventory: dict[str, Any],
     qualified_name: str,
