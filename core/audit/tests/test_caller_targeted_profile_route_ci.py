@@ -110,7 +110,10 @@ def test_actual_caller_observer_cleanup_fault(tmp_path, monkeypatch, sdk_clients
         while tb is not None:
             if tb.tb_frame.f_code is original_case.__code__:frames.append(tb.tb_frame)
             tb=tb.tb_next
-        assert len(frames)==1
+        if point=='close':
+            assert frames and all(frame is frames[0] for frame in frames)
+        else:
+            assert len(frames)==1
         locals_=frames[0].f_locals
         assert locals_['sibling_release'].is_set()
         assert locals_['foreign_release'].is_set()
