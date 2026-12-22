@@ -2588,10 +2588,10 @@ def _resolve_caller(
     to its :class:`InternalFunction` definition record.
 
     When multiple definitions share the same ``(file_path, name)``
-    (rare: same-name nested defs), pick the one whose ``line`` is
-    the largest value ≤ ``call_line``. That's the lexically
-    innermost match. Falls through to the first def if heuristics
-    fail.
+    (rare: same-name nested defs), fresh Python spans and a matched
+    positive import-body observation can establish the containing named
+    owner. Missing/header/deferred facts do not establish that new proof.
+    Other languages retain the legacy greatest-start heuristic.
     """
     if not caller_name:
         return None
