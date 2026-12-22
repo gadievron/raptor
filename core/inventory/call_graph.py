@@ -10930,7 +10930,7 @@ def _est_call_sites(sites: "Iterable[CallSite]") -> int:
             c.start_byte, c.end_byte, c.scope_id, c.caller_definition_id,
             c.lookup_complete, c.absolute, c.lookup_mode,
             c.caller_status, c.callee_status), symbol_seen)
-        total += 8 + _est_symbol_payload(c.go_local_function_target, symbol_seen)
+        total += 8 + _est_symbol_payload((c.go_local_function_target,), symbol_seen)
         caller = c.caller
         if caller is not None and caller is not prev_caller:
             total += getsizeof(caller)
