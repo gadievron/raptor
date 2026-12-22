@@ -296,6 +296,8 @@ merge result or the test selection for a later push. Changed-file scoping
 still limits the work; main pushes and explicit reruns execute the checks
 selected for their event.
 
+- **Reporting-command source census** excludes test directories relative to the scanned checkout, so a parent directory named `tests` does not hide runtime declarations. Existing test filenames, source roots and bounded report-registration evidence stay unchanged. It parses command source without importing it and does not prove runtime dispatch.
+
 ## Cache identities and fallback behavior
 
 Caches accelerate setup; a failed restore must leave the checks runnable.

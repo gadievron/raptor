@@ -2,6 +2,8 @@
 from pathlib import Path
 import runpy
 
+import pytest
+
 CENSUS = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts" / "reporting_command_census.py"))["census"]
 FLAGS = '''
 def register(parser):
@@ -142,3 +144,28 @@ def build(register):
     register(one)
 ''')
     assert rows["one"]["status"] == "domain interface retained"
+
+
+@pytest.mark.parametrize("ancestor", ["tests", "tests/nested", "testdata"])
+def test_checkout_ancestor_names_do_not_change_reporting_inventory(tmp_path, ancestor):
+    root = tmp_path / ancestor / "checkout"
+    sources = {
+        "core/report_args.py": FLAGS,
+        "packages/owned/cli.py": 'import argparse\nfrom core.report_args import register\np = argparse.ArgumentParser(prog="owned")\nregister(p)\n',
+        "packages/contest/cli.py": 'import argparse\np = argparse.ArgumentParser(prog="contest")\n',
+        "raptor_owned.py": 'import argparse\np = argparse.ArgumentParser(prog="root")\n',
+        "core/tests/ignored.py": 'import argparse\np = argparse.ArgumentParser(prog="excluded-directory")\n',
+        "packages/test_ignored.py": 'import argparse\np = argparse.ArgumentParser(prog="excluded-name")\n',
+    }
+    for name, source in sources.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('raise AssertionError("source census must never import commands")\n' + source)
+    rows = {row["leaf_declaration"]: row for row in CENSUS(root)}
+    assert set(rows) == {"owned", "contest", "root"}
+    assert rows["owned"]["source"] == "packages/owned/cli.py"
+    assert rows["owned"]["status"] == "common flags registered"
+    assert rows["contest"]["source"] == "packages/contest/cli.py"
+    assert rows["contest"]["status"] == "domain interface retained"
+    assert rows["root"]["source"] == "raptor_owned.py"
+    assert rows["root"]["status"] == "domain interface retained"

@@ -145,7 +145,7 @@ def census(root: Path) -> list[dict]:
     sources = set(root.glob("raptor*.py")) | set((root / "libexec").glob("raptor-*"))
     for folder in ("core", "packages"):
         sources.update(p for p in (root / folder).rglob("*.py")
-                       if "tests" not in p.parts and not p.name.startswith("test_"))
+                       if "tests" not in p.relative_to(root).parts and not p.name.startswith("test_"))
     scopes = []
     for path in sorted(sources):
         try:
