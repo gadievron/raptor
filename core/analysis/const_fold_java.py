@@ -1230,7 +1230,7 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
     targets = {"Boolean": "java.lang.Boolean", "Math": "java.lang.Math",
                "Locale": "java.util.Locale", "Integer": "java.lang.Integer",
                "Objects": "java.util.Objects", "String": "java.lang.String",
-               "Double": "java.lang.Double"}
+               "Double": "java.lang.Double", "Character": "java.lang.Character"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1479,6 +1479,26 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if method == "logicalOr":
             return left or right
         return left != right
+    if method in {"isDigit", "isLetter", "isLetterOrDigit"}:
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Character"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if (len(actual_args) != 1 or actual_args[0].has_error
+                or actual_args[0].type != "character_literal"):
+            return _REFUSE
+        value = _fold(actual_args[0], resolve_name, depth + 1, array_resolver,
+                      config_resolver, conduit_resolver, ext)
+        if type(value) is not _JavaChar or len(value) != 1 or ord(value) > 127:
+            return _REFUSE
+        code = ord(value)
+        digit = 48 <= code <= 57
+        letter = 65 <= code <= 90 or 97 <= code <= 122
+        if method == "isDigit":
+            return digit
+        if method == "isLetter":
+            return letter
+        return letter or digit
     if method == "requireNonNull":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
             return _REFUSE
