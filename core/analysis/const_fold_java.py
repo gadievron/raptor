@@ -1243,7 +1243,8 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
                "URLEncoder": "java.net.URLEncoder", "Base64": "java.util.Base64",
                "Pattern": "java.util.regex.Pattern", "Matcher": "java.util.regex.Matcher", "UUID": "java.util.UUID", "URI": "java.net.URI",
                "StandardCharsets": "java.nio.charset.StandardCharsets",
-               "Duration": "java.time.Duration", "Arrays": "java.util.Arrays"}
+               "Duration": "java.time.Duration", "Arrays": "java.util.Arrays",
+               "LocalDate": "java.time.LocalDate"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1667,6 +1668,45 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method in {"isLeapYear", "getDayOfYear"} and obj.type == "method_invocation":
+        factory_name = obj.child_by_field_name("name")
+        factory_owner = obj.child_by_field_name("object")
+        factory_args = obj.child_by_field_name("arguments")
+        if (factory_name is not None and factory_name.text == b"of"
+                and factory_owner is not None and factory_args is not None
+                and _indexed_static_receiver_clear(
+                    obj, factory_owner, factory_args, ext, "LocalDate")):
+            if (node.has_error or args_node is None or args_node.has_error
+                    or any(arg.type not in {"line_comment", "block_comment"}
+                           for arg in args)):
+                return _REFUSE
+            inputs = [arg for arg in factory_args.named_children
+                      if arg.type not in {"line_comment", "block_comment"}]
+            if len(inputs) != 3:
+                return _REFUSE
+            values = []
+            for position, argument in enumerate(inputs):
+                if argument.has_error or argument.type != "decimal_integer_literal":
+                    return _REFUSE
+                raw = argument.text
+                maximum_digits = 4 if position == 0 else 2
+                if (not isinstance(raw, bytes) or not 1 <= len(raw) <= maximum_digits
+                        or any(byte not in b"0123456789" for byte in raw)
+                        or (len(raw) > 1 and raw[0] == 48)):
+                    return _REFUSE
+                values.append(int(raw))
+            year, month, day = values
+            if not 1 <= year <= 9999 or not 1 <= month <= 12:
+                return _REFUSE
+            leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+            days = (31, 29 if leap else 28, 31, 30, 31, 30,
+                    31, 31, 30, 31, 30, 31)
+            if not 1 <= day <= days[month - 1]:
+                return _REFUSE
+            # Validate the factory even for a query that only uses the year.
+            if method == "isLeapYear":
+                return leap
+            return sum(days[:month - 1]) + day
     if (method == "binarySearch"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Arrays")):
         actual_args = [arg for arg in args
