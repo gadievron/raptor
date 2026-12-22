@@ -3443,14 +3443,6 @@ class GenericExtractor:
                     functions.append(function)
                     seen.add(function.name)
             functions.sort(key=lambda function: function.line_start)
-        if str(_filepath).lower().endswith(".scala"):
-            for function in self._symbolic_scala_functions(content):
-                if function.name not in seen:
-                    functions.append(function)
-                    seen.add(function.name)
-            # Preserve every existing row and its relative order; raw escaped
-            # display names are distinct observations, not canonical aliases.
-            functions.sort(key=lambda function: function.line_start)
         if str(_filepath).lower().endswith(".php"):
             for function in self._reference_return_php_functions(content):
                 if function.name not in seen:
