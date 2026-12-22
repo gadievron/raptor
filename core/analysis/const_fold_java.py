@@ -2257,6 +2257,54 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             if first != second:
                 return position
         return -1 if len(left) == len(right) else min(len(left), len(right))
+    if (method == "hashCode"
+            and _indexed_static_receiver_clear(node, obj, args_node, ext, "Arrays")):
+        inputs = [arg for arg in args
+                  if arg.type not in {"line_comment", "block_comment"}]
+        if len(inputs) != 1:
+            return _REFUSE
+        arrays = []
+        for argument in inputs:
+            if argument.has_error or argument.type != "array_creation_expression":
+                return _REFUSE
+            parts = [child for child in argument.named_children
+                     if child.type not in {"line_comment", "block_comment"}]
+            if (len(parts) != 3 or parts[0].type != "integral_type"
+                    or parts[0].text != b"int" or parts[1].type != "dimensions"
+                    or parts[1].text != b"[]" or parts[2].type != "array_initializer"):
+                return _REFUSE
+            elements = [child for child in parts[2].named_children
+                        if child.type not in {"line_comment", "block_comment"}]
+            if len(elements) > 64:
+                return _REFUSE
+            values = []
+            for element in elements:
+                literal = element
+                if element.type == "unary_expression":
+                    operator = element.child_by_field_name("operator")
+                    literal = element.child_by_field_name("operand")
+                    if operator is None or operator.text != b"-":
+                        return _REFUSE
+                if (literal is None or literal.has_error
+                        or literal.type != "decimal_integer_literal"):
+                    return _REFUSE
+                raw = literal.text
+                if (not isinstance(raw, bytes) or not 1 <= len(raw) <= 10
+                        or any(byte not in b"0123456789" for byte in raw)
+                        or (len(raw) > 1 and raw[0] == 48)
+                        or not _shift_left_is_int(element)):
+                    return _REFUSE
+                value = _fold(element, resolve_name, depth + 1, array_resolver,
+                              config_resolver, conduit_resolver, ext)
+                if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
+                    return _REFUSE
+                values.append(value)
+            arrays.append(values)
+        # Complete contents known; this is array content, never identity hash.
+        value = 1
+        for element in arrays[0]:
+            value = (31 * value + element) & 0xFFFFFFFF
+        return value if value <= _INT_MAX else value - 0x100000000
     if (method == "equals"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Arrays")):
         inputs = [arg for arg in args
