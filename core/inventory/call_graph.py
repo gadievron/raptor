@@ -1566,6 +1566,19 @@ class _PythonCallGraph(ast.NodeVisitor):
         self._handle_function_def(node)
 
     def _handle_function_def(self, node) -> None:
+        method_context = bool(self._class_stack and self._class_enclosing_depths
+                              and len(self._enclosing) == self._class_enclosing_depths[-1])
+        receiver_method = bool(self._class_stack and not self._enclosing)
+        decorators = node.decorator_list
+        if decorators:
+            receiver_method &= (len(decorators) == 1
+                                and isinstance(decorators[0], ast.Name)
+                                and decorators[0].id == "classmethod"
+                                and not self._classmethod_global_write_possible
+                                and not any(
+                                    frame["opaque"] or "classmethod" in frame["bound"]
+                                    for frame in (self._import_frames[0],
+                                                  self._import_frames[-1])))
         # Register as a method on the immediately-enclosing class
         # only when this def is at depth 1 inside the class body.
         # ``_enclosing`` being empty AND ``_class_stack`` non-empty
