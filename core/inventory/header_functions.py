@@ -20,6 +20,7 @@ from core.inventory._walk import iter_regular_files
 from core.inventory.extractors import CExtractor
 from core.source import read_bytes_capped
 from core.source.lines import split_lines
+from core.source.strip import blank_c_noncode
 
 _HEADER_EXTENSIONS = frozenset({".h", ".hh", ".hpp", ".hxx"})
 
@@ -124,8 +125,12 @@ def _extract_function_body(lines: list[str], open_brace_line: int) -> str | None
     opened = False
     in_block = False
     start = open_brace_line
-    for i in range(start, min(start + _MAX_BODY_LINES + 5, len(lines))):
-        cleaned = _C_STRING_OR_CHAR_RE.sub("", lines[i])
+    stop = min(start + _MAX_BODY_LINES + 5, len(lines))
+    brace_lines = blank_c_noncode(
+        "\n".join(lines[start:stop]), allow_digit_separators=True,
+    ).split("\n")
+    for offset, cleaned in enumerate(brace_lines):
+        i = start + offset
         cleaned, in_block = _strip_comments_for_depth(cleaned, in_block)
         if "{" in cleaned:
             opened = True
@@ -186,11 +191,21 @@ def build_header_function_index(
             lines = None if native_text else split_lines(text)
             line_no = 0
             line_offset = 0
+            code_text = None
+            code_lines = None
             for m in _FUNC_DEF_RE.finditer(text):
                 name = m.group(1)
                 if name in _SKIP_NAMES or name in index:
                     continue
                 if native_text:
+                    # The bounded header supplies comment state before this
+                    # candidate. Build its source view once, lazily; a brace
+                    # inside a preceding block comment cannot vouch for a body.
+                    if code_text is None:
+                        code_text = blank_c_noncode(text, allow_digit_separators=True)
+                        code_lines = code_text.split("\n")
+                    if code_text[m.end() - 1] != "{":
+                        continue
                     # Regex matches advance: count disjoint ranges rather
                     # than re-reading the whole prefix for every definition.
                     offset = m.start()
@@ -202,7 +217,14 @@ def build_header_function_index(
                     # Match offsets count LF, so body slices must too. A
                     # display separator inside a comment is not a source row.
                     lines = split_lines(text)
-                body = _extract_function_body(lines, line_no)
+                if native_text:
+                    body = _extract_function_body(code_lines, line_no)
+                    if body:
+                        # Only the brace view is masked; enrichment receives
+                        # the original source rows, including comments/literals.
+                        body = "\n".join(lines[line_no:line_no + body.count("\n") + 1])
+                else:
+                    body = _extract_function_body(lines, line_no)
                 if body:
                     rel = str(p.relative_to(target_path))
                     index[name] = (rel, body)
