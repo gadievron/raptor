@@ -1341,6 +1341,37 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method in {"reverse", "reverseBytes", "rotateLeft", "rotateRight"}:
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        arity = 2 if method in {"rotateLeft", "rotateRight"} else 1
+        if len(actual_args) != arity or not all(
+                _shift_left_is_int(arg) for arg in actual_args):
+            return _REFUSE
+        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+                        config_resolver, conduit_resolver, ext)
+                  for arg in actual_args]
+        if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX
+               for value in values):
+            return _REFUSE
+        bits = values[0] & 0xFFFFFFFF
+        if method == "reverse":
+            result = 0
+            for _ in range(32):
+                result = (result << 1) | (bits & 1)
+                bits >>= 1
+        elif method == "reverseBytes":
+            result = ((bits & 0xFF) << 24) | ((bits & 0xFF00) << 8) | (
+                (bits >> 8) & 0xFF00) | ((bits >> 24) & 0xFF)
+        else:
+            distance = values[1] & 31
+            if method == "rotateLeft":
+                result = ((bits << distance) | (bits >> (32 - distance))) & 0xFFFFFFFF
+            else:
+                result = ((bits >> distance) | (bits << (32 - distance))) & 0xFFFFFFFF
+        return result if result <= _INT_MAX else result - 0x100000000
     if method in {"bitCount", "numberOfLeadingZeros", "numberOfTrailingZeros"}:
         # Closed int overload only: scalar ints do not prove Java source width.
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
