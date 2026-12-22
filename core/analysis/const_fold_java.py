@@ -1156,7 +1156,12 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     string ops except ``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``/``repeat``/``codePointAt``/``codePointBefore``/``codePointCount``/``offsetByCodePoints``/``toString``/``intern``, which require concrete Strings; every
     argument must still fold to a constant. ``toString`` and ``intern``
     require a concrete String and preserve content only; no pool effects or
-    reference comparisons are inferred. Every other call refuses as before."""
+    reference comparisons are inferred. ``startsWith``, ``indexOf`` and
+    ``lastIndexOf`` also admit an explicit signed-int UTF-16 offset on bounded
+    concrete Strings; the int-code-point search overloads remain unsupported.
+    Like ``charAt``/``substring``, index values rely on valid Java call typing
+    and the original resolver's canonical-int contract, not scalar type proof.
+    Every other call refuses as before."""
     name_node = node.child_by_field_name("name")
     obj = node.child_by_field_name("object")
     if name_node is None or obj is None:
@@ -1204,7 +1209,8 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if node.has_error or args_node is None or args_node.has_error:
             return _REFUSE
         args = [a for a in args if a.type not in {"line_comment", "block_comment"}]
-        if len(args) != 1:
+        arities = (1, 2) if method in ("startsWith", "indexOf", "lastIndexOf") else (1,)
+        if len(args) not in arities:
             return _REFUSE
     receiver = _fold(obj, resolve_name, depth + 1, array_resolver,
                      config_resolver, conduit_resolver, ext)
@@ -1223,6 +1229,32 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Keep String.valueOf(char) and String + char on their separate paths.
     if method == "concat" and any(isinstance(a, _JavaChar) for a in folded_args):
         return _REFUSE
+    if method in ("startsWith", "indexOf", "lastIndexOf") and len(folded_args) == 2:
+        argument, offset = folded_args
+        if (type(receiver) is not str or type(argument) is not str
+                or type(offset) is not int or not _INT_MIN <= offset <= _INT_MAX
+                or len(receiver) > 4096 or len(argument) > 4096):
+            return _REFUSE
+        units = _utf16_units(receiver)
+        argument_units = _utf16_units(argument)
+        if len(units) > 4096 or len(argument_units) > 4096:
+            return _REFUSE
+        if method == "startsWith":
+            return (0 <= offset <= len(units) - len(argument_units)
+                    and units.startswith(argument_units, offset))
+        if method == "indexOf":
+            # Java clamps fromIndex to zero/length, including empty needles;
+            # Python's negative-relative indexing must not leak into this API.
+            start = min(max(offset, 0), len(units))
+            return units.find(argument_units, start)
+        if offset < 0:
+            return -1
+        start = min(offset, len(units) - len(argument_units))
+        if start < 0:
+            return -1
+        # Include every match whose START is at most fromIndex. For an empty
+        # needle this bound is exactly the clamped Java insertion position.
+        return units.rfind(argument_units, 0, start + len(argument_units))
     if method in ("toString", "intern"):
         # Only known String content is preserved. No Object formatting,
         # abstract-value propagation, pool mutation or reference proof.

@@ -139,8 +139,14 @@ def test_over_model_bound_refuses_instead_of_returning_partial_truth(method, lef
     '"abc".charAt(0).startsWith("a")', 'String.startsWith("a")',
     '"abc".contains("a")', '"a" == "a"',
 ])
-def test_type_arity_unknown_reference_and_other_method_refusals(expression):
-    assert _fold(expression) is folder.REFUSE
+def test_type_arity_unknown_reference_and_selected_offset_capability(expression):
+    value = _fold(expression)
+    if expression == '"abc".startsWith("a", 0)':
+        # Explicit UNKNOWN -> known transition; other domains still refuse.
+        assert type(value) is bool
+        assert value is True
+    else:
+        assert value is folder.REFUSE
 
 
 @pytest.mark.parametrize('method', ['startsWith', 'endsWith'])
