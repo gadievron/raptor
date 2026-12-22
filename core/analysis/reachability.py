@@ -72,7 +72,6 @@ test coverage. Pass ``exclude_test_files=False`` to opt out.
 from __future__ import annotations
 
 import logging
-import os
 import re
 import threading
 from collections import OrderedDict
