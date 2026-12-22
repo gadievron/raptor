@@ -1740,7 +1740,61 @@ class JavaExtractor:
         return parts
 
     @classmethod
-    def _same_row_direct_member_matches(cls, masked: str):
+    def _multiline_parameter_matches(cls, masked: str, raw_content: str):
+        """Find bounded ASCII headers whose parameter list crosses a newline.
+
+        The original name/type/opener must occur on the first physical row.
+        Candidates still need the separate lexical direct-class owner proof.
+        """
+        pattern = cls.PATTERN.replace(
+            r"((?:public|private|protected|static|\s){1,64})",
+            r"((?:(?<![^ \t\r\f{};)])(?:public|private|protected|static|final|synchronized|strictfp|abstract|native|default)"
+            r"(?=[ \t\r\f])|[ \t\r\f]){1,64})",
+            1,
+        )
+        lines = masked.split("\n")
+        raw_lines = raw_content.split("\n")
+        additional = {}
+        for start, first in enumerate(lines):
+            if "(" not in first or len(raw_lines[start]) > cls._MAX_JAVA_LINE:
+                continue
+            window = first
+            for end in range(start + 1, min(len(lines), start + 8)):
+                if len(raw_lines[end]) > cls._MAX_JAVA_LINE:
+                    break
+                window += "\n" + lines[end]
+                if len(window) > 2048:
+                    break
+                for match in re.finditer(pattern, window):
+                    # No later-row suffix or already-supported one-row header.
+                    if (match.start(3) >= len(first)
+                            or match.start(4) > len(first)
+                            or "\n" not in match.group(4)
+                            # A generic constructor's <T> is not a return type.
+                            or not re.fullmatch(
+                                r"[A-Za-z_][A-Za-z0-9_]*(?:<[A-Za-z0-9_<>]+>)?(?:\[\]){0,8}",
+                                match.group(2),
+                            )
+                            # Spaced annotation names cannot supply a type.
+                            or first[:match.start()].rstrip(" \t\r\f").endswith("@")
+                            or not all(char in " \t\r\n\f" or "!" <= char <= "~"
+                                       for char in match.group(0))
+                            or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", match.group(3))
+                            or match.group(2) in cls._QUALIFIED_RETURN_KEYWORDS - {
+                                "boolean", "byte", "char", "double", "float", "int",
+                                "long", "short", "void",
+                            }
+                            # Annotation argument lists and nested expressions
+                            # need a grammar rather than this closed fallback.
+                            or any(char in match.group(4) for char in "@(){};=")):
+                        continue
+                    additional.setdefault(start + 1, []).append(match)
+                if start + 1 in additional or "{" in lines[end] or ";" in lines[end]:
+                    break
+        return additional
+
+    @classmethod
+    def _same_row_direct_member_matches(cls, masked: str, multiline=None):
         """Prove owners for extra plain and qualified-type headers in named classes.
 
         Only lexical brace ownership is claimed. Anonymous bodies, initialiser
@@ -1750,6 +1804,7 @@ class JavaExtractor:
         depth = 0
         owners: dict[int, str] = {}
         additional = {}
+        multiline = multiline or {}
         for row, line in enumerate(masked.split("\n"), 1):
             openings = {
                 match.end() - 1: match.group(1)
@@ -1772,7 +1827,7 @@ class JavaExtractor:
                             or any(part in cls._QUALIFIED_RETURN_KEYWORDS for part in components)):
                         continue
                     qualified.append(match)
-                for match in [*plain, *qualified]:
+                for match in [*plain, *qualified, *multiline.get(row, ())]:
                     if (match.group(2) != "record" and len(match.group(2)) <= 256
                             and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", match.group(3))):
                         candidates[match.start(3)] = match
@@ -1795,7 +1850,8 @@ class JavaExtractor:
         class_depth = -1
 
         masked = _java_regex_code_mask(content)
-        additional_members = self._same_row_direct_member_matches(masked) if masked is not None else {}
+        multiline = self._multiline_parameter_matches(masked, content) if masked is not None else {}
+        additional_members = self._same_row_direct_member_matches(masked, multiline) if masked is not None else {}
         masked_lines = (content if masked is None else masked).split('\n')
         for i, (raw_line, line) in enumerate(zip(content.split('\n'), masked_lines), 1):  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
             stripped = line.lstrip()
