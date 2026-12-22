@@ -94,6 +94,7 @@ _GO_PACKAGE = re.compile(r"^\s*package\s+\w+")
 
 def _detect_go(content: str) -> BuildExcluded | None:
     in_block = False
+    legacy_ignore = None
     for i, raw in enumerate(content.split("\n"), 1):  # line-model: raw LF; strip retains existing CRLF tolerance
         line = raw.strip()
         # Only a whole leading line comment can be a build directive. A
@@ -101,12 +102,17 @@ def _detect_go(content: str) -> BuildExcluded | None:
         # constraint, even when it precedes the package declaration.
         if not in_block and line.startswith("//"):
             m = _GO_BUILD_LINE.match(line)
-            if m and m.group(1).strip() == "ignore":
-                return BuildExcluded(line=i, summary="//go:build ignore")
+            if m:
+                # A modern constraint controls over any legacy +build line.
+                # Non-ignore expressions retain the existing unknown policy.
+                if m.group(1).strip() == "ignore":
+                    return BuildExcluded(line=i, summary="//go:build ignore")
+                return None
             m = _GO_LEGACY_BUILD_LINE.match(line)
             # Legacy terms are OR-ed; only a lone ignore is recognized.
-            if m and m.group(1).split() == ["ignore"]:
-                return BuildExcluded(line=i, summary="// +build ignore")
+            if m and m.group(1).split() == ["ignore"] and legacy_ignore is None:
+                # Defer the legacy witness until the header has no modern line.
+                legacy_ignore = BuildExcluded(line=i, summary="// +build ignore")
             continue
         # Consume only ordinary comments/whitespace in the leading header.
         # Do not interpret strings, declarations or malformed source as a
@@ -128,8 +134,8 @@ def _detect_go(content: str) -> BuildExcluded | None:
             elif raw.startswith("//", position):
                 break  # after another comment: not a whole-line directive
             else:
-                return None  # package or any other non-comment source
-    return None
+                return legacy_ignore  # package or any other non-comment source
+    return legacy_ignore
 
 
 def tu_membership_excluded(
