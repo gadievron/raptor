@@ -4632,15 +4632,28 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
     unsigned_shift = re.fullmatch(
         rf"{name}\s*>>\s*(0|[1-9][0-9]{{0,2}})", rhs.strip(),
     )
+    zero_product = re.fullmatch(
+        rf"(?:{name}\s*\*\s*0|0\s*\*\s*{name})", rhs.strip(),
+    )
     boolean_cast = (
         re.fullmatch(rf"\(\s*_Bool\s*\)\s*{name}", rhs.strip())
         if guards.language == "c" else None
     )
     if (selected is None and scaled is None and unsigned_arithmetic is None
-            and boolean_cast is None and unsigned_shift is None
+            and boolean_cast is None and unsigned_shift is None and zero_product is None
             or not _first_scalar_parameter_result(guards, variable, source_type, line, column)):
         return False, None
     low, high = destination_range
+    if zero_product is not None:
+        from .function_execution_frame import builtin_type_context_known
+
+        target = guards._initializer_at(line, column)
+        declarator = target.child_by_field_name("declarator") if target is not None else None
+        if (low <= 0 <= high and declarator is not None and declarator.type == "identifier"
+                and builtin_type_context_known(target.parent, guards.data, guards.language)
+                and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+            return True, None
+        return False, None
     if boolean_cast is not None:
         from .function_execution_frame import builtin_type_context_known
 
