@@ -276,7 +276,12 @@ class NarrowingGuardContext:
         return value
 
     def _walk(self, block, target, interval, variable, source_range):
-        for child in block.named_children:
+        children = (
+            (block,)
+            if block.type == "if_statement" and self._if_condition(block) is not None
+            else block.named_children
+        )
+        for child in children:
             if child.start_byte <= target.start_byte < child.end_byte:
                 if child == target or child.type == "declaration":
                     return source_range if self._effects(child, variable) else interval
