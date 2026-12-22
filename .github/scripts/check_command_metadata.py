@@ -139,10 +139,10 @@ def _check_dispatch(name: str, dispatch: str) -> list[str]:
             f"repository"
         )
         return errs
-    if not target.exists():
+    if not target.is_file():
         errs.append(
             f"/{name}: dispatch target {rel} "
-            f"does not exist (renamed or typo'd?)"
+            f"does not exist or is not a file (renamed or typo'd?)"
         )
     return errs
 
