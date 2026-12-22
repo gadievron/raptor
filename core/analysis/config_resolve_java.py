@@ -421,6 +421,7 @@ def _receiver_discipline(method_node, receiver: str,
     load resource literal. Any unclassified appearance refuses."""
     get_row = get_node.start_point[0] + 1
     new_props = 0
+    creation_node: Node | None = None
     load_rows: list[int] = []
     load_node: Node | None = None
     resource: str | None = None
@@ -437,6 +438,7 @@ def _receiver_discipline(method_node, receiver: str,
             if name is not None and _text(name) == receiver:
                 if _platform_properties_creation(value, accepted_types):
                     new_props += 1
+                    creation_node = n
                     claimed.add((name.start_point[0], name.start_point[1]))
                 # a declarator with any other initializer is an
                 # unverified receiver; the identifier scan below will
@@ -479,7 +481,24 @@ def _receiver_discipline(method_node, receiver: str,
         return None, "receiver_escapes"
     if dynamic_resource or resource is None:
         return None, "dynamic_resource"
-    if load_node is None or not _load_dominates_get(load_node, get_node):
+    # A same-spelled declaration in another lexical body is not this
+    # receiver's creation. Prove the declaration owns BOTH uses and precedes
+    # the load, rather than borrowing a lambda/class/sibling/future binding.
+    declaration = creation_node.parent if creation_node is not None else None
+    scope = declaration.parent if declaration is not None else None
+    local_scope = (scope is not None and (
+        scope.type in _BLOCK_TYPES or (
+            scope.type == "for_statement" and any(
+                child == declaration for child in scope.children_by_field_name("init")))))
+    if (declaration is None or declaration.type != "local_variable_declaration"
+            or not local_scope or load_node is None
+            or declaration.end_byte > load_node.start_byte
+            or not (scope.start_byte <= load_node.start_byte
+                    and load_node.end_byte <= scope.end_byte
+                    and scope.start_byte <= get_node.start_byte
+                    and get_node.end_byte <= scope.end_byte)):
+        return None, "receiver_not_local"
+    if not _load_dominates_get(load_node, get_node):
         return None, "conditional_load"
     # >=: a load sharing the get's row could execute AFTER it (the
     # one-liner 'get(...); load(...)' spelling) — row order cannot
