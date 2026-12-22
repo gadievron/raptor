@@ -779,7 +779,8 @@ def function_called(
             calls = [call for call in calls if call.get("callee_status") == "known"
                      and not _go_package_value_call(file_record, call, index.go_package_values)]
         flags = set(cg.get("indirection") or [])
-        if (target_func in _unbound_import_tails(file_record)
+        python_vetoes = _python_scoped_import_vetoes(file_record)
+        if (target_func in _unbound_import_tails(file_record, python_vetoes=python_vetoes)
                 or (len(target_func) >= 4096
                     and _js_unbound_alias_could_have_tail(file_record, target_func))):
             uncertain_reasons.append((path, "receiver_unbound"))
@@ -814,7 +815,8 @@ def function_called(
         file_has_evidence = False
         if target_in_imports:
             for call in calls:
-                if _import_root_unproved(file_record, call):
+                if (_import_root_unproved(file_record, call)
+                        or _python_import_call_vetoed(file_record, call, python_vetoes)):
                     continue
                 chain = call.get("chain") or []
                 if not chain:
@@ -835,7 +837,8 @@ def function_called(
         if not file_has_evidence:
             file_pkg = cg.get("package_name")
             for call in calls:
-                if _import_root_unproved(file_record, call):
+                if (_import_root_unproved(file_record, call)
+                        or _python_import_call_vetoed(file_record, call, python_vetoes)):
                     continue
                 chain = call.get("chain") or []
                 if not chain or chain[-1] != target_func:
@@ -872,7 +875,8 @@ def function_called(
         # and any cross-language fully-qualified call shape.
         if not file_has_evidence:
             for call in calls:
-                if _import_root_unproved(file_record, call):
+                if (_import_root_unproved(file_record, call)
+                        or _python_import_call_vetoed(file_record, call, python_vetoes)):
                     continue
                 chain = call.get("chain") or []
                 if len(chain) >= 2 and ".".join(chain) == qualified_name:
@@ -925,7 +929,8 @@ def function_called(
                     not in _HEADER_IMPORT_LANGS
                 )
                 for call in calls:
-                    if _import_root_unproved(file_record, call):
+                    if (_import_root_unproved(file_record, call)
+                            or _python_import_call_vetoed(file_record, call, python_vetoes)):
                         continue
                     chain = call.get("chain") or []
                     if len(chain) != 1 or chain[0] != target_func:
