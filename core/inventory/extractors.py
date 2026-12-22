@@ -3074,6 +3074,83 @@ class GenericExtractor:
                             member_equal = True
         return found if closed and depth == 0 else []
 
+    _PHP_REF_HEAD = re.compile(
+        r'^[ \t]*function[ \t]+&[ \t]*([A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\('
+        r'[ \t]*(?:\$[A-Za-z_][A-Za-z0-9_]{0,127}'
+        r'(?:[ \t]*,[ \t]*\$[A-Za-z_][A-Za-z0-9_]{0,127}){0,7})?'
+        r'[ \t]*\)[ \t]*\{'
+    )
+    _PHP_REF_HALT = re.compile(r'(?a)\b__halt_compiler\b', re.IGNORECASE)
+    _PHP_REF_RESERVED = frozenset({
+        'function', 'fn', 'class', 'interface', 'trait', 'enum', 'namespace',
+        'return', 'yield', 'echo', 'print', 'include', 'include_once', 'require',
+        'require_once', 'eval', 'isset', 'empty', 'unset', 'list', 'array',
+        'match', 'new', 'clone', 'throw', 'try', 'finally', 'global', 'static',
+        'public', 'private', 'protected', 'abstract', 'final', 'const',
+        'true', 'false', 'null', 'die', 'exit', 'break', 'continue',
+    })
+
+    @classmethod
+    def _reference_return_php_functions(cls, content: str) -> list[FunctionInfo]:
+        """Closed free-function return-by-reference header, not value binding."""
+        if (len(content) > 65536
+                or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
+            return []
+        tag = len(content) - len(content.lstrip(' \t\r\n'))
+        if (not content.startswith('<?php', tag) or tag + 5 >= len(content)
+                or content[tag + 5] not in ' \t\r\n'):
+            return []
+        tail = content[tag + 5:]
+        if any(marker in tail for marker in ('<', '>', '"', "'", '`', '\\', '#')):
+            return []
+        pos = tag + 5
+        while pos < len(content):
+            if content.startswith('//', pos):
+                end = content.find('\n', pos + 2)
+                if end < 0:
+                    break
+                pos = end + 1
+            elif content.startswith('/*', pos):
+                end = content.find('*/', pos + 2)
+                if end < 0:
+                    return []
+                pos = end + 2
+            elif content[pos] == '/':
+                return []
+            else:
+                pos += 1
+        masked = _java_regex_code_mask(content)
+        if masked is None or cls._PHP_REF_HALT.search(masked) is not None:
+            return []
+        masked = masked[:tag] + ' ' * 5 + masked[tag + 5:]
+        braces = parens = brackets = 0
+        found = []
+        for i, raw in enumerate(masked.split('\n'), 1):
+            line = raw.removesuffix('\r')
+            if len(line) > cls._MAX_LINE or '\r' in line:
+                return []
+            if braces == parens == brackets == 0:
+                match = cls._PHP_REF_HEAD.match(line)
+                if (match is not None and match.end() <= 4096
+                        and match.group(1).lower() not in cls._PHP_REF_RESERVED | cls._CONTROL_FLOW_NAMES):
+                    found.append(FunctionInfo(name=match.group(1), line_start=i))
+            for char in line:
+                if char == '{':
+                    braces += 1
+                elif char == '}':
+                    braces -= 1
+                elif char == '(':
+                    parens += 1
+                elif char == ')':
+                    parens -= 1
+                elif char == '[':
+                    brackets += 1
+                elif char == ']':
+                    brackets -= 1
+                if min(braces, parens, brackets) < 0:
+                    return []
+        return found if braces == parens == brackets == 0 else []
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions = []
         seen = set()
@@ -3166,6 +3243,12 @@ class GenericExtractor:
                     seen.add(function.name)
             # Preserve every existing row and its relative order; raw escaped
             # display names are distinct observations, not canonical aliases.
+            functions.sort(key=lambda function: function.line_start)
+        if str(_filepath).lower().endswith(".php"):
+            for function in self._reference_return_php_functions(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
             functions.sort(key=lambda function: function.line_start)
         return functions
 
