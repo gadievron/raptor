@@ -795,7 +795,9 @@ def _resolve_relative_target(
     Returns the dotted target for ``name``, or None when the import
     ascends past the tree root."""
     ascend = level - 1
-    if ascend > len(package_parts):
+    # Relative imports require an existing package and cannot ascend beyond
+    # its top component. Dropping every component would guess a root module.
+    if not package_parts or ascend >= len(package_parts):
         return None
     parts = package_parts[: len(package_parts) - ascend] if ascend > 0 \
         else package_parts
