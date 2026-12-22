@@ -2531,6 +2531,40 @@ def _class_body_shadowed_calls(tree):
     return blocked
 
 
+def _function_local_annotation_call_ids(tree: ast.AST) -> set[int]:
+    """Negative caller facts for never-evaluated local variable annotations.
+
+    Keep assignment targets/values and module/class annotation policy intact.
+    The nearest statement scope, not source-line containment, owns AnnAssign.
+    """
+    blocked: set[int] = set()
+    pending = [(tree, False)]
+    while pending:
+        node, function_scope = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            function_scope = True
+        elif isinstance(node, (ast.ClassDef, ast.Module)):
+            function_scope = False
+        if function_scope and isinstance(node, ast.AnnAssign):
+            blocked.update(id(child) for child in ast.walk(node.annotation)
+                           if isinstance(child, ast.Call))
+        pending.extend((child, function_scope) for child in ast.iter_child_nodes(node))
+    return blocked
+
+
+def _type_alias_deferred_call_ids(tree: ast.AST) -> set[int]:
+    """Calls owned by lazy alias scopes have no represented eager caller."""
+    blocked: set[int] = set()
+    pending = [(tree, False)]
+    while pending:
+        node, deferred = pending.pop()
+        deferred = deferred or isinstance(node, ast.TypeAlias)
+        if deferred and isinstance(node, ast.Call):
+            blocked.add(id(node))
+        pending.extend((child, deferred) for child in ast.iter_child_nodes(node))
+    return blocked
+
+
 def _lambda_body_callers(tree, function_records):
     """Exact AST-body ownership for lambda calls; no new public nodes.
 
@@ -2920,12 +2954,15 @@ def build_python_module_callgraph(
     # fans out to EVERY variant — which body runs depends on
     # module-import-time state, so the sound graph reaches both.
     lambda_callers = _lambda_body_callers(tree, fn_records)
+    type_alias_deferred = _type_alias_deferred_call_ids(tree)
+    local_annotation_deferred = _function_local_annotation_call_ids(tree)
     comprehension_shadowed = _comprehension_shadowed_calls(tree)
     class_body_shadowed = _class_body_shadowed_calls(tree)
     nonlambda_records = [fr for fr in fn_records if not isinstance(fr.ast_node, ast.Lambda)]
     for call, chain in _module_level_calls(tree, nonlambda_records):
-        if (id(call) in lambda_callers or id(call) in comprehension_shadowed
-                or id(call) in class_body_shadowed):
+        if (id(call) in local_annotation_deferred or id(call) in type_alias_deferred
+                or id(call) in lambda_callers
+                or id(call) in comprehension_shadowed or id(call) in class_body_shadowed):
             continue
         callee = _resolve_callee(chain, None, by_name, class_methods)
         if callee is not None:
@@ -2937,7 +2974,9 @@ def build_python_module_callgraph(
     # fans out across variants, same as above.
     all_calls = _collect_calls(tree)
     for call, chain in all_calls:
-        if id(call) in comprehension_shadowed or id(call) in class_body_shadowed:
+        if (id(call) in local_annotation_deferred or id(call) in type_alias_deferred
+                or id(call) in comprehension_shadowed
+                or id(call) in class_body_shadowed):
             continue
         caller_record = _enclosing_function_chain(call, fn_records, lambda_callers)
         if caller_record is None:
