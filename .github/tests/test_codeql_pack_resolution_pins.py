@@ -84,29 +84,10 @@ _PINNED = {
 }
 
 
-def _is_python_shebang(path: Path) -> bool:
-    try:
-        with path.open("rb") as fh:
-            first = fh.readline(96)
-    except OSError:
-        return False
-    return first.startswith(b"#!") and b"python" in first
-
-
 def _runtime_sources() -> list[Path]:
-    """Runtime Python under the scan roots: *.py plus extensionless
-    python-shebang scripts (subsystem scripts/ harnesses invoke codeql
-    too and must not escape the fence)."""
-    out: list[Path] = []
-    for root in _SCAN_ROOTS:
-        for p in sorted(root.rglob("*")):
-            if not p.is_file() or p.is_symlink():
-                continue
-            if "tests" in p.parts or "__pycache__" in p.parts:
-                continue
-            if p.suffix == ".py" or (not p.suffix and _is_python_shebang(p)):
-                out.append(p)
-    return out
+    """Use shared runtime membership, retaining dev scripts and link refusal."""
+    return [path for path in _runtime_universe.runtime_file_universe(
+        _REPO, include_dev_scripts=True) if not path.is_symlink()]
 
 
 def _quoted_flag_lines(text: str) -> set[str]:
@@ -244,11 +225,65 @@ def test_existing_reviewed_public_producer_lines_are_preserved():
         assert found == {line for source, line in _PINNED if source == rel}, rel
 
 
+@pytest.fixture
+def owned_membership(tmp_path, monkeypatch):
+    previous = _REPO
+    declared = globals().get('_SCAN_ROOTS')
+    root = tmp_path / 'repo'
+    root.mkdir()
+    monkeypatch.setitem(globals(), '_REPO', root)
+    if declared is not None:
+        monkeypatch.setitem(globals(), '_SCAN_ROOTS', tuple(root / p.relative_to(previous) for p in declared))
+    monkeypatch.setitem(globals(), '_PINNED', set())
+
+    def plant(relative, text='argv = ["--search-path", root]\n'):
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    return root, plant
 
 
+@pytest.mark.parametrize('relative', [
+    'core/owned.py', 'packages/owned.py', 'engine/owned.py',
+    'plugins/owned.py', 'libexec/owned', 'owned_entry.py',
+    'core/build/owned.py', 'packages/codeql/scripts/owned.py',
+])
+def test_runtime_membership_cannot_hide_unreviewed_flags(owned_membership, relative):
+    root, plant = owned_membership
+    plant(relative, '#!/usr/bin/env python3\nargv = ["--search-path", root]\n')
+    with pytest.raises(AssertionError):
+        test_quoted_pack_resolution_flag_sites_are_pinned()
 
 
+@pytest.mark.parametrize('relative', [
+    'core/tests/owned.py', 'core/test/owned.py', 'core/fixtures/owned.py',
+    'core/testing/owned.py', 'core/.cache/owned.py', 'conftest.py',
+])
+def test_test_side_sources_do_not_require_runtime_registry_entries(owned_membership, relative):
+    root, plant = owned_membership
+    plant(relative)
+    test_quoted_pack_resolution_flag_sites_are_pinned()
 
 
+def test_reviewed_producer_paths_remain_in_runtime_membership(tmp_path, monkeypatch):
+    previous = _REPO
+    declared = globals().get('_SCAN_ROOTS')
+    root = tmp_path / 'repo'
+    expected = {root / rel for rel, line in _PINNED}
+    for path in expected:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('value = 1\n')
+    monkeypatch.setitem(globals(), '_REPO', root)
+    if declared is not None:
+        monkeypatch.setitem(globals(), '_SCAN_ROOTS', tuple(root / p.relative_to(previous) for p in declared))
+    assert expected <= set(_runtime_sources())
 
 
+def test_source_file_symlinks_keep_existing_refusal(owned_membership):
+    root, plant = owned_membership
+    target = plant('outside/target.py')
+    (root / 'core').mkdir()
+    (root / 'core/linked.py').symlink_to(target)
+    test_quoted_pack_resolution_flag_sites_are_pinned()
