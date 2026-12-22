@@ -444,6 +444,8 @@ class CallSite:
     lookup_mode: str = field(default="unknown", kw_only=True)
     caller_status: str = field(default="legacy", kw_only=True)
     callee_status: str = field(default="known", kw_only=True)
+    receiver_unbound: bool = False
+    receiver_parameter: str | None = None
     go_local_function_target: dict | None = field(default=None, kw_only=True)
 
 
@@ -1000,6 +1002,10 @@ class FileCallGraph:
                 out["parse_errors"] = True
             if self.boundaries:
                 out["boundaries"] = [dict(b) for b in self.boundaries]
+        if (self.unresolved_parse_incomplete
+                or not _function_alias_payload_is_valid(self.function_aliases)):
+            out["unresolved_parse_incomplete"] = True
+            out["indirection"] = sorted(set(out["indirection"]) | {INDIRECTION_INCOMPLETE_PARSE})
         private_methods = _normalise_python_private_methods(self.python_private_methods)
         if private_methods is not None:
             out["python_private_methods"] = private_methods
@@ -1426,6 +1432,834 @@ def _stable_annotated_dispatch_tables(tree: ast.AST) -> set[str]:
     return eligible - refused
 
 
+def _normalise_python_private_methods(value):
+    """Optional source-bound private identifier aliases, never display metadata."""
+    if not isinstance(value, list) or not 1 <= len(value) <= 256:
+        return None
+    copied = []
+    aliases = set()
+    for row in value:
+        if not isinstance(row, dict) or set(row) != {
+                "class", "class_line", "raw", "name", "line", "end"}:
+            return None
+        cls, raw, name = row["class"], row["raw"], row["name"]
+        if (any(type(part) is not str or not 0 < len(part) <= 256
+                or not part.isascii() or not part.isidentifier()
+                for part in (cls, raw, name))
+                or not cls.lstrip("_") or not raw.startswith("__")
+                or raw.endswith("__") or name != "_" + cls.lstrip("_") + raw
+                or any(type(row[key]) is not int for key in ("class_line", "line", "end"))
+                or not 0 < row["class_line"] < row["line"] <= row["end"] < 2 ** 31
+                or (cls, name) in aliases):
+            return None
+        aliases.add((cls, name))
+        copied.append(dict(row))
+    return copied
+
+
+def _python_private_method_facts(tree, content):
+    # This is declaration identity only: no constructor/MRO/instance inference.
+    if len(content) > 65536:
+        return None
+    namespace = {"exec", "eval", "globals", "locals", "vars", "getattr", "setattr",
+                 "delattr", "hasattr", "__getattribute__", "__getattr__", "attrgetter",
+                 "methodcaller", "f_globals", "f_locals", "__globals__", "__dict__"}
+    pending = [tree]
+    seen = 0
+    while pending:
+        node = pending.pop()
+        seen += 1
+        if seen > 8192:
+            return None
+        if ((isinstance(node, ast.Name) and node.id in namespace | {"__builtins__", "__import__"})
+                or (isinstance(node, ast.Attribute) and node.attr in namespace)
+                or isinstance(node, (ast.Global, ast.Nonlocal, ast.NamedExpr))
+                or (isinstance(node, (ast.Attribute, ast.Subscript))
+                    and isinstance(node.ctx, (ast.Store, ast.Del)))
+                or (isinstance(node, ast.Import)
+                    and any(alias.name == "builtins" for alias in node.names))
+                or (isinstance(node, ast.ImportFrom)
+                    and (node.module == "builtins" or any(alias.name == "*" or alias.name in namespace
+                                                        for alias in node.names)))):
+            return None
+        pending.extend(ast.iter_child_nodes(node))
+    names = set()
+    owners = []
+    for node in tree.body:
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            bindings = [node.name]
+            if isinstance(node, ast.ClassDef):
+                owners.append(node)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            bindings = [alias.asname or (alias.name.split(".")[0]
+                        if isinstance(node, ast.Import) else alias.name) for alias in node.names]
+        elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and type(node.value.value) is str:
+            continue
+        else:
+            return None
+        for name in bindings:
+            if name in names:
+                return None
+            names.add(name)
+    rows = []
+    lines = content.splitlines()
+    for owner in owners:
+        if (not owner.name.isascii() or not owner.name.lstrip("_") or len(owner.name) > 128
+                or owner.bases or owner.keywords or owner.decorator_list
+                or getattr(owner, "type_params", ())):
+            continue
+        header = lines[owner.lineno - 1].lstrip()
+        if not header.startswith("class ") or header[6:].split(":", 1)[0].strip() != owner.name:
+            continue
+        candidates = []
+        effective = set()
+        valid = True
+        for method in owner.body:
+            if isinstance(method, ast.Pass) or (isinstance(method, ast.Expr)
+                    and isinstance(method.value, ast.Constant) and type(method.value.value) is str):
+                continue
+            if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                valid = False
+                break
+            if method.decorator_list or not method.name.isascii() or len(method.name) > 128:
+                valid = False
+                break
+            text = lines[method.lineno - 1].lstrip()
+            prefix = "async def " if isinstance(method, ast.AsyncFunctionDef) else "def "
+            raw = text[len(prefix):].split("(", 1)[0].strip() if text.startswith(prefix) else ""
+            if raw != method.name:
+                valid = False
+                break
+            private = raw.startswith("__") and not raw.endswith("__")
+            name = "_" + owner.name.lstrip("_") + raw if private else raw
+            if name in effective:
+                valid = False
+                break
+            effective.add(name)
+            if private:
+                candidates.append({"class": owner.name, "class_line": owner.lineno,
+                                   "raw": raw, "name": name, "line": method.lineno,
+                                   "end": method.end_lineno})
+        if valid:
+            if len(rows) + len(candidates) > 256:
+                return None
+            rows.extend(candidates)
+    return _normalise_python_private_methods(rows)
+
+
+def _normalise_python_definitions(value):
+    """Optional complete, bounded module-function identity observations.
+
+    Invalid/legacy channels gain no authority; display names stay inventory-owned.
+    """
+    if not isinstance(value, list) or not 1 <= len(value) <= 256:
+        return None
+    out = []
+    names = set()
+    call_count = 0
+    for row in value:
+        if not isinstance(row, dict) or set(row) != {"raw", "name", "line", "end", "calls"}:
+            return None
+        raw, name = row["raw"], row["name"]
+        if (type(raw) is not str or type(name) is not str
+                or not 0 < len(raw) <= 128 or not raw.isidentifier()
+                or unicodedata.normalize("NFKC", raw) != name
+                or not name.isidentifier() or name in names
+                or type(row["line"]) is not int or type(row["end"]) is not int
+                or not 0 < row["line"] <= row["end"] < 2 ** 31):
+            return None
+        calls = row["calls"]
+        if not isinstance(calls, list):
+            return None
+        copied_calls = []
+        for site in calls:
+            call_count += 1
+            if (call_count > 4096 or not isinstance(site, dict)
+                    or set(site) != {"line", "chain"}
+                    or type(site["line"]) is not int
+                    or not row["line"] <= site["line"] <= row["end"]
+                    or not isinstance(site["chain"], list)
+                    or not 1 <= len(site["chain"]) <= 8
+                    or any(type(part) is not str or not 0 < len(part) <= 128
+                           or not part.isidentifier() for part in site["chain"])):
+                return None
+            copied_calls.append({"line": site["line"], "chain": list(site["chain"])})
+        names.add(name)
+        out.append({**row, "calls": copied_calls})
+    return out
+
+
+def _python_definition_facts(tree, content, calls):
+    # Deliberately closed module: direct undecorated free functions/imports only.
+    # No class/nested/conditional definition or module-side rebinding proof is inferred.
+    if len(content) > 65536:
+        return None
+    pending = [tree]
+    count = 0
+    namespace_ops = {"exec", "eval", "globals", "locals", "vars"}
+    reflection_ops = {"getattr", "setattr", "delattr", "hasattr", "__getattribute__",
+                      "__getattr__", "attrgetter", "methodcaller"}
+    namespace_attributes = namespace_ops | reflection_ops | {"f_globals", "f_locals", "__globals__", "__dict__"}
+    while pending:
+        node = pending.pop()
+        count += 1
+        if count > 8192:
+            return None
+        # Explicit namespace-operation exposure invalidates the closed source
+        # proof even when referenced as a value or through an import alias.
+        if ((isinstance(node, ast.Name)
+             and node.id in namespace_ops | reflection_ops | {"__builtins__", "__import__"})
+                or (isinstance(node, ast.Attribute) and node.attr in namespace_attributes)
+                or (isinstance(node, ast.Import)
+                    and any(alias.name == "builtins" for alias in node.names))
+                or (isinstance(node, ast.ImportFrom)
+                    and (node.module == "builtins"
+                         or any(alias.name in reflection_ops for alias in node.names)))):
+            return None
+        pending.extend(ast.iter_child_nodes(node))
+    rows = []
+    imports = set()
+    lines = content.splitlines()
+    functions = []
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                if alias.name == "*":
+                    return None
+                name = alias.asname or (alias.name.split(".")[0]
+                                        if isinstance(node, ast.Import) else alias.name)
+                if name in imports:
+                    return None
+                imports.add(name)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            args = node.args
+            if (node.decorator_list or node.returns is not None
+                    or getattr(node, "type_params", ()) or args.defaults
+                    or any(default is not None for default in args.kw_defaults)
+                    or any(arg.annotation is not None for arg in (
+                        *args.posonlyargs, *args.args, *args.kwonlyargs,
+                        *((args.vararg,) if args.vararg else ()),
+                        *((args.kwarg,) if args.kwarg else ())))
+                    or len(functions) >= 256):
+                return None
+            functions.append(node)
+        elif not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+                  and type(node.value.value) is str):
+            return None
+    names = {node.name for node in functions}
+    if len(names) != len(functions) or names & imports:
+        return None
+    for node in functions:
+        # Header spelling, not AST-normalized display; reject multiline/name uncertainty.
+        header = lines[node.lineno - 1].lstrip()
+        prefix = "async def " if isinstance(node, ast.AsyncFunctionDef) else "def "
+        if not header.startswith(prefix):
+            return None
+        raw = header[len(prefix):].split("(", 1)[0].strip()
+        # Refuse local bindings/captures of any module callable/import; no flow binder.
+        frame = _python_import_frame(node, 0)
+        if frame["opaque"] or frame["bound"] & (names | imports):
+            return None
+        for child in ast.walk(node):
+            if child is not node and isinstance(child, (
+                    ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda,
+                    ast.Global, ast.Nonlocal, ast.NamedExpr, ast.AnnAssign, ast.TypeAlias, ast.GeneratorExp,
+                    ast.ListComp, ast.SetComp, ast.DictComp)):
+                return None
+        rows.append({"raw": raw, "name": node.name,
+                     "line": node.lineno, "end": node.end_lineno,
+                     "calls": [{"line": site.line, "chain": list(site.chain)}
+                               for site in calls if site.caller == node.name
+                               and node.lineno <= site.line <= node.end_lineno]})
+    return _normalise_python_definitions(rows)
+
+
+_PYTHON_BUILTIN_NAMES = frozenset(dir(builtins))
+_PYTHON_HARD_KEYWORDS = frozenset({
+    "False", "None", "True", "and", "as", "assert", "async", "await", "break",
+    "class", "continue", "def", "del", "elif", "else", "except", "finally",
+    "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal",
+    "not", "or", "pass", "raise", "return", "try", "while", "with", "yield",
+})
+
+
+def _normalise_receiver_parameter(value, chain, receiver_class, caller, line):
+    """Strict bounded optional parameter evidence; never coerce a token."""
+    if value is None:
+        return None
+    def token(item, limit=512):
+        return (type(item) is str and 0 < len(item) <= limit
+                and item.isidentifier() and item not in _PYTHON_HARD_KEYWORDS)
+    if (not token(value) or value in ("self", "cls")
+            or not isinstance(chain, list) or len(chain) != 2
+            or not token(chain[0]) or not token(chain[1], 4096)
+            or value != chain[0] or not token(receiver_class) or not token(caller)
+            or type(line) is not int or not 0 < line < 2 ** 31):
+        return None
+    return value
+
+
+_SCOPED_IMPORT_CALL_CAP = 2000
+
+
+def _normalise_scoped_import_calls(value: Any, version: int = 1) -> tuple[list[dict], bool]:
+    """Keep bounded optional import facts; loss never restores legacy identity."""
+    if (version not in (1, 2) or not isinstance(value, list)
+            or len(value) > _SCOPED_IMPORT_CALL_CAP):
+        return [], True
+    out = []
+    loss = False
+    for site in value:
+        if not isinstance(site, dict):
+            loss = True
+            continue
+        line, caller = site.get("line"), site.get("caller")
+        index = site.get("call_index")
+        chain, target = site.get("chain"), site.get("import_target")
+        if (type(index) is not int or not 0 <= index < 2 ** 31
+                or type(line) is not int or line < 1
+                or not isinstance(chain, list) or not 1 <= len(chain) <= 64
+                or not all(isinstance(part, str) and len(part) <= 4096
+                           and part.isidentifier() for part in chain)
+                or (caller is not None and (not isinstance(caller, str)
+                                            or len(caller) > 4096))):
+            loss = True
+            continue
+        if (not isinstance(target, str) or len(target) > 4096
+                or (target and (len(target) - len(target.lstrip(".")) > 64
+                    or not target.lstrip(".")
+                    or not all(part.isidentifier() for part in target.lstrip(".").split("."))))):
+            target = ""
+            loss = True
+        row = {"call_index": index, "line": line, "caller": caller, "chain": list(chain),
+               "import_target": target}
+        if version == 2:
+            kind = site.get("binding_kind")
+            if (set(site) != set(row) | {"binding_kind"}
+                    or type(kind) is not str or kind not in ("import", "function_copy")
+                    or (kind == "function_copy" and
+                        (not target or target.startswith(".") or len(chain) != 1 or not caller
+                         or not caller.isidentifier()))):
+                loss = True
+            else:
+                row["binding_kind"] = kind
+        elif "binding_kind" in site:
+            loss = True
+        out.append(row)
+    return out, loss
+
+
+def _python_eager_class_namespace_writes(node: ast.ClassDef) -> tuple[set[str], set[str], bool]:
+    """Potential namespace writes during class creation, not class name binds.
+
+    Class-local aliases/shadows and implicit scopes cannot prove an outer
+    object identity here. They refuse ownership rather than guessing it.
+    Nested callable bodies and generator bodies remain deferred.
+    """
+    mutators = {"update", "setdefault", "pop", "popitem", "clear",
+                "__setitem__", "__delitem__", "__ior__"}
+
+    def headers(child):
+        if isinstance(child, ast.ClassDef):
+            result = [*child.decorator_list, *child.bases,
+                      *(item.value for item in child.keywords)]
+        else:
+            args = child.args
+            result = [*getattr(child, "decorator_list", ()), *args.defaults,
+                      *(value for value in args.kw_defaults if value is not None),
+                      *(arg.annotation for arg in (
+                          *args.posonlyargs, *args.args, *args.kwonlyargs,
+                          *(arg for arg in (args.vararg, args.kwarg) if arg is not None))
+                        if arg.annotation is not None)]
+            returned = getattr(child, "returns", None)
+            if returned is not None:
+                result.append(returned)
+        result.extend(getattr(child, "type_params", ()))
+        return result
+
+    def class_bindings(owner):
+        names = set()
+        stack = list(owner.body)
+        while stack:
+            child = stack.pop()
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                if not isinstance(child, ast.Lambda):
+                    names.add(child.name)
+                stack.extend(headers(child))
+                continue
+            if isinstance(child, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+                if child.generators:
+                    stack.append(child.generators[0].iter)
+                continue  # iteration targets are not class-local bindings
+            if isinstance(child, ast.Name) and isinstance(child.ctx, (ast.Store, ast.Del)):
+                names.add(child.id)
+            if isinstance(child, (ast.Import, ast.ImportFrom)):
+                names.update(alias.asname or (alias.name.split(".")[0]
+                             if isinstance(child, ast.Import) else alias.name)
+                             for alias in child.names)
+            if isinstance(child, (ast.Global, ast.Nonlocal)):
+                names.update(child.names)
+            if isinstance(child, ast.ExceptHandler) and child.name:
+                names.add(child.name)
+            if isinstance(child, (ast.MatchAs, ast.MatchStar)) and child.name:
+                names.add(child.name)
+            if isinstance(child, ast.MatchMapping) and child.rest:
+                names.add(child.rest)
+            stack.extend(ast.iter_child_nodes(child))
+        return names
+
+    roots, direct_roots = set(), set()
+    ambiguous = False
+    pending = [(node, set())]
+    while pending:
+        owner, inherited_shadows = pending.pop()
+        shadows = inherited_shadows | class_bindings(owner)
+        stack = [(child, False) for child in owner.body]
+        while stack:
+            child, implicit = stack.pop()
+            if isinstance(child, ast.Call) and isinstance(child.func, ast.Lambda):
+                stack.extend((item, implicit) for item in headers(child.func))
+                stack.append((child.func.body, True))  # invoked, but lambda bindings are unproved
+                stack.extend((item, implicit) for item in child.args)
+                stack.extend((item.value, implicit) for item in child.keywords)
+                continue
+            if isinstance(child, ast.ClassDef):
+                pending.append((child, shadows))
+                stack.extend((item, implicit) for item in headers(child))
+                continue
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                stack.extend((item, implicit) for item in headers(child))
+                continue
+            if isinstance(child, ast.GeneratorExp):
+                if child.generators:
+                    stack.append((child.generators[0].iter, implicit))
+                continue
+            if isinstance(child, (ast.ListComp, ast.SetComp, ast.DictComp)):
+                stack.extend((item, True) for item in ast.iter_child_nodes(child))
+                continue
+            namespace = None
+            if (isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute)
+                    and child.func.attr in mutators):
+                namespace = child.func.value
+            elif (isinstance(child, (ast.Attribute, ast.Subscript))
+                  and isinstance(child.ctx, (ast.Store, ast.Del))):
+                namespace = child.value if isinstance(child, ast.Subscript) else child
+            if isinstance(namespace, ast.Attribute) and namespace.attr == "__dict__":
+                target = namespace.value
+                direct = isinstance(target, ast.Name)
+                while isinstance(target, (ast.Attribute, ast.Subscript)):
+                    target = target.value
+                if not isinstance(target, ast.Name) or implicit or target.id in shadows:
+                    ambiguous = True
+                else:
+                    roots.add(target.id)
+                    if direct:
+                        direct_roots.add(target.id)
+            stack.extend((item, implicit) for item in ast.iter_child_nodes(child))
+    return roots, direct_roots, ambiguous
+
+
+def _python_receiver_frame(node, depth: int, method: bool, named_method: bool = False,
+                           method_context: bool = False) -> dict:
+    """Visible writes can disprove a conventional self/cls receiver."""
+    args = [*node.args.posonlyargs, *node.args.args]
+    parameters = {arg.arg for arg in (*args, *node.args.kwonlyargs)}
+    parameters.update(arg.arg for arg in (node.args.vararg, node.args.kwarg) if arg)
+    receiver = args[0].arg if args else None
+    receiver_names = {"self", "cls"}
+    if named_method and receiver is not None:
+        receiver_names.add(receiver)
+    writes: set[str] = set()
+    slots: set[tuple[str, str]] = set()
+
+    def slot(target):
+        namespace = target.value if isinstance(target, ast.Subscript) else target
+        if (isinstance(namespace, ast.Attribute) and namespace.attr == "__dict__"
+                and isinstance(namespace.value, ast.Name)
+                and namespace.value.id in receiver_names):
+            slots.add((namespace.value.id, "*"))
+            return
+        parts = []
+        while isinstance(target, (ast.Attribute, ast.Subscript)):
+            parts.append(target.attr if isinstance(target, ast.Attribute) else "*")
+            target = target.value
+        if isinstance(target, ast.Name) and target.id in receiver_names:
+            member = parts[-1] if parts else "*"
+            if named_method and target.id == receiver and member == "__class__":
+                member = "*"
+            slots.add((target.id, member))
+
+    stack = list(node.body)
+    while stack:
+        child = stack.pop()
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            if not isinstance(child, ast.Lambda):
+                writes.add(child.name)
+            if isinstance(child, ast.ClassDef):
+                _, receiver_roots, uncertain = _python_eager_class_namespace_writes(child)
+                slots.update((root, "*") for root in receiver_roots if root in receiver_names)
+                if uncertain:
+                    writes.update(receiver_names)
+                stack.extend([*child.decorator_list, *child.bases,
+                              *(item.value for item in child.keywords)])
+            else:
+                arguments = child.args
+                annotations = [argument.annotation for argument in (
+                    *arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs,
+                    *(argument for argument in (arguments.vararg, arguments.kwarg)
+                      if argument is not None)) if argument.annotation is not None]
+                stack.extend([*getattr(child, "decorator_list", []), *arguments.defaults,
+                              *(value for value in arguments.kw_defaults if value is not None),
+                              *annotations])
+                result = getattr(child, "returns", None)
+                if result is not None:
+                    stack.append(result)
+            # Header evaluation may be eager, lazy, or explicitly requested
+            # under the target's annotation model. Potential writes refuse;
+            # string annotation contents are never evaluated or guessed.
+            stack.extend(getattr(child, "type_params", ()))
+            if not isinstance(child, (ast.ClassDef, ast.Lambda)):
+                for nested in ast.walk(child):
+                    if isinstance(nested, ast.Nonlocal):
+                        writes.update(nested.names)
+            continue
+        if isinstance(child, ast.comprehension):
+            stack.extend([child.iter, *child.ifs])
+            for target in ast.walk(child.target):
+                if isinstance(target, (ast.Attribute, ast.Subscript)):
+                    slot(target)
+            continue
+        if isinstance(child, ast.Name) and isinstance(child.ctx, (ast.Store, ast.Del)):
+            writes.add(child.id)
+        if isinstance(child, (ast.Attribute, ast.Subscript)) and isinstance(child.ctx, (ast.Store, ast.Del)):
+            slot(child)
+        if isinstance(child, (ast.Global, ast.Nonlocal)):
+            writes.update(child.names)
+        if isinstance(child, ast.ExceptHandler) and child.name:
+            writes.add(child.name)
+        if isinstance(child, (ast.MatchAs, ast.MatchStar)) and child.name:
+            writes.add(child.name)
+        if isinstance(child, ast.MatchMapping) and child.rest:
+            writes.add(child.rest)
+        if isinstance(child, (ast.Import, ast.ImportFrom)):
+            writes.update(alias.asname or alias.name.split(".")[0] for alias in child.names)
+        if (isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute)
+                and child.func.attr in {"update", "setdefault", "pop", "popitem",
+                                        "clear", "__setitem__", "__delitem__", "__ior__"}
+                and isinstance(child.func.value, ast.Attribute)
+                and child.func.value.attr == "__dict__"):
+            target = child.func.value.value
+            if isinstance(target, ast.Name) and target.id in receiver_names:
+                slots.add((target.id, "*"))
+        if isinstance(child, ast.Call) and isinstance(child.func, ast.Name):
+            if child.func.id in ("exec", "eval", "globals", "locals", "vars"):
+                writes.update(receiver_names)
+            elif child.func.id in ("setattr", "delattr") and len(child.args) >= 2:
+                root, name = child.args[:2]
+                if isinstance(root, ast.Name) and root.id in receiver_names:
+                    slots.add((root.id, name.value if isinstance(name, ast.Constant)
+                               and isinstance(name.value, str) else "*"))
+        stack.extend(ast.iter_child_nodes(child))
+    return {"parameters": parameters, "receiver": receiver, "method": method,
+            "named_method": named_method, "method_context": method_context,
+            "writes": writes, "slots": slots, "depth": depth}
+
+
+def _python_import_frame(node: ast.AST, depth: int) -> dict:
+    """Direct unique imports only; writes and conditional bindings refuse."""
+    body = getattr(node, "body", ())
+    body = body if isinstance(body, list) else (body,)
+    direct = {id(child) for child in body}
+    imports: dict[str, list[tuple[str, int, int, bool]]] = {}
+    bound: set[str] = set()
+    definitions: set[str] = set()
+    written: set[str] = set()
+    opaque = False
+    write_counts: dict[str, int] = {}
+    direct_from: set[str] = set()
+    copy_class_uncertain = False
+
+    def mark(names):
+        written.update(names)
+        for name in names:
+            write_counts[name] = write_counts.get(name, 0) + 1
+    # PEP 695 names are AST strings, not Name(Store) children. Record
+    # their existing lexical body binding without treating annotation/default
+    # evaluation as a new call-owner or flow proof.
+    type_parameters: set[str] | None = set()
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        declarations = node.type_params
+        if len(declarations) > _SCOPED_IMPORT_CALL_CAP:
+            type_parameters = None
+        else:
+            for parameter in declarations:
+                name = getattr(parameter, "name", None)
+                if (not isinstance(parameter, (ast.TypeVar, ast.TypeVarTuple, ast.ParamSpec))
+                        or not isinstance(name, str) or not name.isidentifier()
+                        or len(name.encode("utf-8")) > 4096
+                        or name in type_parameters):
+                    type_parameters = None
+                    break
+                type_parameters.add(name)
+        # This is an enclosing annotation-scope binding, not a body write.
+        # A proven ordinary body-local import/definition takes precedence.
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        args = node.args
+        mark([arg.arg for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs)])
+        mark([arg.arg for arg in (args.vararg, args.kwarg) if arg is not None])
+    stack = list(body)
+    while stack:
+        child = stack.pop()
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            if not isinstance(child, ast.Lambda):
+                bound.add(child.name)
+                definitions.add(child.name)
+                write_counts[child.name] = write_counts.get(child.name, 0) + 1
+            if isinstance(child, ast.ClassDef):
+                copy_class_uncertain = True
+                namespace_roots, _, uncertain = _python_eager_class_namespace_writes(child)
+                mark(namespace_roots)
+                opaque |= uncertain
+                headers = [*child.decorator_list, *child.bases,
+                           *(item.value for item in child.keywords)]
+            else:
+                arguments = child.args
+                annotations = [argument.annotation for argument in (
+                    *arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs,
+                    *(argument for argument in (arguments.vararg, arguments.kwarg)
+                      if argument is not None)) if argument.annotation is not None]
+                headers = [*getattr(child, "decorator_list", []),
+                           *arguments.defaults,
+                           *(item for item in arguments.kw_defaults if item is not None),
+                           *annotations]
+                result = getattr(child, "returns", None)
+                if result is not None:
+                    headers.append(result)
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                for nested in ast.walk(child):
+                    if isinstance(nested, ast.Nonlocal):
+                        mark(nested.names)
+            headers.extend(getattr(child, "type_params", ()))
+            stack.extend(headers)
+            continue
+        if isinstance(child, (ast.Import, ast.ImportFrom)):
+            for alias in child.names:
+                if alias.name == "*":
+                    opaque = True
+                    continue
+                local = alias.asname or (alias.name.split(".")[0]
+                                         if isinstance(child, ast.Import) else alias.name)
+                target = ((alias.name if alias.asname else alias.name.split(".")[0])
+                          if isinstance(child, ast.Import) else
+                          "." * child.level + ((child.module + ".") if child.module else "") + alias.name)
+                imports.setdefault(local, []).append((target, child.lineno, child.col_offset,
+                                                      id(child) in direct))
+                bound.add(local)
+                write_counts[local] = write_counts.get(local, 0) + 1
+                if isinstance(child, ast.ImportFrom) and id(child) in direct:
+                    direct_from.add(local)
+            continue
+        if (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and isinstance(child, ast.AnnAssign) and child.value is None
+                and isinstance(child.target, ast.Name)):
+            # A local declaration affects lexical ownership but performs no
+            # value assignment. Keep annotation effects conservative without
+            # mistaking the target's Store AST context for a runtime write.
+            bound.add(child.target.id)
+            stack.append(child.annotation)
+            continue
+        if isinstance(child, ast.Name) and isinstance(child.ctx, (ast.Store, ast.Del)):
+            mark([child.id])
+        if (isinstance(child, (ast.Attribute, ast.Subscript))
+                and isinstance(child.ctx, (ast.Store, ast.Del))):
+            target = child
+            while isinstance(target, (ast.Attribute, ast.Subscript)):
+                target = target.value
+            if isinstance(target, ast.Name):
+                mark([target.id])
+        if (isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute)
+                and child.func.attr in {"update", "setdefault", "pop", "popitem",
+                                        "clear", "__setitem__", "__delitem__", "__ior__"}
+                and isinstance(child.func.value, ast.Attribute)
+                and child.func.value.attr == "__dict__"):
+            target = child.func.value.value
+            while isinstance(target, (ast.Attribute, ast.Subscript)):
+                target = target.value
+            if isinstance(target, ast.Name):
+                mark([target.id])
+        if (isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
+                and child.func.id in ("setattr", "delattr") and child.args):
+            target = child.args[0]
+            while isinstance(target, (ast.Attribute, ast.Subscript)):
+                target = target.value
+            if isinstance(target, ast.Name):
+                mark([target.id])
+        if isinstance(child, (ast.Global, ast.Nonlocal)):
+            mark(child.names)
+        if isinstance(child, ast.ExceptHandler) and child.name:
+            mark([child.name])
+        if isinstance(child, (ast.MatchAs, ast.MatchStar)) and child.name:
+            mark([child.name])
+        if isinstance(child, ast.MatchMapping) and child.rest:
+            mark([child.rest])
+        if (isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
+                and child.func.id in ("exec", "eval", "globals", "locals", "vars")):
+            opaque = True
+        stack.extend(ast.iter_child_nodes(child))
+    copies = {}
+    if (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and not opaque and not copy_class_uncertain):
+        for statement in body:
+            if (not isinstance(statement, ast.Assign) or len(statement.targets) != 1
+                    or not isinstance(statement.targets[0], ast.Name)
+                    or not isinstance(statement.value, ast.Name)):
+                continue
+            destination, source = statement.targets[0].id, statement.value.id
+            records = imports.get(source, ())
+            if (destination == source or write_counts.get(destination) != 1
+                    or destination in imports or destination in definitions
+                    or source not in direct_from or source in written
+                    or write_counts.get(source) != 1 or source in definitions
+                    or len(records) != 1 or not records[0][3]):
+                continue
+            target, line, column, _ = records[0]
+            if (target.startswith(".")
+                    or (line, column) >= (statement.lineno, statement.col_offset)):
+                continue
+            copies[destination] = (target, statement.lineno, statement.col_offset)
+    return {"imports": imports, "bound": bound | written, "written": written,
+            "opaque": opaque, "depth": depth, "class": isinstance(node, ast.ClassDef),
+            "definitions": definitions, "copies": copies,
+            "type_parameters": type_parameters}
+
+
+def _scoped_import_rows_match(sites: list[dict], raw_calls: Any) -> bool:
+    """Covered identities must match original rows, before legacy coercion."""
+    if not sites:
+        return True
+    if not isinstance(raw_calls, list):
+        return False
+    seen = set()
+    for site in sites:
+        index = site["call_index"]
+        if index in seen or index >= len(raw_calls):
+            return False
+        seen.add(index)
+        raw = raw_calls[index]
+        if not isinstance(raw, dict):
+            return False
+        line, chain, caller = raw.get("line"), raw.get("chain"), raw.get("caller")
+        if (type(line) is not int or not isinstance(chain, list)
+                or not all(isinstance(part, str) for part in chain)
+                or (caller is not None and not isinstance(caller, str))
+                or (raw.get("receiver_class") is not None
+                    and not isinstance(raw["receiver_class"], str))
+                or (line, chain, caller) != (site["line"], site["chain"], site["caller"])):
+            return False
+    return True
+
+
+def _normalise_scoped_import_channel(data: dict) -> tuple[list[dict], dict | None, bool]:
+    """Detect partial channels, retaining v1 for ordinary direct imports."""
+    keys = ("scoped_import_calls", "scoped_import_receipt", "scoped_import_loss")
+    if not any(key in data for key in keys):
+        return [], None, False
+    raw = data.get("scoped_import_calls")
+    receipt = data.get("scoped_import_receipt")
+    version = receipt.get("version") if isinstance(receipt, dict) else None
+    valid = (isinstance(receipt, dict) and type(version) is int
+             and version in (1, 2) and type(receipt.get("count")) is int
+             and 0 <= receipt["count"] <= _SCOPED_IMPORT_CALL_CAP)
+    if valid and version == 1:
+        valid = set(receipt) == {"version", "count"}
+    elif valid:
+        valid = (set(receipt) == {"version", "count", "copy_count"}
+                 and type(receipt.get("copy_count")) is int
+                 and 1 <= receipt["copy_count"] <= receipt["count"])
+    sites, loss = _normalise_scoped_import_calls(raw, version if valid else 0)
+    if not valid:
+        receipt = None
+        loss = True
+    else:
+        receipt = dict(receipt)
+        loss |= (not isinstance(raw, list) or len(raw) != receipt["count"]
+                 or len(sites) != receipt["count"])
+        if version == 2:
+            loss |= (sum(site.get("binding_kind") == "function_copy" for site in sites)
+                     != receipt["copy_count"])
+    return sites, receipt, loss or data.get("scoped_import_loss", False) is not False
+
+
+def _python_eager_class_global_classmethod_write(node: ast.Module) -> bool:
+    """Potential module rebinding during eager class creation.
+
+    Keep class-local names separate from module names, and skip deferred
+    callable/generator bodies. Explicit namespace calls decline proof;
+    invoked lambda bodies are inspected without treating their locals as globals.
+    """
+    def headers(child):
+        for name, value in ast.iter_fields(child):
+            if name == "body":
+                continue
+            if isinstance(value, ast.AST):
+                yield value
+            elif isinstance(value, list):
+                yield from (item for item in value if isinstance(item, ast.AST))
+
+    pending = [node]
+    while pending:
+        owner = pending.pop()
+        declared = written = opaque = False
+        stack = [(child, False) for child in owner.body]
+        while stack:
+            child, implicit = stack.pop()
+            if isinstance(child, ast.Call) and isinstance(child.func, ast.Lambda):
+                stack.extend((item, implicit) for item in headers(child.func))
+                stack.append((child.func.body, True))
+                stack.extend((item, implicit) for item in child.args)
+                stack.extend((item.value, implicit) for item in child.keywords)
+                continue
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                if (not implicit and not isinstance(child, ast.Lambda)
+                        and child.name == "classmethod"):
+                    written = True
+                if isinstance(child, ast.ClassDef):
+                    pending.append(child)
+                stack.extend((item, implicit) for item in headers(child))
+                continue
+            if isinstance(child, ast.GeneratorExp):
+                if child.generators:
+                    stack.append((child.generators[0].iter, implicit))
+                continue
+            if isinstance(child, (ast.ListComp, ast.SetComp, ast.DictComp)):
+                stack.extend((item, True) for item in ast.iter_child_nodes(child))
+                continue  # iteration targets do not bind this class scope
+            if not implicit:
+                if isinstance(child, ast.Global) and "classmethod" in child.names:
+                    declared = True
+                if (isinstance(child, ast.Name) and child.id == "classmethod"
+                        and isinstance(child.ctx, (ast.Store, ast.Del))):
+                    written = True
+                if isinstance(child, (ast.Import, ast.ImportFrom)):
+                    written |= any(alias.name == "*" or
+                                   (alias.asname or alias.name.split(".")[0]) == "classmethod"
+                                   for alias in child.names)
+                if isinstance(child, ast.ExceptHandler) and child.name == "classmethod":
+                    written = True
+                if isinstance(child, (ast.MatchAs, ast.MatchStar)) and child.name == "classmethod":
+                    written = True
+                if isinstance(child, ast.MatchMapping) and child.rest == "classmethod":
+                    written = True
+            if (isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
+                    and (child.func.id in ("exec", "eval", "globals")
+                         or (child.func.id == "vars" and (child.args or child.keywords)))):
+                opaque = True
+            stack.extend((item, implicit) for item in ast.iter_child_nodes(child))
+        if isinstance(owner, ast.ClassDef) and (opaque or (declared and written)):
+            return True
+    return False
+
+
 def _python_direct_class_method_calls(node: ast.ClassDef) -> set[int]:
     """Negative-only proof for the first direct eager class-body call.
 
@@ -1493,6 +2327,22 @@ class _PythonCallGraph(ast.NodeVisitor):
         self._class_stack: list[ClassDef] = []
         self._typed_dispatch_tables: set[str] = set()
         self._function_alias_names: frozenset[str] = frozenset()
+
+        self._import_frames: list[dict] = []
+        self._import_names: set[str] = set()
+        self._copy_names: set[str] = set()
+        self._mutable_import_names: set[str] = set()
+        self._implicit_depth = 0
+        self._type_alias_depth = 0
+        self._receiver_frames: list[dict] = []
+        self._named_receiver_methods: set[int] = set()
+        self._class_enclosing_depths: list[int] = []
+        self._direct_class_method_calls: list[set[int]] = []
+        self._class_name_counts: dict[str, int] = {}
+        self._named_classes_complete = True
+        self._named_methods_complete = True
+        self._eager_comprehensions: set[int | None] = set()
+        self._classmethod_global_write_possible = False
 
     def visit_Module(self, node: ast.Module) -> None:
         from core.inventory.python_function_aliases import collect_function_aliases
@@ -2039,6 +2889,45 @@ class _PythonCallGraph(ast.NodeVisitor):
     # Calls + indirection
     # ------------------------------------------------------------------
 
+    def _named_receiver_candidate(self, chain: list[str]) -> str | None:
+        if (len(chain) != 2 or chain[0] in ("self", "cls") or self._implicit_depth
+                or not self._receiver_frames or not self._class_stack
+                or self._class_stack[-1].nested):
+            return None
+        frame = self._receiver_frames[-1]
+        if (not frame["named_method"] or frame["depth"] != len(self._enclosing)
+                or frame["receiver"] != chain[0]):
+            return None
+        return chain[0]
+
+    def _formal_namespace_shadow(self, chain: list[str]) -> bool:
+        if len(chain) != 2 or chain[0] in ("self", "cls") or not self._receiver_frames:
+            return False
+        frame = self._receiver_frames[-1]
+        return bool(frame["method_context"] and frame["depth"] == len(self._enclosing)
+                    and chain[0] in frame["parameters"]
+                    and (chain[0] in self._class_name_counts
+                         or chain[0] in self._import_names
+                         or chain[0] in _PYTHON_BUILTIN_NAMES
+                         or not self._named_classes_complete
+                         or not self._named_methods_complete))
+
+    def _receiver_unbound(self, chain: list[str]) -> bool:
+        if (len(chain) != 2 or (chain[0] not in ("self", "cls")
+                               and self._named_receiver_candidate(chain) is None)):
+            return False
+        if (not self._receiver_frames or self._implicit_depth
+                or self._receiver_frames[-1]["depth"] != len(self._enclosing)):
+            return True
+        root, member = chain
+        for frame in reversed(self._receiver_frames):
+            if (root in frame["writes"] or (root, member) in frame["slots"]
+                    or (root, "*") in frame["slots"]):
+                return True
+            if root in frame["parameters"]:
+                return not frame["method"] or frame["receiver"] != root
+        return True
+
     def visit_Call(self, node: ast.Call) -> None:
         chain = _attribute_chain(node.func)
         if isinstance(node.func, ast.Name) and node.func.id in self._function_alias_names:
@@ -2466,6 +3355,26 @@ class _JsCallGraph:
                         self._parameter_name_count += len(own_bindings)
                 return
 
+        if self._language == "javascript" and node.type == self._CLASS_EXPR:
+            # Headers execute in the enclosing context. Only an authenticated
+            # top-level const binding lends its existing synthetic class owner.
+            owner = self._class_expressions.get((node.start_byte, node.end_byte))
+            for child in node.children:
+                if child.type != self._CLASS_BODY:
+                    yield child
+                    continue
+                saved_expression = self._expression_frame
+                self._expression_frame = True
+                self._class_stack.append(owner)
+                self._field_types.append({})
+                try:
+                    yield child
+                finally:
+                    self._field_types.pop()
+                    self._class_stack.pop()
+                    self._expression_frame = saved_expression
+            return
+
         if node.type in (self._CLASS_DECL, "abstract_class_declaration"):
             # TS class names are ``type_identifier`` (JS uses ``identifier``).
             # Without type_identifier the class was never pushed onto the
@@ -2570,7 +3479,18 @@ class _JsCallGraph:
                     if child != parameters and child != function_body:
                         # Computed keys/decorators/types are enclosing-context
                         # observations; the new own formal frame does not exist.
-                        yield child
+                        if self._expression_frame:
+                            header_classes = self._class_stack
+                            header_fields = self._field_types
+                            self._class_stack = []
+                            self._field_types = []
+                            try:
+                                yield child
+                            finally:
+                                self._class_stack = header_classes
+                                self._field_types = header_fields
+                        else:
+                            yield child
                         continue
                     self._parameter_bindings.append(bindings)
                     self._parameter_headers.append(parameters if child == parameters else None)
@@ -2781,11 +3701,7 @@ class _JsCallGraph:
             return None
         t = type_node.type
         if t == self._TYPE_IDENT:
-            name = type_node.text.decode("utf-8", errors="replace")
-            if (not name or name == "var"
-                    or self._type_parameter_kind_unknown(type_node, name)):
-                return None
-            return name
+            return type_node.text.decode("utf-8", errors="replace") or None
         if t == self._NESTED_TYPE_IDENT:
             ident = self._last_child_of_type(type_node, (self._TYPE_IDENT,))
             return ident.text.decode() if ident is not None else None
@@ -3037,6 +3953,24 @@ class _JsCallGraph:
                 # not evidence that an imported root is unshadowed.
                 return None
         return names
+
+    @staticmethod
+    def _plain_quoted_method_name(node) -> str | None:
+        name = node.child_by_field_name("name")
+        if (name is None or name.type != "string" or name.has_error
+                or name.is_missing or len(name.text) > 258):
+            return None
+        pieces = name.named_children
+        raw = name.text
+        if (len(pieces) != 1 or pieces[0].type != "string_fragment"
+                or raw[:1] not in (b"'", b'"') or raw[-1:] != raw[:1]
+                or raw[1:-1] != pieces[0].text):
+            return None
+        value = raw[1:-1]
+        if (not value or value[0] not in b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$"
+                or any(c not in b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$0123456789" for c in value)):
+            return None
+        return value.decode("ascii")
 
     def _function_name(self, node) -> str | None:
         """Best-effort name extraction for a function-shape node.
@@ -3720,6 +4654,30 @@ class _GoCallGraph:
                 self._parameter_methods.pop()
             return
 
+        # Header bindings end with the control construct; local block bindings
+        # end with that block, rather than poisoning later imported calls.
+        if node.type in {
+            "block", "if_statement", "for_statement", "expression_switch_statement",
+            "type_switch_statement", "communication_case", "expression_case", "type_case",
+            "default_case",
+        }:
+            self._push_value_scope(set() if not node.has_error else None)
+            try:
+                for child in node.children:
+                    yield child
+            finally:
+                self._pop_value_scope()
+            return
+
+        if node.type in {"type_spec", "type_alias"}:
+            # A local type name starts at its declared identifier, unlike a
+            # variable/constant whose initializer still sees the old binding.
+            if self._value_scopes:
+                self._bind_value_nodes(node.children_by_field_name("name"), incomplete=node.has_error)
+            for child in node.children:
+                yield child
+            return
+
         if node.type == self._IMPORT_DECL_NODE:
             self._visit_import(node)
             # Don't recurse inside (no calls / functions live there).
@@ -3806,6 +4764,23 @@ class _GoCallGraph:
             proof = self._closed_generic_callee(node)
             if proof is not None:
                 self._visit_call(node, generic_callee=proof[0], argument_nodes=proof[1])
+
+        if node.type in {"short_var_declaration", "var_spec", "const_spec", "range_clause"}:
+            # Initializers see the old binding. A declared value starts its
+            # scope only after the declaration's RHS has been visited.
+            for child in node.children:
+                yield child
+            if self._value_scopes:
+                if node.type in {"short_var_declaration", "range_clause"}:
+                    if node.type == "range_clause" and not any(c.type == ":=" for c in node.children):
+                        return
+                    left = node.child_by_field_name("left")
+                    names = ((left,) if left is not None and left.type == "identifier"
+                             else left.named_children if left is not None else ())
+                else:
+                    names = node.children_by_field_name("name")
+                self._bind_value_nodes(names, incomplete=node.has_error)
+            return
 
         for child in node.children:
             yield child
@@ -4021,6 +4996,7 @@ class _GoCallGraph:
             argument_identifiers=((self._call_identifier_args(node, argument_nodes=argument_nodes)
                                    if argument_nodes is not None else self._call_identifier_args(node))
                                   if original_arguments is not None else []),
+            receiver_unbound=self._receiver_binding_unproved(chain) if chain else False,
         ))
 
     def _closed_local_function_targets(self, root):
@@ -4490,6 +5466,7 @@ class _JavaCallGraph:
         # gets ``CallSite.receiver_type``.
         self._field_types: list[dict[str, str | None]] = []
         self._local_types: dict[str, str | None] = {}
+        self._formal_bindings: list[set[str] | None] = []
 
     def walk(self, node) -> None:
         _drive_visit(self, node)
@@ -6327,7 +7304,7 @@ class _CSharpCallGraph:
                 self._class_stack.append(cdef)
                 # Pre-scan depth-1 fields so a field used before its
                 # textual declaration still resolves (Tier 2).
-                field_types: dict[str, str | None] = {}
+                field_types: dict[str, str] = {}
                 body = self._first_child_of_type(node, (self._DECLARATION_LIST,))
                 if body is not None:
                     for member in body.children:
@@ -6481,6 +7458,8 @@ class _CSharpCallGraph:
         if var_decl_node is None:
             return out
         tn = self._type_name(var_decl_node.child_by_field_name("type"))  # type: ignore[arg-type]
+        if not tn:
+            return out
         for c in var_decl_node.children:
             if c.type != self._VAR_DECLARATOR:
                 continue
@@ -9322,7 +10301,8 @@ class _ScalaCallGraph:
                 )
             self._enclosing.append(fn_name)
             try:
-                yield from self._visit_function_children(node)
+                for child in node.children:
+                    yield child
             finally:
                 self._enclosing.pop()
             return
