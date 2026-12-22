@@ -143,7 +143,7 @@ def core_names(solver: Any, rev: Mapping[str, str]) -> list[str]:
         return names
     for label in core:
         if (
-            z3.is_bool(label)
+            z3 is not None and z3.is_bool(label)
             and z3.is_const(label)
             and label.decl().kind() == z3.Z3_OP_UNINTERPRETED
         ):
