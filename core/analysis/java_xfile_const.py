@@ -429,6 +429,76 @@ class XFileConst:
             self._simple_name_cache[simple] = cached
         return cached
 
+    def _inherited_field(self, root, path: Path, field: str):
+        """Find a public constant along at most four sole source superclass edges.
+
+        Any own field declaration stops search, even if it cannot fold.
+        No multiple-parent selection, generic parents, or external type guesses.
+        """
+        seen = {(path.resolve(), root.start_byte, root.end_byte)}
+        context = self._context_for_file(path)
+        for _edge in range(_MAX_FIELD_DEPTH):
+            if context is None or root.type != "class_declaration":
+                return None
+            parents = []
+            for clause in root.named_children:
+                if clause.type in ("super_interfaces", "extends_interfaces"):
+                    return None
+                if clause.type != "superclass":
+                    continue
+                for child in clause.named_children:
+                    parents.extend(child.named_children if child.type == "type_list"
+                                   else (child,))
+            if len(parents) != 1:
+                return None
+            parent = parents[0]
+            if parent.type not in ("type_identifier", "scoped_type_identifier"):
+                return None
+            located = context._locate_class(_text(parent))
+            if located is None:
+                return None
+            root, path = located
+            identity = (path.resolve(), root.start_byte, root.end_byte)
+            if identity in seen or root.type != "class_declaration":
+                return None
+            seen.add(identity)
+            # Keep the conservative no-interface boundary on every owner,
+            # including the owner that declares the requested constant.
+            if any(clause.type in ("super_interfaces", "extends_interfaces")
+                   for clause in root.named_children):
+                return None
+            context = context._context_for_file(path)
+            if context is None:
+                return None
+            for member in _declared_members(root):
+                if member.type not in ("field_declaration", "constant_declaration"):
+                    continue
+                for variable in member.named_children:
+                    if variable.type != "variable_declarator":
+                        continue
+                    name = variable.child_by_field_name("name")
+                    if name is None or _text(name) != field:
+                        continue
+                    modifiers = { _text(token)
+                                  for child in member.children if child.type == "modifiers"
+                                  for token in child.children }
+                    if "public" not in modifiers:
+                        return None
+                    rhs = context._class_static_final_rhs(root, field)
+                    return (root, path, rhs) if rhs is not None else None
+        return None
+
+    @staticmethod
+    def _declares_field(root, field: str) -> bool:
+        return any(
+            name is not None and _text(name) == field
+            for member in _declared_members(root)
+            if member.type in ("field_declaration", "constant_declaration")
+            for variable in member.named_children
+            if variable.type == "variable_declarator"
+            for name in (variable.child_by_field_name("name"),)
+        )
+
     def resolve_field(self, chain: str, field: str,
                       allow_taint_free: bool) -> Any:
         """``chain.field`` → constant | TAINT_FREE | REFUSE."""
@@ -467,6 +537,10 @@ class XFileConst:
             if located is not None:
                 root, path = located
                 rhs = self._class_static_final_rhs(root, field)
+                if rhs is None and not self._declares_field(root, field):
+                    inherited = self._inherited_field(root, path, field)
+                    if inherited is not None:
+                        root, path, rhs = inherited
                 context = self._context_for_file(path)
                 if rhs is not None and context is not None:
                     val = context._fold_restricted(rhs, root, 0,
