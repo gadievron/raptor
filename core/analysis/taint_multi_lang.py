@@ -824,6 +824,20 @@ def _extract_go_alias_flows(
     seen = set(direct)
     flows = []
     for statement in statements:
+        declaration = statement.startswith("var ") or statement.startswith("var\t")
+        if declaration:
+            # Only initialized identifier declarations, optionally string,
+            # share the copy rules. Grouped/complex types stay unsupported.
+            match = re.fullmatch(
+                r"var\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)"
+                r"(?:\s+string)?\s*=\s*(.+)", statement,
+            )
+            if match is None:
+                break
+            names = [name.strip() for name in match.group(1).split(",")]
+            if any(name in bindings for name in names if name != "_"):
+                break  # var cannot redeclare a binding in the same scope.
+            statement = match.group(1) + " := " + match.group(2)
         # Nested argument calls can overwrite an alias before a later
         # argument is evaluated. Do not infer copies through such effects.
         calls = list(_GO_CALLEE_RE.finditer(statement))
