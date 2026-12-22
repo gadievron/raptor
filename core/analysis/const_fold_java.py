@@ -1556,7 +1556,8 @@ def _indexed_constructor_type_clear(node, ext, type_name="BigDecimal"):
     or any value/static-import/pattern/source uncertainty, means refusal.
     """
     targets = {"BigDecimal": "java.math.BigDecimal", "String": "java.lang.String",
-               "BigInteger": "java.math.BigInteger"}
+               "BigInteger": "java.math.BigInteger",
+               "StringBuilder": "java.lang.StringBuilder"}
     if node is None or node.type != "object_creation_expression" or node.has_error:
         return False
     obj = node.child_by_field_name("type")
@@ -1755,6 +1756,63 @@ def _ascii_string_template(template, arguments) -> Any:
     return "".join(pieces) if used == len(arguments) else _REFUSE
 
 
+def _fold_fresh_stringbuilder_terminal(node, depth, ext):
+    """Closed immutable terminal projection; never expose a builder value."""
+    def arguments(call):
+        if (call is None or call.has_error or call.has_changes or call.is_missing
+                or call.child_count > 32):
+            return None
+        args = call.child_by_field_name("arguments")
+        if (args is None or args.has_error or args.has_changes or args.is_missing
+                or args.child_count > 32):
+            return None
+        return [child for child in args.named_children
+                if child.type not in {"line_comment", "block_comment"}]
+
+    def literal(value, physical_depth):
+        if (physical_depth > _MAX_DEPTH or value.type != "string_literal"
+                or value.has_error or value.has_changes or value.is_missing
+                or not 2 <= value.end_byte - value.start_byte <= 4098):
+            return _REFUSE
+        raw = value.text
+        if (not isinstance(raw, bytes) or raw[:1] != b'"' or raw[-1:] != b'"'
+                or b"\\" in raw or b'"' in raw[1:-1]
+                or any(byte < 32 or byte > 126 for byte in raw[1:-1])):
+            return _REFUSE
+        return raw[1:-1].decode("ascii")
+
+    if arguments(node) != []:
+        return _REFUSE
+    current = node.child_by_field_name("object")
+    physical_depth = depth + 1
+    suffixes = []
+    while current is not None and current.type == "method_invocation":
+        if physical_depth > _MAX_DEPTH or len(suffixes) == 2:
+            return _REFUSE
+        name = current.child_by_field_name("name")
+        args = arguments(current)
+        if name is None or name.text != b"append" or args is None or len(args) != 1:
+            return _REFUSE
+        value = literal(args[0], physical_depth + 1)
+        if value is _REFUSE:
+            return _REFUSE
+        suffixes.append(value)
+        current = current.child_by_field_name("object")
+        physical_depth += 1
+    # Charge the base's literal slot even for the empty constructor. Walking
+    # a chain in RAM must not bypass the existing physical recursion budget.
+    if (current is None or physical_depth + 1 > _MAX_DEPTH
+            or not _indexed_constructor_type_clear(current, ext, "StringBuilder")):
+        return _REFUSE
+    args = arguments(current)
+    if args is None or len(args) > 1:
+        return _REFUSE
+    seed = literal(args[0], physical_depth + 1) if args else ""
+    if seed is _REFUSE or len(seed) + sum(map(len, suffixes)) > 4096:
+        return _REFUSE
+    return seed + "".join(reversed(suffixes))
+
+
 def _fold_pure_call(node: Node, resolve_name, depth: int,
                     array_resolver=None,
           config_resolver=None, conduit_resolver=None, ext=None) -> Any:
@@ -1796,6 +1854,14 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     args_node = node.child_by_field_name("arguments")
     args = [c for c in (args_node.children if args_node else ())
             if c.is_named]
+    # Callback presence skips this new projection, never the old fallback:
+    # an inner append may have an existing caller-owned String verdict.
+    if (method == "toString" and array_resolver is None
+            and config_resolver is None and conduit_resolver is None
+            and ext is not None and ext.xfile is None):
+        projected = _fold_fresh_stringbuilder_terminal(node, depth, ext)
+        if projected is not _REFUSE:
+            return projected
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
