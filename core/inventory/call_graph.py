@@ -1687,6 +1687,10 @@ class _PythonCallGraph(ast.NodeVisitor):
         )
         self.graph.classes.append(cdef)
         self._class_stack.append(cdef)
+        self._class_enclosing_depths.append(len(self._enclosing))
+        self._import_frames.append(_python_import_frame(node, len(self._enclosing)))
+        self._direct_class_method_calls.append(
+            _python_direct_class_method_calls(node) if len(self._class_stack) == 1 else set())
         try:
             self.generic_visit(node)
         finally:
