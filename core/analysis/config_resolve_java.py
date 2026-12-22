@@ -415,7 +415,8 @@ def _platform_properties_creation(value, accepted_types: frozenset[str]) -> bool
 
 
 def _receiver_discipline(method_node, receiver: str,
-                         get_node: Node, accepted_types: frozenset[str]) -> tuple[str | None, str]:
+                         get_node: Node, accepted_types: frozenset[str], *,
+                         resource_hint: list[str] | None = None) -> tuple[str | None, str]:
     """(resource_basename, refusal). Walks the enclosing method once:
     classifies every appearance of ``receiver`` and extracts the single
     load resource literal. Any unclassified appearance refuses."""
@@ -508,6 +509,8 @@ def _receiver_discipline(method_node, receiver: str,
     basename = resource.rsplit("/", 1)[-1]
     if not basename.endswith(".properties"):
         return None, "not_properties_file"
+    if resource_hint is not None:
+        resource_hint.append(resource)  # Only after the original receiver/load proof.
     return basename, ""
 
 
@@ -570,8 +573,10 @@ class ConfigResolver:
         method_node = _enclosing_method(node)
         if method_node is None:
             return self._refuse("no_enclosing_method")
+        resource_hints: list[str] = []
         basename, refusal = _receiver_discipline(
-            method_node, _text(obj), node, self._properties_types)
+            method_node, _text(obj), node, self._properties_types,
+            resource_hint=resource_hints)
         if refusal:
             return self._refuse(refusal)
 
@@ -582,6 +587,7 @@ class ConfigResolver:
         if not matches:
             return self._refuse("file_not_found")
         holders: list[tuple[Path, list[str]]] = []
+        missing_key_paths: list[Path] = []
         unsupported = False
         for path in matches:
             entry = self._index.parsed(path)
@@ -591,6 +597,8 @@ class ConfigResolver:
             values = entry.entries.get(key)
             if values:
                 holders.append((path, values))
+            else:
+                missing_key_paths.append(path)
         if len(holders) > 1:
             return self._refuse("file_ambiguous")
         if unsupported:
@@ -602,6 +610,22 @@ class ConfigResolver:
         path, values = holders[0]
         if len(values) > 1:
             return self._refuse("key_duplicated")
+        # A qualified literal must not borrow a value from a differently
+        # spelled candidate when a matching suffix explicitly lacks the key.
+        # This is negative provenance only, never a classpath/path resolver.
+        hint = resource_hints[0] if len(resource_hints) == 1 else ""
+        relative_hint = hint[1:] if hint.startswith("/") else hint
+        parts = relative_hint.split("/")
+        if (len(matches) > 1 and 2 <= len(parts) <= 64 and len(hint) <= 4096
+                and hint.isascii()
+                and all(part not in {"", ".", ".."}
+                        and all(character.isalnum() or character in "_.-"
+                                for character in part) for part in parts)):
+            suffix = tuple(parts)
+            if (path.parts[-len(parts):] != suffix
+                    and any(candidate.parts[-len(parts):] == suffix
+                            for candidate in missing_key_paths)):
+                return self._refuse("file_ambiguous")
         self.stats["resolved"] += 1
         return ConfigResolution(
             value=values[0], key=key, config_file=str(path),
