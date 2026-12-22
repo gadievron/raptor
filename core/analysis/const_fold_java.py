@@ -1207,7 +1207,7 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
     or any value/static-import/pattern/source uncertainty, means refusal.
     """
     targets = {"Boolean": "java.lang.Boolean", "Math": "java.lang.Math",
-               "Locale": "java.util.Locale"}
+               "Locale": "java.util.Locale", "Integer": "java.lang.Integer"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1341,6 +1341,28 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method in {"bitCount", "numberOfLeadingZeros", "numberOfTrailingZeros"}:
+        # Closed int overload only: scalar ints do not prove Java source width.
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 1 or not _shift_left_is_int(actual_args[0]):
+            return _REFUSE
+        value = _fold(actual_args[0], resolve_name, depth + 1, array_resolver,
+                      config_resolver, conduit_resolver, ext)
+        if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
+            return _REFUSE
+        # All three JDK queries inspect the fixed-width two's-complement bits.
+        # Python's negative bit_count/bit_length instead inspect magnitude.
+        bits = value & 0xFFFFFFFF
+        if method == "bitCount":
+            return bits.bit_count()
+        if bits == 0:
+            return 32
+        if method == "numberOfLeadingZeros":
+            return 32 - bits.bit_length()
+        return (bits & -bits).bit_length() - 1
     if method in {"min", "max"}:
         # New closed Math(int,int) capability only. Scalar values alone cannot
         # distinguish long/char/boxed overloads or a value receiver named Math.
