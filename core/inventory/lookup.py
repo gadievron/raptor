@@ -86,7 +86,11 @@ def _file_index(checklist: dict[str, Any],
     # container) still gets indexed, just per call, preserving the old
     # scan's duck-typing.
     cacheable = isinstance(files, list)
-    key = (id(files), repo_root)
+    # A configured relative root is interpreted against the current cwd.
+    # Its cached absolute-entry keys must not survive a change of that frame.
+    cache_root = (os.path.abspath(repo_root)
+                  if repo_root and not os.path.isabs(repo_root) else repo_root)
+    key = (id(files), cache_root)
     if cacheable:
         with _INDEX_LOCK:
             cached = _INDEX_CACHE.get(key)
