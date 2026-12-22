@@ -4636,6 +4636,10 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         rf"(?:{name}\s*\*\s*([1-9][0-9]{{0,4}})|([1-9][0-9]{{0,4}})\s*\*\s*{name})",
         rhs.strip(),
     )
+    byte_addition = re.fullmatch(
+        rf"(?:{name}\s*\+\s*([1-9][0-9]{{0,4}})|([1-9][0-9]{{0,4}})\s*\+\s*{name})",
+        rhs.strip(),
+    )
     zero_product = re.fullmatch(
         rf"(?:{name}\s*\*\s*0|0\s*\*\s*{name})", rhs.strip(),
     )
@@ -4644,10 +4648,46 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         if guards.language == "c" else None
     )
     if (selected is None and scaled is None and unsigned_arithmetic is None
-            and boolean_cast is None and unsigned_shift is None and zero_product is None and byte_product is None
+            and boolean_cast is None and unsigned_shift is None and zero_product is None and byte_product is None and byte_addition is None
             or not _first_scalar_parameter_result(guards, variable, source_type, line, column)):
         return False, None
     low, high = destination_range
+    if byte_addition is not None:
+        from core.smt_solver.integer_types import integer_type
+        from .integer_comparison_types import comparison_frame
+        from .function_execution_frame import builtin_type_context_known
+
+        increment = int(next(value for value in byte_addition.groups() if value is not None))
+        source_kind = integer_type(source_type, "lp64")
+        destination_kind = integer_type(destination_type, "lp64")
+        literal_kind = integer_type("int", "lp64")
+        target = guards._initializer_at(line, column)
+        declarator = target.child_by_field_name("declarator") if target is not None else None
+        if (1 <= increment <= 32767 and source_kind is not None and source_kind.width == 8
+                and source_kind.promoted_signed and source_kind.promoted_width == 32
+                and source_range == ((-128, 127) if source_kind.signed else (0, 255))
+                and destination_kind is not None and destination_kind.width == 16
+                and "short" in destination_type.split()
+                and declarator is not None and declarator.type == "identifier"
+                and builtin_type_context_known(target.parent, guards.data, guards.language)
+                and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+            common = comparison_frame(source_kind, literal_kind)
+            if (common.width == 32 and common.signed
+                    and -(1 << 31) <= source_range[0] + increment
+                    and source_range[1] + increment < (1 << 31)):
+                for value in range(source_range[0], source_range[1] + 1):
+                    total = value + increment
+                    if not low <= total <= high:
+                        return True, IntegerNarrowingResult(
+                            narrowing_found=True, source_type="int", dest_type=destination_type,
+                            source_width=32, dest_width=destination_width, assign_line=line + 1,
+                            witness={variable: value},
+                            reasoning=(f"finite LP64 expression model: {variable}={value} "
+                                       f"plus {increment} gives int sum {total}, outside "
+                                       f"{destination_type} range; not a solver SAT or source proof"),
+                        )
+                return True, None
+        return False, None
     if byte_product is not None:
         from core.smt_solver.integer_types import integer_type
         from .integer_comparison_types import comparison_frame
