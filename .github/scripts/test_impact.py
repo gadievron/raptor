@@ -54,6 +54,7 @@ try:
     )
     from test_scope import (
         TIERS,
+        FIXTURE_SOURCE_SUFFIXES,
         build_data_file_map,
         expand_conftest,
         file_in_fast_tier,
@@ -477,13 +478,14 @@ def main() -> int:
 
     # Data-file dependencies: if a fixture file changed, pull in
     # the test files that reference its directory.
-    all_test_py = [f for f in all_py if is_test_file(f)]
-    data_map = build_data_file_map(all_test_py, repo)
     data_triggered: set[Path] = set()
-    changed_all = set(changed)
-    for data_file, test_files in data_map.items():
-        if str(data_file) in changed_all:
-            data_triggered |= test_files
+    if any(Path(name).suffix not in FIXTURE_SOURCE_SUFFIXES for name in changed):
+        all_test_py = [f for f in all_py if is_test_file(f)]
+        data_map = build_data_file_map(all_test_py, repo)
+        changed_all = set(changed)
+        for data_file, test_files in data_map.items():
+            if str(data_file) in changed_all:
+                data_triggered |= test_files
 
     # Collect candidate tests.
     all_affected = closure | outside_tests | data_triggered

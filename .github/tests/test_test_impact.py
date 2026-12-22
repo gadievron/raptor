@@ -268,3 +268,167 @@ def test_private_cases_select_driver_with_fresh_or_cached_graph(
         assert result["affected_tests"] == [driver]
         assert result["comparison"]["total_affected_tests"] == 1
         assert test_impact.tier_test_count(tmp_path, set())["python (fast)"] == 1
+
+
+
+@pytest.mark.parametrize("reference", ["basename", "full-path", "collision"])
+def test_filename_helper_dependencies_match_ci_and_survive_cache(
+    tmp_path, monkeypatch, capsys, reference,
+):
+    import test_scope
+
+    helper = "core/example/tests/_worker.py"
+    bridge = "core/example/tests/_bridge.py"
+    driver = "core/example/tests/test_driver.py"
+    other = "core/other/tests/test_unrelated.py"
+    literal = helper if reference == "full-path" else "_worker.py"
+    sources = {
+        helper: "raise RuntimeError('helper must never be imported or executed')\n",
+        bridge: "WORKER = " + repr(literal) + "\n",
+        driver: "from core.example.tests import _bridge\n",
+        other: "def test_unrelated(): pass\n",
+    }
+    if reference == "collision":
+        sources["core/other/tests/_worker.py"] = "raise RuntimeError('also inert')\n"
+    for name, text in sources.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    expected = [driver]
+    ci = test_scope.compute_tier_dispatch([helper], tmp_path)
+    assert ci["python"]["files"] == [Path(driver)]
+    capsys.readouterr()
+    monkeypatch.setattr(test_impact, "_cache_path", lambda repo: tmp_path / "graph.json")
+    monkeypatch.setattr(sys, "argv", ["test_impact.py", "--repo", str(tmp_path), "--json", helper])
+    original = test_impact.build_graph
+    calls = []
+
+    def counted(*args, **kwargs):
+        calls.append(True)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(test_impact, "build_graph", counted)
+    for status in ("miss", "hit"):
+        assert test_impact.main() == 0
+        result = json.loads(capsys.readouterr().out)
+        assert result["graph_cache"] == status
+        assert result["affected_tests"] == expected
+    assert len(calls) == 1, "cache hit must not build or reparse a second graph"
+    # Equal basenames are conservative dependencies, not executable targets.
+    if reference == "collision":
+        monkeypatch.setattr(sys, "argv", ["test_impact.py", "--repo", str(tmp_path), "--json", "core/other/tests/_worker.py"])
+        assert test_impact.main() == 0
+        assert json.loads(capsys.readouterr().out)["affected_tests"] == expected
+
+
+
+def test_exact_helper_path_and_changed_reference_keep_narrow_cache(tmp_path, monkeypatch, capsys):
+    helper = "core/example/tests/_worker.py"
+    other = "core/other/tests/_worker.py"
+    bridge = "core/example/tests/_bridge.py"
+    driver = "core/example/tests/test_driver.py"
+    sources = {helper: "raise RuntimeError('never execute')\n",
+               other: "raise RuntimeError('never execute')\n",
+               bridge: "WORKER = " + repr(helper) + "\n",
+               driver: "from core.example.tests import _bridge\n"}
+    for name, text in sources.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    monkeypatch.setattr(test_impact, "_cache_path", lambda repo: tmp_path / "graph.json")
+
+    def select(changed):
+        monkeypatch.setattr(sys, "argv", ["test_impact.py", "--repo", str(tmp_path), "--json", changed])
+        assert test_impact.main() == 0
+        return json.loads(capsys.readouterr().out)
+
+    assert select(helper)["affected_tests"] == [driver]
+    assert select(other)["affected_tests"] == []
+    # The source fingerprint, not a second registry/hash update, expires edges.
+    (tmp_path / bridge).write_text("WORKER = None\n")
+    result = select(helper)
+    assert result["graph_cache"] == "miss"
+    assert result["affected_tests"] == []
+
+
+
+def _impact_fixture_repo(tmp_path, monkeypatch):
+    sources = {
+        'core/example/model.py': 'VALUE = 1\n',
+        'core/example/tests/test_code.py': 'from core.example import model\n',
+        'core/example/tests/test_data.py': "from pathlib import Path\nDATA = Path(__file__).parent / 'fixtures'\n",
+        'core/other/tests/test_unrelated.py': 'def test_unrelated(): pass\n',
+        'core/example/tests/fixtures/cache.pyc': 'inert, never imported',
+        'core/example/tests/fixtures/input.json': '{}',
+        'core/example/tests/fixtures/source.PY': 'inert fixture data',
+    }
+    for name, text in sources.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    monkeypatch.setattr(test_impact, '_cache_path', lambda repo: tmp_path / 'graph.json')
+
+
+def _impact_json(tmp_path, monkeypatch, capsys, changed):
+    monkeypatch.setattr(sys, 'argv', ['test_impact.py', '--repo', str(tmp_path), '--json', *changed])
+    assert test_impact.main() == 0
+    return json.loads(capsys.readouterr().out)
+
+
+@pytest.mark.parametrize('changed,expected', [
+    ('core/example/model.py', ['core/example/tests/test_code.py']),
+    ('core/example/tests/test_code.py', ['core/example/tests/test_code.py']),
+    ('core/example/tests/fixtures/cache.pyc', []),
+])
+def test_python_only_impact_avoids_unused_fixture_census(tmp_path, monkeypatch, capsys, changed, expected):
+    _impact_fixture_repo(tmp_path, monkeypatch)
+    original = test_impact.build_data_file_map
+    calls = []
+
+    def counted(*args, **kwargs):
+        calls.append(True)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(test_impact, 'build_data_file_map', counted)
+    result = _impact_json(tmp_path, monkeypatch, capsys, [changed])
+    assert result['affected_tests'] == expected
+    assert calls == [], 'Python/bytecode-only input cannot use the non-Python fixture map'
+
+
+@pytest.mark.parametrize('changed,expected', [
+    (['core/example/tests/fixtures/input.json'], ['core/example/tests/test_data.py']),
+    (['core/example/model.py', 'core/example/tests/fixtures/input.json'],
+     ['core/example/tests/test_code.py', 'core/example/tests/test_data.py']),
+    (['core/example/tests/fixtures/source.PY'], ['core/example/tests/test_data.py']),
+])
+def test_fixture_impact_keeps_data_and_mixed_changes(tmp_path, monkeypatch, capsys, changed, expected):
+    _impact_fixture_repo(tmp_path, monkeypatch)
+    original = test_impact.build_data_file_map
+    calls = []
+
+    def counted(*args, **kwargs):
+        calls.append(True)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(test_impact, 'build_data_file_map', counted)
+    result = _impact_json(tmp_path, monkeypatch, capsys, changed)
+    assert result['affected_tests'] == expected
+    assert calls == [True]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

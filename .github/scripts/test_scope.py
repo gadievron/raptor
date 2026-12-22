@@ -1413,7 +1413,8 @@ def with_helper_references(reverse_graph, helpers, references):
 
 
 
-
+# Shared fixture inventory contract used by impact and tier dispatch.
+FIXTURE_SOURCE_SUFFIXES = frozenset({".py", ".pyc"})
 
 
 if __name__ == "__main__":
