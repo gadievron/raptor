@@ -64,7 +64,8 @@ def test_native_assigned_expression_is_inventory_function():
     assert handler.metadata.class_name is None
     assert handler.metadata.visibility is None
     assert _project(items) == _project(direct)
-    assert any(i.name == "handler" and i.kind == "global" for i in items)
+    assert [(i.name, i.line_start, i.line_end)
+            for i in items if i.kind == "global"] == [("handler@2", 2, 4)]
     assert FunctionInfo.from_dict(handler.to_dict()).to_dict() == handler.to_dict()
 
 
