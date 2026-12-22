@@ -4,6 +4,11 @@ Only actual original lexical producers enroll this evidence. No decoded row,
 callback flag, equal response, cached response or constructed outcome can enroll.
 The historical completion/ACK consumer is deliberately absent in this epoch.
 """
+
+from core.schema_constants import AuditStatus as _AuditStatus
+_AUDIT_STATUS_FINDING = _AuditStatus.FINDING.value
+_AUDIT_STATUS_SUSPICIOUS = _AuditStatus.SUSPICIOUS.value
+
 from types import FunctionType as _BinaryFunctionType, ModuleType as _BinaryModuleType
 from .binary_endpoint_registry import (SEALED_CHECKER as _BINARY_CHECKER_BINDING,
     SEALED_ACCESSOR as _BINARY_ACCESSOR_BINDING,
@@ -1314,7 +1319,7 @@ def original_affirmative_concern(evidence, receipt, outcome):
     status = dict.get(raw, 'status')
     mechanisms = _reasoned_mechanisms(dict.get(raw, 'hypothesis'), dict.get(raw, 'hypotheses'))
     normalized = _reasoned_mechanisms(fields['hypothesis'], fields['hypotheses'])
-    if (type(status) is not str or status not in ('finding', 'suspicious')
+    if (type(status) is not str or status not in (_AUDIT_STATUS_FINDING, _AUDIT_STATUS_SUSPICIOUS)
             or mechanisms is None or fields['status'] != status or normalized != mechanisms):
         return None
     return status, mechanisms

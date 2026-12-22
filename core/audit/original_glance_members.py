@@ -4,6 +4,11 @@ Only the selected batch callsite enters this factory. Member tokens bind the
 actual original context, source reader, owner generation and returned occurrence.
 The journal companion is deliberately separate from ordinary study ownership.
 """
+
+from core.schema_constants import AuditStatus as _AuditStatus
+_AUDIT_STATUS_CLEAN = _AuditStatus.CLEAN.value
+_AUDIT_STATUS_SUSPICIOUS = _AuditStatus.SUSPICIOUS.value
+
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from hashlib import sha256
@@ -304,7 +309,7 @@ def _record_batch_return(batch, response, outcomes, contexts, parsed_rows, raw_t
             raise ValueError("original_batch_result_budget")
         for index,(member,outcome) in enumerate(zip(batch.members,original)):
             # Error fallback rows are not an accepted member response.
-            if outcome.status not in ("clean","suspicious"):
+            if outcome.status not in (_AUDIT_STATUS_CLEAN,_AUDIT_STATUS_SUSPICIOUS):
                 continue
             matches=[row for row in parsed_rows if type(row) is dict
                 and row.get("file")==member.context["file"]
