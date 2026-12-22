@@ -650,6 +650,13 @@ def _member_value_names_at(node: Node) -> frozenset[str]:
     current = node.parent
     while current is not None:
         for member in current.named_children:
+            if current.type == "enum_body" and member.type == "enum_constant":
+                # Direct constants are implicit value fields of this enum,
+                # not type names or members borrowed from a sibling body.
+                ident = member.child_by_field_name("name")
+                if ident is not None and ident.type == "identifier":
+                    names.add(cast(bytes, ident.text).decode())
+                continue
             if member.type not in ("field_declaration", "constant_declaration"):
                 continue
             for declaration in member.named_children:
