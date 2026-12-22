@@ -1410,7 +1410,7 @@ class _JavaCFGBuilder:
 
     def _build_while(self, stmt: Node, incoming):
         header = self._cond_node(stmt, "while")
-        self._link(iterable, header)
+        self._link_many(incoming, header)
         self._ambient_catch_link(header)
         after = [header]
         self._loop_stack.append((header, header))
