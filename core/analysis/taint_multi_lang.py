@@ -1537,6 +1537,10 @@ def _parse_rust_params(params_str: str) -> list[str]:
         # every body match for the param).
         colon_idx = part.find(":")
         if colon_idx > 0:
+            # A namespace separator in a comma-split type fragment is not
+            # the single colon between a formal pattern and its type.
+            if part[colon_idx:colon_idx + 2] == "::":
+                continue
             name_part = part[:colon_idx].strip()
             name_part = name_part.lstrip("&").strip()
             name_part = re.sub(r"^mut\s+", "", name_part).strip()
