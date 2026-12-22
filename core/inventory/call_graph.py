@@ -10096,6 +10096,7 @@ def _est_call_sites(sites: "Iterable[CallSite]") -> int:
     prev_recv_class = None
     prev_recv_type = None
     symbol_seen: set[int] = set()
+    prev_recv_parameter = None
     for c in sites:
         base = _EST_CALL_SITE_BYTES + 16
         strings = _est_strs(c.chain) + _est_strs(c.argument_identifiers)
