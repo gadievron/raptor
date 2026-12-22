@@ -1604,14 +1604,12 @@ class _JavaCFGBuilder:
                     for src in cursor:
                         for handler in catch_entries:
                             self._link(src, handler)
-                    # Initialization may throw before embedded stores commit.
-                    # Keep incoming definitions at the own handlers as well
-                    # as the existing post-initializer liberal possibilities.
-                    for src in cursor:
-                        for handler in catch_entries:
-                            self._link(src, handler)
                     node = self._straight_node(res)
                     self._link_many(cursor, node)
+                    # Initialization can throw before the resource body runs.
+                    # The new try's own catch frame is not pushed yet: retain
+                    # its explicit links below AND active enclosing handlers.
+                    self._ambient_catch_link(node)
                     for h in catch_entries:
                         self._link(node, h)
                     cursor = [node]
