@@ -809,6 +809,12 @@ def _function_name(fn_def: Node) -> str | None:
             inner = decl.child_by_field_name("declarator")
             if inner is None:
                 return None
+            # A qualifier's template arguments can contain value identifiers;
+            # only the terminal declared name identifies this function.
+            while inner.type == "qualified_identifier":
+                inner = inner.child_by_field_name("name")
+                if inner is None:
+                    return None
             return _innermost_ident(inner) or _node_text(inner)
         decl = decl.child_by_field_name("declarator")
     return None
