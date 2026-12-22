@@ -29,13 +29,14 @@ def _nightly_steps(job_name):
 
 
 def _native_tier_settings(tier):
-    text = (ROOT / ".github/workflows/tests.yml").read_text()
-    job = "source-intel" if tier == "source_intel" else tier
-    block = text.split(f"  python-unit-tests-{job}:\n", 1)[1]
-    block = re.split(r"\n  [a-z][a-z0-9-]*:\n", block, maxsplit=1)[0]
-    markers = re.search(r'^      native_pytest_markers: "([^"]+)"$', block, re.M)
-    assert markers is not None, f"{tier} must include its native coverage"
-    return block, markers.group(1)
+    jobs = _YAML.load_mapping((ROOT / '.github/workflows/tests.yml').read_text())['jobs']
+    name = 'source-intel' if tier == 'source_intel' else tier
+    job = jobs['python-unit-tests-' + name]
+    inputs = job.get('with')
+    assert isinstance(inputs, dict), 'literal caller inputs required'
+    markers = inputs.get('native_pytest_markers')
+    assert isinstance(markers, str) and markers, f'{tier} must include its native coverage'
+    return job, markers
 
 
 def _source_intel_settings():
@@ -43,17 +44,16 @@ def _source_intel_settings():
 
 
 def _run_tier(tmp_path, branch, native_markers, *, selection="", fail_phase=""):
-    workflow = (ROOT / ".github/workflows/_tier.yml").read_text()
-    blocks = re.findall(
-        r"(?ms)^      - name: Run tests\n(.*?)(?=^      - name:|\Z)", workflow,
-    )
-    assert len(blocks) == 2
-    block = blocks[branch]
-    assert "NATIVE_PYTEST_MARKERS: ${{ inputs.native_pytest_markers }}" in block
-    assert 'RAPTOR_MAX_TEST_SECONDS: "10"' in block
-    command = re.search(r"        run: \|\n((?:          [^\n]*\n|[ \t]*\n)+)", block)
-    assert command is not None
-    script = textwrap.dedent(command.group(1))
+    jobs = _YAML.load_mapping((ROOT / '.github/workflows/_tier.yml').read_text())['jobs']
+    items = jobs[('image', 'runner')[branch]].get('steps')
+    assert isinstance(items, list) and all(isinstance(item, dict) for item in items)
+    owners = [item for item in items if item.get('id') == 'test_profiles']
+    assert len(owners) == 1, 'one test_profiles owner required per execution branch'
+    block = owners[0]
+    assert block.get('env', {}).get('NATIVE_PYTEST_MARKERS') == '${{ inputs.native_pytest_markers }}'
+    assert block.get('env', {}).get('RAPTOR_MAX_TEST_SECONDS') == '10'
+    script = block.get('run')
+    assert isinstance(script, str), 'literal tier script required'
 
     (tmp_path / "pytest.ini").write_text((ROOT / "pytest.ini").read_text())
     tests = tmp_path / "test_markers.py"
@@ -138,9 +138,10 @@ def test_tier_runs_both_phases_and_preserves_failures(
 def test_source_intel_job_keeps_scoped_paths_and_bounded_workers():
     block, markers = _source_intel_settings()
     assert markers == "(slow or integration) and not corpus"
-    assert "test_path: ${{ needs.changes.outputs.source_intel_files }}" in block
-    assert "contains(needs.changes.outputs.source_intel_files, ' ')" in block
-    assert "&& '-n 2 --dist loadfile' || ''" in block
+    inputs = block['with']
+    assert inputs.get('test_path') == '${{ needs.changes.outputs.source_intel_files }}'
+    assert "contains(needs.changes.outputs.source_intel_files, ' ')" in inputs.get('pytest_args', '')
+    assert "&& '-n 2 --dist loadfile' || ''" in inputs.get('pytest_args', '')
 
 
 @pytest.mark.parametrize("tier", ["engine", "source_intel"])
@@ -163,14 +164,14 @@ def test_native_worker_selection_matches_scope_output_contract(
     # file-list format, cross-checked against the bounded-worker helper.
     assert (2 if " " in selected else 0) == worker_count(selected.split())
 
-    workflow = (ROOT / ".github/workflows/tests.yml").read_text()
-    job = "source-intel" if tier == "source_intel" else tier
-    block = workflow.split(f"  python-unit-tests-{job}:\n", 1)[1]
-    block = re.split(r"\n  [a-z][a-z0-9-]*:\n", block, maxsplit=1)[0]
-    assert f"test_path: ${{{{ needs.changes.outputs.{tier}_files }}}}" in block
-    distribution = "worksteal" if tier == "engine" else "loadfile"
-    assert (f"pytest_args: ${{{{ contains(needs.changes.outputs.{tier}_files, ' ') "
-            f"&& '-n 2 --dist {distribution}' || '' }}}}") in block
+    block, _ = _native_tier_settings(tier)
+    inputs = block['with']
+    assert inputs.get('test_path') == f'${{{{ needs.changes.outputs.{tier}_files }}}}'
+    distribution = 'worksteal' if tier == 'engine' else 'loadfile'
+    assert inputs.get('pytest_args') == (
+        f"${{{{ contains(needs.changes.outputs.{tier}_files, ' ') "
+        f"&& '-n 2 --dist {distribution}' || '' }}}}"
+    )
 
 
 def test_combined_native_rule_controls_have_ci_and_nightly_owners():
@@ -181,16 +182,10 @@ def test_combined_native_rule_controls_have_ci_and_nightly_owners():
     case = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
                 and n.name == "test_error_path_controls")
     assert "pytest.mark.integration" in {ast.unparse(n) for n in case.decorator_list}
-    nightly = (ROOT / ".github/workflows/nightly.yml").read_text()
-    job = nightly.split("  slow-integration:\n", 1)[1]
-    job = re.split(r"\n  [a-z][a-z0-9-]*:\n", job, maxsplit=1)[0]
-    steps = re.split(r"^      - ", job, flags=re.M)[1:]
-    matches = [step for step in steps
-               if re.search(r"^        id: integration_tests$", step, re.M)]
-    assert len(matches) == 1, "nightly must have one integration_tests owner"
-    body = re.search(r"^        run: \|\n((?:          .*\n|\n)+)", matches[0], re.M)
-    assert body is not None, "integration owner must execute a literal shell block"
-    step = textwrap.dedent(body[1])
+    matches = [item for item in _nightly_steps('slow-integration') if item.get('id') == 'integration_tests']
+    assert len(matches) == 1, 'nightly must have one integration_tests owner'
+    step = matches[0].get('run')
+    assert isinstance(step, str), 'integration owner must execute a literal shell block'
     assert "python -m pytest" in step
     assert "-m integration core packages engine" in step
     tokens = shlex.split(step, comments=True)
@@ -237,8 +232,61 @@ def test_semgrep_native_fixture_checks_keep_their_nightly_owner():
     assert "-m 'slow or integration'" in step
 
 
+@pytest.mark.parametrize('variant,accepted', [
+    ('flow-jobs', True), ('marker-env-decoy', False), ('path-env-decoy', False),
+    ('workers-env-decoy', False), ('wrong-marker', False), ('block', True),
+])
+def test_owned_native_tier_inputs_are_actual_caller_fields(tmp_path, monkeypatch, variant, accepted):
+    import json
+    spec = importlib.util.spec_from_file_location('owned_tier_selection_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    text = """jobs:
+  python-unit-tests-source-intel:
+    with:
+      native_pytest_markers: "(slow or integration) and not corpus"
+      test_path: ${{ needs.changes.outputs.source_intel_files }}
+      pytest_args: ${{ contains(needs.changes.outputs.source_intel_files, ' ') && '-n 2 --dist loadfile' || '' }}
+"""
+    if variant == 'flow-jobs':
+        text = json.dumps(reader.load_mapping(text))
+    elif variant.endswith('-env-decoy'):
+        field = {'marker-env-decoy': 'native_pytest_markers', 'path-env-decoy': 'test_path', 'workers-env-decoy': 'pytest_args'}[variant]
+        lines = text.splitlines()
+        moved = next(line for line in lines if line.startswith('      ' + field + ':'))
+        lines.remove(moved)
+        text = '\n'.join(lines) + '\n    env:\n' + moved + '\n'
+    elif variant == 'wrong-marker':
+        text = text.replace('(slow or integration) and not corpus', 'slow')
+    path = tmp_path / '.github/workflows/tests.yml'
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    if accepted:
+        test_source_intel_job_keeps_scoped_paths_and_bounded_workers()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            test_source_intel_job_keeps_scoped_paths_and_bounded_workers()
 
 
+@pytest.mark.parametrize('branch', [0, 1], ids=['image', 'runner'])
+@pytest.mark.parametrize('variant', ['flow-jobs', 'renamed-labels'])
+def test_owned_tier_step_layout_keeps_real_synthetic_phase_behavior(tmp_path, monkeypatch, branch, variant):
+    import json
+    spec = importlib.util.spec_from_file_location('owned_tier_layout_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    original = (ROOT / '.github/workflows/_tier.yml').read_text()
+    ini = (ROOT / 'pytest.ini').read_bytes()
+    owned = tmp_path / 'owned-root'
+    path = owned / '.github/workflows/_tier.yml'
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(reader.load_mapping(original)) if variant == 'flow-jobs' else original.replace('name: Run tests', 'name: Execute selected test profiles'))
+    (owned / 'pytest.ini').write_bytes(ini)
+    monkeypatch.setitem(globals(), 'ROOT', owned)
+    result, reports = _run_tier(tmp_path, branch, '(slow or integration) and not corpus')
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert reports == {'pytest-junit.xml': {'test_default'}, 'pytest-native-junit.xml': {'test_integration', 'test_slow'}}
 
 
 @pytest.mark.parametrize('variant,accepted', [('flow-jobs', True), ('renamed-labels', True), ('duplicate-integration', False), ('missing-integration', False), ('duplicate-semgrep', False), ('semgrep-env-decoy', False)])
