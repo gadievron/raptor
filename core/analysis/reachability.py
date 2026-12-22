@@ -2060,7 +2060,6 @@ def _get_or_build_index(
         has_wildcard = INDIRECTION_WILDCARD_IMPORT in flags
         python_vetoes = python_import_vetoes.get(id(file_record), frozenset())
         unbound_import_tails = _unbound_import_tails(file_record, python_vetoes=python_vetoes)
-        caller_scope_tails: set[str] = set()
         unbound_import_tails = _unbound_import_tails(file_record)
         caller_facts = python_caller_facts.get(path)
         caller_scope_tails: set[str] = set()
