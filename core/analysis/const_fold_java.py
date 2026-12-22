@@ -1337,6 +1337,43 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
     return True
 
 
+def _closed_double_order_key(node, ext):
+    """Private source order key; never produce a floating-point scalar."""
+    if node is None or node.has_error:
+        return None
+    if node.type == "field_access":
+        receiver = node.child_by_field_name("object")
+        field = node.child_by_field_name("field")
+        if (receiver is None or field is None or field.type != "identifier"
+                or not _indexed_static_receiver_clear(node, receiver, field, ext, "Double")):
+            return None
+        return {b"NEGATIVE_INFINITY": (0, 0, 0),
+                b"POSITIVE_INFINITY": (2, 0, 0),
+                b"NaN": (3, 0, 0)}.get(field.text)
+    negative = False
+    if node.type == "unary_expression":
+        operator = node.child_by_field_name("operator")
+        if operator is None or operator.type not in {"+", "-"}:
+            return None
+        negative = operator.type == "-"
+        node = node.child_by_field_name("operand")
+    if node is None or node.has_error or node.type != "decimal_floating_point_literal":
+        return None
+    raw = node.text
+    if (not isinstance(raw, bytes) or not 3 <= len(raw) <= 8
+            or not raw.endswith(b".0")):
+        return None
+    digits = raw[:-2]
+    if (any(byte not in b"0123456789" for byte in digits)
+            or (len(digits) > 1 and digits[0] == 48)):
+        return None
+    # <=999999 integral values are exact in binary64, without float parsing.
+    magnitude = int(digits)
+    value = -magnitude if negative else magnitude
+    # Java total order distinguishes the two zeros; numerical comparison does not.
+    return (1, value, 0 if negative and magnitude == 0 else 1)
+
+
 def _closed_double_category(node, ext):
     """Classify a tiny source-backed double domain without producing floats."""
     if node is None or node.has_error:
@@ -1668,6 +1705,17 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if (method == "compare"
+            and _indexed_static_receiver_clear(node, obj, args_node, ext, "Double")):
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 2:
+            return _REFUSE
+        left_key = _closed_double_order_key(actual_args[0], ext)
+        right_key = _closed_double_order_key(actual_args[1], ext)
+        if left_key is None or right_key is None:
+            return _REFUSE
+        return (left_key > right_key) - (left_key < right_key)
     if method in {"isLeapYear", "getDayOfYear"} and obj.type == "method_invocation":
         factory_name = obj.child_by_field_name("name")
         factory_owner = obj.child_by_field_name("object")
