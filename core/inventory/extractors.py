@@ -2758,6 +2758,14 @@ class GenericExtractor:
         r'\b\w+\s+(\w+)\s*\([^)]{0,1000}\)\s*\{',
     ]
 
+    # Only explicit C# paths give new its construction-keyword meaning.
+    # Other generic lanes (including C .inc) can use new as a type name.
+    # @new is an escaped C# type; await/yield can be contextual type names.
+    # Keep every capture and the leading word boundary of the legacy pattern.
+    _CS_BRACE_PATTERN: ClassVar[str] = PATTERNS[1].replace(
+        r'\b\w+', r'\b(?!(?<!@)new\b)\w+', 1,
+    )
+
     # Allman-brace variant of PATTERNS[1]: C# convention (and common
     # C-family style in the `.inc` lane) puts the opening brace on
     # the line BELOW the signature, so the same-line ``\)\s*\{`` tail
