@@ -340,17 +340,10 @@ def in_plugin_root(path: str) -> bool:
 
 
 FAST_TIER_IGNORES = {
-    "core/sandbox/tests",
-    "packages/exploit_feasibility/tests",
-    "packages/codeql/tests",
-    "packages/llm_analysis/tests",
-    "packages/cve_diff/tests",
-    "packages/fuzzing/tests",
-    "packages/source_intel/tests",
-    "packages/sca",
-    "core/sage/tests",
-    "core/orchestration/tests",
-    "core/security/tests/test_prompt_envelope_audit.py",
+    path
+    for tier in TIERS.values()
+    for path in tier.get("test_files", tier.get("test_dirs", []))
+    if path.split("/", 1)[0] in ("core", "packages")
 }
 
 

@@ -1676,39 +1676,6 @@ def test_optional_matrix_file_failure_preserves_dispatch_outputs(tmp_path, capsy
     assert '::warning::Cannot write optional Python matrix file:' in capsys.readouterr().out
 
 
-def test_large_matrix_rebalance_starts_without_large_environment_value(tmp_path):
-    import os
-    import subprocess
-    import textwrap
-
-    repo = Path(__file__).resolve().parents[2]
-    workflow = (repo / '.github/workflows/tests.yml').read_text()
-    block = workflow.split('      - id: balance\n', 1)[1].split('\n  deps:', 1)[0]
-    assert 'SELECTED_MATRIX:' not in block
-    assert 'continue-on-error: true' in block
-    assert 'python_matrix: ${{ steps.balance.outputs.python_matrix || steps.scope.outputs.python_matrix }}' in workflow
-    assert 'SELECTED_MATRIX_FILE: ${{ steps.scope.outputs.python_matrix_file }}' in block
-    assert "steps.scope.outputs.python_matrix_file != ''" in block
-    assert '--python-matrix-out "$RUNNER_TEMP/python-matrix.json"' in workflow
-    code = textwrap.dedent(block.split("<<'PYTHON'\n", 1)[1].split('          PYTHON', 1)[0])
-    files = [f'core/example/tests/test_case_{i:05d}.py' for i in range(5000)]
-    selected = tmp_path / 'selected.json'
-    selected.write_text(json.dumps([{'batch': 1, 'files': ' '.join(files)}]))
-    assert selected.stat().st_size > 131072
-    durations = tmp_path / 'durations.json'
-    durations.write_text(json.dumps({files[0]: 1.0}))
-    output = tmp_path / 'outputs'
-    env = dict(os.environ, SELECTED_MATRIX_FILE=str(selected),
-               RAPTOR_TEST_DURATIONS=str(durations), GITHUB_OUTPUT=str(output))
-    env.pop('SELECTED_MATRIX', None)
-    result = subprocess.run([sys.executable, '-c', code], cwd=repo, env=env,
-                            capture_output=True, text=True, timeout=30, check=True)
-    assert 'duration-aware LPT' in result.stdout
-    matrix = json.loads(output.read_text().split('=', 1)[1])
-    assert sorted(path for batch in matrix for path in batch['files'].split()) == files
-    assert all(batch['files'] for batch in matrix)
-
-
 def test_lane_closure_includes_literal_special_paths(tmp_path):
     from core.testing.gitrepo import git_run, init_scratch_repo
 
@@ -1923,6 +1890,68 @@ class TestOwnedResourceDispatchWork:
             assert "literal_references" in calls[0]
 
 
+
+
+class TestDerivedFastTierOwnership:
+    @pytest.fixture
+    def declaration_variant(self, tmp_path):
+        import copy
+        import importlib.util
+
+        source = Path(__file__).resolve().parents[1] / "scripts/test_scope.py"
+        original = ast.parse(source.read_text())
+        owner = next(n for n in original.body if isinstance(n, ast.AnnAssign)
+                     and isinstance(n.target, ast.Name) and n.target.id == "TIERS")
+        tiers = ast.literal_eval(owner.value)
+
+        def load():
+            tree = copy.deepcopy(original)
+            assignment = next(n for n in tree.body if isinstance(n, ast.AnnAssign)
+                              and isinstance(n.target, ast.Name) and n.target.id == "TIERS")
+            assignment.value = ast.parse(repr(tiers), mode="eval").body
+            ast.fix_missing_locations(tree)
+            path = tmp_path / "owned_scope_declaration.py"
+            path.write_text(ast.unparse(tree) + "\n")
+            spec = importlib.util.spec_from_file_location("owned_scope_declaration", path)
+            module = importlib.util.module_from_spec(spec)
+            with patch.object(sys, "path", list(sys.path)):
+                spec.loader.exec_module(module)
+            assert Path(module.__file__).resolve() == path
+            assert Path(module.build_graph.__code__.co_filename).resolve() == source.with_name("codeql_scope.py")
+            return module
+
+        return tiers, load
+
+    @pytest.mark.parametrize("root", ["core", "packages"])
+    def test_new_directory_owner_needs_no_second_ignore_entry(self, declaration_variant, root):
+        tiers, load = declaration_variant
+        tiers["owned_new"] = {"test_dirs": [root + "/owned/tests"]}
+        owner = load()
+        assert not owner.file_in_fast_tier(Path(root + "/owned/tests/test_owned.py"))
+        assert owner.file_in_fast_tier(Path(root + "/owned/tests-extra/test_owned.py"))
+
+    def test_exact_file_owner_does_not_claim_neighbors(self, declaration_variant):
+        tiers, load = declaration_variant
+        tiers["owned_new"] = {"test_files": ["core/owned/tests/test_owned.py"]}
+        owner = load()
+        assert not owner.file_in_fast_tier(Path("core/owned/tests/test_owned.py"))
+        assert owner.file_in_fast_tier(Path("core/owned/tests/test_owned_extra.py"))
+
+    def test_removed_owner_leaves_no_orphan_ignore(self, declaration_variant):
+        tiers, load = declaration_variant
+        del tiers["sandbox"]
+        owner = load()
+        assert owner.file_in_fast_tier(Path("core/sandbox/tests/test_owned.py"))
+
+    def test_trigger_only_input_is_not_execution_ownership(self, declaration_variant):
+        tiers, load = declaration_variant
+        tiers["owned_new"] = {"test_dirs": ["core/owned/native"],
+                              "extra_triggers": ["core/owned/tests/test_owned.py"]}
+        owner = load()
+        assert owner.file_in_fast_tier(Path("core/owned/tests/test_owned.py"))
+        assert not owner.file_in_fast_tier(Path("engine/owned/tests/test_owned.py"))
+
+
 class TestPluginRouting:
     """plugins/ carries no Python modules, so neither SCAN_ROOTS nor
     the import graph can own its files — before the plugin route a
@@ -2079,3 +2108,36 @@ class TestRepoRootFileAdjudication:
             "claim if tests consume them, or extend declared_inert if "
             "they are genuinely runtime-inert metadata"
         )
+
+
+def test_large_matrix_rebalance_starts_without_large_environment_value(tmp_path):
+    import os
+    import subprocess
+    import textwrap
+
+    repo = Path(__file__).resolve().parents[2]
+    workflow = (repo / '.github/workflows/tests.yml').read_text()
+    block = workflow.split('      - id: balance\n', 1)[1].split('\n  deps:', 1)[0]
+    assert 'SELECTED_MATRIX:' not in block
+    assert 'continue-on-error: true' in block
+    assert 'python_matrix: ${{ steps.balance.outputs.python_matrix || steps.scope.outputs.python_matrix }}' in workflow
+    assert 'SELECTED_MATRIX_FILE: ${{ steps.scope.outputs.python_matrix_file }}' in block
+    assert "steps.scope.outputs.python_matrix_file != ''" in block
+    assert '--python-matrix-out "$RUNNER_TEMP/python-matrix.json"' in workflow
+    code = textwrap.dedent(block.split("<<'PYTHON'\n", 1)[1].split('          PYTHON', 1)[0])
+    files = [f'core/example/tests/test_case_{i:05d}.py' for i in range(5000)]
+    selected = tmp_path / 'selected.json'
+    selected.write_text(json.dumps([{'batch': 1, 'files': ' '.join(files)}]))
+    assert selected.stat().st_size > 131072
+    durations = tmp_path / 'durations.json'
+    durations.write_text(json.dumps({files[0]: 1.0}))
+    output = tmp_path / 'outputs'
+    env = dict(os.environ, SELECTED_MATRIX_FILE=str(selected),
+               RAPTOR_TEST_DURATIONS=str(durations), GITHUB_OUTPUT=str(output))
+    env.pop('SELECTED_MATRIX', None)
+    result = subprocess.run([sys.executable, '-c', code], cwd=repo, env=env,
+                            capture_output=True, text=True, timeout=30, check=True)
+    assert 'duration-aware LPT' in result.stdout
+    matrix = json.loads(output.read_text().split('=', 1)[1])
+    assert sorted(path for batch in matrix for path in batch['files'].split()) == files
+    assert all(batch['files'] for batch in matrix)
