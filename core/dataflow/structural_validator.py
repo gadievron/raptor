@@ -394,6 +394,52 @@ def _find_enclosing_function(
     return _enclosing_function_state(line, graph, content, language)[0]
 
 
+# Line-only call observations cannot separate a default expression from a
+# function body on the same row. Keep this source sideband finite and private;
+# unavailable or over-cap ownership must not establish a broken call link.
+_PYTHON_DEFAULT_CALL_SCOPE_CAP = 2000
+
+
+@lru_cache(maxsize=8)
+def _python_default_call_owners(content: str) -> tuple[tuple[int, int, int], ...] | None:
+    """Default-subtree call lines plus possibly affected callable spans.
+
+    Defaults belong to the enclosing execution context, not the declared
+    function's body. A lambda/generator nested in a default may defer its
+    calls again; these rows establish uncertainty, never eager execution.
+    The declared function and its nearest named ancestor are the relevant
+    physical regions. (0, 0) records no enclosing named callable, including
+    module execution. No caller name or callee identity is invented here.
+    """
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(content)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+    rows: set[tuple[int, int, int]] = set()
+    pending = [(tree, None)]
+    while pending:
+        node, enclosing = pending.pop()
+        current = enclosing
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            end = getattr(node, "end_lineno", None)
+            if not isinstance(end, int):
+                return None
+            current = (node.lineno, end)
+            scopes = (current, (0, 0)) if enclosing is None else (current, enclosing)
+            defaults = [*node.args.defaults,
+                        *(value for value in node.args.kw_defaults if value is not None)]
+            for default in defaults:
+                for child in ast.walk(default):
+                    if isinstance(child, ast.Call):
+                        rows.update((child.lineno, lo, hi) for lo, hi in scopes)
+                        if len(rows) > _PYTHON_DEFAULT_CALL_SCOPE_CAP:
+                            return None
+        pending.extend((child, current) for child in ast.iter_child_nodes(node))
+    return tuple(sorted(rows))
+
+
 def _same_python_function_span(content: str, left: int, right: int) -> bool:
     """Require one innermost definition behind equal Python caller names.
 
@@ -789,6 +835,7 @@ def validate_structurally(
         link_tier_gated = False
         if i < len(steps) - 1:
             next_step = steps[i + 1]
+            next_line = next_step.get("line", 0) or 0
             next_resolved = _resolve_file(next_step, repo_path)
             cross_file = next_resolved is not None and str(next_resolved) != cache_key
 
@@ -801,7 +848,6 @@ def validate_structurally(
                 file_cache[str(next_resolved)] = (next_content, next_lang, next_graph)
             if next_resolved:
                 next_content, next_lang, next_graph = file_cache[str(next_resolved)]
-                next_line = next_step.get("line", 0) or 0
                 if next_graph and next_lang and next_content:
                     next_func, next_func_resolved = _enclosing_function_state(
                         next_line, next_graph, next_content, next_lang,
@@ -818,6 +864,7 @@ def validate_structurally(
             if graph and not same_name_scope_unknown:
                 link_graph = graph
                 link_attribution_resolved = func_resolved and next_func_resolved
+                default_endpoint_unknown = False
                 if not cross_file and lang == "python":
                     # Bare caller names can belong to distinct physical bodies.
                     # Keep forward and return-hop observations only when they
@@ -836,13 +883,36 @@ def validate_structurally(
                         )
                     ]
                     if len(endpoint_calls) != len(graph.calls):
-                        link_graph = replace(graph, calls=endpoint_calls)
                         # Rejected/unknown ownership is not absence evidence.
                         link_attribution_resolved = False
-                call_link, has_indirection = _check_call_link(
-                    func_name, next_func, link_graph, cross_file=cross_file,
-                    attribution_resolved=link_attribution_resolved,
-                )
+                    default_owners = _python_default_call_owners(content)
+                    if default_owners is None:
+                        default_endpoint_unknown = True
+                    else:
+                        default_lines = {at for at, _lo, _hi in default_owners}
+                        default_endpoint_unknown = line in default_lines or next_line in default_lines
+                        removed_lines = {call.line for call in endpoint_calls
+                                         if call.line in default_lines}
+                        module_endpoint = (
+                            (func_name is None and func_resolved)
+                            or (next_resolved is not None and next_func is None
+                                and next_func_resolved)
+                        )
+                        if any(at in removed_lines and (
+                                (lo == hi == 0 and module_endpoint)
+                                or (lo > 0 and (lo <= line <= hi or lo <= next_line <= hi)))
+                               for at, lo, hi in default_owners):
+                            link_attribution_resolved = False
+                        # Do not let a default observation stand in for a body
+                        # call, including an inseparable same-line body call.
+                        endpoint_calls = [call for call in endpoint_calls
+                                          if call.line not in default_lines]
+                    link_graph = replace(graph, calls=endpoint_calls)
+                if not default_endpoint_unknown:
+                    call_link, has_indirection = _check_call_link(
+                        func_name, next_func, link_graph, cross_file=cross_file,
+                        attribution_resolved=link_attribution_resolved,
+                    )
             # Tier gate on a would-be refutation: when either endpoint
             # of the broken link carries producer-declared sub-static
             # properties (dispatch-table hop, assumed propagation),
