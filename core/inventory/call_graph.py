@@ -4247,7 +4247,8 @@ class _GoCallGraph:
         # only that grammar node; indexing, function literals and call
         # results must still pass the original static-chain checks.
         while callee.type == "parenthesized_expression":
-            children = callee.named_children
+            children = [child for child in callee.named_children
+                        if child.type != "comment"]
             if len(children) != 1:
                 return None
             callee = children[0]
