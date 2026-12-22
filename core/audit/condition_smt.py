@@ -4931,6 +4931,7 @@ _ASSIGN_LINE_RE = re.compile(
 
 def _propagate_parsed_aliases(
     lines: list[str], parsed_vars: dict[str, int],
+    original_origins: dict[str, int] | None = None,
 ) -> None:
     """Extend *parsed_vars* through simple assignments (fixpoint).
 
@@ -4938,7 +4939,15 @@ def _propagate_parsed_aliases(
     carries the text-derived value, so the contract follows it.
     Positional multi-assigns map LHS[i] ← RHS[i]; anything more complex
     taints every LHS name (detection role: over-approximate).
+
+    With *original_origins*, retain each original scan window while also
+    finding an earlier alias origin. Only another already-earlier parsed
+    name can lower a known destination. Without it, preserve the legacy
+    helper behavior, including backward lexical over-approximation.
     """
+    if original_origins is not None:
+        for var, origin in parsed_vars.items():
+            original_origins.setdefault(var, origin)
     for _ in range(3):
         changed = False
         for i, line in enumerate(lines):
@@ -4956,13 +4965,26 @@ def _propagate_parsed_aliases(
             else:
                 pairs = [(v, rhs) for v in lhs]
             for var, expr in pairs:
-                if var in _PARSED_INT_SKIP_NAMES or var in parsed_vars:
+                if var in _PARSED_INT_SKIP_NAMES:
+                    continue
+                if var in parsed_vars:
+                    if original_origins is None or i >= parsed_vars[var]:
+                        continue
+                    if any(
+                        p != var and origin <= i
+                        and re.search(rf"\b{re.escape(p)}\b", expr)
+                        for p, origin in parsed_vars.items()
+                    ):
+                        parsed_vars[var] = i
+                        changed = True
                     continue
                 if any(
                     re.search(rf"\b{re.escape(p)}\b", expr)
                     for p in parsed_vars
                 ):
                     parsed_vars[var] = i
+                    if original_origins is not None:
+                        original_origins.setdefault(var, i)
                     changed = True
         if not changed:
             return
@@ -5062,7 +5084,8 @@ def check_parsed_int_contract(
             reasoning="no text-parsed integer variables found",
         )
 
-    _propagate_parsed_aliases(lines, parsed_vars)
+    original_origins: dict[str, int] = {}
+    _propagate_parsed_aliases(lines, parsed_vars, original_origins)
 
     # Broken-abs idiom on a text-derived integer: ``if n < 0 { n = -n }``
     # negation overflows at the width boundary (-MinInt == MinInt stays
@@ -5095,7 +5118,16 @@ def check_parsed_int_contract(
                     ),
                 )
 
-    for var, assign_idx in parsed_vars.items():
+    # Keep every original window first, preserving existing warning selection.
+    # An earlier alias must not let an intervening comparison hide a later
+    # original parse. At most one extra earliest window is scanned per name;
+    # intermediate occurrences remain outside this bounded line model.
+    origin_windows = list(original_origins.items())
+    origin_windows.extend(
+        (var, origin) for var, origin in parsed_vars.items()
+        if origin != original_origins[var]
+    )
+    for var, assign_idx in origin_windows:
         compare_re = re.compile(
             _PARSED_INT_COMPARE_TEMPLATE.format(var=re.escape(var)),
         )
