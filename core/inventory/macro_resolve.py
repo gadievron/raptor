@@ -381,7 +381,14 @@ def build_macro_table(target_path: Path) -> dict[str, tuple[str, str]]:
             except OSError:
                 continue
             text = text.replace("\\\n", "")
+            # Reuse the same-offset view for directive admission and enums.
+            # Keep raw replacement bodies; only a real directive '#' may
+            # introduce a definition, never a line inside a block comment.
+            enum_syntax = blank_c_noncode(text, allow_digit_separators=True)
             for m in _iter_macro_definitions(text):
+                directive = text.index("#", m.start(), m.start(1))
+                if enum_syntax[directive] != "#":
+                    continue
                 name = m.group(1)
                 params = m.group(2) or ""
                 body = m.group(3).strip()
@@ -394,9 +401,7 @@ def build_macro_table(target_path: Path) -> dict[str, tuple[str, str]]:
                         "macro %s redefined in %s (keeping first definition)",
                         name, p,
                     )
-            # One same-offset view per already byte-bounded source. Quoted
-            # punctuation is not enum/initializer syntax; retain raw bodies.
-            enum_syntax = blank_c_noncode(text, allow_digit_separators=True)
+            # Quoted punctuation is not enum/initializer syntax; retain raw bodies.
             for block_start, syntax_body in _iter_enum_bodies(enum_syntax):
                 head = _ENUM_HEAD_RE.match(enum_syntax, block_start)
                 if head is None:
