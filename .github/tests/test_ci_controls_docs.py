@@ -1411,6 +1411,25 @@ def test_workflow_coverage_uses_link_targets_not_source_spelling(tmp_path, monke
         test_every_workflow_is_referenced_in_ci_controls_doc()
 
 
+@pytest.mark.parametrize("variant", ["extra-job", "comment", "missing-pr", "equals-select"])
+def test_ruff_command_contract_tracks_owners_not_population(monkeypatch, variant):
+    workflow = _read(".github/workflows/lint.yml")
+    if variant == "extra-job":
+        workflow += "\n  other-lint:\n    steps:\n      - run: ruff check --output-format=github other\n"
+    elif variant == "comment":
+        workflow += "\n# ruff check --output-format=github is the documented output mode\n"
+    elif variant == "missing-pr":
+        workflow = workflow.replace("xargs -0 -r ruff check --output-format=github --", "echo omitted")
+        workflow += "\n  unrelated:\n    steps:\n      - run: ruff check --output-format=github other\n"
+    else:
+        workflow = workflow.replace("ruff check --output-format=github", "ruff check --select=F821 --output-format=github", 1)
+    original_read = _read
+    monkeypatch.setitem(globals(), "_read", lambda path: workflow if path == ".github/workflows/lint.yml" else original_read(path))
+    if variant in ("missing-pr", "equals-select"):
+        with pytest.raises(AssertionError):
+            test_lint_workflow_uses_ruff_config_instead_of_inline_rule_flags()
+    else:
+        test_lint_workflow_uses_ruff_config_instead_of_inline_rule_flags()
 
 
 
