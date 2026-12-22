@@ -3463,8 +3463,7 @@ class _GoCallGraph:
             self._value_bindings.append(self._bound_values(node))
             self._parameter_methods.append(self._typed_parameter_methods(node))
             try:
-                for child in node.children:
-                    yield child
+                yield from self._visit_function_children(node)
             finally:
                 self._enclosing.pop()
                 self._caller_ids.pop()
