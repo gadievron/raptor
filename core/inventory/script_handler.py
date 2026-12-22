@@ -312,6 +312,20 @@ def _unescape_double_literal(text: str) -> str:
     )
 
 
+def _php_complete_quoted_atom(text: str) -> bool:
+    """Whether the first quoted token occupies this entire operand."""
+    quote = text[0]
+    position = 1
+    while position < len(text):
+        if text[position] == "\\":
+            position += 2
+        elif text[position] == quote:
+            return position == len(text) - 1
+        else:
+            position += 1
+    return False
+
+
 def _atomize(part: str) -> list[tuple[str, str]]:
     """One concatenation operand → ``(kind, text)`` atoms.
 
@@ -323,6 +337,8 @@ def _atomize(part: str) -> list[tuple[str, str]]:
     if not s:
         return [("dyn", "")]
     if s.startswith("'") and s.endswith("'") and len(s) >= 2:
+        if not _php_complete_quoted_atom(s):
+            return [("dyn", "")]
         return [("lit", _unescape_single(s[1:-1]))]
     if s.startswith('"') and s.endswith('"') and len(s) >= 2:
         body = s[1:-1]
@@ -356,6 +372,9 @@ def _atomize(part: str) -> list[tuple[str, str]]:
             pos = m.end()
         if pos < len(body):
             atoms.append(("lit", _unescape_double_literal(body[pos:])))
+        if (all(kind == "lit" for kind, _ in atoms)
+                and not _php_complete_quoted_atom(s)):
+            return [("dyn", "")]
         return atoms or [("lit", "")]
     if _CONST_NAME_RE.match(s):
         return [("const", s)]
