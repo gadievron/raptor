@@ -2008,6 +2008,38 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         # Both eagerly evaluated arguments are closed before null shortcuts.
         # This is nullable String content equality, never reference identity.
         return values[0] == values[1]
+    if (method in {"min", "max"}
+            and _indexed_static_receiver_clear(node, obj, args_node, ext, "Collections")):
+        inputs = [arg for arg in args
+                  if arg.type not in {"line_comment", "block_comment"}]
+        if len(inputs) == 1:
+            factory = inputs[0]
+            factory_name = factory.child_by_field_name("name")
+            factory_owner = factory.child_by_field_name("object")
+            factory_args = factory.child_by_field_name("arguments")
+            if (factory.type == "method_invocation" and factory_name is not None
+                    and factory_name.text == b"asList" and factory_owner is not None
+                    and _indexed_static_receiver_clear(
+                        factory, factory_owner, factory_args, ext, "Arrays")):
+                elements = [arg for arg in factory_args.named_children
+                            if arg.type not in {"line_comment", "block_comment"}]
+                if not 1 <= len(elements) <= 8:
+                    return _REFUSE  # Empty natural-order selection throws.
+                values = []
+                for literal in elements:
+                    if (literal.type != "string_literal" or literal.has_error
+                            or literal.has_changes
+                            or not 2 <= literal.end_byte - literal.start_byte <= 4098):
+                        return _REFUSE
+                    value = _fold_basic_escaped_literal(literal, '"')
+                    if (type(value) is not str or len(value) > 1024
+                            or any(ord(char) > 127 for char in value)):
+                        return _REFUSE
+                    values.append(value)
+                # In the closed ASCII domain lexicographic order is Java's
+                # unsigned UTF-16 natural String order. No list value escapes.
+                return min(values) if method == "min" else max(values)
+        # Unproved target/factory roles retain the legacy dispatch fallthrough.
     if (method == "frequency"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Collections")):
         inputs = [arg for arg in args
