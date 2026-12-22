@@ -2606,6 +2606,19 @@ def _resolve_caller(
             return None  # Do not let duplicate raw rows collapse into new uniqueness.
     if len(candidates) == 1:
         return next(iter(candidates))
+    if file_path.endswith((".py", ".pyi")):
+        if caller_span_facts is None or not body_proved:
+            return None
+        spans = caller_span_facts[0].get(caller_name)
+        if spans is None or set(spans) != {fn.line for fn in candidates}:
+            return None
+        containing = [fn for fn in candidates if fn.line <= call_line <= spans[fn.line]]
+        if not containing:
+            return None
+        owner = max(containing, key=lambda fn: fn.line)
+        # The matched positive body row, not physical line equality alone,
+        # distinguishes ordinary body sites from header/deferred observations.
+        return owner
     # Pick the def with greatest line ≤ call_line.
     eligible = [c for c in candidates if c.line <= call_line]
     if eligible:
