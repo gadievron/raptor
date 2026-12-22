@@ -3334,6 +3334,23 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             else:
                 result = ((bits >> distance) | (bits << (32 - distance))) & 0xFFFFFFFF
         return result if result <= _INT_MAX else result - 0x100000000
+    if method in {"highestOneBit", "lowestOneBit"}:
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 1 or not _shift_left_is_int(actual_args[0]):
+            return _REFUSE
+        value = _fold(actual_args[0], resolve_name, depth + 1, array_resolver,
+                      config_resolver, conduit_resolver, ext)
+        if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
+            return _REFUSE
+        bits = value & 0xFFFFFFFF
+        if bits == 0:
+            return 0
+        selected = ((1 << (bits.bit_length() - 1)) if method == "highestOneBit"
+                    else bits & -bits)
+        return selected if selected <= _INT_MAX else selected - 0x100000000
     if method in {"bitCount", "numberOfLeadingZeros", "numberOfTrailingZeros"}:
         # Closed int overload only: scalar ints do not prove Java source width.
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
