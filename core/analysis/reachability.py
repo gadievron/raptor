@@ -2598,6 +2598,12 @@ def _resolve_caller(
     candidates = idx.definitions.get((file_path, caller_name))
     if not candidates:
         return None
+    if file_path.endswith((".py", ".pyi")):
+        if caller_span_facts is None:
+            return None
+        if (caller_name in caller_span_facts[2]
+                and caller_span_facts[0].get(caller_name) is None):
+            return None  # Do not let duplicate raw rows collapse into new uniqueness.
     if len(candidates) == 1:
         return next(iter(candidates))
     # Pick the def with greatest line ≤ call_line.
