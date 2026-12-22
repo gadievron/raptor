@@ -1598,6 +1598,18 @@ class _JavaCFGBuilder:
         if resources is not None:
             for res in resources.children:
                 if res.type == "resource":
+                    # Initialization may throw before embedded stores commit.
+                    # Keep incoming definitions at the own handlers as well
+                    # as the existing post-initializer liberal possibilities.
+                    for src in cursor:
+                        for handler in catch_entries:
+                            self._link(src, handler)
+                    # Initialization may throw before embedded stores commit.
+                    # Keep incoming definitions at the own handlers as well
+                    # as the existing post-initializer liberal possibilities.
+                    for src in cursor:
+                        for handler in catch_entries:
+                            self._link(src, handler)
                     node = self._straight_node(res)
                     self._link_many(cursor, node)
                     for h in catch_entries:
