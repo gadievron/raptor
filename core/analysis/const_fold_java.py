@@ -2008,6 +2008,52 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         # Both eagerly evaluated arguments are closed before null shortcuts.
         # This is nullable String content equality, never reference identity.
         return values[0] == values[1]
+    if (method in {"indexOfSubList", "lastIndexOfSubList"}
+            and _indexed_static_receiver_clear(node, obj, args_node, ext, "Collections")):
+        inputs = [arg for arg in args
+                  if arg.type not in {"line_comment", "block_comment"}]
+        factories_clear = len(inputs) == 2
+        for factory in (inputs if factories_clear else ()):
+            factory_name = factory.child_by_field_name("name")
+            factory_owner = factory.child_by_field_name("object")
+            factory_args = factory.child_by_field_name("arguments")
+            if (factory.type != "method_invocation" or factory_name is None
+                    or factory_name.text != b"asList" or factory_owner is None
+                    or not _indexed_static_receiver_clear(
+                        factory, factory_owner, factory_args, ext, "Arrays")):
+                factories_clear = False
+                break
+        if factories_clear:
+            lists = []
+            for factory in inputs:
+                elements = [arg for arg in factory.child_by_field_name("arguments").named_children
+                            if arg.type not in {"line_comment", "block_comment"}]
+                if len(elements) > 8:
+                    return _REFUSE
+                values = []
+                for literal in elements:
+                    if (literal.type != "string_literal" or literal.has_error
+                            or literal.has_changes
+                            or not 2 <= literal.end_byte - literal.start_byte <= 4098):
+                        return _REFUSE
+                    value = _fold_basic_escaped_literal(literal, '"')
+                    if (type(value) is not str or len(value) > 1024
+                            or any(ord(char) > 127 for char in value)):
+                        return _REFUSE
+                    values.append(value)
+                lists.append(values)
+            # Both complete inputs are known before empty-target results.
+            # At most nine starts and eight String comparisons per start.
+            source, target = lists
+            result = -1
+            for start in range(len(source) - len(target) + 1):
+                if all(source[start + offset] == value
+                       for offset, value in enumerate(target)):
+                    result = start
+                    if method == "indexOfSubList":
+                        break
+            return result
+        # Failed standard-target proofs retain legacy dispatch fallthrough.
     if (method in {"min", "max"}
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Collections")):
         inputs = [arg for arg in args
