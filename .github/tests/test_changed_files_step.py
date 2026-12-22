@@ -71,12 +71,10 @@ def _run_step(
     stubbed ``gh`` emitting *compare_response*.
 
     Returns (changed-files list path, GITHUB_OUTPUT content). The
-    script hardcodes ``/tmp/...`` scratch paths; they are relocated
-    into the test's tmp dir (pure path substitution) so parallel runs
-    cannot collide.
+    script receives an owned RUNNER_TEMP so parallel runs cannot collide;
+    its shipped command is executed without rewriting the body.
     """
     script = _extract_changed_files_run(workflow)
-    script = script.replace("/tmp/", f"{tmp_path}/scratch/")
     (tmp_path / "scratch").mkdir()
 
     bin_dir = tmp_path / "bin"
@@ -103,10 +101,14 @@ def _run_step(
         "BEFORE": "a" * 40,
         "AFTER": "b" * 40,
         "GITHUB_OUTPUT": str(gh_output),
+        "RUNNER_TEMP": str(tmp_path / "scratch"),
+        "VERIFIED_COMPARE": "",
     }
+    # Match the runner-injected errexit; -u/pipefail remain owned by the
+    # actual shipped script, independent of comments or option spelling.
     proc = subprocess.run(
-        ["bash", "-c", script],
-        env=env, capture_output=True, text=True, timeout=60,
+        ["bash", "-e", "-c", script],
+        cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=60,
     )
     assert proc.returncode == 0, (
         f"step script failed:\n{proc.stdout}\n{proc.stderr}"
@@ -190,6 +192,48 @@ class TestRenameCompanionsDontCountTowardCap:
         assert "list=" in gh_output
 
 
+@pytest.mark.parametrize("workflow_name", sorted(WORKFLOWS))
+@pytest.mark.parametrize("size", [2999, 3000], ids=["below-PR-cap", "at-PR-cap"])
+def test_pull_request_cap_never_publishes_a_truncated_list(tmp_path, workflow_name, size):
+    script = _extract_changed_files_run(WORKFLOWS[workflow_name])
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    response = tmp_path / "response.json"
+    response.write_text(json.dumps(_compare_response(size)["files"]))
+    gh = tools / "gh"
+    gh.write_text("#!" + sys.executable + "\n" + textwrap.dedent(r'''
+        import json, os, sys
+        from pathlib import Path
+        raw = Path(os.environ["OWNED_PR_RESPONSE"]).read_text()
+        query = sys.argv[sys.argv.index("--jq") + 1]
+        if ".filename, (.previous_filename // empty)" in query:
+            for row in json.loads(raw):
+                print(row["filename"])
+                if row.get("previous_filename") is not None:
+                    print(row["previous_filename"])
+        else:
+            assert query == "[(. // [])[]? | {filename, previous_filename}]"
+            print(raw)
+    '''))
+    gh.chmod(0o700)
+    output = tmp_path / "outputs"
+    output.write_text("")
+    env = dict(os.environ, PATH=str(tools) + os.pathsep + os.defpath,
+               OWNED_PR_RESPONSE=str(response), EVENT="pull_request", REPO="owner/repo",
+               PR_NUMBER="42", BEFORE="", AFTER="", VERIFIED_COMPARE="",
+               GITHUB_OUTPUT=str(output), RUNNER_TEMP=str(scratch))
+    result = subprocess.run(["/usr/bin/bash", "-e", "-c", script], cwd=REPO_ROOT, env=env,
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stdout + result.stderr
+    target = scratch / "changed_files.txt"
+    if size == 3000:
+        assert not target.exists(), "PR file cap must retain full scope, not a truncated list"
+        assert "list=" not in output.read_text()
+    else:
+        assert len(target.read_text().splitlines()) == size
+        assert "list=" in output.read_text()
 
 
 @pytest.mark.parametrize('workflow_name', sorted(WORKFLOWS))

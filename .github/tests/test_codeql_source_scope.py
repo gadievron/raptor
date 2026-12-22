@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -126,8 +127,7 @@ def test_codeql_glob_segments(path, pattern, expected):
     assert filters._ignored_source(path, pattern) is expected
 
 
-@pytest.mark.skipif(not shutil.which("bash") or not shutil.which("jq"),
-                    reason="native shell and jq")
+@pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
 @pytest.mark.parametrize("event", ["push", "pull_request"])
 def test_rename_into_ignored_tree_keeps_source_scan(tmp_path, event):
     root = Path(__file__).resolve().parents[2]
@@ -142,21 +142,22 @@ def test_rename_into_ignored_tree_keeps_source_scan(tmp_path, event):
         assert "list=" in output
     else:
         script = harness._extract_changed_files_run(workflow)
-        listed = tmp_path / "changed.txt"
-        script = script.replace("/tmp/changed_files.txt", str(listed))
+        listed = tmp_path / "changed_files.txt"
         bindir = tmp_path / "bin"
         bindir.mkdir()
         stub = bindir / "gh"
-        stub.write_text('#!/bin/bash\nset -euo pipefail\n'
-                        '[[ "$1" == api && "$2" == --paginate && "$4" == --jq ]]\n'
-                        'jq -r "$5" "$GH_STUB_RESPONSE"\n')
+        stub.write_text(f"#!{sys.executable}\n"
+                        "import os, sys\nfrom pathlib import Path\n"
+                        "assert sys.argv[1:3] == ['api', '--paginate']\n"
+                        "assert sys.argv[4:] == ['--jq', '[(. // [])[]? | {filename, previous_filename}]']\n"
+                        "print(Path(os.environ['GH_STUB_RESPONSE']).read_text())\n")
         stub.chmod(0o700)
         response = tmp_path / "pr.json"
         response.write_text(json.dumps([row]))
         result = subprocess.run(
-            [shutil.which("bash"), "-c", script], capture_output=True, text=True, timeout=10,
+            [shutil.which("bash"), "-c", script], cwd=root, capture_output=True, text=True, timeout=10,
             env={"PATH": str(bindir) + os.pathsep + os.defpath, "HOME": str(tmp_path),
-                 "EVENT": event, "REPO": "owner/repo", "PR_NUMBER": "4",
+                 "RUNNER_TEMP": str(tmp_path), "EVENT": event, "REPO": "owner/repo", "PR_NUMBER": "4",
                  "GH_STUB_RESPONSE": str(response), "GITHUB_OUTPUT": str(tmp_path / "output")},
         )
         assert result.returncode == 0, result.stdout + result.stderr

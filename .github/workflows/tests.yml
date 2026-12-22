@@ -149,68 +149,7 @@ jobs:
           VERIFIED_COMPARE: ${{ steps.push_base.outputs.compare }}
         run: |
           set -euo pipefail
-          out=/tmp/changed_files.txt
-          : > "$out"
-          # ``--jq`` expressions use ``?`` + ``// []`` to suppress jq's
-          # ``cannot iterate over: null`` error on responses that are
-          # an error object (non-array) — very large PRs or transient
-          # API failures. We treat "no list" the same as the
-          # first-push case: fall through to compute_filters and
-          # force all filters true.
-          #
-          # Renames also emit ``previous_filename``: the OLD path of a
-          # renamed module is what other files still import, and
-          # test_scope.py resolves dependents from the changed paths —
-          # with only the new name in the list, the broken importers
-          # were never seeded and the PR dispatched zero tiers.
-          case "$EVENT" in
-            pull_request|pull_request_target)
-              gh api --paginate \
-                "repos/${REPO}/pulls/${PR_NUMBER}/files" \
-                --jq '(. // [])[]? | .filename, (.previous_filename // empty)' >> "$out"
-              ;;
-            push)
-              if [[ -z "$BEFORE" || "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
-                # First push to a new branch — no diff base. Fall through
-                # to the no-list path so compute_filters forces all true.
-                rm -f "$out"
-              else
-                # The compare API caps ``files`` at 300 entries and
-                # silently returns the FIRST 300 for a bigger diff —
-                # the key stays present, so the "no list" fail-open
-                # path never fires on truncation and every file past
-                # #300 would lose its dispatch (this repo lands
-                # multi-hundred-file patch trains as direct pushes).
-                # At the cap we cannot know what fell off: discard
-                # the list and fall through to full dispatch. Only
-                # ``.filename`` entries count toward the cap check —
-                # ``previous_filename`` rename companions don't.
-                resp=${VERIFIED_COMPARE:-/tmp/compare_response.json}
-                if [[ -z "${VERIFIED_COMPARE:-}" ]]; then
-                  gh api --paginate \
-                    "repos/${REPO}/compare/${BEFORE}...${AFTER}" > "$resp"
-                fi
-                jq -r '(.files // [])[]? | .filename, (.previous_filename // empty)' \
-                  "$resp" >> "$out"
-                files_n=$(jq -r '(.files // [])[]?.filename' "$resp" | wc -l)
-                if (( files_n >= 300 )); then
-                  echo "::notice::compare listed ${files_n} files — at the API's 300-file cap, list may be truncated; forcing full dispatch"
-                  rm -f "$out"
-                fi
-              fi
-              ;;
-            *)
-              # Other event types reach this step only if force_full was
-              # false (shouldn't happen given the if: above). Treat as
-              # "unknown diff" → force all filters on.
-              rm -f "$out"
-              ;;
-          esac
-          if [[ -f "$out" ]]; then
-            echo "list=$out" >> "$GITHUB_OUTPUT"
-            echo "Changed files ($(wc -l < "$out")):"
-            cat "$out"
-          fi
+          python3 .github/scripts/ci_changed_files.py --out "$RUNNER_TEMP/changed_files.txt"
 
       # Import-graph-based test dispatch. Builds the reverse import
       # graph with stdlib ast, walks outward from changed files, and
@@ -938,8 +877,9 @@ jobs:
         run: |
           set -euo pipefail
           source "$VENV_PATH/bin/activate"
-          python -m pytest -m "slow and darwin_native" \
+          python -m pytest -m "(slow or integration) and darwin_native" \
             core/sandbox/tests/test_macos_spawn.py -v \
+            core/sandbox/tests/test_models_config_protection.py::test_native_seatbelt_denies_config_through_broad_read_grant \
             --junitxml="$RUNNER_TEMP/sandbox-macos-audit.xml" 2>&1 | tee "$RUNNER_TEMP/sandbox-macos-audit.log"
 
       - name: Retain macOS sandbox diagnostics

@@ -163,7 +163,7 @@ def test_lint_invariant_rider_also_uses_verified_base():
     assert "actions: read" in block
 
 
-@pytest.mark.skipif(not shutil.which("bash") or not shutil.which("jq"), reason="native shell and jq")
+@pytest.mark.skipif(not shutil.which("bash"), reason="needs bash")
 @pytest.mark.parametrize("workflow", ["tests.yml", "codeql.yml"])
 @pytest.mark.parametrize("scenario", ["cancelled-predecessor", "pre-policy", "compare-cap"])
 def test_real_resolver_and_shell_keep_unverified_paths(tmp_path, workflow, scenario):
@@ -217,8 +217,7 @@ def test_real_resolver_and_shell_keep_unverified_paths(tmp_path, workflow, scena
     script = harness._extract_changed_files_run(ROOT / ".github/workflows" / workflow)
     scratch = tmp_path / "scratch"
     scratch.mkdir()
-    script = script.replace("/tmp/changed_files.txt", str(scratch / "changed_files.txt"))
-    script = script.replace("/tmp/compare_response.json", str(scratch / "response.json"))
+    env["RUNNER_TEMP"] = str(scratch)
     output.write_text("")
     result = subprocess.run(["bash", "-c", script], cwd=ROOT, env=env,
                             capture_output=True, text=True, timeout=30)
@@ -232,3 +231,5 @@ def test_real_resolver_and_shell_keep_unverified_paths(tmp_path, workflow, scena
         assert not listed.exists() and "list=" not in output.read_text()
         if scenario == "pre-policy":
             assert values["base"] == "0" * 40 and values["compare"] == ""
+
+
