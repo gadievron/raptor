@@ -1876,6 +1876,58 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                     # A stream/count object or long never enters scalar fold.
                     return str(count)
         # Unrecognized shapes retain the original valueOf path below.
+    if method == "indent" and obj.type == "string_literal":
+        if (ext is None or ext.receiver_is_value is None
+                or not _string_valueof_pattern_clear(node)):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 1:
+            return _REFUSE
+        syntax = actual_args[0]
+        if syntax.type == "unary_expression":
+            operator = syntax.child_by_field_name("operator")
+            if operator is None or operator.type not in {"+", "-"}:
+                return _REFUSE
+            syntax = syntax.child_by_field_name("operand")
+        if (syntax is None or syntax.type not in {"decimal_integer_literal", "hex_integer_literal",
+                "octal_integer_literal", "binary_integer_literal"}
+                or not _shift_left_is_int(actual_args[0])):
+            return _REFUSE
+        text = _fold(obj, resolve_name, depth + 1, array_resolver,
+                     config_resolver, conduit_resolver, ext)
+        amount = _fold(actual_args[0], resolve_name, depth + 1, array_resolver,
+                       config_resolver, conduit_resolver, ext)
+        if (type(text) is not str or len(text) > 4096 or not text.isascii()
+                or type(amount) is not int or not -64 <= amount <= 64):
+            return _REFUSE
+        whitespace = "\t\n\v\f\r\x1c\x1d\x1e\x1f "
+        records = []
+        position = output_size = 0
+        while position < len(text):
+            start = position
+            while position < len(text) and text[position] not in "\r\n":
+                position += 1
+            end = position
+            if position < len(text):
+                if (text[position] == "\r" and position + 1 < len(text)
+                        and text[position + 1] == "\n"):
+                    position += 2
+                else:
+                    position += 1
+            removed = 0
+            if amount < 0:
+                while start < end and removed < -amount and text[start] in whitespace:
+                    start += 1
+                    removed += 1
+            output_size += end - start + max(amount, 0) + 1
+            if output_size > 4096:
+                return _REFUSE
+            records.append((start, end))
+        # Bounds precede all result slices/prefix allocation. Each existing
+        # Java line gets one LF; empty input has no lines/output.
+        prefix = " " * max(amount, 0)
+        return "".join(prefix + text[start:end] + "\n" for start, end in records)
     if method == "requireNonNull":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
             return _REFUSE
