@@ -1373,6 +1373,37 @@ def _boolean_literal_syntax(node):
     return False
 
 
+def _decimal_long_to_int(node):
+    """Closed source long literal narrowing only; never expose a long value."""
+    if node is None or node.has_error:
+        return _REFUSE
+    negative = False
+    if node.type == "unary_expression":
+        operator = node.child_by_field_name("operator")
+        if operator is None or operator.type not in {"+", "-"}:
+            return _REFUSE
+        negative = operator.type == "-"
+        node = node.child_by_field_name("operand")
+    if node is None or node.has_error or node.type != "decimal_integer_literal":
+        return _REFUSE
+    raw = node.text
+    if (not isinstance(raw, bytes) or not 2 <= len(raw) <= 32
+            or raw[-1:] not in {b"L", b"l"}):
+        return _REFUSE
+    digits = raw[:-1]
+    if (any(byte < 48 or byte > 57 for byte in digits)
+            or (len(digits) > 1 and digits[0] == 48)):
+        return _REFUSE
+    # Bound before conversion. Any admitted magnitude is a valid decimal
+    # signed-long literal as well as an int candidate; larger values throw
+    # or are unsupported, so no Long.MIN_VALUE lexical exception is needed.
+    if len(digits) > 10:
+        return _REFUSE
+    magnitude = int(digits)
+    value = -magnitude if negative else magnitude
+    return value if _INT_MIN <= value <= _INT_MAX else _REFUSE
+
+
 def _ascii_string_template(template, arguments) -> Any:
     """Only literal ASCII plus %s and %% on known native String contents."""
     if (type(template) is not str or len(template) > 4096 or not template.isascii()
@@ -1499,6 +1530,14 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if method == "isLetter":
             return letter
         return letter or digit
+    if method == "toIntExact":
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Math"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 1:
+            return _REFUSE
+        return _decimal_long_to_int(actual_args[0])
     if method == "requireNonNull":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
             return _REFUSE

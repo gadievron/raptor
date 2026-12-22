@@ -84,8 +84,12 @@ def test_exceptional_overflow_never_wraps_or_becomes_known_safe_value(expression
 @pytest.mark.parametrize("allow", [False, True])
 def test_other_width_type_abstract_unknown_cast_arity_and_targets_refuse(expression, allow):
     value = _at(expression, parameters="int point, int unknown", allow=allow)
-    refused = value is folder.REFUSE
-    assert refused, "expected REFUSE, actual=" + ascii(value)
+    if expression == "Math.toIntExact(1L)":
+        # The closed decimal-long narrowing route deliberately adds this API.
+        assert type(value) is int and value == 1
+    else:
+        refused = value is folder.REFUSE
+        assert refused, "expected REFUSE, actual=" + ascii(value)
 
 
 @pytest.mark.parametrize("imports", [
