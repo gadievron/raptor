@@ -66,6 +66,29 @@ def _lexeme_at(text, index):
     return index, LexicalSpan(begin, index, False)
 
 
+def has_possible_literal_operator(text: str) -> bool:
+    """Detect possible underscore-suffixed literals without interpreting values.
+
+    Reuse preprocessing-number and closed literal/comment boundaries. Ordinary
+    identifiers and quoted/comment contents do not become operator evidence.
+    False does not admit incomplete or untranslated syntax; callers retain
+    their existing lexical-completeness and input-size checks.
+    """
+    index = 0
+    while index < len(text):
+        end, span = _lexeme_at(text, index)
+        if span is not None:
+            if span.closed and not span.comment and text[end:end + 1] == "_":
+                return True
+        elif text[index].isalpha() or text[index] == "_":
+            while end < len(text) and (text[end].isalnum() or text[end] == "_"):
+                end += 1
+        elif "_" in text[index:end]:
+            return True
+        index = end
+    return False
+
+
 def non_code_spans(text: str, start: int = 0):
     """Yield literal/comment spans, retaining offsets and lexical closure.
 

@@ -153,7 +153,13 @@ from core.smt_solver import (
 )
 from core.smt_solver.bitvec import ge, gt, le, lt
 from core.smt_solver.assertion_frames import track_frames
-from core.smt_solver.call_arguments import find_call_end, mask_non_code, non_code_spans, split_call_arguments
+from core.smt_solver.call_arguments import (
+    find_call_end,
+    has_possible_literal_operator,
+    mask_non_code,
+    non_code_spans,
+    split_call_arguments,
+)
 from core.smt_solver.csem import ashr as _ashr, lshr as _lshr
 from core.smt_solver._validation import require_bool, require_symbol_name
 from core.smt_solver.witness import format_witness as _format_witness
@@ -1243,6 +1249,12 @@ def _parse_condition_in_frame(
                 "later references denote the post-mutation value "
                 "(e.g. `strlen(input_pre)` then `strlen(input_post)`)"
             ),
+        )
+    if has_possible_literal_operator(canonicalised):
+        return Rejection(
+            text, RejectionKind.UNMODELED_STATE_EFFECT,
+            "possible custom literal operator may change scalar state",
+            hint="use explicit post-operator scalar values before comparing states",
         )
     if _call_may_expose_state(effect_text):
         return Rejection(
