@@ -1041,6 +1041,26 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
                 left_node, right_node, left, right):
             return _REFUSE
         if op == "+":
+            mixed_string = ((type(left) is str and type(right) in (int, bool))
+                            or (type(right) is str and type(left) in (int, bool)))
+            if mixed_string:
+                # Preserve Java's String conversion of bounded primitives,
+                # never Object formatting or a char/long width guess.
+                text = left if type(left) is str else right
+                value = right if type(left) is str else left
+                value_node = right_node if type(left) is str else left_node
+                if node.has_error or len(text) > 4096:
+                    return _REFUSE
+                if type(value) is int:
+                    if (not _INT_MIN <= value <= _INT_MAX
+                            or not _shift_left_is_int(value_node)):
+                        return _REFUSE
+                    rendered = str(value)
+                else:
+                    rendered = "true" if value else "false"
+                if sum(2 if ord(char) > 0xFFFF else 1 for char in text) + len(rendered) > 4096:
+                    return _REFUSE
+                return text + rendered if type(left) is str else rendered + text
             # Two char literals undergo numeric promotion, not String
             # concatenation. Their Python str representation loses that
             # distinction; numeric char arithmetic is not modelled here.
