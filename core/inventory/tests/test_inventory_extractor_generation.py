@@ -19,6 +19,7 @@ def _build(target, output, allow_unreachable):
 
 
 @pytest.mark.parametrize("legacy_generation", [None, "source-identities-1"])
+@pytest.mark.parametrize("legacy_generation", [None, "source-identities-1"])
 @pytest.mark.parametrize("allow_unreachable", [False, True])
 def test_original_build_refreshes_legacy_source_facts_then_reuses_same_generation(tmp_path, monkeypatch, allow_unreachable, legacy_generation):
     target = tmp_path / "target"
