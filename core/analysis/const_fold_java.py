@@ -2651,6 +2651,18 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             return _REFUSE
         return category == {"isNaN": "nan", "isInfinite": "infinite",
                             "isFinite": "finite"}[method]
+    if (method == "hashCode"
+            and _indexed_static_receiver_clear(node, obj, args_node, ext, "Boolean")):
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 1 or not _boolean_literal_syntax(actual_args[0]):
+            return _REFUSE
+        value = _fold(actual_args[0], resolve_name, depth + 1, array_resolver,
+                      config_resolver, conduit_resolver, ext)
+        if type(value) is not bool:
+            return _REFUSE
+        # Closed primitive overload only; not boxed or generic object hashing.
+        return 1231 if value else 1237
     if method in {"logicalAnd", "logicalOr", "logicalXor"}:
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Boolean"):
             return _REFUSE
