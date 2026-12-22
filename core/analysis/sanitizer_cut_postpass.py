@@ -988,7 +988,7 @@ def filter_enforced_from_sarif(
     if not enforced:
         return 0
     from core.json import load_json, save_json
-    from core.sarif.parser import _coerce_line
+    from core.sarif.parser import ArtifactUriResolver, _coerce_line
     from urllib.parse import unquote, urlsplit
 
     def _norm(value: Any) -> str:
@@ -1012,6 +1012,65 @@ def filter_enforced_from_sarif(
         while value.startswith("./"):
             value = value[2:]
         return value
+
+    # Validation only: never cache or construct an artifact identity here.
+    # Exhaustion aborts the whole filter before any write, rather than hiding
+    # an unvalidated alias from the selector-ambiguity check.
+    component_checks: dict[str, tuple[bool, bool]] = {}
+
+    def _component_properties(uri: str) -> tuple[bool, bool]:
+        cached = component_checks.get(uri)
+        if cached is not None:
+            return cached
+        if len(component_checks) >= 4096:
+            raise ValueError("artifact URI component validation budget exhausted")
+        allowed = not uri or bool(_norm(uri))
+        result = allowed, bool(urlsplit(uri).scheme) if allowed else False
+        component_checks[uri] = result
+        return result
+
+    def _uri_components_safe(artifact: Any, run: dict[str, Any]) -> bool:
+        """Keep traversal refusal before URL joining can normalize it away.
+
+        This validates original URI components only. The existing run-owned
+        resolver still supplies the identity, index and base resolution.
+        """
+        if not isinstance(artifact, dict):
+            return False
+        # No URI expansion occurs in this legacy explicit-URI case; the
+        # existing final normalizer retains its original refusal policy.
+        if (isinstance(artifact.get("uri"), str)
+                and not isinstance(artifact.get("uriBaseId"), str)):
+            return True
+        component = artifact
+        if not isinstance(component.get("uri"), str):
+            index, artifacts = component.get("index"), run.get("artifacts")
+            if (type(index) is not int or not isinstance(artifacts, list)
+                    or not 0 <= index < len(artifacts)
+                    or not isinstance(artifacts[index], dict)):
+                return False
+            component = artifacts[index].get("location")
+            if not isinstance(component, dict) or not isinstance(component.get("uri"), str):
+                return False
+        bases = run.get("originalUriBaseIds")
+        bases = bases if isinstance(bases, dict) else {}
+        # One artifact plus the resolver's maximum sixteen URI bases.
+        for _ in range(17):
+            uri = component.get("uri")
+            if not isinstance(uri, str):
+                return True  # A redacted base leaves the original relative hint.
+            allowed, absolute = _component_properties(uri)
+            if not allowed:
+                return False
+            if absolute:
+                return True  # The resolver ignores parents of absolute URIs.
+            base_id = component.get("uriBaseId")
+            if not isinstance(base_id, str):
+                return True
+            component = bases.get(base_id)
+            if not isinstance(component, dict):
+                return True
+        return False
 
     def _positive_source_line(value: Any) -> int | None:
         if isinstance(value, str):
@@ -1048,6 +1107,8 @@ def filter_enforced_from_sarif(
             results = run.get("results") if isinstance(run, dict) else None
             if not isinstance(results, list):
                 continue
+            uri_resolver = ArtifactUriResolver(run)
+            component_checks.clear()
             for result_index, result in enumerate(results):
                 if not isinstance(result, dict):
                     continue
@@ -1060,7 +1121,10 @@ def filter_enforced_from_sarif(
                     files = keys.get((rule, line), ()) if line is not None else ()
                     if not files:
                         continue
-                    uri = _norm(location["artifactLocation"].get("uri"))
+                    artifact = location["artifactLocation"]
+                    if not _uri_components_safe(artifact, run):
+                        continue
+                    uri = _norm(uri_resolver.resolve(artifact))
                 except (KeyError, IndexError, TypeError, AttributeError):
                     continue  # Malformed location stays in the report.
                 if not uri or line is None:
