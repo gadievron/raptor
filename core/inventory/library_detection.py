@@ -337,6 +337,12 @@ def _has_java_main(files_info: list[dict[str, Any]] | None) -> bool:
             continue
         for it in f.get("items", []) or []:
             if isinstance(it, dict) and it.get("name") == "main":
+                # A known data/class/residue item is not a main method.
+                # Missing or unknown kinds retain the legacy name hint;
+                # this is not a JVM signature/accessibility resolver.
+                if it.get("kind") in ("global", "class", "macro", "top_level",
+                                      "interstitial", "declaration", "constant_macro"):
+                    continue
                 return True
     return False
 
