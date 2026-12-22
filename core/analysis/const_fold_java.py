@@ -1412,6 +1412,140 @@ def _decimal_long_to_int(node):
     return value if _INT_MIN <= value <= _INT_MAX else _REFUSE
 
 
+def _indexed_constructor_type_clear(node, ext):
+    """Separate closed indexed constructor-type proof for the literal adapter.
+
+    This is not a general Java binder: no index/explicit import/plain owner,
+    or any value/static-import/pattern/source uncertainty, means refusal.
+    """
+    type_name = "BigDecimal"
+    targets = {"BigDecimal": "java.math.BigDecimal"}
+    if node is None or node.type != "object_creation_expression" or node.has_error:
+        return False
+    obj = node.child_by_field_name("type")
+    args_node = node.child_by_field_name("arguments")
+    # Only the actual unqualified type and argument-list nodes are admitted.
+    # No enclosing object, anonymous class, annotations or type arguments.
+    named = [child for child in node.named_children
+             if child.type not in {"line_comment", "block_comment"}]
+    if (obj is None or args_node is None or len(named) != 2
+            or any(child.type not in {"type_identifier", "argument_list"} for child in named)):
+        return False
+    if type_name not in targets:
+        return False
+    if (node.has_error or args_node is None or args_node.has_error
+            or obj.type != "type_identifier" or obj.text != type_name.encode("ascii")
+            or ext is None or ext.receiver_is_value is None
+            or type_name in ext.shadowed_receiver_names
+            or ext.receiver_is_value(obj, type_name)):
+        return False
+    from core.analysis.cfg_builder_java import _type_shadow_names_at
+
+    if (type_name in _type_shadow_names_at(obj, include_top_level=True)
+            or _type_import_at(obj, type_name) != targets[type_name]):
+        return False
+    # Static value imports are a separate namespace from type imports.
+    # The local/member oracle cannot exclude those bindings. Inspect only
+    # bounded, authentic import declarations; wildcard value sets refuse.
+    root = obj
+    for _ in range(64):
+        if root.parent is None:
+            break
+        root = root.parent
+    else:
+        return False
+    if len(root.children) > 256:
+        return False
+    # Java preprocessing and identifier-ignorable characters can hide a
+    # value binding from this raw-source index. This new capability is
+    # deliberately limited to bounded printable ASCII source plus layout.
+    if root.end_byte - root.start_byte > 65536:
+        return False
+    raw_source = root.text
+    if (not isinstance(raw_source, bytes) or b"\\u" in raw_source
+            or any(byte not in (9, 10, 13) and not 32 <= byte <= 126
+                   for byte in raw_source)):
+        return False
+    # No inherited/outer/anonymous value namespace is proven by the
+    # local index. Admit only a direct ordinary method of a plain
+    # top-level class with implicit Object inheritance.
+    scope = obj
+    for _ in range(64):
+        if scope is None or scope.type in {
+                "lambda_expression", "class_body", "class_declaration",
+                "interface_declaration", "enum_declaration", "record_declaration"}:
+            return False
+        if scope.type == "method_declaration":
+            break
+        scope = scope.parent
+    else:
+        return False
+    body = scope.parent
+    owner = body.parent if body is not None else None
+    if (body is None or body.type != "class_body" or owner is None
+            or owner.type != "class_declaration" or owner.parent != root
+            or any(child.type not in {"identifier", "type_identifier", "class_body", "modifiers"}
+                   for child in owner.named_children)
+            or any(child.type == "type_parameters" for child in scope.named_children)):
+        return False
+    # The positional oracle does not prove flow-sensitive pattern scope
+    # after a terminating guard. Refuse such method contexts as a whole;
+    # do not invent a flow binder or treat a missed binding as absence.
+    pending = [scope]
+    visited = 0
+    while pending:
+        current = pending.pop()
+        visited += 1
+        if (visited > 2048 or "pattern" in current.type
+                or current.type in {"instanceof", "instanceof_expression",
+                                    "switch", "switch_expression", "switch_statement"}):
+            return False
+        children = current.children
+        if len(children) > 2048 - visited - len(pending):
+            return False
+        pending.extend(children)
+    for declaration in root.children:
+        if declaration.type != "import_declaration":
+            continue
+        children = declaration.children
+        if len(children) > 64:
+            return False
+        if not any(child.type == "static" for child in children):
+            continue
+        if any(child.type == "asterisk" for child in children):
+            return False
+        scoped = [child for child in children
+                  if child.type == "scoped_identifier"]
+        if len(scoped) != 1:
+            return False
+        imported_name = scoped[0].child_by_field_name("name")
+        if imported_name is None or imported_name.text == type_name.encode("ascii"):
+            return False
+    return True
+
+
+def _ascii_decimal_literal_parts(node, resolve_name, depth, array_resolver,
+                                 config_resolver, conduit_resolver, ext):
+    """Return bounded signed unscaled integer/scale, never a Decimal value."""
+    if node is None or node.type != "string_literal" or node.has_error:
+        return None
+    text = _fold(node, resolve_name, depth + 1, array_resolver,
+                 config_resolver, conduit_resolver, ext)
+    if type(text) is not str or not text or len(text) > 32 or not text.isascii():
+        return None
+    negative = text[0] == "-"
+    if text[0] in {"+", "-"}:
+        text = text[1:]
+    pieces = text.split(".")
+    if (not 1 <= len(pieces) <= 2 or not all(1 <= len(piece) <= 9 for piece in pieces)
+            or any(not "0" <= char <= "9" for piece in pieces for char in piece)):
+        return None
+    # At most18digits and9scale; alignment below stays <=27decimaldigits.
+    magnitude = int("".join(pieces))
+    scale = len(pieces[1]) if len(pieces) == 2 else 0
+    return (-magnitude if negative else magnitude), scale
+
+
 def _ascii_string_template(template, arguments) -> Any:
     """Only literal ASCII plus %s and %% on known native String contents."""
     if (type(template) is not str or len(template) > 4096 or not template.isascii()
@@ -1674,6 +1808,31 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                            alphabet[(bits >> 6) & 63] if count > 1 else "=",
                            alphabet[bits & 63] if count > 2 else "="))
         return "".join(pieces)
+    if method == "compareTo" and obj.type == "object_creation_expression":
+        # Only direct standard constructors are represented by this adapter.
+        # Ordinary String.compareTo receivers retain the existing path below.
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if (len(actual_args) != 1 or not _indexed_constructor_type_clear(obj, ext)
+                or not _indexed_constructor_type_clear(actual_args[0], ext)):
+            return _REFUSE
+        decimals = []
+        for creation in (obj, actual_args[0]):
+            constructor_args = creation.child_by_field_name("arguments")
+            arguments = [arg for arg in constructor_args.named_children
+                         if arg.type not in {"line_comment", "block_comment"}]
+            if len(arguments) != 1:
+                return _REFUSE
+            parts = _ascii_decimal_literal_parts(arguments[0], resolve_name, depth,
+                                                array_resolver, config_resolver,
+                                                conduit_resolver, ext)
+            if parts is None:
+                return _REFUSE
+            decimals.append(parts)
+        (left, left_scale), (right, right_scale) = decimals
+        aligned_left = left * (10 ** right_scale)
+        aligned_right = right * (10 ** left_scale)
+        return (aligned_left > aligned_right) - (aligned_left < aligned_right)
     if method == "requireNonNull":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
             return _REFUSE
