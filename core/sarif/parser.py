@@ -1826,6 +1826,9 @@ def _load_findings_sidecar(sarif_path: Path) -> list[dict[str, Any]] | None:
         return None
     if not all(isinstance(f, dict) for f in findings):
         return None
+    # The source can change while its sidecar is being read.
+    if _sarif_stat_signature(sarif_path) != signature:
+        return None
     return findings
 
 
