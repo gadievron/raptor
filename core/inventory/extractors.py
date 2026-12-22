@@ -5902,6 +5902,12 @@ def _extract_top_level_ts(root_node, language: str, *,
         if any(c.type in _ASSIGN_NODE_TYPES for c in child.children):
             continue
         if _ts_contains_call(child):
+            decisions = (python_expr_decisions.get((child.start_byte, child.end_byte), [])
+                         if python_expr_decisions is not None else [])
+            # Only one exact source-span decision can refuse this candidate.
+            # Unmatched or ambiguous geometry retains legacy native behavior.
+            if len(decisions) == 1 and decisions[0] is False:
+                continue
             out.append(CodeItem(
                 name=f"top_level:{child.start_point[0] + 1}",
                 kind=KIND_TOP_LEVEL,
