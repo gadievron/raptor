@@ -1012,3 +1012,120 @@ def test_current_snapshot_types_must_match_census(registry_git, monkeypatch, fie
     else:
         assert set(matrix) == {'linux', 'darwin'}
         assert all(cell['full'] and cell['families'] == ['one', 'two'] for cell in matrix.values())
+
+
+@pytest.fixture
+def summary_main(tree, monkeypatch):
+    root, registry = tree
+    assert Path(scope.__file__).resolve() == Path(__file__).resolve().parents[1] / 'sandbox_wrapper_scope.py'
+    monkeypatch.chdir(root)
+    monkeypatch.setenv('EVENT', 'push')
+    changes = ['core/one/wrapper.py']
+    monkeypatch.setattr(scope, 'changed_paths', lambda *args: changes)
+    output, summary = root / 'outputs', root / 'summary'
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
+    return output, summary, scope.select(root, registry, changes)
+
+
+def _summary_sink(monkeypatch, summary, stage, error, close_error=None):
+    events = []
+    real_open = open
+
+    class Sink:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.close()
+
+        def write(self, text):
+            events.append('write')
+            if stage == 'write':
+                raise error
+            return len(text)
+
+        def close(self):
+            events.append('close')
+            if close_error is not None:
+                raise close_error
+            if stage == 'close':
+                raise error
+
+    def opened(path, *args, **kwargs):
+        if Path(path) != summary:
+            return real_open(path, *args, **kwargs)
+        events.append('open')
+        if stage == 'open':
+            raise error
+        return Sink()
+
+    monkeypatch.setattr(scope, 'open', opened, raising=False)
+    return events
+
+
+def _assert_published_selection(output, expected):
+    values = dict(line.split('=', 1) for line in output.read_text().splitlines())
+    assert values['run'] == str(bool(expected['include'])).lower()
+    assert json.loads(values['matrix']) == expected
+
+
+@pytest.mark.parametrize('stage', ['open', 'write', 'close'])
+def test_optional_summary_io_cannot_fail_published_selection(summary_main, monkeypatch, stage):
+    output, summary, expected = summary_main
+    events = _summary_sink(monkeypatch, summary, stage, OSError('owned summary refusal'))
+    assert scope.main() is None
+    _assert_published_selection(output, expected)
+    assert events.count('close') == (0 if stage == 'open' else 1)
+
+
+@pytest.mark.parametrize('stage', ['open', 'write', 'close'])
+@pytest.mark.parametrize('kind', ['interrupt', 'exit'])
+def test_optional_summary_preserves_protected_stops(summary_main, monkeypatch, stage, kind):
+    output, summary, expected = summary_main
+    error = KeyboardInterrupt('owned stop') if kind == 'interrupt' else SystemExit(17)
+    _summary_sink(monkeypatch, summary, stage, error)
+    with pytest.raises(type(error)) as caught:
+        scope.main()
+    assert caught.value is error
+    _assert_published_selection(output, expected)
+
+
+@pytest.mark.parametrize('kind', ['interrupt', 'exit'])
+def test_summary_close_io_cannot_replace_protected_write_stop(summary_main, monkeypatch, kind):
+    output, summary, expected = summary_main
+    error = KeyboardInterrupt('owned write stop') if kind == 'interrupt' else SystemExit(17)
+    events = _summary_sink(monkeypatch, summary, 'write', error,
+                           close_error=OSError('owned close refusal'))
+    with pytest.raises(type(error)) as caught:
+        scope.main()
+    assert caught.value is error and events.count('close') == 1
+    _assert_published_selection(output, expected)
+
+
+def test_required_selection_output_failure_remains_fatal(summary_main, monkeypatch):
+    output, summary, _ = summary_main
+    error = OSError('owned required output refusal')
+    events = []
+    real_open = open
+
+    def opened(path, *args, **kwargs):
+        events.append(Path(path))
+        if Path(path) == output:
+            raise error
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(scope, 'open', opened, raising=False)
+    with pytest.raises(OSError) as caught:
+        scope.main()
+    assert caught.value is error and summary not in events
+    assert not output.exists()
+
+
+def test_absent_optional_summary_keeps_selection(summary_main, monkeypatch):
+    output, summary, expected = summary_main
+    monkeypatch.delenv('GITHUB_STEP_SUMMARY')
+    events = _summary_sink(monkeypatch, summary, 'open', AssertionError('absent sink opened'))
+    assert scope.main() is None
+    _assert_published_selection(output, expected)
+    assert events == []
