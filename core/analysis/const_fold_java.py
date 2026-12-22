@@ -113,6 +113,44 @@ def _fold_basic_escaped_literal(node, quote: str) -> Any:
     return value
 
 
+def _translate_ascii_runtime_escapes(text: str) -> Any:
+    """One runtime translation pass, never Java source preprocessing."""
+    if not text.isascii() or len(text) > 4096:
+        return _REFUSE
+    escapes = {"b": "\b", "t": "\t", "n": "\n", "f": "\f", "r": "\r",
+               "s": " ", '"': '"', "'": "'", "\\": "\\"}
+    result: list[str] = []
+    position = 0
+    while position < len(text):
+        character = text[position]
+        position += 1
+        if character != "\\":
+            result.append(character)
+            continue
+        if position == len(text):
+            return _REFUSE
+        character = text[position]
+        position += 1
+        if character in escapes:
+            result.append(escapes[character])
+        elif "0" <= character <= "7":
+            value = ord(character) - ord("0")
+            remaining = 2 if character <= "3" else 1
+            while remaining and position < len(text) and "0" <= text[position] <= "7":
+                value = value * 8 + ord(text[position]) - ord("0")
+                position += 1
+                remaining -= 1
+            result.append(chr(value))
+        elif character == "\n":
+            continue
+        elif character == "\r":
+            if position < len(text) and text[position] == "\n":
+                position += 1
+        else:
+            return _REFUSE
+    return "".join(result)
+
+
 def _fold_zero_margin_text_block(node) -> Any:
     """One closed source layout, not general incidental-indent decoding."""
     if (node.type != "string_literal" or node.has_error or node.has_changes
@@ -1262,7 +1300,7 @@ def _fold_xfile_call(node: Node, ext) -> Any:
 # Finite allowlist of twenty-four modelled method names.
 _PURE_STRING_METHODS = frozenset({
     "charAt", "length", "substring", "toLowerCase", "toUpperCase",
-    "trim", "concat", "isEmpty", "isBlank", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace", "replaceAll", "replaceFirst", "matches", "repeat", "codePointAt", "codePointBefore", "codePointCount", "offsetByCodePoints", "toString", "intern",
+    "trim", "concat", "isEmpty", "isBlank", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace", "replaceAll", "replaceFirst", "matches", "repeat", "codePointAt", "codePointBefore", "codePointCount", "offsetByCodePoints", "toString", "intern", "translateEscapes",
 })
 
 
@@ -3624,7 +3662,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         args = [a for a in args if a.type not in {"line_comment", "block_comment"}]
         if len(args) != (1 if method in ("codePointAt", "codePointBefore") else 2):
             return _REFUSE
-    if method in ("isEmpty", "isBlank", "hashCode", "toString", "intern"):
+    if method in ("isEmpty", "isBlank", "hashCode", "toString", "intern", "translateEscapes"):
         if node.has_error or args_node is None or args_node.has_error or any(
                 a.type not in {"line_comment", "block_comment"} for a in args):
             return _REFUSE
@@ -3642,8 +3680,23 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         arities = (1, 2) if method in ("startsWith", "indexOf", "lastIndexOf") else (1,)
         if len(args) not in arities:
             return _REFUSE
+    if method == "translateEscapes":
+        # Reject unadmitted receiver shapes before folding them: declining
+        # outer callbacks must not acquire new inner-call observations.
+        if (ext is None or ext.receiver_is_value is None
+                or node.has_error or node.has_changes
+                or not _string_valueof_pattern_clear(node)):
+            return _REFUSE
+        literal = _paren_unwrap(obj)
+        if (literal is None or literal.type != "string_literal" or literal.has_error
+                or literal.has_changes or literal.text.startswith(b'"""')):
+            return _REFUSE
     receiver = _fold(obj, resolve_name, depth + 1, array_resolver,
                      config_resolver, conduit_resolver, ext)
+    if method == "translateEscapes":
+        if type(receiver) is not str:
+            return _REFUSE
+        return _translate_ascii_runtime_escapes(receiver)
     if method == "isEmpty" and receiver is TAINT_FREE:
         return _REFUSE
     if method in ("equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf") and type(receiver) is not str:
