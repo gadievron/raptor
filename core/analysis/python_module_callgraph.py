@@ -2336,17 +2336,49 @@ def _attribute_chain(node: ast.AST) -> list[str] | None:
     return None
 
 
+def _lambda_body_callers(tree, function_records):
+    """Exact AST-body ownership for lambda calls; no new public nodes.
+
+    Defaults evaluate in the enclosing scope. Unnamed lambda bodies and
+    colliding (name, row) records have no provable represented caller.
+    Build this RAM-only map once; never rescan bodies for each call.
+    """
+    records = [fr for fr in function_records if isinstance(fr.ast_node, ast.Lambda)]
+    counts = {}
+    for fr in records:
+        key = (fr.qualified_name, fr.lineno)
+        counts[key] = counts.get(key, 0) + 1
+    by_node = {id(fr.ast_node): fr if counts[(fr.qualified_name, fr.lineno)] == 1 else None
+               for fr in records}
+    result = {}
+    stack = [(tree, None)]
+    while stack:
+        node, owner = stack.pop()
+        if isinstance(node, ast.Call) and owner is not None:
+            result[id(node)] = by_node.get(id(owner))
+        if isinstance(node, ast.Lambda):
+            stack.append((node.args, owner))
+            stack.append((node.body, node))
+        else:
+            stack.extend((child, owner) for child in ast.iter_child_nodes(node))
+    return result
+
+
 def _enclosing_function_chain(
     call_node: ast.Call,
     function_records: list[_FunctionRecord],
+    lambda_callers: dict[int, _FunctionRecord | None] | None = None,
 ) -> _FunctionRecord | None:
     """Find the function whose line range contains the call's line
     and whose span is smallest (so a nested method wins over its
     enclosing class scope)."""
+    if lambda_callers is not None and id(call_node) in lambda_callers:
+        return lambda_callers[id(call_node)]
     line = call_node.lineno
     candidates = [
         fr for fr in function_records
         if fr.lineno <= line <= fr.end_lineno
+        and (lambda_callers is None or not isinstance(fr.ast_node, ast.Lambda))
     ]
     if not candidates:
         return None
@@ -2692,7 +2724,11 @@ def build_python_module_callgraph(
     # Module-level calls. A call to a conditionally-redefined name
     # fans out to EVERY variant — which body runs depends on
     # module-import-time state, so the sound graph reaches both.
-    for call, chain in _module_level_calls(tree, fn_records):
+    lambda_callers = _lambda_body_callers(tree, fn_records)
+    nonlambda_records = [fr for fr in fn_records if not isinstance(fr.ast_node, ast.Lambda)]
+    for call, chain in _module_level_calls(tree, nonlambda_records):
+        if id(call) in lambda_callers:
+            continue
         callee = _resolve_callee(chain, None, by_name, class_methods)
         if callee is not None:
             for dst in variants_by_name.get(callee, ()):
@@ -2703,7 +2739,7 @@ def build_python_module_callgraph(
     # fans out across variants, same as above.
     all_calls = _collect_calls(tree)
     for call, chain in all_calls:
-        caller_record = _enclosing_function_chain(call, fn_records)
+        caller_record = _enclosing_function_chain(call, fn_records, lambda_callers)
         if caller_record is None:
             continue            # module-level — handled above
         callee_name = _resolve_callee(
