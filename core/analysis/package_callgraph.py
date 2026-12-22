@@ -1203,6 +1203,24 @@ def _resolve_dotted(
             )
         return _Resolution(outcome="unresolved",
                            reason=REASON_CONSTRUCTOR_NO_INIT)
+    # Imported class-qualified calls use the same bounded base walk as
+    # same-file ``Derived.method()``. A qualified function-table hit above
+    # still wins for an explicit override; inherited definitions carry the
+    # existing convention tier rather than a guessed exact receiver route.
+    class_dotted, separator, method = dotted.rpartition(".")
+    owner = asm.classes_q.get(class_dotted) if separator else None
+    if owner is not None:
+        fpath, cname = owner
+        cfacts = asm.facts_by_path.get(fpath)
+        if cfacts is not None:
+            nodes, inherited = _find_method(asm, cfacts, cname, method)
+            if nodes:
+                return _Resolution(
+                    outcome="edges", nodes=nodes,
+                    tier=(TIER_RESOLVED_CONVENTION
+                          if inherited or len(nodes) > 1 else TIER_RESOLVED_STATIC),
+                    kind=KIND_METHOD_CALL,
+                )
     if dotted.split(".", 1)[0] in asm.roots:
         # In-package prefix but nothing bound — a dynamic module
         # attribute, generated code, or a name the inventory missed.
