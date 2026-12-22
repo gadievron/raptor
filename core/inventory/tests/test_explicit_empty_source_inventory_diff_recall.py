@@ -70,9 +70,18 @@ def test_first_source_paths_and_function_priorities_are_sorted(reverse):
                          ids=["missing-source-carrier", "unhashed-legacy-record"])
 def test_unknown_old_source_set_keeps_the_legacy_refusal(old, caplog):
     change, priority = _observations(old, {"files": [_file()]})
-    assert change is None
-    assert priority == {"functions_added": [], "functions_changed": []}
-    assert "Old inventory has no SHA-256 checksums" in caplog.text
+    # ad000c6 treats unverifiable source as changed, never unchanged credit.
+    assert change == {
+        "source_changed": True, "binary_changed": False,
+        "added": ["added.py"],
+        "removed": ["legacy.py"] if old.get("files") else [],
+        "modified": [],
+    }
+    assert priority == {"functions_added": ["added.py:first"], "functions_changed": []}
+    if old.get("files"):
+        assert "Old inventory has no SHA-256 checksums" in caplog.text
+    else:
+        assert "Old inventory has no SHA-256 checksums" not in caplog.text
 
 
 @pytest.mark.parametrize("api", [compare_inventories, function_level_diff],
