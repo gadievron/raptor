@@ -1241,7 +1241,7 @@ def _extract_go_alias_flows(
     seen = set(direct)
     flows = []
     for statement in statements:
-        if re.match(r"return(?:\s|$)", statement) and result_shape is not None:
+        if re.match(r"return(?:\s|$|\()", statement) and result_shape is not None:
             value = statement[len("return"):].strip()
             pending = (_go_value_origins(value, bindings) if value else
                        [set(bindings.get(name, ())) for name in result_names])

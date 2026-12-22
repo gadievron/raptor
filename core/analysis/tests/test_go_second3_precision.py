@@ -71,12 +71,29 @@ def test_simple_identifier_result_neighbor_is_preserved():
     assert ("raw", 0, "return", 0) in _rules("return raw", result="string")
 
 
+@pytest.mark.parametrize("body", [
+    "return(raw)", "return((raw))", "return(((raw)))", "alias := raw; return(alias)",
+])
+def test_return_keyword_does_not_require_whitespace_before_grouping(body):
+    assert ("raw", 0, "return", 0) in _rules(body, result="string")
 
 
+def test_explicit_grouped_return_can_assign_a_named_result():
+    assert ("raw", 0, "return", 0) in _rules("return(raw)", result="(out string)")
 
 
+@pytest.mark.parametrize("body", [
+    "returnValue(raw)", "return(unknown(raw))", "return(raw, other)",
+    "return(raw + other)", "return(holder.value)", "return\nraw", "return;",
+    "return" + "(" * 20 + "raw" + ")" * 20,
+])
+def test_return_token_fix_does_not_invent_expression_or_arity_support(body):
+    assert ("raw", 0, "return", 0) not in _rules(body, result="string")
 
 
+@pytest.mark.parametrize("body", ["return (raw)", "return\t(raw)", "return/* note */(raw)"])
+def test_already_supported_return_boundaries_are_preserved(body):
+    assert ("raw", 0, "return", 0) in _rules(body, result="string")
 
 
 @pytest.mark.parametrize("call", [
