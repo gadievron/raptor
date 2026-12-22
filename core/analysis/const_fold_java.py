@@ -1341,6 +1341,55 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method in {"parseInt", "parseUnsignedInt"}:
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) not in (1, 2):
+            return _REFUSE
+        radix = 10
+        if len(actual_args) == 2:
+            radix_node = actual_args[1]
+            # This subset proves only a source int literal radix, not a
+            # boxed/named/long/cast expression whose scalar value happens to fit.
+            if (radix_node.type not in {"decimal_integer_literal", "hex_integer_literal",
+                                        "octal_integer_literal", "binary_integer_literal"}
+                    or not _shift_left_is_int(radix_node)):
+                return _REFUSE
+            radix = _fold(radix_node, resolve_name, depth + 1, array_resolver,
+                          config_resolver, conduit_resolver, ext)
+            if type(radix) is not int or not 2 <= radix <= 36:
+                return _REFUSE
+        text = _fold(actual_args[0], resolve_name, depth + 1, array_resolver,
+                     config_resolver, conduit_resolver, ext)
+        if type(text) is not str or not text or len(text) > 4096 or not text.isascii():
+            return _REFUSE
+        negative = text[0] == "-"
+        start = 1 if text[0] in {"+", "-"} else 0
+        if start == len(text) or (negative and method == "parseUnsignedInt"):
+            return _REFUSE
+        limit = (0xFFFFFFFF if method == "parseUnsignedInt" else
+                 0x80000000 if negative else _INT_MAX)
+        value = 0
+        for character in text[start:]:
+            code = ord(character)
+            if 48 <= code <= 57:
+                digit = code - 48
+            elif 65 <= code <= 90:
+                digit = code - 65 + 10
+            elif 97 <= code <= 122:
+                digit = code - 97 + 10
+            else:
+                return _REFUSE
+            if digit >= radix:
+                return _REFUSE
+            value = value * radix + digit
+            if value > limit:
+                return _REFUSE
+        if method == "parseUnsignedInt":
+            return value if value <= _INT_MAX else value - 0x100000000
+        return -value if negative else value
     if method in {"reverse", "reverseBytes", "rotateLeft", "rotateRight"}:
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
             return _REFUSE
