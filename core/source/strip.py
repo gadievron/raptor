@@ -373,7 +373,16 @@ def strip_shell_comments(text: str) -> str:
             is_length_expansion = (
                 i >= 2 and text[i - 1] == "{" and text[i - 2] == "$"
             )
-            if not is_length_expansion and (
+            # An escaped inline blank is word content, not a token boundary.
+            # Count only its immediately preceding backslash run: paired
+            # backslashes leave the blank unquoted, an odd final one quotes it.
+            escaped_blank = False
+            if i > 0 and text[i - 1] in (" ", "\t"):
+                before_blank = i - 2
+                while before_blank >= 0 and text[before_blank] == "\\":
+                    before_blank -= 1
+                escaped_blank = (i - 2 - before_blank) % 2 == 1
+            if not is_length_expansion and not escaped_blank and (
                 i == 0 or text[i - 1] in (" ", "\t", "\n", ";", "(", "{")
             ):
                 while i < n and text[i] != "\n":
