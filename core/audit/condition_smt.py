@@ -4588,12 +4588,15 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
     unsigned_arithmetic = re.fullmatch(
         rf"{name}\s*([/%])\s*{literal}", rhs.strip(),
     )
+    unsigned_shift = re.fullmatch(
+        rf"{name}\s*>>\s*(0|[1-9][0-9]{{0,2}})", rhs.strip(),
+    )
     boolean_cast = (
         re.fullmatch(rf"\(\s*_Bool\s*\)\s*{name}", rhs.strip())
         if guards.language == "c" else None
     )
     if (selected is None and scaled is None and unsigned_arithmetic is None
-            and boolean_cast is None
+            and boolean_cast is None and unsigned_shift is None
             or not _first_scalar_parameter_result(guards, variable, source_type, line, column)):
         return False, None
     low, high = destination_range
@@ -4605,6 +4608,18 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         # _Bool are included. Unknown macro context retains diagnostic leads.
         if (target is not None and low <= 0 and high >= 1
                 and builtin_type_context_known(target.parent, guards.data, "c")):
+            return True, None
+        return False, None
+    if unsigned_shift is not None:
+        from core.smt_solver.integer_types import integer_type
+
+        kind = integer_type(source_type, "lp64")
+        count = int(unsigned_shift.group(1))
+        # Only the existing diagnostic LP64 builtin unsigned value model.
+        # A shift count is checked against the promoted left operand width.
+        if (kind is not None and not kind.signed and kind.width > 1
+                and 0 <= count < kind.promoted_width and low <= 0
+                and source_range[1] >> count <= high):
             return True, None
         return False, None
     if unsigned_arithmetic is not None:
