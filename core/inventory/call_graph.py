@@ -50,6 +50,7 @@ when its grammar isn't installed). The resolver in
 from __future__ import annotations
 
 import ast
+import builtins
 import hashlib
 import io
 import logging
