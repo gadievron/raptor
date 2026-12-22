@@ -727,6 +727,23 @@ def _go_identifier(name: str) -> bool:
     )
 
 
+def _go_unwrap_inert_group(value: str) -> str:
+    """Remove whole grouping parentheses, preserving all other expressions.
+
+    This is value identity only: calls, selectors and operators still pass
+    through the existing conservative copy/argument checks unchanged.
+    """
+    original = value
+    while value.startswith("("):
+        group = _go_signature_group(value, 0, min(len(value), 402))
+        if group is None or group[0] != len(value) or group[1]:
+            break
+        value = value[1:-1].strip()
+    if _go_identifier(value) or value == '""' or re.fullmatch(r"[0-9]+", value):
+        return value
+    return original
+
+
 def _go_signature_group(
     content: str, opening: int, limit: int,
 ) -> tuple[int, list[int]] | None:
@@ -1024,7 +1041,10 @@ def _go_value_origins(right: str, bindings: dict[str, set[int]]) -> list[set[int
     wrapped = "(" + right + ")"
     starts = [1] + [comma + 1 for comma in group[1]]
     ends = group[1] + [len(wrapped) - 1]
-    values = [wrapped[start:end].strip() for start, end in zip(starts, ends)]
+    values = [
+        _go_unwrap_inert_group(wrapped[start:end].strip())
+        for start, end in zip(starts, ends)
+    ]
     pending = []
     for value in values:
         if value in bindings:
@@ -1221,7 +1241,10 @@ def _extract_go_alias_flows(
                 break
             starts = [opening + 1] + [comma + 1 for comma in group[1]]
             ends = group[1] + [group[0] - 1]
-            arguments = [statement[start:end].strip() for start, end in zip(starts, ends)]
+            arguments = [
+                _go_unwrap_inert_group(statement[start:end].strip())
+                for start, end in zip(starts, ends)
+            ]
             if any(not _go_identifier(argument) and argument != '""'
                    and not re.fullmatch(r"[0-9]+", argument)
                    for argument in arguments):
