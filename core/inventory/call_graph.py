@@ -2375,7 +2375,11 @@ class _JsCallGraph:
             return None
         t = type_node.type
         if t == self._TYPE_IDENT:
-            return type_node.text.decode("utf-8", errors="replace") or None
+            name = type_node.text.decode("utf-8", errors="replace")
+            if (not name or name == "var"
+                    or self._type_parameter_kind_unknown(type_node, name)):
+                return None
+            return name
         if t == self._NESTED_TYPE_IDENT:
             ident = self._last_child_of_type(type_node, (self._TYPE_IDENT,))
             return ident.text.decode() if ident is not None else None
@@ -4324,6 +4328,42 @@ class _JavaCallGraph:
             return self._type_name(base)
         return None  # primitives (integral_type/void_type/…) — no dispatch
 
+    def _type_parameter_kind_unknown(self, type_node, name: str) -> bool:
+        """Deny a type-variable hint, without inferring its bound or value.
+
+        Only actual enclosing type_parameters containers supply names. An
+        incomplete/capped/raw-Unicode container cannot prove a reference-type
+        name either. Qualified types and generic arguments are not rewritten.
+        """
+        current = type_node.parent
+        for _ in range(64):
+            if current is None:
+                return False
+            params = self._first_child_of_type(current, ("type_parameters",))
+            if params is not None:
+                start, end = params.start_byte, params.end_byte
+                if (params.has_error or type(start) is not int or type(end) is not int
+                        or start < 0 or end < start or end - start > 64 * 1024):
+                    return True
+                raw = params.text
+                if (not isinstance(raw, bytes) or len(raw) != end - start
+                        or b"\\u" in raw):
+                    return True
+                for count, parameter in enumerate(params.named_children):
+                    if count >= 2000:
+                        return True
+                    if parameter.type in ("line_comment", "block_comment"):
+                        continue
+                    if parameter.type != "type_parameter":
+                        return True
+                    identifier = self._first_child_of_type(parameter, (self._TYPE_IDENT,))
+                    if identifier is None:
+                        return True
+                    if identifier.text.decode("utf-8", errors="replace") == name:
+                        return True
+            current = current.parent
+        return True  # A capped enclosing scope is unknown, never a named type.
+
     def _formal_names(self, params_node) -> set[str] | None:
         """Negative imported-root evidence only, not a Java value/type binder."""
         if params_node is None or len(self._formal_bindings) >= 64:
@@ -5783,7 +5823,7 @@ class _CSharpCallGraph:
                 self._class_stack.append(cdef)
                 # Pre-scan depth-1 fields so a field used before its
                 # textual declaration still resolves (Tier 2).
-                field_types: dict[str, str] = {}
+                field_types: dict[str, str | None] = {}
                 body = self._first_child_of_type(node, (self._DECLARATION_LIST,))
                 if body is not None:
                     for member in body.children:
