@@ -33,7 +33,11 @@ def _boolean_names(expressions) -> set[str]:
         if identity in seen:
             continue
         seen.add(identity)
-        if z3.is_const(expr) and z3.is_bool(expr):
+        if (
+            z3.is_const(expr)
+            and z3.is_bool(expr)
+            and expr.decl().kind() == z3.Z3_OP_UNINTERPRETED
+        ):
             names.add(str(expr.decl().name()))
         pending.extend(expr.children())
     return names
