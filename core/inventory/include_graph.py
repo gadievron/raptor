@@ -238,6 +238,8 @@ def _match_tail(
     if not base:
         return []  # 'dir/' tails cannot name a file
     matches: list[str] = []
+    needle = None
+    slash_needle = None
 
     if base.startswith("."):
         # Extension-fragment tail — tree-scan route (see docstring).
@@ -261,7 +263,17 @@ def _match_tail(
             if probe_budget[0] <= 0:
                 return None
             probe_budget[0] -= 1
-        if not _hit(p):
+        if type(p) is str and type(needle) is str:
+            if p != needle:
+                # Exact strings only: retain short-circuit/budget order and
+                # allocate the suffix once, lazily after its first real use.
+                if slash_needle is None:
+                    slash_needle = "/" + needle
+                if not p.endswith(slash_needle):
+                    continue
+        elif not _hit(p):
+            # Keep extension fragments and foreign/subclass callbacks on the
+            # original path, including per-probe argument allocation/order.
             continue
         if stem_needle and stem_needle not in ("/" + p):
             continue
