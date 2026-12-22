@@ -1243,7 +1243,7 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
                "URLEncoder": "java.net.URLEncoder", "Base64": "java.util.Base64",
                "Pattern": "java.util.regex.Pattern", "Matcher": "java.util.regex.Matcher", "UUID": "java.util.UUID", "URI": "java.net.URI",
                "StandardCharsets": "java.nio.charset.StandardCharsets",
-               "Duration": "java.time.Duration"}
+               "Duration": "java.time.Duration", "Arrays": "java.util.Arrays"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1667,6 +1667,48 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if (method == "toString"
+            and _indexed_static_receiver_clear(node, obj, args_node, ext, "Arrays")):
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if (len(actual_args) != 1 or actual_args[0].has_error
+                or actual_args[0].type != "array_creation_expression"):
+            return _REFUSE
+        parts = [child for child in actual_args[0].named_children
+                 if child.type not in {"line_comment", "block_comment"}]
+        if (len(parts) != 3 or parts[0].type != "integral_type"
+                or parts[0].text != b"int" or parts[1].type != "dimensions"
+                or parts[1].text != b"[]" or parts[2].type != "array_initializer"):
+            return _REFUSE
+        elements = [child for child in parts[2].named_children
+                    if child.type not in {"line_comment", "block_comment"}]
+        # Preflight the worst-case signed-int32 width before any folding.
+        if len(elements) > 32 or 2 + 11 * len(elements) + 2 * max(0, len(elements) - 1) > 512:
+            return _REFUSE
+        values = []
+        for element in elements:
+            literal = element
+            if element.type == "unary_expression":
+                operator = element.child_by_field_name("operator")
+                literal = element.child_by_field_name("operand")
+                if operator is None or operator.text != b"-":
+                    return _REFUSE
+            if (literal is None or literal.has_error
+                    or literal.type != "decimal_integer_literal"):
+                return _REFUSE
+            raw = literal.text
+            if (not isinstance(raw, bytes) or not 1 <= len(raw) <= 10
+                    or any(byte not in b"0123456789" for byte in raw)
+                    or (len(raw) > 1 and raw[0] == 48)
+                    or not _shift_left_is_int(element)):
+                return _REFUSE
+            value = _fold(element, resolve_name, depth + 1, array_resolver,
+                          config_resolver, conduit_resolver, ext)
+            if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
+                return _REFUSE
+            values.append(str(value))
+        # Internal bounded pieces only; no public array/aggregate scalar.
+        return "[" + ", ".join(values) + "]"
     if method == "toString" and obj.type == "method_invocation":
         factory_name = obj.child_by_field_name("name")
         factory_owner = obj.child_by_field_name("object")
