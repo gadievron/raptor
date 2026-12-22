@@ -459,10 +459,19 @@ def pl_kernel_items(pl_text: str, kernel_names: set[str]) -> list:
 
     if not kernel_names:
         return []
-    assigns = {
-        m.group(1): m.group(3)
-        for m in _PL_SCALAR_ASSIGN_RE.finditer(pl_text)
-    }
+    assigns: dict[str, str] = {}
+    ambiguous_assigns: set[str] = set()
+    for match in _PL_SCALAR_ASSIGN_RE.finditer(pl_text):
+        name = match.group(1)
+        if name in assigns:
+            # This text-only mapper cannot prove assignment order, scope,
+            # or equal-value rebinding. Never borrow a later value for an
+            # earlier heredoc; any repeated matched name stays unresolved.
+            ambiguous_assigns.add(name)
+        else:
+            assigns[name] = match.group(3)
+    for name in ambiguous_assigns:
+        del assigns[name]
     lines = pl_text.split("\n")  # line-model: universal-newline read_text upstream
     defs: list[tuple[int, str, str]] = []
     for i, line in enumerate(lines, 1):
