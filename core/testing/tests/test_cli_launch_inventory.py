@@ -347,3 +347,18 @@ def test_inventory_does_not_reuse_analysis_across_source_changes(tmp_path):
     path.write_text("def broken(\n")
     with pytest.raises(SyntaxError):
         inventory(tmp_path, [path.name])
+
+
+def test_repeated_alias_diamond_keeps_exact_launch_contract_with_bounded_cpu():
+    from core.testing.wallclock import cpu_budget
+
+    lines = ['import subprocess', 'alias0 = subprocess']
+    for index in range(1, 21):
+        lines.extend([f'alias{index} = alias{index - 1}'] * 2)
+    lines.append("alias20.run(['libexec/raptor-threat-model', 'show'])")
+    with cpu_budget(1.0, what='repeated launch alias diamond'):
+        sites = process_sites('tests/test_router.py', '\n'.join(lines))
+    assert len(sites) == 1
+    assert sites[0]['callees'] == ['subprocess.run']
+    assert sites[0]['scope'] == ''
+    assert sites[0]['command_references'] == ['libexec/raptor-threat-model', 'show']

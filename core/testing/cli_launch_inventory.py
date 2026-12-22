@@ -10,6 +10,7 @@ import ast
 import hashlib
 import re
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 _SPAWNS = {"run", "Popen", "call", "check_call", "check_output"}
@@ -45,6 +46,7 @@ def _process_sites(path: str, source: str, *, launch_helpers=frozenset()) -> tup
                 if isinstance(item, ast.Return) and item.value is not None
             )
 
+    @lru_cache(maxsize=8192)
     def names(node, seen=frozenset()):
         if isinstance(node, ast.Name):
             result = {aliases.get(node.id, node.id)}
