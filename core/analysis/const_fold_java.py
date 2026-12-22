@@ -1079,10 +1079,10 @@ def _fold_xfile_call(node: Node, ext) -> Any:
 
 # String pure functions computed on folded-constant receivers. Each is
 # total on its checked domain, side-effect free, and locale-independent
-# as restricted below. Finite allowlist of seventeen modelled method names.
+# as restricted below. Finite allowlist of eighteen modelled method names.
 _PURE_STRING_METHODS = frozenset({
     "charAt", "length", "substring", "toLowerCase", "toUpperCase",
-    "trim", "concat", "isEmpty", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace",
+    "trim", "concat", "isEmpty", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace", "repeat",
 })
 
 
@@ -1091,11 +1091,11 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
           config_resolver=None, conduit_resolver=None, ext=None) -> Any:
     """Fold the pure-function allowlist on a receiver that itself
     folds: ``charAt``/``length`` (the original pair), plus
-    ``substring``/``toLowerCase``/``toUpperCase``/``trim``/``concat``/``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``
+    ``substring``/``toLowerCase``/``toUpperCase``/``trim``/``concat``/``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``/``repeat``
     (zero-arg case variants only — the Locale-taking overloads refuse)
     and static ``String.valueOf`` on an already-folded value. A
     TAINT_FREE receiver stays TAINT_FREE through the value-erasing
-    string ops except ``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``, which require concrete Strings; every
+    string ops except ``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``/``repeat``, which require concrete Strings; every
     argument must still fold to a constant. Every other call refuses
     as before."""
     name_node = node.child_by_field_name("name")
@@ -1129,11 +1129,11 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                 a.type not in {"line_comment", "block_comment"} for a in args):
             return _REFUSE
         args = []  # Only trivia may remain in this zero-argument call.
-    if method == "replace":
+    if method in ("replace", "repeat"):
         if node.has_error or args_node is None or args_node.has_error:
             return _REFUSE
         args = [a for a in args if a.type not in {"line_comment", "block_comment"}]
-        if len(args) != 2:
+        if len(args) != (2 if method == "replace" else 1):
             return _REFUSE
     if method in ("equalsIgnoreCase", "equals", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf"):
         if node.has_error or args_node is None or args_node.has_error:
@@ -1158,6 +1158,18 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Keep String.valueOf(char) and String + char on their separate paths.
     if method == "concat" and any(isinstance(a, _JavaChar) for a in folded_args):
         return _REFUSE
+    if method == "repeat":
+        # Concrete String/int only; refuse abstract values before generic
+        # TAINT_FREE propagation. A negative count throws, even on "".
+        count = folded_args[0]
+        if (type(receiver) is not str or len(receiver) > 4096
+                or type(count) is not int or not 0 <= count <= _INT_MAX):
+            return _REFUSE
+        units = _utf16_units(receiver)
+        # Check the whole output before multiplication can allocate it.
+        if len(units) > 4096 or len(units) * count > 4096:
+            return _REFUSE
+        return _string_from_utf16_units(units * count)
     if method == "replace":
         # Only the concrete String/CharSequence literal overload is modelled.
         # Refuse abstract values before generic TAINT_FREE propagation.
