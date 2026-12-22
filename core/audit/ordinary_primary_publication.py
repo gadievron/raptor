@@ -2513,6 +2513,14 @@ def register_original_scalar_producers():
     if not _original_scalar_function_binding_current(refusal_binding,None):
         raise ValueError('ordinary_G_scalar_refusal_not_original_definition')
     _SCALAR_REFUSAL_BINDING=refusal_binding
+    global _SCALAR_REFERENCE_BINDINGS
+    names=('read_original_scalar_source_change','original_reference_seal','lookup_original_scalar_reference','begin_original_scalar_reference_format',
+           'begin_original_scalar_reference_call','original_scalar_reference_admission_current')
+    _SCALAR_REFERENCE_BINDINGS=tuple((name,(vars(module),name,vars(module)[name],
+        vars(module)[name].__code__,None,None)) for name in names)
+    if any(not _original_scalar_function_binding_current(binding,None)
+           for _,binding in _SCALAR_REFERENCE_BINDINGS):
+        raise ValueError('ordinary_G_scalar_reference_endpoint_definition')
 
 
 
@@ -2571,7 +2579,7 @@ def _original_scalar_function_binding_current(binding: object, keywords) -> Type
         return False
     namespace,name,function,code,defaults,keyword_defaults=binding
     if (type(namespace) is not dict or len(namespace)>16384
-            or any(type(key) is not str for key in tuple(dict.keys(namespace)))
+            or not frozenset(map(id,map(type,dict.keys(namespace)))).issubset((id(str),))
             or type(name) is not str or type(function) is not FunctionType
             or dict.get(namespace,name) is not function
             or function.__globals__ is not namespace or function.__code__ is not code  # type: ignore[union-attr]  # Exact FunctionType gate above; mypy loses Any | None refinement.
@@ -4212,3 +4220,40 @@ _DIFFERENTIAL_READERS = tuple((globals(),name,globals()[name],globals()[name].__
     globals()[name].__defaults__,globals()[name].__kwdefaults__,globals()[name].__closure__,
     tuple(cell.cell_contents for cell in globals()[name].__closure__) if globals()[name].__closure__ is not None else ())
     for name in ('_differential_member_commit_pin', '_original_differential_member_ack_pure', '_original_differential_member_ack_current', '_original_differential_occurrence_key', '_original_differential_member_ack_matches', '_capture_original_differential_member_ack', '_original_differential_definition_current'))
+
+
+_SCALAR_REFERENCE_BINDINGS = None
+_SCALAR_REFERENCE_SEAL_CUSTODY = None
+
+
+def _original_scalar_reference_endpoint(name):
+    if (_ORIGINAL_SCALAR_REFERENCE_GETTER[0] is not _original_scalar_reference_endpoint
+            or _original_scalar_reference_endpoint.__code__ is not _ORIGINAL_SCALAR_REFERENCE_GETTER[1]
+            or _original_scalar_reference_endpoint.__globals__ is not _ORIGINAL_SCALAR_REFERENCE_GETTER[2]
+            or type(name) is not str or _SCALAR_REFERENCE_BINDINGS is None):
+        raise ValueError('ordinary_G_scalar_reference_getter_changed')
+    original=_SCALAR_REFERENCE_SEAL_CUSTODY
+    if type(original) is not tuple or len(original)!=2:
+        raise ValueError('ordinary_G_scalar_reference_cold_seal_unavailable')
+    namespace,custody=original
+    if (type(namespace) is not dict or any(type(key) is not str for key in dict.keys(namespace))
+            or type(custody) is not tuple or len(custody)!=3
+            or dict.get(namespace,'_REFERENCE_SEAL_CUSTODY') is not custody):
+        raise ValueError('ordinary_G_scalar_reference_cold_seal_changed')
+    sealed,items,_=custody
+    if (type(sealed) is not dict or type(items) is not tuple
+            or dict.get(namespace,'_REFERENCE_SEAL') is not sealed
+            or len(sealed)!=len(items)
+            or any(type(key) is not str for key in dict.keys(sealed))
+            or any(dict.get(sealed,key) is not value for key,value in items)):
+        raise ValueError('ordinary_G_scalar_reference_operational_slot_changed')
+    for original_name,binding in _SCALAR_REFERENCE_BINDINGS:
+        if original_name==name:
+            if not _original_scalar_function_binding_current(binding,None):
+                raise ValueError('ordinary_G_scalar_reference_endpoint_changed')
+            return binding[2]
+    raise ValueError('ordinary_G_scalar_reference_endpoint_unknown')
+
+
+_ORIGINAL_SCALAR_REFERENCE_GETTER=(_original_scalar_reference_endpoint,
+    _original_scalar_reference_endpoint.__code__,_original_scalar_reference_endpoint.__globals__)

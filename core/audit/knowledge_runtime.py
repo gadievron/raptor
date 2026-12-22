@@ -136,6 +136,7 @@ class AuditKnowledgeRuntime:
         self._binary_caller_pending: dict[tuple[str, str, int], object] = {}
         self._binary_caller_locks: dict[tuple[str, str, int], Lock] = {}
         self._source_answers: dict[str, list[SubjectExplanation]] = {}
+        self._scalar_reference_resolutions = {}
         self._active: dict[str, KnowledgeReservation] = {}
         self._active_units: dict[tuple[str, str, int], KnowledgeReservation] = {}
         self._reserving: set[tuple[str, str, int]] = set()
@@ -723,6 +724,9 @@ class AuditKnowledgeRuntime:
     def _retire_original_unit(self,issued,lease_token,invocation_token):
         import sys
         from core.llm.budget_errors import LLMBudgetExceededError
+        CReadTraceback=BaseException.__traceback__.__get__
+        CGetType=type;CSubclass=issubclass
+        CReadTypeName=type.__dict__['__name__'].__get__
         primary=sys.exception()
         faults=[]
         actions=[issued.retired.set,issued.lease.closed.set]
@@ -743,13 +747,39 @@ class AuditKnowledgeRuntime:
         actions.extend([retire_registry,self.notify])
         for action in actions:
             try:action()
-            except BaseException as error:faults.append((error,error.__traceback__))
+            except BaseException as error:faults.append((error,CReadTraceback(error)))
+        # A pending token can only originate in the exact original main
+        # exception path. The endpoint consumes it once AFTER retirement and
+        # lease closure. It performs no model/review dispatch or live G entry.
+        try:
+            from . import ordinary_primary_publication as study_g
+            if study_g._STUDY_FAILURE_CUSTODY is not None:
+                lookup=study_g._CALLER_PANEL_LOOKUP_BINDING
+                if not study_g._original_scalar_function_binding_current(lookup,None):
+                    raise ValueError('original_study_deferred_lookup_changed')
+                endpoint=lookup[2]('_original_study_failure_bound')(
+                    'finalize_original_study_failure_after_unit')
+                if not study_g._original_scalar_function_binding_current(endpoint,None):
+                    raise ValueError('original_study_deferred_endpoint_changed')
+                endpoint[2](self,issued)
+        except BaseException as error:
+            faults.append((error,CReadTraceback(error)))
         if not faults:return
-        selected=(primary,primary.__traceback__) if primary is not None else None
-        if selected is None or (isinstance(primary,Exception) and not isinstance(primary,LLMBudgetExceededError)):
-            selected=next((x for x in faults if not isinstance(x[0],Exception)),selected or faults[0])
+        selected=(primary,CReadTraceback(primary)) if primary is not None else None
+        if selected is None or (CSubclass(CGetType(primary),Exception) and not CSubclass(CGetType(primary),LLMBudgetExceededError)):
+            selected=next((x for x in faults if not CSubclass(CGetType(x[0]),Exception)),selected or faults[0])
+        # A required-source denial raised by the real post-retirement
+        # historical reader can replace only an exact task-local admission
+        # refusal. Original Budget/raw primaries keep their existing priority.
+        from core.llm.budget_errors import LLMCallAdmissionRefused
+        if CGetType(primary) is LLMCallAdmissionRefused and selected[0] is primary:
+            from .original_study_failure_data import _RequiredStudySourceFailure
+            source_fault=next((fault for fault in faults
+                if CGetType(fault[0]) is _RequiredStudySourceFailure),None)
+            if source_fault is not None:
+                selected=source_fault
         for error,_ in faults:  # type: ignore[misc]  # Valid Python except-target reuse; retain the reflected local.
-            try:BaseException.add_note(selected[0],"Original unit cleanup failure: "+type(error).__name__)
+            try:BaseException.add_note(selected[0],"Original unit cleanup failure: "+CReadTypeName(CGetType(error)))
             except BaseException:pass
         if selected[0] is not primary:
             raise BaseException.with_traceback(selected[0],selected[1]) from primary
@@ -2113,8 +2143,12 @@ class AuditKnowledgeRuntime:
                     self._request_status[request.request_id]={"state":"pending_original_private_publication"}
                 continue
             if request.kind == "language_reference":
-                answer = lookup(request.request_id, request.subject, context, entry_id=request.entry_id)
-                cycle.reference(answer, now=monotonic())
+                from .ordinary_primary_publication import _original_scalar_reference_endpoint
+                original_lookup=_original_scalar_reference_endpoint('lookup_original_scalar_reference')
+                handled,answer=original_lookup(self,request,cycle,origin,context,ctx,current)
+                if not handled:
+                    answer = lookup(request.request_id, request.subject, context, entry_id=request.entry_id)
+                    cycle.reference(answer, now=monotonic())
                 with self._lock:
                     self._request_status[request.request_id] = {"state": "context_available" if answer.entries else "unavailable",
                                                                "answer_status": answer.status, "reason": answer.reason}
@@ -3103,30 +3137,6 @@ class AuditKnowledgeRuntime:
             return False
         return set(reservation.packet.external_context_ids) <= set(self._delivery(reservation, None))
 
-    def _release(self, reservation: KnowledgeReservation) -> None:
-        with self._lock:
-            current = self._active.get(reservation.packet.pass_id)
-            if current is not None and current is not reservation:
-                return
-            self._active.pop(reservation.packet.pass_id, None)
-            key = self._key(reservation.origin)
-            if self._active_units.get(key) is reservation:
-                self._active_units.pop(key, None)
-                self._study_review_reservations.pop(key, None)
-            self._knowledge_deliveries.pop(reservation.packet.pass_id, None)
-            self._external_deliveries.pop(reservation.packet.pass_id, None)
-            self._conditional_dispatched.pop(reservation.packet.pass_id, None)
-            self._caller_deliveries.pop(reservation.packet.pass_id, None)
-            self._live_input_sets.pop(reservation.packet.pass_id, None)
-            self._live_input_errors.discard(reservation.packet.pass_id)
-        if self._accounting_config is not None:
-            from .ordinary_primary_publication import (_CALLER_PANEL_LOOKUP_BINDING,
-                _CALLER_PANEL_PRODUCERS,_original_scalar_function_binding_current)
-            if _CALLER_PANEL_PRODUCERS is not None:
-                if not _original_scalar_function_binding_current(_CALLER_PANEL_LOOKUP_BINDING,None):
-                    raise ValueError('original_caller_panel_lookup_changed')
-                _CALLER_PANEL_LOOKUP_BINDING[2]('retire_original_caller_reservation')(self,reservation)
-        self.notify()
 
     def complete(self, reservation: KnowledgeReservation, ctx: dict, *, published_status: str = "",
                  reason: str = "completed") -> bool:
@@ -3931,6 +3941,83 @@ def _original_caller_close_definition():
     study_failure_issuer_namespace=None
     import sys
     study_failure_frame_reader=sys._getframe
+    scalar_reference_runtime=AuditKnowledgeRuntime
+    from types import GetSetDescriptorType
+    scalar_reference_storage=type.__getattribute__(scalar_reference_runtime,'__dict__')['__dict__']
+    def _release(self, reservation: KnowledgeReservation) -> None:
+        with self._lock:
+            current = self._active.get(reservation.packet.pass_id)
+            if current is not None and current is not reservation:
+                return
+            self._active.pop(reservation.packet.pass_id, None)
+            key = self._key(reservation.origin)
+            if self._active_units.get(key) is reservation:
+                self._active_units.pop(key, None)
+                self._study_review_reservations.pop(key, None)
+            self._knowledge_deliveries.pop(reservation.packet.pass_id, None)
+            self._external_deliveries.pop(reservation.packet.pass_id, None)
+            self._conditional_dispatched.pop(reservation.packet.pass_id, None)
+            self._caller_deliveries.pop(reservation.packet.pass_id, None)
+            self._live_input_sets.pop(reservation.packet.pass_id, None)
+            self._live_input_errors.discard(reservation.packet.pass_id)
+        if self._accounting_config is not None:
+            # Revocation only. Never fetch an authority endpoint after callbacks.
+            issuer=caller_cleanup_issuer_namespace
+            if issuer is None and caller_cleanup_selected is False:
+                pass  # The original never-enrolled legacy case.
+            else:
+                original_binding=panel_binding=None
+                if type(issuer) is dict:
+                    for key,value in dict.items(issuer):
+                        if type(key) is str:
+                            if key=='_CALLER_PANEL_CLOSE_BINDING':original_binding=value
+                            elif key=='_PANEL_CLOSE_BINDING':panel_binding=value
+                if (type(original_binding) is not tuple or len(original_binding)!=12
+                        or panel_binding is not original_binding
+                        or original_binding[1] is not close_function
+                        or original_binding[2] is not close_code
+                        or original_binding[3] is not close_globals
+                        or close_function.__code__ is not close_code
+                        or close_function.__globals__ is not close_globals
+                        or type(original_binding[11]) is not tuple
+                        or len(original_binding[11])!=1
+                        or original_binding[11][0] is not original_binding[10]):
+                    raise ValueError('original_caller_release_close_issuance_changed')
+                custody=original_binding[11][0]
+                if (type(custody) is not tuple or len(custody)!=7
+                        or type(custody[0]) is not release_lock_type
+                        or type(custody[1]) is not tuple or len(custody[1])!=9
+                        or any(type(mapping) is not dict for mapping in custody[1])
+                        or type(self) is not custody[2]
+                        or custody[3] is not close_code or custody[4] is not close_globals
+                        or type(custody[5]) is not int or type(custody[6]) is not int
+                        or not 0<=custody[5]<custody[6]<=32
+                        or reservation is None):
+                    raise ValueError('original_caller_release_custody_changed')
+                scheduled,pins=custody[1][:2]
+                removed=[]
+                try:
+                    with custody[0]:
+                        if (any(type(key) is not int for key in dict.keys(scheduled))
+                                or any(type(key) is not int for key in dict.keys(pins))):
+                            raise ValueError('original_caller_reservation_cleanup_keys')
+                        for identity,row in tuple(dict.items(pins)):
+                            if (type(row) is tuple and len(row)==10
+                                    and type(row[0]) is release_ref and row[0]() is self
+                                    and type(row[2]) is release_ref and row[2]() is reservation):
+                                # Keep the actual removed row alive before the last
+                                # pair join. Exactdict/int bytecodes below expose no
+                                # Python/C-call profile seam between join and del.
+                                removed.append(row)
+                                if (identity not in scheduled or identity not in pins
+                                        or scheduled[identity] is not row or pins[identity] is not row):
+                                    raise ValueError('original_caller_reservation_cleanup_pair_changed')
+                                del scheduled[identity]
+                                del pins[identity]
+                finally:
+                    removed.clear()  # Original weak rows survive until unlock.
+        self.notify()
+
     def close(self,reason="audit_finished"):
         if self._accounting_config is None:
             return self._close_original_runtime(reason)
@@ -3948,6 +4035,20 @@ def _original_caller_close_definition():
                 self._closed=True
                 issued=tuple(self._issued_unit_leases.values())
             actions=[]
+            def retire_scalar_reference_metadata():
+                if type(self) is not scalar_reference_runtime:
+                    raise ValueError('original_scalar_reference_cleanup_runtime')
+                raw=GetSetDescriptorType.__get__(scalar_reference_storage,self,scalar_reference_runtime)
+                records=dict.get(raw,'_scalar_reference_resolutions')
+                if type(records) is not dict:
+                    raise ValueError('original_scalar_reference_cleanup_registry')
+                # Drop the retained rows outside the semantic lock. Clearing
+                # cannot execute a source-issued weakref callback under it.
+                with self._lock:
+                    retained=tuple(dict.values(records))
+                    dict.clear(records)
+                del retained
+            actions.append(retire_scalar_reference_metadata)
             for item in issued:actions.extend([item.retired.set,item.lease.closed.set])
             def retire_callee_metadata():
                 # Original definition-issued revocation; no live callee module,
@@ -4267,7 +4368,7 @@ def _original_caller_close_definition():
                         raise ValueError('original_panel_metadata_cleanup_keys')
                     for identity,pin in tuple(dict.items(pins)):
                         if (type(pin) is not tuple or len(pin) != 11
-                                or type(pin[2]) is not tuple or len(pin[2]) != 12
+                                or type(pin[2]) is not tuple or len(pin[2]) != 13
                                 or pin[2][0] is not self):
                             continue
                         if identity != id(pin[0]) or type(pin[4]) is not tuple or len(pin[4]) > 16:
@@ -4477,11 +4578,16 @@ def _original_caller_close_definition():
         return None
 
     close_function=close
+    close_code,close_globals=close.__code__,close.__globals__
+    from threading import RLock
+    from weakref import ref as release_ref
+    release_lock_type=type(RLock())
+    _release.__qualname__='AuditKnowledgeRuntime._release'
     close.__qualname__='AuditKnowledgeRuntime.close'
-    return close,bind,bind_callee,bind_study_failure
+    return close,bind,bind_callee,bind_study_failure,_release
 
 
-AuditKnowledgeRuntime.close,_bind_original_caller_cleanup,_bind_original_callee_cleanup,_bind_original_study_failure_cleanup=_original_caller_close_definition()  # type: ignore[attr-defined]  # Original definition-epoch class installation.
+AuditKnowledgeRuntime.close,_bind_original_caller_cleanup,_bind_original_callee_cleanup,_bind_original_study_failure_cleanup,AuditKnowledgeRuntime._release=_original_caller_close_definition()  # type: ignore[attr-defined]  # Original definition-epoch class installation.
 del _original_caller_close_definition
 
 

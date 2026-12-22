@@ -6,12 +6,18 @@ already committed predecessor. Neither decoded rows, copied handles, prior
 status, public registry mirrors nor a budget string issue this family.
 """
 from threading import RLock
-from types import FunctionType, ModuleType, GetSetDescriptorType, MemberDescriptorType
+from types import FunctionType, ModuleType, GetSetDescriptorType, MemberDescriptorType, CodeType
 from weakref import ref
 import sys
 
 from . import ordinary_primary_publication as g
 from core.coverage.ordinary_commit import _read_g_fields
+from .primary_review_input import SourceFoundationUnavailable as _SourceFoundationUnavailable
+
+
+class _RequiredStudySourceFailure(_SourceFoundationUnavailable):
+    """The original study billing reader changed; this run cannot continue."""
+
 
 _SEAL = None
 
@@ -23,12 +29,19 @@ def _definition():
     retained = {}
     receipts = {}
     input_layouts=None
+    retirement_binding=None
     def access(action, key, row=None):
-        nonlocal input_layouts
+        nonlocal input_layouts,retirement_binding
         frame = sys._getframe(1)
         if type(action) is not str or type(key) is not int:
             raise ValueError('original_study_failure_private_access_shape')
-        allowed = {'seal-input-layouts':seal_original_study_failure_data,
+        allowed = {'pending-main':original_study_failure_pending,
+            'seal-retirement':seal_original_study_failure_data,
+            'retirement-binding':_study_retirement_binding,
+            'defer':retain_original_study_failure,
+            'deferred-take':finalize_original_study_failure_after_unit,
+            'deferred-view':_deferred_main_context,
+            'seal-input-layouts':seal_original_study_failure_data,
             'input-layouts':capture_original_study_partial_terminal,
             'member-layouts':capture_original_study_partial_member,
             'enroll': capture_original_study_issuance,
@@ -48,6 +61,60 @@ def _definition():
         if (type(function) is not FunctionType or frame.f_code is not function.__code__
                 or frame.f_globals is not globals() or type(key) is not int):
             raise ValueError('original_study_failure_private_access_not_original')
+        if action=='pending-main':
+            with lock:
+                if len(receipts)>8192:
+                    raise ValueError('original_study_pending_bound')
+                matches=[]
+                for token in tuple(dict.values(receipts)):
+                    if (type(token) is tuple and len(token)==7
+                            and type(token[0]) is tuple and len(token[0])==15
+                            and type(token[4]) is tuple and len(token[4])==6
+                            and id(token[0][0])==key
+                            and issued.get(key) is token[0] and returned.get(key) is token[1]):
+                        matches.append(token)
+                if len(matches)>1:
+                    raise ValueError('original_study_pending_ambiguous')
+                return matches[0] if matches else None
+        if action=='seal-retirement':
+            if retirement_binding is not None:
+                raise ValueError('original_study_retirement_already_sealed')
+            retirement_binding=row
+            return None
+        if action=='retirement-binding':return retirement_binding
+        if action in ('defer','deferred-take','deferred-view'):
+            with lock:
+                if action=='defer':
+                    if (type(row) is not tuple or len(row)!=7
+                            or issued.get(id(row[0][0])) is not row[0]
+                            or returned.get(id(row[0][0])) is not row[1]
+                            or key!=id(row[4][1]) or len(receipts)>=8192
+                            or key in receipts):
+                        raise ValueError('original_study_deferred_not_original')
+                    # Private pending token is NOT in retained and is keyed by
+                    # actual issued-unit identity, never id(receipt). Existing
+                    # snapshot/verify cannot mistake it for a retained receipt.
+                    # Its first element is original issuance, so unchanged
+                    # runtime-close cleanup of seven-field receipt rows applies.
+                    receipts[key]=row
+                    return None
+                if action=='deferred-take':
+                    pending=receipts.get(key)
+                    if pending is None:return None
+                    runtime=frame.f_locals['runtime'];unit=frame.f_locals['unit']
+                    if (type(pending) is not tuple or len(pending)!=7
+                            or pending[4][0] is not runtime or pending[4][1] is not unit
+                            or id(pending[0][0]) in receipts):
+                        raise ValueError('original_study_deferred_unit_changed')
+                    # Consume before any delegated readers or report callbacks.
+                    receipts.pop(key)
+                    receipts[id(pending[0][0])]=pending
+                    return pending
+                pending=receipts.get(key)
+                return (pending if type(pending) is tuple and len(pending)==7
+                        and type(pending[4]) is tuple and len(pending[4])==6
+                        and type(pending[5]) is tuple and len(pending[5])==2
+                        and id(pending[0][0])==key else None)
         if action=='seal-input-layouts':
             if input_layouts is not None:raise ValueError('original_study_input_layouts_already_sealed')
             input_layouts=row
@@ -436,7 +503,7 @@ def capture_original_study_partial_failure(value,error):
     owner=input_views[1][0]
     billing_reader=seal[9]
     if not g._original_scalar_function_binding_current(billing_reader,None):
-        raise ValueError('original_study_partial_billing_reader_changed')
+        raise _RequiredStudySourceFailure('original_study_partial_billing_reader_changed')
     reported,pending=billing_reader[2](owner,data['config'])
     # Store the exact signed partition, including unresolved reservations.
     partition=g._g_builtin_pin((reported,pending))
@@ -468,7 +535,7 @@ def original_study_partial_known_billing(value,result,config,error):
         raise ValueError('original_study_partial_billing_owner_changed')
     billing_reader=seal[9]
     if not g._original_scalar_function_binding_current(billing_reader,None):
-        raise ValueError('original_study_partial_billing_reader_changed')
+        raise _RequiredStudySourceFailure('original_study_partial_billing_reader_changed')
     reported,pending=billing_reader[2](details[3],config)
     if g._g_builtin_pin((reported,pending))!=details[4]:
         raise ValueError('original_study_partial_known_partition_changed')
@@ -525,6 +592,57 @@ def _partial_failure_view(issued,returned,result,config,prior):
     if not _partial_views_current((details[8],)):return None
     billing_reader=seal[9]
     if not g._original_scalar_function_binding_current(billing_reader,None):
+        raise _RequiredStudySourceFailure('original_study_partial_billing_reader_changed')
+    reported,pending=billing_reader[2](details[3],config)
+    if g._g_builtin_pin((reported,pending))!=details[4]:return None
+    from core.json import loads
+    actual={row['attempt_id']:row for row in reported}
+    frontier=g._g_builtin_pin(_observed_frontier(config.out_dir,issued[10]))
+    if any(entry[5]!=frontier for entry in details[1]):return None
+    if any(entry[3]!=frontier for entry in details[7]):return None
+    for identity,receipt,terminal,original_frontier,input_views in details[7]:
+        if terminal is None:return None
+        for obj,layout,expected in input_views:
+            current=_read_g_fields(obj,layout)
+            if any(current[name] is not original for name,original in expected):return None
+        values=_read_g_fields(receipt,input_views[0][1]);owner_values=_read_g_fields(values['owner'],input_views[1][1])
+        if (values['runtime'] is not issued[4]() or values['config'] is not config
+                or owner_values['attempt_id']!=identity or owner_values['pass_id']!=data['reservation'].packet.pass_id
+                or values['unit_lease'] is not lease):return None
+    for identity,receipt,outcome,encoded,material,original_frontier,input_views in details[1]:
+        if not _partial_views_current(input_views):return None
+        payload=loads(encoded)
+        if (payload['record_id']!=identity or receipt.owner is None
+                or payload['occurrence']!=list(issued[10]) or receipt.owner.pass_id!=data['reservation'].packet.pass_id
+                or not g._same_material(outcome,material)):return None
+        for row in payload['reported_attempts']:
+            current=actual.get(row['attempt_id'])
+            if current is None or any(current.get(name)!=child for name,child in row.items()):return None
+    return data,snapshot
+
+
+def _partial_failure_evidence_view(issued,returned,result,config,prior):
+    seal=_current_seal();details=returned[4]
+    if (issued[1]() is not result or issued[2]() is not config or issued[3]() is not prior
+            or returned[0] is not issued or returned[1] is not None or returned[2] is not None
+            or returned[3] is not None or returned[7] is not None
+            or type(details) is not tuple or len(details)!=9 or (not details[1] and not details[7]) or details[2] is None):return None
+    data=_read_g_fields(issued[0],seal[5])
+    if (data['stage']!='retired' or data['historical_ack'] is not None
+            or data['outcome'] is not None or data['material'] is not None or data['billing'] is not None
+            or any(data[name] is not original for name,original in returned[6])
+            or not g._same_material(prior,issued[6])):return None
+    unit_layout,lease_layout,event_layout,lease,retired,closed=returned[8]
+    unit=_read_g_fields(returned[5],unit_layout)
+    if (unit['runtime'] is not issued[4]() or unit['lease'] is not lease or unit['retired'] is not retired
+            or _read_g_fields(lease,lease_layout)['closed'] is not closed):return None
+    snapshot=g._reasoned_result_snapshot(result)
+    if snapshot is None or [pointer for pointer,site in snapshot[2] if site==issued[10]]!=[id(prior)]:return None
+    now=seal[4][2](issued[8])
+    if type(now) is not tuple or len(now)!=len(issued[9]) or any(a is not b for a,b in zip(now,issued[9])):return None
+    if not _partial_views_current((details[8],)):return None
+    billing_reader=seal[9]
+    if not g._original_scalar_function_binding_current(billing_reader,None):
         return None
     reported,pending=billing_reader[2](details[3],config)
     if g._g_builtin_pin((reported,pending))!=details[4]:return None
@@ -552,6 +670,286 @@ def _partial_failure_view(issued,returned,result,config,prior):
             current=actual.get(row['attempt_id'])
             if current is None or any(current.get(name)!=child for name,child in row.items()):return None
     return data,snapshot
+
+def _study_retirement_binding():
+    _current_seal()
+    binding=_ACCESS('retirement-binding',0)
+    if type(binding) is not tuple or len(binding)!=4:
+        raise ValueError('original_study_retirement_binding_shape')
+    cls,retire,resume,wrapper=binding
+    for name,pin in (('_retire_original_unit',retire),
+            ('_resume_original_issued_unit',resume),('wrap_unit',wrapper)):
+        fn,code,namespace,defaults,keywords=pin
+        if (type(fn) is not FunctionType
+                or type.__getattribute__(cls,'__dict__').get(name) is not fn
+                or fn.__code__ is not code or fn.__globals__ is not namespace
+                or fn.__defaults__ is not defaults or fn.__kwdefaults__ is not keywords):
+            raise ValueError('original_study_retirement_binding_changed')
+    return binding
+
+def _deferred_main_context(frame,value,result,config,prior,error):
+    seal=_current_seal();token=_ACCESS('deferred-view',id(value))
+    if (token is None or frame is None
+            or frame.f_code is not finalize_original_study_failure_after_unit.__code__
+            or frame.f_globals is not globals() or frame.f_locals.get('token') is not token):
+        return False
+    issuance,returned,cause,snapshot,unit_pin,main_pin,unused=token
+    return (issuance[0] is value and issuance[1]() is result
+        and issuance[2]() is config and issuance[3]() is prior and cause is error
+        and type(main_pin) is tuple and len(main_pin)==2
+        and main_pin[0] is seal[6][3] and main_pin[1] is seal[6][0]
+        and unit_pin[5] is (returned[4][4] if type(returned[4]) is tuple and returned[4] and returned[4][0]=='partial-native-prefix' else returned[3])
+        and unit_pin[0] is frame.f_locals.get('runtime')
+        and unit_pin[1] is frame.f_locals.get('unit')
+        and (_partial_result_current(issuance,result,snapshot) if type(returned[4]) is tuple and returned[4] and returned[4][0]=='partial-native-prefix' else g._reasoned_result_current(result,snapshot)))
+
+def original_study_failure_pending(value,result,config,prior,error):
+    """Private acknowledgement of deferred DATA work, never a retained receipt."""
+    seal=_current_seal();frame=sys._getframe(1);binding=seal[6]
+    if (frame.f_code is not binding[3] or frame.f_globals is not binding[0]
+            or frame.f_locals.get('caller_panel_handoff') is not value
+            or frame.f_locals.get('study_primary_error') is not error
+            or frame.f_locals.get('result') is not result or frame.f_locals.get('config') is not config
+            or frame.f_locals.get('prior_outcome') is not prior):
+        raise ValueError('original_study_pending_not_actual_main')
+    token=_ACCESS('pending-main',id(value))
+    if token is None:return False
+    issuance,returned,cause,snapshot,unit_pin,main_pin,unused=token
+    if (issuance[0] is not value or issuance[1]() is not result or issuance[2]() is not config
+            or issuance[3]() is not prior or cause is not error
+            or type(main_pin) is not tuple or len(main_pin)!=2
+            or main_pin[0] is not frame.f_code or main_pin[1] is not frame.f_globals
+            or type(returned) is not tuple or len(returned)!=9 or returned[0] is not issuance
+            or type(unit_pin) is not tuple or len(unit_pin)!=6):return False
+    runtime,unit,lease,retired,closed,evidence=unit_pin
+    if runtime is not issuance[4]() or returned[5] is not unit:return False
+    partial=type(returned[4]) is tuple and returned[4] and returned[4][0]=='partial-native-prefix'
+    if evidence is not (returned[4][4] if partial else returned[3]):return False
+    current=(_partial_failure_evidence_view(issuance,returned,result,config,prior) if partial
+        else _complete_failure_evidence_view(issuance,returned,result,config,prior))
+    if current is None:return False
+    reservation_reader=_producer('_reservation_pure')
+    if not reservation_reader[2](current[0]):return False
+    if not (_partial_result_current(issuance,result,snapshot) if partial else g._reasoned_result_current(result,snapshot)):
+        return False
+    retirement=_study_retirement_binding()
+    if type(runtime) is not retirement[0] or retirement[2][0](runtime,issuance[10]) is not unit:
+        return False
+    unit_layout,lease_layout,event_layout,original_lease,original_retired,original_closed=returned[8]
+    fields=_read_g_fields(unit,unit_layout)
+    return (lease is original_lease and retired is original_retired and closed is original_closed
+        and fields['runtime'] is runtime and fields['lease'] is lease and fields['retired'] is retired
+        and _read_g_fields(lease,lease_layout)['closed'] is closed
+        and _read_g_fields(retired,event_layout)['_flag'] is False
+        and _read_g_fields(closed,event_layout)['_flag'] is False)
+
+
+def finalize_original_study_failure_after_unit(runtime,unit):
+    """Consume genuine pending main failure only after original unit retirement.
+
+    This is historical DATA issuance/reporting, never model work, aggregate ACK,
+    complete-billing authority or a new live G/completion/publication path.
+    """
+    seal=_current_seal();binding=_study_retirement_binding()
+    caller=sys._getframe(1)
+    cls,retire,resume,wrapper=binding
+    if (type(runtime) is not cls or caller.f_code is not retire[1]
+            or caller.f_globals is not retire[2]
+            or caller.f_locals.get('self') is not runtime
+            or caller.f_locals.get('issued') is not unit):
+        raise ValueError('original_study_deferred_not_original_retirement')
+    parent=caller.f_back
+    original_unit_codes=tuple(code for code in wrapper[1].co_consts
+        if type(code) is CodeType and code.co_name=='unit')
+    if (len(original_unit_codes)!=1 or parent is None
+            or parent.f_code is not original_unit_codes[0]
+            or parent.f_globals is not wrapper[2]
+            or parent.f_locals.get('self') is not runtime
+            or parent.f_locals.get('issued') is not unit):
+        raise ValueError('original_study_deferred_not_original_owner')
+    # Capture the original physical cleanup storage and C operations BEFORE
+    # any token-taking/report delegate. Neither the global _ACCESS alias nor
+    # a new callback is consulted by the final cleanup below.
+    cleanup=seal[12]
+    if (type(cleanup) is not tuple or len(cleanup)!=8
+            or cleanup[5] is not cls or type(cleanup[4]) is not dict):
+        raise ValueError('original_study_deferred_cleanup_custody_changed')
+    physical_receipts=cleanup[4]
+    original_retained=cleanup[3]
+    snapshot_binding=seal[1][4]
+    acquire=cleanup[0].acquire;release=cleanup[0].release
+    CGet=dict.get;CPop=dict.pop;CId=id
+    CBase=BaseException;CException=Exception;CType=type;CIsSubclass=issubclass
+    CReadTraceback=BaseException.__traceback__.__get__
+    CExceptionState=sys.exception;CAddNote=BaseException.add_note
+    CRaiseWithTraceback=BaseException.with_traceback
+    from core.llm.budget_errors import LLMBudgetExceededError
+    CBudget=LLMBudgetExceededError
+    original_access=_ACCESS
+    unit_key=CId(unit)
+    acquire()
+    try:
+        token=CGet(physical_receipts,unit_key)
+        if token is None:return False
+        if (type(token) is not tuple or len(token)!=7
+                or type(token[0]) is not tuple or len(token[0])!=15
+                or type(token[4]) is not tuple or len(token[4])!=6
+                or token[4][0] is not runtime or token[4][1] is not unit):
+            raise ValueError('original_study_deferred_token_shape')
+        active_key=CId(token[0][0])
+    finally:
+        release()
+    # Start cleanup BEFORE the take delegate: a profiler/delegate interruption
+    # after its private move but before return cannot strand the token.
+    try:
+        if original_access('deferred-take',unit_key) is not token:
+            raise _RequiredStudySourceFailure('original_study_deferred_token_changed')
+        issuance,returned,error,snapshot,unit_pin,main_pin,unused=token
+        value=issuance[0];result=issuance[1]();config=issuance[2]();prior=issuance[3]()
+        if (result is None or config is None or prior is None
+                or returned[5] is not unit or unit_pin[0] is not runtime
+                or not _deferred_main_context(sys._getframe(),value,result,config,prior,error)
+                or _failure_view(issuance,returned,result,config,prior) is None):
+            raise _RequiredStudySourceFailure('original_study_deferred_closed_proof_unavailable')
+        retained=False
+        try:
+            retained=retain_original_study_failure(value,result,config,prior,error)
+        finally:
+            retention_primary=CExceptionState()
+            try:
+                # An original receipt can be issued before a callback interrupts
+                # retain's return. Recheck that exact independent receipt and
+                # closed proof; a durable event alone never authorizes a report.
+                report_current=retained
+                if not report_current:
+                    acquire()
+                    try:
+                        receipt=CGet(original_retained,CId(prior))
+                        same_receipt=(CType(receipt) is tuple and len(receipt)==7
+                            and CGet(physical_receipts,CId(receipt)) is receipt
+                            and receipt[0] is issuance and receipt[1] is returned
+                            and receipt[2] is error)
+                    finally:
+                        release()
+                    if same_receipt:
+                        # Reauthenticate the captured definition endpoint AFTER
+                        # the interrupted delegate, before executing any reader.
+                        if (snapshot_binding[1] != 'original_study_failure_snapshot'
+                                or not g._original_scalar_function_binding_current(snapshot_binding,None)):
+                            raise _RequiredStudySourceFailure('original_study_deferred_snapshot_changed')
+                        verified=snapshot_binding[2](result,config,prior)
+                        acquire()
+                        try:
+                            report_current=(verified is not None
+                                and CGet(original_retained,CId(prior)) is receipt
+                                and CGet(physical_receipts,CId(receipt)) is receipt
+                                and receipt[0] is issuance and receipt[1] is returned
+                                and receipt[2] is error)
+                        finally:
+                            release()
+                if report_current:
+                    finalizer=seal[8]
+                    if not g._original_scalar_function_binding_current(finalizer,None):
+                        raise _RequiredStudySourceFailure('original_study_deferred_report_changed')
+                    finalizer[2](result,config,value,error)
+            except CBase as report_error:
+                if retention_primary is None:
+                    raise
+                if (CIsSubclass(CType(retention_primary),CException)
+                        and not CIsSubclass(CType(retention_primary),CBudget)
+                        and not CIsSubclass(CType(report_error),CException)):
+                    raise CRaiseWithTraceback(report_error,CReadTraceback(report_error)) from retention_primary
+                try:CAddNote(retention_primary,'Original retained historical DATA report failure')
+                except CBase:pass  # A secondary note must not replace the primary.
+        if not retained:
+            raise _RequiredStudySourceFailure('original_study_deferred_retention_unavailable')
+        return True
+    finally:
+        # Same priority as original _retire_original_unit: preserve an existing
+        # protected primary; an actual protected cleanup can supersede an
+        # ordinary primary; no-primary cleanup failures must remain visible.
+        primary=CExceptionState();faults=[];locked=False
+        try:
+            acquire();locked=True
+            for key in (unit_key,active_key):
+                current=CGet(physical_receipts,key)
+                if current is token:CPop(physical_receipts,key)
+                elif current is not None:
+                    raise ValueError('original_study_deferred_cleanup_token_changed')
+        except CBase as cleanup_error:
+            faults.append((cleanup_error,CReadTraceback(cleanup_error)))
+        finally:
+            if locked:
+                try:release()
+                except CBase as cleanup_error:
+                    faults.append((cleanup_error,CReadTraceback(cleanup_error)))
+        if faults:
+            selected=(primary,CReadTraceback(primary)) if primary is not None else None
+            if selected is None or (CIsSubclass(CType(primary),CException)
+                    and not CIsSubclass(CType(primary),CBudget)):
+                selected=next((fault for fault in faults
+                    if not CIsSubclass(CType(fault[0]),CException)),selected or faults[0])
+            for cleanup_error,_ in faults:
+                try:CAddNote(selected[0],
+                    'Original deferred DATA cleanup failure')
+                except CBase:pass  # Never replace the selected primary with note failure.
+            if selected[0] is not primary:
+                raise CRaiseWithTraceback(selected[0],selected[1]) from primary
+
+def _complete_failure_evidence_view(issued, returned, result, config, prior):
+    if type(returned) is not tuple or len(returned)!=9:return None
+    if type(returned[4]) is tuple and returned[4] and returned[4][0]=='partial-native-prefix':
+        return None  # Complete-return pending evidence only.
+    seal = _current_seal()
+    if (type(issued) is not tuple or len(issued) != 15
+            or type(returned) is not tuple or len(returned) != 9 or returned[0] is not issued
+            or issued[1]() is not result or issued[2]() is not config or issued[3]() is not prior):
+        return None
+    value = issued[0]
+    data = _read_g_fields(value, seal[5])
+    # A real retirement is allowed; changing the actual objects/material is not.
+    if (data['stage'] not in ('returned', 'processing', 'retired')
+            or any(data[name] is not original for name, original in returned[6])
+            or data['outcome'] is not returned[1] or data['material'] is not returned[2]
+            or data['billing'] is not returned[3] or returned[3][0] is not True
+            or not g._same_material(prior, issued[6])):
+        return None
+    unit_layout,lease_layout,event_layout,lease,retired,closed=returned[8]
+    unit_fields=_read_g_fields(returned[5],unit_layout)
+    lease_fields=_read_g_fields(lease,lease_layout)
+    if (unit_fields['runtime'] is not issued[4]() or unit_fields['lease'] is not lease
+            or unit_fields['retired'] is not retired or lease_fields['closed'] is not closed):
+        return None
+    snapshot = g._reasoned_result_snapshot(result)
+    if snapshot is None or [pointer for pointer, site in snapshot[2] if site == issued[10]] != [id(prior)]:
+        return None
+    reader = seal[4]
+    if not g._original_scalar_function_binding_current(reader, None):
+        return None
+    now = reader[2](issued[8])
+    if type(now) is not tuple or len(now)!=len(issued[9]):return None
+    if any(child is not original for child, original in zip(now, issued[9])):
+        return None
+    # Actual known invoices remain complete. Never infer settlement from a DTO.
+    from .ordinary_generation_transition import _thaw_billing
+    contributors = _thaw_billing(returned[3][2])
+    attempts = [row['attempt_id'] for contributor in contributors for row in contributor['reported_attempts']]
+    if not attempts or len(set(attempts)) != len(attempts):
+        return None
+    billing_reader=seal[9]
+    if not g._original_scalar_function_binding_current(billing_reader,None):
+        return None
+    owner=g._g_read(returned[4],'receipt').owner
+    reported,pending=billing_reader[2](owner,config)
+    if pending:
+        return None
+    actual={row['attempt_id']:row for row in reported}
+    for contributor in contributors:
+        for row in contributor['reported_attempts']:
+            current=actual.get(row['attempt_id'])
+            if current is None or any(current.get(name)!=child for name,child in row.items()):
+                return None
+    return data, snapshot
 
 
 def _failure_view(issued, returned, result, config, prior):
@@ -653,17 +1051,82 @@ def retain_original_study_failure(value, result, config, prior, error):
     seal = _current_seal()
     frame = sys._getframe(1)
     binding = seal[6]
-    if (frame.f_code is not binding[3] or frame.f_globals is not binding[0]
-            or frame.f_locals.get('caller_panel_handoff') is not value
-            or frame.f_locals.get('study_primary_error') is not error
-            or frame.f_locals.get('result') is not result or frame.f_locals.get('config') is not config
-            or frame.f_locals.get('prior_outcome') is not prior):
+    actual_main=(frame.f_code is binding[3] and frame.f_globals is binding[0]
+        and frame.f_locals.get('caller_panel_handoff') is value
+        and frame.f_locals.get('study_primary_error') is error
+        and frame.f_locals.get('result') is result and frame.f_locals.get('config') is config
+        and frame.f_locals.get('prior_outcome') is prior)
+    if not actual_main and not _deferred_main_context(frame,value,result,config,prior,error):
         raise ValueError('original_study_failure_not_actual_main_exception')
     issued, returned = _ACCESS('get-returned', id(value))
     if issued is None or returned is None:
         return False  # Partial/unknown work has no complete native return grant.
     view = _failure_view(issued, returned, result, config, prior)
     if view is None:
+        partial=(type(returned) is tuple and len(returned)==9
+            and type(returned[4]) is tuple and len(returned[4])==9
+            and returned[4][0]=='partial-native-prefix' and returned[4][2] is error)
+        if actual_main and not partial:
+            evidence=_complete_failure_evidence_view(issued,returned,result,config,prior)
+            if evidence is not None:
+                data,snapshot=evidence
+                unit=returned[5];runtime=issued[4]()
+                unit_layout,lease_layout,event_layout,lease,retired,closed=returned[8]
+                retirement=_study_retirement_binding()
+                reservation_reader=_producer('_reservation_pure')
+                if (type(runtime) is retirement[0] and reservation_reader[2](data)):
+                    current=retirement[2][0](runtime,issued[10])
+                    if (current is unit
+                            and _read_g_fields(retired,event_layout)['_flag'] is False
+                            and _read_g_fields(closed,event_layout)['_flag'] is False):
+                        unit_pin=(runtime,unit,lease,retired,closed,returned[3])
+                        token=(issued,returned,error,snapshot,unit_pin,
+                            (frame.f_code,frame.f_globals),None)
+                        _ACCESS('defer',id(unit),token)
+                        return False  # Still no receipt before actual retirement.
+        if actual_main and partial:
+            evidence=_partial_failure_evidence_view(issued,returned,result,config,prior)
+            if evidence is not None:
+                data,snapshot=evidence
+                unit=returned[5];runtime=issued[4]()
+                unit_layout,lease_layout,event_layout,lease,retired,closed=returned[8]
+                retirement=_study_retirement_binding()
+                reservation_reader=_producer('_reservation_pure')
+                if (type(runtime) is retirement[0]
+                        and reservation_reader[2](data)):
+                    # Call the definition-sealed original reader, not a mutable
+                    # readiness flag, serialized row or user callback.
+                    current=retirement[2][0](runtime,issued[10])
+                    if (current is unit
+                            and _read_g_fields(retired,event_layout)['_flag'] is False
+                            and _read_g_fields(closed,event_layout)['_flag'] is False):
+                        unit_pin=(runtime,unit,lease,retired,closed,returned[4][4])
+                        token=(issued,returned,error,snapshot,unit_pin,
+                            (frame.f_code,frame.f_globals),None)
+                        _ACCESS('defer',id(unit),token)
+                        return False  # Genuine open owner will finalize after retirement.
+            # This exact raw-results main branch has already called the sealed
+            # partition reader and booked its known invoices BEFORE retain().
+            # A copied/stale unit cannot turn that real failed partial work into
+            # a successful run just because no deferred token was issued.
+            known=frame.f_locals.get('known')
+            attempts=frame.f_locals.get('attempts')
+            booked=frame.f_locals.get('study_partial_billing_booked')
+            paid_partial_main=(frame.f_locals.get('exc') is error
+                and returned[0] is issued and issued[0] is value
+                and issued[1]() is result and issued[2]() is config and issued[3]() is prior
+                and type(known) is tuple and len(known)==2
+                and type(known[0]) in (int,float) and type(returned[4][5]) in (int,float)
+                and known[0]==returned[4][5] and known[1] is attempts
+                and type(attempts) is tuple and len(attempts)<=256
+                and all(type(identity) is str for identity in attempts)
+                and type(booked) is set and all(type(identity) is str for identity in booked)
+                and all(identity in booked for identity in attempts))
+            if paid_partial_main:
+                refusal=_RequiredStudySourceFailure(
+                    'original_ordinary_G_completion_or_publication_unavailable')
+                refusal.add_note('original_study_partial_retention_and_deferral_unavailable')
+                raise refusal from error
         return False
     data, snapshot = view
     ack = data['historical_ack']
@@ -761,9 +1224,14 @@ def seal_original_study_failure_data(runtime_type):
             function.__defaults__, function.__kwdefaults__)
     endpoints = tuple(binding(function) for function in (
         capture_original_study_issuance, capture_original_study_return, capture_original_study_ACK,
-        retain_original_study_failure, original_study_failure_snapshot, original_study_failure_report_current, _observed_frontier, _failure_view, _partial_failure_view, _partial_result_current, _partial_views_current, capture_original_study_partial_member, capture_original_study_partial_failure, capture_original_study_partial_terminal, original_study_partial_known_billing, _producer, _current_seal))
+        retain_original_study_failure, original_study_failure_snapshot, original_study_failure_report_current, _observed_frontier, _failure_view, _partial_failure_view, _partial_result_current, _partial_views_current, capture_original_study_partial_member, capture_original_study_partial_failure, capture_original_study_partial_terminal, original_study_partial_known_billing, _producer, _current_seal, _partial_failure_evidence_view, _study_retirement_binding, _deferred_main_context, finalize_original_study_failure_after_unit, _complete_failure_evidence_view, original_study_failure_pending))
     producers = tuple(binding(namespace[name]) for name in (
         'prepare_original_caller_panel', 'invoke_original_caller_panel', 'publish_original_caller_panel', '_read', '_reservation_pure','record_original_context_panel_terminal'))
+    def method_pin(name):
+        function=type.__getattribute__(runtime_type,'__dict__')[name]
+        return (function,function.__code__,function.__globals__,function.__defaults__,function.__kwdefaults__)
+    _ACCESS('seal-retirement',0,(runtime_type,method_pin('_retire_original_unit'),
+        method_pin('_resume_original_issued_unit'),method_pin('wrap_unit')))
     main = namespace['_FUNCTIONS'][0]
     retained = g._CALLER_PANEL_RETAINED_CUSTODY
     orchestrator=main.__globals__
@@ -788,7 +1256,7 @@ def seal_original_study_failure_data(runtime_type):
     return tuple(binding(function) for function in (
         capture_original_study_issuance, capture_original_study_return, capture_original_study_ACK,
         retain_original_study_failure, original_study_failure_snapshot, original_study_failure_report_current,
-        capture_original_study_partial_member,capture_original_study_partial_failure,original_study_partial_known_billing,capture_original_study_partial_terminal))
+        capture_original_study_partial_member,capture_original_study_partial_failure,original_study_partial_known_billing,capture_original_study_partial_terminal,finalize_original_study_failure_after_unit,original_study_failure_pending))
 
 
 _ACCESS, _CUSTODY = _definition()
@@ -812,12 +1280,17 @@ def original_study_failure_report_current(frame, result, config):
     main = finalizer.f_back if finalizer is not None else None
     if (finalizer is None or finalizer.f_code is not binding[3] or finalizer.f_globals is not binding[0]
             or finalizer.f_locals.get('result') is not result or finalizer.f_locals.get('config') is not config
-            or main is None or main.f_code is not seal[6][3] or main.f_globals is not seal[6][0]
-            or main.f_locals.get('study_primary_error') is not finalizer.f_locals.get('error')
-            or main.f_locals.get('caller_panel_handoff') is not finalizer.f_locals.get('value')):
-        return False
-    value = finalizer.f_locals['value']
-    prior = main.f_locals['prior_outcome']
+            or main is None):return False
+    value=finalizer.f_locals['value'];error=finalizer.f_locals['error']
+    if (main.f_code is seal[6][3] and main.f_globals is seal[6][0]
+            and main.f_locals.get('study_primary_error') is error
+            and main.f_locals.get('caller_panel_handoff') is value):
+        prior=main.f_locals['prior_outcome']
+    elif (main.f_code is finalize_original_study_failure_after_unit.__code__
+            and main.f_globals is globals()):
+        prior=main.f_locals.get('prior')
+        if not _deferred_main_context(main,value,result,config,prior,error):return False
+    else:return False
     if original_study_failure_snapshot(result, config, prior) is not None:
         return True
     # Cancellation after successful CAS keeps that actual new selection; no old

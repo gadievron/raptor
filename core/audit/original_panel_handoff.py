@@ -7,6 +7,15 @@ member.  All admission endpoints bind maintained original caller code.
 """
 from __future__ import annotations
 
+from core.schema_constants import AuditStatus as _AuditStatus
+_AUDIT_STATUS_CLEAN = _AuditStatus.CLEAN.value
+_AUDIT_STATUS_DARK = _AuditStatus.DARK.value
+_AUDIT_STATUS_DORMANT = _AuditStatus.DORMANT.value
+_AUDIT_STATUS_ERROR = _AuditStatus.ERROR.value
+_AUDIT_STATUS_FINDING = _AuditStatus.FINDING.value
+_AUDIT_STATUS_SUSPICIOUS = _AuditStatus.SUSPICIOUS.value
+
+
 import sys
 from threading import RLock
 from contextvars import ContextVar
@@ -48,7 +57,7 @@ if TYPE_CHECKING is True:
     ]
     _PanelDispatchCleanup = tuple[
         _RLockType, _RawCleanupMap, _RawCleanupMap, _ExceptionGetter,
-        _ProtectedTypes, _PhysicalCleanup,
+        _ProtectedTypes, _PhysicalCleanup, type[BaseException],
     ]
 
 _LOCK = RLock()
@@ -112,8 +121,8 @@ def seal_original_panel_producers():
             (AssessmentOwners, ('current','active','primary_publications')),
             (orchestrator.OrchestratorConfig, ('_assessment_publication_owners',
                 '_verdicts_finalized','llm_budget_client','review_passes','models','multi_model',
-                'adversarial','profile','review_fns_by_model')),
-            (AuditKnowledgeRuntime, ('_assessment_owners','_closed','_accounting_config','_unknown_calls')),
+                'adversarial','profile','review_fns_by_model','unit_model_call_limit','study_job_call_limit')),
+            (AuditKnowledgeRuntime, ('_assessment_owners','_closed','_accounting_config','_unknown_calls','_policy')),
             (AttemptReservations, ('_rows','_lock','gap')),
             (LLMClient, ('_attempt_reservation_store',)),
             (MultiModelResult, ('items','correlation')),
@@ -185,6 +194,7 @@ def seal_original_panel_producers():
                   orchestrator._outcome_to_panel_result.__code__,
                   (AuditKnowledgeRuntime.close.__code__, *(c for c in AuditKnowledgeRuntime.close.__code__.co_consts
                     if type(c) is CodeType and c.co_name == 'retire_panel_metadata')))
+    _bind_original_invoice_capture()
     _STATE_WRITERS = tuple(function.__code__ for function in (
         begin_original_member, original_panel_member_owner,
         remember_original_panel_observation, capture_original_member_return,
@@ -419,9 +429,10 @@ def seal_original_panel_producers():
         (worker_custody[0],worker_custody[1][3],worker_custody[2],worker_custody[3])
         if worker_custody is not None else None)
     cleanup=(*cleanup,physical_cleanup,failed_start_cleanup)
+    from .original_study_failure_data import _RequiredStudySourceFailure as dispatch_private_source
     dispatch_cleanup=(_LOCK,_DISPATCH_LIFETIMES,_DISPATCH_LIFETIME_PINS,sys.exception,
         (__import__('core.llm.budget_errors',fromlist=['LLMBudgetExceededError']).LLMBudgetExceededError,
-         __import__('core.llm.budget_errors',fromlist=['LLMCallAdmissionRefused']).LLMCallAdmissionRefused),physical_cleanup)
+         __import__('core.llm.budget_errors',fromlist=['LLMCallAdmissionRefused']).LLMCallAdmissionRefused),physical_cleanup,dispatch_private_source)
     _LIFETIME_CUSTODY=(dispatch._dispatch_parallel.__code__,Context,Context.get,Context.run,
         _capture_g_layout(_WorkItem,workitem_names),
         _capture_g_layout(Future,('_condition','_state')),
@@ -514,7 +525,7 @@ def _owned_aggregate(key):
 
 
 _SESSION_NAMES = ('runtime','config','ctx','handles','owner','origin','epoch',
-    'selected','client','store','store_lock','owner_pin')
+    'selected','client','store','store_lock','owner_pin','unit_policy')
 _SESSION_KEYS = (*_SESSION_NAMES,'members','closed','sealed','decision')
 _MEMBER_BASE = ('session','model','context','handle','dispatch_key','slot')
 _MEMBER_ALLOWED = frozenset((*_MEMBER_BASE,'owner','outcome','receipt','evidence',
@@ -843,7 +854,7 @@ def begin_original_panel(runtime, config, ctx, handles, *, family):
             and fields['_ordinary_G_generation'] is replacement,
             'replacement_restoration_original_capture')
         status=g._g_read(kept,'status');error_class=g._g_read(kept,'error_class')
-        _require(type(status) is str and status in ('finding','suspicious','clean','dormant','dark','error')
+        _require(type(status) is str and status in (_AUDIT_STATUS_FINDING, _AUDIT_STATUS_SUSPICIOUS, _AUDIT_STATUS_CLEAN, _AUDIT_STATUS_DORMANT, _AUDIT_STATUS_DARK, _AUDIT_STATUS_ERROR,)
             and (error_class is None or type(error_class) is str)
             and type(fields['reused']) is bool and g._same_material(kept,kept_material),
             'replacement_restoration_closed_prior')
@@ -900,11 +911,20 @@ def begin_original_panel(runtime, config, ctx, handles, *, family):
     with _LOCK:
         store = config.llm_budget_client._attempt_reservation_store
         store_fields = _fields(store)
+        policy = _fields(runtime)['_policy']
+        unit_cap = _fields(config)['unit_model_call_limit']
+        study_cap = _fields(config)['study_job_call_limit']
+        _require(type(policy) is dict and len(policy) <= 64
+            and frozenset(map(id,map(type,dict.keys(policy)))).issubset((id(str),))
+            and type(unit_cap) is int and unit_cap > 0
+            and type(dict.get(policy,'max_model_calls')) is int
+            and dict.get(policy,'max_model_calls') == unit_cap
+            and (study_cap is None or type(study_cap) is int and study_cap > 0), 'unit_policy_changed')
         _SESSIONS[id(key)] = (key, dict(runtime=runtime, config=config, ctx=ctx,
             handles=handles, members=[], closed=False, sealed=False, decision=None,
             owner=owner, origin=origin, epoch=epoch, selected=selected,
             client=config.llm_budget_client, store=store, store_lock=store_fields['_lock'],
-            owner_pin=tuple(_owner_metadata(owner).values())))
+            owner_pin=tuple(_owner_metadata(owner).values()), unit_policy=(policy,unit_cap,study_cap)))
         state = _SESSIONS[id(key)][1]
         _SESSION_PINS[id(key)] = (key,state,tuple(state[name] for name in _SESSION_NAMES),
             state['members'],(),None,False,False,False,tuple(dict.items(selected)),
@@ -1100,116 +1120,359 @@ def original_panel_observation_current(receipt, observation):
     return False
 
 
-def capture_original_member_return(runtime, config, ctx, outcome, receipt):
-    """Actual runtime return consumes native A-F while its issued unit lives.
+def _original_caller_invoice_capture_definition():
+    # Fixed definition-only denial dependencies; no per-call issuer registry.
+    from contextvars import ContextVar
+    from core.llm.budget_errors import LLMBudgetExceededError as _InvoiceBudget, LLMCallAdmissionRefused as _InvoiceAdmission
+    from .original_study_failure_data import (_SourceFoundationUnavailable as _InvoicePublic,
+        _RequiredStudySourceFailure as _InvoicePrivate)
+    from .knowledge_calls import KnowledgeCallRefused as _InvoiceRefusal
+    _invoice_holder=[]
+    _invoice_issued=[None]
+    _invoice_core=None
+    _invoice_getframe=sys._getframe
+    _invoice_traceback=BaseException.__traceback__.__get__
+    _invoice_new,_invoice_init=BaseException.__new__,BaseException.__init__
+    _invoice_setcause=BaseException.__cause__.__set__
+    _invoice_context_get=ContextVar.get
+    _invoice_ref=ref
+    def profile(fn):
+        return (fn,fn.__code__,fn.__globals__,fn.__defaults__,fn.__kwdefaults__,fn.__closure__,
+            tuple(cell.cell_contents for cell in fn.__closure__ or ()),fn.__builtins__)
+    def current(pin):
+        fn,code,namespace,defaults,keywords,cells,values,builtins=pin
+        return (type(fn) is FunctionType and fn.__code__ is code and fn.__globals__ is namespace
+            and fn.__defaults__ is defaults and fn.__kwdefaults__ is keywords and fn.__closure__ is cells
+            and fn.__builtins__ is builtins
+            and all(cell.cell_contents is value for cell,value in zip(cells or (),values)))
+    _invoice_guard=profile(_require)
+    _invoice_types=tuple((cls,type.__getattribute__(cls,'__mro__'),tuple(type.__getattribute__(cls,'__dict__').items()))
+        for cls in (_InvoicePublic,_InvoicePrivate,_InvoiceRefusal,_InvoiceBudget,_InvoiceAdmission))
+    def capture_original_member_return(runtime, config, ctx, outcome, receipt):
+        """Actual runtime return consumes native A-F while its issued unit lives.
 
     This endpoint replaces ordinary derived-outcome handling for the enrolled
     member only. No member G ACK is needed or manufactured.
     """
-    _require(_caller(_codes()[4]), 'native_return_caller')
-    key = _WORKER.get()
-    if key is None:
-        return False
-    from . import ordinary_primary_publication as g
-    from .ordinary_primary_native import (consume_original_primary_outcome,
-        original_primary_outcome_identity_current, original_primary_outcome_physical_current)
-    with _LOCK:
-        held = _member_lookup(key)
-        _require(held is not None and held[0] is key, 'native_member_not_issued')
-        member = held[1]
-        state = _session(member['session'])
-        _require(runtime is state['runtime'] and config is state['config']
-                 and ctx is member['context'] and receipt is not None
-                 and receipt.runtime is runtime and receipt.config is config
-                 and receipt.context is ctx and member['outcome'] is None
-                 and receipt.client is state['client']
-                 and receipt.client._attempt_reservation_store is state['store']
-                 and g._g_read(outcome, 'binary_publication_scope') is None,
-                 'native_member_binding')
-    replacement=_session_pin(member['session'])[10][3]
-    if replacement is not None:
-        declared=dict.get(member,'replacement_declaration')
-        _require(type(declared) is tuple and len(declared)==5
-            and declared[0] is receipt.owner and declared[1] is receipt
-            and declared[2] is receipt.origin and declared[3] is member['owner'].attempt_id,
-            'replacement_member_not_original_attempt')
-    evidence = consume_original_primary_outcome(receipt, outcome)
-    _require(evidence is not None
-             and original_primary_outcome_physical_current(evidence, receipt, outcome),
-             'native_member_completion')
-    from . import ordinary_primary_native as native
-    capture = native._evidence_fields(evidence)['capture']
-    selected = state['selected'][member['dispatch_key']]
-    _require(capture.state.producer.original is selected[0], 'selected_native_producer')
-    invoices = []
-    for row in native._joined(capture):
-        for identity, accepted_receipt in row[5]:
-            _require(identity['provider'] == selected[2] and identity['model'] == selected[3],
-                     'selected_native_invoice_model')
-            with state['store_lock']:
-                store_fields = _fields(state['store'])
-                _require(store_fields['_lock'] is state['store_lock'], 'store_lock_changed')
-                rows = store_fields['_rows']
-                _require(type(rows) is dict and all(type(k) is str for k in rows), 'store_keys')
-                actual = dict.get(rows, identity['attempt_id'])
-                _require(store_fields['gap'] is None and actual is not None
-                         and actual['billing_state'] == 'reported' and actual['outcome_event'] == 'call'
-                         and all(actual.get(k) == v for k, v in identity.items() if k != 'beneficiaries')
-                         and tuple(actual['beneficiaries']) == tuple(identity['beneficiaries']),
-                         'native_invoice_unsettled')
-                invoices.append((identity['attempt_id'], _snapshot(actual)))
-    _require(invoices and len({i[0] for i in invoices}) == len(invoices), 'native_invoice_set')
-    from .ordinary_generation_transition import _signed_pass_records, _freeze_billing
-    reported, pending = _signed_pass_records(receipt.owner, config)
-    # A real context-panel reservation shares one pass_id among its members.
-    # Only exact consumed native invoice identities belong to this provisional
-    # member; a genuine sibling may still have an open reservation. No whole
-    # panel completion or publication is granted here. The aggregate below must
-    # account for the ENTIRE signed pass as one disjoint accepted-member union.
-    native_attempts={identity for identity,_ in invoices}
-    reported=tuple(row for row in reported if row['attempt_id'] in native_attempts)
-    own_pending=tuple(row for row in pending if row['attempt_id'] in native_attempts)
-    # A sibling's unknown hold cannot erase this member's original returned
-    # body and exact settled invoice. The aggregate still requires the entire
-    # signed pass partition and refuses any pending/unknown sibling below.
-    _require(reported and not own_pending,
-             'member_accounting_incomplete')
-    _require(len(reported)==len(native_attempts)
-             and {r['attempt_id'] for r in reported} == native_attempts,
-             'member_signed_invoice_set')
-    native_pins=dict(invoices)
-    _require(all(_snapshot(row)==native_pins[row['attempt_id']] for row in reported),
-             'member_signed_invoice_fields')
-    native_fields = native._evidence_fields(evidence)
-    material_fields = native._closed_fields(native_fields['material'], native._MATERIAL_LAYOUT)
-    contributor = {'kind':'actual-native-panel-member', 'pass_id':receipt.owner.pass_id,
-        'attempt_id':receipt.owner.attempt_id, 'owner_generation':receipt.owner.generation,
-        'occurrence':list(receipt.owner.occurrence), 'native_material':material_fields['witness'],
-        'model':member['model'],'slot':member['slot'], 'unknown_holds':[],
-        'reported_attempts':[{k:r[k] for k in ('attempt_id','call_id','provider','model',
-            'cost_usd','tokens_in','tokens_out','tokens_total')} for r in reported]}
-    billing = (True, sum(r['cost_usd'] for r in reported), _freeze_billing(contributor))
-    material = g._material(outcome)
-    # Native annotation holds these semantic locks before consulting panel
-    # observation custody. Match that order for this final native/member CAS.
-    from .assessment_publication import _RUN_OWNER_LOCK
-    with _RUN_OWNER_LOCK, runtime._assessment_owners.lock, runtime._lock, native._LOCK, _LOCK:
-        _session(member['session'])
-        _require(member['outcome'] is None
-                 and original_primary_outcome_identity_current(evidence, receipt, outcome)
-                 and g._same_material(outcome, material), 'native_member_race')
-        _change_member(key,dict(outcome=outcome,receipt=receipt,evidence=evidence,material=material,
-            invoices=tuple(invoices),billing=billing))
-    try:
-        from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current
-        if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
-            raise ValueError('original_panel_lookup_binding_changed')
-        _PANEL_LOOKUP_BINDING[2]('record_original_panel_member_return')(
-            member['session'],outcome,receipt,reported)
-    except Exception as history_error:
-        if g._protected(history_error):raise
-        # Missing optional history never substitutes for a native completion.
-    return True
+        _require(_caller(_codes()[4]), 'native_return_caller')
+        key = _WORKER.get()
+        if key is None:
+            return False
+        from . import ordinary_primary_publication as g
+        from .ordinary_primary_native import (consume_original_primary_outcome,
+            original_primary_outcome_identity_current, original_primary_outcome_physical_current)
+        with _LOCK:
+            held = _member_lookup(key)
+            _require(held is not None and held[0] is key, 'native_member_not_issued')
+            member = held[1]
+            state = _session(member['session'])
+            _require(runtime is state['runtime'] and config is state['config']
+                     and ctx is member['context'] and receipt is not None
+                     and receipt.runtime is runtime and receipt.config is config
+                     and receipt.context is ctx and member['outcome'] is None
+                     and receipt.client is state['client']
+                     and receipt.client._attempt_reservation_store is state['store']
+                     and g._g_read(outcome, 'binary_publication_scope') is None,
+                     'native_member_binding')
+        replacement=_session_pin(member['session'])[10][3]
+        if replacement is not None:
+            declared=dict.get(member,'replacement_declaration')
+            _require(type(declared) is tuple and len(declared)==5
+                and declared[0] is receipt.owner and declared[1] is receipt
+                and declared[2] is receipt.origin and declared[3] is member['owner'].attempt_id,
+                'replacement_member_not_original_attempt')
+        evidence = consume_original_primary_outcome(receipt, outcome)
+        _require(evidence is not None
+                 and original_primary_outcome_physical_current(evidence, receipt, outcome),
+                 'native_member_completion')
+        from . import ordinary_primary_native as native
+        capture = native._evidence_fields(evidence)['capture']
+        selected = state['selected'][member['dispatch_key']]
+        _require(capture.state.producer.original is selected[0], 'selected_native_producer')
+        invoices = []
+        for row in native._joined(capture):
+            for identity, accepted_receipt in row[5]:
+                _require(identity['provider'] == selected[2] and identity['model'] == selected[3],
+                         'selected_native_invoice_model')
+                try:
+                    with state['store_lock']:
+                        store_fields = _fields(state['store'])
+                        _require(store_fields['_lock'] is state['store_lock'], 'store_lock_changed')
+                        rows = store_fields['_rows']
+                        _require(type(rows) is dict and all(type(k) is str for k in rows), 'store_keys')
+                        actual = dict.get(rows, identity['attempt_id'])
+                        _require(store_fields['gap'] is None and actual is not None
+                                 and actual['billing_state'] == 'reported' and actual['outcome_event'] == 'call'
+                                 and all(actual.get(k) == v for k, v in identity.items() if k != 'beneficiaries')
+                                 and tuple(actual['beneficiaries']) == tuple(identity['beneficiaries']),
+                                 'native_invoice_unsettled')
+                        invoices.append((identity['attempt_id'], _snapshot(actual)))
+                except BaseException as _invoice_error:
+                    if not isinstance(_invoice_error,Exception):raise
+                    # Cold cell identities are checked before any newly introduced callable.
+                    _invoice_roles=(_InvoiceRefusal,_InvoiceBudget,_InvoiceAdmission,_InvoicePublic,_InvoicePrivate,
+                        _invoice_getframe,_invoice_traceback,_invoice_new,_invoice_init,_invoice_setcause,
+                        _invoice_context_get,_invoice_ref,_invoice_guard,_invoice_types,current,_invoice_capture_code)
+                    _invoice_self = capture_original_member_return
+                    _invoice_original_core = _invoice_core
+                    if (type(_invoice_self) is not FunctionType or type(_invoice_original_core) is not tuple
+                            or len(_invoice_original_core)!=10 or _invoice_self is not _invoice_original_core[0]
+                            or _invoice_self.__code__ is not _invoice_original_core[1]
+                            or _invoice_self.__globals__ is not _invoice_original_core[2]
+                            or _invoice_self.__closure__ is not _invoice_original_core[3]
+                            or _invoice_self.__defaults__ is not None or _invoice_self.__kwdefaults__ is not None
+                            or _invoice_self.__builtins__ is not _invoice_original_core[8]):
+                        raise
+                    _invoice_raw = _invoice_self.__dict__
+                    if type(_invoice_raw) is not dict or _invoice_raw is not _invoice_original_core[9]:
+                        raise
+                    _invoice_items = tuple(dict.items(_invoice_raw))
+                    for _invoice_key,_invoice_saved in _invoice_items:
+                        if type(_invoice_key) is not str:raise
+                    _invoice_saved_core = _invoice_saved_issued = None
+                    for _invoice_key,_invoice_saved in _invoice_items:
+                        if _invoice_key=='original_caller_invoice_core':_invoice_saved_core=_invoice_saved
+                        elif _invoice_key=='original_caller_invoice_issued':_invoice_saved_issued=_invoice_saved
+                    if _invoice_saved_core is not _invoice_original_core:
+                        raise
+                    _invoice_closed={}
+                    for _invoice_name,_invoice_cell,_invoice_expected in zip(
+                            _invoice_original_core[4],_invoice_original_core[3],_invoice_original_core[5]):
+                        if _invoice_name=='_invoice_core':
+                            if _invoice_cell.cell_contents is not _invoice_original_core:raise
+                        elif _invoice_cell.cell_contents is not _invoice_expected:
+                            raise
+                        _invoice_closed[_invoice_name]=_invoice_expected
+                    _invoice_issued_slot = _invoice_original_core[7]
+                    if (type(_invoice_issued_slot) is not list or len(_invoice_issued_slot)!=1
+                            or _invoice_saved_issued is not _invoice_issued_slot[0]
+                            or type(_invoice_saved_issued) is not tuple or len(_invoice_saved_issued)!=1
+                            or type(_invoice_holder) is not list or len(_invoice_holder)!=1
+                            or _invoice_holder[0] is not _invoice_saved_issued[0]):
+                        raise
+                    # No runtime Python checker precedes its own authentication.
+                    for _invoice_helper in _invoice_original_core[6]:
+                        _fn,_code,_owner,_defaults,_keywords,_cells,_values,_builtins = _invoice_helper
+                        if (_fn.__code__ is not _code or _fn.__globals__ is not _owner
+                                or _fn.__defaults__ is not _defaults or _fn.__kwdefaults__ is not _keywords
+                                or _fn.__closure__ is not _cells or _fn.__builtins__ is not _builtins):
+                            raise
+                        for _cell,_value in zip(_cells or (),_values):
+                            if _cell.cell_contents is not _value:raise
+                        if _fn.__code__ is not _code or _fn.__globals__ is not _owner:raise
+
+                    for _invoice_pin in (_invoice_closed['_invoice_guard'],):
+                        _fn,_code,_owner,_defaults,_keywords,_cells,_values,_builtins=_invoice_pin
+                        if (_fn.__code__ is not _code or _fn.__globals__ is not _owner
+                                or _fn.__defaults__ is not _defaults or _fn.__kwdefaults__ is not _keywords
+                                or _fn.__closure__ is not _cells or _fn.__builtins__ is not _builtins):raise
+                        for _cell,_value in zip(_cells or (),_values):
+                            if _cell.cell_contents is not _value:raise
+                        if any(type(_key) is not str for _key in _owner):raise
+                    _invoice_frame = _invoice_closed['_invoice_getframe']()
+                    _invoice_trace = _invoice_closed['_invoice_traceback'](_invoice_error)
+                    _invoice_call_trace = _invoice_trace
+                    while _invoice_trace is not None and _invoice_trace.tb_next is not None:
+                        _invoice_trace = _invoice_trace.tb_next
+                    if (type(_invoice_error) is not _invoice_closed['_InvoiceRefusal'] or _invoice_trace is None
+                            or _invoice_trace.tb_frame.f_code is not _invoice_closed['_invoice_guard'][1]
+                            or _invoice_trace.tb_frame.f_globals is not _invoice_closed['_invoice_guard'][2]
+                            or _invoice_trace.tb_frame.f_builtins is not _invoice_closed['_invoice_guard'][7]
+                            or _invoice_trace.tb_frame.f_back is not _invoice_frame
+                            or _invoice_trace.tb_lineno != _invoice_closed['_invoice_guard'][1].co_firstlineno+3
+                            or _invoice_call_trace.tb_frame is not _invoice_frame
+                            or _invoice_call_trace.tb_lineno != _invoice_closed['_invoice_capture_code'].co_firstlineno+53
+                            or _invoice_trace.tb_frame.f_locals.get('condition') is not False
+                            or _invoice_trace.tb_frame.f_locals.get('reason') != 'native_invoice_unsettled'
+                            or len(_invoice_holder)!=1):
+                        raise
+                    profiles,namespace,dispatch_variable,maps,layout,review_codes = _invoice_saved_issued[0]
+                    for _invoice_pin in (pin for _,pin in profiles):
+                        _fn,_code,_owner,_defaults,_keywords,_cells,_values,_builtins=_invoice_pin
+                        if (_fn.__code__ is not _code or _fn.__globals__ is not _owner
+                                or _fn.__defaults__ is not _defaults or _fn.__kwdefaults__ is not _keywords
+                                or _fn.__closure__ is not _cells or _fn.__builtins__ is not _builtins):raise
+                        for _cell,_value in zip(_cells or (),_values):
+                            if _cell.cell_contents is not _value:raise
+                        if any(type(_key) is not str for _key in _owner):raise
+                    if any(dict.get(pin[2],name) is not pin[0] for name,pin in profiles):raise
+                    session_fn,read_fn,family_fn,fields_fn = (pin[0] for _,pin in profiles)
+                    try:
+                        if not session_fn(member['session']):raise _invoice_error
+                        _invoice_value = _invoice_closed['_invoice_context_get'](dispatch_variable)
+                        for _invoice_pin in (profiles[1][1],):
+                            _fn,_code,_owner,_defaults,_keywords,_cells,_values,_builtins=_invoice_pin
+                            if (_fn.__code__ is not _code or _fn.__globals__ is not _owner
+                                    or _fn.__defaults__ is not _defaults or _fn.__kwdefaults__ is not _keywords
+                                    or _fn.__closure__ is not _cells or _fn.__builtins__ is not _builtins):raise
+                            for _cell,_value in zip(_cells or (),_values):
+                                if _cell.cell_contents is not _value:raise
+                            if any(type(_key) is not str for _key in _owner):raise
+                        _invoice_data = read_fn(_invoice_value)
+                        for _invoice_pin in (profiles[3][1],):
+                            _fn,_code,_owner,_defaults,_keywords,_cells,_values,_builtins=_invoice_pin
+                            if (_fn.__code__ is not _code or _fn.__globals__ is not _owner
+                                    or _fn.__defaults__ is not _defaults or _fn.__kwdefaults__ is not _keywords
+                                    or _fn.__closure__ is not _cells or _fn.__builtins__ is not _builtins):raise
+                            for _cell,_value in zip(_cells or (),_values):
+                                if _cell.cell_contents is not _value:raise
+                            if any(type(_key) is not str for _key in _owner):raise
+                        packet = fields_fn(_invoice_data['reservation'],layout)['packet']
+                        for _invoice_pin in (profiles[2][1],):
+                            _fn,_code,_owner,_defaults,_keywords,_cells,_values,_builtins=_invoice_pin
+                            if (_fn.__code__ is not _code or _fn.__globals__ is not _owner
+                                    or _fn.__defaults__ is not _defaults or _fn.__kwdefaults__ is not _keywords
+                                    or _fn.__closure__ is not _cells or _fn.__builtins__ is not _builtins):raise
+                            for _cell,_value in zip(_cells or (),_values):
+                                if _cell.cell_contents is not _value:raise
+                            if any(type(_key) is not str for _key in _owner):raise
+                        if family_fn(packet) != 'caller-panel-continuation':raise _invoice_error
+                    except Exception as _invoice_proof_error:
+                        if isinstance(_invoice_proof_error,(_invoice_closed['_InvoiceBudget'],_invoice_closed['_InvoiceAdmission'])):
+                            raise
+                        raise _invoice_error
+                    if (_invoice_data['runtime'] is not runtime or _invoice_data['config'] is not config
+                            or state['runtime'] is not runtime or state['config'] is not config
+                            or member['context'] is not ctx
+                            or _invoice_frame.f_back.f_code is not review_codes[0]
+                            or _invoice_frame.f_back.f_locals.get('primary_receipt') is not receipt
+                            or _invoice_frame.f_back.f_locals.get('ctx') is not ctx):
+                        raise
+                    with maps[0]:
+                        rows,pins = maps[1:]
+                        if (type(rows) is not dict or type(pins) is not dict
+                                or any(type(key) is not int for key in rows)
+                                or any(type(key) is not int for key in pins)):
+                            raise
+                        _invoice_session_row = dict.get(rows,id(member['session']))
+                        if (type(_invoice_session_row) is not tuple or len(_invoice_session_row)!=5
+                                or dict.get(pins,id(member['session'])) is not _invoice_session_row
+                                or _invoice_session_row[1] is not member['session']
+                                or type(_invoice_session_row[0]) is not _invoice_closed['_invoice_ref']
+                                or _invoice_session_row[0]() is not _invoice_value):
+                            raise
+                    for _invoice_pin in (pin for _,pin in profiles):
+                        _fn,_code,_owner,_defaults,_keywords,_cells,_values,_builtins=_invoice_pin
+                        if (_fn.__code__ is not _code or _fn.__globals__ is not _owner
+                                or _fn.__defaults__ is not _defaults or _fn.__kwdefaults__ is not _keywords
+                                or _fn.__closure__ is not _cells or _fn.__builtins__ is not _builtins):raise
+                        for _cell,_value in zip(_cells or (),_values):
+                            if _cell.cell_contents is not _value:raise
+                        if any(type(_key) is not str for _key in _owner):raise
+                    if any(dict.get(pin[2],name) is not pin[0] for name,pin in profiles):raise
+                    if (any(type.__getattribute__(cls,'__mro__') is not mro
+                                   or len(type.__getattribute__(cls,'__dict__'))!=len(items)
+                                   or any(type.__getattribute__(cls,'__dict__').get(name) is not value for name,value in items)
+                                   for cls,mro,items in _invoice_closed['_invoice_types'])):
+                        raise
+                    _invoice_cause = _invoice_error
+                    _invoice_session = member['session']
+                    _invoice_root = _invoice_data['context']
+                    _invoice_prior = _invoice_data['prior']
+                    _invoice_public = _invoice_closed['_invoice_new'](_invoice_closed['_InvoicePublic'])
+                    _invoice_closed['_invoice_init'](_invoice_public,'original_ordinary_G_completion_or_publication_unavailable')
+                    _invoice_closed['_invoice_setcause'](_invoice_public,_invoice_cause)
+                    _invoice_private = _invoice_closed['_invoice_new'](_invoice_closed['_InvoicePrivate'])
+                    _invoice_closed['_invoice_init'](_invoice_private,'original_ordinary_G_completion_or_publication_unavailable')
+                    raise _invoice_private from _invoice_public
+        _require(invoices and len({i[0] for i in invoices}) == len(invoices), 'native_invoice_set')
+        from .ordinary_generation_transition import _signed_pass_records, _freeze_billing
+        reported, pending = _signed_pass_records(receipt.owner, config)
+        # A real context-panel reservation shares one pass_id among its members.
+        # Only exact consumed native invoice identities belong to this provisional
+        # member; a genuine sibling may still have an open reservation. No whole
+        # panel completion or publication is granted here. The aggregate below must
+        # account for the ENTIRE signed pass as one disjoint accepted-member union.
+        native_attempts={identity for identity,_ in invoices}
+        reported=tuple(row for row in reported if row['attempt_id'] in native_attempts)
+        own_pending=tuple(row for row in pending if row['attempt_id'] in native_attempts)
+        # A sibling's unknown hold cannot erase this member's original returned
+        # body and exact settled invoice. The aggregate still requires the entire
+        # signed pass partition and refuses any pending/unknown sibling below.
+        _require(reported and not own_pending,
+                 'member_accounting_incomplete')
+        _require(len(reported)==len(native_attempts)
+                 and {r['attempt_id'] for r in reported} == native_attempts,
+                 'member_signed_invoice_set')
+        native_pins=dict(invoices)
+        _require(all(_snapshot(row)==native_pins[row['attempt_id']] for row in reported),
+                 'member_signed_invoice_fields')
+        native_fields = native._evidence_fields(evidence)
+        material_fields = native._closed_fields(native_fields['material'], native._MATERIAL_LAYOUT)
+        contributor = {'kind':'actual-native-panel-member', 'pass_id':receipt.owner.pass_id,
+            'attempt_id':receipt.owner.attempt_id, 'owner_generation':receipt.owner.generation,
+            'occurrence':list(receipt.owner.occurrence), 'native_material':material_fields['witness'],
+            'model':member['model'],'slot':member['slot'], 'unknown_holds':[],
+            'reported_attempts':[{k:r[k] for k in ('attempt_id','call_id','provider','model',
+                'cost_usd','tokens_in','tokens_out','tokens_total')} for r in reported]}
+        billing = (True, sum(r['cost_usd'] for r in reported), _freeze_billing(contributor))
+        material = g._material(outcome)
+        # Native annotation holds these semantic locks before consulting panel
+        # observation custody. Match that order for this final native/member CAS.
+        from .assessment_publication import _RUN_OWNER_LOCK
+        with _RUN_OWNER_LOCK, runtime._assessment_owners.lock, runtime._lock, native._LOCK, _LOCK:
+            _session(member['session'])
+            _require(member['outcome'] is None
+                     and original_primary_outcome_identity_current(evidence, receipt, outcome)
+                     and g._same_material(outcome, material), 'native_member_race')
+            _change_member(key,dict(outcome=outcome,receipt=receipt,evidence=evidence,material=material,
+                invoices=tuple(invoices),billing=billing))
+        try:
+            from .ordinary_primary_publication import _PANEL_LOOKUP_BINDING,_original_scalar_function_binding_current
+            if not _original_scalar_function_binding_current(_PANEL_LOOKUP_BINDING,None):
+                raise ValueError('original_panel_lookup_binding_changed')
+            _PANEL_LOOKUP_BINDING[2]('record_original_panel_member_return')(
+                member['session'],outcome,receipt,reported)
+        except Exception as history_error:
+            if g._protected(history_error):raise
+            # Missing optional history never substitutes for a native completion.
+        return True
+
+    def bind():
+        frame=_invoice_getframe(1)
+        sealer=globals()['seal_original_panel_producers']
+        if (_invoice_holder or _invoice_issued[0] is not None
+                or frame.f_code is not sealer.__code__ or frame.f_globals is not globals()
+                or frame.f_back is None or frame.f_back.f_code.co_name!='<module>'
+                or frame.f_back.f_globals.get('__name__')!='core.audit.orchestrator'):
+            raise ValueError('original_caller_invoice_not_definition')
+        from . import ordinary_primary_publication as g
+        binding=g._CALLER_PANEL_LOOKUP_BINDING
+        if not g._original_scalar_function_binding_current(binding,None):
+            raise ValueError('original_caller_invoice_original_lookup_changed')
+        names=('original_caller_panel_session_current','_read','_context_panel_family')
+        functions=tuple(binding[2](name) for name in names)
+        namespace=functions[0].__globals__
+        if any(fn.__globals__ is not namespace for fn in functions):
+            raise ValueError('original_caller_invoice_namespace_changed')
+        profiles=tuple((name,profile(fn)) for name,fn in zip(names,functions))
+        profiles=(*profiles,('_read_g_fields',profile(g._read_g_fields)))
+        from .knowledge_runtime import KnowledgeReservation
+        row=(profiles,namespace,namespace['_DISPATCH_ACTIVE'],
+            (namespace['_LOCK'],namespace['_CALLER_SESSIONS'],namespace['_CALLER_SESSION_PINS']),
+            namespace['_PACKET_LAYOUTS'][KnowledgeReservation],_CODES[4])
+        issued=(row,)
+        _invoice_issued[0]=issued
+        capture_original_member_return.__dict__['original_caller_invoice_issued']=issued
+        _invoice_holder.append(row)
+    _invoice_capture_code=capture_original_member_return.__code__
+    raw=capture_original_member_return.__dict__
+    if type(raw) is not dict or raw:
+        raise ValueError('original_caller_invoice_definition_metadata')
+    names=capture_original_member_return.__code__.co_freevars
+    cells=capture_original_member_return.__closure__
+    values=tuple(None if name=='_invoice_core' else cell.cell_contents for name,cell in zip(names,cells))
+    helpers=tuple(profile(value)for value in values if type(value) is FunctionType and value is not capture_original_member_return)
+    _invoice_core=(capture_original_member_return,_invoice_capture_code,
+        capture_original_member_return.__globals__,cells,names,values,helpers,
+        _invoice_issued,capture_original_member_return.__builtins__,raw)
+    raw['original_caller_invoice_core']=_invoice_core
+    capture_original_member_return.__qualname__='capture_original_member_return'
+    return capture_original_member_return,bind
+
+
+capture_original_member_return,_bind_original_invoice_capture=_original_caller_invoice_capture_definition()
+del _original_caller_invoice_capture_definition
 
 
 def bind_original_member_dict(member, row):
@@ -1320,6 +1583,22 @@ def original_panel_decision_current(decision, result, *, physical=False):
         if (_snapshot((issued[3], issued[4])) != issued[5]
                 or _fields(result)['items'] is not issued[3] or _fields(result)['correlation'] is not issued[4]):
             return False
+    # Keep the original cap and policy object, rather than recapturing a
+    # changed configuration as a fresh authority baseline.
+    runtime_type = type(state['runtime'])
+    config_type = type(state['config'])
+    _fields(state['runtime'])
+    _fields(state['config'])
+    runtime_descriptor = _LAYOUTS[runtime_type][3]
+    config_descriptor = _LAYOUTS[config_type][3]
+    runtime_raw = GetSetDescriptorType.__get__(runtime_descriptor,state['runtime'],runtime_type)
+    config_raw = GetSetDescriptorType.__get__(config_descriptor,state['config'],config_type)
+    unit_policy = state['unit_policy']
+    if (type(unit_policy) is not tuple or len(unit_policy) != 3
+            or type(unit_policy[0]) is not dict or type(unit_policy[1]) is not int
+            or unit_policy[1] <= 0
+            or (unit_policy[2] is not None and (type(unit_policy[2]) is not int or unit_policy[2] <= 0))):
+        return False
     # Actual store settlement stays member-specific; unrelated calls may advance.
     with state['store_lock']:
         store_fields = _fields(state['store'])
@@ -1373,9 +1652,27 @@ def original_panel_decision_current(decision, result, *, physical=False):
                     actual = dict.get(rows,attempt)
                     if actual is None or _snapshot(actual) != expected:
                         return False
-            return (_fields(result)['items'] is issued[3]
+            result_current = (_fields(result)['items'] is issued[3]
                 and _fields(result)['correlation'] is issued[4]
                 and _snapshot((issued[3],issued[4])) == issued[5])
+            # Repeat live reads after all delegated checkers. The retained cap
+            # also rejects a simultaneous change of config and runtime policy.
+            policy = unit_policy[0]
+            return (result_current
+                and GetSetDescriptorType.__get__(runtime_descriptor,current['runtime'],runtime_type) is runtime_raw
+                and GetSetDescriptorType.__get__(config_descriptor,current['config'],config_type) is config_raw
+                and type(runtime_raw) is dict and type(config_raw) is dict
+                and frozenset(map(id,map(type,dict.keys(runtime_raw)))).issubset((id(str),))
+                and frozenset(map(id,map(type,dict.keys(config_raw)))).issubset((id(str),))
+                and dict.get(runtime_raw,'_policy') is policy and len(policy) <= 64
+                and frozenset(map(id,map(type,dict.keys(policy)))).issubset((id(str),))
+                and type(dict.get(config_raw,'unit_model_call_limit')) is int
+                and dict.get(config_raw,'unit_model_call_limit') == unit_policy[1]
+                and type(dict.get(policy,'max_model_calls')) is int
+                and dict.get(policy,'max_model_calls') == unit_policy[1]
+                and (dict.get(config_raw,'study_job_call_limit') is None if unit_policy[2] is None
+                    else type(dict.get(config_raw,'study_job_call_limit')) is int
+                        and dict.get(config_raw,'study_job_call_limit') == unit_policy[2]))
         except (ValueError,KeyError,TypeError):
             return False
 
@@ -2330,7 +2627,7 @@ def publish_original_panel_replacement(outcome,acknowledgement,gap,result,review
                 saved={name:dict.get(raw,name) for name in (*counters,'total_cost_usd')}
                 saved['error_counts']=dict(errors)
                 previous_outcomes=tuple(snapshot[1])
-                if (type(status) is not str or status not in ('finding','suspicious','clean','dormant','dark','error')
+                if (type(status) is not str or status not in (_AUDIT_STATUS_FINDING, _AUDIT_STATUS_SUSPICIOUS, _AUDIT_STATUS_CLEAN, _AUDIT_STATUS_DORMANT, _AUDIT_STATUS_DARK, _AUDIT_STATUS_ERROR,)
                         or type(cost) not in (int,float) or not 0<=cost<1000000000
                         or (error_class is not None and type(error_class) is not str)):
                     raise ValueError('replacement_canonical_tally_values_changed')
@@ -2424,7 +2721,7 @@ def restore_original_panel_replacement(owner,result,reviewed_outcomes):
     if (type(adopted) is not bool or type(restored) is not bool or type(row[11]) is not bool
             or type(row[5]) is not tuple or len(row[5])!=3
             or type(row[5][0]) is not str or type(row[5][1]) is not str or type(row[5][2]) is not int
-            or type(row[9]) is not str or row[9] not in ('finding','suspicious','clean','dormant','dark','error')
+            or type(row[9]) is not str or row[9] not in (_AUDIT_STATUS_FINDING, _AUDIT_STATUS_SUSPICIOUS, _AUDIT_STATUS_CLEAN, _AUDIT_STATUS_DORMANT, _AUDIT_STATUS_DARK, _AUDIT_STATUS_ERROR,)
             or (row[10] is not None and type(row[10]) is not str)
             or type(row[7]) is not list or type(row[8]) is not tuple
             or (candidate is not None and (type(candidate) is not tuple or len(candidate) not in (2,3)
@@ -2929,6 +3226,10 @@ def bind_original_panel_future(key,future):
         if state[0] is not None and state[0] is not future:
             _original_submission_transition(key,row,(*state[:5],True,state[6],state[7]))
             raise ValueError('original_panel_future_return_disagrees_with_worker')
+        # A real worker may have enrolled this same Future already. Keep its
+        # immutable row stable during the original running-task identity check.
+        if state[0] is future and state[7] is not None:
+            return True
         metadata=state[7] if state[7] is not None else _original_future_snapshot(future)
         _original_submission_transition(key,row,(future,*state[1:7],metadata))
     return True
@@ -3526,7 +3827,7 @@ def claim_original_panel_slot(result,reviewed_outcomes,occurrence):
     reused=g._g_read(prior,'reused') if prior is not None else False
     error_class=g._g_read(prior,'error_class') if prior is not None else None
     if (prior is not None and (type(status) is not str
-            or status not in ('finding','suspicious','clean','dormant','dark','error')
+            or status not in (_AUDIT_STATUS_FINDING, _AUDIT_STATUS_SUSPICIOUS, _AUDIT_STATUS_CLEAN, _AUDIT_STATUS_DORMANT, _AUDIT_STATUS_DARK, _AUDIT_STATUS_ERROR,)
             or type(reused) is not bool or (error_class is not None and type(error_class) is not str)
             or not g._same_material(prior,material) or not g._same_material(kept,material))):
         raise ValueError('original_panel_slot_original_prior_material')
@@ -3791,7 +4092,7 @@ def record_original_panel_member_return(session,outcome,receipt,reported):
     caller=g._CALLER_PANEL_LOOKUP_BINDING
     if not g._original_scalar_function_binding_current(caller,None):
         raise ValueError('original_study_partial_reader_changed')
-    caller_namespace=caller[0]
+    caller_namespace=caller[2]('original_caller_panel_session_current').__globals__
     row=dict.get(caller_namespace['_CALLER_SESSIONS'],id(session))
     if type(row) is tuple and len(row)==5 and row[1] is session:
         value=row[0]()
@@ -4020,7 +4321,7 @@ def capture_original_panel_report(result,config):
     custody=_PANEL_REPORT_CUSTODY
     if (frame.f_code is not custody[3] or frame.f_globals is not custody[5]
             or frame.f_locals.get('result') is not result or frame.f_locals.get('config') is not config):
-        if not _study_failure_export_frame_current(frame,result,config):
+        if not _study_failure_export_frame_current(sys._getframe(),result,config):
             raise ValueError('original_panel_export_not_original_finalizer')
     from . import ordinary_primary_publication as g
     snapshot=g._reasoned_result_snapshot(result)
@@ -4300,7 +4601,7 @@ def write_original_panel_report(carrier,result,config):
     frame=sys._getframe(1)
     if (frame.f_code is not custody[3] or frame.f_globals is not custody[5]
             or frame.f_locals.get('result') is not result or frame.f_locals.get('config') is not config):
-        if not _study_failure_export_frame_current(frame,result,config):
+        if not _study_failure_export_frame_current(sys._getframe(),result,config):
             raise ValueError('original_panel_export_write_not_original_finalizer')
     from . import ordinary_primary_publication as g
     rows=[];omitted=0;committed_generations=[];retained_dispositions=[];publication_bindings=[]
