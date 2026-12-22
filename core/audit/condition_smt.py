@@ -4644,8 +4644,10 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         rhs.strip(),
     )
     byte_subtraction = re.fullmatch(rf"{name}\s*-\s*([1-9][0-9]{{0,4}})", rhs.strip())
-    byte_bitwise = re.fullmatch(rf"{name}\s*([|^])\s*([1-9][0-9]{{0,4}})", rhs.strip())
-    byte_complement = re.fullmatch(rf"~\s*{name}", rhs.strip())
+    byte_operator = r"(?:[|^]|\bbitor\b|\bxor\b)" if guards.language == "cpp" else r"[|^]"
+    byte_bitwise = re.fullmatch(rf"{name}\s*({byte_operator})\s*([1-9][0-9]{{0,4}})", rhs.strip())
+    complement_operator = r"(?:~|\bcompl\b)" if guards.language == "cpp" else "~"
+    byte_complement = re.fullmatch(rf"{complement_operator}\s*{name}", rhs.strip())
     byte_negation = re.fullmatch(rf"-\s*{name}", rhs.strip())
     zero_product = re.fullmatch(
         rf"(?:{name}\s*\*\s*0|0\s*\*\s*{name})", rhs.strip(),
@@ -4672,6 +4674,7 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         from .function_execution_frame import builtin_type_context_known
 
         operator, literal = byte_bitwise.groups()
+        operator = {"bitor": "|", "xor": "^"}.get(operator, operator)
         constant = int(literal)
         source_kind = integer_type(source_type, "lp64")
         literal_kind = integer_type("int", "lp64")
