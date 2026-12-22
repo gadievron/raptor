@@ -298,9 +298,12 @@ class XFileConst:
 
     def _class_static_final_rhs(self, root, field: str):
         """The initializer node of ``static final <T> field = ...;`` in
-        the class body, or None. Both modifiers must be present."""
+        the owner's body, or None. Class fields require both modifiers;
+        direct interface constant declarations have them implicitly."""
         for n in _declared_members(root):
-            if n.type == "field_declaration":
+            implicit_final = (root.type == "interface_declaration"
+                              and n.type == "constant_declaration")
+            if n.type == "field_declaration" or implicit_final:
                 # Token-exact modifier children (the collection-guard
                 # twin's discipline): the modifiers run includes
                 # annotation text, so a substring check over the whole
@@ -318,8 +321,8 @@ class XFileConst:
                     value = ch.child_by_field_name("value")
                     if (name is not None and _text(name) == field
                             and value is not None
-                            and "static" in mod_tokens
-                            and "final" in mod_tokens):
+                            and (implicit_final or (
+                                "static" in mod_tokens and "final" in mod_tokens))):
                         return value
         return None
 
