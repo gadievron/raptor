@@ -4412,6 +4412,10 @@ class TreeSitterExtractor:
         return visibility, class_name
 
     def _get_name(self, node) -> str | None:
+        if self.language == "javascript" and node.type == "arrow_function":
+            # Assigned arrows are named by their declarator route. An arrow
+            # itself has no declaration name; parameters/body are not names.
+            return None
         if self.language == "ruby" and node.type == "singleton_method":
             # Keep only the existing name kinds, from their actual native slot.
             name = node.child_by_field_name("name")
