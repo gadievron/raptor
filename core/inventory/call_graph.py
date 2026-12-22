@@ -2200,9 +2200,11 @@ class _JsCallGraph:
                     self._IDENT_NODE, self._PROP_IDENT_NODE,
                     "private_property_identifier",
                 ))
-                if m_name is not None:
+                quoted = (self._plain_quoted_method_name(c)
+                          if self._language == "javascript" else None)
+                if m_name is not None or quoted is not None:
                     methods.append((
-                        m_name.text.decode(),
+                        m_name.text.decode() if m_name is not None else quoted,
                         c.start_point[0] + 1,
                     ))
         self.graph.classes.append(ClassDef(
@@ -2400,6 +2402,24 @@ class _JsCallGraph:
     # Helpers
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _plain_quoted_method_name(node) -> str | None:
+        name = node.child_by_field_name("name")
+        if (name is None or name.type != "string" or name.has_error
+                or name.is_missing or len(name.text) > 258):
+            return None
+        pieces = name.named_children
+        raw = name.text
+        if (len(pieces) != 1 or pieces[0].type != "string_fragment"
+                or raw[:1] not in (b"'", b'"') or raw[-1:] != raw[:1]
+                or raw[1:-1] != pieces[0].text):
+            return None
+        value = raw[1:-1]
+        if (not value or value[0] not in b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$"
+                or any(c not in b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$0123456789" for c in value)):
+            return None
+        return value.decode("ascii")
+
     def _function_name(self, node) -> str | None:
         """Best-effort name extraction for a function-shape node.
 
@@ -2418,6 +2438,10 @@ class _JsCallGraph:
         # carry a real name. Arrow functions, function expressions,
         # and anonymous-function nodes don't — their first identifier
         # is a parameter.
+        if self._language == "javascript" and node.type == self._METHOD_DEF:
+            quoted = self._plain_quoted_method_name(node)
+            if quoted is not None:
+                return quoted
         named_kinds = (
             "function_declaration",
             "generator_function_declaration",

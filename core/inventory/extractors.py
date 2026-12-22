@@ -4411,7 +4411,29 @@ class TreeSitterExtractor:
 
         return visibility, class_name
 
+    @staticmethod
+    def _plain_quoted_method_name(node) -> str | None:
+        name = node.child_by_field_name("name")
+        if (name is None or name.type != "string" or name.has_error
+                or name.is_missing or len(name.text) > 258):
+            return None
+        pieces = name.named_children
+        raw = name.text
+        if (len(pieces) != 1 or pieces[0].type != "string_fragment"
+                or raw[:1] not in (b"'", b'"') or raw[-1:] != raw[:1]
+                or raw[1:-1] != pieces[0].text):
+            return None
+        value = raw[1:-1]
+        if (not value or value[0] not in b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$"
+                or any(c not in b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$0123456789" for c in value)):
+            return None
+        return value.decode("ascii")
+
     def _get_name(self, node) -> str | None:
+        if self.language == "javascript" and node.type == "method_definition":
+            quoted = self._plain_quoted_method_name(node)
+            if quoted is not None:
+                return quoted
         if self.language == "javascript" and node.type == "arrow_function":
             # Assigned arrows are named by their declarator route. An arrow
             # itself has no declaration name; parameters/body are not names.
