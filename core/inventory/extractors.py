@@ -2509,6 +2509,10 @@ class GenericExtractor:
         + r"[ \t]+(@[A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\([^)]{0,1000}\)[ \t]*$"
     )
 
+    # Optional C# tuple-return headers: a closed primitive type-list only,
+    # never a tuple expression/type binder or a replacement for the grammar.
+
+
     @classmethod
     def _escaped_csharp_methods(cls, content: str) -> list[FunctionInfo]:
         if (len(content) > cls._CS_ESCAPED_SOURCE_CAP or "@" not in content
@@ -2659,6 +2663,10 @@ class GenericExtractor:
                 seen.add(name)
 
         if str(_filepath).lower().endswith(".cs"):
+            for function in self._tuple_csharp_methods(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
             for function in self._escaped_csharp_methods(content):
                 if function.name not in seen:
                     functions.append(function)
