@@ -152,10 +152,11 @@ def literal_shell_view(content: str) -> ShellLiteralView:
 _POSIX_HEADER = re.compile(r"^[ \t]*([A-Za-z_][\w.-]*)[ \t]*\([ \t]*\)")
 _BASH_HEADER = re.compile(r"^[ \t]*function[ \t]+([A-Za-z_][\w.-]*)[ \t]*(?:\([ \t]*\))?")
 _BODY_NESTING_CAP = 4096
+_BODY_SCAN_LINE_CAP = 4000
 
 
 def shell_body_ends(
-    view: str, headers: list[tuple[int, int]],
+    view: str, headers: list[tuple[int, int]], *, original: str | None = None,
 ) -> tuple[dict[int, int | None], tuple[str, ...]]:
     """Match bodies beginning immediately after their own physical headers.
 
@@ -164,6 +165,9 @@ def shell_body_ends(
     are modelled. A later function's opening brace cannot supply a missing body.
     One shared event pass bounds work; it does not establish shell semantics.
     """
+    if original is not None and len(original) != len(view):
+        return ({header_line: None for header_line, _ in headers},
+                ("shell-source-view-mismatch",))
     brace_stack: list[tuple[int, int]] = []
     paren_stack: list[tuple[int, int]] = []
     closing: dict[int, int] = {}
@@ -173,7 +177,14 @@ def shell_body_ends(
     escaped = False
     comment = False
     case_epoch = 0
+    source_slashes = 0
+    source_quote_escaped = False
     for pos, character in enumerate(view):
+        previous_escaped_quote = source_quote_escaped
+        if original is not None:
+            raw = original[pos]
+            source_quote_escaped = raw in "\"'" and source_slashes % 2 == 1
+            source_slashes = source_slashes + 1 if raw == "\\" else 0
         if character == "\n":
             line += 1
             comment = False
@@ -203,6 +214,12 @@ def shell_body_ends(
             # Case patterns can contain ')' or '}' as literal tokens. Without
             # a command parser, every open body crossing them stays unknown.
             case_epoch += 1
+        elif (character in "{}" and original is not None
+              and previous_escaped_quote and pos >= 2
+              and view[pos - 2:pos] == "  "):
+            # The literal view proved and hid this escaped quote. An adjacent
+            # brace continues that ordinary word rather than opening a group.
+            continue
         elif character in "{(":
             if len(brace_stack) + len(paren_stack) >= _BODY_NESTING_CAP:
                 reasons.add("shell-body-nesting-limit")
@@ -231,6 +248,10 @@ def shell_body_ends(
             reasons.add("shell-function-body-unmodelled")
         else:
             result[header_line] = closing.get(pos)
+            if (result[header_line] is not None
+                    and result[header_line] > header_line + _BODY_SCAN_LINE_CAP):
+                result[header_line] = None
+                reasons.add("shell-function-scan-limit")
             if result[header_line] is None:
                 reasons.add("shell-function-body-unresolved")
     return result, tuple(sorted(reasons))

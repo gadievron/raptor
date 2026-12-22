@@ -2651,7 +2651,8 @@ class ShellExtractor:
             if match:
                 headers.append((i, match.group(1), offset + match.end()))
             offset += len(line) + 1
-        ends, body_reasons = shell_body_ends(view.text, [(i, end) for i, _, end in headers])
+        ends, body_reasons = shell_body_ends(
+            view.text, [(i, end) for i, _, end in headers], original=content)
         functions = [FunctionInfo(name=name, line_start=i + 1, line_end=ends[i],
                                   signature=f"{name}()") for i, name, _ in headers]
         return functions, tuple(sorted(set(view.reasons + body_reasons)))
