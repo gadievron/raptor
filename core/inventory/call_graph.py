@@ -2689,7 +2689,8 @@ class _JsCallGraph:
         # belongs to the FIELD's class, not the enclosing one — a
         # wrong tag makes the resolver drop the real caller edge.
         receiver_class: str | None = None
-        if (self._class_stack and not self._class_stack[-1].nested
+        if (self._class_stack and self._class_stack[-1] is not None
+                and not self._class_stack[-1].nested
                 and self._enclosing
                 and len(chain) == 2 and chain[0] == "this"):
             receiver_class = self._class_stack[-1].name
