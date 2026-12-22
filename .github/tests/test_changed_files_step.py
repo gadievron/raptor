@@ -10,17 +10,21 @@ and discard the list (→ full dispatch).
 Preflight now scopes from local Git history instead; its workflow and
 failure semantics are covered by scripts/tests/test_preflight_scope.py.
 These tests extract each step's ``run:`` script from the workflow
-YAML and execute it under bash against a stubbed ``gh``, so the
-guards are exercised as the shell code that actually ships.
+YAML and execute its shared producer command under bash against a
+stubbed ``gh``. Producer guards are also checked directly in
+scripts/tests/test_ci_changed_files.py; no API requests are made.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
+import shlex
 import stat
 import subprocess
+import sys
 import textwrap
 from pathlib import Path
 
@@ -28,14 +32,18 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
+spec = importlib.util.spec_from_file_location('changed_file_workflow_source', REPO_ROOT / '.github/scripts/ci_workflow_yaml.py')
+workflow_source = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(workflow_source)
+
 WORKFLOWS = {
     "tests.yml": REPO_ROOT / ".github/workflows/tests.yml",
     "codeql.yml": REPO_ROOT / ".github/workflows/codeql.yml",
 }
 
 pytestmark = pytest.mark.skipif(
-    shutil.which("bash") is None or shutil.which("jq") is None,
-    reason="needs bash and jq",
+    shutil.which("bash") is None,
+    reason="needs bash",
 )
 
 
@@ -214,3 +222,36 @@ class TestRenameCompanionsDontCountTowardCap:
         assert len(lines) == 400
         assert "core/pkg/old_0000.py" in lines
         assert "list=" in gh_output
+
+
+
+
+@pytest.mark.parametrize('workflow_name', sorted(WORKFLOWS))
+@pytest.mark.parametrize('layout', ['leading-comment', 'equivalent-options'])
+def test_changed_file_simulation_accepts_equivalent_strict_shell_layout(tmp_path, workflow_name, layout):
+    original = _extract_changed_files_run(WORKFLOWS[workflow_name])
+    if layout == 'leading-comment':
+        script = '# Explain the changed-file boundary.\n' + original
+    else:
+        script = original.replace('set -euo pipefail', 'set -e -u -o pipefail', 1)
+    fixture = tmp_path / 'owned-workflow.yml'
+    fixture.write_text('jobs:\n  owned:\n    steps:\n      - id: changed_files\n        run: |\n' + textwrap.indent(script, '          ') + '\n')
+    target, outputs = _run_step(tmp_path, fixture, _compare_response(3))
+    assert target.read_text().splitlines() == [f'core/pkg/file_{index:04d}.py' for index in range(3)]
+    assert 'list=' in outputs
+
+
+def test_changed_file_simulation_stops_before_later_success_after_failure(tmp_path):
+    sentinel = tmp_path / 'must-not-be-created'
+    fixture = tmp_path / 'owned-workflow.yml'
+    # Only shell builtins: this checks failure ordering, never a real producer
+    # or API. The producer name is a source-selection marker in this fixture.
+    script = '# .github/scripts/ci_changed_files.py\nfalse\nprintf continued > ' + shlex.quote(str(sentinel)) + '\n'
+    fixture.write_text('jobs:\n  owned:\n    steps:\n      - id: changed_files\n        run: |\n' + textwrap.indent(script, '          '))
+    with pytest.raises(AssertionError, match='step script failed'):
+        _run_step(tmp_path, fixture, {})
+    assert not sentinel.exists()
+
+
+
+
