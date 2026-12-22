@@ -102,7 +102,6 @@ def test_original_constant_name_resolution_retains_known_string_contract(known, 
     "'a'.isEmpty()", '"x".charAt(0).isEmpty()',
     '"😀".charAt(0).isEmpty()', 'true.isEmpty()',
     'String.isEmpty()',
-    '"x".equals("x")',
     '"x".toLowerCase(unknown)',
     '"I".toLowerCase()', '"i".toUpperCase()',
     '"x".substring(0) == "x"',
@@ -212,3 +211,9 @@ def test_original_grammar_exposes_at_least_one_whole_call_error_outside_argument
             call, lambda key, _depth: folder.TAINT_FREE if key == 'trusted' else folder.REFUSE,
             allow_taint_free=True,
         ) is folder.REFUSE
+
+
+def test_known_string_equals_capability_transition():
+    value = _fold('"x".equals("x")')
+    assert type(value) is bool
+    assert value is True
