@@ -1241,7 +1241,7 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
                "Objects": "java.util.Objects", "String": "java.lang.String",
                "Double": "java.lang.Double", "Character": "java.lang.Character",
                "URLEncoder": "java.net.URLEncoder", "Base64": "java.util.Base64",
-               "Pattern": "java.util.regex.Pattern", "Matcher": "java.util.regex.Matcher"}
+               "Pattern": "java.util.regex.Pattern", "Matcher": "java.util.regex.Matcher", "UUID": "java.util.UUID"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1664,6 +1664,37 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method == "toString" and obj.type == "method_invocation":
+        factory_name = obj.child_by_field_name("name")
+        factory_obj = obj.child_by_field_name("object")
+        factory_args = obj.child_by_field_name("arguments")
+        # Enter only on a proved standard UUID target. Otherwise preserve
+        # old String.toString / custom source-summary fallthrough exactly.
+        if (factory_name is not None and factory_name.text == b"fromString"
+                and factory_obj is not None and factory_args is not None
+                and _indexed_static_receiver_clear(
+                    obj, factory_obj, factory_args, ext, "UUID")):
+            if (node.has_error or args_node is None or args_node.has_error
+                    or any(arg.type not in {"line_comment", "block_comment"}
+                           for arg in args)):
+                return _REFUSE
+            inputs = [arg for arg in factory_args.named_children
+                      if arg.type not in {"line_comment", "block_comment"}]
+            if len(inputs) != 1 or inputs[0].type != "string_literal" or inputs[0].has_error:
+                return _REFUSE
+            raw = inputs[0].text
+            if (not isinstance(raw, bytes) or len(raw) != 38
+                    or raw[:1] != b'"' or raw[-1:] != b'"'):
+                return _REFUSE
+            text = raw[1:-1]
+            separators = {8, 13, 18, 23}
+            if any((byte != 45 if index in separators else
+                    byte not in b"0123456789abcdefABCDEF")
+                   for index, byte in enumerate(text)):
+                return _REFUSE
+            # Only canonical 8-4-4-4-12 syntax, no UUID object scalar.
+            # Output is always exactly 36 ASCII characters.
+            return text.decode("ascii").lower()
     if method in {"isNaN", "isInfinite", "isFinite"}:
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Double"):
             return _REFUSE
