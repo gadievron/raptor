@@ -17,6 +17,7 @@ _YAML_SPEC = importlib.util.spec_from_file_location('nightly_marker_workflow_sou
 _YAML = importlib.util.module_from_spec(_YAML_SPEC)
 _YAML_SPEC.loader.exec_module(_YAML)
 TEST_ROOTS = ["core", "packages", "engine", ".github/tests", ".github/scripts/tests"]
+CALLER_PANEL = "core/audit/tests/test_original_caller_panel_continuation_sdk.py"
 
 
 def _commands(step_id):
@@ -55,16 +56,22 @@ def _commands(step_id):
 
 
 def test_nightly_marker_phases_are_disjoint_and_complete(tmp_path):
-    slow, = _commands("slow_tests")
+    main, panel = _commands("slow_tests")
     first, retry = _commands("integration_tests")
     assert first == retry, "retry must keep the original collection boundary"
-    assert slow[1] == first[1] == TEST_ROOTS
-    assert slow[2] == first[2], "exclusions must agree across phases"
+    assert main[1] == first[1] == TEST_ROOTS
+    assert panel[1] == [CALLER_PANEL]
+    assert main[0] == panel[0] == "slow and not integration"
+    assert main[2] == first[2] | {"--ignore=" + CALLER_PANEL}
+    assert panel[2] == first[2]
+    original_slow = (main[0], TEST_ROOTS, first[2])
     (tmp_path / "pytest.ini").write_text(
         "[pytest]\nmarkers =\n    slow: slow case\n    integration: native case\n"
     )
-    for index, directory in enumerate(TEST_ROOTS):
-        path = tmp_path / directory / f"test_markers_{index}.py"
+    synthetic_paths = [directory + f"/test_markers_{index}.py"
+                       for index, directory in enumerate(TEST_ROOTS)] + [CALLER_PANEL]
+    for relative in synthetic_paths:
+        path = tmp_path / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             "import pytest\n"
@@ -78,24 +85,30 @@ def test_nightly_marker_phases_are_disjoint_and_complete(tmp_path):
     env = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTEST_ADDOPTS="")
     env.pop("PYTHONPATH", None)
     reports = []
-    for index, (marker, roots, _) in enumerate((slow, first)):
+    for index, (marker, roots, exclusions) in enumerate((original_slow, main, panel, first)):
         report = tmp_path / f"phase-{index}.xml"
         result = run_standalone_cli(
             [sys.executable, "-m", "pytest", "-q", "-m", marker, *roots,
-             f"--junitxml={report}"],
+             *sorted(exclusions), f"--junitxml={report}"],
             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30,
         )
         assert result.returncode == 0, result.stdout + result.stderr
         cases = list(ET.parse(report).iter("testcase"))
         assert not any(case.find("skipped") is not None for case in cases)
         reports.append({(case.get("classname"), case.get("name")) for case in cases})
-    assert reports[0].isdisjoint(reports[1]), "mixed-marker cases ran twice"
-    assert len(reports[0]) == len(TEST_ROOTS)
-    assert len(reports[1]) == 3 * len(TEST_ROOTS)
-    assert {name for _, name in reports[0]} == {"test_slow_only"}
-    assert {name for _, name in reports[1]} == {
+    baseline, main_cases, panel_cases, integration_cases = reports
+    assert main_cases.isdisjoint(panel_cases), "slow partitions overlap"
+    assert main_cases | panel_cases == baseline, "slow partitions lost original cases"
+    assert baseline.isdisjoint(integration_cases), "mixed-marker cases ran twice"
+    assert len(main_cases) == len(TEST_ROOTS)
+    assert len(panel_cases) == 1
+    assert len(baseline) == len(TEST_ROOTS) + 1
+    assert len(integration_cases) == 3 * (len(TEST_ROOTS) + 1)
+    assert {name for _, name in baseline} == {"test_slow_only"}
+    assert {name for _, name in integration_cases} == {
         "test_integration_only", "test_both", "test_both_class",
     }
+
 
 
 @pytest.mark.parametrize('variant,accepted', [('flow-jobs', True), ('renamed-labels', True), ('duplicate-step', False), ('missing-step', False), ('run-env-decoy', False)])
@@ -142,3 +155,25 @@ def test_owned_nightly_phase_owner_is_unique_actual_run(tmp_path, monkeypatch, v
         with pytest.raises((AssertionError, KeyError, ValueError, StopIteration)):
             commands = _commands('integration_tests')
             assert len(commands) == 2
+
+
+def test_slow_partition_runtime_and_single_aggregate_budget_contract():
+    text = (ROOT / ".github/workflows/nightly.yml").read_text()
+    slow = text.split("  slow-integration:\n", 1)[1].split("\n  slow-skip-budget:", 1)[0]
+    assert "fail-fast: false" in slow
+    assert "slow_partition: [main, caller-panel]" in slow
+    assert "RAPTOR_MAX_SESSION_SECONDS: '2700'" in slow
+    assert 'case "$SLOW_PARTITION" in' in slow
+    assert '*) echo "Unknown slow partition" >&2; exit 2 ;;' in slow
+    assert slow.count("matrix.slow_partition == 'main'") == 2
+    assert "nightly-slow-integration-results-${{ matrix.slow_partition }}" in slow
+    assert "slow-guards.json" in slow
+    aggregate = text.split("  slow-skip-budget:\n", 1)[1].split("\n  java-query-regressions:", 1)[0]
+    assert "needs: slow-integration" in aggregate
+    assert "always() && !cancelled() && needs.slow-integration.result != 'skipped'" in aggregate
+    assert '--lane nightly-slow --full' in aggregate
+    assert aggregate.count('--junit-xml ') == 2
+    assert 'slow-reports/main/slow.xml' in aggregate
+    assert 'slow-reports/caller-panel/slow.xml' in aggregate
+    assert 'pytest_retry_reports.py merge' not in aggregate
+

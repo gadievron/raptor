@@ -111,8 +111,8 @@
     ".github/tests/test_mode_help_prog_names.py": "25f8896df6bccdbe5a0b01c7529d5e6501197690ce9e1c6e90f2d6f934964188",
     ".github/tests/test_native_build_inventory.py": "0f26c2c34877fcd6814c3024c9dc9ad3b3eda4f4bbc75acf476d32b703b8c74e",
     ".github/tests/test_nightly_apt_window.py": "446a0783500ea0f7abe462713555f23a5a198e967780790b55299811a45553ad",
-    ".github/tests/test_nightly_marker_selection.py": "8aab8897eb1544f5adb048e27e6bf7ae9b3fd545d385ae99cc211bfb029ac2b4",
-    ".github/tests/test_nightly_semgrep_routing.py": "e4a0d4a972956bfb000cc7340bb76ff9e6e4eba3826ed61e9c83debcab70aca9",
+    ".github/tests/test_nightly_marker_selection.py": "bf7dbf167b2ac68773fb1e208b4cf4a7f099c37d16987b9a9f605c308c765ae7",
+    ".github/tests/test_nightly_semgrep_routing.py": "e0b151e0e9581b4d460508ace3654a68a76068190981fd6b70c4ecd8137054f0",
     ".github/tests/test_npm_license_reference.py": "cf8d3df8eb94638eabea99dd2252665d5ddfd3341a253e4f1e2381b531dd8b17",
     ".github/tests/test_prune_linux_extras.py": "0bcba877fc33fece64f0f348fe591f18139619ae9a2a9abfd34a63e9ff8ed2ee",
     ".github/tests/test_prune_windows_helpers.py": "e6dd60b0caa621eca0e9301092aade4608e0ccef7da0133001162b475c0094fb",
@@ -6660,7 +6660,7 @@
     {
       "path": ".github/tests/test_nightly_marker_selection.py",
       "scope": "test_nightly_marker_phases_are_disjoint_and_complete",
-      "signature": "19163c8ef32f576276b2fe67c2a7d6192ca4006ed73f20adcd59316c186be4ad",
+      "signature": "7dff33fc86cdc6b732a8e8abc31e0dfe55642b2a7d5400efd069af220f7e35b0",
       "count": 1,
       "contract": "standalone",
       "purpose": ".github/tests/test_nightly_marker_selection.py:test_nightly_marker_phases_are_disjoint_and_complete: Existing run_standalone_cli owns each miniature pytest process; fixture roots and reports are test-owned."

@@ -29,6 +29,8 @@ def _jobs():
         if match:
             current = match.group(1)
             jobs[current] = {"steps": []}
+        elif current is not None and line.startswith("    needs: "):
+            jobs[current]["needs"] = line.removeprefix("    needs: ")
         elif current is not None and line.startswith("    if: "):
             jobs[current]["if"] = line.removeprefix("    if: ")
     for step in parser.parse_steps(str(_WORKFLOW), text):
@@ -92,7 +94,12 @@ def _commands(job):
 ])
 def test_job_routing(event, suite, expected):
     jobs = _jobs()
-    assert {name for name, job in jobs.items() if _condition(job["if"], event, suite)} == expected
+    dependent = jobs['slow-skip-budget']
+    assert dependent['needs'] == 'slow-integration'
+    assert dependent['if'] == "${{ always() && !cancelled() && needs.slow-integration.result != 'skipped' }}"
+    assert {name for name, job in jobs.items()
+            if name != 'slow-skip-budget' and _condition(job["if"], event, suite)} == expected
+
 
 
 def test_engine_cases_are_excluded_from_both_broad_lanes_and_retry():
