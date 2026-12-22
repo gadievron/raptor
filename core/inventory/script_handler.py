@@ -65,9 +65,9 @@ SCRIPT_HANDLER_FIELD = "script_handler"
 # direction. PHP identifiers allow bytes 0x80-0xff; the class covers
 # the decoded Latin-1 range, and anything wider falls out of the
 # match — toward inclusion, like every unrecognised piece.
-# ``use``/``namespace`` stay prefix-anchored: their tails are
-# compile-time-only syntax (imports incl. function/const/group forms;
-# a namespace BLOCK's body classifies independently).
+# ``use`` stays prefix-anchored for compile-time import syntax. A
+# namespace block opener is peeled before matching: an inline body
+# in the same semicolon-delimited piece is not declaration syntax.
 #
 # The global arm's spelling is DETERMINISTIC on purpose — this file
 # parses scanned-repo PHP, so a hostile statement must cost linear
@@ -94,7 +94,7 @@ SCRIPT_HANDLER_FIELD = "script_handler"
 #     handler code — toward inclusion, a review slot spent, never a
 #     span written off.
 _PHP_WIRING_STMT_RE = re.compile(
-    r"^(?:use|namespace)\b"
+    r"^use\b"
     r"|^global\s+"
     r"\$[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*"
     r"(?:(?![\x85\xa0])\s\s*)?"
@@ -411,8 +411,69 @@ def classify_include_argument(arg: str) -> IncludeClassification:
         literal_stem=stem)
 
 
+def _php_namespace_body(stmt: str) -> str | None:
+    """Peel only a recognizable namespace declaration header.
+
+    Return an opaque inline body, an empty string for declaration-only
+    wiring, or None for runtime expressions/unsupported headers. This small
+    forward scan does not parse PHP bodies or infer namespace bindings.
+    """
+    size = len(stmt)
+
+    def skip_space_comments(pos: int) -> int | None:
+        while pos < size:
+            if stmt[pos].isspace():
+                pos += 1
+            elif stmt.startswith("/*", pos):
+                end = stmt.find("*/", pos + 2)
+                if end < 0:
+                    return None
+                pos = end + 2
+            else:
+                break
+        return pos
+
+    def identifier_start(char: str) -> bool:
+        return char == "_" or "a" <= char <= "z" or "A" <= char <= "Z" or ord(char) >= 128
+
+    pos = skip_space_comments(len("namespace"))
+    if pos is None or pos == size:
+        return None
+    if stmt[pos] == "{":
+        return stmt[pos + 1:].strip()
+    # A leading backslash is the namespace-relative expression operator,
+    # not a declaration name (namespace\dispatch(), namespace\VALUE).
+    while True:
+        if pos >= size or not identifier_start(stmt[pos]):
+            return None
+        pos += 1
+        while pos < size and (identifier_start(stmt[pos]) or "0" <= stmt[pos] <= "9"):
+            pos += 1
+        if pos < size and stmt[pos] == "\\":
+            pos += 1
+            continue
+        break
+    pos = skip_space_comments(pos)
+    if pos is None:
+        return None
+    if pos == size or stmt.startswith(("//", "#"), pos):
+        return ""
+    if stmt[pos] == "{":
+        return stmt[pos + 1:].strip()
+    return None
+
+
 def _php_wiring_statement(stmt: str) -> bool:
     """Whether one ``;``-delimited file-scope statement is wiring."""
+    if re.match(r"^namespace\b", stmt):
+        body = _php_namespace_body(stmt)
+        if body is None:
+            return False
+        stmt = body
+        if not stmt or stmt == "}" or stmt.startswith(("//", "#")):
+            return True
+        if stmt.startswith("/*") and stmt.find("*/", 2) == len(stmt) - 2:
+            return True  # whole remaining piece is one closed comment
     m = _PHP_INCLUDE_KEYWORD_RE.match(stmt)
     if m:
         # The include-literal decision is the shared classifier's —
