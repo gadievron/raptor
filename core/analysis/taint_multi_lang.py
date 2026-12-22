@@ -1033,7 +1033,9 @@ def _go_alias_statements(body: str) -> list[str] | None:
     return statements if len(statements) <= 128 else None
 
 
-def _go_value_origins(right: str, bindings: dict[str, set[int]]) -> list[set[int]] | None:
+def _go_value_origins(
+    right: str, bindings: dict[str, set[int]], *, literal_only: bool = False,
+) -> list[set[int]] | None:
     """Read an inert expression list against one pre-assignment environment."""
     group = _go_signature_group("(" + right + ")", 0, len(right) + 2)
     if group is None or group[0] != len(right) + 2:
@@ -1047,6 +1049,11 @@ def _go_value_origins(right: str, bindings: dict[str, set[int]]) -> list[set[int
     ]
     pending = []
     for value in values:
+        if literal_only and (
+            value in bindings
+            or not (value in ("true", "false", '""') or re.fullmatch(r"[0-9]+", value))
+        ):
+            return None
         if value in bindings:
             pending.append(set(bindings[value]))
         elif value in ("true", "false", "nil", '""') or re.fullmatch(r"[0-9]+", value):
@@ -1194,12 +1201,14 @@ def _extract_go_alias_flows(
                 break
             # A returned call may still have its original sink-argument hint;
             # never infer that its result is a raw passthrough.
-        declaration = statement.startswith("var ") or statement.startswith("var\t")
+        constant_declaration = statement.startswith("const ") or statement.startswith("const\t")
+        declaration = (constant_declaration or statement.startswith("var ")
+                       or statement.startswith("var\t"))
         if declaration:
             # Only initialized identifier declarations, optionally string,
             # share the copy rules. Grouped/complex types stay unsupported.
             match = re.fullmatch(
-                r"var\s+(\w+(?:\s*,\s*\w+)*)"
+                r"(?:var|const)\s+(\w+(?:\s*,\s*\w+)*)"
                 r"(?:\s+string)?\s*=\s*(.+)", statement,
             )
             if match is None:
@@ -1270,7 +1279,7 @@ def _extract_go_alias_flows(
             break
         if operator == ":=" and all(name in bindings or name == "_" for name in names):
             break
-        pending = _go_value_origins(right, bindings)
+        pending = _go_value_origins(right, bindings, literal_only=constant_declaration)
         if (pending is None or len(pending) != len(names)
                 or len(bindings) + len(names) > 128):
             break
