@@ -940,14 +940,20 @@ def findings_to_sarif(findings: list[dict[str, Any]]) -> dict[str, Any]:
     """
     conflicting_rules, conflicting_cwes = _finding_catalog_conflicts(findings)
 
-    runs_by_tool: dict[tuple[str, str | None], list] = {}
-    rules_by_tool: dict[tuple[str, str | None], dict[str, dict]] = {}
+    runs_by_tool: dict[tuple[str, str | None, str | None], list] = {}
+    rules_by_tool: dict[tuple[str, str | None, str | None], dict[str, dict]] = {}
 
     for f in findings:
         tool = f.get("tool") or "external"
         rule_id = f.get("rule_id") or "unknown"
         scope = _scope_fingerprint(f.get("rule_scope"))
-        group = (tool, scope if (tool, rule_id) in conflicting_rules else None)
+        # A run declares one column unit for every result. Flow coordinates
+        # do not carry the same primary-only unit proof, so retain their policy.
+        column_kind = f.get("columnKind")
+        frame = ("unicodeCodePoints"
+                 if type(column_kind) is str and column_kind == "unicodeCodePoints"
+                 and not f.get("has_dataflow") else None)
+        group = (tool, scope if (tool, rule_id) in conflicting_rules else None, frame)
         runs_by_tool.setdefault(group, [])
         rules_by_tool.setdefault(group, {})
 
@@ -1004,9 +1010,10 @@ def findings_to_sarif(findings: list[dict[str, Any]]) -> dict[str, Any]:
 
     return emit.document(
         [
-            emit.run(
-                group[0], list(rules_by_tool[group].values()), results,
-            )
+            {
+                **emit.run(group[0], list(rules_by_tool[group].values()), results),
+                **({"columnKind": group[2]} if group[2] is not None else {}),
+            }
             for group, results in runs_by_tool.items()
         ],
         schema_uri=emit.SCHEMA_URI_SCHEMASTORE,
