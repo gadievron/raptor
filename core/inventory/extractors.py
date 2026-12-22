@@ -2609,6 +2609,10 @@ class PerlExtractor:
             name = m.group(1)
             # Forward declarations (``sub name;``) carry no body.
             rest = line[m.end():].lstrip()
+            # A spaced package separator continues this ordinary declaration's
+            # name; it must not mint a shorter physical subroutine identity.
+            if i + 1 not in lexical_rows and rest.startswith('::'):
+                continue
             if i + 1 not in lexical_rows and rest.startswith(';'):
                 continue
             functions.append(FunctionInfo(

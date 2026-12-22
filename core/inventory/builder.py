@@ -124,7 +124,7 @@ logger = logging.getLogger(__name__)
 # Gen53 refreshes JS plain quoted method declaration and caller identities.
 # Manual namespace for the reconciled ad000c6/CI79 producer bundle.
 # This invalidates parsed-entry reuse; it is not an implementation-byte digest.
-_EXTRACTOR_GENERATION = "source-java-member-headers-v3;literal-name-currency-mark-v1;java-qualified-throws-v1;lua-local-declarations-v1;perl-lexical-sub-declarations-v1"
+_EXTRACTOR_GENERATION = "source-java-member-headers-v3;literal-name-currency-mark-v1;java-qualified-throws-v1;lua-local-declarations-v1;perl-lexical-sub-declarations-v1;perl-qualified-name-boundary-v1"
 
 def _extract_python_dunder_all(content: str) -> list[str] | None:
     """Return the list of names declared in module-level ``__all__``, or
