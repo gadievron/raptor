@@ -12,10 +12,10 @@ import runtime_universe as runtime
 
 
 def plan(repo: Path, changed: list[str] | None) -> dict[str, bool]:
-    full = {"env_docs_run": True, "redos_run": True, "canonical_json_run": True}
+    full = {"env_docs_run": True, "redos_run": True, "canonical_json_run": True, "pipeline_run": True}
     if changed is None:
         return full
-    env_run = redos_run = canonical_run = False
+    env_run = redos_run = canonical_run = pipeline_run = False
     env_roots = {*env_docs.PY_ROOTS, *env_docs.BASH_ROOTS}
     excluded = runtime.EXCLUDED_PARTS | {runtime.DEV_SCRIPTS_PART}
     for name in changed:
@@ -35,6 +35,10 @@ def plan(repo: Path, changed: list[str] | None) -> dict[str, bool]:
                 or path.name.startswith("requirements")):
             return full
         root_python = len(parts) == 1 and path.suffix == ".py"
+        # Workflow/action source and the shared CI reader/default baseline live
+        # under .github (handled above). Root Python can affect startup; other
+        # known runtime/docs files are not inputs to this standalone CI reader.
+        pipeline_run |= root_python
         env_run |= (
             root_python
             or name in {"docs/environment.md", "core/llm/model_brokers/registry.json"}
@@ -54,7 +58,7 @@ def plan(repo: Path, changed: list[str] | None) -> dict[str, bool]:
             root_python or parts[:2] == ("core", "testing")
             or (runtime_path and not runtime._is_excluded(parts, excluded))
         )
-    return {"env_docs_run": env_run, "redos_run": redos_run, "canonical_json_run": canonical_run}
+    return {"env_docs_run": env_run, "redos_run": redos_run, "canonical_json_run": canonical_run, "pipeline_run": pipeline_run}
 
 
 def main() -> int:

@@ -56,7 +56,7 @@ def write(repo, name):
 ])
 def test_input_families(tmp_path, name, env, redos):
     result = scope.plan(tmp_path, [write(tmp_path, name)])
-    assert result == {'env_docs_run': env, 'redos_run': redos}
+    assert {key: value for key, value in result.items() if key not in ('canonical_json_run', 'pipeline_run')} == {'env_docs_run': env, 'redos_run': redos}
 
 
 
@@ -91,7 +91,7 @@ def test_roots_are_derived_and_support_nested_prefixes(tmp_path, monkeypatch, wh
     else:
         monkeypatch.setattr(scope.runtime, 'RUNTIME_ROOTS', ('new/nested',))
     result = scope.plan(tmp_path, [write(tmp_path, 'new/nested/reader.py')])
-    assert result == {'env_docs_run': which == 'env', 'redos_run': which == 'redos'}
+    assert {key: value for key, value in result.items() if key not in ('canonical_json_run', 'pipeline_run')} == {'env_docs_run': which == 'env', 'redos_run': which == 'redos'}
 
 
 
@@ -125,7 +125,7 @@ def test_event_diff_and_output_append(tmp_path, monkeypatch, event):
     monkeypatch.setattr(scope, 'changed_paths', changes)
     assert scope.main() == 0
     assert calls == [(tmp_path.resolve(), 'a' * 40)]
-    assert output.read_text() == 'previous=value\nenv_docs_run=false\nredos_run=false\n'
+    assert output.read_text() == 'previous=value\nenv_docs_run=false\nredos_run=false\ncanonical_json_run=false\npipeline_run=false\n'
 
 
 
@@ -136,7 +136,7 @@ def test_deliberate_and_unrecognised_runs_keep_full_checks(tmp_path, monkeypatch
     monkeypatch.setenv('GITHUB_OUTPUT', str(tmp_path / 'outputs'))
     monkeypatch.setattr(scope, 'changed_paths', lambda *args: pytest.fail('must not scope deliberate full runs'))
     assert scope.main() == 0
-    assert (tmp_path / 'outputs').read_text() == 'env_docs_run=true\nredos_run=true\n'
+    assert (tmp_path / 'outputs').read_text() == 'env_docs_run=true\nredos_run=true\ncanonical_json_run=true\npipeline_run=true\n'
 
 
 
@@ -153,7 +153,9 @@ def test_real_git_uses_full_push_range_and_both_rename_paths(tmp_path):
     git_run(repo, 'commit', '-qam', 'docs edit')
     changes = scope.changed_paths(repo, base)
     assert 'core/reader.py' in changes
-    assert all(scope.plan(repo, changes).values())
+    selected = scope.plan(repo, changes)
+    assert all(selected[key] for key in ('env_docs_run', 'redos_run', 'canonical_json_run'))
+    assert selected['pipeline_run'] is False
     (repo / 'docs').mkdir()
     git_run(repo, 'mv', 'core/reader.py', 'docs/moved.txt')
     git_run(repo, 'commit', '-qam', 'rename')
@@ -307,12 +309,47 @@ def test_canonical_gate_metadata_keeps_the_scan(tmp_path, name):
     assert scope.plan(tmp_path, [write(tmp_path, name)]).get('canonical_json_run', True) is True
 
 
+@pytest.mark.parametrize('name', ['README.md', 'docs/guide.md', 'core/reader.py',
+                                 'packages/p/reader.py', 'core/scripts/verify.py', 'libexec/owned'])
+def test_known_nonpipeline_inputs_skip_pipeline_and_its_setup(tmp_path, name):
+    assert Path(scope.__file__).resolve() == (SCRIPTS / 'repo_invariant_scope.py').resolve()
+    assert Path(scope.plan.__code__.co_filename).resolve() == Path(scope.__file__).resolve()
+    # Absent output retains execution, just like the workflow's != false guard.
+    assert scope.plan(tmp_path, [write(tmp_path, name)]).get('pipeline_run', True) is False
 
 
+@pytest.mark.parametrize('name', ['.github/workflows/owned.yml', '.github/actions/owned/action.yml',
+                                 '.github/scripts/check_workflow_pipefail.py', '.github/scripts/ci_workflow_yaml.py',
+                                 '.github/scripts/ci_tool_requirement.py', 'pyproject.toml', 'uv.lock',
+                                 'requirements-ci.txt', 'conftest.py', 'sitecustomize.py'])
+def test_pipeline_metadata_and_startup_inputs_keep_execution(tmp_path, name):
+    assert scope.plan(tmp_path, [write(tmp_path, name)]).get('pipeline_run', True) is True
 
 
+def test_pipeline_scope_covers_both_actual_scanned_source_families(tmp_path):
+    workflow = tmp_path / '.github/workflows/owned.yml'
+    action = tmp_path / '.github/actions/owned/action.yml'
+    workflow.parent.mkdir(parents=True)
+    action.parent.mkdir(parents=True)
+    workflow.write_text('jobs: {owned: {steps: [{name: Owned, run: "false | true"}]}}')
+    action.write_text('runs: {using: composite, steps: [{name: Owned, shell: sh, run: "false | true"}]}')
+    spec = importlib.util.spec_from_file_location('owned_pipeline_input_gate', SCRIPTS / 'check_workflow_pipefail.py')
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    findings = gate.scan_tree(tmp_path)  # Source detection only, no shell execution.
+    assert {item.key for item in findings} == {'owned.yml::owned::Owned', 'actions/owned/action.yml::runs::Owned'}
+    for path in (workflow, action):
+        assert scope.plan(tmp_path, [path.relative_to(tmp_path).as_posix()]).get('pipeline_run', True) is True
 
 
+@pytest.mark.parametrize('changed', [None, ['deleted.md'], ['../escape.md'], ['/absolute.md']])
+def test_pipeline_uncertainty_never_publishes_a_skip(tmp_path, changed):
+    assert scope.plan(tmp_path, changed).get('pipeline_run', True) is True
 
 
+def test_mixed_runtime_and_docs_keep_original_censuses_without_pipeline(tmp_path):
+    changed = [write(tmp_path, 'core/reader.py'), write(tmp_path, 'README.md')]
+    assert scope.plan(tmp_path, changed) == {
+        'env_docs_run': True, 'redos_run': True, 'canonical_json_run': True, 'pipeline_run': False,
+    }
 
