@@ -11,9 +11,10 @@ import ast
 import logging
 import os
 import re
+import tokenize
 import warnings
 from dataclasses import dataclass, field
-from io import BytesIO, TextIOWrapper
+from io import BytesIO, StringIO, TextIOWrapper
 from pathlib import Path
 from typing import Dict, List, Sequence
 
@@ -227,7 +228,7 @@ def discover_tests(
             targets = _infer_target_functions(
                 test_func_name, test_body, suffix,
             )
-            assertions = _extract_assertions(test_body)
+            assertions = _extract_assertions(test_body, file_suffix=suffix)
 
             for target_fn in targets:
                 tc = TestCase(
@@ -280,7 +281,7 @@ def _test_tree_fingerprint(target: Path) -> str:
     def _items():
         # Owned model identity: file bytes alone cannot invalidate mappings
         # produced by the former next-test-header Python body heuristic.
-        yield "<test-discovery-model>", b"python-function-spans-v1"
+        yield "<test-discovery-model>", b"python-function-spans-code-assertions-v2"
         for f in test_files:
             try:
                 yield str(f.relative_to(target)), read_bytes_gated(
@@ -649,11 +650,54 @@ def _infer_target_functions(
     return targets
 
 
-def _extract_assertions(body: str) -> List[str]:
+def _python_assertion_noncode_spans(body: str) -> List[tuple[int, int]] | None:
+    """Closed token spans for literal/comment text in one bounded Python body.
+
+    This is statement-text ownership only, not pytest collection, binding or
+    execution proof. Unknown/truncated token streams retain the legacy view.
+    Public discovery has normalised newlines and bounded bodies at 5000 chars.
+    """
+    if len(body) > 5000 or "\r" in body:
+        return None
+    starts = [0]
+    for match in re.finditer("\n", body):
+        starts.append(match.end())
+    spans = []
+    try:
+        for part in tokenize.generate_tokens(StringIO(body).readline):
+            if part.type == tokenize.ERRORTOKEN:
+                return None  # incomplete lexical ownership retains whole legacy view
+            if tokenize.tok_name.get(part.type) not in {
+                "STRING", "FSTRING_MIDDLE", "TSTRING_MIDDLE", "COMMENT",
+            }:
+                continue
+            first_row, first_col = part.start
+            last_row, last_col = part.end
+            if not (1 <= first_row <= last_row <= len(starts)):
+                return None
+            first = starts[first_row - 1] + first_col
+            last = starts[last_row - 1] + last_col
+            if not 0 <= first <= last <= len(body):
+                return None
+            spans.append((first, last))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return None
+    return spans
+
+
+def _extract_assertions(body: str, *, file_suffix: str = "") -> List[str]:
     """Extract assertion statements from a test body."""
     assertions = []
+    noncode = _python_assertion_noncode_spans(body) if file_suffix == ".py" else None
 
     for match in _ASSERT_PATTERN.finditer(body):
+        if noncode is not None:
+            # Match starts include indentation; compare its first non-layout
+            # character with lexical spans, retaining the original line text.
+            text = match.group(0)
+            first = match.start() + len(text) - len(text.lstrip())
+            if any(start <= first < end for start, end in noncode):
+                continue
         assertion_text = match.group(0).strip()
         assertion_text = assertion_text[:120]
         assertions.append(assertion_text)
