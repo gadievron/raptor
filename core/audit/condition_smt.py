@@ -4868,8 +4868,13 @@ _PARSED_INT_ASSIGN_RES: tuple[re.Pattern, ...] = (
 # establishes no bound, so it does not discharge the width contract (a
 # directive value can pass ``n == 0`` and still overflow the consumer's
 # 32-bit storage).
+# Match whole ordering tokens, never fragments of shifts, compound
+# assignments, or member arrows. The trailing boundary also prevents
+# backtracking from <=/>= to a bare operator inside a longer token.
+_PARSED_INT_ORDER_OP = r"(?<![<>=!-])(?:<=|>=|<|>)(?![<>=])"
 _PARSED_INT_COMPARE_TEMPLATE = (
-    r"\b{var}\b\s*[<>]=?|[<>]=?\s*\b{var}\b"
+    r"\b{var}\b\s*" + _PARSED_INT_ORDER_OP
+    + "|" + _PARSED_INT_ORDER_OP + r"\s*\b{var}\b"
 )
 
 # Name run bounded — same boundary-fill rationale as the call
