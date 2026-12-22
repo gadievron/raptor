@@ -281,7 +281,7 @@ def _test_tree_fingerprint(target: Path) -> str:
     def _items():
         # Owned model identity: file bytes alone cannot invalidate mappings
         # produced by the former next-test-header Python body heuristic.
-        yield "<test-discovery-model>", b"python-function-spans-code-assertions-name-boundaries-v3"
+        yield "<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4"
         for f in test_files:
             try:
                 yield str(f.relative_to(target)), read_bytes_gated(
@@ -612,8 +612,14 @@ def _infer_target_functions(
     # unanchored scan restarts inside every identifier suffix —
     # quadratic on a long token — and the dropped mid-word starts
     # were never real callee names.
-    calls = re.findall(r"\b(\w{2,})\s*\(", test_body)
-    for call in calls:
+    noncode = (_python_assertion_noncode_spans(test_body)
+               if file_suffix == ".py" else None)
+    calls = re.finditer(r"\b(\w{2,})\s*\(", test_body)
+    for match in calls:
+        if noncode is not None and any(
+                start <= match.start(1) < end for start, end in noncode):
+            continue
+        call = match.group(1)
         if (
             call != test_name  # the definition line matches too
             and not call.startswith("test_")
