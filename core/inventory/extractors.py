@@ -308,9 +308,10 @@ class PythonExtractor:
             elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 functions.append(
                     self._extract_function(child, class_name, class_attributes))
-                # Walk into nested functions/classes
-                self._walk(child, functions, class_name=class_name,
-                           class_attributes=class_attributes)
+                # A callable body does not define members of its enclosing
+                # class. A nested ClassDef establishes its own owner below.
+                self._walk(child, functions, class_name=None,
+                           class_attributes=())
             else:
                 # Descend into compound statements (if / try / with /
                 # for / while / match) so functions nested inside them
