@@ -192,7 +192,10 @@ def _check_npm(manifests, root):
             continue
         if not isinstance(data, dict):
             continue
-        has_lib = any(k in data for k in
+        # A JSON null does not declare an entry surface. Preserve the
+        # existing non-null hint policy; this is not an exports resolver or
+        # proof of default files, reachable entries, or manifest validity.
+        has_lib = any(k in data and data[k] is not None for k in
                       ("main", "module", "exports", "types", "typings"))
         has_bin = bool(data.get("bin"))
         rel = _rel(p, root)
