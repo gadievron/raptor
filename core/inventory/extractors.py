@@ -461,6 +461,47 @@ class JavaScriptExtractor:
         "void", "while", "with", "yield",
     })
 
+    _COMMENT_DECLARATION = re.compile(
+        r'^[ \t]*(?:(export)[ \t]+)?(?:async[ \t]+)?function[ \t]+'
+        r'(?:\*[ \t]*)?([A-Za-z_$][A-Za-z0-9_$]{0,127})[ \t]*\('
+        r'([ \t]*(?:[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*'
+        r'(?:,[ \t]*[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*)*)?)'
+        r'\)[ \t]*\{'
+    )
+
+    @classmethod
+    def _comment_declarations(cls, content: str) -> list[tuple[int, str, bool]]:
+        """Optional closed comment-token layout, retaining physical rows.
+
+        This is not a JS lexer. Quotes, templates, escapes, type/JSX angles
+        and all noncomment slashes decline this route before new rows exist.
+        The existing offset mask is used only for ASCII comments here.
+        """
+        if (len(content) > 65536 or any(ch in content for ch in "\"'`\\<>")
+                or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None or '/' in masked or any(
+                line.lstrip(' \t').startswith('#') for line in masked.split('\n')):
+            return []
+        result = []
+        for at, (raw, line) in enumerate(zip(content.split('\n'), masked.split('\n')), 1):
+            if len(line) > cls._MAX_JS_LINE:
+                return []
+            match = cls._COMMENT_DECLARATION.match(line)
+            if match is None or '/*' not in raw[:match.end()]:
+                continue
+            name = match.group(2)
+            params = [part.strip(' \t') for part in match.group(3).split(',')
+                      if part.strip(' \t')]
+            if (name in cls._GENERATOR_RESERVED or len(match.group(3)) > 1000
+                    or len(params) > 32 or len(params) != len(set(params))
+                    or any(part in cls._GENERATOR_RESERVED for part in params)
+                    or raw[match.start(2):match.end(2)] != name):
+                continue
+            result.append((at, name, match.group(1) is not None))
+        return result
+
     class _CodeEvents(list):
         """Existing events plus private start-of-line lexical admission."""
 
@@ -757,6 +798,7 @@ class JavaScriptExtractor:
         generator_subset = single_arrow_subset and len(content) <= 64 * 1024 and "\\u" not in content
         generator_candidates = []
         single_candidates = []
+        comment_candidates = self._comment_declarations(content)
         for i, line in enumerate(lines, 1):
             if len(line) > self._MAX_JS_LINE:
                 continue
@@ -795,14 +837,14 @@ class JavaScriptExtractor:
 
         # Cheap bounded header discovery precedes the lexical pass. A file
         # with no admitted headers must not allocate events from rejected text.
-        if not functions and not single_candidates and not generator_candidates:
+        if not functions and not single_candidates and not generator_candidates and not comment_candidates:
             return functions
         events = self._scan_events(lines)
         code_lines = getattr(events, 'code_lines', frozenset())
         by_line = {item.line_start: [item] for item in functions}
         # Legacy captures and their seen-name choices are authoritative;
         # adding this capability must not replace an inner/property function.
-        for at, name, exported in single_candidates + generator_candidates:
+        for at, name, exported in single_candidates + generator_candidates + comment_candidates:
             if (at - 1 not in code_lines or name in seen
                     or name in ('if', 'for', 'while', 'switch', 'catch')):
                 continue
