@@ -5092,7 +5092,47 @@ class _RubyCallGraph:
         for c in node.children:
             yield c
 
+    def _explicit_call_receiver(self, node):
+        """Actual receiver/name children around an explicit call operator.
+
+        Unsupported expression receivers supply no representable chain; they
+        must not turn the following method identifier into a bare callee.
+        No type inference or synthetic receiver name is introduced.
+        """
+        receiver = None
+        operator_seen = False
+        for child in node.children:
+            if child.type == self._ARG_LIST:
+                break
+            if (child.type in (".", "&.", "::")
+                    or (child.end_byte - child.start_byte <= 2
+                        and child.text in (b".", b"&.", b"::"))):
+                operator_seen = True
+                continue
+            if not child.is_named or child.type == "comment":
+                continue
+            if operator_seen:
+                return receiver, child
+            receiver = child
+        return (receiver, None) if operator_seen else (None, None)
+
     def _handle_call(self, node) -> None:
+        explicit, explicit_method = self._explicit_call_receiver(node)
+        explicit_chain = self._chain_from_node(explicit) if explicit is not None else []
+        if explicit is not None and (
+                explicit_method is None
+                or explicit_method.type not in (self._IDENT, self._CONSTANT)
+                or not explicit_chain):
+            # Keep potential metaprogramming evidence even when the ordinary
+            # call receiver cannot be represented. Never invent a bare require.
+            method_name = explicit_method.text.decode() if explicit_method is not None else ""
+            if method_name in self._REFLECT_NAMES:
+                self.graph.indirection.add(INDIRECTION_REFLECT)
+            if method_name in self._CONST_GET_NAMES:
+                self.graph.indirection.add(INDIRECTION_IMPORTLIB)
+            if method_name in self._EVAL_NAMES:
+                self.graph.indirection.add(INDIRECTION_EVAL)
+            return
         # ``call`` shape: receiver + . + method + arguments
         receiver = None
         method = None
@@ -5144,12 +5184,14 @@ class _RubyCallGraph:
         # Method-found branch: ``Foo.bar(...)`` / ``inst.method(...)``.
         if method is None:
             return
-        receiver_chain = (
-            self._chain_from_node(receiver) if receiver else []
-        )
+        receiver_chain = (explicit_chain if explicit is not None else
+                          self._chain_from_node(receiver) if receiver else [])
         method_name = method.text.decode()
         chain = receiver_chain + [method_name]
-        self._record(node, chain)
+        if receiver is None or receiver_chain:
+            self._record(node, chain)
+        # A nested unsupported receiver must not collapse to a bare method;
+        # the indirection flags below still describe its actual call spelling.
         if method_name in self._REFLECT_NAMES:
             self.graph.indirection.add(INDIRECTION_REFLECT)
         if method_name in self._CONST_GET_NAMES:
@@ -5196,6 +5238,16 @@ class _RubyCallGraph:
         return []
 
     def _chain_from_call(self, node) -> list[str]:
+        explicit, method_node = self._explicit_call_receiver(node)
+        if explicit is not None:
+            if method_node is None or method_node.type not in (self._IDENT, self._CONSTANT):
+                return []
+            receiver_chain = self._chain_from_node(explicit)
+            if not receiver_chain:
+                return []
+            # Reuse the one recursively computed receiver chain. Rewalking it
+            # in the legacy tail would double work at every nested call.
+            return receiver_chain + [method_node.text.decode()]
         receiver = None
         method = None
         for c in node.children:
