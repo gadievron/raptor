@@ -28,58 +28,58 @@
     ".github/scripts/dockerhub_scope.py": "ffeaa6afb59cbbc5a3975af92476278ec7af51448570219532a48761d49fa074",
     ".github/scripts/prepare_sbom.py": "8641b72b402627da862bf9bcc7ecb7b0e5093cb6a0297108bedf506a8d4daae2",
     ".github/scripts/pytest_session_watchdog.py": "cc80139e3ba0a0ef086eb0640ee43ed79f00ad040e7e2f0bda178d92e498a3ea",
-    ".github/scripts/retry_macos_allocation.py": "3f1952152ca21e688982311b446dfbcbf6fac4e093e159196ca767edfad249a4",
+    ".github/scripts/retry_macos_allocation.py": "395141fba521bd376f73d571923b01d7a4d67075ed5dae86ee05dcd2a51afe1f",
     ".github/scripts/review_partition_closure.py": "25e7682810b7583c1c02512f6a44fc3d2308e40d66132ab991b9c88f5dac0e08",
-    ".github/scripts/ruff_scope.py": "544e8fdf32fa96916f5884adfa72ade8f75e4433e364602a9dc6de2955f31e0f",
+    ".github/scripts/ruff_scope.py": "1600e56689b6d0ec5b1e0bb7891324a7f31f09d57828b880506ddfbc4e8dbbae",
     ".github/scripts/run_sandbox_wrapper_tests.py": "34297c3521d2e73e27de6fc1d7926b8e972fcdacfdf26cabd0ca6a991c19b9a8",
-    ".github/scripts/sandbox_wrapper_scope.py": "9768b875c1e3ddd9760a921031b84c3aad1a033bbd1a08f3c4e94d0c62d0f145",
-    ".github/scripts/test_impact.py": "9e3b7b20a19b6e2d5ab604a11e588751fc77ecba82338d7825713af34913adbe",
+    ".github/scripts/sandbox_wrapper_scope.py": "32710a69b86a9b3497a3c2e822a70c7e961b788c4e0f5c23b122f4fb121025f2",
+    ".github/scripts/test_impact.py": "3f845abe7cf7196b99907d9ce45bebab4f48a4a522e141c48b7511f2b1843018",
     ".github/scripts/tests/test_ast_census.py": "ad139b3ff37e7c8bc692d05b2ca4b2134232383743eaa28f67dbea87b8e25207",
     ".github/scripts/tests/test_check_canonical_json.py": "32063bf1594c28340697542e2cb12db9e6c925ee07354439c5a834f459d43961",
-    ".github/scripts/tests/test_check_command_metadata.py": "775521dfda18110cfee93f781bb4e2ebec21d775c49b6b2355aa8687f513fd82",
-    ".github/scripts/tests/test_check_env_docs.py": "9848de229fc002ed1116aa8462337e01a0c256de35c38a1eea488d041f1acb5c",
+    ".github/scripts/tests/test_check_command_metadata.py": "42c1729a52932ba245306c10a02f53bbdd969b40d950f7a2dbeb385af2a9463d",
+    ".github/scripts/tests/test_check_env_docs.py": "bd7fc47ce74554ae941053ad21bb888f50b3403b383649ee774d2d632ace74f8",
     ".github/scripts/tests/test_check_launch_contracts.py": "1d526f36695131dc5087ae593d593b1b427be885e8e715bcb6298c978cfb4b76",
     ".github/scripts/tests/test_check_miswiring_detector.py": "b95169318ed459412ea6ea1a08e12caab5883b7c86c5c4a2671c6a46b19768d7",
     ".github/scripts/tests/test_check_mypy_universe.py": "b2fcc7e8fb4e0a5c3eb386e8a34dbe956bd2cdba90724201f034e7313a17dc66",
-    ".github/scripts/tests/test_check_optional_dep_imports.py": "76c42574ad38002b6d7f77212880723a94dfd6cf7d9ccd36c23cbb9ca2e2b291",
+    ".github/scripts/tests/test_check_optional_dep_imports.py": "cd22813065840222b5aecec9c1d62f54b07d5cbb697108684d7e5231b46d248d",
     ".github/scripts/tests/test_check_reporting_commands.py": "d42629f9ab3d85937bf1f2379446eec1e1639c03a4b856ccefbbe36c84d0396d",
     ".github/scripts/tests/test_check_scripts_isolation.py": "28aa8d52526a8f42b200de25f9a46b0fd71b0e2ca2261ff6f1bbeeb7f4679f17",
-    ".github/scripts/tests/test_check_skip_budget.py": "3304a40453b55d95ef549246640016a73a28a8da05d6ceaea049aa05b21ae332",
+    ".github/scripts/tests/test_check_skip_budget.py": "17a8288ac5ce5b94b1abdbbfa3339d99da6a106ea6e64c47fa153b638783f5bd",
     ".github/scripts/tests/test_check_transcript_seam.py": "97a681a1bc1373209bc7645afc0539b0856af143e05d665d053c65a0cd50bf1a",
-    ".github/scripts/tests/test_check_vocab_lists.py": "897c4abe0e1f7f0586c56e6ca837fe215317b7c6570f013278cedccd0a045e12",
-    ".github/scripts/tests/test_check_workflow_pipefail.py": "110acff4819429c3740e9c65456b31a832d64f10cf36eb58aff2d485779cfb64",
-    ".github/scripts/tests/test_ci_cache_key.py": "e84d882213b1a41442e9df059d8185004a156170ecb7df12c11c6209880dccdf",
+    ".github/scripts/tests/test_check_vocab_lists.py": "2f6a36c8668049f357218205d1314d577dd9afe7724a1ba315e59475ccd2f3dc",
+    ".github/scripts/tests/test_check_workflow_pipefail.py": "086d7ec71f0438790dcb0bbfc0f0b8e5d473e59839f3ffa5d18124470269e9aa",
+    ".github/scripts/tests/test_ci_cache_key.py": "7d2e7e38db41f07370933a98d2fff62a0bd63f3474d0ece1dea9f907beb0928a",
     ".github/scripts/tests/test_ci_publish_scope.py": "56b701a787ccef8d44bc84cfce05f8f3fe42517fcb1aebc3013901c76b2e0301",
     ".github/scripts/tests/test_ci_push_base.py": "7bb71bca602e7626ae2b0b8f2535a02d73ee508708adfaeb7aba85661c7ad891",
     ".github/scripts/tests/test_compile_checked_bytecode.py": "d82fa182984cc3f175a4360b7451fdd8ada02823edf9e424309e427622afdd93",
     ".github/scripts/tests/test_contact_gate.py": "b2ca9148aabf1b11987e01b9f614b76e760a8e9fb374bd77610cf1538c342fed",
     ".github/scripts/tests/test_corpus_label_scope.py": "fd265b72229097eae790b062fc7bf6aa8d03e90adde5784d56d6cba0d86cb07c",
     ".github/scripts/tests/test_hide_modules.py": "1c0c11d28941c03ec0f6c0e24cc28e8cbd4e434e5e07d3784e7c2e946811cc03",
-    ".github/scripts/tests/test_macos_test_scope.py": "2076d1a9ab51b848c0acebeaa995ce07f888bdca94511f84b695bd992e76956d",
-    ".github/scripts/tests/test_preflight_scope.py": "0bed18f8bb8817ff0be7c05d25f106d5d7b5c6216ca872ca78c4add3bfdb7ae1",
-    ".github/scripts/tests/test_pytest_retry_reports.py": "1d3c13322aaf36476c039d54a08cfa9a20bf490fbd7724a020af7df2977a83d3",
+    ".github/scripts/tests/test_macos_test_scope.py": "36f0bef7bb8352fc46d0d28b8ed2226a297d1972e414556dee54bc0a0c53f609",
+    ".github/scripts/tests/test_preflight_scope.py": "49659c6ed0a953c17abf2fbb7d7a03552251c6dedcb9809a8c5032269bd66720",
+    ".github/scripts/tests/test_pytest_retry_reports.py": "ae6b35d3452e053e831ee67bd9470f56c1b9277a546a3a72d8e0e73bccf272aa",
     ".github/scripts/tests/test_render_pr_body_block.py": "a2e7a9a3cfffc392ec8d19bfa8b48fcd290bab1e7503d3cff7649c599df6c9c8",
-    ".github/scripts/tests/test_repo_invariant_scope.py": "9a85c515eca543069f45b17e08d990a6062814defe481fe8d97d07dde3468a4b",
-    ".github/scripts/tests/test_ruff_scope.py": "686e1b39cb745d7fdb37c4e34d50ba686105a574cfdc6f707e0fe29ece0b1551",
-    ".github/scripts/tests/test_sandbox_wrapper_scope.py": "172fdcb044d5ad954bfbc0fa96bdd42dfa7deeda6d1cc64948e063e738c6917e",
+    ".github/scripts/tests/test_repo_invariant_scope.py": "a50f8d25c591c3e0554244e7647750f586b4fa65dc434e020340b15d02d56475",
+    ".github/scripts/tests/test_ruff_scope.py": "e044174dca085332a2d1540fe6466b2702867131e5bdc70f86d258ac8b53b282",
+    ".github/scripts/tests/test_sandbox_wrapper_scope.py": "cdc9be9c2cc8923d4ea013647965a6d57233a17c19b11f36a95a873cb9a05741",
     ".github/scripts/tests/test_sca_test_matrix.py": "90c34bcffcb0ac6468a8ac0c997628c15ddb9f2ee6d975f8840268eb244092f6",
     ".github/scripts/tests/test_stamp_release_docs.py": "402ca6fc0703cabaa24898fc649d7506efa3383f2f6bf5fb3ebf3fbeee735d22",
     ".github/scripts/tests/test_update_published_image_docs.py": "ab902836498d5d5d1bc81db5f0f79ead2ea7ea6a4adc12010eb62cab9f7bb53a",
-    ".github/scripts/tests/test_wsl_verify_live.py": "661aaf8ca5b662ab09905fcaefbbbca87dff3207b7084c7c1123b47bbe50492d",
+    ".github/scripts/tests/test_wsl_verify_live.py": "ae53b79c9e6f19c4603c224e0e13d903dbc13b897bb8cdbd49dd16d861f7d9e3",
     ".github/scripts/update_published_image_docs.py": "12cd3d3c624216c68c189466927931ba1b2b90241065ba36f2cf12cfb5de91b8",
     ".github/scripts/wsl_verify_live.py": "4980210200d589e3f469b2cbc21fee6c7407e43c1e3548484737da982f4fd461",
     ".github/tests/conftest.py": "247388ed6d899c74bffdfabc3e222611f559ba17d7d56ceeb69207813abcd85b",
-    ".github/tests/test_aggregate_gate_diagnostics.py": "4a9d01c275aad6db755497adc504ef3ed36def010a75fca2edefe08caf0dede3",
+    ".github/tests/test_aggregate_gate_diagnostics.py": "7005c94558895348f8d35d664fe64d269cd7d9ebd750e6f2d44334329205f142",
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
     ".github/tests/test_apt_history_window.py": "60649d0021ff8e21ba4a41b29ca572cd17eb8cc06609b74645dfcf6bb3d44b8c",
     ".github/tests/test_capture_container_evidence.py": "a8ede020682ca6d1a99b4442b37e4deeb7211a3ae1900b64b26a74764596fa25",
     ".github/tests/test_cargo_notice_inventory.py": "b21367088b2f25019cd222b1269e548450c714d9b5d1ac869df2d886165dbc15",
-    ".github/tests/test_changed_files_step.py": "a9e486f255f4a7a7aa50838fae78bc934a442ffc8227a17b7691a7a1e1b0dc41",
+    ".github/tests/test_changed_files_step.py": "f99a5178e3bdcd0cd21d110f62f58aeb055814fffe029a9ff05d2291294259f7",
     ".github/tests/test_check_report_writer_closure.py": "6b88716c2bd64713fb520c844cd5bbc550fb5fb955734214e75cae9182b9d808",
     ".github/tests/test_check_tracked_file_census.py": "2c058403bc622ff78219b6f2ebedd676a3da507634c37a70c9c67a45d35b42c4",
     ".github/tests/test_codeql_cli_version_anchor.py": "e04b9189e91e69e85f5e217ba13d3916803d0d22b23e6e141d9f6634d9f19701",
-    ".github/tests/test_codeql_job_scope.py": "28d2f854ea267c16e28c9fdcbdf334b1214de911211f6b7872d17ec37811ffae",
-    ".github/tests/test_codeql_source_scope.py": "c7cea753e0570e8648e9035007d5d4d139b8a8a85a8e9d468ba82d11c7d57426",
+    ".github/tests/test_codeql_job_scope.py": "7a89085e9d57de4834a456ae58f88fa827a1873da8f597a8234ca8905a1ef254",
+    ".github/tests/test_codeql_source_scope.py": "1470699b70e6eec445c90717793a9cd11b97d6393a71e2e3af30c643525fd7c9",
     ".github/tests/test_collect_native_notices.py": "897b9da3b2d9b9ae597c11578f01e0f7f0db47fde66f5d597e871dd3c46b308f",
     ".github/tests/test_collect_npm_native_notices.py": "9f4e02bf08cc38441bb71abc83a6973ce5271a1453246cd63a7db37ab2fcb746",
     ".github/tests/test_conftest_backend_env_scrub.py": "dc4020e787b7bf3d91efd17f323ede046311c1c93337df52c951d1c80b01ee0c",
@@ -87,12 +87,12 @@
     ".github/tests/test_container_chromium.py": "82d35b9b1abc2ca0e4f190876b8cbb30ae497c45e7aa98efe10843df44be205c",
     ".github/tests/test_container_npm_notices.py": "8432196c4380b70fb73d28fdcd4a6cc949916b075921317668b5b1e3eaf78132",
     ".github/tests/test_container_python_notices.py": "7e5434c4f8faa18a3b45e3544afcb6ca1b90f47c911f41f427a68b08dd990da4",
-    ".github/tests/test_container_sbom_reporting_workflow.py": "5c94dec217528288ecaaaf2b4e2930b2e9404bb2ea16a3a593746131526f15fa",
-    ".github/tests/test_cumulative_push_scope.py": "948605833dcee564500c174b5ab26afdf0c1e707a81484eebde43689a69a4427",
+    ".github/tests/test_container_sbom_reporting_workflow.py": "ce1d5b80ed1a88bf90704b6577c39154d88f11ad6c67f332fbd910e84cd20f21",
+    ".github/tests/test_cumulative_push_scope.py": "9e267c4a53d0de6b1b0d91f03ee7d6119e5021a1180c2ee7bb2a4d3e5e1fbcf9",
     ".github/tests/test_dead_public_exports.py": "ee71b07c0ea92300bfe49f66311d3d91b0098cb1299d7a3df6722c3d82d49812",
     ".github/tests/test_debian_cargo_notices.py": "5dab3738439adfa71a2ea89834408ebcd8bd164c273ecf80160f2c7f933c44b3",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
-    ".github/tests/test_duration_artifact_scope.py": "652e1ed9f2787525a94a4d620d12766f6857f9b239fb834b25a1e98437aa82c2",
+    ".github/tests/test_duration_artifact_scope.py": "c483ce3ca4bb4619527980bdbb87b2d405b93d3f156029a96d9adfcd84e864e5",
     ".github/tests/test_empty_selection_floors.py": "d19d453030fd1647b3c04470645704ea60b4f4f47deaa491c79b22ba0094d644",
     ".github/tests/test_fast_empty_selection.py": "13979fc7e99d3b308892fb71b60de1bb9f6603b039fc941700a390dbf96975a2",
     ".github/tests/test_image_retention.py": "4961e10a42dd2d34c9621a59a3b4b874382e08cbe94b43f6344c7ecf7cd1c286",
@@ -111,8 +111,8 @@
     ".github/tests/test_mode_help_prog_names.py": "25f8896df6bccdbe5a0b01c7529d5e6501197690ce9e1c6e90f2d6f934964188",
     ".github/tests/test_native_build_inventory.py": "0f26c2c34877fcd6814c3024c9dc9ad3b3eda4f4bbc75acf476d32b703b8c74e",
     ".github/tests/test_nightly_apt_window.py": "446a0783500ea0f7abe462713555f23a5a198e967780790b55299811a45553ad",
-    ".github/tests/test_nightly_marker_selection.py": "b0da930a96df2f2a25eb52bf123eb56c9da6277441608b832a001605f08db354",
-    ".github/tests/test_nightly_semgrep_routing.py": "d7e635dcbf908e64cbce9bc3113820fb093787521474d56a4fab968d2598d509",
+    ".github/tests/test_nightly_marker_selection.py": "8aab8897eb1544f5adb048e27e6bf7ae9b3fd545d385ae99cc211bfb029ac2b4",
+    ".github/tests/test_nightly_semgrep_routing.py": "e4a0d4a972956bfb000cc7340bb76ff9e6e4eba3826ed61e9c83debcab70aca9",
     ".github/tests/test_npm_license_reference.py": "cf8d3df8eb94638eabea99dd2252665d5ddfd3341a253e4f1e2381b531dd8b17",
     ".github/tests/test_prune_linux_extras.py": "0bcba877fc33fece64f0f348fe591f18139619ae9a2a9abfd34a63e9ff8ed2ee",
     ".github/tests/test_prune_windows_helpers.py": "e6dd60b0caa621eca0e9301092aade4608e0ccef7da0133001162b475c0094fb",
@@ -128,27 +128,27 @@
     ".github/tests/test_refresh_npm_notices.py": "aa8691b8020acc5ab3187ec9eb2c82b38f4289523c0240e4b1160682d229f393",
     ".github/tests/test_refresh_python_notices.py": "718dcbc40ce96423ed8188077162ac897fccb64f3ad14f11553b706395c2b1cb",
     ".github/tests/test_refresh_source_streaks.py": "3eba7bb09b6bf41f1d6348c688fbb5e9bde8c81ab38116d9b11775dfb131da23",
-    ".github/tests/test_replay_workflow_inputs.py": "a3b538570c21f2eb948e08cfc21a8f35b2d65a7e122e9c259ae3bceb4f0e4c13",
+    ".github/tests/test_replay_workflow_inputs.py": "dc59bc7220c7aa66766ae7de163b76a272f6ead4b7f864cbecf6e506c2ee36f8",
     ".github/tests/test_report_sbom_licenses.py": "1115e11f4b2167094763e109dd3db9ba916ab3f76fcc69860825e28fde9c9240",
     ".github/tests/test_reporting_command_census.py": "ea33e05f20703740c735bea7b978ea550e8f310c71ab0a87984dcf8ee5e9e749",
-    ".github/tests/test_retry_macos_allocation.py": "b15039bc211f0c4901a100657ad5b5e2b1e1d6371fcaaaafbff101119cc0e355",
+    ".github/tests/test_retry_macos_allocation.py": "4b086935a75cd15557a0ea29ba449255a361d40d467090c307837859c9d011c3",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
     ".github/tests/test_rust_notice_inventory.py": "c8e77957fba59dfbaecda10fa1f12b10a3e99948702ca10e87b40b485257c7b6",
     ".github/tests/test_sandbox_wrapper_tests.py": "d7e53014c82c59084634194d7fd2360c1f88d5f16905efd85fe9877209018baf",
-    ".github/tests/test_sbom_checksums.py": "555bd015098483a1dca1329f7ceb174563dfda87e42c9351d07647843c5d447f",
-    ".github/tests/test_sca_gate_file_shapes.py": "f1c2f839553cffb16617f9ae1142048c73b2f372cc20e4f366df7d52bf749d78",
-    ".github/tests/test_sca_pr_baseline.py": "7d7aa0383c56b1daa53f9312ca260c8bf6fd1ae0333b1923bc61c215907a1196",
-    ".github/tests/test_sca_pr_comment.py": "0c2ebbe32732c6f77142752d3508cc7f75076aaa29a3b5fc50a1b3d1448ad7e0",
-    ".github/tests/test_sca_self_bump_report.py": "12c19cc5f4ada9f709d3eec25b56d1efef0eeeadd59b5b7b2cf1aa58a5b6cd9b",
+    ".github/tests/test_sbom_checksums.py": "49cc82bb24948045be0b6acf5de5ed9de90ccf64234326935c72b54d005a0d7c",
+    ".github/tests/test_sca_gate_file_shapes.py": "8dd69e82ce9626f86e501b3d8a8c1cd1b92f3d820bc5c95f452757bd79d8ff71",
+    ".github/tests/test_sca_pr_baseline.py": "02f5ffda4c0c43fc521a380edc2b526856c9afad8bf576d608d7fe859a873dbd",
+    ".github/tests/test_sca_pr_comment.py": "d77cc5dfa9de0617fe03e1ef8cb3cd917a11334b2a380c028ccf1a9115ffbb9a",
+    ".github/tests/test_sca_self_bump_report.py": "9f3f9e01ed22c9c97fd1f74c502c34507dab4990607de34667e09a1c213aecba",
     ".github/tests/test_scan_restart_identity.py": "91073d4a33c48713d0453835179214a313c7ff547d12a941b7361f04ad878485",
-    ".github/tests/test_scheduled_ci_provisioning.py": "e5cf932ad33374986743bf5952edad854c765506115cefb558cb9d328a7652bd",
-    ".github/tests/test_setup_venv_cache.py": "b8a2aeb88d93dda48b7c32db9cc178e23082f8759611ed14654a970e4fefd94d",
+    ".github/tests/test_scheduled_ci_provisioning.py": "cf1af403d80e6fee495615e15452d54ec52a6660115753eed683cf2594030114",
+    ".github/tests/test_setup_venv_cache.py": "1e6f04fd0014e2a26112d01ba66cb8445dcaf2091c5a0552f8924d739fee31e2",
     ".github/tests/test_static_boundary_contracts.py": "c85fa61c51f66c2bd85e8d85b43f5c73eb7096b4577cc877ee8a579023d3882c",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
-    ".github/tests/test_test_impact.py": "00c5342ea68d19cb91ab0f1014e5559a06e86ca1af6c13ff4ad2186d3f98e2ad",
-    ".github/tests/test_test_scope.py": "f9373d1baf49ffc8ca7e769d220370cc35263a851b77810e2a59647a9e11d314",
-    ".github/tests/test_tier_marker_selection.py": "fd9c9ce9778b0a21370a71bdcbc54d47495c2a764f2524f6febc2ce121420367",
+    ".github/tests/test_test_impact.py": "9f4c348ab183f18789bb07a9ee607e44f576c0ad8c15be9d537941f5e9631591",
+    ".github/tests/test_test_scope.py": "bc8c0205cf1fc1f1e600a6dfac8926b29e2e27e900fa14db03332ccdf19f6db8",
+    ".github/tests/test_tier_marker_selection.py": "ef0637331b8a1a377e3673b728ce8b502b9b1037ad255fdcd9c9dd3405d9d519",
     ".github/tests/test_tier_native_tooling.py": "f24fcd3af3ca09c24c50a2cea4445d65d25e78d7b5e3263e4c1a950facf893df",
     ".github/tests/test_ubuntu_apt_fallback.py": "b417b4f836b316327432d79dd1e68ea47c434d4ab585142986a425d74e552a5a",
     ".github/tests/test_use_system_node.py": "dbb2861e0b135ef93d6cf101c976d76e632424556f679f8ccfa65a3c0d4d869e",
@@ -189,7 +189,7 @@
     "core/audit/tests/_healthy_binary_frame_observer.py": "48e392595138d923ebc9237aef123e5a504e67cbf3c550a39efe5d416bf5de8a",
     "core/audit/tests/_live_transport.py": "a412810cd49586c089135eb229bc3353ce8c3b3475b914c2cb41e6366f210fb8",
     "core/audit/tests/_marker_sites.py": "3fa09c3f1cb75db46dcb8b74991d811852225ea6e2660005f6544dbc0296320f",
-    "core/audit/tests/_review_keys.py": "670fc8e7ce31527ea2767a836eba84474ba63783b277394a5432f3b8a23dfafb",
+    "core/audit/tests/_review_keys.py": "d1abcda30961a34f326ac9816327c72efb19ee35eec36e89176664208d371a8d",
     "core/audit/tests/_targeted_frame_observer.py": "d4a85a3bcfdd5948f33226ddf07b26308057cb0d4f7146b8fe9db9d87ad09fa7",
     "core/audit/tests/checklist_corpus.py": "9b128263f07150ec75f765601963b2d14dac2897ba0cab67c5b6ec0c13de941c",
     "core/audit/tests/codeql_catalogue.py": "9d403557466776342bf0e0933004e29a1b8cd8cb9019df1fbd6cdb7e669d558f",
@@ -740,7 +740,7 @@
     "core/testing/llm_env.py": "84b289f71d6c3ba0e709eb56c0f682ff8af589852181b7179a09456b6f8824f1",
     "core/testing/llm_hosts_tripwire.py": "17cfa18eed2b1951588dcabd44e73f76da2399767b011f4969b800517840e659",
     "core/testing/llm_state.py": "4e32ea684f4d2cf39fafef585b5105357f81aac82bced5640e09b36361202558",
-    "core/testing/llm_tripwire.py": "9d623ef87d1f98381da772f0b50c976824f313cdbb187fd7784e38a5edeedf65",
+    "core/testing/llm_tripwire.py": "babc79d38cae03cb9e01f16f760ae3b88790faf5a9c9df6d8283c615c5ff4012",
     "core/testing/logging_state.py": "8dace79f2da1419dcc4afa1f9a710931238821c5620b71f5d98fe851cd0d351a",
     "core/testing/module_bindings.py": "e402b251c9d13b90b77e47c0d0c19521f9c3c03ac87e93ade57d6e0e54a554e3",
     "core/testing/module_registry.py": "2b4a557f5c4ebf2f04296b135a44f2855b5ed05c78895c162f03305814426873",
@@ -887,7 +887,7 @@
     "core/testing/tests/test_process_cleanup_unwind.py": "92b9641469c8946ccf34f3b3653358f2d1e4bd78a38ef6c770f4d19c651c77b0",
     "core/testing/tests/test_process_fault_binding_ownership.py": "a5b3d63f332ac970848cf0166abe93e627bb0fa85ceb06957e75e74fbff00c0a",
     "core/testing/tests/test_process_group_probe.py": "b978d14a7a54a166dc27ade8a93b89f3cf3a08914ec45d2c271765797e8f1643",
-    "core/testing/tests/test_process_state_guards.py": "6ce6b4d660f4c873d297d670d415d45ca7b657e23efbb7a80056c26d4f8484fa",
+    "core/testing/tests/test_process_state_guards.py": "ae93ce7fe0936171f470a4c3d436a744462a33756e85e257f231046e478af5e8",
     "core/testing/tests/test_process_wait_interrupt.py": "bf8254d50f5bb7ab5732c7840a63b9af61ddf8ab7cb7284c26fe0c66511173dc",
     "core/testing/tests/test_project_case_setup_ownership.py": "fac035183923a20e31dbc88877d7766ff1b3d1b09760655f122c771758b88bd7",
     "core/testing/tests/test_project_key_thread_ownership.py": "a212d43432a4282839138f60936ad6acce3c3d456cc993fc75fefcd475cbb415",
@@ -934,7 +934,7 @@
     "core/testing/tests/test_startup_cleanup.py": "0ae53e5040bf6e77d673ed5caee1643b2bf948542cf3e6dd31d379735c187164",
     "core/testing/tests/test_state_pin_alias_ownership.py": "3db508421737d928acf0fdba50de2e81b2e9c001c65b82e3b935905b16e1941b",
     "core/testing/tests/test_storage_fault_fixture_scope.py": "83043ddc61aa7d17e322e653f134671fff350dccf5457bc99fe1cd2f8cc649fe",
-    "core/testing/tests/test_storage_thread_ownership.py": "7617cf03df59282e4ba1174a60e155b0338d6a68f6baaf1aca1d8576b6928028",
+    "core/testing/tests/test_storage_thread_ownership.py": "2ea4f4fce675b3b9569e101a723901a625d968e416985715d2a158ff2c911006",
     "core/testing/tests/test_stream_fixture_metadata_setup_ownership.py": "3c91d2d664a4732106d2c816248686529e4f12207db748a2580c9a2cae6d08cf",
     "core/testing/tests/test_stream_pair_observer_setup_ownership.py": "922c34bf3c3c8d3cdf6ad9be662bf52c73232fc9665777684d6fe951b8594f95",
     "core/testing/tests/test_summary_fifo_worker_ownership.py": "dad03e07e569f63ac0e5046eb93ecb3bd9634837e4caf3a0b8b947dc5f3920d4",
@@ -1373,7 +1373,32 @@
     "packages/web/tests/test_target_proxy_integration.py": "f41f214eef7e817fa7a1472d8e728ad67b4427b166225b6b041cf2d89e4d1527",
     "packages/zkpox/tests/test_libexec_raptor_zkpox.py": "7ce9a88871918c1a56e6604e935116133fa9c230349c8625f110e0e32ea32b8a",
     "packages/zkpox/tests/test_reproduce.py": "07e722c8a5ac93331cfcfad37a6323759e35d0fca0e4771ed4f61d376853367e",
-    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b"
+    "test/data/python_sql_injection.py": "88fa88d9c368b06451426760c49a2e8640be25fabd5b3fb4b52f1389cb01cb9b",
+    ".github/scripts/check_workflow_pipefail.py": "df3c8c0cdd234835009e3ed7bf524a16b316aac7da2941dfd729ab9f41cfa32e",
+    ".github/scripts/ci_changed_files.py": "0b8ac968b9281ccdc263cbf7e093bedf0182d72989fe6c9947d0c3aaaf36ebbb",
+    ".github/scripts/ci_test_timings.py": "0cbf3a6b2c4ee4cc0de7869c0cc8f7ab5b75b06e88c59255efe8c5226cbd020b",
+    ".github/scripts/tests/test_ci_changed_files.py": "0b4710dbb4d2b7496b9604d42d80cdb5e6f9f9e748f09de0c0542496f5ee17ad",
+    ".github/scripts/tests/test_ci_tool_requirement.py": "e45d44476161801412aa416ad8baee813f9ca41c11a8f9b4647169670ae72d23",
+    ".github/scripts/tests/test_ci_workflow_yaml.py": "fb030a37322eb7186041002c32ea8561cd0a38b6ad3dcc0c92dcf289c05c3d6a",
+    ".github/tests/test_ci_controls_docs.py": "7321684c4c6f066bcfbc446caad756c1c081c2a942e6dfb1a8855738dfded233",
+    ".github/tests/test_codeql_pack_resolution_pins.py": "4a23a684bea47a738389ea4b5ec362fd0dbe2431ddc085f4917f6c4423c1c265",
+    ".github/tests/test_directfast_junit_retention.py": "3e7a0f17f61db955ea5c82f00fa1202043705d0f229971b25df650e297ad6ffa",
+    ".github/tests/test_fast_tier_dependency_scope.py": "e5b13c4be2c1ce9687f5b5a8315b24048ef9b95746cce7695d811897bd5cf281",
+    ".github/tests/test_project_setup_source_scope.py": "2bb0c7d87972bfa914111c8f7f4a7475eb7b85b07f9cf7a855fc71e2a5c31a80",
+    ".github/tests/test_pytest_progress_diagnostics.py": "35be5c85053555a12af38fd5ad8cfab7066a2443a1fb2ef69b7f9e5822686f6e",
+    ".github/tests/test_redos_workflow_ownership.py": "6da0fc8be0e8aa1327bd0163795df5370398575d22db2a098bf377d653820bd0",
+    ".github/tests/test_sandbox_wrapper_workflow.py": "f9ba5f19766649993c944ddf897aac22e0e306936be3e1a340648891813d7ed4",
+    ".github/tests/test_scope_filename_contract.py": "ea07cf308e064057eee0dfe66d0e462216aa5ca84643aae9a5a6ffac22e46c4e",
+    ".github/tests/test_specialty_junit_retention.py": "adb54d2ab9f34698ac83d450a7079a884bbe0fdd193a713a9b035029e2244496",
+    ".github/tests/test_tier_junit_retention.py": "7e334cbb6b36c68bb0a04ed6609bfb6d2d819b549cafe909940584273a42eeeb",
+    ".github/tests/test_workflow_glob_idiom.py": "da445998bb87f60a272535e2618d4bee923b138ffd6b6f9fe00734bd35d01600",
+    "core/testing/pytest_progress.py": "5126e8c14228a63919d6401c93ba9b4ac1e6bcc7417fc7a0e9ffa02f19547141",
+    "core/testing/tests/test_audit_review_cold_import_order.py": "d91848bfdb430bc888ae32f8e30f334c2e0df39d5fcce58817930206259a1593",
+    "core/security/tests/test_normal_key_native_launch.py": "3a76e0d643e1fcb48a032746da5fa7dfffd8ef02a05dbd5659f2a8b6d9095af6",
+    "core/security/tests/test_original_metadata_native.py": "fd311603e6b0049578ddb45fb912a008cc5e4145afca7cf1b64eb902a93962df",
+    "core/security/tests/test_original_nested_fork_state.py": "4ceca72e7c71b164eda3a07a9a18ea71639bee41876c47c7970442b928b2319c",
+    "core/security/tests/test_original_store_native_view.py": "b8f1c94cf7ffa8ef7e975b154dd1f4c3cea2b93c0d3fda301ece6c549761cbad",
+    "core/security/tests/test_record_platform_dispatch.py": "3f7a94a0ce5a486d230033823860df8f366b380795404d3853bc1d5a5e6267a5"
   },
   "sites": [
     {
@@ -4585,14 +4610,6 @@
       "purpose": ".github/tests/test_changed_files_step.py:TestRenameCompanionsDontCountTowardCap.test_renames_kept_and_not_miscounted: Existing isolated shell/GitHub-stub helper now covers both workflow variants; no internal RAPTOR CLI is executed."
     },
     {
-      "path": ".github/tests/test_changed_files_step.py",
-      "scope": "_run_step",
-      "signature": "827946ee132d0349f359ba6515100a6d1f505f044788dda6f8ffe7ddcbf79977",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_changed_files_step.py:_run_step: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
       "path": ".github/tests/test_check_report_writer_closure.py",
       "scope": "_git_add_all",
       "signature": "37258602000fc0d59d4c8377db11922c491450fbe4494241bfcecb7f350a6556",
@@ -5089,14 +5106,6 @@
       "purpose": "Exercise extracted CodeQL disk-cleanup shell with inert sudo/df argument recorder"
     },
     {
-      "path": ".github/tests/test_codeql_job_scope.py",
-      "scope": "test_required_status_accepts_intentional_skips_and_refuses_failures",
-      "signature": "02e069c32619dac28c7e2271437988fcc4bfdc9a6bee8c333b66df3f572c84cb",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_codeql_job_scope.py:test_required_status_accepts_intentional_skips_and_refuses_failures: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
       "path": ".github/tests/test_codeql_source_scope.py",
       "scope": "",
       "signature": "397588791d1f7b698350d81723fb17f2bca87087341068c1b4cf1210fff708ec",
@@ -5119,14 +5128,6 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": ".github/tests/test_codeql_source_scope.py:test_rename_into_ignored_tree_keeps_source_scan: Loads pure workflow filters and the existing shell-step harness; its separate literal-environment shell leg runs only owned gh/jq stubs."
-    },
-    {
-      "path": ".github/tests/test_codeql_source_scope.py",
-      "scope": "test_rename_into_ignored_tree_keeps_source_scan",
-      "signature": "87bde1a7db36ce3c0ba39450a7ba4801125ace6e4a3b2078244791eccbf0a730",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_codeql_source_scope.py:test_rename_into_ignored_tree_keeps_source_scan: Literal test-owned HOME/PATH environment runs extracted workflow shell with a private gh stub and jq; no RAPTOR CLI or provider execution."
     },
     {
       "path": ".github/tests/test_collect_native_notices.py",
@@ -7209,14 +7210,6 @@
       "purpose": ".github/tests/test_retry_macos_allocation.py:<module>: scoped test loader/library entry; registry fixture now restores authorization and scratch caches together; parser/path assertions remain native."
     },
     {
-      "path": ".github/tests/test_retry_macos_allocation.py",
-      "scope": "test_retry_limit_report_runs_without_checkout_or_api_access",
-      "signature": "34fd52fbc42aac3843d1454342700aeb9b648845a7a7f9328e1c213a022b11df",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_retry_macos_allocation.py:test_retry_limit_report_runs_without_checkout_or_api_access: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
-    },
-    {
       "path": ".github/tests/test_review_carry_recon.py",
       "scope": "_run",
       "signature": "7ffd56c66bbffd9dcb57f594cb9906fe9d39e030690d2fe90ba245372cd90e3c",
@@ -7882,14 +7875,6 @@
     },
     {
       "path": ".github/tests/test_sca_self_bump_report.py",
-      "scope": "generate",
-      "signature": "596ce197a26ca49786c9d947f53de0c9c035717ed5f467fa612987113846b131",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Owned self-bump report control: run the trusted workflow report heredoc as a temporary local Python script, directly or through the generate helper, using owned phase-report inputs; no shell, SCA, Git, provider, installer or native-engine invocation."
-    },
-    {
-      "path": ".github/tests/test_sca_self_bump_report.py",
       "scope": "test_applied_hardening_is_distinct_from_blocked_proposals",
       "signature": "cff516972ae3101496fbf195d2adef4ddfdf26d2bc8721c689574d10988c5a11",
       "count": 1,
@@ -7908,14 +7893,6 @@
       "path": ".github/tests/test_sca_self_bump_report.py",
       "scope": "test_missing_phase_artifact_refuses_to_publish_partial_report",
       "signature": "cff516972ae3101496fbf195d2adef4ddfdf26d2bc8721c689574d10988c5a11",
-      "count": 1,
-      "contract": "owned-in-process",
-      "purpose": "Owned self-bump report control: run the trusted workflow report heredoc as a temporary local Python script, directly or through the generate helper, using owned phase-report inputs; no shell, SCA, Git, provider, installer or native-engine invocation."
-    },
-    {
-      "path": ".github/tests/test_sca_self_bump_report.py",
-      "scope": "test_missing_phase_artifact_refuses_to_publish_partial_report",
-      "signature": "d0c520be2dac11e82aee6710a011442bdc7a25bd19eb6fafce03664a9d6ac6a9",
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Owned self-bump report control: run the trusted workflow report heredoc as a temporary local Python script, directly or through the generate helper, using owned phase-report inputs; no shell, SCA, Git, provider, installer or native-engine invocation."
@@ -8095,14 +8072,6 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": ".github/tests/test_test_impact.py:test_diff_preserves_changed_filename_bytes: delegates through reviewed helper(s) core.testing.gitrepo.git_run; producer source and this exact caller are pinned."
-    },
-    {
-      "path": ".github/tests/test_test_scope.py",
-      "scope": "TestPytestLaneClosure._tracked_test_files",
-      "signature": "ebd0de2721ecee3ce5bf11af6fb4362eb74ac27cdf4ab3db8bbed3accc836b28",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": ".github/tests/test_test_scope.py:TestPytestLaneClosure._tracked_test_files: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
       "path": ".github/tests/test_test_scope.py",
@@ -52897,14 +52866,6 @@
       "count": 1
     },
     {
-      "path": ".github/tests/test_sbom_checksums.py",
-      "scope": "test_checksum_step_exports_the_digest_of_the_original_manifest",
-      "signature": "7199e0ed3c506e77f8201974bf8c33114e7c11b8970f4d4848be0272e7d778e8",
-      "count": 1,
-      "contract": "non-cli-probe",
-      "purpose": "Owned Bash checksum workflow block runs the trusted checksum-writer CLI on a private synthetic evidence tree with a minimal environment; verifies exact emitted digest and failure propagation. No network, tokens, containers or host-state mutation."
-    },
-    {
       "path": "core/run/tests/test_review_cli_digest.py",
       "scope": "test_owned_cli_import_restores_startup_environment",
       "signature": "ed03ed00bd44c1ed3d35e1625e6a050897939ee295e2cf67ff2595f0f22ef7c3",
@@ -53135,6 +53096,1030 @@
       "count": 1,
       "contract": "non-cli-probe",
       "purpose": "Runs the real selected-verifier smoke and signed-workflow fixture under the inherited parent index; asserts parent bytes and mode survive. External owned Git/GPG fixture only; no first-party CLI or standalone isolation claim."
+    },
+    {
+      "path": ".github/scripts/check_workflow_pipefail.py",
+      "scope": "",
+      "signature": "2efe050329e928bee0da31a9d7303c427f69f6a90aa958c9b4d41fd5b9f58fa3",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/check_workflow_pipefail.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('pipeline_workflow_source', Path(__file__).with_name('ci_workflow_yaml.py'))."
+    },
+    {
+      "path": ".github/scripts/ci_changed_files.py",
+      "scope": "",
+      "signature": "612de6187c097f49a7c6002bfa6b205845dac081e9c3dc6b160fd9a6f584c826",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/ci_changed_files.py:<module>: CI source producer reads external gh compare/PR metadata into owned selected-path outputs; normal workflow metadata automation, no standalone CLI isolation claim."
+    },
+    {
+      "path": ".github/scripts/ci_changed_files.py",
+      "scope": "_gh",
+      "signature": "e6891166ebc531366439c76ad4facac9a2dcb2afe371225cba9714a1f438f694",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/ci_changed_files.py:_gh: CI source producer reads external gh compare/PR metadata into owned selected-path outputs; normal workflow metadata automation, no standalone CLI isolation claim."
+    },
+    {
+      "path": ".github/scripts/ci_changed_files.py",
+      "scope": "changed_files",
+      "signature": "020eb6cc881041c5bcf90a4b8cfa635c60d4d10aeb29db7632f9f3ad165985df",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/ci_changed_files.py:changed_files: CI source producer reads external gh compare/PR metadata into owned selected-path outputs; normal workflow metadata automation, no standalone CLI isolation claim."
+    },
+    {
+      "path": ".github/scripts/ci_changed_files.py",
+      "scope": "changed_files",
+      "signature": "8e1eee0bb4a8a59f497c0e8fdc6cad977c492adfdc61fd3ab697c080e0451e64",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/ci_changed_files.py:changed_files: CI source producer reads external gh compare/PR metadata into owned selected-path outputs; normal workflow metadata automation, no standalone CLI isolation claim."
+    },
+    {
+      "path": ".github/scripts/ci_changed_files.py",
+      "scope": "main",
+      "signature": "c4df619c684f85b97f525f50bb7e78f2001a0dc9cdb8eb431cbaf5bc9b95e273",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/ci_changed_files.py:main: CI source producer reads external gh compare/PR metadata into owned selected-path outputs; normal workflow metadata automation, no standalone CLI isolation claim."
+    },
+    {
+      "path": ".github/scripts/ci_test_timings.py",
+      "scope": "",
+      "signature": "612de6187c097f49a7c6002bfa6b205845dac081e9c3dc6b160fd9a6f584c826",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/ci_test_timings.py:<module>: CI source producer reads external gh successful-run/timing artifacts into owned scratch and matrix DATA; normal workflow metadata automation, no standalone CLI isolation claim."
+    },
+    {
+      "path": ".github/scripts/ci_test_timings.py",
+      "scope": "_gh",
+      "signature": "b754d4e2d06cb4f7ce5f4140b302b2747e0a32ae3f3942760ea6e144ee50d317",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/ci_test_timings.py:_gh: CI source producer reads external gh successful-run/timing artifacts into owned scratch and matrix DATA; normal workflow metadata automation, no standalone CLI isolation claim."
+    },
+    {
+      "path": ".github/scripts/ci_test_timings.py",
+      "scope": "download_timings",
+      "signature": "1b81e49817f8fecc61542c1f140386cb57562bce46057cd3ee02818fc044a2cc",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/ci_test_timings.py:download_timings: CI source producer reads external gh successful-run/timing artifacts into owned scratch and matrix DATA; normal workflow metadata automation, no standalone CLI isolation claim."
+    },
+    {
+      "path": ".github/scripts/ci_test_timings.py",
+      "scope": "download_timings",
+      "signature": "c7e277704f4900e4bf3f9e755f2f6544093e207f0b2e49cf77740ec0028a74d9",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/ci_test_timings.py:download_timings: CI source producer reads external gh successful-run/timing artifacts into owned scratch and matrix DATA; normal workflow metadata automation, no standalone CLI isolation claim."
+    },
+    {
+      "path": ".github/scripts/ci_test_timings.py",
+      "scope": "main",
+      "signature": "cba685a2c386aeba855c8fadb38bf4945533b0d3105305107bf2bbf3b4060911",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/scripts/ci_test_timings.py:main: CI source producer reads external gh successful-run/timing artifacts into owned scratch and matrix DATA; normal workflow metadata automation, no standalone CLI isolation claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
+      "scope": "_ci_skip_report_script",
+      "signature": "83cbd9ada51037b2d13325bce983a5fa10c2ff24fb9bdb47a86fcdfa1901f77e",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:_ci_skip_report_script: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('ci_skip_report_source', _SCRIPT.parent / 'ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
+      "scope": "test_actual_ci_skip_report_command_uses_real_cli",
+      "signature": "49e109a2f23ac0a5f5b0efb2fc12c51bb51b8e3295e862686af6f2ccda49abc3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_actual_ci_skip_report_command_uses_real_cli: Execute the shipped CI report Bash against a copied actual check_skip_budget.py in an owned temporary repository, preserving/reporting parent environment and exact no-baseline-write assertions. This is a real first-party detector CLI, not a non-CLI or shared-standalone claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_skip_budget.py",
+      "scope": "test_actual_ci_skip_report_command_uses_real_cli",
+      "signature": "b91884494a590eb8efd5786572d3e4a54ef89c2be40c2f7831e138c13e1f0126",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_actual_ci_skip_report_command_uses_real_cli: Execute the shipped CI report Bash against a copied actual check_skip_budget.py in an owned temporary repository, preserving/reporting parent environment and exact no-baseline-write assertions. This is a real first-party detector CLI, not a non-CLI or shared-standalone claim."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_workflow_pipefail.py",
+      "scope": "test_actual_pipeline_yaml_bootstrap_uses_project_pin_and_preserves_failure",
+      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_check_workflow_pipefail.py:test_actual_pipeline_yaml_bootstrap_uses_project_pin_and_preserves_failure: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('pipeline_bootstrap_yaml', _SCRIPT.with_name('ci_workflow_yaml.py'))."
+    },
+    {
+      "path": ".github/scripts/tests/test_check_workflow_pipefail.py",
+      "scope": "test_actual_pipeline_yaml_bootstrap_uses_project_pin_and_preserves_failure",
+      "signature": "7acbf228154730c873941c58217fd2eb841b3fae433e806c7311e55931ae3ef5",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/scripts/tests/test_check_workflow_pipefail.py:test_actual_pipeline_yaml_bootstrap_uses_project_pin_and_preserves_failure: Execute the actual workflow bootstrap shell in an owned repository with real copied requirement selector and explicitly inert pip argv/status stub; verify missing-pin and pip-failure propagation. No package-install qualification."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_cache_key.py",
+      "scope": "",
+      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_cache_key.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('ci_workflow_source', SCRIPTS / 'ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_changed_files.py",
+      "scope": "",
+      "signature": "a5423c8b4f196887b0666796a4de5ab76c178f67adcee74cd523713a12825f37",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_changed_files.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_ci_changed_files', SCRIPT)."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_tool_requirement.py",
+      "scope": "",
+      "signature": "58190465f218673b25fd58656ee521e34473ca972a86c9abecd1096c1950b8eb",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_tool_requirement.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('ci_tool_requirement_under_test', SCRIPT)."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_workflow_yaml.py",
+      "scope": "",
+      "signature": "83cbd9ada51037b2d13325bce983a5fa10c2ff24fb9bdb47a86fcdfa1901f77e",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_ci_workflow_yaml.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('workflow_source_under_test', Path(__file__).parents[1] / 'ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/scripts/tests/test_ci_workflow_yaml.py",
+      "scope": "test_ci_bootstrap_resolves_both_existing_pins_before_install",
+      "signature": "13bd0e805d67857e8f91b40fbf3b3476f02b22fbaf9ace04503c6661b10b2d1d",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/scripts/tests/test_ci_workflow_yaml.py:test_ci_bootstrap_resolves_both_existing_pins_before_install: Execute actual dependency-bootstrap shell against copied requirement-selector source and owned pip argv recorder; verify both project pins resolved before synthetic installs. No network/package install occurs through the stub."
+    },
+    {
+      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "scope": "_preflight_job",
+      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_preflight_scope.py:_preflight_job: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('preflight_workflow_source', _SCRIPT.parent / 'ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "scope": "test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo",
+      "signature": "439934b03519b60c9877b93590a99535e32bc9c24f2f4f4af5a00a2672059765",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo: Execute shipped checkout-hygiene shell against owned real clean/dirty/missing Git repositories, clear only explicit Git-routing variables in copied child env and retain real Git exit status; not a shared standalone helper."
+    },
+    {
+      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "scope": "test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo",
+      "signature": "98623ef72d1fefa21897cf7eeee20643e5e1636328c73e4751bd2a354dc5918e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo: Execute shipped checkout-hygiene shell against owned real clean/dirty/missing Git repositories, clear only explicit Git-routing variables in copied child env and retain real Git exit status; not a shared standalone helper."
+    },
+    {
+      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "scope": "test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo",
+      "signature": "cdca3904fa703ad161daf6d31f56e27244f8067f30cad121d8bb8b964f905108",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_original_checkout_hygiene_script_rejects_dirty_or_missing_repo: Execute shipped checkout-hygiene shell against owned real clean/dirty/missing Git repositories, clear only explicit Git-routing variables in copied child env and retain real Git exit status; not a shared standalone helper."
+    },
+    {
+      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "scope": "test_owned_preflight_source_layout_and_policy",
+      "signature": "c6fabd77fb2cfd1a6bed784b03df9508b50d92aa7b9c08cbf9d32409e3489322",
+      "count": 2,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_owned_preflight_source_layout_and_policy: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
+    },
+    {
+      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "scope": "test_workflow_uses_local_git_ranges_and_retains_all_simulations",
+      "signature": "5659a52360179eb876724ddc1a521a83607f1ce9474b2661fa55da1274aaf689",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_workflow_uses_local_git_ranges_and_retains_all_simulations: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
+    },
+    {
+      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "scope": "test_workflow_uses_local_git_ranges_and_retains_all_simulations",
+      "signature": "5ccb02d9e43a638531275aa9dade65b2340f1ad3df97da2907659b74160d1a44",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_workflow_uses_local_git_ranges_and_retains_all_simulations: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
+    },
+    {
+      "path": ".github/scripts/tests/test_preflight_scope.py",
+      "scope": "test_workflow_uses_local_git_ranges_and_retains_all_simulations",
+      "signature": "cdca3904fa703ad161daf6d31f56e27244f8067f30cad121d8bb8b964f905108",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_preflight_scope.py:test_workflow_uses_local_git_ranges_and_retains_all_simulations: Read owned workflow/preflight YAML or invoke exact source-layout assertions over controlled variants; no simulation/tree-check target execution at helper call."
+    },
+    {
+      "path": ".github/scripts/tests/test_pytest_retry_reports.py",
+      "scope": "",
+      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_pytest_retry_reports.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('retry_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "scope": "",
+      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('invariant_workflow_source', SCRIPTS / 'ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "scope": "test_canonical_input_scope_covers_actual_gate_walk_including_dev_scripts",
+      "signature": "126efa917509ab07c852b38f0e85e84fa512ed8bd293913ebbd522e1b2c53f54",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_canonical_input_scope_covers_actual_gate_walk_including_dev_scripts: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_canonical_input_gate', SCRIPTS / 'check_canonical_json.py')."
+    },
+    {
+      "path": ".github/scripts/tests/test_repo_invariant_scope.py",
+      "scope": "test_pipeline_scope_covers_both_actual_scanned_source_families",
+      "signature": "126efa917509ab07c852b38f0e85e84fa512ed8bd293913ebbd522e1b2c53f54",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/scripts/tests/test_repo_invariant_scope.py:test_pipeline_scope_covers_both_actual_scanned_source_families: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_pipeline_input_gate', SCRIPTS / 'check_workflow_pipefail.py')."
+    },
+    {
+      "path": ".github/tests/test_aggregate_gate_diagnostics.py",
+      "scope": "",
+      "signature": "5e284d4cc91989eaeddd288fdbd4d125db8c7464c1d42334d27f0bf2158ab789",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_aggregate_gate_diagnostics.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('aggregate_workflow_source', Path(__file__).resolve().parents[1] / 'scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_aggregate_gate_diagnostics.py",
+      "scope": "test_real_gate_process_preserves_success_with_unwritable_summary",
+      "signature": "98d22fa152743e2e760a54e8c069e605a96d0c1eb10c07e0a3af9a1b0c70f184",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_aggregate_gate_diagnostics.py:test_real_gate_process_preserves_success_with_unwritable_summary: Run actual extracted aggregate-gate Python in fresh -I child with owned successful NEEDS_JSON and genuinely unwritable directory summary; verify ordinary optional-report failure preserves gate result, no API needed on success."
+    },
+    {
+      "path": ".github/tests/test_changed_files_step.py",
+      "scope": "",
+      "signature": "1ad786de4f0af629839405068526329e731979301fc10b78573d89b7be6c8491",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_changed_files_step.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('changed_file_workflow_source', REPO_ROOT / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_changed_files_step.py",
+      "scope": "_run_step",
+      "signature": "103685581be5d7cc33ae08f8a9af526f34f25d7730d43d0a849b986fad68f870",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_changed_files_step.py:_run_step: Run shipped changed-files Bash with runner errexit, owned gh response stub/output/RUNNER_TEMP and real checked-in helper source; verify complete selected paths and exact failure propagation. Custom workflow launch, not standalone isolation."
+    },
+    {
+      "path": ".github/tests/test_changed_files_step.py",
+      "scope": "test_changed_file_simulation_accepts_equivalent_strict_shell_layout",
+      "signature": "b38ffc6d69a5d433fff31cb18829258b367b67b5d528f5f3cf7cc67a2e3d0d86",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_changed_files_step.py:test_changed_file_simulation_accepts_equivalent_strict_shell_layout: This exact changed-file shell variant delegates to reviewed _run_step owner with real source/owned gh stub/output/error bounds, not standalone helper."
+    },
+    {
+      "path": ".github/tests/test_changed_files_step.py",
+      "scope": "test_changed_file_simulation_stops_before_later_success_after_failure",
+      "signature": "fd45fc77cbf285e6fb4054e0e6214aa1a433692ab48eec1ef53d0eb6a9aeb43a",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_changed_files_step.py:test_changed_file_simulation_stops_before_later_success_after_failure: This exact changed-file shell variant delegates to reviewed _run_step owner with real source/owned gh stub/output/error bounds, not standalone helper."
+    },
+    {
+      "path": ".github/tests/test_changed_files_step.py",
+      "scope": "test_pull_request_cap_never_publishes_a_truncated_list",
+      "signature": "481d7a7247bcc5f1a1af35b4aeea7cc7cd943e8fcf5f7b00bcef0df1ac7b61fe",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_changed_files_step.py:test_pull_request_cap_never_publishes_a_truncated_list: Execute actual changed-files helper against owned GH pagination/cap fixture, requiring no truncated-list publication; custom source-bound CI script launch, no real provider traffic claim."
+    },
+    {
+      "path": ".github/tests/test_ci_controls_docs.py",
+      "scope": "",
+      "signature": "1b062312df89fafa8f330425bd162f2c6e28d96b1582a374c5c1800da060e10a",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_ci_controls_docs.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('ci_controls_workflow_source', REPO / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_codeql_job_scope.py",
+      "scope": "",
+      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_codeql_job_scope.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('codeql_job_workflow_source', WORKFLOW.parents[1] / 'scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_codeql_job_scope.py",
+      "scope": "test_owned_codeql_fields_keep_semantics_without_layout_contract",
+      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_codeql_job_scope.py:test_owned_codeql_fields_keep_semantics_without_layout_contract: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_codeql_yaml_writer', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_codeql_job_scope.py",
+      "scope": "test_required_status_accepts_intentional_skips_and_refuses_failures",
+      "signature": "fec27f3524bf9d4cbbd1441e7b318b1d40da0a94f1a4559e495967ff91d427e1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_codeql_job_scope.py:test_required_status_accepts_intentional_skips_and_refuses_failures: Execute actual CodeQL required-status shell with owned result variables for success/skipped/failure, preserving job-gate semantics; no CodeQL analysis or product CLI qualification."
+    },
+    {
+      "path": ".github/tests/test_codeql_pack_resolution_pins.py",
+      "scope": "",
+      "signature": "2c49c6b80ae3149b7fd438b36555a09250277f54271097fb198419ef2a5ba21a",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_codeql_pack_resolution_pins.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: spec_from_file_location('codeql_runtime_sources', _REPO / '.github/scripts/runtime_universe.py')."
+    },
+    {
+      "path": ".github/tests/test_codeql_source_scope.py",
+      "scope": "test_rename_into_ignored_tree_keeps_source_scan",
+      "signature": "4c7b3522183acc3a60196d050735d11d24ae5c295ecae135dc9421782ecdb94f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_codeql_source_scope.py:test_rename_into_ignored_tree_keeps_source_scan: Run actual workflow changed-file/filter shell with owned rename fixture to retain source scans for old and new paths; custom CI source invocation, no target-code analysis qualification."
+    },
+    {
+      "path": ".github/tests/test_container_sbom_reporting_workflow.py",
+      "scope": "",
+      "signature": "e90913264415dff39420a3ca18be50f1010cc4ffecfa19c4b635a47dc9546159",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('container_publication_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_container_sbom_reporting_workflow.py",
+      "scope": "test_flow_inline_shell_syntax_is_checked_without_execution",
+      "signature": "b4519df6e254dde06b1269bd3ac0a1d66c267858cb947547d48e5d48f425fb27",
+      "count": 2,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:test_flow_inline_shell_syntax_is_checked_without_execution: Existing Bash -n syntax-only check on additional owned workflow layouts; no script body/product CLI coverage or standalone claim."
+    },
+    {
+      "path": ".github/tests/test_container_sbom_reporting_workflow.py",
+      "scope": "test_owned_publication_fields_preserve_image_and_evidence_roles",
+      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:test_owned_publication_fields_preserve_image_and_evidence_roles: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_container_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_container_sbom_reporting_workflow.py",
+      "scope": "test_shell_syntax_contract_does_not_depend_on_step_population",
+      "signature": "b4519df6e254dde06b1269bd3ac0a1d66c267858cb947547d48e5d48f425fb27",
+      "count": 3,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_container_sbom_reporting_workflow.py:test_shell_syntax_contract_does_not_depend_on_step_population: Existing Bash -n syntax-only check on additional owned workflow layouts; no script body/product CLI coverage or standalone claim."
+    },
+    {
+      "path": ".github/tests/test_directfast_junit_retention.py",
+      "scope": "",
+      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_directfast_junit_retention.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('fast_report_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_directfast_junit_retention.py",
+      "scope": "test_owned_fast_report_fields_keep_real_roles",
+      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_directfast_junit_retention.py:test_owned_fast_report_fields_keep_real_roles: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_fast_yaml', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_fast_tier_dependency_scope.py",
+      "scope": "",
+      "signature": "5e284d4cc91989eaeddd288fdbd4d125db8c7464c1d42334d27f0bf2158ab789",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_fast_tier_dependency_scope.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('fast_dependency_workflow_source', WORKFLOW.parents[1] / 'scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_nightly_marker_selection.py",
+      "scope": "",
+      "signature": "1962010b3c386d4325cbb5a673341d4f0003d2626d7d4fed224df48c963bcfce",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_nightly_marker_selection.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('nightly_marker_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_nightly_marker_selection.py",
+      "scope": "test_owned_nightly_phase_owner_is_unique_actual_run",
+      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_nightly_marker_selection.py:test_owned_nightly_phase_owner_is_unique_actual_run: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_nightly_phase_source', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_nightly_semgrep_routing.py",
+      "scope": "test_additional_broad_commands_still_require_exclusions",
+      "signature": "3ec4acc3c088d5bfa779f82900d81d29ba995407c570062e09b881e7c1452cd5",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_additional_broad_commands_still_require_exclusions: Owned YAML job mappings/source-only routing assertions retain first-pass and failed-only retry exclusions; no Semgrep/workflow execution."
+    },
+    {
+      "path": ".github/tests/test_nightly_semgrep_routing.py",
+      "scope": "test_additional_broad_commands_still_require_exclusions",
+      "signature": "4870e27aa94ca9a49a890736bc72c2ec36c7de391e14359409769f2fc5c6dfcc",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_additional_broad_commands_still_require_exclusions: Owned YAML job mappings/source-only routing assertions retain first-pass and failed-only retry exclusions; no Semgrep/workflow execution."
+    },
+    {
+      "path": ".github/tests/test_nightly_semgrep_routing.py",
+      "scope": "test_extra_retry_cannot_fall_back_to_running_everything",
+      "signature": "3ec4acc3c088d5bfa779f82900d81d29ba995407c570062e09b881e7c1452cd5",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_extra_retry_cannot_fall_back_to_running_everything: Owned YAML job mappings/source-only routing assertions retain first-pass and failed-only retry exclusions; no Semgrep/workflow execution."
+    },
+    {
+      "path": ".github/tests/test_nightly_semgrep_routing.py",
+      "scope": "test_extra_retry_cannot_fall_back_to_running_everything",
+      "signature": "4870e27aa94ca9a49a890736bc72c2ec36c7de391e14359409769f2fc5c6dfcc",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_extra_retry_cannot_fall_back_to_running_everything: Owned YAML job mappings/source-only routing assertions retain first-pass and failed-only retry exclusions; no Semgrep/workflow execution."
+    },
+    {
+      "path": ".github/tests/test_nightly_semgrep_routing.py",
+      "scope": "test_routing_guard_requires_first_pass_and_failed_only_retry",
+      "signature": "3ec4acc3c088d5bfa779f82900d81d29ba995407c570062e09b881e7c1452cd5",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_routing_guard_requires_first_pass_and_failed_only_retry: Owned YAML job mappings/source-only routing assertions retain first-pass and failed-only retry exclusions; no Semgrep/workflow execution."
+    },
+    {
+      "path": ".github/tests/test_nightly_semgrep_routing.py",
+      "scope": "test_routing_guard_requires_first_pass_and_failed_only_retry",
+      "signature": "4870e27aa94ca9a49a890736bc72c2ec36c7de391e14359409769f2fc5c6dfcc",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_routing_guard_requires_first_pass_and_failed_only_retry: Owned YAML job mappings/source-only routing assertions retain first-pass and failed-only retry exclusions; no Semgrep/workflow execution."
+    },
+    {
+      "path": ".github/tests/test_nightly_semgrep_routing.py",
+      "scope": "test_routing_guards_accept_additional_safe_commands",
+      "signature": "3ec4acc3c088d5bfa779f82900d81d29ba995407c570062e09b881e7c1452cd5",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_nightly_semgrep_routing.py:test_routing_guards_accept_additional_safe_commands: Owned YAML job mappings/source-only routing assertions retain first-pass and failed-only retry exclusions; no Semgrep/workflow execution."
+    },
+    {
+      "path": ".github/tests/test_project_setup_source_scope.py",
+      "scope": "run_projection",
+      "signature": "97cabdab76e5653ecdd4cc3b429548c7c53c71810e14626dc0b95b8531292bc1",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_project_setup_source_scope.py:run_projection: Fresh -I -B setup-ownership projection helper, owned source/result files and exact original method/error checks; not full project setup."
+    },
+    {
+      "path": ".github/tests/test_project_setup_source_scope.py",
+      "scope": "test_changed_executed_method_is_refused_before_execution",
+      "signature": "a30ecad23a77efa3a9385137a91be558b31eff9c7f705075127f5f6665176be9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_project_setup_source_scope.py:test_changed_executed_method_is_refused_before_execution: Exact source variant delegates to owned fresh-interpreter projection helper; edited executed methods refuse before execution, unrelated inert methods never run."
+    },
+    {
+      "path": ".github/tests/test_project_setup_source_scope.py",
+      "scope": "test_original_methods_still_run_after_unrelated_source_changes",
+      "signature": "7efa7eda9973dddfd1a5a27bd64dbbec53147dda34b19f715835c59f81d660d5",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_project_setup_source_scope.py:test_original_methods_still_run_after_unrelated_source_changes: Exact source variant delegates to owned fresh-interpreter projection helper; edited executed methods refuse before execution, unrelated inert methods never run."
+    },
+    {
+      "path": ".github/tests/test_pytest_progress_diagnostics.py",
+      "scope": "test_genuine_pytest_failures_keep_metadata_and_original_exit",
+      "signature": "f75d030efc2101dcd471d306c0f3c48a3f3945129601c5061489299e1469f4ee",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_pytest_progress_diagnostics.py:test_genuine_pytest_failures_keep_metadata_and_original_exit: Real pytest/progress on three self-authored inert tests, isolated child config/explicitplugins/-B; expected failure1 retained, not repository cases."
+    },
+    {
+      "path": ".github/tests/test_redos_workflow_ownership.py",
+      "scope": "",
+      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_redos_workflow_ownership.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('redos_owner_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_replay_workflow_inputs.py",
+      "scope": "",
+      "signature": "83cbd9ada51037b2d13325bce983a5fa10c2ff24fb9bdb47a86fcdfa1901f77e",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_replay_workflow_inputs.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('replay_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_retry_macos_allocation.py",
+      "scope": "",
+      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_retry_macos_allocation.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('recovery_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_retry_macos_allocation.py",
+      "scope": "test_retry_limit_report_runs_without_checkout_or_api_access",
+      "signature": "f711c910161e3fd66ddf35df9ab3ec1dfc16aeb9ae6887acf6cfd80cb3a42454",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_retry_macos_allocation.py:test_retry_limit_report_runs_without_checkout_or_api_access: Execute actual retry-limit report shell with owned GitHub metadata/summary fixture, requiring operation without checkout or API; report-path regression only, no runner allocation executed."
+    },
+    {
+      "path": ".github/tests/test_sandbox_wrapper_workflow.py",
+      "scope": "",
+      "signature": "1ad786de4f0af629839405068526329e731979301fc10b78573d89b7be6c8491",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_sandbox_wrapper_workflow.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('wrapper_workflow_source', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_sbom_checksums.py",
+      "scope": "",
+      "signature": "1962010b3c386d4325cbb5a673341d4f0003d2626d7d4fed224df48c963bcfce",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_sbom_checksums.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('sbom_attestation_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_sbom_checksums.py",
+      "scope": "test_checksum_step_exports_the_digest_of_the_original_manifest",
+      "signature": "71089937ca3b418ad1e019b6d1322d4ab7b5f09dbbe4a80b55af887c1f17bf62",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_sbom_checksums.py:test_checksum_step_exports_the_digest_of_the_original_manifest: Execute shipped checksum Bash against owned SBOM/evidence files and compare original manifest digest; no image publication, signature, registry, or product execution."
+    },
+    {
+      "path": ".github/tests/test_sbom_checksums.py",
+      "scope": "test_owned_attestation_fields_preserve_evidence_and_token_roles",
+      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_sbom_checksums.py:test_owned_attestation_fields_preserve_evidence_and_token_roles: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_attestation_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_sca_gate_file_shapes.py",
+      "scope": "",
+      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_sca_gate_file_shapes.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('sca_trigger_workflow_source', REPO / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_sca_pr_baseline.py",
+      "scope": "",
+      "signature": "1962010b3c386d4325cbb5a673341d4f0003d2626d7d4fed224df48c963bcfce",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_sca_pr_baseline.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('sca_pr_baseline_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_sca_pr_baseline.py",
+      "scope": "test_owned_sca_baseline_fields_preserve_checkout_and_cleanup_contract",
+      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_sca_pr_baseline.py:test_owned_sca_baseline_fields_preserve_checkout_and_cleanup_contract: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_sca_baseline_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_sca_pr_baseline.py",
+      "scope": "test_sca_fixture_donor_survives_upstream_label_change",
+      "signature": "544e354f1b431fb38929d248db5ac2fb6af70e692149c3038cb2a3a9f156cb50",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_sca_pr_baseline.py:test_sca_fixture_donor_survives_upstream_label_change: Owned SCA source-field assertion with renamed fixture donor inspects checkout/token/cleanup roles; no workflow/CLI launched."
+    },
+    {
+      "path": ".github/tests/test_sca_pr_comment.py",
+      "scope": "",
+      "signature": "1ad786de4f0af629839405068526329e731979301fc10b78573d89b7be6c8491",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_sca_pr_comment.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('sca_comment_workflow_source', REPO / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_sca_self_bump_report.py",
+      "scope": "",
+      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_sca_self_bump_report.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('self_bump_report_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_sca_self_bump_report.py",
+      "scope": "generate",
+      "signature": "69324b929741607dbe2dafad71588601df883d9dcd20b0a0110b6ab8c2b0cb6e",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_sca_self_bump_report.py:generate: Owned report Python extracted from actual workflow executes in-process on fixed artifacts, retaining failure; no SDK/native compatibility claim."
+    },
+    {
+      "path": ".github/tests/test_sca_self_bump_report.py",
+      "scope": "test_actual_report_step_runs_standalone_helper_with_owned_artifacts",
+      "signature": "0ba1328734dff94b16a0706be38019d92955010c111bf25e6ef9d554fa4f0624",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_sca_self_bump_report.py:test_actual_report_step_runs_standalone_helper_with_owned_artifacts: Execute shipped phase-report Bash with real copied report helper, owned phase artifacts and explicit Git diff argv/status stub; require complete report or original failure. No SDK/native compatibility or actual source modification claimed."
+    },
+    {
+      "path": ".github/tests/test_sca_self_bump_report.py",
+      "scope": "test_missing_phase_artifact_refuses_to_publish_partial_report",
+      "signature": "d81f5c225a0f7159350b8dbfef3985f6da69eb9e8b59a26eae954b61e127c7dd",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_sca_self_bump_report.py:test_missing_phase_artifact_refuses_to_publish_partial_report: Owned report Python extracted from actual workflow executes in-process on fixed artifacts, retaining failure; no SDK/native compatibility claim."
+    },
+    {
+      "path": ".github/tests/test_sca_self_bump_report.py",
+      "scope": "test_owned_self_bump_report_fields_keep_phase_and_token_roles",
+      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_sca_self_bump_report.py:test_owned_self_bump_report_fields_keep_phase_and_token_roles: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_self_bump_yaml', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_scheduled_ci_provisioning.py",
+      "scope": "",
+      "signature": "731ca1f4d517d97db0d38cbce26140c815e0d0794f2858117c6e5bdcb72e480f",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_scheduled_ci_provisioning.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('scheduled_provisioning_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_scope_filename_contract.py",
+      "scope": "filename_preflight",
+      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_scope_filename_contract.py:filename_preflight: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('filename_preflight', script)."
+    },
+    {
+      "path": ".github/tests/test_scope_filename_contract.py",
+      "scope": "test_original_scope_cli_refuses_ambiguous_full_dispatch",
+      "signature": "4c8dc5bc625860d7b9ae167ff5e23c597f3fb82a2a4f6c5c48313340fa598274",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_scope_filename_contract.py:test_original_scope_cli_refuses_ambiguous_full_dispatch: Actual test_scope CLI on owned ambiguous filename tree/output; refusal before dispatch, no target execution."
+    },
+    {
+      "path": ".github/tests/test_scope_filename_contract.py",
+      "scope": "test_scoper_cli_help_keeps_cold_start_imports_working",
+      "signature": "8969868f94a5e7453a7c19c24637a1ce30e65ce91616ec4dddf80a3ef097aa70",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_scope_filename_contract.py:test_scoper_cli_help_keeps_cold_start_imports_working: Actual test_scope/test_impact --help, fresh Python-B/owned cwd; first-party CI help, not shared standalone-helper."
+    },
+    {
+      "path": ".github/tests/test_scope_filename_contract.py",
+      "scope": "test_scoper_import_restores_callers_path",
+      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
+      "count": 2,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_scope_filename_contract.py:test_scoper_import_restores_callers_path: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_' + script + '_path', SCRIPTS / (script + '.py'))."
+    },
+    {
+      "path": ".github/tests/test_specialty_junit_retention.py",
+      "scope": "test_shell_preserves_pytest_status",
+      "signature": "b99275b3c5abd3683778e4fdb1439e16abb4f4edd3035a68e1eb1246c7fc604f",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_specialty_junit_retention.py:test_shell_preserves_pytest_status: Actual specialty shell with explicitly owned pytest-status/worker-count stubs, exact failure/report retained; no product/toolchain cases."
+    },
+    {
+      "path": ".github/tests/test_test_impact.py",
+      "scope": "test_printed_pytest_command_preserves_literal_file_arguments",
+      "signature": "52024eef876159025102a02f13e47c97b888ee30301a558426f8a64e6d318a18",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_test_impact.py:test_printed_pytest_command_preserves_literal_file_arguments: Owned Bash printf argv sink replaces pytest; verify exact quoted filename, never actual pytest/selected sources."
+    },
+    {
+      "path": ".github/tests/test_test_scope.py",
+      "scope": "TestDerivedFastTierOwnership.declaration_variant.load",
+      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_scope.py:TestDerivedFastTierOwnership.declaration_variant.load: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_scope_declaration', path)."
+    },
+    {
+      "path": ".github/tests/test_test_scope.py",
+      "scope": "TestDerivedFastTierOwnership.test_exact_file_owner_does_not_claim_neighbors",
+      "signature": "52b6f8fc614d5c9058b2a6f3883dcf55575306b04cad5024c44f612c55a4b213",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_scope.py:TestDerivedFastTierOwnership.test_exact_file_owner_does_not_claim_neighbors: Owned test_scope declaration variant source import derives fast-tier ownership under this exact fixture; no pytest/product command."
+    },
+    {
+      "path": ".github/tests/test_test_scope.py",
+      "scope": "TestDerivedFastTierOwnership.test_new_directory_owner_needs_no_second_ignore_entry",
+      "signature": "52b6f8fc614d5c9058b2a6f3883dcf55575306b04cad5024c44f612c55a4b213",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_scope.py:TestDerivedFastTierOwnership.test_new_directory_owner_needs_no_second_ignore_entry: Owned test_scope declaration variant source import derives fast-tier ownership under this exact fixture; no pytest/product command."
+    },
+    {
+      "path": ".github/tests/test_test_scope.py",
+      "scope": "TestDerivedFastTierOwnership.test_removed_owner_leaves_no_orphan_ignore",
+      "signature": "52b6f8fc614d5c9058b2a6f3883dcf55575306b04cad5024c44f612c55a4b213",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_scope.py:TestDerivedFastTierOwnership.test_removed_owner_leaves_no_orphan_ignore: Owned test_scope declaration variant source import derives fast-tier ownership under this exact fixture; no pytest/product command."
+    },
+    {
+      "path": ".github/tests/test_test_scope.py",
+      "scope": "TestDerivedFastTierOwnership.test_trigger_only_input_is_not_execution_ownership",
+      "signature": "52b6f8fc614d5c9058b2a6f3883dcf55575306b04cad5024c44f612c55a4b213",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_test_scope.py:TestDerivedFastTierOwnership.test_trigger_only_input_is_not_execution_ownership: Owned test_scope declaration variant source import derives fast-tier ownership under this exact fixture; no pytest/product command."
+    },
+    {
+      "path": ".github/tests/test_test_scope.py",
+      "scope": "TestPytestLaneClosure._tracked_test_files",
+      "signature": "82bc65a9a575d235a0f7d4dbdc2b4d7fc288526eef5ba5de07a3b0f69ecdf01f",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": ".github/tests/test_test_scope.py:TestPytestLaneClosure._tracked_test_files: External Git -C/NUL ls-files over owned mini-repository; no first-party CLI launch."
+    },
+    {
+      "path": ".github/tests/test_tier_junit_retention.py",
+      "scope": "",
+      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_tier_junit_retention.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('tier_report_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_tier_junit_retention.py",
+      "scope": "test_owned_tier_report_fields_and_actual_caller_roles",
+      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_tier_junit_retention.py:test_owned_tier_report_fields_and_actual_caller_roles: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_tier_yaml', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_tier_marker_selection.py",
+      "scope": "",
+      "signature": "1962010b3c386d4325cbb5a673341d4f0003d2626d7d4fed224df48c963bcfce",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_tier_marker_selection.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('tier_marker_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_tier_marker_selection.py",
+      "scope": "test_owned_native_tier_inputs_are_actual_caller_fields",
+      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_tier_marker_selection.py:test_owned_native_tier_inputs_are_actual_caller_fields: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_tier_selection_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_tier_marker_selection.py",
+      "scope": "test_owned_tier_step_layout_keeps_real_synthetic_phase_behavior",
+      "signature": "331bc540dd6b32ef4cd14f9ddcdcb417324a9c6f68896ad5c49238aab4987ad8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": ".github/tests/test_tier_marker_selection.py:test_owned_tier_step_layout_keeps_real_synthetic_phase_behavior: Exact controlled tier layout delegates to real tier-shell/self-authored marker-test owner; no repository native-test or standalone-helper claim."
+    },
+    {
+      "path": ".github/tests/test_tier_marker_selection.py",
+      "scope": "test_owned_tier_step_layout_keeps_real_synthetic_phase_behavior",
+      "signature": "4e81408aa2c2f9f8786416dbd8d611540c66002a15e7d67f160b4bd11d47dde1",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_tier_marker_selection.py:test_owned_tier_step_layout_keeps_real_synthetic_phase_behavior: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('owned_tier_layout_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": ".github/tests/test_workflow_glob_idiom.py",
+      "scope": "",
+      "signature": "316b21783dbc405def1b96daeaf36abd543a19c2ac894a3431c9e9238b256402",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": ".github/tests/test_workflow_glob_idiom.py:<module>: Exact owned spec-loader source import for source-contract inspection; complete caller/import factory witnessed, not workflow shell/CLI main/SDK execution. Exact owned module-spec factory: importlib.util.spec_from_file_location('workflow_glob_source', REPO / '.github/scripts/ci_workflow_yaml.py')."
+    },
+    {
+      "path": "core/testing/tests/test_audit_review_cold_import_order.py",
+      "scope": "test_original_audit_factory_cold_import_orders",
+      "signature": "ba572f1757f4e5c250b26b3dc24c0983451950d550e2e21450ca721757f17ac9",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "core/testing/tests/test_audit_review_cold_import_order.py:test_original_audit_factory_cold_import_orders: Owned process-group helper/fresh -I Python/exact30s source-root import-order script checks genuine audit type/seal identities; no SDK/full-audit qualification."
+    },
+    {
+      "path": "core/testing/tests/test_storage_thread_ownership.py",
+      "scope": "test_cancellation_after_actual_barrier_stops_storage_writer_loops",
+      "signature": "468625c896505a8e0a0ce4a57da477278dfb554cc3f6f4d6d3bb2bfae57a5b4c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "core/testing/tests/test_storage_thread_ownership.py:test_cancellation_after_actual_barrier_stops_storage_writer_loops: Actual source-pinned AST storage worker under owned post-barrier trace/profile/cancellation; assert retired/no writes/restored hooks, no CLI/issuer."
+    },
+    {
+      "path": "core/security/tests/test_normal_key_native_launch.py",
+      "scope": "test_real_explicit_synthetic_credentials_are_filtered",
+      "signature": "21cedbf8d1a5d6f327f14130369ef12b160b8bc811b8ad7c584ab35914436069",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the normal-key launch probe environment and private process group: standalone_cli_env plus run_in_process_group(timeout20), stdin DEVNULL and scoped stdout/stderr files. Exact runtime-resource pins and inherited file/core limits remain mandatory; this entry is not a native-execution grant."
+    },
+    {
+      "path": "core/security/tests/test_normal_key_native_launch.py",
+      "scope": "test_real_explicit_synthetic_credentials_are_filtered",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the normal-key launch probe environment and private process group: standalone_cli_env plus run_in_process_group(timeout20), stdin DEVNULL and scoped stdout/stderr files. Exact runtime-resource pins and inherited file/core limits remain mandatory; this entry is not a native-execution grant."
+    },
+    {
+      "path": "core/security/tests/test_normal_key_native_launch.py",
+      "scope": "test_real_first_unread_models_config_launch_boundary",
+      "signature": "3919d6f1010ffd4b148544f0e57ef04e17620372f5fbd9fdb9e800a28f5bc60e",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the normal-key launch probe environment and private process group: standalone_cli_env plus run_in_process_group(timeout20), stdin DEVNULL and scoped stdout/stderr files. Exact runtime-resource pins and inherited file/core limits remain mandatory; this entry is not a native-execution grant."
+    },
+    {
+      "path": "core/security/tests/test_normal_key_native_launch.py",
+      "scope": "test_real_first_unread_models_config_launch_boundary",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the normal-key launch probe environment and private process group: standalone_cli_env plus run_in_process_group(timeout20), stdin DEVNULL and scoped stdout/stderr files. Exact runtime-resource pins and inherited file/core limits remain mandatory; this entry is not a native-execution grant."
+    },
+    {
+      "path": "core/security/tests/test_normal_key_native_launch.py",
+      "scope": "test_real_normal_key_launch_boundary",
+      "signature": "028413d98a37dffaef947759429967333be50968cbd5bfb25d6a2a948459d6a5",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the normal-key launch probe environment and private process group: standalone_cli_env plus run_in_process_group(timeout20), stdin DEVNULL and scoped stdout/stderr files. Exact runtime-resource pins and inherited file/core limits remain mandatory; this entry is not a native-execution grant."
+    },
+    {
+      "path": "core/security/tests/test_normal_key_native_launch.py",
+      "scope": "test_real_normal_key_launch_boundary",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the normal-key launch probe environment and private process group: standalone_cli_env plus run_in_process_group(timeout20), stdin DEVNULL and scoped stdout/stderr files. Exact runtime-resource pins and inherited file/core limits remain mandatory; this entry is not a native-execution grant."
+    },
+    {
+      "path": "core/security/tests/test_original_metadata_native.py",
+      "scope": "_observe",
+      "signature": "68aed12f005c43e2bc081a5bd37119c7fe40003afb498e88ba315cb5a73f5f0b",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the metadata-policy probe through _observe: explicit standalone environment, timeout8 private process group, stdin DEVNULL and scoped output files; original successful-baseline, signal and pinned-runtime assertions remain unchanged. No general CLI-session or native-policy authority is inferred."
+    },
+    {
+      "path": "core/security/tests/test_original_metadata_native.py",
+      "scope": "_observe",
+      "signature": "96d2d96cecb01dec662c93ab0322eb0076e09151e89881efdb6e6dd0cde8e7ee",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the metadata-policy probe through _observe: explicit standalone environment, timeout8 private process group, stdin DEVNULL and scoped output files; original successful-baseline, signal and pinned-runtime assertions remain unchanged. No general CLI-session or native-policy authority is inferred."
+    },
+    {
+      "path": "core/security/tests/test_original_metadata_native.py",
+      "scope": "test_installed_filter_terminates_x32_tagged_number_after_ready_marker",
+      "signature": "08c8d35faa6fc2c08e1235bce9cbc4aa2c8acce94318b0c0c6720b12c9d3db97",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the metadata-policy probe through _observe: explicit standalone environment, timeout8 private process group, stdin DEVNULL and scoped output files; original successful-baseline, signal and pinned-runtime assertions remain unchanged. No general CLI-session or native-policy authority is inferred."
+    },
+    {
+      "path": "core/security/tests/test_original_metadata_native.py",
+      "scope": "test_installed_metadata_denies_require_successful_owned_baseline",
+      "signature": "55d9529cad40e85c55a7128eff149c0950dde3cf443b03c79d0929f2736481a0",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the metadata-policy probe through _observe: explicit standalone environment, timeout8 private process group, stdin DEVNULL and scoped output files; original successful-baseline, signal and pinned-runtime assertions remain unchanged. No general CLI-session or native-policy authority is inferred."
+    },
+    {
+      "path": "core/security/tests/test_original_metadata_native.py",
+      "scope": "test_installed_metadata_denies_require_successful_owned_baseline",
+      "signature": "7c0b0db5d95f49ed5c6e0a696f711770eb7a5c9ee9df32e74a5b0df11b4f882c",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the metadata-policy probe through _observe: explicit standalone environment, timeout8 private process group, stdin DEVNULL and scoped output files; original successful-baseline, signal and pinned-runtime assertions remain unchanged. No general CLI-session or native-policy authority is inferred."
+    },
+    {
+      "path": "core/security/tests/test_original_nested_fork_state.py",
+      "scope": "test_original_nested_callback_state",
+      "signature": "0940da5ffefcf3280a481b131735893f192e3c183eeb677aa491a57bf1ed02f7",
+      "count": 1,
+      "contract": "standalone",
+      "purpose": "Run the original nested-callback state probe through run_standalone_cli(timeout3) with owned data/output paths and PYTHONPATH. The helper owns standalone HOME/scratch and removes inherited session authorization; callback-state and bounded-output assertions remain original."
+    },
+    {
+      "path": "core/security/tests/test_original_store_native_view.py",
+      "scope": "_genuine_selected_nonroot_route",
+      "signature": "34dea3d77cc28aa6b3227afedb47ae3366260d96ee6bab098781b866b00b1ae0",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the original private-account/native-route probe via standalone_cli_env and run_in_process_group(timeout40), with stdin DEVNULL and scoped stdout/stderr files and unchanged resource/helper/view pins. Transitive selected-route callers share that explicit helper; original success/refusal and retirement checks remain required, not granted by this catalogue."
+    },
+    {
+      "path": "core/security/tests/test_original_store_native_view.py",
+      "scope": "_genuine_selected_nonroot_route",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the original private-account/native-route probe via standalone_cli_env and run_in_process_group(timeout40), with stdin DEVNULL and scoped stdout/stderr files and unchanged resource/helper/view pins. Transitive selected-route callers share that explicit helper; original success/refusal and retirement checks remain required, not granted by this catalogue."
+    },
+    {
+      "path": "core/security/tests/test_original_store_native_view.py",
+      "scope": "test_genuine_original_record_cli_in_private_account_view",
+      "signature": "833ef7cf6b3076a64de8ca617c6c1f2e28dda5fa1ff2f0b53eaa983636e333a8",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the original private-account/native-route probe via standalone_cli_env and run_in_process_group(timeout40), with stdin DEVNULL and scoped stdout/stderr files and unchanged resource/helper/view pins. Transitive selected-route callers share that explicit helper; original success/refusal and retirement checks remain required, not granted by this catalogue."
+    },
+    {
+      "path": "core/security/tests/test_original_store_native_view.py",
+      "scope": "test_genuine_original_store_in_private_account_view",
+      "signature": "9ac3db5339b5f89f72d3a34f390a7517cef34ac7bf18717336d0a7753185d7a7",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the original private-account/native-route probe via standalone_cli_env and run_in_process_group(timeout25), with stdin DEVNULL and scoped stdout/stderr files and unchanged resource/helper/view pins. Transitive selected-route callers share that explicit helper; original success/refusal and retirement checks remain required, not granted by this catalogue."
+    },
+    {
+      "path": "core/security/tests/test_original_store_native_view.py",
+      "scope": "test_genuine_original_store_in_private_account_view",
+      "signature": "fa9cf5d34828f617acd7065d445e345e8f61a86e5306a2659dbfbfbb0fd83afa",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the original private-account/native-route probe via standalone_cli_env and run_in_process_group(timeout25), with stdin DEVNULL and scoped stdout/stderr files and unchanged resource/helper/view pins. Transitive selected-route callers share that explicit helper; original success/refusal and retirement checks remain required, not granted by this catalogue."
+    },
+    {
+      "path": "core/security/tests/test_original_store_native_view.py",
+      "scope": "test_genuine_selected_nonroot_native_route",
+      "signature": "3ba0037f50170a487411a402a55c92c89767b2c8d538fcb51f78200082adf3df",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the original private-account/native-route probe via standalone_cli_env and run_in_process_group(timeout40), with stdin DEVNULL and scoped stdout/stderr files and unchanged resource/helper/view pins. Transitive selected-route callers share that explicit helper; original success/refusal and retirement checks remain required, not granted by this catalogue."
+    },
+    {
+      "path": "core/security/tests/test_original_store_native_view.py",
+      "scope": "test_genuine_selected_public_context_metadata_integrity",
+      "signature": "1d26803b83ee39a43ae3f2e02ef501d2186c802ecbc287709a0f17ff96f47743",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the original private-account/native-route probe via standalone_cli_env and run_in_process_group(timeout40), with stdin DEVNULL and scoped stdout/stderr files and unchanged resource/helper/view pins. Transitive selected-route callers share that explicit helper; original success/refusal and retirement checks remain required, not granted by this catalogue."
+    },
+    {
+      "path": "core/security/tests/test_original_store_native_view.py",
+      "scope": "test_genuine_selected_public_context_native_route",
+      "signature": "c9113c03292232bb2951940a09f45ef50f847a15148dfddfb85bc9f89840ead3",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the original private-account/native-route probe via standalone_cli_env and run_in_process_group(timeout40), with stdin DEVNULL and scoped stdout/stderr files and unchanged resource/helper/view pins. Transitive selected-route callers share that explicit helper; original success/refusal and retirement checks remain required, not granted by this catalogue."
+    },
+    {
+      "path": "core/security/tests/test_original_store_native_view.py",
+      "scope": "test_genuine_selected_public_context_refusal_retirement",
+      "signature": "79c5dc0a12cd2722091f77a6dcff1fc6c427cb124b4ce6674847de63da81d427",
+      "count": 1,
+      "contract": "owned-custom-launch",
+      "purpose": "Own the original private-account/native-route probe via standalone_cli_env and run_in_process_group(timeout40), with stdin DEVNULL and scoped stdout/stderr files and unchanged resource/helper/view pins. Transitive selected-route callers share that explicit helper; original success/refusal and retirement checks remain required, not granted by this catalogue."
+    },
+    {
+      "path": "core/security/tests/test_record_platform_dispatch.py",
+      "scope": "entry",
+      "signature": "01b28ad819bed0a6e2bf4bcfc622d88ff0a675fef684b156f6dc5304edaf5668",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the genuine libexec/raptor-audit entry with run_name record_platform_controls under the pytest monkeypatch fixture, then exercise original platform dispatch ordering. Loading does not run __main__; this isolated routing control does not claim Linux native or Darwin integration success."
     }
   ],
   "shell_routers": {
