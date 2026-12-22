@@ -174,9 +174,35 @@ def test_class_namespace_sites_do_not_gain_enclosing_function_static_target(clas
                       "            pass\n", 5),
     }
     suffix, line = forms[class_form]
-    edges = _site(_build(prefix + suffix), line)
-    # This change refuses new precision at class-bearing source boundaries.
-    # It does not claim to recover the existing class-body/header caller.
+    source = prefix + suffix
+    graph = _build(source)
+    edges = _site(graph, line)
+    if class_form == "body":
+        # Raw lexical observation survives, but a preceding class-dictionary
+        # definition cannot borrow either enclosing function's leaf target.
+        from core.inventory.call_graph import (
+            _normalise_scoped_import_channel, _scoped_import_rows_match,
+        )
+        raw = extract_call_graph_python(source).to_dict()
+        calls = [(index, call) for index, call in enumerate(raw["calls"])
+                 if call["line"] == line and call["chain"] == ["leaf"]]
+        assert len(calls) == 1, "class-body raw lexical call was lost"
+        sites, receipt, loss = _normalise_scoped_import_channel(raw)
+        assert receipt is not None and loss is False
+        assert _scoped_import_rows_match(sites, raw["calls"])
+        rows = [site for site in sites if site["call_index"] == calls[0][0]]
+        assert len(rows) == 1 and rows[0]["import_target"] == ""
+        assert edges == []
+        assert not any(line in edge.lines for edge in graph.edges)
+        unresolved = [site for site in graph.unresolved_calls
+                      if site.file_path == "pkg/local.py" and site.line == line
+                      and site.chain == ("leaf",)]
+        assert len(unresolved) == 1
+        assert unresolved[0].reason == package.REASON_UNKNOWN_NAME
+        assert unresolved[0].tier == package.TIER_UNRESOLVED
+        return
+    # Header/decorator observations retain their original convention tier;
+    # this test adds no new caller or target precision at those boundaries.
     assert len(edges) == 2
     assert {target.line for _, target, _ in edges} == {2, 4}
     assert all(edge.tier == package.TIER_RESOLVED_CONVENTION for _, _, edge in edges)
