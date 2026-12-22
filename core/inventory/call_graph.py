@@ -4314,6 +4314,71 @@ class _GoCallGraph:
                 last = c
         return last
 
+    def _visit_function_children(self, node):
+        body = node.child_by_field_name("body")
+        for child in node.children:
+            if child != body:
+                yield child
+                continue
+            self._push_value_scope(set() if not node.has_error else None)
+            try:
+                for field in ("receiver", "parameters", "result", "type_parameters"):
+                    parameters = node.child_by_field_name(field)
+                    if parameters is None or parameters.type not in {"parameter_list", "type_parameter_list"}:
+                        continue
+                    for parameter in parameters.named_children:
+                        if parameter.type in {"comment", "line_comment", "block_comment"}:
+                            continue
+                        self._bind_value_nodes(parameter.children_by_field_name("name"),
+                                               incomplete=parameter.has_error)
+                yield child
+            finally:
+                self._pop_value_scope()
+
+
+    def _push_value_scope(self, names) -> None:
+        if len(self._value_scopes) >= 64:
+            names = None
+        self._value_scopes.append(names)
+        if names is not None:
+            self._active_value_names += len(names)
+
+
+    def _pop_value_scope(self) -> None:
+        names = self._value_scopes.pop()
+        if names is not None:
+            self._active_value_names -= len(names)
+
+
+    def _bind_value_nodes(self, nodes, *, incomplete=False) -> None:
+        if not self._value_scopes or self._value_scopes[-1] is None:
+            return
+        names = self._value_scopes[-1]
+        for node in nodes:
+            text = node.text
+            if (node.type not in {"identifier", "type_identifier", "blank_identifier"}
+                    or not isinstance(text, bytes) or len(text) > 4096):
+                incomplete = True
+                break
+            if text == b"_":
+                continue
+            name = text.decode("utf-8", errors="replace")
+            if name not in names:
+                if self._active_value_names >= 2000:
+                    incomplete = True
+                    break
+                names.add(name)
+                self._active_value_names += 1
+        if incomplete:
+            self._active_value_names -= len(names)
+            self._value_scopes[-1] = None
+
+
+    def _receiver_binding_unproved(self, chain) -> bool:
+        return len(chain) >= 2 and any(
+            scope is None or chain[0] in scope for scope in self._value_scopes)
+
+
 
 # ---------------------------------------------------------------------------
 # Java
