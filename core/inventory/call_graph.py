@@ -2529,6 +2529,7 @@ class _JsCallGraph:
             caller=caller,
             receiver_class=receiver_class,
             argument_identifiers=self._call_identifier_args(node),
+            receiver_unbound=self._receiver_binding_unproved(chain),
             receiver_type=receiver_type,
             receiver_unbound=(chain[0] not in ("this", "super")
                               and any(bindings is None or chain[0] in bindings
