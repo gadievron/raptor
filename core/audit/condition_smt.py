@@ -4651,7 +4651,14 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
     )
     boolean_cast = (
         re.fullmatch(rf"\(\s*_Bool\s*\)\s*{name}", rhs.strip())
-        if guards.language == "c" else None
+        if guards.language == "c" else (
+            re.fullmatch(
+                rf"(?:\(\s*bool\s*\)\s*{name}"
+                rf"|bool\s*\(\s*{name}\s*\)"
+                rf"|static_cast\s*<\s*bool\s*>\s*\(\s*{name}\s*\))",
+                rhs.strip(),
+            ) if guards.language == "cpp" else None
+        )
     )
     if (selected is None and scaled is None and unsigned_arithmetic is None
             and boolean_cast is None and unsigned_shift is None and zero_product is None and byte_product is None and byte_left_shift is None and byte_addition is None and byte_subtraction is None and byte_complement is None and byte_bitwise is None
@@ -4853,10 +4860,10 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         from .function_execution_frame import builtin_type_context_known
 
         target = guards._initializer_at(line, column)
-        # Inspect the actual declaration so preceding local definitions of
-        # _Bool are included. Unknown macro context retains diagnostic leads.
+        # The complete builtin conversion supplies 0/1. Keep the existing
+        # C macro-context check and the shared scalar-parameter restrictions.
         if (target is not None and low <= 0 and high >= 1
-                and builtin_type_context_known(target.parent, guards.data, "c")):
+                and builtin_type_context_known(target.parent, guards.data, guards.language)):
             return True, None
         return False, None
     if unsigned_shift is not None:
