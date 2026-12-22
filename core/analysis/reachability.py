@@ -700,6 +700,8 @@ def function_called(
         if not file_has_evidence:
             file_pkg = cg.get("package_name")
             for call in calls:
+                if _go_receiver_unbound(file_record, call):
+                    continue
                 chain = call.get("chain") or []
                 if not chain or chain[-1] != target_func:
                     continue
