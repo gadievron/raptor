@@ -787,7 +787,9 @@ def _go_alias_statements(body: str) -> list[str] | None:
             if pos >= len(body):
                 return None
             pos += 1
-            masked.append("0")  # A literal cannot refer to a parameter.
+            # Retain string kind for inert concatenation; rune/numeric
+            # constants must not masquerade as string operands.
+            masked.append('""' if quote in ('"', "`") else "0")
         elif body.startswith("//", pos):
             end = body.find("\n", pos + 2)
             pos = len(body) if end < 0 else end
@@ -812,8 +814,9 @@ def _extract_go_alias_flows(
 ) -> list[tuple[str, int, str, int]]:
     """Add parameter→copy→sink hints, preserving Go parallel assignment.
 
-    Only identifier copies and literal overwrites are modelled. Stop at an
-    unsupported statement rather than guessing call returns, pointer writes,
+    Only identifier copies, literal-anchored string joins and literal
+    overwrites are modelled. Stop at unsupported statements rather than
+    guessing call returns, pointer writes,
     control flow or callback effects. Existing direct hints remain unchanged.
     """
     statements = _go_alias_statements(body)
@@ -870,7 +873,8 @@ def _extract_go_alias_flows(
             starts = [opening + 1] + [comma + 1 for comma in group[1]]
             ends = group[1] + [group[0] - 1]
             arguments = [statement[start:end].strip() for start, end in zip(starts, ends)]
-            if any(not argument.isidentifier() and not re.fullmatch(r"[0-9]+", argument)
+            if any(not argument.isidentifier() and argument != '""'
+                   and not re.fullmatch(r"[0-9]+", argument)
                    for argument in arguments):
                 unsupported_call = True
                 break
@@ -907,8 +911,21 @@ def _extract_go_alias_flows(
         for value in values:
             if value in bindings:
                 pending.append(set(bindings[value]))
-            elif value in ("true", "false", "nil") or re.fullmatch(r"[0-9]+", value):
+            elif value in ("true", "false", "nil", '""') or re.fullmatch(r"[0-9]+", value):
                 pending.append(set())
+            elif "+" in value:
+                # A string literal forces built-in string + in valid Go.
+                # Bare tracked names/literals cannot call code or mutate
+                # sibling RHS bindings. Other expression shapes refuse.
+                operands = [operand.strip() for operand in value.split("+")]
+                if '""' not in operands or any(
+                    operand != '""' and operand not in bindings for operand in operands
+                ):
+                    break
+                origins = set()
+                for operand in operands:
+                    origins.update(bindings.get(operand, ()))
+                pending.append(origins)
             else:
                 break
         if len(pending) != len(names):
