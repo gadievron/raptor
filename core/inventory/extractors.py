@@ -2249,8 +2249,26 @@ class GitHubWorkflowExtractor:
             e = steps[idx + 1] if idx + 1 < len(steps) else end
             while e - 1 > s and not lines[e - 1].strip():
                 e -= 1
-            block = '\n'.join(lines[s:e])
-            if not self._RUN_RE.search(block):
+            # A step's run key belongs to its own mapping column. Nested
+            # action inputs or block-scalar text named run are not scripts.
+            header = lines[s]
+            dash = self._STEP_ITEM_RE.match(header)
+            if dash is None:
+                continue
+            after_dash = len(dash.group(1)) + 1
+            first_key = header[after_dash:].lstrip(" \t")
+            key_column = len(header) - len(first_key)
+            has_run = first_key.startswith("run:")
+            for row in lines[s + 1:e]:
+                key = row.lstrip(" \t")
+                if not key.strip() or key.startswith("#"):
+                    continue
+                if len(row) - len(key) < key_column:
+                    break  # A meaningful dedent ended this step's own mapping.
+                if len(row) - len(key) == key_column and key.startswith("run:"):
+                    has_run = True
+                    break
+            if not has_run:
                 continue
             out.append(CodeItem(
                 name=f"job:{job_id}.step-{idx + 1}",
