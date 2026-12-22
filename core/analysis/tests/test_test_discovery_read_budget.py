@@ -49,11 +49,19 @@ def test_fingerprint_refuses_growth_with_existing_read_error_marker(tmp_path, mo
     fingerprint = discovery._test_tree_fingerprint(tmp_path)
 
     assert fingerprint == content_fingerprint([
-        ("<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1;python-header-call-ownership-v1"),
+        ("<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1;python-header-call-ownership-v1;python-libc-call-name-scope-v1"),
         (str(changed), b""),
     ])
     assert fingerprint != content_fingerprint([
         ("<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1"),
+        (str(changed), b""),
+    ])
+    assert fingerprint != content_fingerprint([
+        ("<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1;python-header-call-ownership-v1"),
+        (str(changed), b""),
+    ])
+    assert fingerprint != content_fingerprint([
+        ("<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1;python-libc-call-name-scope-v1"),
         (str(changed), b""),
     ])
 
@@ -87,10 +95,18 @@ def test_unchanged_fingerprint_keeps_original_raw_byte_framing(tmp_path):
     fingerprint = discovery._test_tree_fingerprint(tmp_path)
 
     assert fingerprint == content_fingerprint([
-        ("<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1;python-header-call-ownership-v1"),
+        ("<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1;python-header-call-ownership-v1;python-libc-call-name-scope-v1"),
         ("tests/test_changed.py", _ATTACK),
     ])
     assert fingerprint != content_fingerprint([
         ("<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1"),
+        ("tests/test_changed.py", _ATTACK),
+    ])
+    assert fingerprint != content_fingerprint([
+        ("<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1;python-header-call-ownership-v1"),
+        ("tests/test_changed.py", _ATTACK),
+    ])
+    assert fingerprint != content_fingerprint([
+        ("<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1;python-libc-call-name-scope-v1"),
         ("tests/test_changed.py", _ATTACK),
     ])

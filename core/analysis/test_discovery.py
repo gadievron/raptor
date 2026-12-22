@@ -281,7 +281,7 @@ def _test_tree_fingerprint(target: Path) -> str:
     def _items():
         # Owned model identity: file bytes alone cannot invalidate mappings
         # produced by the former next-test-header Python body heuristic.
-        yield "<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1;python-header-call-ownership-v1"
+        yield "<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1;python-header-call-ownership-v1;python-libc-call-name-scope-v1"
         for f in test_files:
             try:
                 yield str(f.relative_to(target)), read_bytes_gated(
@@ -771,7 +771,8 @@ def _infer_target_functions(
     ``file_suffix`` scopes per-language call-reference noise: the PHP
     stoplist applies to .php bodies only, so a project function that
     shares a PHP builtin's name (``count``, ``sprintf``) keeps its
-    call-reference mapping in every other language.
+    call-reference mapping in every other language. Ordinary Python
+    project calls also retain names that are only libc noise in C.
     """
     targets = []
 
@@ -835,6 +836,12 @@ def _infer_target_functions(
             # as the assert prefix above, .php-scoped.
             and not (php and call.startswith("expect"))
             and not (php and call in _PHP_CALL_NOISE)
+            # These libc names can be ordinary Python project functions.
+            # Preserve the existing suppression in all other language views.
+            and not (file_suffix != ".py" and call in (
+                "free", "malloc", "calloc", "memset", "memcpy",
+                "strlen", "strcmp", "printf", "fprintf", "snprintf",
+            ))
             and call not in ("print", "len", "str", "int", "list",
                              "dict", "set", "range", "type", "isinstance",
                              "hasattr", "getattr", "setattr", "super",
@@ -848,10 +855,7 @@ def _infer_target_functions(
                              # ``name(`` heuristic would otherwise
                              # misread as targets in C test bodies.
                              "if", "for", "while", "switch", "return",
-                             "sizeof", "defined", "free", "malloc",
-                             "calloc", "memset", "memcpy", "strlen",
-                             "strcmp", "printf", "fprintf", "snprintf",
-                             "exit")
+                             "sizeof", "defined", "exit")
             and call not in targets
         ):
             targets.append(call)
