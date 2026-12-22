@@ -2442,6 +2442,15 @@ class _JsCallGraph:
                     self._synthesise_class_from_expr(
                         value, target.text.decode(),
                     )
+                    root = node.parent
+                    if (self._language == "javascript"
+                            and root is not None and root.type == "program"
+                            and root.end_byte <= 64 * 1024 and not root.has_error
+                            and root.text.isascii() and b"\\u" not in root.text
+                            and any(c.type == "const" for c in node.children)
+                            and target.text.isascii() and b"\\" not in target.text
+                            and not self._class_stack and not self._enclosing):
+                        self._class_expressions[(value.start_byte, value.end_byte)] = self.graph.classes[-1]
             module = self._require_module_name(value)
             if module is None:
                 continue
