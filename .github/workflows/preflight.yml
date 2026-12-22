@@ -245,6 +245,19 @@ jobs:
                           summary.append(f"- {cell(message)}")
               except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
                   annotation('warning', f"Could not retrieve upstream runner details. Inspect {run_url}. Required-job failures remain blocking.")
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
-              output.write('\n'.join(summary) + '\n')
+          summary_output = None
+          try:
+              summary_output = open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8')
+              summary_output.write('\n'.join(summary) + '\n')
+          except OSError:
+              annotation('warning', f"Could not write job summary. Results remain in this log. Inspect {run_url}.")
+          finally:
+              if summary_output is not None:
+                  interrupted = sys.exc_info()[0] is not None
+                  try:
+                      summary_output.close()
+                  except OSError:
+                      # Optional cleanup must not replace an active protected stop.
+                      if not interrupted:
+                          annotation('warning', f"Could not write job summary. Results remain in this log. Inspect {run_url}.")
           sys.exit(1 if failed else 0)

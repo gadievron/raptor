@@ -66,7 +66,7 @@ def needs_spec(workflow):
     return spec
 
 
-def run(script, needs, pages=None, error=None):
+def run(script, needs, pages=None, error=None, summary_error=None, summary_stream=None):
     with tempfile.TemporaryDirectory() as d:
         summary = Path(d) / 'summary.md'
         env = dict(NEEDS_JSON=json.dumps(needs), GITHUB_SERVER_URL='https://github.com',
@@ -80,14 +80,22 @@ def run(script, needs, pages=None, error=None):
         def owned_import(name, *args, **kwargs):
             return process if name == 'subprocess' else real_import(name, *args, **kwargs)
 
-        namespace = {'__builtins__': dict(vars(builtins), __import__=owned_import)}
+        def summary_open(file, *args, **kwargs):
+            if str(file) == str(summary) and summary_error is not None:
+                raise summary_error
+            if str(file) == str(summary) and summary_stream is not None:
+                return summary_stream
+            return builtins.open(file, *args, **kwargs)
+
+        namespace = {'__builtins__': dict(vars(builtins), __import__=owned_import,
+                                         open=summary_open)}
         output = io.StringIO()
         with patch.dict(os.environ, env), contextlib.redirect_stdout(output):
             try:
                 exec(script, namespace)
             except SystemExit as e:
                 status = e.code
-        return status, output.getvalue(), summary.read_text(), api
+        return status, output.getvalue(), summary.read_text() if summary.exists() else "", api
 
 
 def test_gate_reports_failures_without_changing_verdict(gate_script):
@@ -140,6 +148,20 @@ def test_every_mapped_prerequisite_can_fail_the_gate(name):
         assert status == 1 and f'| {job} | cancelled |' in summary
 
 
+@pytest.mark.parametrize('upstream', ['success', 'skipped', 'failure', 'cancelled'])
+@pytest.mark.parametrize('summary_error', [PermissionError('owned denied summary'),
+                                         OSError(28, 'owned full summary device')])
+def test_summary_io_failure_preserves_upstream_verdict(gate_script, upstream, summary_error):
+    status, out, summary, api = run(gate_script, {'tests': {'result': upstream}},
+                                    summary_error=summary_error)
+    assert status == int(upstream not in ('success', 'skipped'))
+    assert '::warning::Could not write job summary.' in out
+    assert f'tests: {upstream}' in out
+    assert not summary
+    if upstream in ('success', 'skipped'):
+        assert not api.called
+    else:
+        assert f'::error::Required job tests reported {upstream}' in out
 
 
 @pytest.mark.parametrize('name', WORKFLOWS)
@@ -190,10 +212,48 @@ def test_gate_harness_refuses_missing_or_ambiguous_owner(fault):
         source_script(source)
 
 
+class OwnedSummaryStream:
+    def __init__(self, write_error=None, close_error=None):
+        self.write_error = write_error
+        self.close_error = close_error
+        self.closes = 0
+        self.writes = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def write(self, text):
+        if self.write_error is not None:
+            raise self.write_error
+        self.writes.append(text)
+
+    def close(self):
+        self.closes += 1
+        if self.close_error is not None:
+            raise self.close_error
 
 
+@pytest.mark.parametrize('upstream', ['success', 'failure'])
+def test_ordinary_summary_write_and_close_faults_keep_upstream_verdict(gate_script, upstream):
+    for write_error in (None, OSError(28, 'owned summary write full')):
+        stream = OwnedSummaryStream(write_error, OSError(5, 'owned summary close error'))
+        status, output, _, _ = run(gate_script, {'owned': {'result': upstream}}, summary_stream=stream)
+        assert status == int(upstream == 'failure')
+        assert '::warning::Could not write job summary.' in output
+        assert stream.closes == 1
 
 
+@pytest.mark.parametrize('upstream', ['success', 'failure'])
+def test_summary_close_fault_cannot_replace_protected_write_stop(gate_script, upstream):
+    stop = KeyboardInterrupt('owned protected summary stop')
+    stream = OwnedSummaryStream(stop, OSError(5, 'owned summary close error'))
+    with pytest.raises(KeyboardInterrupt) as caught:
+        run(gate_script, {'owned': {'result': upstream}}, summary_stream=stream)
+    assert caught.value is stop
+    assert stream.closes == 1
 
 
 @pytest.mark.parametrize('variant,accepted', [
