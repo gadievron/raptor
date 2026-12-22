@@ -872,8 +872,13 @@ def seal_original_binary_callee():
     semantic_cls,_,semantic_mro,semantic_dictionary,_,semantic_observed=semantic_empty
     dictionary=physical_policy[3]
     if (semantic_dictionary is not dictionary
-            or type.__getattribute__(semantic_cls,'__dict__').get('__dict__') is not None or len(semantic_mro)!=3 or semantic_mro[1] is not SourceDispatchLedger
-            or type(dictionary) is not GetSetDescriptorType or dictionary.__objclass__ is not SourceDispatchLedger):
+            or (type.__getattribute__(semantic_cls,'__dict__').get('__dict__') is not None
+                and not (type(dictionary) is GetSetDescriptorType
+                    and dictionary.__objclass__ is object
+                    and type.__getattribute__(semantic_cls,'__dict__').get('__dict__') is dictionary)) or len(semantic_mro)!=3 or semantic_mro[1] is not SourceDispatchLedger
+            or type(dictionary) is not GetSetDescriptorType or (dictionary.__objclass__ is not SourceDispatchLedger
+                and not (dictionary.__objclass__ is object
+                    and type.__getattribute__(SourceDispatchLedger,'__dict__').get('__dict__') is dictionary))):
         raise ValueError('original_binary_round_semantic_inheritance')
     inherited_observed=tuple((base,name,type.__getattribute__(base,'__dict__').get(name,g._read_g_fields.__globals__['_ABSENT']))
         for base in semantic_mro for name in ('_job_call_limit','__dict__'))
@@ -924,7 +929,9 @@ def _round_fields(value,layout,absent):
                 for base,name,original in observed)
             or dictionary is not None and (type(dictionary) is not GetSetDescriptorType or dictionary.__name__!='__dict__'
                     or not any(base is dictionary.__objclass__ for base in mro)
-                    or type.__getattribute__(dictionary.__objclass__,'__dict__').get('__dict__') is not dictionary)):
+                    or (type.__getattribute__(dictionary.__objclass__,'__dict__').get('__dict__') is not dictionary
+                        and not (dictionary.__objclass__ is object
+                            and any(type.__getattribute__(base,'__dict__').get('__dict__') is dictionary for base in mro))))):
         raise ValueError('original_binary_round_layout')
     if dictionary is None:
         return {name:MemberDescriptorType.__get__(slot,value,cls) for name,slot in zip(names,slots)}
@@ -1144,8 +1151,12 @@ def _round_observation(roots,custody):
         if (observed_kind is not cls or type.__getattribute__(cls,'__mro__') is not mro
                 or (dictionary is not None and ((layout is not semantic_layout and (type(dictionary) is not CDictionary or dictionary.__name__!='__dict__'
                     or not any(base is dictionary.__objclass__ for base in mro)
-                    or type.__getattribute__(dictionary.__objclass__,'__dict__').get('__dict__') is not dictionary))
-                or (layout is semantic_layout and (type.__getattribute__(cls,'__dict__').get('__dict__') is not None
+                    or (type.__getattribute__(dictionary.__objclass__,'__dict__').get('__dict__') is not dictionary
+                        and not (dictionary.__objclass__ is object
+                            and any(type.__getattribute__(base,'__dict__').get('__dict__') is dictionary for base in mro)))))
+                or (layout is semantic_layout and ((type.__getattribute__(cls,'__dict__').get('__dict__') is not None
+                    and not (type(dictionary) is CDictionary and dictionary.__objclass__ is object
+                        and type.__getattribute__(cls,'__dict__').get('__dict__') is dictionary))
                     or type.__getattribute__(semantic_layout[2][1],'__dict__').get('__dict__') is not dictionary))))
                 or any(type.__getattribute__(base,'__dict__').get(name,absent) is not original
                     for base,name,original in namespace_fields)):
