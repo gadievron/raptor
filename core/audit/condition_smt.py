@@ -5099,20 +5099,22 @@ def check_parsed_int_contract(
         compare_re = re.compile(
             _PARSED_INT_COMPARE_TEMPLATE.format(var=re.escape(var)),
         )
-        range_checked = any(
-            compare_re.search(ln)
-            for ln in lines
-            if not ln.lstrip().startswith(("//", "#"))
-        )
-        if range_checked:
-            continue
-
         for j in range(assign_idx + 1, len(lines)):
             line = lines[j]
             if line.lstrip().startswith(("//", "/*", "#", "*")):
                 continue
+            # This line-model may credit an ordering comparison only after
+            # the parse and before a later-line consumer. A future comparison
+            # cannot retroactively protect a use already encountered. Keep the
+            # existing same-line/branch heuristic; this is not dominance proof.
+            if compare_re.search(line):
+                break
             consumer = ""
             for cm in _PARSED_INT_CALL_ARG_RE.finditer(line):
+                # A condition head is not a value-consuming function call.
+                # Nested real calls remain separate matches of this regex.
+                if cm.group(1) in {"if", "for", "while", "switch"}:
+                    continue
                 args = cm.group(2)
                 if re.search(rf"\b{re.escape(var)}\b", args):
                     consumer = cm.group(1).rsplit(".", 1)[-1]
@@ -5165,7 +5167,7 @@ def check_parsed_int_contract(
                 reasoning=(
                     f"'{var}' is parsed from text at line "
                     f"{assign_idx + 1} and {sink_desc} at line {j + 1} "
-                    f"with NO range check anywhere in the function"
+                    f"with NO range check before this use after the parse"
                     f"{width_note}. Text-derived integers are "
                     f"attacker-influenceable wherever the text is; the "
                     f"consumer's width/semantic contract (32-bit "
@@ -5175,7 +5177,7 @@ def check_parsed_int_contract(
             )
 
     return IntegerNarrowingResult(
-        reasoning="all text-parsed integers are range-checked or unconsumed",
+        reasoning="all text-parsed integer consumers follow a range comparison or are unconsumed",
     )
 
 
