@@ -1,4 +1,5 @@
 import contextlib
+import importlib.util
 import builtins
 import io
 import json
@@ -15,9 +16,23 @@ import pytest
 
 WORKFLOWS = ['tests.yml', 'preflight.yml', 'sandbox-wrappers.yml']
 
+_SPEC = importlib.util.spec_from_file_location('aggregate_workflow_source', Path(__file__).resolve().parents[1] / 'scripts/ci_workflow_yaml.py')
+_SOURCE = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_SOURCE)
+
 
 def workflow_source(name):
     return (Path(__file__).resolve().parents[1] / 'workflows' / name).read_text()
+
+
+def aggregate_job(workflow):
+    jobs = _SOURCE.load_mapping(workflow).get('jobs')
+    assert isinstance(jobs, dict), 'literal workflow jobs required'
+    owners = [body for name,body in jobs.items() if re.fullmatch(r'[\w-]+-passed', name)]
+    assert len(owners) == 1 and isinstance(owners[0], dict), 'missing or ambiguous aggregate gate owner'
+    return owners[0]
+
+
 
 
 def source_script(workflow):
@@ -124,3 +139,61 @@ def test_every_mapped_prerequisite_can_fail_the_gate(name):
         results[job]['result'] = 'cancelled'
         status, _, summary, _ = run(script, results)
         assert status == 1 and f'| {job} | cancelled |' in summary
+
+
+
+
+@pytest.mark.parametrize('name', WORKFLOWS)
+def test_real_gate_process_preserves_success_with_unwritable_summary(tmp_path, name):
+    # Opening an existing directory as a file genuinely raises OSError,
+    # without changing permissions or relying on the runner's effective UID.
+    env = dict(os.environ, NEEDS_JSON=json.dumps({'tests': {'result': 'success'}}),
+               GITHUB_SERVER_URL='https://github.com', GITHUB_REPOSITORY='owner/repo',
+               GITHUB_RUN_ID='123', GITHUB_RUN_ATTEMPT='2',
+               GITHUB_STEP_SUMMARY=str(tmp_path), GH_TOKEN='owned-unused-token')
+    result = subprocess.run([sys.executable, '-I', '-c', source_script(workflow_source(name))],
+                            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert '::warning::Could not write job summary.' in result.stdout
+    assert 'tests: success' in result.stdout
+
+
+def test_summary_protected_stop_propagates(gate_script):
+    with pytest.raises(KeyboardInterrupt):
+        run(gate_script, {'tests': {'result': 'success'}}, summary_error=KeyboardInterrupt())
+
+
+@pytest.mark.parametrize('name', WORKFLOWS)
+@pytest.mark.parametrize('addition', ['unrelated-job', 'later-step'])
+def test_gate_harness_stays_bound_to_original_owner(name, addition):
+    original = workflow_source(name)
+    if addition == 'unrelated-job':
+        changed = original + '\n  owned-unrelated:\n    steps:\n      - name: Owned unrelated fixture\n        run: |\n          raise AssertionError("must not execute unrelated job")\n'
+    else:
+        changed = original + '\n      - name: Owned later diagnostic fixture\n        run: |\n          raise AssertionError("must not execute later step")\n'
+    script = compile(source_script(changed), name, 'exec')
+    assert needs_spec(changed) == needs_spec(original)
+    status, output, summary, api = run(script, {'owned': {'result': 'success'}})
+    assert status == 0 and not api.called
+    assert 'owned: success' in output and '| owned | success |' in summary
+
+
+@pytest.mark.parametrize('fault', ['missing-owner', 'missing-python', 'ambiguous-python'])
+def test_gate_harness_refuses_missing_or_ambiguous_owner(fault):
+    source = workflow_source('preflight.yml')
+    if fault == 'missing-owner':
+        source = source.replace('  preflight-passed:\n', '  owned-unrelated:\n')
+    elif fault == 'missing-python':
+        source = source.replace('        shell: python\n', '        shell: bash\n')
+    else:
+        source += '\n      - name: Owned ambiguous Python step\n        shell: python\n        run: |\n          pass\n'
+    with pytest.raises(AssertionError):
+        source_script(source)
+
+
+
+
+
+
+
+
