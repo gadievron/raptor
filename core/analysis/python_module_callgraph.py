@@ -679,6 +679,12 @@ def _module_rebound_names(tree: ast.Module) -> frozenset[str]:
         elif isinstance(node, ast.ExceptHandler):
             if node.name:
                 nondef.add(node.name)
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)):
+            if node.name:
+                nondef.add(node.name)
+        elif isinstance(node, ast.MatchMapping):
+            if node.rest:
+                nondef.add(node.rest)
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             for alias in node.names:
                 if alias.asname:
@@ -891,6 +897,12 @@ def module_distrusted_roots(tree: ast.Module) -> frozenset[str]:
         elif isinstance(node, ast.ExceptHandler):
             if node.name:
                 out.add(node.name)
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)):
+            if node.name:
+                out.add(node.name)
+        elif isinstance(node, ast.MatchMapping):
+            if node.rest:
+                out.add(node.rest)
         for child in ast.iter_child_nodes(node):
             _walk(child)
 
