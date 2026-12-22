@@ -93,8 +93,7 @@ def test_asserted_item_set_pinned(mod):
         "perf-pmu", "pregrant-clean", "wsl1-f-types",
         "wsl1-kernel-identity",
     }
-    assert len(asserted) == 31 and len(recorded) == 11
-    assert len(mod.REGISTRY) == 42
+    # Exact named sets above are the policy; avoid a second size census.
 
 
 # ---------------------------------------------------------------------------
