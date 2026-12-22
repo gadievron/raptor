@@ -1654,6 +1654,7 @@ def _get_or_build_index(
     inventory: dict[str, Any],
     *,
     exclude_test_files: bool,
+    use_cache: bool = True,
 ) -> _AdjacencyIndex:
     """Return the memoised adjacency index for ``inventory``.
 
@@ -1662,20 +1663,23 @@ def _get_or_build_index(
     filter results, so ``exclude_test_files`` doesn't change which
     nodes / edges exist.
     """
+    if type(use_cache) is not bool:
+        raise TypeError("use_cache must be a bool")
     inv_id = id(inventory)
-    with _INDEX_CACHE_LOCK:
-        cached = _INDEX_CACHE.get(inv_id)
-        if cached is not None:
-            cached_inv, cached_idx = cached
-            # Identity check: id() reuse can't happen while the cache
-            # holds the dict, but a paranoid check costs nothing.
-            if cached_inv is inventory:
-                # Move to end to mark as recently-used for LRU
-                # eviction. Cheap under the existing lock.
-                _INDEX_CACHE.move_to_end(inv_id)
-                return cached_idx
-            # Stale slot — collision after eviction. Drop and rebuild.
-            _INDEX_CACHE.pop(inv_id, None)
+    if use_cache:
+        with _INDEX_CACHE_LOCK:
+            cached = _INDEX_CACHE.get(inv_id)
+            if cached is not None:
+                cached_inv, cached_idx = cached
+                # Identity check: id() reuse can't happen while the cache
+                # holds the dict, but a paranoid check costs nothing.
+                if cached_inv is inventory:
+                    # Move to end to mark as recently-used for LRU
+                    # eviction. Cheap under the existing lock.
+                    _INDEX_CACHE.move_to_end(inv_id)
+                    return cached_idx
+                # Stale slot — collision after eviction. Drop and rebuild.
+                _INDEX_CACHE.pop(inv_id, None)
 
     # Persistent on-disk cache lookup. Cold-start path otherwise pays
     # the ~300ms build cost every time the operator launches a fresh
@@ -1721,9 +1725,9 @@ def _get_or_build_index(
         and any(isinstance(call, dict) and 'go_local_function_target' in call
                 for call in (record.get('call_graph') or {}).get('calls', ()))
         for record in inventory.get('files', ()))
-    persistent_fp = (None if import_binding_loss or java_method_collision or python_span_sensitive or go_local_fact_sensitive
+    persistent_fp = (None if not use_cache or import_binding_loss or java_method_collision or python_span_sensitive or go_local_fact_sensitive
                      else _reach_cache.compute_fingerprint(inventory))
-    persisted = _reach_cache.load_index(persistent_fp)
+    persisted = _reach_cache.load_index(persistent_fp) if use_cache else None
     if persisted is not None:
         # Prior source-only fingerprints can retain a first-winner alias.
         # Validate direct candidates before any cached physical edge is used.
@@ -2299,20 +2303,21 @@ def _get_or_build_index(
         for key, lines in call_lines_acc.items()
     }
 
-    with _INDEX_CACHE_LOCK:
-        _INDEX_CACHE[inv_id] = (inventory, idx)
-        # LRU eviction (``popitem(last=False)``) — same shape as the
-        # paired insert site above. ``while`` rather than ``if`` so a
-        # future cap reduction (or test bumping max=0) doesn't leak
-        # extra entries.
-        while len(_INDEX_CACHE) > _CACHE_MAX_ENTRIES:
-            _INDEX_CACHE.popitem(last=False)
+    if use_cache:
+        with _INDEX_CACHE_LOCK:
+            _INDEX_CACHE[inv_id] = (inventory, idx)
+            # LRU eviction (``popitem(last=False)``) — same shape as the
+            # paired insert site above. ``while`` rather than ``if`` so a
+            # future cap reduction (or test bumping max=0) doesn't leak
+            # extra entries.
+            while len(_INDEX_CACHE) > _CACHE_MAX_ENTRIES:
+                _INDEX_CACHE.popitem(last=False)
 
-    # Persist for the next process. Best-effort: any IO failure is
-    # logged at debug and swallowed (the in-process cache is hot;
-    # next cold start re-pays the build cost but nothing else
-    # breaks).
-    _reach_cache.save_index(persistent_fp, idx)
+        # Persist for the next process. Best-effort: any IO failure is
+        # logged at debug and swallowed (the in-process cache is hot;
+        # next cold start re-pays the build cost but nothing else
+        # breaks).
+        _reach_cache.save_index(persistent_fp, idx)
     return idx
 
 
@@ -3282,6 +3287,7 @@ def callers_of(
     target: FunctionId,
     *,
     exclude_test_files: bool = True,
+    use_cache: bool = True,
 ) -> CallersResult:
     """Return 1-hop callers of ``target``.
 
@@ -3295,9 +3301,16 @@ def callers_of(
     True (the default; matches existing ``function_called``
     behaviour).
     """
-    idx = _get_or_build_index(
-        inventory, exclude_test_files=exclude_test_files,
-    )
+    if type(use_cache) is not bool:
+        raise TypeError("use_cache must be a bool")
+    if use_cache:
+        idx = _get_or_build_index(
+            inventory, exclude_test_files=exclude_test_files,
+        )
+    else:
+        idx = _get_or_build_index(
+            inventory, exclude_test_files=exclude_test_files, use_cache=False,
+        )
 
     # Aliasing: if the caller passes ``ExternalFunction("pkg.mod.fn")``
     # but ``pkg.mod.fn`` is a project-defined function, follow the
