@@ -425,6 +425,32 @@ class CallSite:
     lookup_mode: str = field(default="unknown", kw_only=True)
     caller_status: str = field(default="legacy", kw_only=True)
     callee_status: str = field(default="known", kw_only=True)
+    go_local_function_target: dict | None = field(default=None, kw_only=True)
+
+
+def _normalise_go_local_function_target(value):
+    """Bounded optional captured-source fact; never infer a missing old fact."""
+    keys = {'schema', 'source_sha256', 'source_bytes', 'caller_id', 'target_id', 'target_name',
+            'alias', 'alias_start', 'alias_end', 'call_start', 'call_end'}
+    if type(value) is not dict or set(value) != keys or type(value['schema']) is not int or value['schema'] != 1:
+        return None
+    for key in ('source_sha256', 'caller_id', 'target_id'):
+        text = value[key]
+        if type(text) is not str or len(text) != 64 or any(c not in '0123456789abcdef' for c in text):
+            return None
+    for key in ('target_name', 'alias'):
+        text = value[key]
+        if (type(text) is not str or not 1 <= len(text) <= 64
+                or not text.isascii() or not text.isidentifier() or text == '_'):
+            return None
+    if type(value['source_bytes']) is not int or not 1 <= value['source_bytes'] <= 65536:
+        return None
+    for key in ('alias_start', 'alias_end', 'call_start', 'call_end'):
+        if type(value[key]) is not int or not 0 <= value[key] <= 65536:
+            return None
+    if not value['alias_start'] < value['alias_end'] <= value['call_start'] < value['call_end'] <= value['source_bytes']:
+        return None
+    return dict(value)
 
 
 @dataclass(slots=True)
@@ -824,6 +850,9 @@ class FileCallGraph:
                 entry.update(caller_status=c.caller_status, callee_status=c.callee_status,
                              caller_definition_id=c.caller_definition_id,
                              start_byte=c.start_byte, end_byte=c.end_byte)
+            local_target = _normalise_go_local_function_target(c.go_local_function_target)
+            if local_target is not None:
+                entry["go_local_function_target"] = local_target
             calls.append(entry)
 
         # Intern import keys + values — the same dependency name
@@ -970,6 +999,7 @@ class FileCallGraph:
                         c.get("argument_identifiers") or []
                     ),
                     receiver_type=c.get("receiver_type"),
+                    go_local_function_target=_normalise_go_local_function_target(c.get("go_local_function_target")),
                     start_byte=c.get("start_byte"), end_byte=c.get("end_byte"), scope_id=c.get("scope_id"),
                     caller_definition_id=c.get("caller_definition_id"),
                     lookup_complete=c.get("lookup_complete") is True,
@@ -3230,6 +3260,7 @@ class _GoCallGraph:
         }
         self._closed_generic_functions = (self._unique_function_values & generic
                                          if "int" not in counts else set())
+        self._local_function_targets = self._closed_local_function_targets(node)
         self._collect_interfaces(node)
         _drive_visit(self, node)
 
@@ -3530,10 +3561,69 @@ class _GoCallGraph:
             caller_status=("known" if caller is not None else "unknown" if self._enclosing else "module"),
             callee_status="candidate" if method_candidate else "known" if chain and not value_dispatch else "unknown",
             start_byte=node.start_byte, end_byte=node.end_byte,
+            go_local_function_target=self._local_function_targets.get((node.start_byte, node.end_byte)),
             argument_identifiers=((self._call_identifier_args(node, argument_nodes=argument_nodes)
                                    if argument_nodes is not None else self._call_identifier_args(node))
                                   if original_arguments is not None else []),
         ))
+
+    def _closed_local_function_targets(self, root):
+        """Only a closed ordinary two-statement local source-function copy."""
+        from core.inventory._go_names import go_declaration_name, go_definition_id
+        facts = {}
+        if (not self._source_matches or root.has_error or root.has_changes or root.is_missing or root.end_byte > 65536
+                or len(root.named_children) > 64
+                or any(n.type not in {'package_clause', 'function_declaration', 'comment'} for n in root.named_children)):
+            return facts
+        declarations = [n for n in root.named_children if n.type == 'function_declaration']
+        names = [go_declaration_name(n, self._source) for n in declarations]
+        if any(n is None for n in names) or len(names) != len(set(names)):
+            return facts
+        ordinary = {}
+        for name, node in zip(names, declarations):
+            parameters = node.child_by_field_name('parameters')
+            body = node.child_by_field_name('body')
+            if (node.has_error or node.has_changes or node.is_missing
+                    or node.child_by_field_name('type_parameters') is not None
+                    or node.child_by_field_name('result') is not None
+                    or parameters is None or parameters.has_error or parameters.named_children
+                    or body is None or body.has_error):
+                continue
+            ordinary[name] = (node, body)
+        for caller, (owner, body) in ordinary.items():
+            statements = list(body.named_children)
+            if len(statements) == 1 and statements[0].type == 'statement_list':
+                statements = list(statements[0].named_children)
+            if len(statements) != 2 or statements[0].type != 'short_var_declaration' or statements[1].type != 'expression_statement':
+                continue
+            declaration, expression = statements
+            left = declaration.child_by_field_name('left')
+            right = declaration.child_by_field_name('right')
+            if left is None or right is None or len(left.named_children) != 1 or len(right.named_children) != 1:
+                continue
+            alias_node, value_node = left.named_children[0], right.named_children[0]
+            if alias_node.type != 'identifier' or value_node.type != 'identifier' or len(expression.named_children) != 1:
+                continue
+            alias, target = self._token(alias_node), self._token(value_node)
+            call = expression.named_children[0]
+            callee = self._call_callee(call) if call.type == self._CALL_NODE else None
+            args = call.child_by_field_name('arguments') if callee is not None else None
+            if (alias is None or alias in names or target not in ordinary
+                    or target == caller or ordinary[target][1].named_children
+                    or callee is None or callee.type != 'identifier' or self._token(callee) != alias
+                    or args is None or args.named_children or call.has_error):
+                continue
+            fact = _normalise_go_local_function_target({
+                'schema': 1, 'source_sha256': self._source_sha256,
+                'source_bytes': len(self._source),
+                'caller_id': go_definition_id(owner, self._source_sha256),
+                'target_id': go_definition_id(ordinary[target][0], self._source_sha256),
+                'target_name': target, 'alias': alias,
+                'alias_start': declaration.start_byte, 'alias_end': declaration.end_byte,
+                'call_start': call.start_byte, 'call_end': call.end_byte})
+            if fact is not None:
+                facts[(call.start_byte, call.end_byte)] = fact
+        return facts
 
     def _one_generic_parameter(self, declaration) -> bool:
         parameters = declaration.child_by_field_name("type_parameters")
@@ -9343,6 +9433,7 @@ def _est_call_sites(sites: "Iterable[CallSite]") -> int:
             c.start_byte, c.end_byte, c.scope_id, c.caller_definition_id,
             c.lookup_complete, c.absolute, c.lookup_mode,
             c.caller_status, c.callee_status), symbol_seen)
+        total += 8 + _est_symbol_payload(c.go_local_function_target, symbol_seen)
         caller = c.caller
         if caller is not None and caller is not prev_caller:
             total += getsizeof(caller)
