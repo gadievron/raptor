@@ -1342,6 +1342,37 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method in {"addExact", "subtractExact", "multiplyExact",
+                  "incrementExact", "decrementExact", "negateExact"}:
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Math"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        arity = 2 if method in {"addExact", "subtractExact", "multiplyExact"} else 1
+        if len(actual_args) != arity or not all(
+                _shift_left_is_int(arg) for arg in actual_args):
+            return _REFUSE
+        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+                        config_resolver, conduit_resolver, ext)
+                  for arg in actual_args]
+        if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX
+               for value in values):
+            return _REFUSE
+        if method == "addExact":
+            result = values[0] + values[1]
+        elif method == "subtractExact":
+            result = values[0] - values[1]
+        elif method == "multiplyExact":
+            result = values[0] * values[1]
+        elif method == "incrementExact":
+            result = values[0] + 1
+        elif method == "decrementExact":
+            result = values[0] - 1
+        else:
+            result = -values[0]
+        # Checked JDK arithmetic throws on overflow; never wrap or return a
+        # known value for that exceptional case. Operands bound work to int32.
+        return result if _INT_MIN <= result <= _INT_MAX else _REFUSE
     if method in {"divideUnsigned", "remainderUnsigned"}:
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
             return _REFUSE
