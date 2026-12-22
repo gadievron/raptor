@@ -141,3 +141,24 @@ def test_rng_companion_pins_only_executed_component(tmp_path, monkeypatch, chang
         random.setstate(before)
 
 
+@pytest.mark.parametrize('change', ['call-spacing', 'literal-spelling', 'loop-comment'])
+def test_rng_fingerprint_accepts_identical_compiled_ast(tmp_path, monkeypatch, change):
+    text = (ROOT / 'core/analysis/tests/test_dominators.py').read_text()
+    if change == 'call-spacing':
+        candidate = text.replace('random.Random(0xC0FFEE)', 'random.Random( 0xC0FFEE )')
+    elif change == 'literal-spelling':
+        candidate = text.replace('random.Random(0xC0FFEE)', 'random.Random(0xC0_FFEE)')
+    else:
+        candidate = text.replace('    for i in range(n):\n        n_succ',
+                                 '    for i in range(n):\n        # Owned generation comment.\n        n_succ')
+    assert candidate != text
+    assert ast.dump(ast.parse(candidate), include_attributes=False) == ast.dump(
+        ast.parse(text), include_attributes=False)
+    owned = tmp_path / 'source'
+    path = owned / 'core/analysis/tests/test_dominators.py'
+    path.parent.mkdir(parents=True)
+    path.write_text(candidate)
+    observation = tmp_path / 'observation'
+    observation.mkdir()
+    monkeypatch.setitem(globals(), 'ROOT', owned)
+    test_graph_rng_fixture_ownership(observation, False)
