@@ -187,6 +187,7 @@ jobs:
       # default ~14GB free is insufficient and overlay silently
       # falls back to full extraction.
       - name: Free disk space for overlay analysis
+        id: overlay_cleanup
         if: steps.gate.outputs.run == 'true' && matrix.language == 'python'
         run: |
           # Diagnostic failure must not prevent the existing cleanup.
@@ -508,6 +509,7 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Verify all jobs passed
+        id: required_status
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |

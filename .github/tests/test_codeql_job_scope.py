@@ -1,12 +1,12 @@
 """CodeQL allocates analysis runners only when their outputs are needed."""
 
 import ast
+import importlib.util
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
-import textwrap
 
 import pytest
 
@@ -16,17 +16,31 @@ from core.testing.processes import run_in_process_group
 WORKFLOW = Path(__file__).resolve().parents[2] / '.github/workflows/codeql.yml'
 
 
+yaml_spec = importlib.util.spec_from_file_location(
+    'codeql_job_workflow_source', WORKFLOW.parents[1] / 'scripts/ci_workflow_yaml.py',
+)
+workflow_source = importlib.util.module_from_spec(yaml_spec)
+yaml_spec.loader.exec_module(workflow_source)
+
+
 def _job(name):
-    match = re.search(r'^  ' + re.escape(name) + r':\n(.*?)(?=^  [\w-]+:|\Z)',
-                      WORKFLOW.read_text(), re.M | re.S)
-    assert match is not None
-    return match[1]
+    job = workflow_source.load_mapping(WORKFLOW.read_text())['jobs'][name]
+    assert isinstance(job, dict), 'literal job required'
+    return job
+
+
+def _step(name, identity):
+    steps = _job(name).get('steps')
+    assert isinstance(steps, list) and all(isinstance(step, dict) for step in steps)
+    matches = [step for step in steps if step.get('id') == identity]
+    assert len(matches) == 1, 'missing or ambiguous owner: ' + identity
+    return matches[0]
 
 
 def _condition(name):
-    match = re.search(r'^    if: >-\n((?:      .+\n)+)', _job(name), re.M)
-    assert match is not None, f'{name} lacks its job-level output gate'
-    return ast.parse(' '.join(match[1].split()).replace('||', ' or '), mode='eval').body
+    condition = _job(name).get('if')
+    assert isinstance(condition, str), f'{name} lacks its job-level output gate'
+    return ast.parse(' '.join(condition.split()).replace('||', ' or '), mode='eval').body
 
 
 def _reference(node):
@@ -85,12 +99,11 @@ def test_analysis_and_upload_jobs_share_the_output_gate():
     ('success cancelled skipped', 1),
 ])
 def test_required_status_accepts_intentional_skips_and_refuses_failures(tmp_path, results, code):
-    match = re.search(r'^        run: \|\n((?:          .*\n|\n)+)',
-                      _job('codeql-passed'), re.M)
-    assert match is not None
+    script = _step('codeql-passed', 'required_status')['run']
+    assert isinstance(script, str)
     result = subprocess.run(
         ['/bin/bash', '--noprofile', '--norc', '-euo', 'pipefail', '-c',
-         textwrap.dedent(match[1])], cwd=tmp_path,
+         script], cwd=tmp_path,
         env={'PATH': '/usr/bin:/bin', 'RESULTS': results},
         capture_output=True, text=True, timeout=5,
     )
@@ -98,14 +111,11 @@ def test_required_status_accepts_intentional_skips_and_refuses_failures(tmp_path
 
 
 def _cleanup_script():
-    lines = _job('analyze').splitlines()
-    start = lines.index('      - name: Free disk space for overlay analysis') + 1
-    end = next(i for i in range(start, len(lines))
-               if lines[i].startswith('      - '))
-    step = lines[start:end]
-    assert step[0] == "        if: steps.gate.outputs.run == 'true' && matrix.language == 'python'"
-    body = step.index('        run: |') + 1
-    return textwrap.dedent('\n'.join(step[body:]) + '\n')
+    step = _step('analyze', 'overlay_cleanup')
+    assert step.get('if') == "steps.gate.outputs.run == 'true' && matrix.language == 'python'"
+    script = step.get('run')
+    assert isinstance(script, str), 'literal cleanup command required'
+    return script
 
 
 @pytest.mark.parametrize('before_failure,cleanup_failure,after_failure,expected', [
@@ -166,3 +176,73 @@ sys.exit(13 if os.environ[failure] == '1' else 0)
     for line in result.stdout.splitlines():
         assert re.fullmatch(r'CodeQL cleanup path=/\S+ seconds=\d+ exit=(0|7)', line)
     assert ('::warning::CodeQL pre-cleanup disk measurement failed' in result.stderr) == before_failure
+
+
+@pytest.mark.parametrize('variant,accepted', [
+    ('original', True), ('inline-condition', True), ('literal-condition', True),
+    ('flow-jobs', True), ('quoted-labels', True), ('reordered-cleanup', True),
+    ('duplicate-cleanup-id', False), ('missing-cleanup-id', False),
+    ('wrong-cleanup-condition', False), ('decoy-condition', False),
+    ('missing-aggregate-id', False),
+])
+def test_owned_codeql_fields_keep_semantics_without_layout_contract(tmp_path, monkeypatch, variant, accepted):
+    # Self-contained YAML source, not a rewrite of live workflow text.
+    condition = "needs.changes.outputs.force_full == 'true' || github.event_name == 'pull_request'"
+    cleanup_if = "steps.gate.outputs.run == 'true' && matrix.language == 'python'"
+    owner = {'id': 'overlay_cleanup', 'name': 'Free disk space for overlay analysis',
+             'if': cleanup_if, 'run': 'echo owned-cleanup\n'}
+    jobs = {'analyze': {'if': condition, 'steps': [owner, {'run': 'echo later'}]},
+            'codeql-passed': {'steps': [{'id': 'required_status', 'run': 'echo owned-status\n'}]}}
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('owned_codeql_yaml_writer', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    # json is valid YAML: exercises flow mappings and quoted keys without another writer dependency.
+    if variant == 'duplicate-cleanup-id':
+        jobs['analyze']['steps'].append(dict(owner))
+    elif variant == 'missing-cleanup-id':
+        owner.pop('id')
+    elif variant == 'wrong-cleanup-condition':
+        owner['if'] = 'true'
+    elif variant == 'decoy-condition':
+        jobs['analyze'].pop('if')
+        jobs['analyze']['env'] = {'EXAMPLE': 'if: >-\n' + condition}
+    elif variant == 'missing-aggregate-id':
+        jobs['codeql-passed']['steps'][0].pop('id')
+    elif variant == 'reordered-cleanup':
+        owner = dict(reversed(list(owner.items())))
+        jobs['analyze']['steps'][0] = owner
+    source = json.dumps({'jobs': jobs})
+    if variant not in ('flow-jobs',):
+        # Ordinary block YAML with presentation variations. Scalars remain quoted.
+        rows = ['jobs:']
+        for name, job in jobs.items():
+            rows.append('  ' + name + ':')
+            if 'if' in job:
+                if variant == 'inline-condition':
+                    rows.append('    if: ' + json.dumps(job['if']))
+                else:
+                    rows += ['    if: ' + ('|' if variant == 'literal-condition' else '>-'),
+                             '      ' + job['if']]
+            if 'env' in job:
+                rows.append('    env: ' + json.dumps(job['env']))
+            rows.append('    steps:')
+            for step in job['steps']:
+                for i, (key, value) in enumerate(step.items()):
+                    rows.append(('      - ' if i == 0 else '        ') + key + ': ' + json.dumps(value))
+        source = '\n'.join(rows) + '\n'
+    path = tmp_path / 'codeql.yml'
+    assert isinstance(reader.load_mapping(source)['jobs'], dict)
+    path.write_text(source)
+    monkeypatch.setattr(sys.modules[__name__], 'WORKFLOW', path)
+    def verify():
+        assert _evaluate(_condition('analyze'), {
+            'needs.changes.outputs.force_full': 'false', 'github.event_name': 'pull_request',
+        }) is True
+        assert _cleanup_script() == 'echo owned-cleanup\n'
+        assert _step('codeql-passed', 'required_status')['run'] == 'echo owned-status\n'
+    if accepted:
+        verify()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            verify()
