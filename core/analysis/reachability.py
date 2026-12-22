@@ -2751,7 +2751,9 @@ def _record_call_line(
     call_lines_acc.setdefault((caller, callee), set()).add(line)
 
 
-def _apply_reexport_aliases(idx: _AdjacencyIndex) -> int:
+def _apply_reexport_aliases(
+    idx: _AdjacencyIndex, *, ambiguous_qualified: frozenset[str] = frozenset(),
+) -> int:
     """One iteration of ``__init__.py`` re-export alias discovery.
 
     Walks every ``__init__.py`` in the inventory's call-graph data,
