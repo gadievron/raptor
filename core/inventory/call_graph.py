@@ -2638,6 +2638,45 @@ class _JsCallGraph:
         function returns, ``new_expression``, etc.)."""
         if callee is None:
             return None
+        if callee.type == "parenthesized_expression":
+            # Parentheses retain a direct JS Reference, including the member
+            # receiver. Only unwrap a single ordinary name-chain expression;
+            # no comma/assignment/optional/TS assertion is a lexical binding.
+            parent = callee.parent
+            if (parent is not None and parent.type == self._CALL_NODE
+                    and any(child.type == "optional_chain" for child in parent.children)):
+                return None
+            comments = {"comment", "line_comment", "block_comment"}
+            while callee.type == "parenthesized_expression":
+                if callee.has_error:
+                    return None
+                inner = None
+                for child in callee.named_children:
+                    if child.type in comments:
+                        continue
+                    if inner is not None:
+                        return None
+                    inner = child
+                if inner is None:
+                    return None
+                callee = inner
+            # Validate the newly admitted route only. Keep all existing
+            # ungrouped-call observations/uncertainty behavior untouched.
+            current = callee
+            while current.type == self._MEMBER_NODE:
+                obj = current.child_by_field_name("object")
+                prop = current.child_by_field_name("property")
+                if (current.has_error or obj is None or prop is None
+                        or prop.type not in (self._PROP_IDENT_NODE, "private_property_identifier")
+                        or b"\\" in prop.text
+                        or not any(child.type == "." for child in current.children)
+                        or any(child.is_named and child not in (obj, prop)
+                               and child.type not in comments for child in current.children)):
+                    return None
+                current = obj
+            if (current.has_error or current.type not in (self._IDENT_NODE, self._THIS_NODE)
+                    or b"\\" in current.text):
+                return None
         if callee.type == self._IDENT_NODE:
             return [callee.text.decode()]
         if callee.type == self._MEMBER_NODE:
