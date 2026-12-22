@@ -75,6 +75,20 @@ def test_trigger_guard_requires_review_of_new_pattern_forms(pattern):
         _trigger_matcher(pattern)
 
 
+def _event_path_patterns(workflow, event):
+    """Read the required event's actual YAML list, including shared aliases."""
+    try:
+        source = workflow_source.load_mapping(workflow)
+    except workflow_source.SourceError as exc:
+        raise AssertionError('unsupported workflow source') from exc
+    events = source.get('on')
+    assert isinstance(events, dict), 'missing workflow trigger mapping'
+    event_config = events.get(event)
+    assert isinstance(event_config, dict), 'missing required event: ' + event
+    patterns = event_config.get('paths')
+    assert isinstance(patterns, list) and patterns, 'missing or empty path list: ' + event
+    assert all(isinstance(pattern, str) for pattern in patterns), 'paths must be literal strings'
+    return patterns
 
 
 def test_registered_automated_cases_and_fixtures_are_covered_by_workflow_triggers():
@@ -91,10 +105,8 @@ def test_registered_automated_cases_and_fixtures_are_covered_by_workflow_trigger
     for path in collected:
         required.update((parent / 'conftest.py').as_posix() for parent in Path(path).parents)
     workflow = (root / '.github/workflows/sandbox-wrappers.yml').read_text()
-    filters = re.findall(r'(?m)^    paths: (\[[^\n]*\])$', workflow)
-    assert len(filters) == 2, 'review PR and push path filters with this guard'
-    for source in filters:
-        patterns = ast.literal_eval(source)
+    for event in ('pull_request', 'push'):
+        patterns = _event_path_patterns(workflow, event)
         # Validate every pattern before matching; an earlier positive match
         # must never hide a later, unsupported exclusion.
         matches = [_trigger_matcher(pattern) for pattern in patterns]
@@ -183,6 +195,43 @@ def test_runner_policy_guard_accounts_for_direct_top_level_rebinding(monkeypatch
             test_browser_job_uses_supported_linux_runner()
 
 
+@pytest.mark.parametrize('variant,accepted', [
+    ('multiline-flow', True), ('multiline-block', True),
+    ('pull-request-replaced-by-unrelated-event', False),
+    ('push-filter-missing', False), ('missing-required-path', False),
+    ('unknown-pattern-form', False),
+])
+def test_trigger_coverage_checks_event_ownership_not_physical_list_count(monkeypatch, variant, accepted):
+    workflow_path = Path(__file__).resolve().parents[2] / '.github/workflows/sandbox-wrappers.yml'
+    original_read = Path.read_text
+    text = original_read(workflow_path)
+    if variant.startswith('multiline'):
+        def reformat(match):
+            paths = ast.literal_eval(match[1])
+            if variant == 'multiline-flow':
+                return '    paths: [\n' + ''.join('      ' + repr(path) + ',\n' for path in paths) + '    ]'
+            return '    paths:\n' + '\n'.join('      - ' + repr(path) for path in paths)
+        text = re.sub(r'(?m)^    paths: (\[[^\n]*\])$', reformat, text)
+    elif variant == 'pull-request-replaced-by-unrelated-event':
+        text = text.replace('  pull_request:\n', '  unrelated_event:\n', 1)
+    elif variant == 'push-filter-missing':
+        push, tail = text.split('  push:\n', 1)
+        tail = re.sub(r'(?m)^    paths: \[[^\n]*\]\n', '', tail, count=1)
+        text = push + '  push:\n' + tail
+    elif variant == 'missing-required-path':
+        text = text.replace("'core/**', ", '')
+    else:
+        text = text.replace("'core/**'", "'**/*.py'")
+
+    def read(path, *args, **kwargs):
+        return text if path == workflow_path else original_read(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', read)
+    if accepted:
+        test_registered_automated_cases_and_fixtures_are_covered_by_workflow_triggers()
+    else:
+        with pytest.raises(AssertionError):
+            test_registered_automated_cases_and_fixtures_are_covered_by_workflow_triggers()
 
 
 
