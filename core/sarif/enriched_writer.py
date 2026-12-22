@@ -33,7 +33,7 @@ def _verdict_from_analysis(finding: dict[str, Any]) -> str:
     analysis = finding.get("analysis")
     if not isinstance(analysis, dict):
         analysis = {}
-    if analysis.get("reachability_suppression"):
+    if analysis.get("reachability_suppression") is True:
         return "suppressed"
     # Legacy alias, genuine-bool rule (agentic_passes precedent): a
     # truthy read would display junk shapes — and today's upstream
@@ -55,7 +55,7 @@ def _reachability_from_analysis(finding: dict[str, Any]) -> str:
     verdict = analysis.get("reachability_verdict")
     if verdict:
         return verdict
-    if analysis.get("reachability_suppression"):
+    if analysis.get("reachability_suppression") is True:
         return "absent"
     return "not_evaluated"
 
