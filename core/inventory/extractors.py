@@ -2733,6 +2733,73 @@ class GenericExtractor:
     # Closed Kotlin type-parameter headers; raw declaration observations only.
 
 
+    # Closed Kotlin type-parameter headers; raw declaration observations only.
+    _KT_GENERIC_IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
+    _KT_GENERIC_LAYOUT = r"[ \t\r\n]*"
+    _KT_GENERIC_PARAM = (_KT_GENERIC_IDENT + _KT_GENERIC_LAYOUT + r":"
+                         + _KT_GENERIC_LAYOUT + _KT_GENERIC_IDENT)
+    _KT_GENERIC_HEAD = re.compile(
+        r"^[ \t]*(?:(?:public|private|internal|protected|suspend|inline|tailrec|"
+        r"operator|infix|override|open|final)[ \t]+){0,8}fun[ \t]+"
+        r"(?P<generic><" + _KT_GENERIC_LAYOUT + r"(?P<typeparams>"
+        + _KT_GENERIC_IDENT + r"(?:" + _KT_GENERIC_LAYOUT + r","
+        + _KT_GENERIC_LAYOUT + _KT_GENERIC_IDENT + r"){0,3})"
+        + _KT_GENERIC_LAYOUT + r">)" + _KT_GENERIC_LAYOUT
+        + r"(?P<name>" + _KT_GENERIC_IDENT + r")[ \t\r\n]*\("
+        + _KT_GENERIC_LAYOUT + r"(?P<parameters>(?:" + _KT_GENERIC_PARAM
+        + r"(?:" + _KT_GENERIC_LAYOUT + r"," + _KT_GENERIC_LAYOUT
+        + _KT_GENERIC_PARAM + r"){0,7})?)" + _KT_GENERIC_LAYOUT + r"\)"
+        + _KT_GENERIC_LAYOUT + r"(?::" + _KT_GENERIC_LAYOUT
+        + r"(?P<returns>" + _KT_GENERIC_IDENT + r")"
+        + _KT_GENERIC_LAYOUT + r")?\{", re.MULTILINE,
+    )
+    _KT_GENERIC_RESERVED = frozenset({
+        "fun", "class", "interface", "object", "typealias", "val", "var",
+        "when", "if", "else", "while", "for", "do", "return", "throw",
+        "break", "continue", "in", "is", "as", "this", "super", "null",
+        "true", "false", "package", "import", "try", "catch", "finally",
+        "constructor", "init", "where", "reified",
+    })
+
+    @classmethod
+    def _generic_kotlin_functions(cls, content: str) -> list[FunctionInfo]:
+        # Ordinary C-style literals/line comments only. All code angles must
+        # belong to these exact type-parameter tokens: XML, constraints and
+        # other generic type/call syntax remain outside this optional route.
+        if (len(content) > 65536
+                or any(marker in content for marker in ('$', '"""', '/*', '`', "\\u", "\\U"))
+                or any(ord(char) not in (9, 10, 13) and not 32 <= ord(char) <= 126
+                       for char in content)):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None or any(line.lstrip().startswith("#") for line in masked.split("\n")):
+            return []
+        angles = list(masked)
+        found = []
+        for match in cls._KT_GENERIC_HEAD.finditer(masked):
+            if match.end() - match.start() > 4096 or match.group(0).count("\n") > 15:
+                return []
+            type_names = [name.strip() for name in match.group("typeparams").split(",")]
+            params = [part.strip().split(":") for part in match.group("parameters").split(",")
+                      if part.strip()]
+            parameter_names = [parts[0].strip() for parts in params]
+            tokens = [match.group("name"), *type_names, *parameter_names,
+                      *(parts[1].strip() for parts in params)]
+            if match.group("returns") is not None:
+                tokens.append(match.group("returns"))
+            if (len(type_names) != len(set(type_names))
+                    or len(parameter_names) != len(set(parameter_names))
+                    or any(token in cls._KT_GENERIC_RESERVED for token in tokens)
+                    or content[match.start("name"):match.end("name")] != match.group("name")):
+                return []
+            angles[match.start("generic")] = " "
+            angles[match.end("generic") - 1] = " "
+            found.append(FunctionInfo(name=match.group("name"),
+                                      line_start=masked.count("\n", 0, match.start()) + 1))
+        if any(char in "<>" for char in angles):
+            return []
+        return found
+
     # Simple receiver-bearing Kotlin declarations, not receiver/type binding.
     _KT_EXTENSION_IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
     _KT_EXTENSION_PARAM = (_KT_EXTENSION_IDENT + r"[ \t]*:[ \t]*"
@@ -2988,6 +3055,10 @@ class GenericExtractor:
                     functions.append(function)
                     seen.add(function.name)
             for function in self._extension_kotlin_functions(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            for function in self._generic_kotlin_functions(content):
                 if function.name not in seen:
                     functions.append(function)
                     seen.add(function.name)
