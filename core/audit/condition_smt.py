@@ -4636,6 +4636,9 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         rf"(?:{name}\s*\*\s*([1-9][0-9]{{0,4}})|([1-9][0-9]{{0,4}})\s*\*\s*{name})",
         rhs.strip(),
     )
+    byte_left_shift = re.fullmatch(
+        rf"{name}\s*<<\s*(0|[1-9][0-9]{{0,1}})", rhs.strip(),
+    )
     byte_addition = re.fullmatch(
         rf"(?:{name}\s*\+\s*([1-9][0-9]{{0,4}})|([1-9][0-9]{{0,4}})\s*\+\s*{name})",
         rhs.strip(),
@@ -4649,7 +4652,7 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         if guards.language == "c" else None
     )
     if (selected is None and scaled is None and unsigned_arithmetic is None
-            and boolean_cast is None and unsigned_shift is None and zero_product is None and byte_product is None and byte_addition is None and byte_complement is None
+            and boolean_cast is None and unsigned_shift is None and zero_product is None and byte_product is None and byte_left_shift is None and byte_addition is None and byte_complement is None
             or not _first_scalar_parameter_result(guards, variable, source_type, line, column)):
         return False, None
     low, high = destination_range
@@ -4732,18 +4735,27 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
                         )
                 return True, None
         return False, None
-    if byte_product is not None:
+    if byte_product is not None or byte_left_shift is not None:
         from core.smt_solver.integer_types import integer_type
         from .integer_comparison_types import comparison_frame
         from .function_execution_frame import builtin_type_context_known
 
-        factor = int(next(value for value in byte_product.groups() if value is not None))
+        shift_count = None
+        if byte_left_shift is not None:
+            shift_count = int(byte_left_shift.group(1))
+            # Keep the existing positive-factor cap; bound before exponentiation.
+            if not 0 <= shift_count <= 14:
+                return False, None
+            factor = 2 ** shift_count
+        else:
+            factor = int(next(value for value in byte_product.groups() if value is not None))
         source_kind = integer_type(source_type, "lp64")
         destination_kind = integer_type(destination_type, "lp64")
         literal_kind = integer_type("int", "lp64")
         target = guards._initializer_at(line, column)
         declarator = target.child_by_field_name("declarator") if target is not None else None
         if (1 <= factor <= 32767 and source_kind is not None and source_kind.width == 8
+                and (byte_left_shift is None or not source_kind.signed)
                 and source_kind.promoted_signed and source_kind.promoted_width == 32
                 and source_range == ((-128, 127) if source_kind.signed else (0, 255))
                 and destination_kind is not None and destination_kind.width == 16
@@ -4755,6 +4767,8 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
             if (common.width == 32 and common.signed
                     and -(1 << 31) <= source_range[0] * factor
                     and source_range[1] * factor < (1 << 31)):
+                description = (f"left shift {shift_count} gives int result"
+                               if byte_left_shift is not None else f"times {factor} gives int product")
                 for value in range(source_range[0], source_range[1] + 1):
                     product = value * factor
                     if not low <= product <= high:
@@ -4763,7 +4777,7 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
                             source_width=32, dest_width=destination_width, assign_line=line + 1,
                             witness={variable: value},
                             reasoning=(f"finite LP64 expression model: {variable}={value} "
-                                       f"times {factor} gives int product {product}, outside "
+                                       f"{description} {product}, outside "
                                        f"{destination_type} range; not a solver SAT or source proof"),
                         )
                 return True, None
