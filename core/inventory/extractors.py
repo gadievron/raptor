@@ -2954,7 +2954,6 @@ class RubyExtractor:
 
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions: list[FunctionInfo] = []
-        seen: set = set()
         lines = content.split('\n')
         if len(content) <= self._OPERATOR_SOURCE_CAP:
             # Only the first exact physical column-zero marker is considered.
@@ -2976,14 +2975,11 @@ class RubyExtractor:
             if not m:
                 continue
             name = m.group(1)
-            if name in seen:
-                continue
             functions.append(FunctionInfo(
                 name=name,
                 line_start=i,
                 signature=f"def {name}",
             ))
-            seen.add(name)
         for function in self._operator_methods(content) or ():
             if function.name not in seen:
                 functions.append(function)
@@ -3246,10 +3242,17 @@ class TreeSitterExtractor:
             self._symbol_definitions = {d["start_byte"]: d for d in symbols["definitions"]}
         functions: list[FunctionInfo] = []
         if self.language == "java":
+            # Local proof for this invocation only. A raw Unicode-prelex escape
+            # may change lexical owners despite a clean native CST. Outside the
+            # bounded faithful view retain legacy access metadata, never infer it.
+            java_interface_visibility = (
+                len(content) <= 64 * 1024 and not _tree.root_node.has_error
+                and "\\u" not in content)
             # This exact tree/walk owns eligibility, including on reentry.
             compact_records = self._index_java_compact_records(_tree.root_node)
             self._walk(_tree.root_node, functions, class_name=None, class_attributes=(),
-                       raise_on_error=raise_on_error, java_compact_records=compact_records)
+                       raise_on_error=raise_on_error, java_compact_records=compact_records,
+                       java_interface_visibility=java_interface_visibility)
         else:
             self._walk(_tree.root_node, functions, class_name=None, class_attributes=(),
                        raise_on_error=raise_on_error)
@@ -3436,7 +3439,8 @@ class TreeSitterExtractor:
 
     def _walk(self, node, functions: list[FunctionInfo], class_name: str | None,
               class_attributes: Sequence[str] = (), *, raise_on_error: bool = False,
-              java_compact_records: dict | None = None) -> None:
+              java_compact_records: dict | None = None,
+              java_interface_visibility: bool = False) -> None:
         # Iterative (explicit stack), not recursive: real source parses
         # deeply enough to blow Python's recursion limit (openssl's
         # s3_lib.c reaches ~1000 levels), and the resulting
@@ -3612,7 +3616,8 @@ class TreeSitterExtractor:
                 try:
                     if self.language == "java":
                         fi = self._extract_function(child, class_name, attrs, class_attributes,
-                                                    java_compact_records=java_compact_records)
+                                                    java_compact_records=java_compact_records,
+                                                    java_interface_visibility=java_interface_visibility)
                     else:
                         fi = self._extract_function(child, class_name, attrs, class_attributes)
                     if fi:
@@ -4053,7 +4058,8 @@ class TreeSitterExtractor:
     def _extract_function(self, node: "Node", class_name: str | None,
                           attrs: list[str],
                           class_attributes: Sequence[str] = (), *,
-                          java_compact_records: dict | None = None) -> FunctionInfo | None:
+                          java_compact_records: dict | None = None,
+                          java_interface_visibility: bool = False) -> FunctionInfo | None:
         name = self._get_name(node)
         if not name:
             return None
@@ -4083,7 +4089,12 @@ class TreeSitterExtractor:
         if self.language in ("c", "cpp") and name in CExtractor.RESERVED_WORDS:
             return None
 
-        visibility, class_name = self._extract_visibility(node, name, class_name, attrs)
+        if self.language == "java":
+            visibility, class_name = self._extract_visibility(
+                node, name, class_name, attrs,
+                java_interface_visibility=java_interface_visibility)
+        else:
+            visibility, class_name = self._extract_visibility(node, name, class_name, attrs)
         # C++ out-of-line definitions (``Scanner::parseBody(...)`` in a
         # .cpp, ``inline T Reader::getElement(...)`` in a header) sit at
         # translation-unit level, so the enclosing-class walk never sets
@@ -4223,7 +4234,8 @@ class TreeSitterExtractor:
         return "public"
 
     def _extract_visibility(self, node, name: str, class_name: str | None,
-                            attrs: list[str]) -> tuple[str | None, str | None]:
+                            attrs: list[str], *, java_interface_visibility: bool = False,
+                            ) -> tuple[str | None, str | None]:
         """Extract visibility and update class_name. Returns (visibility, class_name)."""
         visibility = None
 
@@ -4275,6 +4287,20 @@ class TreeSitterExtractor:
                         elif text == "static":
                             visibility = (visibility or "") + " static"
                             visibility = visibility.strip()
+
+        # Only an actual direct interface method receives the implicit public
+        # default. Explicit access stays untouched, and a nested/anonymous/class
+        # member cannot borrow its enclosing interface's method visibility.
+        if (self.language == "java" and node.type == "method_declaration"
+                and visibility in (None, "static")
+                and java_interface_visibility and not node.has_error):
+            body = node.parent
+            owner = body.parent if body is not None else None
+            if (body is not None and body.type == "interface_body"
+                    and owner is not None and owner.type == "interface_declaration"
+                    and not owner.has_error
+                    and owner.child_by_field_name("body") == body):
+                visibility = "public static" if visibility == "static" else "public"
 
         # C/C++: storage class specifier. Linkage is the entry signal:
         # `static` = internal linkage (not externally callable). It is
