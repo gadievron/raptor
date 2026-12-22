@@ -1276,6 +1276,8 @@ def _extract_go_alias_flows(
                 _go_unwrap_inert_group(statement[start:end].strip())
                 for start, end in zip(starts, ends)
             ]
+            if group[1] and arguments[-1] == "":
+                arguments.pop()  # One optional final comma is not an argument.
             for position, argument in enumerate(arguments):
                 if not argument.endswith("..."):
                     continue

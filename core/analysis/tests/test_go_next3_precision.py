@@ -105,16 +105,44 @@ def test_blank_short_declaration_or_effectful_initializer_still_stops(prefix):
     )
 
 
+@pytest.mark.parametrize("prefix", ["", "go ", "defer "])
+def test_trailing_call_comma_keeps_alias_argument(prefix):
+    assert ("raw", 0, "exec.Command", 0) in _rules(
+        "alias := raw; " + prefix + "exec.Command(alias,)"
+    )
 
 
+def test_trailing_comma_keeps_multiple_argument_indices():
+    rules = _rules("a := other; b := raw; exec.Command(a, b,)")
+    assert ("other", 1, "exec.Command", 0) in rules
+    assert ("raw", 0, "exec.Command", 1) in rules
 
 
+def test_trailing_context_call_comma_keeps_context_and_value_positions():
+    rules = _rules("alias := raw; exec.CommandContext(ctx, alias,)")
+    assert ("ctx", 2, "exec.CommandContext", 0) in rules
+    assert ("raw", 0, "exec.CommandContext", 1) in rules
 
 
+def test_trailing_comma_after_final_variadic_slice_keeps_original_slot():
+    assert ("raw", 0, "exec.Command", 1) in _rules(
+        'alias := raw; exec.Command("safe", alias...,)', parameters="raw []string"
+    )
 
 
+@pytest.mark.parametrize("call", [
+    "exec.Command(,alias)",
+    "exec.Command(alias,,)",
+    "exec.Command(alias,,other)",
+    "unknown(alias,); exec.Command(alias)",
+    "exec.Command(mutator(alias),)",
+])
+def test_comma_or_call_ambiguity_does_not_invent_alias_origin(call):
+    assert ("raw", 0, "exec.Command", 0) not in _rules("alias := raw; " + call)
 
 
+def test_no_trailing_comma_neighbor_is_unchanged():
+    assert ("raw", 0, "exec.Command", 0) in _rules("alias := raw; exec.Command(alias)")
 
 
 
