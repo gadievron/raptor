@@ -112,6 +112,33 @@ def test_empty_selection_and_cli_outputs(scope, tmp_path, monkeypatch):
     assert output.read_text() == 'run=false\nfiles=\nnative_audit=false\n'
 
 
+@pytest.mark.parametrize('selector', [
+    'core/sandbox/tests/test_models_config_protection.py',
+    'core/sandbox/tests/test_models_config_protection.py::test_native_seatbelt_denies_config_through_broad_read_grant',
+])
+def test_native_integration_file_and_node_activate_explicit_macos_phase(scope, tmp_path, selector):
+    path = tmp_path / selector.partition('::')[0]
+    path.parent.mkdir(parents=True)
+    path.write_text('def test_owned(): pass')
+    assert scope.selection(tmp_path, [selector]) == {
+        'run': True, 'files': [selector], 'native_audit': True,
+    }
+    shared = tmp_path / 'test_shared.py'
+    shared.write_text('def test_owned(): pass')
+    assert scope.selection(tmp_path, [shared.name])['native_audit'] is False
+
+
+def test_explicit_macos_phase_includes_linux_skipped_seatbelt_integration_cases():
+    root = Path(__file__).resolve().parents[3]
+    workflow = (root / '.github/workflows/tests.yml').read_text()
+    step = workflow.split('      - name: Run native audit checks (macOS slow)\n', 1)[1]
+    step = step.split('      - name:', 1)[0]
+    assert '-m "(slow or integration) and darwin_native"' in step
+    assert 'core/sandbox/tests/test_macos_spawn.py -v' in step
+    assert ('core/sandbox/tests/test_models_config_protection.py::'
+            'test_native_seatbelt_denies_config_through_broad_read_grant') in step
+
+
 @pytest.mark.parametrize('mutation', ['linux.clear()', 'linux[0] = other', 'alias = linux\nalias.clear()'],
                          ids=['method-call', 'element-write', 'escaped-alias'])
 def test_mutated_marker_aliases_keep_runner(scope, tmp_path, mutation):

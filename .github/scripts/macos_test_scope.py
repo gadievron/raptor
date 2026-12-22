@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 
 AUDIT_FILE = Path('core/sandbox/tests/test_macos_spawn.py')
+AUDIT_FILES = (AUDIT_FILE, Path('core/sandbox/tests/test_models_config_protection.py'))
 _UNKNOWN = object()
 
 
@@ -192,8 +193,9 @@ def skipped_on_macos(path: Path) -> bool:
 
 def selection(repo: Path, candidates: list[str], *, force_full=False) -> dict:
     files = sorted(set(path for path in candidates if force_full or not skipped_on_macos(repo / path.partition('::')[0])))
-    audit = bool(files) and (force_full or any(Path(path.partition('::')[0]) == AUDIT_FILE or (
-        (repo / path).is_dir() and AUDIT_FILE.is_relative_to(Path(path))) for path in files))
+    audit = bool(files) and (force_full or any(Path(path.partition('::')[0]) == audit_file or (
+        (repo / path).is_dir() and audit_file.is_relative_to(Path(path)))
+        for path in files for audit_file in AUDIT_FILES))
     return {'run': bool(files), 'files': files, 'native_audit': audit}
 
 
