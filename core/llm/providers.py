@@ -304,7 +304,6 @@ def _redact_endpoint(text: str, api_base: str | None) -> str:
 # scope.
 from .detection import (  # noqa: E402 — deliberate placement, see comment above
     ANTHROPIC_SDK_AVAILABLE,
-    GENAI_SDK_AVAILABLE,
     OPENAI_SDK_AVAILABLE,
 )
 
@@ -313,8 +312,34 @@ if OPENAI_SDK_AVAILABLE:
     from openai import OpenAI
 if ANTHROPIC_SDK_AVAILABLE:
     import anthropic
-if GENAI_SDK_AVAILABLE:
-    from google import genai as _genai_module
+# Gemini is resolved on explicit availability demand or Gemini use.  The
+# canonical detector still imports the real SDK and caches ImportError only.
+from . import detection as _sdk_detection
+
+
+def _genai_available():
+    if "GENAI_SDK_AVAILABLE" not in globals():
+        globals()["GENAI_SDK_AVAILABLE"] = _sdk_detection._sdk_available("GENAI_SDK_AVAILABLE")
+    return globals()["GENAI_SDK_AVAILABLE"]
+
+
+def _genai_for_use():
+    if "_genai_module" not in globals():
+        from google import genai
+        globals()["_genai_module"] = genai
+    return globals()["_genai_module"]
+
+
+def __getattr__(name):
+    if name == "GENAI_SDK_AVAILABLE":
+        return _genai_available()
+    if name == "_genai_module" and _genai_available():
+        return _genai_for_use()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | {"GENAI_SDK_AVAILABLE"})
 
 try:
     import instructor
@@ -4219,7 +4244,7 @@ class GeminiProvider(LLMProvider):
 
     def __init__(self, config: ModelConfig) -> None:
         super().__init__(config)
-        if not GENAI_SDK_AVAILABLE:
+        if not _genai_available():
             msg = "google-genai SDK not installed: pip install google-genai"
             raise RuntimeError(msg)
 
@@ -4271,7 +4296,7 @@ class GeminiProvider(LLMProvider):
             base_url, http_client = make_gemini_base_url(
                 timeout=self.config.timeout,
             )
-            new_client = _genai_module.Client(
+            new_client = _genai_for_use().Client(
                 api_key="dummy-not-used",
                 http_options=HttpOptions(
                     base_url=base_url,
@@ -4291,12 +4316,12 @@ class GeminiProvider(LLMProvider):
                 self.config.timeout,
             )
             if _http_options is not None:
-                new_client = _genai_module.Client(
+                new_client = _genai_for_use().Client(
                     api_key=self.config.api_key,
                     http_options=_http_options,
                 )
             else:
-                new_client = _genai_module.Client(
+                new_client = _genai_for_use().Client(
                     api_key=self.config.api_key,
                 )
             logger.debug(
@@ -5779,7 +5804,7 @@ def create_provider(config: ModelConfig) -> LLMProvider:
         msg = "Anthropic provider requires: pip install anthropic (or) pip install openai"
         raise RuntimeError(msg)
     if provider == "gemini":
-        if GENAI_SDK_AVAILABLE:
+        if _genai_available():
             return GeminiProvider(config)
         if OPENAI_SDK_AVAILABLE:
             logger.info("google-genai SDK not installed — using OpenAI-compatible endpoint for Gemini. "
@@ -5797,3 +5822,9 @@ def create_provider(config: ModelConfig) -> LLMProvider:
 ClaudeProvider = AnthropicProvider if ANTHROPIC_SDK_AVAILABLE else type('ClaudeProvider', (), {})
 OpenAIProvider = OpenAICompatibleProvider if OPENAI_SDK_AVAILABLE else type('OpenAIProvider', (), {})
 OllamaProvider = OpenAICompatibleProvider if OPENAI_SDK_AVAILABLE else type('OllamaProvider', (), {})
+
+
+# Preserve the original public wildcard surface; requesting it is explicit demand.
+__all__ = [name for name in globals() if not name.startswith("_")]
+if "GENAI_SDK_AVAILABLE" not in __all__:
+    __all__.append("GENAI_SDK_AVAILABLE")
