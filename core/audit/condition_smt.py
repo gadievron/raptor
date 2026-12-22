@@ -4734,11 +4734,16 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
                 and source_range == ((-128, 127) if source_kind.signed else (0, 255))
                 and (byte_negation is None or (source_type == destination_type
                                               and source_type in {"signed char", "unsigned char"}))
-                and destination_kind is not None and destination_kind.width == 8
-                and destination_width == 8
-                and " ".join(token for token in destination_type.split()
-                             if token not in {"const", "volatile"}) in {"signed char", "unsigned char"}
-                and destination_range == ((-128, 127) if destination_kind.signed else (0, 255))
+                and destination_kind is not None
+                and ((destination_kind.width == 8 and destination_width == 8
+                      and " ".join(token for token in destination_type.split()
+                                   if token not in {"const", "volatile"}) in {"signed char", "unsigned char"}
+                      and destination_range == ((-128, 127) if destination_kind.signed else (0, 255)))
+                     or (byte_complement is not None and destination_kind.width == 16
+                         and not destination_kind.signed and destination_width == 16
+                         and " ".join(token for token in destination_type.split()
+                                      if token not in {"const", "volatile"}) in {"unsigned short", "unsigned short int"}
+                         and destination_range == (0, 65535)))
                 and declarator is not None and declarator.type == "identifier"
                 and builtin_type_context_known(target.parent, guards.data, guards.language)
                 and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
@@ -4761,7 +4766,7 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
                     if not low <= complemented <= high:
                         return True, IntegerNarrowingResult(
                             narrowing_found=True, source_type="int", dest_type=destination_type,
-                            source_width=32, dest_width=8, assign_line=line + 1,
+                            source_width=32, dest_width=destination_width, assign_line=line + 1,
                             witness={variable: value},
                             reasoning=(f"finite LP64 expression model: {variable}={value} "
                                        f"has int {'negation' if byte_negation is not None else 'complement'} "
