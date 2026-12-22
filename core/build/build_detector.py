@@ -424,7 +424,7 @@ class BuildDetector:
         # Check for build files
         for build_file in config["files"]:
             # Check for exact match
-            if (base / build_file).exists():
+            if (base / build_file).is_file():
                 detected_files.append(build_file)
 
             # Check for extension match (e.g., *.csproj)
@@ -540,7 +540,7 @@ class BuildDetector:
             # working_dir, not the repo root — a root-path probe
             # degraded wrapper-only projects to system gradle.
             gradlew = working_dir / "gradlew"
-            if not gradlew.exists() or not os.access(gradlew, os.X_OK):
+            if not gradlew.is_file() or not os.access(gradlew, os.X_OK):
                 # Fall back to system gradle
                 command = config.get("command_fallback", command)
                 logger.debug("Gradle wrapper not found, using system gradle")
