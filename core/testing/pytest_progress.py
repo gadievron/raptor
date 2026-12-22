@@ -68,8 +68,14 @@ class _Progress:
         self.path = path
         self.session = str(id(config))
         self.root = root
+        self.truncated = False
+        self.dropped_events = 0
+        self.notice_error_type = None
 
     def record(self, event, nodeid=None, **fields):
+        if self.truncated:
+            self.dropped_events += 1
+            return
         row = {"event": event, "monotonic": time.monotonic(),
                "pid": os.getpid(), "session": self.session, **fields}
         if nodeid is not None:
@@ -79,8 +85,18 @@ class _Progress:
         fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW)
         try:
             info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or info.st_size + len(payload) > _MAX_BYTES:
+            if not stat.S_ISREG(info.st_mode):
                 raise RuntimeError("pytest progress file is not regular or exceeds its bound")
+            if info.st_size + len(payload) > _MAX_BYTES:
+                self.truncated = True
+                self.dropped_events += 1
+                try:
+                    print("[pytest-progress] diagnostics truncated; subsequent node attribution is incomplete",
+                          file=sys.stderr, flush=True)
+                except Exception as error:
+                    # Optional notice failure cannot replace a body outcome.
+                    self.notice_error_type = type(error).__name__
+                return
             if os.write(fd, payload) != len(payload):
                 raise RuntimeError("pytest progress short write")
             if fields.get("outcome") == "failed":

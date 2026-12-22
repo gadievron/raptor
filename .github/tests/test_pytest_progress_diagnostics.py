@@ -115,13 +115,32 @@ def test_record_keeps_phase_outcome_duration_and_privacy(tmp_path, capsys):
     assert "CANARY_NOT_FOR_PROGRESS" not in path.read_text() + capsys.readouterr().err
 
 
-def test_existing_file_bound_remains_a_failure(tmp_path, monkeypatch):
+def test_existing_file_bound_truncates_without_replacing_outcomes(tmp_path, monkeypatch, capsys):
     path = tmp_path / "progress.jsonl"
     path.write_text("")
     recorder = progress._Progress(path, object())
-    monkeypatch.setattr(progress, "_MAX_BYTES", 0)
-    with pytest.raises(RuntimeError, match="exceeds its bound"):
-        recorder.record("configure")
+    recorder.record("configure")
+    prior = path.read_bytes()
+    cap = len(prior)
+    with monkeypatch.context() as patch:
+        patch.setattr(progress, "_MAX_BYTES", cap)
+        assert recorder.record("start", "core/tests/test_owned.py::test_owned") is None
+        assert recorder.truncated is True
+        assert recorder.dropped_events == 1
+
+        def no_later_io(*args, **kwargs):
+            raise AssertionError("truncated optional progress attempted further I/O")
+
+        patch.setattr(progress.os, "open", no_later_io)
+        patch.setattr(progress.os, "write", no_later_io)
+        assert recorder.record("report", "core/tests/test_owned.py::test_owned", outcome="failed") is None
+        assert recorder.record("sessionfinish", exitstatus=1) is None
+        assert recorder.dropped_events == 3
+    assert path.read_bytes() == prior
+    assert path.stat().st_size == cap
+    assert capsys.readouterr().err == (
+        "[pytest-progress] diagnostics truncated; subsequent node attribution is incomplete\n"
+    )
 
 
 @pytest.mark.parametrize("workers", [0, 1], ids=["serial", "xdist-controller"])
