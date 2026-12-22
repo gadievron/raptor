@@ -1977,6 +1977,15 @@ def _refine_constant_switches(
         fold_expr_at,
     )
 
+    def promoted_switch_value(value):
+        # Only the folder's authentic char provenance denotes a Java char;
+        # a plain one-character String is still a String switch value.
+        if type(value) is _JavaChar:
+            if len(value) != 1 or ord(value) > 0xFFFF:
+                return REFUSE
+            return ord(value)
+        return value
+
     pruned: set[tuple[JavaCFGNode, JavaCFGNode]] = set()
     notes: list[str] = []
     _interim, rd, index, table_resolver = substrate
@@ -2020,7 +2029,7 @@ def _refine_constant_switches(
                 # Labels fold literal-only: Java constant-variable
                 # labels (``case MY_CONST:``) refuse — resolving them
                 # against field initializers is out of scope.
-                v = fold_expr(e, _refuse_names)
+                v = promoted_switch_value(fold_expr(e, _refuse_names))
                 if v is REFUSE:
                     ok = False
                     break
@@ -2031,8 +2040,8 @@ def _refine_constant_switches(
         if not ok:
             notes.append("switch:all-branches")
             continue
-        dv = fold_expr_at(rd, cond_node, disc, index,
-                          array_resolver=table_resolver)
+        dv = promoted_switch_value(fold_expr_at(
+            rd, cond_node, disc, index, array_resolver=table_resolver))
         if dv is REFUSE or isinstance(dv, bool) or dv is None \
                 or not isinstance(dv, (int, str)):
             notes.append("switch:all-branches")
