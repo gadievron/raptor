@@ -166,13 +166,50 @@ def _detect_python(content: str) -> ModuleLoadAbort | None:
     # scope (i.e. directly in tree.body, not nested inside any
     # If / Try / With / For / While) runs unconditionally at import
     # time and aborts before any def below it binds.
-    for node in tree.body:
+    for position, node in enumerate(tree.body):
         if isinstance(node, ast.Raise) and _py_is_abort_raise(node):
+            # A whole-file gate cannot erase an earlier explicit module call.
+            # Declarations may bind before abort without ever executing bodies.
+            if position > 65536 or _py_prefix_may_execute_call(tree.body[:position]):
+                return None
             return ModuleLoadAbort(
                 line=node.lineno,
                 summary=_py_summarise_raise(node),
             )
     return None
+
+
+def _py_prefix_may_execute_call(statements: list[ast.stmt]) -> bool:
+    """Negative-only prior-call check, without executing or resolving Python.
+
+    Function/lambda bodies are deferred; headers and decorator application
+    may run now. Unknown/capped enumeration declines the abort witness.
+    Imports and implicit hooks retain legacy policy, not full runtime proof.
+    """
+    remaining = 65536
+    if len(statements) > remaining:
+        return True
+    pending: list[ast.AST] = list(statements)
+    while pending:
+        node = pending.pop()
+        remaining -= 1
+        if remaining < 0 or isinstance(node, ast.Call):
+            return True
+        deferred = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.decorator_list:
+            return True  # even a bare decorator name is applied at definition time
+        for name, value in ast.iter_fields(node):
+            if deferred and name == "body":
+                continue
+            if isinstance(value, ast.AST):
+                if len(pending) >= remaining:
+                    return True
+                pending.append(value)
+            elif isinstance(value, list):
+                if len(value) > remaining - len(pending):
+                    return True
+                pending.extend(child for child in value if isinstance(child, ast.AST))
+    return False
 
 
 def _py_is_abort_raise(node: ast.Raise) -> bool:
