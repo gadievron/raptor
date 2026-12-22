@@ -3542,6 +3542,31 @@ class TreeSitterExtractor:
                 # @Entity / @Component …) attached as preceding siblings.
                 cattrs = self._ts_decorators(child) + self._class_annotations(child)
                 _descend(child, cname, cattrs)
+            elif self.language == "javascript" and child.type == "class":
+                # Match the call producer's existing synthetic const-bound class
+                # identity. Other class expressions are opaque owner boundaries.
+                owner = None
+                declarator = child.parent
+                declaration = declarator.parent if declarator is not None else None
+                root = declaration.parent if declaration is not None else None
+                if (declarator is not None and declarator.type == "variable_declarator"
+                        and declaration is not None and declaration.type == "lexical_declaration"
+                        and root is not None and root.type == "program"
+                        and root.end_byte <= 64 * 1024 and not root.has_error
+                            and root.text.isascii() and b"\\u" not in root.text
+                        and any(c.type == "const" for c in declaration.children)
+                        and declarator.child_by_field_name("value") == child):
+                    target = declarator.child_by_field_name("name")
+                    if (target is not None and target.type == "identifier"
+                            and target.text.isascii() and b"\\" not in target.text):
+                        owner = target.text.decode()
+                for member in reversed(child.children):
+                    if member.type == "class_body":
+                        for body_member in reversed(member.children):
+                            member_owner = owner if body_member.type == "method_definition" else None
+                            stack.append((body_member, member_owner, (), member.type, None))
+                    else:
+                        stack.append((member, class_name, class_attributes, child.type, None))
             elif (self.language == "java" and child.type == "class_body"
                   and parent_type in ("object_creation_expression", "enum_constant")):
                 # Anonymous bodies have an actual class owner, but no named
@@ -3641,7 +3666,15 @@ class TreeSitterExtractor:
                     logger.debug("tree-sitter: failed to extract function at line %d: %s", child.start_point[0]+1, e)
                     if raise_on_error:
                         raise
-                _descend(child, class_name, class_attributes)
+                if (self.language == "javascript" and child.type == "method_definition"
+                        and child.parent is not None and child.parent.type == "class_body"
+                        and child.parent.parent is not None
+                        and child.parent.parent.type == "class"):
+                    # Only the actual direct method receives the new owner;
+                    # nested function units are not additional class methods.
+                    _descend(child, None, ())
+                else:
+                    _descend(child, class_name, class_attributes)
             elif child.type == "decorated_definition":
                 # Python: walk into decorated definitions
                 _descend(child, class_name, class_attributes)
