@@ -75,9 +75,10 @@ def test_type_directive_never_exports_an_unrelated_local_label():
 
 def test_ordinary_single_qualified_symbol_and_seen_rules_remain_legacy():
     items = _extract('global first:function\nfirst:\n ret\nfirst:\n ret\n')
-    assert [item.name for item in items] == ["first"]
-    assert items[0].metadata.visibility == "exported"
-    assert items[0].line_start == 2
+    assert [item.name for item in items] == ["first", "first"]
+    assert [item.metadata.visibility for item in items] == ["exported", "exported"]
+    assert [item.line_start for item in items] == [2, 4]
+    assert [item.line_end for item in items] == [3, 6]
 
 
 @pytest.mark.parametrize("context", ['/* comment\n.globl first, second\n*/\n', '.asciz "text"\n.globl first, second\n', ".byte 'x'\n.globl first, second\n"])

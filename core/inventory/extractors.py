@@ -2769,16 +2769,11 @@ class AsmExtractor:
         lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
         exported: set[str] = set()
         for declaration in self._GLOBL_RE.findall(content):
-            # Explicit comma-separated symbols, not just the first operand.
-            # The supported label alphabet excludes these comment leaders.
-            for marker in (";", "#", "//"):
-                declaration = declaration.split(marker, 1)[0]
-            for operand in declaration.split(","):
-                # NASM optionally annotates an exported symbol as name:function.
-                # The annotation is not another symbol or an inferred alias.
-                name = operand.strip().partition(":")[0]
-                if self._EXPORTED_NAME_RE.fullmatch(name):
-                    exported.add(name)
+            # Keep the original first-symbol protocol for unsupported lists.
+            # Additional names must pass the bounded complete-list check below.
+            first = self._EXPORTED_NAME_RE.match(declaration)
+            if first is not None:
+                exported.add(first.group(0))
         # No multiline literal/block-comment lexer is added by this capability.
         # Such files retain only the original first-symbol protocol.
         list_subset = not any(token in content for token in ('"', "'", '/*', '*/'))
@@ -2790,10 +2785,12 @@ class AsmExtractor:
                            if list_subset and len(line) <= self._MAX_EXPORT_LIST_LINE else None)
             if declaration is not None:
                 directive, tail = declaration.groups()
-                tail = tail.partition(';')[0]
-                if directive.startswith('.'):
-                    tail = tail.partition('#')[0]
+                for marker in (';', '#', '//'):
+                    tail = tail.partition(marker)[0]
                 names = [name.strip(" \t\r") for name in tail.split(',')]
+                if directive == 'global':
+                    # NASM function annotations describe the same declared name.
+                    names = [name.removesuffix(':function') for name in names]
                 if (2 <= len(names) <= self._MAX_EXPORT_LIST_NAMES
                         and all(self._EXPORT_SYMBOL_RE.fullmatch(name) for name in names)):
                     exported.update(names)
