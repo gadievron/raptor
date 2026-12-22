@@ -29,10 +29,12 @@ def _shape(node, data, language):
     if node is None or node.type != 'binary_expression':
         return None
     op = text(node.child_by_field_name('operator'))
+    if language == 'cpp' and op == 'not_eq':
+        op = '!='
     left, right = (_unwrap(node.child_by_field_name(field)) for field in ('left', 'right'))
     if op not in {'==', '!='} or left is None or left.type != 'binary_expression':
         return None
-    if text(left.child_by_field_name('operator')) != '&':
+    if text(left.child_by_field_name('operator')) not in ({'&', 'bitand'} if language == 'cpp' else {'&'}):
         return None
     name, mask = (_unwrap(left.child_by_field_name(field)) for field in ('left', 'right'))
     if name is None or name.type != 'identifier':
@@ -112,7 +114,7 @@ def check_mask_comparison(source, hypothesis, *, language, integer_abi=None):
         return unavailable
     target, left, name, mask, value_atom, value, op = sites[0]
     binding = model_for_integer_terms(target, data, [name], (), integer_abi, language=language)
-    guards = guards_for_operation(body, target, data, [name], language=language, integer_abi=integer_abi)
+    guards = guards_for_operation(body, target, data, [name], language=language, integer_abi=integer_abi, selected_condition=True)
     if binding.status != 'bound' or guards.status == 'unavailable':
         return unavailable
     model = ComparisonModel(target, data, integer_abi, language)
