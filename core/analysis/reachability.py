@@ -2490,6 +2490,55 @@ def _method_match_compatible(
 
 
 
+def _go_local_function_target(file_record, call):
+    """Validate one optional target against the captured inventory, never live IO."""
+    from core.inventory.call_graph import _normalise_go_local_function_target
+    from core.inventory._go_names import go_function_definition_matches_capture
+    if file_record.get('language') != 'go':
+        return None
+    graph = file_record.get('call_graph') or {}
+    fact = _normalise_go_local_function_target(call.get('go_local_function_target'))
+    if (fact is None or graph.get('graph_quality_schema') != 1
+            or graph.get('unresolved_call_schema') != 2
+            or graph.get('unresolved_parse_incomplete') is not False
+            or graph.get('parse_errors') or call.get('caller_status') != 'known'
+            or call.get('callee_status') != 'unknown'
+            or call.get('chain') != [fact['alias']]
+            or call.get('caller_definition_id') != fact['caller_id']
+            or call.get('start_byte') != fact['call_start'] or call.get('end_byte') != fact['call_end']
+            or file_record.get('sha256') != fact['source_sha256']
+            or graph.get('unresolved_source_sha256') != fact['source_sha256']):
+        return None
+    stat_hint = file_record.get('_stat')
+    if (type(stat_hint) is not list or len(stat_hint) != 2
+            or any(type(v) is not int for v in stat_hint)
+            or stat_hint[1] != fact['source_bytes']):
+        return None
+    definitions = graph.get('definitions')
+    if type(definitions) is not list or len(definitions) > 64 or any(type(d) is not dict for d in definitions):
+        return None
+    caller = [d for d in definitions if d.get('id') == fact['caller_id']]
+    target = [d for d in definitions if d.get('id') == fact['target_id']]
+    if len(caller) != 1 or len(target) != 1:
+        return None
+    caller, target = caller[0], target[0]
+    if not all(go_function_definition_matches_capture(row, fact['source_sha256'], fact['source_bytes'])
+               for row in (caller, target)):
+        return None
+    if (type(call.get('line')) is not int
+            or not caller['line_start'] <= call['line'] <= caller['line_end']):
+        return None
+    if (caller.get('kind') != 'function' or target.get('kind') != 'function'
+            or caller.get('method') is not False or target.get('method') is not False
+            or caller.get('name') != call.get('caller') or target.get('name') != fact['target_name']
+            or sum(d.get('name') == fact['target_name'] for d in definitions) != 1
+            or sum(d.get('name') == call.get('caller') for d in definitions) != 1
+            or any(type(caller.get(k)) is not int for k in ('start_byte', 'end_byte'))
+            or not caller['start_byte'] <= fact['alias_start'] < fact['call_end'] <= caller['end_byte']):
+        return None
+    return target
+
+
 def _go_graph_loss(file_record: dict, package_values: dict | None = None) -> bool:
     graph = file_record.get("call_graph") or {}
     if file_record.get("language") != "go" and graph.get("graph_quality_schema") != 1:
