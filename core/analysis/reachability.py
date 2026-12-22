@@ -1557,6 +1557,22 @@ def _get_or_build_index(
                      else _reach_cache.compute_fingerprint(inventory))
     persisted = _reach_cache.load_index(persistent_fp)
     if persisted is not None:
+        # Prior source-only fingerprints can retain a first-winner alias.
+        # Validate direct candidates before any cached physical edge is used.
+        try:
+            expected = _current_qualified_definition_candidates(persisted, inventory)
+            invalid = any(
+                (len(candidates) == 1
+                 and persisted.qualified_to_internal.get(name) != next(iter(candidates)))
+                or (len(candidates) != 1
+                    and name in persisted.qualified_to_internal)
+                for name, candidates in expected.items()
+            )
+        except (AttributeError, TypeError, ValueError):
+            invalid = True
+        if invalid:
+            persisted = None
+    if persisted is not None:
         with _INDEX_CACHE_LOCK:
             _INDEX_CACHE[inv_id] = (inventory, persisted)
             while len(_INDEX_CACHE) > _CACHE_MAX_ENTRIES:
