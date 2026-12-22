@@ -191,19 +191,15 @@ def build_header_function_index(
             lines = None if native_text else split_lines(text)
             line_no = 0
             line_offset = 0
-            code_text = None
-            code_lines = None
-            for m in _FUNC_DEF_RE.finditer(text):
+            # Comments separate declaration tokens; preserve offsets and rows.
+            code_text = (blank_c_noncode(text, allow_digit_separators=True)
+                         if native_text else None)
+            code_lines = code_text.split("\n") if native_text else None
+            for m in _FUNC_DEF_RE.finditer(code_text if native_text else text):
                 name = m.group(1)
                 if name in _SKIP_NAMES or name in index:
                     continue
                 if native_text:
-                    # The bounded header supplies comment state before this
-                    # candidate. Build its source view once, lazily; a brace
-                    # inside a preceding block comment cannot vouch for a body.
-                    if code_text is None:
-                        code_text = blank_c_noncode(text, allow_digit_separators=True)
-                        code_lines = code_text.split("\n")
                     if code_text[m.end() - 1] != "{":
                         continue
                     # Regex matches advance: count disjoint ranges rather
