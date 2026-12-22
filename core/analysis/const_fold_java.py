@@ -690,6 +690,20 @@ def _fold_field_access(node: Node, ext) -> Any:
     chain = _receiver_chain(obj)
     if chain is None or _receiver_is_shadowed(obj, ext):
         return _REFUSE
+    # Native int32 compile-time Integer fields only under the same closed
+    # indexed target proof as Integer calls. The checked syntax is the actual
+    # field identifier, never a fabricated argument list or callback type fact.
+    if chain == "Integer" and field in {"MIN_VALUE", "MAX_VALUE", "SIZE", "BYTES"}:
+        # Preserve every successful original cross-file field result first,
+        # including same/default-package classes and existing TF policy.
+        if ext.xfile is not None:
+            legacy = ext.xfile.resolve_field(chain, field, ext.allow_taint_free)
+            if legacy is not _REFUSE:
+                return legacy
+        if not _indexed_static_receiver_clear(node, obj, fld, ext, "Integer"):
+            return _REFUSE
+        return {"MIN_VALUE": -(1 << 31), "MAX_VALUE": (1 << 31) - 1,
+                "SIZE": 32, "BYTES": 4}[field]
     if ext.allow_taint_free and chain in ("File", "java.io.File") \
             and field in _TF_FILE_FIELDS:
         if chain == "java.io.File":
