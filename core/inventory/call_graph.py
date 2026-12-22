@@ -2173,7 +2173,9 @@ class _JsCallGraph:
         # JS classes are single-inheritance (one ``extends`` target)
         # but mixin patterns mean class_heritage may carry a call
         # expression — we capture the surface identifier when present.
-        self._class_stack: list[ClassDef] = []
+        self._class_stack: list[ClassDef | None] = []
+        self._class_expressions: dict[tuple[int, int], ClassDef] = {}
+        self._expression_frame = False
         # Typed-dispatch scope tracking (Tier 2). Only TS/TSX carry the
         # type annotations these read; on plain JS they're always absent
         # so receiver_type stays None (no effect). ``_field_types`` is a
