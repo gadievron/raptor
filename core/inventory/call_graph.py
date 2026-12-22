@@ -3777,8 +3777,8 @@ class _JavaCallGraph:
         # name → declared type (reset per method, populated in source
         # order). A length-2 ``recv.m()`` whose ``recv`` resolves here
         # gets ``CallSite.receiver_type``.
-        self._field_types: list[dict[str, str]] = []
-        self._local_types: dict[str, str] = {}
+        self._field_types: list[dict[str, str | None]] = []
+        self._local_types: dict[str, str | None] = {}
 
     def walk(self, node) -> None:
         _drive_visit(self, node)
@@ -3947,7 +3947,7 @@ class _JavaCallGraph:
                 self._class_stack.append(cdef)
                 # Pre-scan depth-1 field declarations so a field used in
                 # a method before its textual declaration still resolves.
-                field_types: dict[str, str] = {}
+                field_types: dict[str, str | None] = {}
                 body = self._first_child_of_type(node, (self._CLASS_BODY,))
                 if body is not None:
                     for member in body.children:
@@ -4041,7 +4041,11 @@ class _JavaCallGraph:
             return None
         t = type_node.type
         if t == self._TYPE_IDENT:
-            return type_node.text.decode("utf-8", errors="replace") or None
+            name = type_node.text.decode("utf-8", errors="replace")
+            if (not name or name == "var"
+                    or self._type_parameter_kind_unknown(type_node, name)):
+                return None
+            return name
         if t == self._SCOPED_TYPE_IDENT:
             txt = type_node.text.decode("utf-8", errors="replace")
             return (txt.rsplit(".", 1)[-1].strip() or None) if txt else None
@@ -4097,9 +4101,45 @@ class _JavaCallGraph:
             return False
         return any(frame is None or chain[0] in frame for frame in self._formal_bindings)
 
-    def _collect_param_types(self, params_node) -> dict[str, str]:
+    def _type_parameter_kind_unknown(self, type_node, name: str) -> bool:
+        """Deny a type-variable hint, without inferring its bound or value.
+
+        Only actual enclosing type_parameters containers supply names. An
+        incomplete/capped/raw-Unicode container cannot prove a reference-type
+        name either. Qualified types and generic arguments are not rewritten.
+        """
+        current = type_node.parent
+        for _ in range(64):
+            if current is None:
+                return False
+            params = self._first_child_of_type(current, ("type_parameters",))
+            if params is not None:
+                start, end = params.start_byte, params.end_byte
+                if (params.has_error or type(start) is not int or type(end) is not int
+                        or start < 0 or end < start or end - start > 64 * 1024):
+                    return True
+                raw = params.text
+                if (not isinstance(raw, bytes) or len(raw) != end - start
+                        or b"\\u" in raw):
+                    return True
+                for count, parameter in enumerate(params.named_children):
+                    if count >= 2000:
+                        return True
+                    if parameter.type in ("line_comment", "block_comment"):
+                        continue
+                    if parameter.type != "type_parameter":
+                        return True
+                    identifier = self._first_child_of_type(parameter, (self._TYPE_IDENT,))
+                    if identifier is None:
+                        return True
+                    if identifier.text.decode("utf-8", errors="replace") == name:
+                        return True
+            current = current.parent
+        return True  # A capped enclosing scope is unknown, never a named type.
+
+    def _collect_param_types(self, params_node) -> dict[str, str | None]:
         """``name → declared type`` for a ``formal_parameters`` node."""
-        out: dict[str, str] = {}
+        out: dict[str, str | None] = {}
         if params_node is None:
             return out
         for p in params_node.children:
@@ -4112,18 +4152,17 @@ class _JavaCallGraph:
                 name_node = (declarator.child_by_field_name("name")
                              if declarator is not None else None)
             tn = self._type_name(type_node)
-            if tn and name_node is not None:
+            if name_node is not None:
+                # UNKNOWN still shadows an identically named outer field.
                 out[name_node.text.decode("utf-8", errors="replace")] = tn
         return out
 
-    def _collect_decl_types(self, decl_node) -> dict[str, str]:
+    def _collect_decl_types(self, decl_node) -> dict[str, str | None]:
         """``name → declared type`` for a ``field_declaration`` or
         ``local_variable_declaration`` (one type, ≥1 declarators)."""
-        out: dict[str, str] = {}
+        out: dict[str, str | None] = {}
         tn = self._type_name(
             self._first_child_of_type(decl_node, self._TYPE_NODES))
-        if not tn:
-            return out
         for c in decl_node.children:
             if c.type != self._VAR_DECLARATOR:
                 continue
