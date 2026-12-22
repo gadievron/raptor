@@ -193,6 +193,8 @@ class XFileConst:
     def __init__(self, java_file_path: str, repo_root: str | None) -> None:
         self._file = Path(java_file_path)
         self._contexts: dict[Path, XFileConst] = {self._file.resolve(): self}
+        # Shared only by this finding's declaring-file contexts, never global.
+        self._field_initializers: list[tuple[Path, int, int, int]] = []
         self._root = Path(repo_root) if repo_root else None
         self._parser = _parser()
         self.ok = self._parser is not None and self._root is not None \
@@ -256,6 +258,7 @@ class XFileConst:
         if not context.ok:
             return None
         context._contexts = self._contexts
+        context._field_initializers = self._field_initializers
         self._contexts[key] = context
         return context
 
@@ -655,6 +658,41 @@ class XFileConst:
             for name in (variable.child_by_field_name("name"),)
         )
 
+    def _forward_runtime_field(self, located, field: str) -> bool:
+        """Negative only: an own later runtime initializer is not ready yet.
+
+        This is a bounded direct-owner phase check, not a class-initialization
+        interpreter. Literal/constant-expression forward fields keep their old
+        path; indirect field-only dependencies and inherited owners are not
+        inferred from a cached folded value.
+        """
+        root, path = located
+        if root.type != "class_declaration" or not self._field_initializers:
+            return False
+        rhs = self._class_static_final_rhs(root, field)
+        if rhs is None:
+            return False
+        identity = (path.resolve(), root.start_byte, root.end_byte)
+        if not any(frame[:3] == identity and frame[3] < rhs.start_byte
+                   for frame in self._field_initializers):
+            return False
+        pending = [rhs]
+        visited = 0
+        while pending:
+            node = pending.pop()
+            visited += 1
+            if visited > 256 or node.has_error or node.is_missing:
+                return True  # unknown shape cannot vouch for a forward value
+            if node.type in {"method_invocation", "object_creation_expression",
+                             "array_creation_expression"}:
+                return True  # these are not Java constant expressions
+            if node.type in {"string_literal", "character_literal"}:
+                continue  # literal fragments/escapes do not execute calls
+            if len(pending) + node.named_child_count > 256 - visited:
+                return True
+            pending.extend(node.named_children)
+        return False
+
     def resolve_field(self, chain: str, field: str,
                       allow_taint_free: bool) -> Any:
         """``chain.field`` → constant | TAINT_FREE | REFUSE."""
@@ -687,6 +725,10 @@ class XFileConst:
         located = self._locate_class(chain) if self.ok else None
         if chain in self._secondary_unit_chains:
             return REFUSE  # Named-method discovery grants no public field value.
+        # Phase-dependent refusal precedes memoized after-initialization values
+        # and never writes the referenced field's ordinary cache entry.
+        if located is not None and self._forward_runtime_field(located, field):
+            return REFUSE
         key = (chain, field)
         if key in self._field_cache:
             val = self._field_cache[key]
@@ -705,8 +747,19 @@ class XFileConst:
                         root, path, rhs = inherited
                 context = self._context_for_file(path)
                 if rhs is not None and context is not None:
-                    val = context._fold_restricted(rhs, root, 0,
-                                                   allow_taint_free=True)
+                    phase = None
+                    if root.type == "class_declaration":
+                        if len(self._field_initializers) >= _MAX_FIELD_DEPTH:
+                            return REFUSE
+                        phase = (path.resolve(), root.start_byte, root.end_byte,
+                                 rhs.start_byte)
+                        self._field_initializers.append(phase)
+                    try:
+                        val = context._fold_restricted(rhs, root, 0,
+                                                       allow_taint_free=True)
+                    finally:
+                        if phase is not None:
+                            self._field_initializers.pop()
             self._field_cache[key] = val
         if val is TAINT_FREE and not allow_taint_free:
             return REFUSE
