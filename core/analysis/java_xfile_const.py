@@ -786,6 +786,69 @@ class XFileConst:
         visit(scope, False)
         return covered - uncovered
 
+    def _inherited_method_arities_disjoint(self, root, path: Path, method: str, argc: int) -> bool:
+        """Prove no inherited same-name candidate accepts this argument count.
+
+        Only bounded sole source superclass edges are inspected. This proves
+        no argument types, overload winner, or dynamic dispatch identity.
+        """
+        seen = {(path.resolve(), root.start_byte, root.end_byte)}
+        context = self._context_for_file(path)
+        for edge in range(_MAX_FIELD_DEPTH + 1):
+            clauses = [child for child in root.named_children
+                       if child.type in {"superclass", "super_interfaces", "extends_interfaces"}]
+            if not clauses:
+                return True  # Preserve the original implicit-Object/plain-owner route.
+            if (edge == _MAX_FIELD_DEPTH or context is None
+                    or root.type != "class_declaration" or root.has_error
+                    or any(clause.type != "superclass" for clause in clauses)
+                    or len(clauses) != 1):
+                return False
+            parents = []
+            for child in clauses[0].named_children:
+                parents.extend(child.named_children if child.type == "type_list" else (child,))
+            if len(parents) != 1 or parents[0].type not in {"type_identifier", "scoped_type_identifier"}:
+                return False
+            located = context._locate_class(_text(parents[0]))
+            if located is None:
+                return False
+            root, path = located
+            identity = (path.resolve(), root.start_byte, root.end_byte)
+            if (identity in seen or root.type != "class_declaration" or root.has_error
+                    or root.parent is None or root.parent.has_error):
+                return False
+            seen.add(identity)
+            context = context._context_for_file(path)
+            if context is None:
+                return False
+            for member in _declared_members(root):
+                if member.type != "method_declaration":
+                    continue
+                name = member.child_by_field_name("name")
+                if name is None:
+                    return False
+                if _text(name) != method:
+                    continue
+                params = member.child_by_field_name("parameters")
+                if params is None or params.has_error:
+                    return False
+                fixed = 0
+                variadic = False
+                for param in params.named_children:
+                    if param.type == "receiver_parameter" and fixed == 0 and not variadic:
+                        continue
+                    if param.type == "formal_parameter" and not variadic:
+                        fixed += 1
+                    elif param.type == "spread_parameter" and not variadic:
+                        variadic = True
+                    else:
+                        return False  # Unknown signature is not disjointness evidence.
+                if _method_parameter_names(member) is None:
+                    return False
+                if (argc >= fixed if variadic else argc == fixed):
+                    return False
+        return False
+
     def resolve_method(self, chain: str, method: str, argc: int,
                        allow_taint_free: bool) -> Any:
         """``chain.method(...)`` (argc args) → constant | TAINT_FREE |
@@ -811,7 +874,8 @@ class XFileConst:
                         nm = n.child_by_field_name("name")
                         if nm is not None and _text(nm) == method:
                             decls.append(n)
-                if len(decls) == 1 and _method_accepts_arity(decls[0], argc):
+                if (len(decls) == 1 and _method_accepts_arity(decls[0], argc)
+                        and self._inherited_method_arities_disjoint(root, path, method, argc)):
                     body = decls[0].child_by_field_name("body")
                     stmts = [c for c in (body.children if body else ())
                              if c.is_named and c.type not in {"line_comment", "block_comment"}]

@@ -1238,7 +1238,7 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
                "Locale": "java.util.Locale", "Integer": "java.lang.Integer",
                "Objects": "java.util.Objects", "String": "java.lang.String",
                "Double": "java.lang.Double", "Character": "java.lang.Character",
-               "URLEncoder": "java.net.URLEncoder"}
+               "URLEncoder": "java.net.URLEncoder", "Base64": "java.util.Base64"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1618,6 +1618,61 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             else:
                 code = ord(char)
                 pieces.append("%" + digits[code >> 4] + digits[code & 15])
+        return "".join(pieces)
+    if method == "encodeToString":
+        # A direct source adapter only: no Encoder object or byte[] value is
+        # introduced into the scalar folder's public domain.
+        if obj.type != "method_invocation":
+            return _REFUSE
+        factory_name = obj.child_by_field_name("name")
+        factory_obj = obj.child_by_field_name("object")
+        factory_args = obj.child_by_field_name("arguments")
+        if (factory_name is None or factory_name.text != b"getEncoder"
+                or factory_obj is None or factory_args is None
+                or not _indexed_static_receiver_clear(node, factory_obj, factory_args, ext, "Base64")):
+            return _REFUSE
+        factory_values = [arg for arg in factory_args.named_children
+                          if arg.type not in {"line_comment", "block_comment"}]
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if factory_values or len(actual_args) != 1:
+            return _REFUSE
+        conversion = actual_args[0]
+        if conversion.type != "method_invocation" or conversion.has_error:
+            return _REFUSE
+        conversion_name = conversion.child_by_field_name("name")
+        literal = conversion.child_by_field_name("object")
+        conversion_args = conversion.child_by_field_name("arguments")
+        if (conversion_name is None or conversion_name.text != b"getBytes"
+                or literal is None or literal.type != "string_literal"
+                or literal.has_error or conversion_args is None or conversion_args.has_error):
+            return _REFUSE
+        charset_args = [arg for arg in conversion_args.named_children
+                        if arg.type not in {"line_comment", "block_comment"}]
+        if len(charset_args) != 1 or charset_args[0].type != "string_literal":
+            return _REFUSE
+        text = _fold(literal, resolve_name, depth + 1, array_resolver,
+                     config_resolver, conduit_resolver, ext)
+        charset = _fold(charset_args[0], resolve_name, depth + 1, array_resolver,
+                        config_resolver, conduit_resolver, ext)
+        if (type(text) is not str or len(text) > 4096 or not text.isascii()
+                or type(charset) is not str or charset != "UTF-8"):
+            return _REFUSE
+        size = ((len(text) + 2) // 3) * 4
+        if size > 4096:
+            return _REFUSE
+        alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        pieces = []
+        for start in range(0, len(text), 3):
+            count = min(3, len(text) - start)
+            bits = ord(text[start]) << 16
+            if count > 1:
+                bits |= ord(text[start + 1]) << 8
+            if count > 2:
+                bits |= ord(text[start + 2])
+            pieces.extend((alphabet[(bits >> 18) & 63], alphabet[(bits >> 12) & 63],
+                           alphabet[(bits >> 6) & 63] if count > 1 else "=",
+                           alphabet[bits & 63] if count > 2 else "="))
         return "".join(pieces)
     if method == "requireNonNull":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
