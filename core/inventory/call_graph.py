@@ -1028,7 +1028,6 @@ class FileCallGraph:
                 out["scoped_import_receipt"] = receipt
             if loss:
                 out["scoped_import_loss"] = True
-        definitions = _normalise_python_definitions(self.python_definitions)
         return out
 
     @classmethod
