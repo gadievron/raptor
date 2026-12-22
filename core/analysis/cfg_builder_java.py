@@ -551,8 +551,10 @@ def _walk_call_sites(
                     arg_deep_names=_arg_deep_names(node, resolver),
                 )))
             obj = node.child_by_field_name("object")
-            if obj is not None and _unwrap_value_expr(obj).type in (
-                    _METHOD_INVOCATION, _OBJECT_CREATION):
+            if obj is not None:
+                # A computed receiver still evaluates its subexpressions even
+                # when the outer callable name cannot be resolved. Inner
+                # observations never inherit the outer result's capture.
                 visit(_unwrap_value_expr(obj))
             args = node.child_by_field_name("arguments")
             if args is not None:
@@ -672,6 +674,10 @@ def _payload_from_assignment(
     defs = frozenset({lhs_name}) if lhs_name else frozenset()
     uses: set[str] = set()
     css: list[CallSite] = []
+    if lhs is not None and lhs.type != _IDENT:
+        # Java evaluates the destination before the RHS. These calls compute
+        # a store location, not the value assigned to any output symbol.
+        css.extend(_walk_call_sites(lhs, resolver))
     if op != "=" and lhs_name:
         uses.add(lhs_name)
     if rhs is not None:
