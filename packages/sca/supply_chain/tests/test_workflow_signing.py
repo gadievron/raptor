@@ -219,7 +219,8 @@ def gpg_signing_key(tmp_path: Path):
                 env=env, check=True, capture_output=True, text=True,
             )
             verify = subprocess.run(
-                ["git", "-C", str(smoke_repo), "log",
+                ["git", "-C", str(smoke_repo),
+                 "-c", "gpg.program=gpg", "log",
                  "--format=%G?", "-n", "1"],
                 env=env, check=True, capture_output=True, text=True,
             )
@@ -277,7 +278,8 @@ def _commit_workflow_signed(
     # earlier than the test assertion. Use the same env so git can
     # find the signing key for verification.
     verify = subprocess.run(
-        ["git", "-C", str(target), "log",
+        ["git", "-C", str(target),
+         "-c", "gpg.program=gpg", "log",
          "--format=%G?", "-n", "1"],
         env=env, capture_output=True, text=True, check=True,
     )
@@ -689,3 +691,25 @@ def test_bad_signature_finding_joins_summary_in_mixed_regime(
     summaries = [f for f in findings if f.stats is not None]
     assert len(b_hits) == 1
     assert len(summaries) == 1
+
+
+@pytest.mark.skipif(not (_HAS_GIT and _HAS_GPG), reason="git and gpg required for synthetic signer control")
+def test_synthetic_gpg_fixture_uses_selected_verifier(tmp_path, monkeypatch):
+    """The selected real signer also verifies when Git's default verifier is neutral."""
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "gpg.program")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "true")
+    generated = gpg_signing_key.__wrapped__(tmp_path)
+    try:
+        keyid, home = next(generated)
+        assert type(keyid) is str and keyid
+        assert Path(home) == tmp_path / "gnupg-fixture"
+        target = tmp_path / "signed-control"
+        _init_repo(target)
+        _commit_workflow_signed(
+            target, "ci.yml", "name: synthetic signer control\n",
+            message="synthetic selected verifier control", keyid=keyid, gnupghome=home,
+        )
+        # Both smoke and signed-workflow helper require real G/U.
+    finally:
+        generated.close()
