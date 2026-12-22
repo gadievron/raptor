@@ -3443,12 +3443,6 @@ class GenericExtractor:
                     functions.append(function)
                     seen.add(function.name)
             functions.sort(key=lambda function: function.line_start)
-        if str(_filepath).lower().endswith(".php"):
-            for function in self._reference_return_php_functions(content):
-                if function.name not in seen:
-                    functions.append(function)
-                    seen.add(function.name)
-            functions.sort(key=lambda function: function.line_start)
         return functions
 
 
