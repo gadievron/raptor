@@ -27,10 +27,12 @@ def _original_production_origins():
         assert hashlib.sha256(Path(package.__file__).read_bytes()).hexdigest() == supplied[2]
 
 
-def _build(source):
+def _build(source, *, extra_sources=None):
     sources = {"pkg/alpha.py": "def run(): return 1\n",
                "pkg/beta.py": "def run(): return 2\n",
                "pkg/consumer.py": source}
+    if extra_sources is not None:
+        sources.update(extra_sources)
     records = []
     for path, content in sources.items():
         raw = inventory.extract_call_graph_python(content)
@@ -147,9 +149,17 @@ def test_module_only_import_positive_and_unknown_external_remain_distinct():
 
 
 def test_relative_local_import_is_not_guessed_as_absolute():
-    graph = _build("def caller():\n    from .alpha import run\n    run()\n")
-    assert not _edges(graph)
-    assert any(site.line == 3 for site in graph.unresolved_calls)
+    graph = _build("def caller():\n    from .alpha import run\n    run()\n",
+                   extra_sources={"alpha.py": "def run(): return 99\n"})
+    assert _edges(graph) == [("caller", "pkg/alpha.py", (3,), package.TIER_RESOLVED_STATIC)]
+    nodes = {node.node_id: node for node in graph.nodes}
+    assert any(node.file_path == "alpha.py" and node.name == "run" for node in graph.nodes)
+    edges = [edge for edge in graph.edges if 3 in edge.lines]
+    assert len(edges) == 1
+    assert nodes[edges[0].src].file_path == "pkg/consumer.py"
+    assert nodes[edges[0].dst].file_path == "pkg/alpha.py"
+    assert edges[0].kind == package.KIND_CALL
+    assert not any(site.line == 3 for site in graph.unresolved_calls)
 
 
 @pytest.mark.parametrize("header", [
