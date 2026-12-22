@@ -2276,6 +2276,17 @@ class _JsCallGraph:
             return
 
         if node.type in self._FUNC_NODES:
+            saved_class_stack = self._class_stack
+            saved_field_types = self._field_types
+            direct_expression_method = (
+                self._language == "javascript" and node.type == self._METHOD_DEF and node.parent is not None
+                and node.parent.type == self._CLASS_BODY
+                and node.parent.parent is not None
+                and node.parent.parent.type == self._CLASS_EXPR)
+            if (self._expression_frame and node.type != "arrow_function"
+                    and not direct_expression_method):
+                self._class_stack = []
+                self._field_types = []
             name = self._function_name(node)
             # Scope the function's typed params (TS) for the duration of
             # its body, for both named and anonymous functions. A nested
