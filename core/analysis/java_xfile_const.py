@@ -85,6 +85,23 @@ def _package_of(root) -> str:
     return ""
 
 
+def _caller_unit_snapshot_complete(root, raw: bytes) -> bool:
+    """Authenticate a whole parsed unit including omitted layout margins.
+
+    Tree-sitter's program may start at its first token, after leading layout.
+    Only ASCII layout may lie outside its exact source slice; omitted package
+    or declaration tokens never become a proved default-package absence.
+    """
+    start, end = root.start_byte, root.end_byte
+    if (root.type != "program" or root.has_error or root.child_count > 256
+            or type(start) is not int or type(end) is not int
+            or not 0 <= start <= end <= len(raw)
+            or root.text != raw[start:end]):
+        return False
+    return (all(byte in (9, 10, 13, 32) for byte in raw[:start])
+            and all(byte in (9, 10, 13, 32) for byte in raw[end:]))
+
+
 def _chain_text(node) -> str | None:
     """Dotted text of a pure identifier chain; None for anything with
     a non-identifier link (calls, array access, this/super)."""
@@ -182,8 +199,12 @@ class XFileConst:
             and self._root.is_dir()
         self._imports: dict[str, str] = {}
         self._source_unverified = False
+        # Same admitted caller snapshot as the import map, never a new search.
+        self._caller_unit: tuple[Any, str, bytes] | None = None
         self._class_cache: dict[str, tuple[Any, Path] | None] = {}
         self._class_refusals: set[str] = set()
+        # Positive discovery provenance, bounded by the existing class cache.
+        self._secondary_unit_chains: set[str] = set()
         # simple class name -> does ANY <Simple>.java exist under the
         # root (the JDK tier's miss proof; see resolve_field).
         self._simple_name_cache: dict[str, bool] = {}
@@ -214,6 +235,10 @@ class XFileConst:
                 from core.analysis.cfg_builder_java import build_import_map
                 types, _statics = build_import_map(tree.root_node)
                 self._imports = dict(types)
+                root = tree.root_node
+                raw = text.encode("utf-8", errors="replace")
+                if _caller_unit_snapshot_complete(root, raw):
+                    self._caller_unit = (root, _package_of(root), raw)
             except Exception:  # noqa: BLE001 — no parsed current-source facts
                 self._source_unverified = True
                 self.ok = False
@@ -236,6 +261,55 @@ class XFileConst:
 
     # ---- class location -------------------------------------------------
 
+    def _caller_unit_class(self, chain: str, simple: str, package: str):
+        """One direct type from the admitted caller snapshot, or no candidate.
+
+        This supplies no lexical binder. Call-site value/member/local type
+        shadow guards remain the folder's job; ambiguous import facts refuse.
+        """
+        if self._caller_unit is None:
+            return None
+        root, current_package, raw = self._caller_unit
+        if not _caller_unit_snapshot_complete(root, raw):
+            raise _Refused("caller unit snapshot unavailable")
+        classes = [node for node in root.named_children
+                   if node.type in ("class_declaration", "enum_declaration",
+                                    "record_declaration", "interface_declaration")
+                   and node.child_by_field_name("name") is not None
+                   and _text(node.child_by_field_name("name")) == simple]
+        if not classes:
+            return None
+        if len(classes) != 1:
+            raise _Refused("caller unit declaring class ambiguous")
+        if package and package != current_package:
+            if chain == simple and chain in self._imports:
+                raise _Refused("caller unit type conflicts with import")
+            return None
+        # A static import may supply a value with this spelling. Do not
+        # classify it as a type merely because this file also declares one.
+        for declaration in root.children:
+            if declaration.type != "import_declaration":
+                continue
+            children = declaration.children
+            if len(children) > 64:
+                raise _Refused("caller unit import incomplete")
+            is_static = any(child.type == "static" for child in children)
+            if not is_static:
+                scoped = [child for child in children if child.type == "scoped_identifier"]
+                name = scoped[0].child_by_field_name("name") if len(scoped) == 1 else None
+                expected = current_package + "." + simple if current_package else simple
+                if (name is not None and _text(name) == simple
+                        and _text(scoped[0]) != expected):
+                    raise _Refused("caller unit type import ambiguous")
+                continue
+            if any(child.type == "asterisk" for child in children):
+                raise _Refused("caller unit static import unknown")
+            scoped = [child for child in children if child.type == "scoped_identifier"]
+            name = scoped[0].child_by_field_name("name") if len(scoped) == 1 else None
+            if name is None or _text(name) == simple:
+                raise _Refused("caller unit static value import ambiguous")
+        return classes[0]
+
     def _locate_class(self, chain: str):
         """Locate the single declaring file for ``chain`` (simple name
         or dotted FQN). Returns (declaring_class, path) or None."""
@@ -249,8 +323,17 @@ class XFileConst:
             simple = fqn.rsplit(".", 1)[-1]
             package = fqn.rsplit(".", 1)[0] if "." in fqn else ""
             candidates = []
+            unit_class = self._caller_unit_class(chain, simple, package)
+            unit_seen_by_legacy = False
+            if unit_class is not None:
+                candidates.append(self._file)
+                if len(candidates) > _MAX_DECLARING_CANDIDATES:
+                    raise _Refused("too many declaring-file candidates")
             assert self._root is not None
             for f in self._root.rglob(f"{simple}.java"):
+                if unit_class is not None and f.resolve() == self._file.resolve():
+                    unit_seen_by_legacy = True
+                    continue  # Same admitted file is a candidate exactly once.
                 candidates.append(f)
                 if len(candidates) > _MAX_DECLARING_CANDIDATES:
                     msg = "too many declaring-file candidates"
@@ -258,36 +341,43 @@ class XFileConst:
             declaring = None
             declaring_root = None
             for f in candidates:
-                try:
-                    text = _read_java_source(self._root, f)
-                    if text is None:
-                        raise _Refused("declaring source unavailable")
-                    tree = self._parser.parse(
-                        text.encode("utf-8", errors="replace"))
-                except (OSError, ValueError) as exc:
-                    raise _Refused("declaring source unavailable") from exc
-                pkg = _package_of(tree.root_node)
+                if unit_class is not None and f.resolve() == self._file.resolve():
+                    # No reread or reparse to discover a class from this unit.
+                    tree_root = self._caller_unit[0]
+                else:
+                    try:
+                        text = _read_java_source(self._root, f)
+                        if text is None:
+                            raise _Refused("declaring source unavailable")
+                        tree_root = self._parser.parse(
+                            text.encode("utf-8", errors="replace")).root_node
+                    except (OSError, ValueError) as exc:
+                        raise _Refused("declaring source unavailable") from exc
+                pkg = _package_of(tree_root)
                 if package and pkg != package:
                     continue
                 if not package:
                     # Unqualified names must match the current package,
                     # including an empty candidate package. A named-package
                     # caller cannot borrow a default-package declaration.
-                    try:
-                        cur = _read_java_source(self._root, self._file)
-                        if cur is None:
-                            raise _Refused("current source unavailable")
-                        cur_pkg = _package_of(self._parser.parse(
-                            cur.encode("utf-8", errors="replace")).root_node)
-                    except Exception as exc:  # noqa: BLE001 — cannot prove package
-                        raise _Refused("current source unavailable") from exc
+                    if unit_class is not None and f.resolve() == self._file.resolve():
+                        cur_pkg = self._caller_unit[1]
+                    else:
+                        try:
+                            cur = _read_java_source(self._root, self._file)
+                            if cur is None:
+                                raise _Refused("current source unavailable")
+                            cur_pkg = _package_of(self._parser.parse(
+                                cur.encode("utf-8", errors="replace")).root_node)
+                        except Exception as exc:  # noqa: BLE001 — cannot prove package
+                            raise _Refused("current source unavailable") from exc
                     if pkg != cur_pkg:
                         continue
                 if declaring is not None:
                     msg = "ambiguous declaring file"
                     raise _Refused(msg)
                 classes = [
-                    node for node in tree.root_node.named_children
+                    node for node in tree_root.named_children
                     if node.type in ("class_declaration", "enum_declaration",
                                      "record_declaration", "interface_declaration")
                     and node.child_by_field_name("name") is not None
@@ -298,6 +388,9 @@ class XFileConst:
                 declaring, declaring_root = f, classes[0]
             if declaring_root is not None and declaring is not None:
                 result = (declaring_root, declaring)
+                if (unit_class is not None and not unit_seen_by_legacy
+                        and declaring.resolve() == self._file.resolve()):
+                    self._secondary_unit_chains.add(chain)
         except _Refused:
             self._class_refusals.add(chain)
             result = None
@@ -306,6 +399,48 @@ class XFileConst:
             result = None
         self._class_cache[chain] = result
         return result
+
+    def requires_indexed_receiver(self, chain: str) -> bool | None:
+        """Positive new-route provenance; None supplies no binding authority.
+
+        A matching filename observed by the unchanged legacy glob remains a
+        legacy route. No case-folded stem or cached method value proves that.
+        """
+        if self._source_unverified or not self.ok:
+            return None
+        try:
+            located = self._locate_class(chain)
+        except Exception:  # noqa: BLE001 — no fallback authority on failure
+            return None
+        if located is None:
+            return None
+        if chain not in self._secondary_unit_chains:
+            return False
+        # Native call-site facts cover lexical fields, not inherited fields.
+        # For this NEW route only, any potentially inherited/anonymous owner
+        # in the admitted unit defeats that limited binding proof. This is a
+        # bounded conservative refusal, never an inherited-member binder.
+        if self._caller_unit is None:
+            return None
+        root, _package, raw = self._caller_unit
+        if not _caller_unit_snapshot_complete(root, raw):
+            return None
+        pending = [root]
+        visited = 0
+        while pending:
+            node = pending.pop()
+            visited += 1
+            if visited > 4096:
+                return None
+            if node.type in ("superclass", "super_interfaces", "extends_interfaces"):
+                return None
+            if (node.type in ("object_creation_expression", "enum_constant")
+                    and any(child.type == "class_body" for child in node.named_children)):
+                return None
+            if len(pending) + node.named_child_count > 4096 - visited:
+                return None
+            pending.extend(node.named_children)
+        return True
 
     def source_class_may_exist(self, chain: str) -> bool:
         """A located source or refused lookup cannot vouch for a JDK miss."""
@@ -526,6 +661,8 @@ class XFileConst:
         from core.analysis.const_fold_java import REFUSE, TAINT_FREE
         if self._source_unverified:
             return REFUSE
+        if chain in self._secondary_unit_chains:
+            return REFUSE  # Positive new-route fact precedes every field cache.
         if self.is_jdk_chain(chain):
             # Namespace prefix is not identity: ``javax.*`` is
             # user-definable — only ``java.*`` is JVM-classloader-
@@ -547,6 +684,9 @@ class XFileConst:
                 if fqn.startswith("java."):
                     return TAINT_FREE if allow_taint_free else REFUSE
                 return REFUSE
+        located = self._locate_class(chain) if self.ok else None
+        if chain in self._secondary_unit_chains:
+            return REFUSE  # Named-method discovery grants no public field value.
         key = (chain, field)
         if key in self._field_cache:
             val = self._field_cache[key]
@@ -556,7 +696,6 @@ class XFileConst:
             # and must read refuse, not recurse.
             self._field_cache[key] = REFUSE
             val = REFUSE
-            located = self._locate_class(chain) if self.ok else None
             if located is not None:
                 root, path = located
                 rhs = self._class_static_final_rhs(root, field)

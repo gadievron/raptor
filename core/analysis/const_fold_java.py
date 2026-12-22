@@ -1131,6 +1131,12 @@ def _fold_xfile_call(node: Node, ext) -> Any:
         cls = _receiver_chain(obj)
     if not cls:
         return _REFUSE
+    binding_protocol = getattr(ext.xfile, "requires_indexed_receiver", None)
+    if not callable(binding_protocol):
+        return _REFUSE
+    requirement = binding_protocol(cls)
+    if type(requirement) is not bool or (requirement and ext.receiver_is_value is None):
+        return _REFUSE
     return ext.xfile.resolve_method(cls, method, argc,
                                     ext.allow_taint_free)
 
