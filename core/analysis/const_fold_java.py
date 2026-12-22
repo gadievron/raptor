@@ -743,6 +743,55 @@ def _fold_field_access(node: Node, ext) -> Any:
     if obj is None or fld is None or fld.type != "identifier":
         return _REFUSE
     field = fld.text.decode("utf-8", "replace")  # type: ignore[union-attr]
+    if field == "length" and obj.type == "method_invocation":
+        # Terminal encoded-byte cardinality only; never export a byte array.
+        if node.has_error or node.has_changes or obj.has_error or obj.has_changes:
+            return _REFUSE
+        method = obj.child_by_field_name("name")
+        literal = obj.child_by_field_name("object")
+        arguments = obj.child_by_field_name("arguments")
+        if (method is None or method.text != b"getBytes"
+                or literal is None or literal.type != "string_literal"
+                or literal.has_error or literal.has_changes
+                or not 2 <= literal.end_byte - literal.start_byte <= 16386
+                or arguments is None or arguments.has_error
+                or arguments.has_changes or arguments.child_count > 32):
+            return _REFUSE
+        inputs = [child for child in arguments.named_children
+                  if child.type not in {"line_comment", "block_comment"}]
+        if len(inputs) != 1 or inputs[0].type != "field_access":
+            return _REFUSE
+        charset = inputs[0]
+        charset_owner = charset.child_by_field_name("object")
+        charset_field = charset.child_by_field_name("field")
+        if (charset.has_error or charset.has_changes
+                or charset_owner is None or charset_field is None
+                or charset_field.type != "identifier" or charset_field.text != b"UTF_8"
+                or not _indexed_static_receiver_clear(
+                    node, charset_owner, charset_field, ext, "StandardCharsets")):
+            return _REFUSE
+        # Preserve the closed guard's unedited native compilation-unit view.
+        root = node
+        for _ in range(64):
+            if root.parent is None:
+                break
+            root = root.parent
+        else:
+            return _REFUSE
+        if root.type != "program" or root.has_error or root.has_changes:
+            return _REFUSE
+        text = _fold_basic_escaped_literal(literal, '"')
+        if type(text) is not str or len(text) > 4096:
+            return _REFUSE
+        size = 0
+        for char in text:
+            code = ord(char)
+            if code > 255:
+                return _REFUSE  # Latin-1 scalar subset; no surrogate/Unicode model.
+            size += 1 if code <= 127 else 2
+            if size > 4096:
+                return _REFUSE
+        return size
     chain = _receiver_chain(obj)
     if chain is None or _receiver_is_shadowed(obj, ext):
         return _REFUSE
