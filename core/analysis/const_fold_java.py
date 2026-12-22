@@ -1244,7 +1244,8 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
                "Pattern": "java.util.regex.Pattern", "Matcher": "java.util.regex.Matcher", "UUID": "java.util.UUID", "URI": "java.net.URI",
                "StandardCharsets": "java.nio.charset.StandardCharsets",
                "Duration": "java.time.Duration", "Arrays": "java.util.Arrays",
-               "LocalDate": "java.time.LocalDate"}
+               "LocalDate": "java.time.LocalDate",
+               "ByteBuffer": "java.nio.ByteBuffer"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1705,6 +1706,59 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method == "getInt" and obj.type == "method_invocation":
+        factory_name = obj.child_by_field_name("name")
+        factory_owner = obj.child_by_field_name("object")
+        factory_args = obj.child_by_field_name("arguments")
+        if (factory_name is not None and factory_name.text == b"wrap"
+                and factory_owner is not None and factory_args is not None
+                and _indexed_static_receiver_clear(
+                    obj, factory_owner, factory_args, ext, "ByteBuffer")):
+            if (node.has_error or args_node is None or args_node.has_error
+                    or any(arg.type not in {"line_comment", "block_comment"}
+                           for arg in args)):
+                return _REFUSE
+            inputs = [arg for arg in factory_args.named_children
+                      if arg.type not in {"line_comment", "block_comment"}]
+            if (len(inputs) != 1 or inputs[0].has_error
+                    or inputs[0].type != "array_creation_expression"):
+                return _REFUSE
+            parts = [child for child in inputs[0].named_children
+                     if child.type not in {"line_comment", "block_comment"}]
+            if (len(parts) != 3 or parts[0].type != "integral_type"
+                    or parts[0].text != b"byte" or parts[1].type != "dimensions"
+                    or parts[1].text != b"[]" or parts[2].type != "array_initializer"):
+                return _REFUSE
+            elements = [child for child in parts[2].named_children
+                        if child.type not in {"line_comment", "block_comment"}]
+            if len(elements) != 4:
+                return _REFUSE
+            bits = 0
+            for element in elements:
+                negative = False
+                literal = element
+                if element.type == "unary_expression":
+                    operator = element.child_by_field_name("operator")
+                    literal = element.child_by_field_name("operand")
+                    if operator is None or operator.type != "-":
+                        return _REFUSE
+                    negative = True
+                if (literal is None or literal.has_error
+                        or literal.type != "decimal_integer_literal"):
+                    return _REFUSE
+                raw = literal.text
+                if (not isinstance(raw, bytes) or not 1 <= len(raw) <= 3
+                        or any(byte not in b"0123456789" for byte in raw)
+                        or (len(raw) > 1 and raw[0] == 48)):
+                    return _REFUSE
+                magnitude = int(raw)
+                if (magnitude > (128 if negative else 127)
+                        or (negative and magnitude == 0)):
+                    return _REFUSE
+                value = -magnitude if negative else magnitude
+                bits = (bits << 8) | (value & 255)
+            # Fresh wrap starts at zero in BIG_ENDIAN order, no buffer escapes.
+            return bits if bits <= _INT_MAX else bits - 0x100000000
     if (method == "compare"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Double")):
         actual_args = [arg for arg in args
