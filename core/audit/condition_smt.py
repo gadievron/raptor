@@ -5245,6 +5245,12 @@ def check_integer_narrowing(
                     r"(?:[uU](?:[lL]|ll|LL)?|(?:[lL]|ll|LL)[uU]?)?",
                     rhs.strip(),
                 )
+                if mask is None:
+                    mask = re.fullmatch(
+                        r"(0|[1-9][0-9]{0,19})(?:[uU](?:[lL]|ll|LL)?|(?:[lL]|ll|LL)[uU]?)?"
+                        rf"\s*{mask_operator}\s*{re.escape(src_var)}",
+                        rhs.strip(),
+                    )
                 destination_range = integer_range(dest_type, dest_width)
                 if (mask is not None and destination_range is not None
                         and destination_range[0] <= 0
