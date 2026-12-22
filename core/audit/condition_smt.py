@@ -4602,12 +4602,12 @@ def check_integer_narrowing(
             if go_scope.status != "selected":
                 return IntegerNarrowingResult(reasoning=f"requested function scope {go_scope.status}")
             source = go_scope.source_span(source)
-        legacy = _check_integer_narrowing_go(split_lines(source))
-        if legacy.narrowing_found:
-            return legacy
         from .go_narrowing_guards import GoNarrowingGuardContext
 
         context = GoNarrowingGuardContext(raw_source)
+        legacy = _check_integer_narrowing_go(split_lines(source), origin_context=context)
+        if legacy.narrowing_found:
+            return legacy
         for variable, destination, width, line in context.atoi_returns(function_name, _GO_TYPE_WIDTHS):
             return IntegerNarrowingResult(
                 narrowing_found=True, source_type="int", dest_type=destination,
@@ -4759,11 +4759,107 @@ _GO_ATOI_RE = re.compile(
     r"\b(\w+)\s*(?:,\s*\w+\s*)?(?::?=)\s*strconv\.(?:Atoi|ParseInt|ParseUint)\s*\("
 )
 
-def _check_integer_narrowing_go(lines: list[str]) -> IntegerNarrowingResult:
+def _go_narrowing_binding_index(guards, nodes):
+    """Finite lexical declaration index, without Go type inference."""
+    regions = {"block", "function_declaration", "method_declaration", "func_literal",
+               "if_statement", "for_statement", "expression_switch_statement", "type_switch_statement",
+               "expression_case", "type_case", "communication_case"}
+    bindings = {}
+    for node in nodes:
+        region = node.parent
+        while region is not None and region.type not in regions:
+            region = region.parent
+        for name in guards._binding_names(node):
+            if name.type == "identifier" and region is not None:
+                bindings.setdefault(guards._node_source(name), []).append((node, region))
+    return bindings
+
+
+def _go_narrowing_known_lossless_binding(guards, calls, bindings, declared, *,
+                                        line, column, variable, destination_type, dest_range):
+    """Refine a lexical lead only for a fitting explicit builtin storage range.
+
+    Unknown identity/types retain the diagnostic. This is no safety proof.
+    """
+    matches = calls.get((line, column, destination_type), ())
+    candidates = bindings.get(variable, ())
+    if declared is None or len(matches) != 1 or len(candidates) > 64:
+        return False
+    target = matches[0]
+    ancestors = set()
+    current = target
+    while current is not None:
+        ancestors.add(current)
+        current = current.parent
+    visible = [(node, region) for node, region in candidates
+               if region in ancestors and (node.end_byte <= target.start_byte
+                   or node.type in {"parameter_declaration", "variadic_parameter_declaration"})]
+    if not visible:
+        return False
+    node, _ = min(visible, key=lambda pair: (pair[1].end_byte - pair[1].start_byte,
+                                            -pair[0].start_byte))
+    if node.type in {"parameter_declaration", "var_spec"}:
+        kind = guards._node_source(node.child_by_field_name("type"))
+    elif node.type == "short_var_declaration":
+        left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
+        if (left is None or right is None or len(left.named_children) != 1
+                or left.named_children[0].type != "identifier"
+                or guards._node_source(left.named_children[0]) != variable
+                or len(right.named_children) != 1):
+            return False
+        value = right.named_children[0]
+        if value.type != "call_expression":
+            return False
+        function, arguments = value.child_by_field_name("function"), value.child_by_field_name("arguments")
+        if (function is None or function.type != "identifier" or arguments is None
+                or len(arguments.named_children) != 1):
+            return False
+        kind = guards._node_source(function)
+    else:
+        return False
+    # Full raw-source declaration authority must exclude competing builtin
+    # spellings even when a named probe masks neighboring declarations.
+    if kind not in {"int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "byte", "rune"} or kind in declared or destination_type in declared:
+        return False
+    width = _GO_TYPE_WIDTHS[kind]
+    unsigned = kind.startswith("uint") or kind == "byte"
+    source_range = ((0, (1 << width) - 1) if unsigned
+                    else (-(1 << (width - 1)), (1 << (width - 1)) - 1))
+    return dest_range[0] <= source_range[0] and source_range[1] <= dest_range[1]
+
+
+def _check_integer_narrowing_go(lines: list[str], *, origin_context=None) -> IntegerNarrowingResult:
     """Go-specific integer narrowing via explicit type casts."""
     from .go_narrowing_guards import GoNarrowingGuardContext
 
-    guards = GoNarrowingGuardContext("\n".join(lines))
+    from .narrowing_guards import _nodes
+
+    source = "\n".join(lines)
+    guards = GoNarrowingGuardContext(source)
+    root = guards._return_root()
+    nodes = list(_nodes(root)) if root is not None else None
+    calls = {}
+    for node in nodes or ():
+        if node.type == "call_expression":
+            key = (node.start_point[0] + guards._line_bias, node.start_point[1],
+                   guards._node_source(node.child_by_field_name("function")))
+            calls.setdefault(key, []).append(node)
+    bindings = _go_narrowing_binding_index(guards, nodes or ())
+    authority = origin_context._return_root() if origin_context is not None else None
+    declared = ({origin_context._node_source(name)
+                 for item in _nodes(authority) for name in origin_context._binding_names(item)}
+                if authority is not None else None)
+    if declared is not None:
+        for item in _nodes(authority):
+            if item.type == "import_spec":
+                name = origin_context._node_source(item.child_by_field_name("name"))
+                if name == ".":
+                    declared = None
+                    break
+                if name:
+                    declared.add(name)
+    prefix = source[:len(source) - len(source.lstrip(" \t\r\n"))]
+    first_column = len(prefix.rsplit("\n", 1)[-1].encode())
     wide_vars: dict[str, tuple[str, int]] = {}
 
     for i, line in enumerate(lines):
@@ -4797,6 +4893,11 @@ def _check_integer_narrowing_go(lines: list[str]) -> IntegerNarrowingResult:
         unsigned = dest_type.startswith("uint") or dest_type in {"byte", "uintptr"}
         dest_range = ((0, (1 << dest_width) - 1) if unsigned
                       else (-(1 << (dest_width - 1)), (1 << (dest_width - 1)) - 1))
+        column = len(line[:cm.start(2)].encode()) - (first_column if i == guards._line_bias else 0)
+        if _go_narrowing_known_lossless_binding(guards, calls, bindings, declared,
+                                               line=i, column=column, variable=src_var,
+                                               destination_type=dest_type, dest_range=dest_range):
+            continue
         if guards.protects(line=i, variable=src_var, destination_type=dest_type,
                            source_range=(-(1 << (src_width - 1)), (1 << (src_width - 1)) - 1),
                            dest_range=dest_range):
