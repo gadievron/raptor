@@ -705,6 +705,59 @@ def test_semgrep_cache_guard_uses_action_owner_not_display_label(tmp_path, monke
             test_all_semgrep_installers_use_the_pin_and_include_it_in_download_cache_inputs()
 
 
+@pytest.mark.parametrize('variant,accepted', [
+    ('flow-jobs', True), ('renamed-label', True), ('unrelated-flow-workflow', True),
+    ('run-env-decoy', False), ('missing-cache-pin', False),
+    ('mutable-setup-ref', False), ('duplicate-setup', False), ('inline-version', False),
+])
+def test_owned_semgrep_census_reads_actual_installer_and_cache_fields(tmp_path, monkeypatch, variant, accepted):
+    import json
+    setup = {'name': 'Owned setup', 'uses': 'astral-sh/setup-uv@' + 'a' * 40,
+             'with': {'cache-dependency-glob': 'uv.lock\npyproject.toml\nuv.toml\n.github/scripts/semgrep-cli.txt'}}
+    install = {'name': 'Owned install', 'run': 'uv tool install --python "$(command -v python3)" "$(cat .github/scripts/semgrep-cli.txt)"'}
+    items = [setup, install]
+    if variant == 'renamed-label':
+        setup['name'] = 'Display only'
+        install['name'] = 'Display only'
+    elif variant == 'run-env-decoy':
+        install['env'] = {'EXAMPLE': install.pop('run')}
+    elif variant == 'missing-cache-pin':
+        setup['with']['cache-dependency-glob'] = 'uv.lock\npyproject.toml\nuv.toml'
+    elif variant == 'mutable-setup-ref':
+        setup['uses'] = 'astral-sh/setup-uv@main'
+    elif variant == 'duplicate-setup':
+        items.append(dict(setup))
+    elif variant == 'inline-version':
+        install['run'] += ' semgrep==1.2.3'
+    workflows = tmp_path / '.github/workflows'
+    workflows.mkdir(parents=True)
+    source = {'jobs': {'owned': {'steps': items}}}
+    # Block layout is retained for controls aimed at fields, so their original
+    # failure is not masked by the separate flow-jobs witness.
+    if variant == 'flow-jobs':
+        text = json.dumps(source)
+    else:
+        text = 'jobs:\n  owned:\n    steps:\n'
+        for item in items:
+            text += '      - name: ' + item['name'] + '\n'
+            for key, value in item.items():
+                if key == 'name':
+                    continue
+                if isinstance(value, dict):
+                    text += '        ' + key + ':\n'
+                    for field, literal in value.items():
+                        text += '          ' + field + ': |\n' + ''.join('            ' + line + '\n' for line in literal.splitlines())
+                else:
+                    text += '        ' + key + ': ' + value + '\n'
+    (workflows / 'owned.yml').write_text(text)
+    if variant == 'unrelated-flow-workflow':
+        (workflows / 'unrelated.yml').write_text(json.dumps({'jobs': {'other': {'steps': [{'run': 'echo owned'}]}}}))
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    if accepted:
+        test_all_semgrep_installers_use_the_pin_and_include_it_in_download_cache_inputs()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            test_all_semgrep_installers_use_the_pin_and_include_it_in_download_cache_inputs()
 
 
 @pytest.mark.parametrize('variant,accepted', [
