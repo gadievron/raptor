@@ -154,8 +154,45 @@ def test_publication_keeps_reusable_only_entry_and_read_permissions():
             assert all(permissions.get(name) != 'write' for name in ('contents', 'packages', 'actions'))
 
 
+@pytest.mark.parametrize('tiers,accepted', [
+    (['new_valid_tier'], True),
+    (['source_intel', 'engine', 'codeql', 'llm_analysis', 'cve_diff', 'fuzzing', 'sage', 'orchestration', 'new_valid_tier'], True),
+    ([], False),
+    (['source_intel', 'source_intel'], False),
+])
+def test_artifact_collision_guard_derives_actual_callers(tmp_path, monkeypatch, tiers, accepted):
+    workflows = tmp_path / '.github/workflows'
+    workflows.mkdir(parents=True)
+    template = WORKFLOW.read_text()
+    reusable = workflows / '_tier.yml'
+    reusable.write_text(template)
+    for index, tier in enumerate(tiers):
+        (workflows / f'caller-{index}.yml').write_text(
+            f'jobs:\n  owned:\n    uses: ./.github/workflows/_tier.yml\n    with:\n      tier: {tier}\n')
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    monkeypatch.setitem(globals(), 'WORKFLOW', reusable)
+    if accepted:
+        test_artifact_names_distinguish_existing_callers_paths_and_attempts()
+    else:
+        with pytest.raises(AssertionError):
+            test_artifact_names_distinguish_existing_callers_paths_and_attempts()
 
 
+@pytest.mark.parametrize('dimension', ['inputs.tier', 'github.job', 'github.run_attempt'])
+def test_artifact_collision_guard_rejects_lost_name_dimensions(tmp_path, monkeypatch, dimension):
+    workflows = tmp_path / '.github/workflows'
+    workflows.mkdir(parents=True)
+    reusable = workflows / '_tier.yml'
+    reusable.write_text(WORKFLOW.read_text().replace('${{ ' + dimension + ' }}', 'same'))
+    # Use all existing callers so the predecessor roster check cannot mask
+    # whether the artifact-name collision itself is detected.
+    for source in (ROOT / '.github/workflows').glob('*.y*ml'):
+        if source.name != '_tier.yml':
+            (workflows / source.name).write_text(source.read_text())
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    monkeypatch.setitem(globals(), 'WORKFLOW', reusable)
+    with pytest.raises(AssertionError):
+        test_artifact_names_distinguish_existing_callers_paths_and_attempts()
 
 
 
