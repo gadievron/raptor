@@ -1250,6 +1250,13 @@ def _fold_binop(op: str, left: Any, right: Any) -> Any:
             return _REFUSE  # Numeric promotion, outside the modelled subset.
         return left + right
     if _is_int(left) and _is_int(right):
+        if op in ("&", "|", "^"):
+            # Exact signed-32 operands give the same two's-complement
+            # bitwise value in Java and Python; do not infer wider ints.
+            if not (_INT_MIN <= left <= _INT_MAX
+                    and _INT_MIN <= right <= _INT_MAX):
+                return _REFUSE
+            return {"&": left & right, "|": left | right, "^": left ^ right}[op]
         if op in ("+", "-", "*"):
             v = {"+": left + right, "-": left - right, "*": left * right}[op]
             return v if _INT_MIN <= v <= _INT_MAX else _REFUSE
