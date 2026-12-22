@@ -1242,8 +1242,23 @@ def _call_routes(
                 facts.path, site.line, REASON_DYNAMIC_PATTERN,
                 obj.framework, detail=".".join(chain))
             continue
-        handler_chain = (args.kw_refs.get(model.handler_kwarg)
-                         or _first_positional_ref(args))
+        # Flask's slot 1 is the endpoint LABEL; view_func is slot 2.
+        # FastAPI's endpoint callable is slot 1. Never borrow another
+        # reference merely because it appears earlier in the argument facts.
+        handler_pos = 2 if obj.framework == FRAMEWORK_FLASK else 1
+        known_handler_keyword = any(model.handler_kwarg in values for values in (
+            args.kw_strings, args.kw_string_lists, args.kw_refs, args.kw_call_refs))
+        handler_chain = None
+        cls_chain = None
+        if args.arg_count > handler_pos:
+            if not known_handler_keyword:
+                handler_chain = next((chain for pos, chain in args.ref_args
+                                      if pos == handler_pos), None)
+                cls_chain = next((chain for pos, chain in args.call_ref_args
+                                  if pos == handler_pos), None)
+        else:
+            handler_chain = args.kw_refs.get(model.handler_kwarg)
+            cls_chain = args.kw_call_refs.get(model.handler_kwarg)
         middleware: tuple[MiddlewareEntry, ...] = ()
         truncated = False
         resolved: tuple[str, str, int] | None = None
@@ -1255,8 +1270,6 @@ def _call_routes(
         if resolved is None:
             # Also accept the class-view form
             # (``view_func=V.as_view(...)`` / positional call ref).
-            cls_chain = (args.kw_call_refs.get(model.handler_kwarg)
-                         or _first_positional_call_ref(args))
             if cls_chain is not None and cls_chain[-1] == "as_view":
                 cls = _resolve_class_view(asm, facts, cls_chain[:-1])
                 if cls is not None:
