@@ -1877,12 +1877,16 @@ def _get_or_build_index(
             qualified_candidates.setdefault(candidate, set()).add(canonical)
 
     namespace_environment = _namespace_environment(inventory, idx)
-    for (_language, _name), records in namespace_environment[1].items():
-        if all(d.get("lookup_complete") and d.get("linkage") != "internal" for _, d in records):
-            for fn, definition in records:
-                qualified_candidates.setdefault(definition["qualified_name"], set()).add(fn)
-    idx.qualified_to_internal.update({name: next(iter(fns))
-                                      for name, fns in qualified_candidates.items() if len(fns) == 1})
+    qualified_candidates = _current_qualified_definition_candidates(idx, inventory)
+    ambiguous_qualified = frozenset(
+        name for name, candidates in qualified_candidates.items()
+        if len(candidates) != 1
+    )
+    idx.qualified_to_internal.update(
+        (name, next(iter(candidates)))
+        for name, candidates in qualified_candidates.items()
+        if len(candidates) == 1
+    )
 
     # Pass 1.6: ``__init__.py`` re-export aliasing.
     # ``pkg/__init__.py`` doing ``from .helpers import foo`` makes
