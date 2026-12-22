@@ -251,9 +251,10 @@ class XFileConst:
                 pkg = _package_of(tree.root_node)
                 if package and pkg != package:
                     continue
-                if not package and pkg:
-                    # Unqualified name: accept only the current file's
-                    # own package (same-package visibility rule).
+                if not package:
+                    # Unqualified names must match the current package,
+                    # including an empty candidate package. A named-package
+                    # caller cannot borrow a default-package declaration.
                     try:
                         cur = _read_java_source(self._root, self._file)
                         if cur is None:
