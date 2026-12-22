@@ -881,7 +881,7 @@ def declared_signedness(var_name: str, source: str) -> bool | None:
         return None
     # Consume the complete builtin token run independently of the variable
     # suffix. A malformed run cannot backtrack into a misleading final int.
-    builtin = r"(?:signed|unsigned|int|long|short|char|float|double|void|_Bool|bool)\b"
+    builtin = r"(?:signed|unsigned|int|long|short|char|float|double|void|_Bool|bool|const|volatile)\b"
     type_re = re.compile(
         rf"\b({builtin}(?:\s+{builtin})*"
         r"|[su]?int(?:8|16|32|64)_t"
@@ -894,7 +894,10 @@ def declared_signedness(var_name: str, source: str) -> bool | None:
     for match in type_re.finditer(visible):
         if declaration.match(visible, match.end()) is None:
             continue
-        tokens = match.group(1).split()
+        tokens = [token for token in match.group(1).split()
+                  if token not in {"const", "volatile"}]
+        if not tokens:
+            return None  # qualifiers alone do not declare a known integer type
         type_str = " ".join(tokens)
         if all(token in {"signed", "unsigned", "int", "long", "short", "char"}
                for token in tokens):
