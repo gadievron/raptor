@@ -117,7 +117,7 @@ def _coerce_score(value: Any) -> float | None:
 
 
 def _line_value(finding: dict[str, Any], *keys: str) -> int | None:
-    """First usable line number among *keys*, coerced.
+    """Prefer the first positive line alias, retaining invalid sentinels.
 
     Row values read back from run-directory JSON arrive as ints,
     floats, strings, Infinity/NaN, or junk; ``_coerce_line`` (the
@@ -125,6 +125,7 @@ def _line_value(finding: dict[str, Any], *keys: str) -> int | None:
     wrapper additionally accepts integer STRINGS ("12") so a
     stringified-but-real line keeps its value instead of degrading
     to the fallback."""
+    invalid = None
     for key in keys:
         value = finding.get(key)
         coerced = _coerce_line(value)
@@ -134,8 +135,13 @@ def _line_value(finding: dict[str, Any], *keys: str) -> int | None:
             except ValueError:
                 coerced = None
         if coerced is not None:
-            return coerced
-    return None
+            if coerced > 0:
+                return coerced
+            # Retain an invalid sentinel only when no usable alias exists;
+            # span validation still needs to know an endpoint was invalid.
+            if invalid is None:
+                invalid = coerced
+    return invalid
 
 
 def _build_result(finding: dict[str, Any]) -> dict[str, Any]:
