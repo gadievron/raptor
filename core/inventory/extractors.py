@@ -2967,6 +2967,13 @@ class TreeSitterExtractor:
                 # @Entity / @Component …) attached as preceding siblings.
                 cattrs = self._ts_decorators(child) + self._class_annotations(child)
                 _descend(child, cname, cattrs)
+            elif (self.language == "java" and child.type == "class_body"
+                  and parent_type in ("object_creation_expression", "enum_constant")):
+                # Anonymous bodies have an actual class owner, but no named
+                # source identity we can represent. Do not borrow the enclosing
+                # named class or its stereotypes; header/argument frames retain
+                # their original context and named nested classes restore theirs.
+                _descend(child, None, ())
             elif child.type == "public_field_definition":
                 # TS class property holding an arrow / function expression —
                 # ``handler = (x) => {...}`` (Angular/NestJS/event handlers).
