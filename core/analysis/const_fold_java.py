@@ -1063,10 +1063,10 @@ def _fold_xfile_call(node: Node, ext) -> Any:
 
 # String pure functions computed on folded-constant receivers. Each is
 # total on its checked domain, side-effect free, and locale-independent
-# as restricted below. Finite allowlist of fifteen modelled method names.
+# as restricted below. Finite allowlist of sixteen modelled method names.
 _PURE_STRING_METHODS = frozenset({
     "charAt", "length", "substring", "toLowerCase", "toUpperCase",
-    "trim", "concat", "isEmpty", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf",
+    "trim", "concat", "isEmpty", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf",
 })
 
 
@@ -1075,11 +1075,11 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
           config_resolver=None, conduit_resolver=None, ext=None) -> Any:
     """Fold the pure-function allowlist on a receiver that itself
     folds: ``charAt``/``length`` (the original pair), plus
-    ``substring``/``toLowerCase``/``toUpperCase``/``trim``/``concat``/``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``
+    ``substring``/``toLowerCase``/``toUpperCase``/``trim``/``concat``/``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``
     (zero-arg case variants only — the Locale-taking overloads refuse)
     and static ``String.valueOf`` on an already-folded value. A
     TAINT_FREE receiver stays TAINT_FREE through the value-erasing
-    string ops except ``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``, which require concrete Strings; every
+    string ops except ``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``, which require concrete Strings; every
     argument must still fold to a constant. Every other call refuses
     as before."""
     name_node = node.child_by_field_name("name")
@@ -1113,7 +1113,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                 a.type not in {"line_comment", "block_comment"} for a in args):
             return _REFUSE
         args = []  # Only trivia may remain in this zero-argument call.
-    if method in ("equals", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf"):
+    if method in ("equalsIgnoreCase", "equals", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf"):
         if node.has_error or args_node is None or args_node.has_error:
             return _REFUSE
         args = [a for a in args if a.type not in {"line_comment", "block_comment"}]
@@ -1136,6 +1136,16 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Keep String.valueOf(char) and String + char on their separate paths.
     if method == "concat" and any(isinstance(a, _JavaChar) for a in folded_args):
         return _REFUSE
+    if method == "equalsIgnoreCase":
+        argument = folded_args[0]
+        # Closed ASCII String domain only: Java's Unicode case mappings are
+        # outside this model. Reject abstract/char/null values before the
+        # generic TAINT_FREE propagation; never lowercase unknown inputs.
+        if type(receiver) is not str or type(argument) is not str \
+                or len(receiver) > 4096 or len(argument) > 4096 \
+                or not receiver.isascii() or not argument.isascii():
+            return _REFUSE
+        return receiver.lower() == argument.lower()
     if receiver is TAINT_FREE:
         # Value-erasing ops on an attacker-free receiver: the result
         # carries no caller taint whatever the runtime value. charAt/

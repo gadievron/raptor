@@ -123,7 +123,6 @@ def test_original_constant_name_seam_preserves_string_units(left, right, expecte
     '"x".charAt(0).equals("x")',
     '"😀".substring(0, 1).equals("😀".charAt(0))',
     'String.equals("x")', 'true.equals("true")',
-    '"x".equalsIgnoreCase("X")',
     '"x" == "x"', '"x" != "y"',
     '"😀".substring(0, 2) == "😀"',
     r'"\u0061".equals("a")',
@@ -201,3 +200,7 @@ def test_partial_diagnostic_pins_refuse(monkeypatch):
 
 def test_octal_literal_string_equality_capability_transition():
     assert _fold(r'"\141".equals("a")') is True
+
+
+def test_ascii_equals_ignore_case_capability_transition():
+    assert _fold('"x".equalsIgnoreCase("X")') is True
