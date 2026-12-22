@@ -205,6 +205,7 @@ class TestRaptorLoggerWiring:
             owned.setattr(core_logging.RaptorLogger, "_instance", None)
             owned.setattr(core_logging.RaptorLogger, "_initialized", False)
             owned.setattr(logger, "handlers", [])
+            owned.setattr(logger, "propagate", logger.propagate)
             try:
                 raptor = core_logging.RaptorLogger()
                 handlers = self._file_handlers()
