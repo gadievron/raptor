@@ -281,7 +281,7 @@ def _test_tree_fingerprint(target: Path) -> str:
     def _items():
         # Owned model identity: file bytes alone cannot invalidate mappings
         # produced by the former next-test-header Python body heuristic.
-        yield "<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1"
+        yield "<test-discovery-model>", b"python-function-spans-code-assertions-call-references-v4;go-test-entry-signatures-v1;python-header-call-ownership-v1"
         for f in test_files:
             try:
                 yield str(f.relative_to(target)), read_bytes_gated(
@@ -705,6 +705,61 @@ def _extract_test_functions(source: str, suffix: str = "", *, file_name: str = "
     return results
 
 
+def _python_call_reference_body(test_body: str, test_name: str) -> str | None:
+    """Mask a closed declaration header without parsing its retained body.
+
+    Defaults and annotations belong to the declaration header, not the test
+    body. Preserve source positions for noncode spans.
+    An unclosed/unknown header keeps the existing heuristic unchanged.
+    """
+    if len(test_body) > 5000 or "\r" in test_body:
+        return None
+    starts = [0]
+    for match in re.finditer("\n", test_body):
+        starts.append(match.end())
+    try:
+        parts = tokenize.generate_tokens(StringIO(test_body).readline)
+        first = next(parts)
+        name = next(parts)
+        opening = next(parts)
+        if ((first.type, first.string) != (tokenize.NAME, "def")
+                or (name.type, name.string) != (tokenize.NAME, test_name)
+                or (opening.type, opening.string) != (tokenize.OP, "(")):
+            return None
+        stack = ["("]
+        pending_lambdas = 0
+        pairs = {")": "(", "]": "[", "}": "{"}
+        for part in parts:
+            if part.type == tokenize.ERRORTOKEN:
+                return None
+            if (part.type == tokenize.NAME and part.string == "lambda"
+                    and not stack):
+                pending_lambdas += 1
+                continue
+            if part.type != tokenize.OP:
+                continue
+            if part.string in ("(", "[", "{"):
+                stack.append(part.string)
+            elif part.string in pairs:
+                if not stack or stack.pop() != pairs[part.string]:
+                    return None
+            elif part.string == ":" and not stack:
+                if pending_lambdas:
+                    pending_lambdas -= 1
+                    continue
+                row, col = part.end
+                if not 1 <= row <= len(starts):
+                    return None
+                end = starts[row - 1] + col
+                if not 0 <= end <= len(test_body):
+                    return None
+                return "".join("\n" if c == "\n" else " "
+                               for c in test_body[:end]) + test_body[end:]
+    except (StopIteration, tokenize.TokenError, IndentationError, SyntaxError):
+        return None
+    return None
+
+
 def _infer_target_functions(
     test_name: str,
     test_body: str,
@@ -755,6 +810,10 @@ def _infer_target_functions(
     noncode = (_python_assertion_noncode_spans(test_body)
                if file_suffix == ".py" else None)
     call_body = test_body
+    if file_suffix == ".py":
+        python_body = _python_call_reference_body(test_body, test_name)
+        if python_body is not None:
+            call_body = python_body
     if go_entry:
         observed = _go_discovery_view(test_body)
         if observed is None:
