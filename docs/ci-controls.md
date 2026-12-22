@@ -51,7 +51,6 @@ This page is split into:
 | Run-dir read census | In-tree Python detector | Run-directory artifact reads vs the declared reader surface |
 | Launch-contract closure gate | In-tree Python detector | CLI launch contracts vs the reviewed catalogue (`core/testing/tests/data/cli_launch_contracts.json`) |
 | Env-var documentation drift | In-tree Python detector | Env vars read/written vs the docs; explicit external baselines remain optional |
-| Vocabulary-list guardrail | In-tree Python detector | New large literal function-name lists vs `vocab_baseline.json` |
 | Canonical-JSON byte-form guardrail | In-tree Python detector | `json.dumps` flows into MAC/hash vs `canonical_json_baseline.json` |
 | Optional-dep import lint | In-tree Python detector | Unguarded optional-package imports in test files; guarding is required, without a repository exception catalogue |
 | Report-writer closure gate | In-tree Python detector | Unregistered report-writer call sites across tracked Python files and `libexec/`/`bin/` scripts vs `report_writer_closure_baseline.json` |
@@ -209,16 +208,7 @@ by a refactor according to the [developer guidance](developers.md#refactors-and-
   unread artifacts, swallowed errors, and unused configuration. Textual
   references in documentation and command files also count, so a doc line
   can keep a symbol apparently live.
-- **Vocabulary lists** flag new literal identifier lists or regex alternations
-  longer than nine names outside the vocabulary seams. Domain names belong
-  in a data pack (`core/audit/data/vocab_packs/`,
-  `core/function_taxonomy/data/packs/`, or
-  `engine/coccinelle/source_intel/crypto/packs/`), the study-learned domain
-  model, or the central taxonomy. Fixed event, report, and persistence field
-  schemas can trigger the same census. For a reviewed schema exception,
-  record the exact key, kind, count, and producer/consumer rationale in
-  `.github/scripts/vocab_baseline.json`; include the review with the schema
-  change and rerun `python3 .github/scripts/check_vocab_lists.py`.
+- **Vocabulary review hints** report literal identifier collections and regex alternations larger than nine names. Closed schemas and language tables can match the same heuristic, so findings are advisory: review their purpose and use the domain vocabulary/data-pack seams where appropriate. There is no repository vocabulary baseline, refresh chore, or blocking PR finding. The manual source-check workflow and `python3 .github/scripts/check_vocab_lists.py --root <tree>` expose the scanner on demand.
 - **Canonical JSON** protects frozen MAC/hash byte forms. Use
   `core.json.dumps_canonical` for hash lanes and the appropriate display or
   artifact serializer elsewhere. A deliberate byte-form exception requires

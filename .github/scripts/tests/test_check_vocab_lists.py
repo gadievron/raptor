@@ -1,4 +1,4 @@
-"""Detector-correctness tests for the vocabulary-list guardrail."""
+"""Review-candidate detection and advisory CLI behaviour."""
 
 from __future__ import annotations
 
@@ -117,278 +117,64 @@ class TestAllowedPaths:
         assert det.scan_tree(root) == []
 
 
-class TestFailClosedParsing:
-    def test_unparseable_runtime_file_raises(self, det, tmp_path):
-        root = _tree(tmp_path, "core/broken.py", "def broken(:\n")
-        with pytest.raises(ValueError, match="cannot parse runtime file"):
-            det.scan_tree(root)
-
-    def test_unparseable_runtime_file_exits_infrastructure(
-            self, det, tmp_path, capsys):
-        root = _tree(tmp_path, "core/broken.py", "def broken(:\n")
-        baseline = tmp_path / "baseline.json"
-        baseline.write_text("{}", encoding="utf-8")
-        argv = sys.argv
-        sys.argv = [
-            "check_vocab_lists.py", "--root", str(root),
-            "--baseline", str(baseline),
-        ]
-        try:
-            rc = det.main()
-        finally:
-            sys.argv = argv
-        assert rc == 2
-        assert "cannot parse runtime file core/broken.py" in \
-            capsys.readouterr().err
-
-
-class TestBaselineSemantics:
-    def _run(self, det, root, baseline, capsys):
-        import sys
-        argv = sys.argv
-        sys.argv = [
-            "check_vocab_lists.py", "--root", str(root),
-            "--baseline", str(baseline),
-        ]
-        try:
-            rc = det.main()
-        finally:
-            sys.argv = argv
-        return rc, capsys.readouterr().out
-
-    def test_new_finding_fails(self, det, tmp_path, capsys):
+class TestAdvisory:
+    def test_api_candidates_are_reported_without_blocking(self, det, tmp_path, capsys):
         root = _tree(tmp_path, "core/foo.py", BIG_LIST)
-        baseline = tmp_path / "baseline.json"
-        baseline.write_text("{}", encoding="utf-8")
-        rc, out = self._run(det, root, baseline, capsys)
-        assert rc == 1
-        assert "core/foo.py::_SINKS" in out
+        assert det.main(["--root", str(root)]) == 0
+        output = capsys.readouterr().out
+        assert "advisory: 1" in output
+        assert "core/foo.py::_SINKS" in output
+        assert not list(root.rglob("*baseline*"))
 
-    def test_baselined_finding_passes(self, det, tmp_path, capsys):
+    def test_closed_schema_needs_no_exception_registry(self, det, tmp_path, capsys):
+        fields = ["file", "line", "column", "message", "severity", "rule_id",
+                  "tool", "version", "code", "language", "fingerprint", "confidence"]
+        root = _tree(tmp_path, "core/report.py", "FIELDS = " + repr(fields) + "\n")
+        assert det.scan_tree(root)[0].count == 12
+        assert det.main(["--root", str(root)]) == 0
+        assert "core/report.py::FIELDS" in capsys.readouterr().out
+
+    def test_json_retains_candidate_information(self, det, tmp_path):
         root = _tree(tmp_path, "core/foo.py", BIG_LIST)
-        baseline = tmp_path / "baseline.json"
-        baseline.write_text(json.dumps({
-            "core/foo.py::_SINKS": {"kind": "literal", "count": 12},
-        }), encoding="utf-8")
-        rc, _out = self._run(det, root, baseline, capsys)
-        assert rc == 0
+        output = tmp_path / "candidates.json"
+        assert det.main(["--root", str(root), "--json", str(output)]) == 0
+        rows = json.loads(output.read_text())
+        assert len(rows) == 1
+        assert rows[0]["key"] == "core/foo.py::_SINKS"
+        assert rows[0]["kind"] == "literal"
+        assert rows[0]["count"] == 12
+        assert rows[0]["sample"] == ["api_fn_0", "api_fn_1", "api_fn_10", "api_fn_11", "api_fn_2", "api_fn_3"]
 
-    def test_growth_warns_but_passes(self, det, tmp_path, capsys):
-        root = _tree(tmp_path, "core/foo.py", BIG_LIST)
-        baseline = tmp_path / "baseline.json"
-        baseline.write_text(json.dumps({
-            "core/foo.py::_SINKS": {"kind": "literal", "count": 10},
-        }), encoding="utf-8")
-        rc, out = self._run(det, root, baseline, capsys)
-        assert rc == 0
-        assert "WARN grown" in out
-
-    def test_shrink_warns_but_passes(self, det, tmp_path, capsys):
-        """A baseline count above the measured count is silent growth
-        headroom (the list can grow back to the recorded count with no
-        tripwire) — the shrunk lane makes it warn, exit 0."""
-        root = _tree(tmp_path, "core/foo.py", BIG_LIST)
-        baseline = tmp_path / "baseline.json"
-        baseline.write_text(json.dumps({
-            "core/foo.py::_SINKS": {"kind": "literal", "count": 35},
-        }), encoding="utf-8")
-        rc, out = self._run(det, root, baseline, capsys)
-        assert rc == 0
-        assert "WARN shrunk" in out
-        assert "35 -> 12" in out
-
-    def test_exact_count_is_silent(self, det, tmp_path, capsys):
-        """The other direction of the shrunk lane: a count-accurate
-        baseline row emits neither grown nor shrunk warnings."""
-        root = _tree(tmp_path, "core/foo.py", BIG_LIST)
-        baseline = tmp_path / "baseline.json"
-        baseline.write_text(json.dumps({
-            "core/foo.py::_SINKS": {"kind": "literal", "count": 12},
-        }), encoding="utf-8")
-        rc, out = self._run(det, root, baseline, capsys)
-        assert rc == 0
-        assert "WARN shrunk" not in out
-        assert "WARN grown" not in out
-        assert "0 grown, 0 shrunk" in out
-
-    def test_stale_entry_warns_but_passes(self, det, tmp_path, capsys):
+    def test_no_candidates_is_not_an_error(self, det, tmp_path, capsys):
         root = _tree(tmp_path, "core/foo.py", SEED_LIST)
-        baseline = tmp_path / "baseline.json"
-        baseline.write_text(json.dumps({
-            "core/gone.py::_OLD": {"kind": "literal", "count": 20},
-        }), encoding="utf-8")
-        rc, out = self._run(det, root, baseline, capsys)
-        assert rc == 0
-        assert "WARN stale" in out
+        assert det.main(["--root", str(root)]) == 0
+        assert "advisory: 0" in capsys.readouterr().out
 
-    @staticmethod
-    def _many_lists(n: int) -> str:
-        """n distinct 12-name lists (each over MAX_SEED_NAMES)."""
-        return "".join(
-            f"_S{i} = ["
-            + ", ".join(f'"api_fn_{j}"' for j in range(12))
-            + "]\n"
-            for i in range(n)
-        )
+    def test_bad_root_remains_an_error(self, det, tmp_path, capsys):
+        assert det.main(["--root", str(tmp_path / "missing")]) == 2
+        assert "bad --root" in capsys.readouterr().err
 
-    def test_grown_within_budget_warns_but_passes(self, det, tmp_path,
-                                                  capsys):
-        """Exactly AT the drift budget (floor 10): warn-only, exit 0 —
-        the lower direction of the threshold (see the trade-off comment
-        at the check site: a tighter budget re-arms refresh churn)."""
-        root = _tree(tmp_path, "core/foo.py", self._many_lists(11))
-        entries = {f"core/foo.py::_S{i}": {"kind": "literal", "count": 10}
-                   for i in range(10)}
-        entries["core/foo.py::_S10"] = {"kind": "literal", "count": 12}
-        baseline = tmp_path / "baseline.json"
-        baseline.write_text(json.dumps(entries), encoding="utf-8")
-        rc, out = self._run(det, root, baseline, capsys)
-        assert rc == 0
-        assert out.count("WARN grown") == 10
-        assert "drift budget" not in out
-
-    def test_grown_over_budget_fails(self, det, tmp_path, capsys):
-        """One past the budget: fail, pointing at the note-preserving
-        refresh — the upper direction of the threshold (unreviewed
-        additions must not pool under baselined keys indefinitely)."""
-        root = _tree(tmp_path, "core/foo.py", self._many_lists(11))
-        entries = {f"core/foo.py::_S{i}": {"kind": "literal", "count": 10}
-                   for i in range(11)}
-        baseline = tmp_path / "baseline.json"
-        baseline.write_text(json.dumps(entries), encoding="utf-8")
-        rc, out = self._run(det, root, baseline, capsys)
-        assert rc == 1
-        assert "drift budget" in out
-
-    @staticmethod
-    def _sized_list(n: int) -> str:
-        return (
-            "_SINKS = [\n"
-            + "".join(f'    "api_fn_{i}",\n' for i in range(n))
-            + "]\n"
-        )
-
-    def test_factor_runaway_growth_fails(self, det, tmp_path, capsys):
-        """A list more than doubling its recorded count fails even as
-        a single grown key (the accumulated-drift budget alone never
-        fires on one key) — the proportional direction of the per-key
-        magnitude budget."""
-        root = _tree(tmp_path, "core/foo.py", self._sized_list(12))
-        baseline = tmp_path / "baseline.json"
-        baseline.write_text(json.dumps({
-            "core/foo.py::_SINKS": {"kind": "literal", "count": 5},
-        }), encoding="utf-8")
-        rc, out = self._run(det, root, baseline, capsys)
-        assert rc == 1
-        assert "magnitude budget" in out
-        assert "5 -> 12" in out
-
-    def test_absolute_runaway_growth_fails(self, det, tmp_path, capsys):
-        """A large list gaining a block bigger than GROWTH_FAIL_ABSOLUTE
-        fails even while under the factor bound — the absolute bound
-        caps what the factor alone would allow on big lists."""
-        root = _tree(tmp_path, "core/foo.py", self._sized_list(56))
-        baseline = tmp_path / "baseline.json"
-        baseline.write_text(json.dumps({
-            "core/foo.py::_SINKS": {"kind": "literal", "count": 30},
-        }), encoding="utf-8")
-        # 56 is within the factor bound for a recorded 30, so a fail
-        # here can only come from the absolute bound.
-        assert det.GROWTH_FAIL_FACTOR == 2
-        assert det.GROWTH_FAIL_ABSOLUTE == 25
-        rc, out = self._run(det, root, baseline, capsys)
-        assert rc == 1
-        assert "magnitude budget" in out
-
-    @pytest.mark.parametrize("observed,recorded", [
-        (12, 6),    # exactly GROWTH_FAIL_FACTOR x: within budget
-        (55, 30),   # exactly +GROWTH_FAIL_ABSOLUTE: within budget
-    ])
-    def test_growth_at_magnitude_budget_warns_only(
-            self, det, tmp_path, capsys, observed, recorded):
-        """The lower direction of both bounds: growth exactly AT the
-        budget stays warn-only — failing routine increments would
-        re-arm the refresh-churn treadmill the warn lane avoids."""
-        root = _tree(tmp_path, "core/foo.py", self._sized_list(observed))
-        baseline = tmp_path / "baseline.json"
-        baseline.write_text(json.dumps({
-            "core/foo.py::_SINKS": {"kind": "literal", "count": recorded},
-        }), encoding="utf-8")
-        rc, out = self._run(det, root, baseline, capsys)
-        assert rc == 0
-        assert "WARN grown" in out
-        assert "magnitude budget" not in out
-
-
-class TestWriteBaselineRoundTrip:
-    def test_notes_survive_regeneration(self, det, tmp_path):
-        """A count refresh must round-trip review provenance: the
-        surviving key keeps its note (and any unrecognized field),
-        only kind/count regenerate, and rows that no longer fire
-        drop. The grown-count case IS the refresh invitation, so it
-        is the case pinned here."""
+    def test_unwritable_json_is_not_a_completed_scan(self, det, tmp_path, capsys):
         root = _tree(tmp_path, "core/foo.py", BIG_LIST)
-        baseline = tmp_path / "baseline.json"
-        baseline.write_text(json.dumps({
-            "core/foo.py::_SINKS": {
-                "kind": "literal",
-                "count": 10,
-                "note": "reviewed: closed API manifest",
-                "reviewed_by": "ops",
-            },
-            "core/gone.py::_OLD": {
-                "kind": "literal", "count": 4, "note": "stale, drops",
-            },
-        }), encoding="utf-8")
-        det.write_baseline(baseline, det.scan_tree(root))
-        data = json.loads(baseline.read_text(encoding="utf-8"))
-        row = data["core/foo.py::_SINKS"]
-        assert row["note"] == "reviewed: closed API manifest"
-        assert row["reviewed_by"] == "ops"   # unrecognized fields ride
-        assert row["count"] == 12            # the count itself refreshes
-        assert row["kind"] == "literal"
-        assert "core/gone.py::_OLD" not in data
+        assert det.main(["--root", str(root), "--json", str(tmp_path)]) == 2
+        assert "cannot complete advisory scan" in capsys.readouterr().err
 
-    def test_missing_baseline_writes_bare_rows(self, det, tmp_path):
-        root = _tree(tmp_path, "core/foo.py", BIG_LIST)
-        baseline = tmp_path / "baseline.json"
-        det.write_baseline(baseline, det.scan_tree(root))
-        data = json.loads(baseline.read_text(encoding="utf-8"))
-        assert data == {
-            "core/foo.py::_SINKS": {"kind": "literal", "count": 12},
-        }
+    @pytest.mark.parametrize("error", [KeyboardInterrupt, SystemExit])
+    def test_protected_stops_propagate(self, det, tmp_path, monkeypatch, error):
+        def stop(root):
+            raise error
+        monkeypatch.setattr(det, "scan_tree", stop)
+        with pytest.raises(error):
+            det.main(["--root", str(tmp_path)])
 
-    def test_unparseable_baseline_refuses(self, det, tmp_path, capsys):
-        """A corrupt existing baseline must refuse the rewrite, not be
-        treated as empty — that would be the same note erasure through
-        a different door."""
-        root = _tree(tmp_path, "core/foo.py", BIG_LIST)
-        baseline = tmp_path / "baseline.json"
-        baseline.write_text('{"broken":', encoding="utf-8")
+    def test_retired_refresh_flag_cannot_overwrite_notes(self, det, tmp_path):
+        baseline = tmp_path / "vocab_baseline.json"
+        original = '{"owned": {"note": "existing work"}}\n'
+        baseline.write_text(original)
         with pytest.raises(SystemExit) as exc:
-            det.write_baseline(baseline, det.scan_tree(root))
+            det.main(["--root", str(tmp_path), "--write-baseline"])
         assert exc.value.code == 2
-        assert baseline.read_text(encoding="utf-8") == '{"broken":'
-        assert "refusing" in capsys.readouterr().err
-
-
-class TestRepoBaseline:
-    @pytest.mark.slow
-    def test_checked_in_baseline_is_current(self, det):
-        """The committed baseline matches the tree (fails on regressions
-        AND on unrecorded cleanups — regenerate with --write-baseline).
-
-        Full-tree scan — genuine I/O over the whole checkout that only
-        grows with the repo, so it rides the nightly tier alongside the
-        env-docs repo-tree test. The default-tier signal is the detector
-        script itself, which the miswiring-scan workflow runs directly
-        against the repo.
-        """
-        root = Path(_SCRIPT).resolve().parents[2]
-        findings = {f.key for f in det.scan_tree(root)}
-        baseline = set(det.load_baseline(det.DEFAULT_BASELINE))
-        assert findings - baseline == set(), "new vocabulary lists"
-        assert baseline - findings == set(), "stale baseline entries"
+        assert baseline.read_text() == original
 
 
 @pytest.mark.parametrize("container", ["list", "tuple", "set", "dict"])
