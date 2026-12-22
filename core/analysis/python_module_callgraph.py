@@ -2470,6 +2470,22 @@ def _class_body_shadowed_calls(tree):
             pending.append(("visit", node.generators[0].iter, roots, readonly))
             continue
         if roots is not None:
+            # Only guaranteed evaluation positions may add a new class root.
+            # Keep existing roots through conditional expression branches.
+            if isinstance(node, ast.BoolOp):
+                pending.extend(("visit", value, roots, readonly or index > 0)
+                               for index, value in reversed(tuple(enumerate(node.values))))
+                continue
+            if isinstance(node, ast.IfExp):
+                pending.extend((("visit", node.orelse, roots, True),
+                                ("visit", node.body, roots, True),
+                                ("visit", node.test, roots, readonly)))
+                continue
+            if isinstance(node, ast.Compare):
+                pending.extend(("visit", value, roots, readonly or index > 0)
+                               for index, value in reversed(tuple(enumerate(node.comparators))))
+                pending.append(("visit", node.left, roots, readonly))
+                continue
             if isinstance(node, ast.Call):
                 chain = _attribute_chain(node.func)
                 if chain is not None and chain[0] in roots:
@@ -2501,8 +2517,12 @@ def _class_body_shadowed_calls(tree):
                 pending.extend(("visit", child, None, False) for child in
                                reversed(tuple(ast.iter_child_nodes(node))))
                 continue
-            elif isinstance(node, (ast.AugAssign, ast.NamedExpr)):
-                # No new value/type-alias binder is introduced.
+            elif isinstance(node, ast.NamedExpr):
+                # The value evaluates before this direct class-namespace bind.
+                # Definition headers retain their enclosing class roots.
+                pending.append(("bind", target_names(node.target), roots, readonly))
+            elif isinstance(node, ast.AugAssign):
+                # Augmented assignment remains outside the direct binder.
                 readonly = True
             elif isinstance(node, ast.stmt) and not isinstance(node, (ast.Expr, ast.Pass)):
                 readonly = True
