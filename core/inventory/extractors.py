@@ -3604,6 +3604,15 @@ class TreeSitterExtractor:
             elif child.type == "variable_declarator":
                 # JS/TS: const bar = () => {} or const bar = function() {}
                 arrow = self._find_child(child, ("arrow_function", "function"))
+                if arrow is None and self.language == "javascript":
+                    # Native JS names this documented assigned form differently.
+                    value = child.child_by_field_name("value")
+                    binding = child.child_by_field_name("name")
+                    if (value is not None and value.type == "function_expression"
+                            and not value.has_error and not value.is_missing
+                            and binding is not None and binding.type == "identifier"
+                            and not binding.has_error and not binding.is_missing):
+                        arrow = value
                 if arrow:
                     name = self._get_name(child)  # Name from the variable
                     if name:
