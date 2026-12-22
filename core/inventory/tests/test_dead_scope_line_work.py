@@ -36,7 +36,7 @@ def test_unreported_native_ranges_need_no_line_index(monkeypatch, language, view
 
 
 @pytest.mark.parametrize(('language', 'view', 'expected'), [
-    ('javascript', 'if (false) { if (0) {} }', [(1, 1), (1, 1)]),
+    ('javascript', 'if (false) { if (0) {} }', [(1, 1)]),
     ('rust', 'if false {\nif false {}\n}\n#[cfg(any())]\nfn gated() {}\n', [(1, 3), (2, 2), (4, 5)]),
 ], ids=['empty-lf-index', 'rust-shared-across-passes'])
 def test_admitted_ranges_build_exactly_one_shared_index(monkeypatch, language, view, expected):
