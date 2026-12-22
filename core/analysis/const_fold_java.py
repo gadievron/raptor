@@ -839,6 +839,8 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
             if len(inner) == 1 else _REFUSE
     if t == "field_access":
         return _fold_field_access(node, ext)
+    if t == "object_creation_expression":
+        return _fold_ascii_byte_string_constructor(node, ext)
     if t == "cast_expression":
         # Only the identity cast folds: ``(String) e`` where ``e``
         # folds to a str is the same str (the OWASP-style collection
@@ -1412,14 +1414,13 @@ def _decimal_long_to_int(node):
     return value if _INT_MIN <= value <= _INT_MAX else _REFUSE
 
 
-def _indexed_constructor_type_clear(node, ext):
+def _indexed_constructor_type_clear(node, ext, type_name="BigDecimal"):
     """Separate closed indexed constructor-type proof for the literal adapter.
 
     This is not a general Java binder: no index/explicit import/plain owner,
     or any value/static-import/pattern/source uncertainty, means refusal.
     """
-    type_name = "BigDecimal"
-    targets = {"BigDecimal": "java.math.BigDecimal"}
+    targets = {"BigDecimal": "java.math.BigDecimal", "String": "java.lang.String"}
     if node is None or node.type != "object_creation_expression" or node.has_error:
         return False
     obj = node.child_by_field_name("type")
@@ -1522,6 +1523,48 @@ def _indexed_constructor_type_clear(node, ext):
         if imported_name is None or imported_name.text == type_name.encode("ascii"):
             return False
     return True
+
+
+def _fold_ascii_byte_string_constructor(node, ext):
+    """Direct ASCII byte initializer to String content, never a byte[] value.
+
+    Source/type proof precedes payload inspection. Fresh constructor reference
+    identity remains governed by the unchanged equality refusal boundary.
+    """
+    if not _indexed_constructor_type_clear(node, ext, "String"):
+        return _REFUSE
+    arguments = node.child_by_field_name("arguments")
+    args = [child for child in arguments.named_children
+            if child.type not in {"line_comment", "block_comment"}]
+    if len(args) != 2:
+        return _REFUSE
+    array, charset = args
+    if (charset.type != "string_literal" or charset.has_error
+            or charset.text != b'"US-ASCII"'
+            or array.type != "array_creation_expression" or array.has_error):
+        return _REFUSE
+    parts = [child for child in array.named_children
+             if child.type not in {"line_comment", "block_comment"}]
+    if (len(parts) != 3 or parts[0].type != "integral_type"
+            or parts[0].text != b"byte" or parts[1].type != "dimensions"
+            or parts[1].text != b"[]" or parts[2].type != "array_initializer"):
+        return _REFUSE
+    elements = [child for child in parts[2].named_children
+                if child.type not in {"line_comment", "block_comment"}]
+    if len(elements) > 256:
+        return _REFUSE
+    values = []
+    for element in elements:
+        raw = element.text
+        if (element.type != "decimal_integer_literal" or element.has_error
+                or not isinstance(raw, bytes) or not 1 <= len(raw) <= 3
+                or any(byte < 48 or byte > 57 for byte in raw)):
+            return _REFUSE
+        value = int(raw)
+        if value > 127 or raw != str(value).encode("ascii"):
+            return _REFUSE
+        values.append(chr(value))
+    return "".join(values)
 
 
 def _ascii_decimal_literal_parts(node, resolve_name, depth, array_resolver,
