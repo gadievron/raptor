@@ -442,6 +442,25 @@ class JavaScriptExtractor:
         r'[A-Za-z_$][\w$]{0,255}[ \t]*=>'
     )
 
+    # Named generator declarations only: no assignments, object methods,
+    # parameter defaults/destructuring, or TypeScript type syntax.
+    _NAMED_GENERATOR = re.compile(
+        r'^[ \t]*(?:export[ \t]+)?(?:async[ \t]+)?function[ \t]*\*[ \t]*'
+        r'([A-Za-z_$][A-Za-z0-9_$]{0,127})[ \t]*\('
+        r'([ \t]*(?:[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*'
+        r'(?:,[ \t]*[A-Za-z_$][A-Za-z0-9_$]{0,127}[ \t]*)*)?)'
+        r'\)[ \t]*\{'
+    )
+    _GENERATOR_RESERVED = frozenset({
+        "await", "break", "case", "catch", "class", "const", "continue",
+        "debugger", "default", "delete", "do", "else", "enum", "export",
+        "extends", "false", "finally", "for", "function", "if", "implements",
+        "import", "in", "instanceof", "interface", "let", "new", "null",
+        "package", "private", "protected", "public", "return", "static",
+        "super", "switch", "this", "throw", "true", "try", "typeof", "var",
+        "void", "while", "with", "yield",
+    })
+
     class _CodeEvents(list):
         """Existing events plus private start-of-line lexical admission."""
 
@@ -735,6 +754,8 @@ class JavaScriptExtractor:
         # Decline only this new capability for that coarse unsupported subset.
         single_arrow_subset = '<' not in content and all(
             len(line) <= self._MAX_JS_LINE for line in lines)
+        generator_subset = single_arrow_subset and len(content) <= 64 * 1024 and "\\u" not in content
+        generator_candidates = []
         single_candidates = []
         for i, line in enumerate(lines, 1):
             if len(line) > self._MAX_JS_LINE:
@@ -746,6 +767,16 @@ class JavaScriptExtractor:
                 single_arrow = self._SINGLE_ARROW.match(line)
                 if single_arrow is not None:
                     single_candidates.append((i, single_arrow.group(1), stripped.startswith('export ')))
+            if generator_subset:
+                generator = self._NAMED_GENERATOR.match(line)
+                if generator is not None:
+                    name = generator.group(1)
+                    params = [part.strip() for part in generator.group(2).split(',') if part.strip()]
+                    if (name not in self._GENERATOR_RESERVED
+                            and len(generator.group(2)) <= 1000
+                            and len(params) == len(set(params))
+                            and not any(part in self._GENERATOR_RESERVED for part in params)):
+                        generator_candidates.append((i, name, stripped.startswith('export ')))
             for pattern in self.PATTERNS:
                 match = re.search(pattern, line)
                 if match:
@@ -764,14 +795,14 @@ class JavaScriptExtractor:
 
         # Cheap bounded header discovery precedes the lexical pass. A file
         # with no admitted headers must not allocate events from rejected text.
-        if not functions and not single_candidates:
+        if not functions and not single_candidates and not generator_candidates:
             return functions
         events = self._scan_events(lines)
         code_lines = getattr(events, 'code_lines', frozenset())
         by_line = {item.line_start: [item] for item in functions}
         # Legacy captures and their seen-name choices are authoritative;
         # adding this capability must not replace an inner/property function.
-        for at, name, exported in single_candidates:
+        for at, name, exported in single_candidates + generator_candidates:
             if (at - 1 not in code_lines or name in seen
                     or name in ('if', 'for', 'while', 'switch', 'catch')):
                 continue
