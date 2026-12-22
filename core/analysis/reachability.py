@@ -1553,7 +1553,14 @@ def _get_or_build_index(
         python_caller_facts[path] = facts
         if facts is None or facts[2]:
             python_span_sensitive = True
-    persistent_fp = (None if import_binding_loss or java_method_collision or python_span_sensitive
+    # Source-only cache fingerprints omit the optional local-target channel.
+    # Any presence, including malformed facts, must take the current cold path.
+    go_local_fact_sensitive = any(
+        isinstance(record, dict) and record.get('language') == 'go'
+        and any(isinstance(call, dict) and 'go_local_function_target' in call
+                for call in (record.get('call_graph') or {}).get('calls', ()))
+        for record in inventory.get('files', ()))
+    persistent_fp = (None if import_binding_loss or java_method_collision or python_span_sensitive or go_local_fact_sensitive
                      else _reach_cache.compute_fingerprint(inventory))
     persisted = _reach_cache.load_index(persistent_fp)
     if persisted is not None:
