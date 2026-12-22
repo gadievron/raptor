@@ -199,6 +199,12 @@ def scan_java_source(source_text: str, file_path: str,
         if rhs.type != "method_invocation":
             stats["skipped_nonconfig_def"] += 1
             continue
+        # A sole textual write is not evidence for a use that precedes it,
+        # nor for a different enclosing method's deferred body.
+        if (rhs.end_byte > node.start_byte
+                or _enclosing_method(rhs) != method_node):
+            stats["skipped_nonpreceding_def"] += 1
+            continue
         res = resolver.resolve_call(rhs, allow_default=True)
         if not res.resolved:
             continue  # refusal accounting lives on resolver.stats
