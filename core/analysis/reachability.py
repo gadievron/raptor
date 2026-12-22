@@ -1040,7 +1040,9 @@ def _is_test_file(path: str) -> bool:
     """Conventional test-file detection. Matches paths under any
     ``tests/`` or ``test/`` directory, plus ``test_*.py``,
     ``*_test.py``, ``conftest.py``."""
-    norm = path.replace(os.sep, "/")
+    # Inventories may be produced on another host; module identity already
+    # accepts both separators, so the test-evidence role must do the same.
+    norm = path.replace("\\", "/")
     return bool(_TEST_FILE_PATTERN.search(norm))
 
 
