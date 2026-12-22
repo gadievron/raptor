@@ -5018,6 +5018,7 @@ class _RustCallGraph:
         side may be a bare identifier (inside a use_list) or a
         scoped_identifier (top-level ``use foo::bar::Baz as Q;``)."""
         original_parts: list[str] = []
+        original_node = None
         alias: str | None = None
         idents_seen = 0
         for c in node.children:
