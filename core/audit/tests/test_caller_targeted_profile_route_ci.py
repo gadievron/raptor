@@ -4,7 +4,7 @@ import threading
 
 import pytest
 
-from core.llm.tests.test_prepared_attempt_reservation import sdk_clients  # noqa: F401
+from core.llm.tests.test_prepared_attempt_reservation import sdk_clients as sdk_clients
 from core.audit.tests import _targeted_frame_observer as targeted
 from core.audit.tests.test_original_caller_panel_continuation_sdk import (
     test_actual_original_caller_panel_keeps_reservation_and_both_histories as original_case,
