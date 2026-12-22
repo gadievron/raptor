@@ -356,6 +356,7 @@ jobs:
               --publisher-response /uv-publisher-response.json
 
       - name: Make audit artifacts readable
+        id: audit_readable
         if: always()
         run: |
           set -euo pipefail
@@ -394,6 +395,7 @@ jobs:
             > signature-verification.json
 
       - name: Report uv provenance status
+        id: uv_status
         if: always() && steps.export_image.outcome == 'success'
         env:
           UV_ATTESTATION_OUTCOME: ${{ steps.uv_attestation.outcome }}
@@ -529,6 +531,7 @@ jobs:
           retention-days: 14
 
       - name: Report evidence authentication status
+        id: evidence_status
         if: always()
         env:
           ATTESTATION_OUTCOME: ${{ steps.retain_authentication.outcome }}
