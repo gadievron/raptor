@@ -161,7 +161,8 @@ def lookup_function(checklist: dict[str, Any], file_path: str, line: int,
 
     Returns:
         Function dict from the checklist, or None if no match.
-        Prefers exact match (line within line_start..line_end).
+        Prefers the strictly innermost exact span (line within line_start..line_end).
+        Equal spans and partial overlaps retain checklist order.
         Falls back to closest function starting before the line, but only
         when the candidate has no line_end (can't determine boundaries).
 
@@ -182,6 +183,10 @@ def lookup_function(checklist: dict[str, Any], file_path: str, line: int,
 
     norm_path = normalise_path(file_path, repo_root)
 
+    # Nested named functions have overlapping inventory spans. Select a
+    # strictly contained exact span across all matching entries, without
+    # changing checklist-order ties or interpreting partial overlaps.
+    best_exact = None
     # Track best_fuzzy ACROSS all matching file_entries. Pre-fix the
     # `return best_fuzzy` was inside the per-entry loop, so the
     # function bailed after the FIRST file_entry whose path matched
@@ -189,9 +194,8 @@ def lookup_function(checklist: dict[str, Any], file_path: str, line: int,
     # later entry (same path, e.g. inventory malformed by a duplicate
     # extractor pass, or a follow-on entry intentionally splitting
     # generated-vs-handwritten functions for the same file) had an
-    # EXACT match. The exact-match path still returns immediately
-    # (correct — we found what we want); the fuzzy fallback now
-    # considers every entry's items before deciding.
+    # EXACT match. Exact candidates and the fuzzy fallback both
+    # consider every entry's items before deciding.
     best_fuzzy = None
     for file_entry in _file_index(checklist, repo_root).get(norm_path, ()):
         for func in (file_entry.get("items", file_entry.get("functions", [])) or []):
@@ -228,9 +232,18 @@ def lookup_function(checklist: dict[str, Any], file_path: str, line: int,
             if func_start > line:
                 continue
 
-            # Exact match: line within function range
+            # Exact match: prefer a strictly contained named span. A
+            # nested function body belongs to that function, even when
+            # the enclosing function was emitted first by the extractor.
             if func_end is not None and func_end >= line:
-                return func
+                if (best_exact is None or (
+                    func_start >= best_exact.get("line_start", 0)
+                    and func_end <= best_exact["line_end"]
+                    and (func_start > best_exact.get("line_start", 0)
+                         or func_end < best_exact["line_end"])
+                )):
+                    best_exact = func
+                continue
 
             # Fuzzy match: only for FUNCTIONS without line_end (an
             # interstitial missing its span has no inferable extent).
@@ -240,4 +253,4 @@ def lookup_function(checklist: dict[str, Any], file_path: str, line: int,
             ):
                 best_fuzzy = func
 
-    return best_fuzzy
+    return best_exact if best_exact is not None else best_fuzzy
