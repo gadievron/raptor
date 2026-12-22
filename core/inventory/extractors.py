@@ -3392,10 +3392,6 @@ class GenericExtractor:
                 if function.name not in seen:
                     functions.append(function)
                     seen.add(function.name)
-            for function in self._tuple_csharp_methods(content):
-                if function.name not in seen:
-                    functions.append(function)
-                    seen.add(function.name)
             for function in self._escaped_csharp_methods(content):
                 if function.name not in seen:
                     functions.append(function)
