@@ -2519,11 +2519,8 @@ class AsmExtractor:
     _EXPORTED_NAME_RE = re.compile(r'[A-Za-z_][\w.$]*')
 
     _EXPORT_LIST_RE = re.compile(r'^[ \t]*(\.globa?l|global)[ \t]+(.*)$')
-
     _EXPORT_SYMBOL_RE = re.compile(r'[A-Za-z_][\w.$]*')
-
     _MAX_EXPORT_LIST_LINE = 16 * 1024
-
     _MAX_EXPORT_LIST_NAMES = 256
 
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
@@ -2820,15 +2817,6 @@ class GenericExtractor:
     # Optional C# expression-body declarations, restricted to primitive typed
     # parameters and a short literal/name arithmetic expression. These remain
     # header-only observations, without inferred body end or member identity.
-
-
-    # Optional C# tuple-return headers: a closed primitive type-list only,
-    # never a tuple expression/type binder or a replacement for the grammar.
-
-
-    # Optional C# expression-body declarations, restricted to primitive typed
-    # parameters and a short literal/name arithmetic expression. These remain
-    # header-only observations, without inferred body end or member identity.
     _CS_EXPR_TYPE = r"(?:bool|byte|sbyte|short|ushort|int|uint|long|ulong|char|float|double|decimal|string|object)"
     _CS_EXPR_IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
     _CS_EXPR_PARAM = _CS_EXPR_TYPE + r"[ \t]+" + _CS_EXPR_IDENT
@@ -2940,9 +2928,6 @@ class GenericExtractor:
         return found
 
     # Closed Kotlin type-parameter headers; raw declaration observations only.
-
-
-    # Closed Kotlin type-parameter headers; raw declaration observations only.
     _KT_GENERIC_IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
     _KT_GENERIC_LAYOUT = r"[ \t\r\n]*"
     _KT_GENERIC_PARAM = (_KT_GENERIC_IDENT + _KT_GENERIC_LAYOUT + r":"
@@ -3045,8 +3030,6 @@ class GenericExtractor:
                 continue
             found.append(FunctionInfo(name=match.group("name"), line_start=i))
         return found
-
-
 
     _KT_BACKTICK_HEAD = re.compile(
         r'^[ \t]*(?:(?:public|private|internal|protected|suspend|inline|tailrec|'
