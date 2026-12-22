@@ -2260,7 +2260,9 @@ class LuaExtractor:
                 name = raw_name.replace(':', '.')
                 is_local = bool(m.group('local'))
                 params = self._parse_lua_params(m.group('params'))
-                if name not in seen:
+                # Explicit local declarations own distinct physical bodies.
+                identity = (name, i) if is_local else name
+                if identity not in seen:
                     param_strs = [n for n, _ in params]
                     sig = f"{name}({', '.join(param_strs)})"
                     functions.append(FunctionInfo(
@@ -2272,14 +2274,16 @@ class LuaExtractor:
                             parameters=params,
                         ),
                     ))
-                    seen.add(name)
+                    seen.add(identity)
                 continue
             m = self._ASSIGN_PAT.match(line)
             if m:
                 name = m.group('name')
                 is_local = bool(m.group('local'))
                 params = self._parse_lua_params(m.group('params'))
-                if name not in seen:
+                # Explicit local declarations own distinct physical bodies.
+                identity = (name, i) if is_local else name
+                if identity not in seen:
                     param_strs = [n for n, _ in params]
                     sig = f"{name}({', '.join(param_strs)})"
                     functions.append(FunctionInfo(
@@ -2291,7 +2295,7 @@ class LuaExtractor:
                             parameters=params,
                         ),
                     ))
-                    seen.add(name)
+                    seen.add(identity)
 
         # Post-pass: compute line_end via end-keyword depth tracking.
         self._fill_line_ends(lines, functions)
