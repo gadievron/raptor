@@ -114,6 +114,7 @@ jobs:
           save-on-rebuild: 'true'
 
       - name: Run changed tests under simulation
+        id: simulation
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HIDE_SET: ${{ matrix.hide }}
@@ -153,7 +154,8 @@ jobs:
           exit "$rc"
 
       - name: Verify the run left the checkout clean
-        if: matrix.tree_check == 'true'
+        id: checkout_hygiene
+        if: ${{ !cancelled() && matrix.tree_check == 'true' && (steps.simulation.outcome == 'success' || steps.simulation.outcome == 'failure') }}
         run: |
           set -euo pipefail
           status=$(git status --porcelain)
