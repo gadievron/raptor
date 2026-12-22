@@ -81,7 +81,50 @@ logger = logging.getLogger(__name__)
 # Stable semantic generation for this unpublished extractor bundle. Keep the
 # existing cache directory/config identity; only parsed-entry reuse needs to
 # distinguish graphs/items emitted before these source-identity corrections.
-_EXTRACTOR_GENERATION = "source-identities-1"
+# Gen3 marks complete Shell names. The next optional Python canonical-
+# definition/body-ownership release needs a fresh parse before reuse.
+# Gen5 adds bounded class-private method facts; a fresh original parse is required.
+# Existing checklist schema and cache directory identity remain unchanged.
+# Gen6 admits inert grouped JS lexical callees after the private-binding
+# release. Same source bytes must be parsed once for these new observations.
+# Gen8 admits closed Ruby operator fallback declarations; rebuild source facts once.
+# Gen9 admits proved Ruby __END__ code/data boundaries; refresh source facts once.
+# Gen10 admits bounded Java-dollar and leading Lua-comment declaration facts.
+# Gen11 admits bounded named JS generators and Kotlin backtick fallback declarations.
+# Gen12 admits closed raw Rust fn fallback declaration facts.
+# Gen13 refreshes generic annotation-scope import identity facts.
+# Gen14 refreshes closed Scala symbolic fallback declaration facts.
+# Gen15 refreshes persisted PHP complete-keyword handler classification.
+# Gen16 refreshes authentic .inc frontend and closed C# tuple declaration facts.
+# Gen17 refreshes closed C# expression-body declaration facts.
+# Gen23 refreshes bounded Generic C# comment-context definition facts.
+# Gen24 refreshes bounded C# default-constructor declaration facts.
+# Gen25 refreshes bounded C++ extern-C linkage-header declaration facts.
+# Gen28 refreshes Perl prototype-forward declaration source identity.
+# Gen29 refreshes conflicting Perlasm scalar-binding source identities.
+# Gen30 refreshes Java fallback declaration-header role facts.
+# Gen31 refreshes Lua fallback close-before-open span identities.
+# Gen32 refreshes closed UTF-8-BOM Python file parser-view facts.
+# Gen33 refreshes bounded direct class-body method-call negative facts.
+# Gen34 refreshes Objective-C/C source rows and library evidence facts.
+# Gen35 refreshes Go leading build-directive comment-context facts.
+# Gen36 refreshes corroborated pyproject classification facts.
+# Gen37 refreshes native Ruby bare-abort source role/binding facts.
+# Gen38 refreshes Java block-local declared receiver-type hints.
+# Gen39 refreshes Java declared receiver-type kind certainty and unknown shadows.
+# Gen40 refreshes existing serialized Java spread-parameter hint slots.
+# Gen41 refreshes shell physical declaration units and the separately
+# reviewed Java direct-interface visibility metadata in the same release.
+# Gen42 refreshes existing JS/TS private-name method visibility facts.
+# Gen43 refreshes JS/TS object-member owner/class-attribute facts.
+# Gen44 refreshes native Go grouped formal declaration slots.
+# Gen45 refreshes Python prior-module-call module-load-abort stamps.
+# Gen46 refreshes Python generator-expression top-level item admission.
+# Gen47 refreshes JS bound class-expression declaration and call-owner facts.
+# Gen53 refreshes JS plain quoted method declaration and caller identities.
+# Manual namespace for the reconciled ad000c6/CI79 producer bundle.
+# This invalidates parsed-entry reuse; it is not an implementation-byte digest.
+_EXTRACTOR_GENERATION = "source-reconciled-v1"
 
 def _extract_python_dunder_all(content: str) -> list[str] | None:
     """Return the list of names declared in module-level ``__all__``, or
