@@ -209,6 +209,119 @@ def _fixture_target_is_recorded(inventory: dict[str, Any], file_path: str,
     return matches == 1
 
 
+def _production_driven_fixture_call_sites(
+    inventory: dict[str, Any], file_path: str, function: str, qname: str,
+) -> tuple[str, ...]:
+    """One closed same-file caller can veto a categorical fixture verdict.
+
+    This is not a reverse call graph or a proof of runtime reachability.
+    Unknown/ambiguous ownership contributes no new fact; the old direct-call
+    policy remains outside this bounded, ordinary-function subset.
+    """
+    if (not file_path.endswith(".py") or file_path.endswith("/__init__.py")
+            or qname != _default_qualified_name(file_path, function)
+            or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]{0,255}", function)
+            or any(not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", part)
+                   for part in file_path[:-3].split("/"))):
+        return ()
+    files = inventory.get("files")
+    if not isinstance(files, list) or len(files) > 4096:
+        return ()
+    matching = [entry for entry in files
+                if isinstance(entry, dict) and entry.get("path") == file_path]
+    if len(matching) != 1 or matching[0].get("language") != "python":
+        return ()
+    record = matching[0]
+    graph = record.get("call_graph")
+    items = record.get("items", record.get("functions"))
+    if (not isinstance(graph, dict) or not isinstance(items, list)
+            or len(items) > 4096):
+        return ()
+    calls = graph.get("calls")
+    if not isinstance(calls, list) or len(calls) > 4096:
+        return ()
+    declarations = [item for item in items if isinstance(item, dict)
+                    and item.get("kind", "function") == "function"]
+
+    def plain_declaration(name):
+        found = [item for item in declarations if item.get("name") == name]
+        if len(found) != 1:
+            return None
+        item = found[0]
+        start, end = item.get("line_start"), item.get("line_end")
+        metadata = item.get("metadata")
+        if (type(start) is not int or type(end) is not int
+                or not 0 < start <= end < 2**31
+                or item.get("signature") != f"def {name}()"
+                or not isinstance(metadata, dict)
+                or not {"class_name", "parameters", "attributes", "return_type"} <= metadata.keys()
+                or metadata["class_name"] is not None or metadata["parameters"] != []
+                or metadata["attributes"] != [] or metadata["return_type"] is not None):
+            return None
+        for other in declarations:
+            if other is item:
+                continue
+            first, last = other.get("line_start"), other.get("line_end")
+            if type(first) is not int or first <= 0:
+                return None
+            if first <= start and (last is None or type(last) is not int or start <= last):
+                return None  # an enclosing/overlapping/unknown function owner
+        return item
+
+    if plain_declaration(function) is None:
+        return ()
+    # The existing public query retains its scoped-import/unknown-root guards.
+    # Its evidence row identifies a possible call, not a runtime target proof.
+    from core.analysis.reachability import Verdict, function_called
+    try:
+        all_callers = function_called(inventory, qname, exclude_test_files=False)
+    except Exception:
+        return ()
+    if all_callers.verdict != Verdict.CALLED:
+        return ()
+    queried = set()
+    for site in all_callers.evidence[:32]:
+        if (not isinstance(site, (tuple, list)) or len(site) != 2
+                or site[0] != file_path or type(site[1]) is not int
+                or not 0 < site[1] < 2**31):
+            continue
+        line = site[1]
+        raw = [call for call in calls if isinstance(call, dict)
+               and call.get("line") == line and call.get("chain") == [function]]
+        if len(raw) != 1:
+            continue  # no column/occurrence authority for a shared row
+        call = raw[0]
+        caller = call.get("caller")
+        if (not isinstance(caller, str)
+                or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]{0,255}", caller)
+                or call.get("receiver_class") is not None
+                or call.get("receiver_unbound") is True or caller in queried):
+            continue
+        owner = plain_declaration(caller)
+        if owner is None or not owner["line_start"] < line <= owner["line_end"]:
+            continue
+        queried.add(caller)
+        if len(queried) > 8:
+            break
+        caller_qname = qname.rsplit(".", 1)[0] + "." + caller
+        try:
+            production = function_called(inventory, caller_qname, exclude_test_files=True)
+        except Exception:
+            continue
+        if production.verdict != Verdict.CALLED:
+            continue
+        for source_site in production.evidence[:5]:
+            if (isinstance(source_site, (tuple, list)) and len(source_site) == 2
+                    and isinstance(source_site[0], str) and source_site[0] != file_path
+                    and len(source_site[0]) <= 4096 and type(source_site[1]) is int
+                    and 0 < source_site[1] < 2**31
+                    and sum(isinstance(entry, dict) and entry.get("path") == source_site[0]
+                            for entry in files) == 1):
+                return (f"{file_path}:{line} via {caller_qname}; "
+                        f"production caller {source_site[0]}:{source_site[1]}",)
+    return ()
+
+
 def detect_fixture(
     *,
     file_path: str,
@@ -343,6 +456,19 @@ def detect_fixture(
             return FixtureVerdict(
                 likely_test_harness="candidate",
                 evidence=tuple(evidence),
+            )
+        possible_sites = _production_driven_fixture_call_sites(
+            inventory, file_path, function, qname,
+        )
+        if possible_sites:
+            # Direct NOT_CALLED cannot establish production absence when a
+            # recorded fixture caller itself has a production caller.
+            evidence.append(HarnessEvidence(
+                type="reachability_check", result="data_uncertain",
+                checked_against=possible_sites,
+            ))
+            return FixtureVerdict(
+                likely_test_harness="candidate", evidence=tuple(evidence),
             )
         # No production caller for a physically recorded target.
         evidence.append(HarnessEvidence(
