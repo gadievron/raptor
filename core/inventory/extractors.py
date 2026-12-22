@@ -2689,46 +2689,6 @@ class GenericExtractor:
 
 
 
-    @classmethod
-    def _csharp_comment_header_lines(cls, content: str) -> list[str] | None:
-        """Optional legacy-header comment filter, never a general C# lexer.
-
-        Only complete ASCII code/comment source is admitted. Literal,
-        escaped-name, preprocessor and incomplete lexical contexts keep the
-        entire old legacy input. Physical LF rows/offsets remain identical.
-        """
-        if (len(content) > 65536
-                or any(marker in content for marker in ('"', "'", '`', '@', '$', '\\', '#'))
-                or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
-            return None
-        raw_lines = content.split('\n')
-        if any(len(line) > cls._MAX_LINE or '\r' in line.removesuffix('\r')
-               for line in raw_lines):
-            return None
-        # The shared offset mask deliberately tolerates an unfinished block.
-        # Prove closure first in this already quote-free ASCII subset. Each
-        # comment interval is visited once; EOF line comments are complete.
-        pos = 0
-        while pos < len(content):
-            if content.startswith('//', pos):
-                end = content.find('\n', pos + 2)
-                if end < 0:
-                    break
-                pos = end + 1
-            elif content.startswith('/*', pos):
-                end = content.find('*/', pos + 2)
-                if end < 0:
-                    return None
-                pos = end + 2
-            elif content[pos] == '/':
-                return None
-            else:
-                pos += 1
-        masked = _java_regex_code_mask(content)
-        if masked is None or '/' in masked:
-            return None
-        return masked.split('\n')
-
     _KT_BACKTICK_HEAD = re.compile(
         r'^[ \t]*(?:(?:public|private|internal|protected|suspend|inline|tailrec|'
         r'operator|infix|override|open|final|external)[ \t]+){0,8}fun[ \t]+'
@@ -2809,6 +2769,79 @@ class GenericExtractor:
             found.append(FunctionInfo(name=match.group(1), line_start=i))
         return found
 
+    _SCALA_SYMBOLIC_HEAD = re.compile(
+        r'^[ \t]*(?:(?:private|protected|override|final|implicit|inline|transparent|'
+        r'infix)[ \t]+){0,8}def[ \t]+'
+        r'([!%&*+\-:=>?^|~]{1,16})[ \t]*'
+        r'\([ \t]*(?:[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*:[ \t]*'
+        r'[A-Za-z_][A-Za-z0-9_.]{0,127}[ \t]*'
+        r'(?:,[ \t]*[A-Za-z_][A-Za-z0-9_]{0,127}[ \t]*:[ \t]*'
+        r'[A-Za-z_][A-Za-z0-9_.]{0,127}[ \t]*)*)?\)[ \t]*'
+        r':[ \t]*[A-Za-z_][A-Za-z0-9_.]{0,127}[ \t]*=[ \t]*(?=\S)'
+    )
+
+    @classmethod
+    def _symbolic_scala_functions(cls, content: str) -> list[FunctionInfo]:
+        # Only ordinary line comments are shared with the existing mask.
+        # Scala nested comments, XML, interpolation, quotes and escaped names
+        # are explicitly outside this optional declaration-header domain.
+        if (len(content) > 65536
+                or any(marker in content for marker in ('"', "'", "`", "$", "/*", "<", "\\"))):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None:
+            return []
+        found = []
+        for i, line in enumerate(masked.split("\n"), 1):
+            if len(line) > cls._MAX_LINE:
+                continue
+            match = cls._SCALA_SYMBOLIC_HEAD.match(line)
+            if (match is None or match.end() > 4096
+                    or match.group(1) in {":", "=", "=>", ">:"}):
+                continue
+            found.append(FunctionInfo(name=match.group(1), line_start=i))
+        return found
+
+    @classmethod
+    def _csharp_comment_header_lines(cls, content: str) -> list[str] | None:
+        """Optional legacy-header comment filter, never a general C# lexer.
+
+        Only complete ASCII code/comment source is admitted. Literal,
+        escaped-name, preprocessor and incomplete lexical contexts keep the
+        entire old legacy input. Physical LF rows/offsets remain identical.
+        """
+        if (len(content) > 65536
+                or any(marker in content for marker in ('"', "'", '`', '@', '$', '\\', '#'))
+                or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
+            return None
+        raw_lines = content.split('\n')
+        if any(len(line) > cls._MAX_LINE or '\r' in line.removesuffix('\r')
+               for line in raw_lines):
+            return None
+        # The shared offset mask deliberately tolerates an unfinished block.
+        # Prove closure first in this already quote-free ASCII subset. Each
+        # comment interval is visited once; EOF line comments are complete.
+        pos = 0
+        while pos < len(content):
+            if content.startswith('//', pos):
+                end = content.find('\n', pos + 2)
+                if end < 0:
+                    break
+                pos = end + 1
+            elif content.startswith('/*', pos):
+                end = content.find('*/', pos + 2)
+                if end < 0:
+                    return None
+                pos = end + 2
+            elif content[pos] == '/':
+                return None
+            else:
+                pos += 1
+        masked = _java_regex_code_mask(content)
+        if masked is None or '/' in masked:
+            return None
+        return masked.split('\n')
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions = []
         seen = set()
@@ -2868,6 +2901,12 @@ class GenericExtractor:
                     functions.append(function)
                     seen.add(function.name)
             for function in self._generic_kotlin_functions(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            functions.sort(key=lambda function: function.line_start)
+        if str(_filepath).lower().endswith(".scala"):
+            for function in self._symbolic_scala_functions(content):
                 if function.name not in seen:
                     functions.append(function)
                     seen.add(function.name)
