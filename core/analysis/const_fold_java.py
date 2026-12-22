@@ -1200,6 +1200,104 @@ def _string_valueof_pattern_clear(node: Node) -> bool:
     return True
 
 
+def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
+    """Existing closed indexed static-target proof, shared by two exact types.
+
+    This is not a general Java binder: no index/explicit import/plain owner,
+    or any value/static-import/pattern/source uncertainty, means refusal.
+    """
+    if type_name not in {"Boolean", "Math"}:
+        return False
+    if (node.has_error or args_node is None or args_node.has_error
+            or obj.type != "identifier" or obj.text != type_name.encode("ascii")
+            or ext is None or ext.receiver_is_value is None
+            or _receiver_is_shadowed(obj, ext)):
+        return False
+    from core.analysis.cfg_builder_java import _type_shadow_names_at
+
+    if (type_name in _type_shadow_names_at(obj, include_top_level=True)
+            or _type_import_at(obj, type_name) != "java.lang." + type_name):
+        return False
+    # Static value imports are a separate namespace from type imports.
+    # The local/member oracle cannot exclude those bindings. Inspect only
+    # bounded, authentic import declarations; wildcard value sets refuse.
+    root = obj
+    for _ in range(64):
+        if root.parent is None:
+            break
+        root = root.parent
+    else:
+        return False
+    if len(root.children) > 256:
+        return False
+    # Java preprocessing and identifier-ignorable characters can hide a
+    # value binding from this raw-source index. This new capability is
+    # deliberately limited to bounded printable ASCII source plus layout.
+    if root.end_byte - root.start_byte > 65536:
+        return False
+    raw_source = root.text
+    if (not isinstance(raw_source, bytes) or b"\\u" in raw_source
+            or any(byte not in (9, 10, 13) and not 32 <= byte <= 126
+                   for byte in raw_source)):
+        return False
+    # No inherited/outer/anonymous value namespace is proven by the
+    # local index. Admit only a direct ordinary method of a plain
+    # top-level class with implicit Object inheritance.
+    scope = obj
+    for _ in range(64):
+        if scope is None or scope.type in {
+                "lambda_expression", "class_body", "class_declaration",
+                "interface_declaration", "enum_declaration", "record_declaration"}:
+            return False
+        if scope.type == "method_declaration":
+            break
+        scope = scope.parent
+    else:
+        return False
+    body = scope.parent
+    owner = body.parent if body is not None else None
+    if (body is None or body.type != "class_body" or owner is None
+            or owner.type != "class_declaration" or owner.parent != root
+            or any(child.type not in {"identifier", "type_identifier", "class_body", "modifiers"}
+                   for child in owner.named_children)
+            or any(child.type == "type_parameters" for child in scope.named_children)):
+        return False
+    # The positional oracle does not prove flow-sensitive pattern scope
+    # after a terminating guard. Refuse such method contexts as a whole;
+    # do not invent a flow binder or treat a missed binding as absence.
+    pending = [scope]
+    visited = 0
+    while pending:
+        current = pending.pop()
+        visited += 1
+        if (visited > 2048 or "pattern" in current.type
+                or current.type in {"instanceof", "instanceof_expression",
+                                    "switch", "switch_expression", "switch_statement"}):
+            return False
+        children = current.children
+        if len(children) > 2048 - visited - len(pending):
+            return False
+        pending.extend(children)
+    for declaration in root.children:
+        if declaration.type != "import_declaration":
+            continue
+        children = declaration.children
+        if len(children) > 64:
+            return False
+        if not any(child.type == "static" for child in children):
+            continue
+        if any(child.type == "asterisk" for child in children):
+            return False
+        scoped = [child for child in children
+                  if child.type == "scoped_identifier"]
+        if len(scoped) != 1:
+            return False
+        imported_name = scoped[0].child_by_field_name("name")
+        if imported_name is None or imported_name.text == type_name.encode("ascii"):
+            return False
+    return True
+
+
 def _fold_pure_call(node: Node, resolve_name, depth: int,
                     array_resolver=None,
           config_resolver=None, conduit_resolver=None, ext=None) -> Any:
@@ -1223,7 +1321,10 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     bounded known ASCII String under an explicit ``java.lang.Boolean`` import,
     only when the closed owner/source/import/pattern/value-binding guards below
     establish that capability. Raw folding without authentic index binding
-    facts refuses this call. Every other call refuses as before."""
+    facts refuses this call. The same indexed target proof additionally admits
+    explicit-import ``Math.min``/``Math.max`` with two source-proven literal int
+    expressions whose folded values are canonical signed-int32; no scalar-only
+    overload typing is inferred. Every other call refuses as before."""
     name_node = node.child_by_field_name("name")
     obj = node.child_by_field_name("object")
     if name_node is None or obj is None:
@@ -1235,97 +1336,26 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method in {"min", "max"}:
+        # New closed Math(int,int) capability only. Scalar values alone cannot
+        # distinguish long/char/boxed overloads or a value receiver named Math.
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Math"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 2 or not all(_shift_left_is_int(arg) for arg in actual_args):
+            return _REFUSE
+        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+                        config_resolver, conduit_resolver, ext) for arg in actual_args]
+        if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX for value in values):
+            return _REFUSE
+        return min(values) if method == "min" else max(values)
     if method == "parseBoolean":
         # A deliberately closed static capability. Only index consumers carry
         # the authentic positional value-binding oracle; raw scalar folders
         # cannot establish that Boolean denotes a class rather than a value.
-        if (node.has_error or args_node is None or args_node.has_error
-                or obj.type != "identifier" or obj.text != b"Boolean"
-                or ext is None or ext.receiver_is_value is None
-                or _receiver_is_shadowed(obj, ext)):
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Boolean"):
             return _REFUSE
-        from core.analysis.cfg_builder_java import _type_shadow_names_at
-
-        if ("Boolean" in _type_shadow_names_at(obj, include_top_level=True)
-                or _type_import_at(obj, "Boolean") != "java.lang.Boolean"):
-            return _REFUSE
-        # Static value imports are a separate namespace from type imports.
-        # The local/member oracle cannot exclude those bindings. Inspect only
-        # bounded, authentic import declarations; wildcard value sets refuse.
-        root = obj
-        for _ in range(64):
-            if root.parent is None:
-                break
-            root = root.parent
-        else:
-            return _REFUSE
-        if len(root.children) > 256:
-            return _REFUSE
-        # Java preprocessing and identifier-ignorable characters can hide a
-        # value binding from this raw-source index. This new capability is
-        # deliberately limited to bounded printable ASCII source plus layout.
-        if root.end_byte - root.start_byte > 65536:
-            return _REFUSE
-        raw_source = root.text
-        if (not isinstance(raw_source, bytes) or b"\\u" in raw_source
-                or any(byte not in (9, 10, 13) and not 32 <= byte <= 126
-                       for byte in raw_source)):
-            return _REFUSE
-        # No inherited/outer/anonymous value namespace is proven by the
-        # local index. Admit only a direct ordinary method of a plain
-        # top-level class with implicit Object inheritance.
-        scope = obj
-        for _ in range(64):
-            if scope is None or scope.type in {
-                    "lambda_expression", "class_body", "class_declaration",
-                    "interface_declaration", "enum_declaration", "record_declaration"}:
-                return _REFUSE
-            if scope.type == "method_declaration":
-                break
-            scope = scope.parent
-        else:
-            return _REFUSE
-        body = scope.parent
-        owner = body.parent if body is not None else None
-        if (body is None or body.type != "class_body" or owner is None
-                or owner.type != "class_declaration" or owner.parent != root
-                or any(child.type not in {"identifier", "type_identifier", "class_body", "modifiers"}
-                       for child in owner.named_children)
-                or any(child.type == "type_parameters" for child in scope.named_children)):
-            return _REFUSE
-        # The positional oracle does not prove flow-sensitive pattern scope
-        # after a terminating guard. Refuse such method contexts as a whole;
-        # do not invent a flow binder or treat a missed binding as absence.
-        pending = [scope]
-        visited = 0
-        while pending:
-            current = pending.pop()
-            visited += 1
-            if (visited > 2048 or "pattern" in current.type
-                    or current.type in {"instanceof", "instanceof_expression",
-                                        "switch", "switch_expression", "switch_statement"}):
-                return _REFUSE
-            children = current.children
-            if len(children) > 2048 - visited - len(pending):
-                return _REFUSE
-            pending.extend(children)
-        for declaration in root.children:
-            if declaration.type != "import_declaration":
-                continue
-            children = declaration.children
-            if len(children) > 64:
-                return _REFUSE
-            if not any(child.type == "static" for child in children):
-                continue
-            if any(child.type == "asterisk" for child in children):
-                return _REFUSE
-            scoped = [child for child in children
-                      if child.type == "scoped_identifier"]
-            if len(scoped) != 1:
-                return _REFUSE
-            imported_name = scoped[0].child_by_field_name("name")
-            if imported_name is None or imported_name.text == b"Boolean":
-                return _REFUSE
         actual_args = [arg for arg in args
                        if arg.type not in {"line_comment", "block_comment"}]
         if len(actual_args) != 1:
