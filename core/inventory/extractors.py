@@ -1694,6 +1694,31 @@ class JavaExtractor:
         r"(\w+)", r"([A-Za-z_$][A-Za-z0-9_$]{0,127})", 1,
     )
 
+    # Contiguous, bounded source type spelling only: no type-resolution claim.
+    # Keep every capture position and the original plain/dollar patterns intact.
+    _QUALIFIED_RETURN_PATTERN = PATTERN.replace(
+        r"([\w<>\[\]]{1,256})",
+        r"((?:[A-Za-z_$][A-Za-z0-9_$]{0,63}\.){1,7}"
+        r"[A-Za-z_$][A-Za-z0-9_$]{0,63}(?:\[\]){0,8})",
+        1,
+    ).replace(
+        r"((?:public|private|protected|static|\s){1,64})",
+        r"((?:(?<![^ \t\r\f{};)])(?:public|private|protected|static|final|synchronized|strictfp|abstract|native|default)"
+        r"(?=[ \t\r\f])|[ \t\r\f]){1,64})",
+        1,
+    )
+    _QUALIFIED_RETURN_KEYWORDS = frozenset({
+        "abstract", "assert", "boolean", "break", "byte", "case", "catch",
+        "char", "class", "const", "continue", "default", "do", "double",
+        "else", "enum", "extends", "final", "finally", "float", "for",
+        "goto", "if", "implements", "import", "instanceof", "int",
+        "interface", "long", "native", "new", "package", "private",
+        "protected", "public", "return", "short", "static", "strictfp",
+        "super", "switch", "synchronized", "this", "throw", "throws",
+        "transient", "try", "void", "volatile", "while", "true", "false",
+        "null", "_",
+    })
+
     @staticmethod
     def _split_params_respecting_generics(params_str: str) -> list[str]:
         """Split parameter string on top-level commas only."""
@@ -1716,7 +1741,7 @@ class JavaExtractor:
 
     @classmethod
     def _same_row_direct_member_matches(cls, masked: str):
-        """Prove owners for additional plain headers in simple named classes.
+        """Prove owners for extra plain and qualified-type headers in named classes.
 
         Only lexical brace ownership is claimed. Anonymous bodies, initialiser
         blocks, complex class headers and excessive nesting add no new facts.
@@ -1735,8 +1760,20 @@ class JavaExtractor:
             }
             candidates = {}
             if len(line) <= cls._MAX_JAVA_LINE:
-                for match in list(re.finditer(cls.PATTERN, line))[1:]:
-                    if (match.group(2) != "record"
+                plain = list(re.finditer(cls.PATTERN, line))[1:]
+                qualified = []
+                for match in re.finditer(cls._QUALIFIED_RETURN_PATTERN, line):
+                    # No suffix alias after a spaced/comment-separated dot.
+                    # Modifier-looking prefixes stay part of a type identifier.
+                    if line[:match.start()].rstrip(" \t\r\f").endswith("."):
+                        continue
+                    components = match.group(2).split("[", 1)[0].split(".")
+                    if (match.group(3) in cls._QUALIFIED_RETURN_KEYWORDS
+                            or any(part in cls._QUALIFIED_RETURN_KEYWORDS for part in components)):
+                        continue
+                    qualified.append(match)
+                for match in [*plain, *qualified]:
+                    if (match.group(2) != "record" and len(match.group(2)) <= 256
                             and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", match.group(3))):
                         candidates[match.start(3)] = match
             for column, char in enumerate(line):
