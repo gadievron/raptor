@@ -5115,6 +5115,16 @@ class TreeSitterExtractor:
             if child.type in ("parameters", "formal_parameters", "parameter_list"):
                 for param in child.children:
                     name, ptype = self._parse_param(param)
+                    if (self.language == "go" and param.type == "parameter_declaration"
+                            and not param.has_error and not param.is_missing):
+                        # One Go declaration may bind several ordered names to
+                        # the same type. Preserve the existing self-name policy.
+                        grouped_names = [part.text.decode() for part in param.children
+                                         if part.type == "identifier"]
+                        if len(grouped_names) > 1:
+                            params.extend((group_name, ptype) for group_name in grouped_names
+                                          if group_name != "self")
+                            continue
                     if (self.language == "java" and child.type == "formal_parameters"
                             and child.has_error):
                         # Recovered header fragments cannot prove a truncated
