@@ -1891,7 +1891,7 @@ class _PythonCallGraph(ast.NodeVisitor):
         receiver_parameter = candidate if not receiver_unbound else None
         receiver_class = None
         if (self._class_stack and not self._class_stack[-1].nested
-                and len(chain) == 2 and chain[0] in ("self", "cls")):
+                and len(chain) == 2 and (chain[0] in ("self", "cls") or receiver_parameter is not None)):
             receiver_class = self._class_stack[-1].name
         self.graph.calls.append(CallSite(
             line=getattr(node, "lineno", 0),
