@@ -1320,7 +1320,12 @@ def _get_or_build_index(
     # change (or any index-shape change) auto-invalidates. When the
     # inventory lacks sha256 (test fixtures), the fingerprint returns
     # None and the persistent layer is a no-op.
-    persistent_fp = _reach_cache.compute_fingerprint(inventory)
+    # Old on-disk indexes fingerprint source/grammar, not these new negative
+    # facts. Never serve a prior definitive edge over a fresh unbound receiver.
+    go_binding_loss = any(_go_receiver_unbound(fr, call)
+                          for fr in inventory.get("files", ()) if isinstance(fr, dict)
+                          for call in (fr.get("call_graph") or {}).get("calls", ()))
+    persistent_fp = None if go_binding_loss else _reach_cache.compute_fingerprint(inventory)
     persisted = _reach_cache.load_index(persistent_fp)
     if persisted is not None:
         with _INDEX_CACHE_LOCK:
