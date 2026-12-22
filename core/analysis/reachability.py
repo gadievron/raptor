@@ -2836,7 +2836,8 @@ def _apply_reexport_aliases(
                     f"{pkg_dotted}.{alias_name}" if pkg_dotted
                     else alias_name
                 )
-                if alias_full not in idx.qualified_to_internal:
+                if (alias_full not in ambiguous_qualified
+                        and alias_full not in idx.qualified_to_internal):
                     idx.qualified_to_internal[alias_full] = target_internal
                     added += 1
         # Absolute-import re-exports: ``core/__init__.py`` doing
