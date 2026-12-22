@@ -53,7 +53,7 @@ This page is split into:
 | Env-var documentation drift | In-tree Python detector | Env vars read/written vs the docs; explicit external baselines remain optional |
 | Vocabulary-list guardrail | In-tree Python detector | New large literal function-name lists vs `vocab_baseline.json` |
 | Canonical-JSON byte-form guardrail | In-tree Python detector | `json.dumps` flows into MAC/hash vs `canonical_json_baseline.json` |
-| Optional-dep import lint | In-tree Python detector | Unguarded optional-package imports in test files vs `optional_dep_imports_baseline.json` |
+| Optional-dep import lint | In-tree Python detector | Unguarded optional-package imports in test files; guarding is required, without a repository exception catalogue |
 | Report-writer closure gate | In-tree Python detector | Unregistered report-writer call sites across tracked Python files and `libexec/`/`bin/` scripts vs `report_writer_closure_baseline.json` |
 | Console-chokepoint closure gate | In-tree Python detector | Console-handler acquisition in runtime source outside `core.logging.configure_cli_logging` |
 | Tracked-file census | In-tree Python detector | Tracked files in the rule-pack subsystems vs each subsystem's declared file shapes |

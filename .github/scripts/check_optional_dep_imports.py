@@ -34,26 +34,22 @@ Evidence is per (file, module): once a file demonstrates it handles
 the module's absence, its other imports of the same module are
 accepted (they are reachable only past the guard).
 
-CI semantics (baseline pattern, cf. ``check_miswiring.py``): findings
-are keyed ``<path>::<module>`` and compared against
-``optional_dep_imports_baseline.json`` next to this script. A finding
-not in the baseline fails the run — guard the import, or
-(deliberately, with a note) baseline it. The baseline target is EMPTY.
+CI semantics: every unguarded optional-dependency import fails the run.
+Guard the import at its execution boundary; there is no exception catalogue
+or baseline writer to refresh.
 
 Usage:
     python3 .github/scripts/check_optional_dep_imports.py            # CI mode
     python3 .github/scripts/check_optional_dep_imports.py --root <tree>
-    python3 .github/scripts/check_optional_dep_imports.py --write-baseline
     python3 .github/scripts/check_optional_dep_imports.py --list-modules
 
-Exit codes: 0 clean (stale-only is clean), 1 new findings, 2 usage error.
+Exit codes: 0 clean, 1 unguarded imports, 2 usage error.
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
-import json
 import re
 import sys
 import tomllib
@@ -61,7 +57,6 @@ import unicodedata
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-BASELINE_PATH = SCRIPT_DIR / "optional_dep_imports_baseline.json"
 
 # engine/ is a code root like the others: its rule-engine suites
 # (spatch/semgrep subprocess tests) run on the same CI deps image,
@@ -374,17 +369,9 @@ def scan(root: Path) -> tuple[dict[str, int], set[str]]:
     return findings, mods
 
 
-def load_baseline() -> set[str]:
-    if not BASELINE_PATH.is_file():
-        return set()
-    data = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
-    return set(data.get("findings", []))
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root", type=Path, default=SCRIPT_DIR.parents[1])
-    ap.add_argument("--write-baseline", action="store_true")
     ap.add_argument("--list-modules", action="store_true",
                     help="print the derived optional-module list")
     args = ap.parse_args()
@@ -404,38 +391,18 @@ def main() -> int:
             print(m)
         return 0
 
-    if args.write_baseline:
-        BASELINE_PATH.write_text(json.dumps({
-            "_comment": (
-                "Deliberate unguarded optional-dependency imports in "
-                "test files. Target: keep this EMPTY — guard with "
-                "importorskip / try-except ImportError / a sys.modules "
-                "stub instead of baselining."
-            ),
-            "findings": sorted(findings),
-        }, indent=2) + "\n", encoding="utf-8")
-        print(f"baseline written: {len(findings)} finding(s)")
-        return 0
-
-    baseline = load_baseline()
-    new = {k: v for k, v in findings.items() if k not in baseline}
-    stale = baseline - set(findings)
-
     print(
         f"optional-dep import lint: {len(mods)} optional module(s) "
-        f"derived from requirements pins; {len(findings)} finding(s), "
-        f"{len(new)} new, {len(stale)} stale-baselined",
+        f"derived from requirements pins; {len(findings)} finding(s)",
     )
-    for key in sorted(stale):
-        print(f"  stale baseline entry (no longer fires): {key}")
-    if new:
+    if findings:
         print(
-            "\nNEW unguarded optional-dependency imports in test "
+            "\nUnguarded optional-dependency imports in test "
             "files (these FAIL on bare CI where the dependency is "
             "not installed):",
             file=sys.stderr,
         )
-        for key, lineno in sorted(new.items()):
+        for key, lineno in sorted(findings.items()):
             path, module = key.rsplit("::", 1)
             print(
                 f"  {path}:{lineno}: imports optional module "
