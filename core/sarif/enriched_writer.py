@@ -18,6 +18,7 @@ from typing import Any
 from core.json import save_json
 from core.logging import get_logger
 from core.run.finding_status import read_verdict
+from core.sarif.emit import source_region
 from core.sarif.parser import _coerce_line, _scope_fingerprint, extract_dataflow_path
 from core.sarif.import_normalizer import _dataflow_to_codeflows, _finding_catalog_conflicts
 from core.security.log_sanitisation import sanitise_for_terminal
@@ -155,8 +156,6 @@ def _build_result(finding: dict[str, Any]) -> dict[str, Any]:
         start_line = 1
 
     end_line = _line_value(finding, "end_line", "endLine")
-    if end_line is None or end_line < start_line:
-        end_line = start_line
 
     rule_id = finding.get("rule_id") or "unknown"
     message = finding.get("message") or ""
@@ -164,17 +163,26 @@ def _build_result(finding: dict[str, Any]) -> dict[str, Any]:
     if level not in _VALID_LEVELS:
         level = "warning"
 
-    region: dict[str, Any] = {
-        "startLine": start_line,
-        "endLine": end_line,
-    }
-
+    columns = {}
     for field, alias in (("startColumn", "start_column"), ("endColumn", "end_column")):
         column = _coerce_line(finding.get(field))
         if column is None or column < 1:
             column = _coerce_line(finding.get(alias))
         if column is not None and column > 0:
-            region[field] = column
+            columns[field] = column
+
+    end_column = columns.get("endColumn")
+    if ((end_line is not None and end_line <= 0)
+            or (end_line is None and any(
+                finding.get(key) is not None for key in ("end_line", "endLine")
+            ))):
+        # An explicitly invalid endpoint cannot donate its column to the
+        # implicit same-line default. A genuinely absent end remains supported.
+        end_column = None
+    region: dict[str, Any] = source_region(
+        start_line, end_line=end_line, column=columns.get("startColumn"),
+        end_column=end_column, repeat_end_line=True,
+    )
 
     snippet = finding.get("snippet")
     if not snippet:
