@@ -1054,6 +1054,13 @@ class FileCallGraph:
                     chain=list(c.get("chain") or []),
                     caller=c.get("caller"),
                     receiver_class=c.get("receiver_class"),
+                    receiver_unbound=(c.get("receiver_unbound", False) is not False
+                        or ("receiver_parameter" in c and _normalise_receiver_parameter(
+                            c.get("receiver_parameter"), c.get("chain"),
+                            c.get("receiver_class"), c.get("caller"), c.get("line")) is None)),
+                    receiver_parameter=_normalise_receiver_parameter(
+                        c.get("receiver_parameter"), c.get("chain"),
+                        c.get("receiver_class"), c.get("caller"), c.get("line")),
                     # Older inventories pre-date argument_identifiers;
                     # `or []` defaults to empty for backwards compat.
                     argument_identifiers=list(
