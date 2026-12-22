@@ -2008,6 +2008,38 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         # Both eagerly evaluated arguments are closed before null shortcuts.
         # This is nullable String content equality, never reference identity.
         return values[0] == values[1]
+    if (method == "frequency"
+            and _indexed_static_receiver_clear(node, obj, args_node, ext, "Collections")):
+        inputs = [arg for arg in args
+                  if arg.type not in {"line_comment", "block_comment"}]
+        if len(inputs) == 2:
+            factory, sought = inputs
+            factory_name = factory.child_by_field_name("name")
+            factory_owner = factory.child_by_field_name("object")
+            factory_args = factory.child_by_field_name("arguments")
+            if (factory.type == "method_invocation" and factory_name is not None
+                    and factory_name.text == b"asList" and factory_owner is not None
+                    and _indexed_static_receiver_clear(
+                        factory, factory_owner, factory_args, ext, "Arrays")):
+                elements = [arg for arg in factory_args.named_children
+                            if arg.type not in {"line_comment", "block_comment"}]
+                if len(elements) > 8:
+                    return _REFUSE
+                values = []
+                # Validate the sought element even when the list is empty.
+                for literal in [*elements, sought]:
+                    if (literal.type != "string_literal" or literal.has_error
+                            or literal.has_changes
+                            or not 2 <= literal.end_byte - literal.start_byte <= 4098):
+                        return _REFUSE
+                    value = _fold_basic_escaped_literal(literal, '"')
+                    if (type(value) is not str or len(value) > 1024
+                            or any(ord(char) > 127 for char in value)):
+                        return _REFUSE
+                    values.append(value)
+                sought_value = values.pop()
+                return sum(1 for value in values if value == sought_value)
+        # Unproved target/factory roles retain the legacy dispatch fallthrough.
     if (method == "disjoint"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Collections")):
         inputs = [arg for arg in args
