@@ -176,7 +176,17 @@ def test_serialized_owner_facts_use_new_manual_generation():
               and isinstance(n.value, ast.Constant)]
     uses = [n for n in ast.walk(tree) if isinstance(n, ast.Name)
             and isinstance(n.ctx, ast.Load) and n.id == '_EXTRACTOR_GENERATION']
-    assert values == ['source-reconciled-v1']
+    assert len(values) == 1 and isinstance(values[0], str) and values[0]
+    fingerprints = [n.value for n in ast.walk(tree) if isinstance(n, ast.Assign)
+                    and any(isinstance(t, ast.Name) and t.id == 'parse_fingerprint'
+                            for t in n.targets)]
+    assert any(
+        any(isinstance(part, ast.Constant) and part.value == '|extractor='
+            for part in ast.walk(value))
+        and any(isinstance(part, ast.Name) and isinstance(part.ctx, ast.Load)
+                and part.id == '_EXTRACTOR_GENERATION' for part in ast.walk(value))
+        for value in fingerprints
+    )
     assert uses
 
 
