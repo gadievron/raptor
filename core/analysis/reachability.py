@@ -522,6 +522,73 @@ def _go_unbound_receiver_tails(file_record) -> set[str]:
             if _go_receiver_unbound(file_record, call)}
 
 
+def _js_formal_root_unbound(file_record, call) -> bool:
+    """Negative formal-root fact; absence on legacy graphs is not fresh proof."""
+    chain = call.get("chain")
+    return (file_record.get("language") in ("javascript", "typescript", "tsx")
+            and isinstance(chain, list) and bool(chain)
+            and call.get("receiver_unbound", False) is not False)
+
+
+def _import_root_unproved(file_record, call) -> bool:
+    return (_go_receiver_unbound(file_record, call)
+            or _js_formal_root_unbound(file_record, call))
+
+
+def _unbound_import_tails(file_record) -> set[str]:
+    tails: set[str] = set()
+    cg = file_record.get("call_graph") or {}
+    imports = cg.get("imports")
+    for call in cg.get("calls", ()):
+        if not _import_root_unproved(file_record, call):
+            continue
+        chain = call["chain"]
+        if not all(isinstance(part, str) and part for part in chain):
+            continue
+        tails.add(chain[-1])
+        if (_js_formal_root_unbound(file_record, call) and len(chain) == 1
+                and isinstance(imports, dict)):
+            # A shadowed named-import alias may spell callback while the
+            # candidate imported symbol is run. This is potential uncertainty,
+            # never an exact binding or a guessed namespace/default export.
+            bound = imports.get(chain[0])
+            if isinstance(bound, str):
+                # Inspect at most the bounded symbol suffix, not an arbitrarily
+                # long module prefix already retained by the original producer.
+                separator = bound.rfind(".", max(0, len(bound) - 4096))
+                if 0 <= separator < len(bound) - 1:
+                    tails.add(bound[separator + 1:])
+    return tails
+
+
+def _js_unbound_alias_could_have_tail(file_record, tail: str) -> bool:
+    """Query-width comparison when a mapped symbol exceeds stored-tail budget.
+
+    Compare against an existing import string without copying its potentially
+    long suffix or scanning its module prefix. This is potential uncertainty,
+    never a namespace/default-export binding or an exact call edge.
+    """
+    cg = file_record.get("call_graph")
+    if not isinstance(cg, dict) or not isinstance(tail, str) or not tail:
+        return False
+    imports = cg.get("imports")
+    if not isinstance(imports, dict):
+        return False
+    for call in cg.get("calls", ()):
+        if not isinstance(call, dict) or not _js_formal_root_unbound(file_record, call):
+            continue
+        chain = call["chain"]
+        if len(chain) != 1 or not isinstance(chain[0], str):
+            continue
+        bound = imports.get(chain[0])
+        if not isinstance(bound, str):
+            continue
+        start = len(bound) - len(tail)
+        if start > 0 and bound[start - 1] == "." and bound.endswith(tail):
+            return True
+    return False
+
+
 def function_called(
     inventory: dict[str, Any],
     qualified_name: str,
@@ -679,7 +746,7 @@ def function_called(
         file_has_evidence = False
         if target_in_imports:
             for call in calls:
-                if _go_receiver_unbound(file_record, call):
+                if _import_root_unproved(file_record, call):
                     continue
                 chain = call.get("chain") or []
                 if not chain:
@@ -700,7 +767,7 @@ def function_called(
         if not file_has_evidence:
             file_pkg = cg.get("package_name")
             for call in calls:
-                if _go_receiver_unbound(file_record, call):
+                if _import_root_unproved(file_record, call):
                     continue
                 chain = call.get("chain") or []
                 if not chain or chain[-1] != target_func:
@@ -737,7 +804,7 @@ def function_called(
         # and any cross-language fully-qualified call shape.
         if not file_has_evidence:
             for call in calls:
-                if _go_receiver_unbound(file_record, call):
+                if _import_root_unproved(file_record, call):
                     continue
                 chain = call.get("chain") or []
                 if len(chain) >= 2 and ".".join(chain) == qualified_name:
@@ -1451,7 +1518,7 @@ def _get_or_build_index(
     # None and the persistent layer is a no-op.
     # Old on-disk indexes fingerprint source/grammar, not these new negative
     # facts. Never serve a prior definitive edge over a fresh unbound receiver.
-    go_binding_loss = any(_go_receiver_unbound(fr, call)
+    import_binding_loss = any(_import_root_unproved(fr, call)
                           for fr in inventory.get("files", ()) if isinstance(fr, dict)
                           for call in (fr.get("call_graph") or {}).get("calls", ()))
     # Prior source-only fingerprints cannot prove class-partitioned Java aliases.
@@ -1472,7 +1539,7 @@ def _get_or_build_index(
         python_caller_facts[path] = facts
         if facts is None or facts[2]:
             python_span_sensitive = True
-    persistent_fp = (None if go_binding_loss or java_method_collision or python_span_sensitive
+    persistent_fp = (None if import_binding_loss or java_method_collision or python_span_sensitive
                      else _reach_cache.compute_fingerprint(inventory))
     persisted = _reach_cache.load_index(persistent_fp)
     if persisted is not None:
@@ -1854,7 +1921,7 @@ def _get_or_build_index(
             INDIRECTION_WILDCARD_IMPORT,
         }
         has_wildcard = INDIRECTION_WILDCARD_IMPORT in flags
-        go_unbound_tails = _go_unbound_receiver_tails(file_record)
+        unbound_import_tails = _unbound_import_tails(file_record)
         caller_facts = python_caller_facts.get(path)
         caller_scope_tails: set[str] = set()
 
@@ -1924,7 +1991,7 @@ def _get_or_build_index(
                 idx.has_method_dispatch[caller_node] = True
                 continue
 
-            binding_unproved = _go_receiver_unbound(file_record, call)
+            binding_unproved = _import_root_unproved(file_record, call)
             callee = None if binding_unproved else _resolve_callee_chain(chain, imports)
             if callee is not None:
                 # Canonicalise: if this external qualified name
@@ -1969,6 +2036,11 @@ def _get_or_build_index(
             #       a peer function in the same file.
             tail = chain[-1]
             if len(chain) == 1:
+                if binding_unproved:
+                    # A formal function value cannot prove a global/local
+                    # definition merely because it has the same spelling.
+                    idx.uncertain_callees.setdefault(caller_node, set()).add(tail)
+                    continue
                 # Sub-case (b): bare-name call. If this file defines
                 # a function with that name, record an internal edge.
                 local_defs = set(idx.definitions.get((path, tail), ()))
@@ -2041,13 +2113,13 @@ def _get_or_build_index(
             if not (non_wildcard_masking or has_wildcard):
                 # Existing uncertainty storage is file-scoped. Only observed
                 # unbound-selector tails participate; unrelated names do not.
-                mentioned_tails.intersection_update(go_unbound_tails | caller_scope_tails)
+                mentioned_tails.intersection_update(unbound_import_tails | caller_scope_tails)
             if file_internal_fns and mentioned_tails:
                 flag_label = (
                     sorted(non_wildcard_masking)[0]
                     if non_wildcard_masking
                     else INDIRECTION_WILDCARD_IMPORT if has_wildcard
-                    else "receiver_unbound" if go_unbound_tails else "caller_scope_unknown"
+                    else "receiver_unbound" if unbound_import_tails else "caller_scope_unknown"
                 )
                 idx.masked_file_callers[path] = (
                     flag_label,

@@ -1953,6 +1953,11 @@ class _JsCallGraph:
         # params + locals.
         self._field_types: list[dict[str, str]] = []
         self._local_types: dict[str, str] = {}
+        # Negative source facts only: a formal value binding cannot establish
+        # that a call root denotes the file's imported namespace/function.
+        self._parameter_bindings: list[set[str] | None] = []
+        self._parameter_name_count = 0
+        self._parameter_headers: list[Any] = []
 
     def walk(self, node) -> None:
         _drive_visit(self, node)
@@ -2023,6 +2028,14 @@ class _JsCallGraph:
             # closure that references an outer-scope var sees no binding
             # (receiver_type None → unresolved → FN-safe).
             saved_locals = self._local_types
+            bindings = self._formal_binding_names(node)
+            if (len(self._parameter_bindings) >= 64 or bindings is None
+                    or self._parameter_name_count + len(bindings) > 2000):
+                bindings = None
+            parameters = self._first_child_of_type(node, (self._FORMAL_PARAMS,))
+            if parameters is None and node.type == "arrow_function":
+                parameters = self._first_child_of_type(node, (self._IDENT_NODE,))
+            function_body = node.child_by_field_name("body")
             self._local_types = self._collect_param_types(
                 self._first_child_of_type(node, (self._FORMAL_PARAMS,)))
             pushed = False
@@ -2040,7 +2053,22 @@ class _JsCallGraph:
                 pushed = True
             try:
                 for child in node.children:
-                    yield child
+                    if child != parameters and child != function_body:
+                        # Computed keys/decorators/types are enclosing-context
+                        # observations; the new own formal frame does not exist.
+                        yield child
+                        continue
+                    self._parameter_bindings.append(bindings)
+                    self._parameter_headers.append(parameters if child == parameters else None)
+                    if bindings is not None:
+                        self._parameter_name_count += len(bindings)
+                    try:
+                        yield child
+                    finally:
+                        ended_bindings = self._parameter_bindings.pop()
+                        self._parameter_headers.pop()
+                        if ended_bindings is not None:
+                            self._parameter_name_count -= len(ended_bindings)
             finally:
                 if pushed:
                     self._enclosing.pop()
@@ -2396,6 +2424,9 @@ class _JsCallGraph:
             receiver_class=receiver_class,
             argument_identifiers=self._call_identifier_args(node),
             receiver_type=receiver_type,
+            receiver_unbound=(chain[0] not in ("this", "super")
+                              and any(bindings is None or chain[0] in bindings
+                                      for bindings in self._parameter_bindings)),
         ))
 
     # ------------------------------------------------------------------
