@@ -152,42 +152,89 @@ def _hermetic_sigterm_disposition():
     protects), else fall back to the interpreter default."""
     import signal
 
-    # Resolve production imports before a test installs partial tool-module
-    # doubles. Importing during teardown can observe those still-active mocks.
-    from core.audit import orchestrator as _orch
+    # Capture the history object before body mocks. Each
+    # successful genuine module generation appends its existing callbacks.
+    from core.audit import _SIGTERM_LIFECYCLE
 
+    before = tuple(_SIGTERM_LIFECYCLE)
     try:
         prev = signal.getsignal(signal.SIGTERM)
     except (ValueError, OSError):  # non-main thread / exotic platform
         yield
         return
-    yield
-
-    _orch.uninstall_sigterm_grace()
+    body_error: BaseException | None = None
     try:
-        current = signal.getsignal(signal.SIGTERM)
-        if current is _orch._handle_sigterm:
-            # Uninstall could not restore (its bookkeeping was
-            # cleared by an earlier teardown while the handler stayed
-            # installed). A legitimate snapshot IS the true baseline —
-            # restore it (a pytest plugin's SIGTERM handler must
-            # survive the guard). Only a missing or grace-poisoned
-            # snapshot leaves the baseline unrecoverable; there the
-            # interpreter default beats leaving salvage semantics
-            # leaked into every later fork child.
-            if prev is not None and prev is not _orch._handle_sigterm:
+        yield
+    except BaseException as error:
+        # Only an exception delivered to this fixture is its body failure;
+        # an already-handled exception in the caller is not our priority input.
+        body_error = error
+        raise
+    finally:
+        generations = before + tuple(_SIGTERM_LIFECYCLE)
+        handlers = tuple(owner[1] for owner in generations if owner is not None)
+        uninstalled = []
+        cleanup_errors = []
+        # Do not lose an installed intermediate owner to a later publication.
+        for owner in reversed(generations):
+            if owner is None or any(owner[0] is prior for prior in uninstalled):
+                continue
+            # A failed callback is still one attempt, not permission to retry.
+            uninstalled.append(owner[0])
+            try:
+                owner[0]()
+            except BaseException as error:
+                cleanup_errors.append(error)
+        try:
+            current = signal.getsignal(signal.SIGTERM)
+            if any(current is handler for handler in handlers):
+                if prev is not None and not any(prev is handler for handler in handlers):
+                    signal.signal(signal.SIGTERM, prev)
+                else:
+                    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+            elif (prev is not None
+                    and not any(prev is handler for handler in handlers)
+                    and current is not prev):
+                # None is a C-installed disposition and cannot be reinstalled.
                 signal.signal(signal.SIGTERM, prev)
-            else:
-                signal.signal(signal.SIGTERM, signal.SIG_DFL)
-        elif (prev is not None
-                and prev is not _orch._handle_sigterm
-                and current is not prev):
-            # prev None = C-installed prior handler (getsignal cannot
-            # represent it and signal.signal cannot re-install it) —
-            # leave whatever is current rather than raise TypeError.
-            signal.signal(signal.SIGTERM, prev)
-    except (TypeError, ValueError, OSError):
-        pass
+        except (TypeError, ValueError, OSError):
+            # Preserve the original platform/restoration compatibility cases.
+            pass
+        except BaseException as error:
+            cleanup_errors.append(error)
+
+        if cleanup_errors:
+            # Raw process interruptions outrank ordinary cleanup errors. A close
+            # request is different: close() suppresses GeneratorExit, so faults
+            # during close must raise an observable cleanup failure/group.
+            primary = body_error
+            if primary is None or isinstance(primary, (Exception, GeneratorExit)):
+                interruption = next((error for error in cleanup_errors
+                                     if not isinstance(error, (Exception, GeneratorExit))), None)
+                if interruption is not None:
+                    primary = interruption
+                elif isinstance(primary, GeneratorExit):
+                    primary = None
+            if (primary is None and len(cleanup_errors) == 1
+                    and not isinstance(cleanup_errors[0], GeneratorExit)):
+                primary = cleanup_errors[0]
+            if primary is not None:
+                remaining = []
+                if body_error is not None and body_error is not primary:
+                    remaining.append(body_error)
+                remaining.extend(error for error in cleanup_errors if error is not primary)
+                # Keep any explicit earlier cause when adding cleanup context.
+                # Invoke the builtin descriptor directly: an exception subclass may
+                # override attribute access, including __cause__, with user code.
+                previous_cause = BaseException.__cause__.__get__(primary, BaseException)
+                if (previous_cause is not None and previous_cause is not primary
+                        and not any(previous_cause is error for error in remaining)):
+                    remaining.insert(0, previous_cause)
+                if remaining:
+                    raise primary from BaseExceptionGroup(
+                        "audit SIGTERM cleanup failures and prior context", remaining)
+                raise primary
+            raise BaseExceptionGroup("audit SIGTERM cleanup failures", cleanup_errors) from body_error
 
 
 @pytest.fixture(autouse=True)

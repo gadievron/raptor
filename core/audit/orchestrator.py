@@ -60,6 +60,7 @@ from core.json import load_json, save_json
 from core.smt_solver.availability import Z3_ERRORS
 from packages.checker_synthesis.library import RuleLibrary
 
+from . import _SIGTERM_LIFECYCLE
 from ._util import extract_context_map_set
 from ._util import is_valid_identifier as _jv_is_valid_identifier
 from .claim_verification import ClaimVerification, supported_claims, unverified_critique
@@ -41763,3 +41764,6 @@ _run_differential_verification = _bind_original_differential(_run_differential_v
 
 # Capture original source class custody only after the existing cold initializer.
 _SOURCE_CLAIM_BINDING = _bind_source_claim_producer(_review_one_function_impl.__wrapped__, _SOURCE_CLAIM_BOOTSTRAP)  # type: ignore[attr-defined]  # Existing original definition binder supplies the runtime __wrapped__ link.
+
+# Publish only after successful module initialisation. Lifecycle state stays here.
+_SIGTERM_LIFECYCLE.append((uninstall_sigterm_grace, _handle_sigterm))

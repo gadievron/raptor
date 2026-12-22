@@ -193,7 +193,7 @@
     "core/audit/tests/_targeted_frame_observer.py": "d4a85a3bcfdd5948f33226ddf07b26308057cb0d4f7146b8fe9db9d87ad09fa7",
     "core/audit/tests/checklist_corpus.py": "9b128263f07150ec75f765601963b2d14dac2897ba0cab67c5b6ec0c13de941c",
     "core/audit/tests/codeql_catalogue.py": "9d403557466776342bf0e0933004e29a1b8cd8cb9019df1fbd6cdb7e669d558f",
-    "core/audit/tests/conftest.py": "a0525f7e57762c7f10142994f91643b7786135e589bd961b731b4a044f7a5266",
+    "core/audit/tests/conftest.py": "9808a0b96caaf2b37518b2df9536811d4527bdeceb97c7bf348994f21510cfbb",
     "core/audit/tests/reuse_foundation_fixtures.py": "543bdd218b79b9d5f4b905dab415901576768d453ba24577e1bc664db4fdafdd",
     "core/audit/tests/test_audit_cli_lifecycle.py": "743a973bc70d61a51ffbbdb361792b70748ef054e09597d66f22fc227a3dbb08",
     "core/audit/tests/test_audit_cli_project_pin.py": "236b5e897f80b418277ccaf311053bcc5b7f451f63cac9fb6045e914912793c0",
