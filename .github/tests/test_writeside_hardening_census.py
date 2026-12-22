@@ -322,9 +322,16 @@ _TELEMETRY_APPEND_DEPENDENCY = "78d2b9049b4e73f926eaca3c536af8d1d1abc5304c8ed5fa
 
 
 def _reviewed_hardened_append(rel, source, node, root):
+    if rel != "packages/fuzzing/telemetry.py":
+        return False
+    try:
+        # Parse bytes to honor Python encoding declarations. Keep all module
+        # bindings/literals/docstrings; only source positions/spelling disappear.
+        producer_ast = ast.dump(ast.parse(source.encode()), include_attributes=False)
+    except SyntaxError:
+        return False
     return (
-        rel == "packages/fuzzing/telemetry.py"
-        and hashlib.sha256(source.encode()).hexdigest() == _TELEMETRY_APPEND_SOURCE
+        hashlib.sha256(producer_ast.encode()).hexdigest() == _TELEMETRY_APPEND_MODULE_AST
         and hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
             == _TELEMETRY_APPEND_AST
         and hashlib.sha256((root / "core/atomic_fs/__init__.py").read_bytes()).hexdigest()
@@ -553,17 +560,81 @@ def test_allowlist_entries_match_exactly_one_site(write_census) -> None:
 
 
 
+def _pinned_telemetry_source_and_node():
+    root = repo_root()
+    rel = 'packages/fuzzing/telemetry.py'
+    source = (root / rel).read_text()
+    node = next(node for node, _why in _flagged_calls(source)
+                if hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
+                == _TELEMETRY_APPEND_AST)
+    return root, rel, source, node
+
+
+@_path_pytest.mark.parametrize('formatting', ['leading-comment', 'blank-lines', 'parentheses'])
+def test_adjudicated_append_does_not_need_refresh_for_identical_module_ast(formatting):
+    root, rel, source, _node = _pinned_telemetry_source_and_node()
+    if formatting == 'leading-comment':
+        changed = '# Owned harmless source comment\n' + source
+    elif formatting == 'blank-lines':
+        changed = source.replace('from core.atomic_fs import open_hardened_append',
+                                 '\n\nfrom core.atomic_fs import open_hardened_append')
+    else:
+        changed = source.replace('open_hardened_append(path),', '(open_hardened_append(path)),')
+    assert changed != source
+    # Bytes honor the Python encoding declaration; positions are not binding evidence.
+    assert ast.dump(ast.parse(changed.encode()), include_attributes=False) == ast.dump(ast.parse(source.encode()), include_attributes=False)
+    node = next(node for node, _why in _flagged_calls(changed)
+                if hashlib.sha256(ast.dump(node, include_attributes=False).encode()).hexdigest()
+                == _TELEMETRY_APPEND_AST)
+    assert _reviewed_hardened_append(rel, changed, node, root)
+
+
+@_path_pytest.mark.parametrize('suffix', [
+    '\nopen_hardened_append = unsafe_append\n', '\nopen = unsafe_open\n',
+    '\nopen("owned-extra", "a")\n', '\nEXTRA_BEHAVIOR = 1\n',
+])
+def test_whole_producer_binding_and_additional_code_still_need_review(suffix):
+    root, rel, source, node = _pinned_telemetry_source_and_node()
+    assert not _reviewed_hardened_append(rel, source + suffix, node, root)
+
+
+def test_append_site_dependency_and_encoding_boundaries_remain_strict(tmp_path):
+    root, rel, source, node = _pinned_telemetry_source_and_node()
+    wrong_node = ast.parse('open("owned", "a")').body[0].value
+    assert not _reviewed_hardened_append(rel, source, wrong_node, root)
+    assert not _reviewed_hardened_append(rel, '# coding: utf-16\n' + source, node, root)
+    assert not _reviewed_hardened_append(rel, source + '\ninvalid = (', node, root)
+    helper = tmp_path / 'core/atomic_fs/__init__.py'
+    helper.parent.mkdir(parents=True)
+    helper.write_bytes((root / 'core/atomic_fs/__init__.py').read_bytes() + b'\n# Opaque dependency changed\n')
+    assert not _reviewed_hardened_append(rel, source, node, tmp_path)
 
 
 
+def test_append_producer_docstring_data_still_requires_review():
+    root, rel, source, node = _pinned_telemetry_source_and_node()
+    changed = source.replace('"""', '"""Owned changed data\n', 1)
+    assert changed != source
+    assert not _reviewed_hardened_append(rel, changed, node, root)
 
 
-
-
-
-
-
-
+@_path_pytest.mark.parametrize('stage', ['parse', 'dependency-read'])
+def test_protected_append_adjudication_stops_propagate(monkeypatch, stage):
+    root, rel, source, node = _pinned_telemetry_source_and_node()
+    def stop(*args, **kwargs):
+        raise KeyboardInterrupt
+    with monkeypatch.context() as patch:
+        if stage == 'parse':
+            patch.setattr(ast, 'parse', stop)
+        else:
+            original = Path.read_bytes
+            def read(path):
+                if path == root / 'core/atomic_fs/__init__.py':
+                    raise KeyboardInterrupt
+                return original(path)
+            patch.setattr(Path, 'read_bytes', read)
+        with _path_pytest.raises(KeyboardInterrupt):
+            _reviewed_hardened_append(rel, source, node, root)
 
 
 
