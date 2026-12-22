@@ -634,6 +634,7 @@ class _FileFacts:
     # Authentic source body observations, admitted only with complete def bijection.
     python_owned_sites: set[tuple[str, int, tuple[str, ...]]] = field(default_factory=set)
     python_fn_defs: dict[str, list[_DefRecord]] = field(default_factory=dict)
+    python_private_defs: dict[str, _DefRecord] = field(default_factory=dict)
     # (def line, decorator chains) per decorated def.
     decorators: list[tuple[int, list[list[str]]]] = field(
         default_factory=list)
@@ -684,6 +685,7 @@ class _Assembler:
         #   modules_q:   dotted → file_path
         self.functions_q: dict[str, tuple[CallGraphNode, ...]] = {}
         self.python_functions_q: dict[str, tuple[CallGraphNode, ...]] = {}
+        self.python_mangled_nodes: set[str] = set()
         self.classes_q: dict[str, tuple[str, str]] = {}
         self.tables_q: dict[str, tuple[str, str]] = {}
         self.modules_q: dict[str, str] = {}
@@ -825,7 +827,7 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
         kind="module", file_path=path, name=MODULE_NODE_NAME,
         module=module, line=0,
     )
-    from core.inventory.call_graph import _normalise_python_definitions
+    from core.inventory.call_graph import _normalise_python_definitions, _normalise_python_private_methods
     canonical_defs = (_normalise_python_definitions(cg.get("python_definitions"))
                       if record.get("language") == "python" else None)
     facts = _FileFacts(
@@ -960,6 +962,25 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
         facts.classes[cname] = (
             methods, tuple(asm.str_list(cdef.get("bases"))),
         )
+
+    # Distinct source-authored mangled aliases: exact class observation plus
+    # raw inventory method/span. Never insert into legacy method/MRO tables.
+    private_rows = (_normalise_python_private_methods(cg.get("python_private_methods"))
+                    if record.get("language") == "python" else None)
+    for row in private_rows or ():
+        owners = [owner for owner in classes_raw if isinstance(owner, dict)
+                  and owner.get("name") == row["class"]
+                  and owner.get("line") == row["class_line"]
+                  and owner.get("nested") is False]
+        entry = facts.classes.get(row["class"])
+        if len(owners) != 1 or entry is None or entry[1]:
+            continue
+        matches = entry[0].get(row["raw"], ())
+        if (len(matches) != 1 or not matches[0].strict_span
+                or (matches[0].line, matches[0].end_line) != (row["line"], row["end"])):
+            continue
+        facts.python_private_defs[row["class"] + "." + row["name"]] = matches[0]
+        asm.python_mangled_nodes.add(matches[0].node.node_id)
 
     # Import table: absolute entries as written; relative quads
     # resolved against this file's package (the package IS the
@@ -1158,6 +1179,11 @@ def _register_exports(asm: _Assembler) -> None:
                 existing = asm.functions_q.get(q, ())
                 if rec.node not in existing:
                     asm.functions_q[q] = existing + (rec.node,)
+            for name, rec in facts.python_private_defs.items():
+                q = _qual(alias, name)
+                existing = asm.python_functions_q.get(q, ())
+                if rec.node not in existing:
+                    asm.python_functions_q[q] = existing + (rec.node,)
             for name, records in facts.python_fn_defs.items():
                 for rec in records:
                     if name != rec.bare_name and not rec.nested_in_function:
@@ -1297,6 +1323,8 @@ def _resolve_dotted(
 ) -> _Resolution:
     """Bind a fully-dotted name against the package tables."""
     fn_nodes = asm.functions_q.get(dotted)
+    if python_owned and fn_nodes and any(node.node_id in asm.python_mangled_nodes for node in fn_nodes):
+        return _Resolution(outcome="unresolved", reason=REASON_UNMATCHED_METHOD)
     if not fn_nodes and python_owned:
         fn_nodes = asm.python_functions_q.get(dotted)
     if fn_nodes:
@@ -1328,6 +1356,8 @@ def _resolve_dotted(
         cfacts = asm.facts_by_path.get(fpath)
         if cfacts is not None:
             nodes, inherited = _find_method(asm, cfacts, cname, method)
+            if (python_owned and any(node.node_id in asm.python_mangled_nodes for node in nodes)):
+                return _Resolution(outcome="unresolved", reason=REASON_UNMATCHED_METHOD)
             if nodes:
                 return _Resolution(
                     outcome="edges", nodes=nodes,
