@@ -234,5 +234,37 @@ def test_trigger_coverage_checks_event_ownership_not_physical_list_count(monkeyp
             test_registered_automated_cases_and_fixtures_are_covered_by_workflow_triggers()
 
 
+@pytest.mark.parametrize('event', ['pull_request', 'push'])
+@pytest.mark.parametrize('layout', ['quoted-flow', 'plain-flow', 'plain-block', 'shared-alias', 'quoted-keys', 'inline-events'])
+def test_event_paths_follow_yaml_values_not_literal_spelling(event, layout):
+    expected = ['core/**', '.github/**', '*.py']
+    if layout == 'quoted-flow':
+        events = "  pull_request:\n    paths: ['core/**', '.github/**', '*.py']\n  push:\n    paths: ['core/**', '.github/**', '*.py']\n"
+    elif layout == 'plain-flow':
+        events = "  pull_request:\n    paths: [core/**, .github/**, '*.py']\n  push:\n    paths: [core/**, .github/**, '*.py']\n"
+    elif layout == 'plain-block':
+        body = "    paths:\n      - core/**\n      - .github/**\n      - '*.py'\n"
+        events = '  pull_request:\n' + body + '  push:\n' + body
+    elif layout == 'shared-alias':
+        events = "  pull_request:\n    paths: &inputs ['core/**', '.github/**', '*.py']\n  push:\n    paths: *inputs\n"
+    elif layout == 'quoted-keys':
+        events = '  "pull_request":\n    "paths": ["core/**", ".github/**", "*.py"]\n  "push":\n    "paths": ["core/**", ".github/**", "*.py"]\n'
+    else:
+        text = 'on: {pull_request: {paths: ["core/**", ".github/**", "*.py"]}, push: {paths: ["core/**", ".github/**", "*.py"]}}\n'
+        assert _event_path_patterns(text, event) == expected
+        return
+    assert _event_path_patterns('on:\n' + events, event) == expected
 
 
+@pytest.mark.parametrize('text', [
+    'on: {push: {paths: []}}',
+    'on: {push: {paths: expression}}',
+    'on: {push: {paths: [{unsupported: mapping}]}}',
+    'on: {push: {paths: ["core/**"], paths: ["other/**"]}}',
+    'on: {push: {paths: ["core/**"]}, push: {paths: ["other/**"]}}',
+    'base: &base {paths: ["core/**"]}\non: {push: {<<: *base}}',
+    'on: {push: {paths: *missing}}',
+])
+def test_event_path_reader_refuses_ambiguous_or_nonliteral_lists(text):
+    with pytest.raises(AssertionError):
+        _event_path_patterns(text, 'push')
