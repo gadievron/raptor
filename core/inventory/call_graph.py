@@ -2255,6 +2255,8 @@ class _JsCallGraph:
                     nested=bool(self._class_stack) or bool(self._enclosing),
                 )
                 self.graph.classes.append(cdef)
+                saved_expression = self._expression_frame
+                self._expression_frame = False
                 self._class_stack.append(cdef)
                 # Pre-scan typed fields (TS) so a field used before its
                 # textual declaration still resolves (Tier 2).
