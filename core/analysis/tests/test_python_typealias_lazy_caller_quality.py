@@ -131,7 +131,8 @@ def test_eager_ordinary_neighbor_and_existing_header_refusal_are_preserved():
               '    type Alias = run()\n    run()\n    return Alias\n')
     raw, graph, edges = _build(source)
     assert raw['calls'] == [
-        {'line':2, 'chain':['run'], 'caller':'outer'},
+        {'line':2, 'chain':['run'], 'caller':'outer',
+         'python_eager_default_import':'worker.run'},
         {'line':3, 'chain':['run'], 'caller':'outer'},
         {'line':4, 'chain':['run'], 'caller':'outer'}]
     assert [(row['line'], row['import_target']) for row in raw['scoped_import_calls']] == [
