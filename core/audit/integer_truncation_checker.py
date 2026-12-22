@@ -291,7 +291,7 @@ def check_integer_truncation(
                         confidence = "medium"
                     else:
                         net_tainted = _is_network_tainted(
-                            source, wide_var)
+                            search_source[:primary_len], wide_var)
                         confidence = "high" if net_tainted else "medium"
                     line = (
                         0 if narrow_pos >= primary_len
