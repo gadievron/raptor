@@ -1,6 +1,6 @@
 {
   "_source": {
-    "fetched_at": "2026-12-16T01:43:52Z",
+    "fetched_at": "2026-12-22T13:10:39Z",
     "license": "Public Domain (US Government work)",
     "name": "CISA KEV",
     "provenance": "CISA Known Exploited Vulnerabilities Catalog. Public Domain; embedded verbatim.",
@@ -6461,6 +6461,13 @@
       "ransomware_use": false,
       "vendor": "Linux"
     },
+    "CVE-2022-0342": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Multiple Firewalls",
+      "ransomware_use": false,
+      "vendor": "Zyxel"
+    },
     "CVE-2022-0492": {
       "date_added": "2026-06-02",
       "kev": true,
@@ -6895,6 +6902,13 @@
       "ransomware_use": true,
       "vendor": "Veeam"
     },
+    "CVE-2022-26771": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Multiple Products",
+      "ransomware_use": false,
+      "vendor": "Apple"
+    },
     "CVE-2022-26871": {
       "date_added": "2022-03-31",
       "kev": true,
@@ -7041,6 +7055,13 @@
       "product": "Firewall",
       "ransomware_use": false,
       "vendor": "Sophos"
+    },
+    "CVE-2022-32793": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Multiple Products",
+      "ransomware_use": false,
+      "vendor": "Apple"
     },
     "CVE-2022-32893": {
       "date_added": "2022-08-18",
@@ -8358,6 +8379,13 @@
       "ransomware_use": false,
       "vendor": "Acronis"
     },
+    "CVE-2023-45648": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Tomcat",
+      "ransomware_use": false,
+      "vendor": "Apache"
+    },
     "CVE-2023-45727": {
       "date_added": "2024-12-03",
       "kev": true,
@@ -8841,6 +8869,13 @@
       "ransomware_use": true,
       "vendor": "Check Point"
     },
+    "CVE-2024-25608": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Portal and DXP",
+      "ransomware_use": false,
+      "vendor": "Liferay"
+    },
     "CVE-2024-26169": {
       "date_added": "2024-06-13",
       "kev": true,
@@ -8960,6 +8995,13 @@
       "ransomware_use": true,
       "vendor": "Microsoft"
     },
+    "CVE-2024-3157": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Chromium",
+      "ransomware_use": false,
+      "vendor": "Google"
+    },
     "CVE-2024-32113": {
       "date_added": "2024-08-07",
       "kev": true,
@@ -9043,6 +9085,13 @@
       "product": "ESXi",
       "ransomware_use": true,
       "vendor": "VMware"
+    },
+    "CVE-2024-37152": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Argo CD",
+      "ransomware_use": false,
+      "vendor": "Argo Project"
     },
     "CVE-2024-37383": {
       "date_added": "2024-10-24",
@@ -9134,6 +9183,13 @@
       "product": "Publisher",
       "ransomware_use": false,
       "vendor": "Microsoft"
+    },
+    "CVE-2024-38474": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "HTTP Server",
+      "ransomware_use": false,
+      "vendor": "Apache"
     },
     "CVE-2024-38475": {
       "date_added": "2025-05-01",
@@ -10213,6 +10269,13 @@
       "ransomware_use": true,
       "vendor": "Microsoft"
     },
+    "CVE-2025-29927": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Next.js",
+      "ransomware_use": false,
+      "vendor": "Vercel"
+    },
     "CVE-2025-30066": {
       "date_added": "2025-03-18",
       "kev": true,
@@ -10465,6 +10528,13 @@
       "ransomware_use": false,
       "vendor": "SonicWall"
     },
+    "CVE-2025-4123": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Grafana",
+      "ransomware_use": false,
+      "vendor": "Grafana"
+    },
     "CVE-2025-41244": {
       "date_added": "2025-10-30",
       "kev": true,
@@ -10535,6 +10605,13 @@
       "ransomware_use": false,
       "vendor": "Apple"
     },
+    "CVE-2025-4388": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Portal and DXP",
+      "ransomware_use": false,
+      "vendor": "Liferay"
+    },
     "CVE-2025-4427": {
       "date_added": "2025-05-19",
       "kev": true,
@@ -10549,12 +10626,26 @@
       "ransomware_use": false,
       "vendor": "Ivanti"
     },
+    "CVE-2025-4576": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Portal and DXP",
+      "ransomware_use": false,
+      "vendor": "Liferay"
+    },
     "CVE-2025-4632": {
       "date_added": "2025-05-22",
       "kev": true,
       "product": "MagicINFO 9 Server",
       "ransomware_use": false,
       "vendor": "Samsung"
+    },
+    "CVE-2025-46337": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "ADOdb",
+      "ransomware_use": false,
+      "vendor": "ADOdb"
     },
     "CVE-2025-47729": {
       "date_added": "2025-05-12",
@@ -10721,6 +10812,13 @@
       "date_added": "2025-10-24",
       "kev": true,
       "product": "Commerce and Magento",
+      "ransomware_use": false,
+      "vendor": "Adobe"
+    },
+    "CVE-2025-54249": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Experience Manager",
       "ransomware_use": false,
       "vendor": "Adobe"
     },
@@ -11277,6 +11375,13 @@
       "ransomware_use": false,
       "vendor": "WordPress"
     },
+    "CVE-2026-120017": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "NetWeaver AS ABAP and ABAP Platform",
+      "ransomware_use": false,
+      "vendor": "SAP"
+    },
     "CVE-2026-120705": {
       "date_added": "2026-11-27",
       "kev": true,
@@ -11368,6 +11473,13 @@
       "ransomware_use": false,
       "vendor": "Apache"
     },
+    "CVE-2026-131524": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Secure Firewall Adaptive Security Appliance (ASA) Software and Secure Firewall Threat Defense (FTD) Software",
+      "ransomware_use": false,
+      "vendor": "Cisco"
+    },
     "CVE-2026-131530": {
       "date_added": "2026-12-09",
       "kev": true,
@@ -11395,6 +11507,13 @@
       "product": "Web Experimentation",
       "ransomware_use": false,
       "vendor": "Optimizely"
+    },
+    "CVE-2026-133146": {
+      "date_added": "2026-12-17",
+      "kev": true,
+      "product": "PingAM",
+      "ransomware_use": false,
+      "vendor": "Ping Identity"
     },
     "CVE-2026-133275": {
       "date_added": "2026-11-25",
@@ -11494,6 +11613,13 @@
       "ransomware_use": false,
       "vendor": "ONLYOFFICE"
     },
+    "CVE-2026-142383": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "FortiWeb",
+      "ransomware_use": false,
+      "vendor": "Fortinet"
+    },
     "CVE-2026-142748": {
       "date_added": "2026-12-09",
       "kev": true,
@@ -11515,6 +11641,13 @@
       "ransomware_use": false,
       "vendor": "Microsoft"
     },
+    "CVE-2026-145705": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Windows",
+      "ransomware_use": false,
+      "vendor": "Microsoft"
+    },
     "CVE-2026-145717": {
       "date_added": "2026-12-09",
       "kev": true,
@@ -11522,12 +11655,68 @@
       "ransomware_use": false,
       "vendor": "F5"
     },
+    "CVE-2026-146857": {
+      "date_added": "2026-12-18",
+      "kev": true,
+      "product": "MiCollab",
+      "ransomware_use": false,
+      "vendor": "Mitel"
+    },
+    "CVE-2026-146859": {
+      "date_added": "2026-12-18",
+      "kev": true,
+      "product": "MiCollab",
+      "ransomware_use": false,
+      "vendor": "Mitel"
+    },
+    "CVE-2026-146868": {
+      "date_added": "2026-12-18",
+      "kev": true,
+      "product": "MiCollab and MiVoice",
+      "ransomware_use": false,
+      "vendor": "Mitel"
+    },
+    "CVE-2026-146879": {
+      "date_added": "2026-12-18",
+      "kev": true,
+      "product": "MiCollab",
+      "ransomware_use": false,
+      "vendor": "Mitel"
+    },
+    "CVE-2026-146888": {
+      "date_added": "2026-12-18",
+      "kev": true,
+      "product": "MiCollab",
+      "ransomware_use": false,
+      "vendor": "Mitel"
+    },
     "CVE-2026-147577": {
       "date_added": "2026-12-10",
       "kev": true,
       "product": "FortiAnalyzer and FortiManager",
       "ransomware_use": false,
       "vendor": "Fortinet"
+    },
+    "CVE-2026-151754": {
+      "date_added": "2026-12-17",
+      "kev": true,
+      "product": "Email Security Gateway (ESG)",
+      "ransomware_use": false,
+      "vendor": "Barracuda Networks"
+    },
+    "CVE-2026-152070": {
+      "date_added": "2026-12-18",
+      "kev": true,
+      "product": "Acronis Backup",
+      "ransomware_use": false,
+      "vendor": "Acronis"
+    },
+    "CVE-2026-152079": {
+      "date_added": "2026-12-18",
+      "kev": true,
+      "product": "Acronis Backup",
+      "ransomware_use": false,
+      "vendor": "Acronis"
     },
     "CVE-2026-15409": {
       "date_added": "2026-07-14",
@@ -11542,6 +11731,34 @@
       "product": "SMA1000 Appliances",
       "ransomware_use": true,
       "vendor": "SonicWall"
+    },
+    "CVE-2026-154269": {
+      "date_added": "2026-12-17",
+      "kev": true,
+      "product": "Core",
+      "ransomware_use": false,
+      "vendor": "Drupal"
+    },
+    "CVE-2026-155111": {
+      "date_added": "2026-12-18",
+      "kev": true,
+      "product": "MiCollab",
+      "ransomware_use": false,
+      "vendor": "Mitel"
+    },
+    "CVE-2026-155112": {
+      "date_added": "2026-12-18",
+      "kev": true,
+      "product": "MiCollab",
+      "ransomware_use": false,
+      "vendor": "Mitel"
+    },
+    "CVE-2026-155117": {
+      "date_added": "2026-12-18",
+      "kev": true,
+      "product": "MiCollab",
+      "ransomware_use": false,
+      "vendor": "Mitel"
     },
     "CVE-2026-1603": {
       "date_added": "2026-03-09",
@@ -12047,6 +12264,13 @@
       "ransomware_use": false,
       "vendor": "Microsoft"
     },
+    "CVE-2026-41225": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "BIG-IP",
+      "ransomware_use": false,
+      "vendor": "F5"
+    },
     "CVE-2026-41709": {
       "date_added": "2026-10-28",
       "kev": true,
@@ -12306,6 +12530,20 @@
       "ransomware_use": false,
       "vendor": "Balbooa"
     },
+    "CVE-2026-58072": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Service Provider Console",
+      "ransomware_use": false,
+      "vendor": "Veeam"
+    },
+    "CVE-2026-58073": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "Service Provider Console",
+      "ransomware_use": false,
+      "vendor": "Veeam"
+    },
     "CVE-2026-58644": {
       "date_added": "2026-07-16",
       "kev": true,
@@ -12523,20 +12761,6 @@
       "ransomware_use": false,
       "vendor": "Cisco"
     },
-    "CVE-2026-80325": {
-      "date_added": "2026-12-04",
-      "kev": true,
-      "product": "PingIDM",
-      "ransomware_use": false,
-      "vendor": "Ping Identity"
-    },
-    "CVE-2026-80326": {
-      "date_added": "2026-12-04",
-      "kev": true,
-      "product": "PingIDM",
-      "ransomware_use": false,
-      "vendor": "Ping Identity"
-    },
     "CVE-2026-8037": {
       "date_added": "2026-08-07",
       "kev": true,
@@ -12648,6 +12872,13 @@
       "product": "N-central",
       "ransomware_use": false,
       "vendor": "N-able"
+    },
+    "CVE-2026-86934": {
+      "date_added": "2026-12-16",
+      "kev": true,
+      "product": "FileMaker Server",
+      "ransomware_use": false,
+      "vendor": "Claris"
     },
     "CVE-2026-86950": {
       "date_added": "2026-09-29",
