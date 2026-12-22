@@ -68,7 +68,7 @@ class _JavaChar(str):
 
 
 def _fold_basic_escaped_literal(node, quote: str) -> Any:
-    """Only the eight single-letter/symbol Java escapes; no preprocessing.
+    """Closed basic and octal Java escapes; no Unicode preprocessing.
 
     This scanner consumes source spelling once. It never interprets decoded
     backslashes again, and intentionally refuses every raw Unicode-escape
@@ -90,9 +90,21 @@ def _fold_basic_escaped_literal(node, quote: str) -> Any:
             return _REFUSE
         if ch == "\\":
             i += 1
-            if i == len(body) or body[i] not in escapes:
+            if i == len(body):
                 return _REFUSE
-            ch = escapes[body[i]]
+            if "0" <= body[i] <= "7":
+                # Java allows a third octal digit only after 0..3.
+                # Consume source digits once; decoded backslashes stay data.
+                start = i
+                limit = 3 if body[i] <= "3" else 2
+                while (i + 1 < len(body) and i + 1 - start < limit
+                       and "0" <= body[i + 1] <= "7"):
+                    i += 1
+                ch = chr(int(body[start:i + 1], 8))
+            elif body[i] in escapes:
+                ch = escapes[body[i]]
+            else:
+                return _REFUSE
         result.append(ch)
         i += 1
     value = "".join(result)

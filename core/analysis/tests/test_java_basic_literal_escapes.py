@@ -87,7 +87,7 @@ def test_actual_expression_composition(expression, expected):
     r"'\n' + '\t'", r"'\n' + 1", r"1 + '\n'",
     r'"\n".charAt(-1)', r'"\n".charAt(1)',
     r'"\n".length() + 2147483647',
-    r'"\0"', r'"\141"', r"'\141'", r'"\u0061"', r"'\u0061'",
+    r'"\u0061"', r"'\u0061'",
     r'"\\u0061"', '"""\nhello\\n\n"""',
 ])
 def test_unsupported_neighbors_remain_refused(expression):
@@ -133,3 +133,12 @@ def test_partial_diagnostic_pins_refuse(monkeypatch):
     monkeypatch.setenv(_PIN_NAMES[0], str(Path(__file__).resolve().parents[3]))
     with pytest.raises(AssertionError, match='partial or empty'):
         _assert_original_origins()
+
+
+@pytest.mark.parametrize('expression,expected,is_char', [
+    (r'"\0"', '\0', False), (r'"\141"', 'a', False), (r"'\141'", 'a', True),
+])
+def test_octal_literal_capability_transition(expression, expected, is_char):
+    value = _fold(expression)
+    assert type(value) is (folder._JavaChar if is_char else str)
+    assert value == expected

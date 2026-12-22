@@ -126,7 +126,7 @@ def test_original_constant_name_seam_preserves_string_units(left, right, expecte
     '"x".equalsIgnoreCase("X")',
     '"x" == "x"', '"x" != "y"',
     '"😀".substring(0, 2) == "😀"',
-    r'"\u0061".equals("a")', r'"\141".equals("a")',
+    r'"\u0061".equals("a")',
 ])
 def test_unknown_boxed_char_type_arity_reference_and_unsupported_method_refusals(expression):
     assert _fold(expression) is folder.REFUSE
@@ -197,3 +197,7 @@ def test_partial_diagnostic_pins_refuse(monkeypatch):
     monkeypatch.setenv(_PIN_NAMES[0], str(Path(__file__).resolve().parents[3]))
     with pytest.raises(AssertionError, match='partial or empty'):
         _assert_original_origins()
+
+
+def test_octal_literal_string_equality_capability_transition():
+    assert _fold(r'"\141".equals("a")') is True
