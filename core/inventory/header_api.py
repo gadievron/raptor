@@ -184,6 +184,20 @@ def scan_public_api(
     if not target.is_dir():
         return frozenset()
 
+    if include_dirs is not None:
+        scoped_dirs = []
+        for directory in include_dirs:
+            if not directory or "\0" in directory:
+                continue
+            lexical = Path(directory)
+            if lexical.is_absolute() or ".." in lexical.parts:
+                continue
+            normalized = str(lexical)
+            # Keep the existing root-marker policy. Only non-root relative
+            # directories gain their lexical separator/dot aliases here.
+            scoped_dirs.append(directory if normalized == "." else normalized)
+        include_dirs = scoped_dirs
+
     names: set[str] = set()
     headers_scanned = 0
 
