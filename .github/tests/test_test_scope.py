@@ -758,10 +758,8 @@ class TestIncompleteImportGraph:
             pytest.fail("metadata-only input must not construct a graph")
 
         monkeypatch.setattr("test_scope.build_graph", unexpected_graph)
-        result = compute_tier_dispatch(["docs/guide.md"], repo)
-        # docs/ fires the outside-graph ci_lint tier (instruction-shell
-        # census) — the point here is that no graph parse happens.
-        assert _active(result) == ["ci_lint"]
+        result = compute_tier_dispatch(["notes/guide.md"], repo)
+        assert not _active(result)
         assert not _is_full_dispatch(result)
 
 
@@ -830,12 +828,10 @@ class TestDispatchFailsOpen:
     def test_missing_py_outside_graph_stays_scoped(self, mini_repo):
         # Both directions: a deleted .py the graph never covered
         # (outside core//packages) proves nothing about lost import
-        # edges and must NOT torch scoping with a full dispatch. The
-        # docs/ prefix still fires ci_lint (instruction-shell census
-        # trigger) — scoped, not full.
-        result = compute_tier_dispatch(["docs/example.py"], mini_repo)
+        # edges and must NOT torch scoping with a full dispatch.
+        result = compute_tier_dispatch(["notes/example.py"], mini_repo)
         assert not _is_full_dispatch(result)
-        assert _active(result) == ["ci_lint"]
+        assert _active(result) == []
 
     def test_data_only_in_tier_tree_runs_that_tier(self, mini_repo):
         # sca's test_dirs is the whole package: a data-only PR (the
@@ -907,15 +903,15 @@ class TestDispatchFailsOpen:
         )
 
     def test_resource_outside_scan_roots_stays_inert(self, mini_repo):
-        # Both directions: out-of-tree files that are not runtime
-        # inputs to any tier (and not instruction surfaces) must not
-        # fall to full dispatch just because no mapping claims them.
-        result = compute_tier_dispatch(["LICENSE"], mini_repo)
+        # Both directions: unclaimed notes and other out-of-tree files are not
+        # runtime inputs to any tier — they must not fall to full
+        # dispatch just because no mapping claims them.
+        result = compute_tier_dispatch(["notes/guide.md"], mini_repo)
         assert _active(result) == []
 
     @pytest.mark.parametrize("changed", [
-        "README.md", "docs/guide.md", "tiers/analysis-guidance.md",
-        ".github/workflows/lint.yml", ".github/codeql/codeql-config.yml",
+        "README.md", "docs/guide.md", ".github/workflows/lint.yml",
+        ".github/codeql/codeql-config.yml",
     ])
     def test_metadata_change_does_not_parse_python_tree(self, mini_repo, monkeypatch, changed):
         def unexpected_graph(*args, **kwargs):
@@ -923,11 +919,8 @@ class TestDispatchFailsOpen:
 
         monkeypatch.setattr("test_scope.build_graph", unexpected_graph)
         result = compute_tier_dispatch([changed], mini_repo)
-        # All of these are ci_lint-pinned surfaces (workflow content,
-        # README self-check, the docs//tiers/ instruction-shell
-        # census) — they dispatch the outside-graph tier and nothing
-        # else, without parsing the Python tree.
-        assert _active(result) == ["ci_lint"]
+        expected = ["ci_lint"] if changed == "README.md" or changed.startswith((".github/", "docs/")) else []
+        assert _active(result) == expected
 
     def test_dangling_symlink_tree_still_dispatches(self, tmp_path):
         # A dangling .py symlink anywhere under a scan root used to

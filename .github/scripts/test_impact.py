@@ -436,7 +436,9 @@ def main() -> int:
         changed_py.update(all_py)
 
     # Compute closure.
-    closure = transitive_dependents(changed_py, reverse_graph)
+    # Missing edges in an incomplete graph cannot establish irrelevance.
+    closure = (set(all_py) if parse_failures
+               else transitive_dependents(changed_py, reverse_graph))
 
     # Outside-graph tiers: prompt_audit and ci_lint have trigger_files
     # or extra_triggers that the import graph can't see.
@@ -532,6 +534,7 @@ def main() -> int:
             "changed_files": sorted(str(f) for f in changed_py) + changed_non_py,
             "graph_build_seconds": round(graph_time, 2),
             "graph_cache": cache_status,
+            "graph_parse_failures": parse_failures,
             "total_python_files": total_files,
             "closure_size": len(closure),
             "slow_excluded": len(slow_files),
@@ -590,6 +593,8 @@ def main() -> int:
     # Text output.
     print(f"Graph: {total_files} Python files, built in {graph_time:.1f}s"
           f" ({parse_failures} parse failures, cache {cache_status})")
+    if parse_failures:
+        print("Incomplete graph: retaining all discovered candidate tests.")
     print(f"Changed: {len(changed_py)} Python files"
           + (f", {len(changed_non_py)} non-Python" if changed_non_py else ""))
     print(f"Closure: {len(closure)} files "

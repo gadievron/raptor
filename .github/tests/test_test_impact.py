@@ -479,6 +479,28 @@ def test_resource_fallback_is_reported_as_conservative(tmp_path, monkeypatch, ca
 
 
 
+@pytest.mark.parametrize('broken', [None, 'core/example/bridge.py', 'core/example/tests/test_driver.py'],
+                         ids=['complete', 'intermediate-parse-error', 'consumer-parse-error'])
+def test_impact_incomplete_graph_retains_candidate_tests_fresh_and_cached(tmp_path, monkeypatch, capsys, broken):
+    sources = {
+        'core/example/model.py': 'VALUE = 1\n',
+        'core/example/bridge.py': 'from core.example import model\n',
+        'core/example/tests/test_driver.py': 'from core.example import bridge\n',
+        'core/other/tests/test_unrelated.py': 'def test_unrelated(): pass\n',
+    }
+    for name, text in sources.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('def broken(:\n' if name == broken else text)
+    monkeypatch.setattr(test_impact, '_cache_path', lambda repo: tmp_path / 'graph.json')
+    expected = ['core/example/tests/test_driver.py']
+    if broken:
+        expected.append('core/other/tests/test_unrelated.py')
+    for status in ('miss', 'hit'):
+        result = _impact_json(tmp_path, monkeypatch, capsys, ['core/example/model.py'])
+        assert result['graph_cache'] == status
+        assert result['affected_tests'] == expected
+        assert result.get('graph_parse_failures', 0) == int(broken is not None)
 
 
 
