@@ -1114,12 +1114,13 @@ def _fold_xfile_call(node: Node, ext) -> Any:
                                     ext.allow_taint_free)
 
 
-# String pure functions computed on folded-constant receivers. Each is
-# total on its checked domain, side-effect free, and locale-independent
-# as restricted below. Finite allowlist of twenty-two modelled method names.
+# String value models computed on folded-constant receivers. Models are
+# total on their checked domains and locale-independent as restricted below.
+# Intern models content only, never pool effects or reference identity.
+# Finite allowlist of twenty-four modelled method names.
 _PURE_STRING_METHODS = frozenset({
     "charAt", "length", "substring", "toLowerCase", "toUpperCase",
-    "trim", "concat", "isEmpty", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace", "repeat", "codePointAt", "codePointBefore", "codePointCount", "offsetByCodePoints",
+    "trim", "concat", "isEmpty", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace", "repeat", "codePointAt", "codePointBefore", "codePointCount", "offsetByCodePoints", "toString", "intern",
 })
 
 
@@ -1128,13 +1129,14 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
           config_resolver=None, conduit_resolver=None, ext=None) -> Any:
     """Fold the pure-function allowlist on a receiver that itself
     folds: ``charAt``/``length`` (the original pair), plus
-    ``substring``/``toLowerCase``/``toUpperCase``/``trim``/``concat``/``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``/``repeat``/``codePointAt``/``codePointBefore``/``codePointCount``/``offsetByCodePoints``
+    ``substring``/``toLowerCase``/``toUpperCase``/``trim``/``concat``/``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``/``repeat``/``codePointAt``/``codePointBefore``/``codePointCount``/``offsetByCodePoints``/``toString``/``intern``
     (zero-arg case variants only — the Locale-taking overloads refuse)
     and static ``String.valueOf`` on an already-folded value. A
     TAINT_FREE receiver stays TAINT_FREE through the value-erasing
-    string ops except ``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``/``repeat``/``codePointAt``/``codePointBefore``/``codePointCount``/``offsetByCodePoints``, which require concrete Strings; every
-    argument must still fold to a constant. Every other call refuses
-    as before."""
+    string ops except ``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``/``repeat``/``codePointAt``/``codePointBefore``/``codePointCount``/``offsetByCodePoints``/``toString``/``intern``, which require concrete Strings; every
+    argument must still fold to a constant. ``toString`` and ``intern``
+    require a concrete String and preserve content only; no pool effects or
+    reference comparisons are inferred. Every other call refuses as before."""
     name_node = node.child_by_field_name("name")
     obj = node.child_by_field_name("object")
     if name_node is None or obj is None:
@@ -1167,7 +1169,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         args = [a for a in args if a.type not in {"line_comment", "block_comment"}]
         if len(args) != (1 if method in ("codePointAt", "codePointBefore") else 2):
             return _REFUSE
-    if method in ("isEmpty", "hashCode"):
+    if method in ("isEmpty", "hashCode", "toString", "intern"):
         if node.has_error or args_node is None or args_node.has_error or any(
                 a.type not in {"line_comment", "block_comment"} for a in args):
             return _REFUSE
@@ -1201,6 +1203,14 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Keep String.valueOf(char) and String + char on their separate paths.
     if method == "concat" and any(isinstance(a, _JavaChar) for a in folded_args):
         return _REFUSE
+    if method in ("toString", "intern"):
+        # Only known String content is preserved. No Object formatting,
+        # abstract-value propagation, pool mutation or reference proof.
+        if type(receiver) is not str or len(receiver) > 4096:
+            return _REFUSE
+        if sum(2 if ord(char) > 0xFFFF else 1 for char in receiver) > 4096:
+            return _REFUSE
+        return receiver
     if method in ("codePointAt", "codePointBefore", "codePointCount", "offsetByCodePoints"):
         # Code-point traversal is concrete-only. Never turn abstract scalar
         # arguments into a clean result via generic TAINT_FREE propagation.
