@@ -40,10 +40,7 @@ def _checkout():
 
 
 def report_python():
-    body = step('Assemble self-bump PR report')
-    match = re.search(r"          python3 - <<'PYTHON'\n(.*?)          PYTHON\n", body, re.S)
-    assert match is not None
-    return dedent(match[1])
+    return REPORT.read_text()
 
 
 def generate(tmp_path, monkeypatch, *, applied=True, patch=None, excluded=''):
@@ -65,7 +62,7 @@ def generate(tmp_path, monkeypatch, *, applied=True, patch=None, excluded=''):
     # Execute only the literal stdlib report body, never the shell/Git/SCA steps.
     script = tmp_path / 'owned-pr-report.py'
     script.write_text(report_python())
-    runpy.run_path(str(script))
+    runpy.run_path(str(script), run_name='__main__')
     return (tmp_path / 'pr-body.md').read_text()
 
 
@@ -123,7 +120,7 @@ def test_missing_phase_artifact_refuses_to_publish_partial_report(tmp_path, monk
     (tmp_path / 'pr-body.md').unlink()
     (tmp_path / missing).unlink()
     with pytest.raises(FileNotFoundError):
-        runpy.run_path(str(tmp_path / 'owned-pr-report.py'))
+        runpy.run_path(str(tmp_path / 'owned-pr-report.py'), run_name='__main__')
     assert not (tmp_path / 'pr-body.md').exists()
 
 
@@ -203,3 +200,57 @@ def test_owned_self_bump_report_fields_keep_phase_and_token_roles(tmp_path, monk
             verify()
 
 
+@pytest.mark.parametrize('state', ['success', 'git-failure', 'missing-artifact'])
+def test_actual_report_step_runs_standalone_helper_with_owned_artifacts(tmp_path, state):
+    import json
+    import os
+    import shlex
+    import shutil
+    import subprocess
+    import sys
+    repo = tmp_path / 'repo'
+    scripts = repo / '.github/scripts'
+    scripts.mkdir(parents=True)
+    code = REPORT.read_bytes()
+    (scripts / REPORT.name).write_bytes(code)
+    runtime = tmp_path / 'runtime'
+    runtime.mkdir()
+    hardening = runtime / 'hardening report.md'
+    if state != 'missing-artifact':
+        hardening.write_text('Owned hardening report')
+    (runtime / 'bump-proposals.md').write_text('Owned proposals')
+    (runtime / 'excluded-workflows.txt').write_text('')
+    tools = tmp_path / 'tools'
+    tools.mkdir()
+    python3 = tools / 'python3'
+    python3.write_text('#!/bin/sh\nexec ' + shlex.quote(sys.executable) + ' "$@"\n')
+    python3.chmod(0o700)
+    log = tmp_path / 'git.json'
+    git = tools / 'git'
+    git.write_text(f'#!{sys.executable} -IB\n' +
+                  'import json,os,sys\nfrom pathlib import Path\n' +
+                  'assert sys.argv[1:] == ["diff", "--no-ext-diff", "--binary"]\n' +
+                  'Path(os.environ["OWNED_GIT_LOG"]).write_text(json.dumps(sys.argv[1:]))\n' +
+                  'status = int(os.environ["OWNED_GIT_STATUS"])\n' +
+                  'if not status: sys.stdout.write("-owned-old\\n+owned-new\\n")\n' +
+                  'sys.exit(status)\n')
+    git.chmod(0o700)
+    bash = shutil.which('bash')
+    assert bash is not None, 'bash is required to exercise the workflow shell'
+    result = subprocess.run(
+        [bash, '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', step('phase_report')['run']],
+        cwd=repo, env=dict(os.environ, PATH=str(tools) + os.pathsep + os.defpath,
+                           RUNNER_TEMP=str(runtime), HARDEN_REPORT=str(hardening), HARDEN_PATCH_APPLIED='true',
+                           OWNED_GIT_LOG=str(log), OWNED_GIT_STATUS='27' if state == 'git-failure' else '0'),
+        capture_output=True, text=True, timeout=5,
+    )
+    assert json.loads(log.read_text()) == ['diff', '--no-ext-diff', '--binary']
+    if state == 'success':
+        assert result.returncode == 0, result.stdout + result.stderr
+        report = (runtime / 'pr-body.md').read_text()
+        assert 'Owned hardening report' in report and 'Owned proposals' in report
+        assert '-owned-old\n+owned-new' in report
+        assert 'does not establish functional or native compatibility' in report
+    else:
+        assert result.returncode == (27 if state == 'git-failure' else 1), result.stdout + result.stderr
+        assert not (runtime / 'pr-body.md').exists()
