@@ -128,3 +128,46 @@ def test_original_generation2_artifact_rebuilds_once_then_generation3_reuses(tmp
     assert path.read_bytes() == original_bytes
     assert path.stat().st_mtime_ns == original_stat.st_mtime_ns
     assert path.stat().st_size == original_stat.st_size
+
+
+@pytest.mark.parametrize("allow_unreachable", [False, True])
+def test_original_generation2_artifact_rebuilds_once_then_generation3_reuses(tmp_path, monkeypatch, allow_unreachable):
+    target = tmp_path / "target"
+    target.mkdir()
+    path = target / "sample.js"
+    source = "import {run} from 'dep';\nfunction caller(run) { run(); }\n"
+    path.write_text(source)
+    original_bytes = path.read_bytes()
+    original_stat = path.stat()
+    output = tmp_path / "inventory"
+    assert builder._EXTRACTOR_GENERATION == "source-identities-3"
+    # Genuine prior-generation checklist: the ORIGINAL builder/parser/writer
+    # emits it under only the historical semantic-generation constant.
+    # Do not fabricate a prior graph, alter optional facts, or substitute IO.
+    with monkeypatch.context() as prior:
+        prior.setattr(builder, "_EXTRACTOR_GENERATION", "source-identities-2")
+        previous = _build(target, output, allow_unreachable)
+        assert previous["parse_fingerprint"].endswith("|extractor=source-identities-2")
+        assert read_checklist(output)["parse_fingerprint"] == previous["parse_fingerprint"]
+    actual_extract = builder.extract_items
+    parsed = []
+    def counted_extract(*args, **kwargs):
+        parsed.append(args[0])
+        return actual_extract(*args, **kwargs)
+    monkeypatch.setattr(builder, "extract_items", counted_extract)
+    refreshed = _build(target, output, allow_unreachable)
+    assert parsed == [str(path)]
+    assert refreshed["parse_fingerprint"].endswith("|extractor=source-identities-3")
+    assert refreshed["parse_fingerprint"] != previous["parse_fingerprint"]
+    before_file, = previous["files"]
+    after_file, = refreshed["files"]
+    assert after_file["sha256"] == before_file["sha256"]
+    assert after_file["call_graph"] == before_file["call_graph"]
+    parsed.clear()
+    reused = _build(target, output, allow_unreachable)
+    assert parsed == []
+    assert reused["parse_fingerprint"] == refreshed["parse_fingerprint"]
+    assert reused["files"][0]["call_graph"] == after_file["call_graph"]
+    assert path.read_bytes() == original_bytes
+    assert path.stat().st_mtime_ns == original_stat.st_mtime_ns
+    assert path.stat().st_size == original_stat.st_size
