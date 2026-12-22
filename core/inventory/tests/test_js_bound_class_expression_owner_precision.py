@@ -176,7 +176,7 @@ def test_serialized_owner_facts_use_new_manual_generation():
               and isinstance(n.value, ast.Constant)]
     uses = [n for n in ast.walk(tree) if isinstance(n, ast.Name)
             and isinstance(n.ctx, ast.Load) and n.id == '_EXTRACTOR_GENERATION']
-    assert values == ['source-identities-48']
+    assert values == ['source-identities-49']
     assert uses
 
 
