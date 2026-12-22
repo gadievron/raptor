@@ -5977,8 +5977,6 @@ class _CSharpCallGraph:
         if var_decl_node is None:
             return out
         tn = self._type_name(var_decl_node.child_by_field_name("type"))  # type: ignore[arg-type]
-        if not tn:
-            return out
         for c in var_decl_node.children:
             if c.type != self._VAR_DECLARATOR:
                 continue
