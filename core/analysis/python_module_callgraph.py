@@ -2394,6 +2394,119 @@ def _comprehension_shadowed_calls(tree: ast.AST) -> set[int]:
     return blocked
 
 
+def _class_body_shadowed_calls(tree):
+    """Negative-only, source-ordered roots for ordinary class namespaces.
+
+    A declaration establishes class ownership, never a positive callee.
+    Later unknown effects cannot prove the module declaration: retain a
+    root-specific refusal until a direct unconditional deletion removes it.
+    Unsupported class headers and redirected namespaces establish no facts.
+    """
+    blocked = set()
+
+    def target_names(target):
+        names = set()
+        pending = [target]
+        while pending:
+            item = pending.pop()
+            if isinstance(item, ast.Name):
+                names.add(item.id)
+            elif isinstance(item, (ast.Tuple, ast.List)):
+                pending.extend(item.elts)
+            elif isinstance(item, ast.Starred):
+                pending.append(item.value)
+        return names
+
+    def redirected(body):
+        pending = list(body)
+        while pending:
+            node = pending.pop()
+            if isinstance(node, (ast.Global, ast.Nonlocal)):
+                return True
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                     ast.ClassDef, ast.Lambda)):
+                pending.extend(ast.iter_child_nodes(node))
+        return False
+
+    # The readonly flag carries existing uncertain roots through compound
+    # statements without promoting branch-local declarations or deletions.
+    pending = [("visit", tree, None, False)]
+    while pending:
+        action, node, roots, readonly = pending.pop()
+        if action in ("bind", "delete"):
+            if roots is not None and not readonly:
+                if action == "bind":
+                    roots.update(node)
+                else:
+                    roots.difference_update(node)
+            continue
+        if isinstance(node, ast.ClassDef):
+            own = (set() if not (node.bases or node.keywords or node.decorator_list
+                                  or getattr(node, "type_params", ())
+                                  or redirected(node.body)) else None)
+            pending.append(("bind", {node.name}, roots, readonly))
+            pending.extend(("visit", child, own, False) for child in reversed(node.body))
+            pending.extend(("visit", expression, roots, readonly) for expression in
+                           reversed(tuple(_definition_header_expressions(node))))
+            continue
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            if not isinstance(node, ast.Lambda):
+                pending.append(("bind", {node.name}, roots, readonly))
+            body = [node.body] if isinstance(node, ast.Lambda) else node.body
+            pending.extend(("visit", child, None, False) for child in reversed(body))
+            pending.extend(("visit", expression, roots, readonly) for expression in
+                           reversed(tuple(_definition_header_expressions(node))))
+            continue
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            inner = []
+            for index, generator in enumerate(node.generators):
+                if index:
+                    inner.append(generator.iter)
+                inner.append(generator.target)
+                inner.extend(generator.ifs)
+            inner.extend((node.key, node.value) if isinstance(node, ast.DictComp)
+                         else (node.elt,))
+            pending.extend(("visit", child, None, False) for child in reversed(inner))
+            pending.append(("visit", node.generators[0].iter, roots, readonly))
+            continue
+        if roots is not None:
+            if isinstance(node, ast.Call):
+                chain = _attribute_chain(node.func)
+                if chain is not None and chain[0] in roots:
+                    blocked.add(id(node))
+            if isinstance(node, ast.Assign):
+                names = set()
+                for target in node.targets:
+                    names.update(target_names(target))
+                pending.append(("bind", names, roots, readonly))
+            elif isinstance(node, ast.AnnAssign):
+                if node.value is not None:
+                    pending.append(("bind", target_names(node.target), roots, readonly))
+                # Annotations are deferred and do not establish eager calls.
+                children = [node.target] + ([node.value] if node.value is not None else [])
+                pending.extend(("visit", child, roots, readonly) for child in reversed(children))
+                continue
+            elif isinstance(node, ast.Delete):
+                names = set()
+                for target in node.targets:
+                    names.update(target_names(target))
+                pending.append(("delete", names, roots, readonly))
+            elif isinstance(node, ast.TypeAlias):
+                # Alias value/type parameters use their own deferred frame.
+                pending.extend(("visit", child, None, False) for child in
+                               reversed(tuple(ast.iter_child_nodes(node))))
+                continue
+            elif isinstance(node, (ast.Import, ast.ImportFrom, ast.AugAssign,
+                                   ast.NamedExpr)):
+                # No new import/value/type-alias binder is introduced.
+                readonly = True
+            elif isinstance(node, ast.stmt) and not isinstance(node, (ast.Expr, ast.Pass)):
+                readonly = True
+        pending.extend(("visit", child, roots, readonly) for child in
+                       reversed(tuple(ast.iter_child_nodes(node))))
+    return blocked
+
+
 def _lambda_body_callers(tree, function_records):
     """Exact AST-body ownership for lambda calls; no new public nodes.
 
@@ -2784,9 +2897,11 @@ def build_python_module_callgraph(
     # module-import-time state, so the sound graph reaches both.
     lambda_callers = _lambda_body_callers(tree, fn_records)
     comprehension_shadowed = _comprehension_shadowed_calls(tree)
+    class_body_shadowed = _class_body_shadowed_calls(tree)
     nonlambda_records = [fr for fr in fn_records if not isinstance(fr.ast_node, ast.Lambda)]
     for call, chain in _module_level_calls(tree, nonlambda_records):
-        if id(call) in lambda_callers or id(call) in comprehension_shadowed:
+        if (id(call) in lambda_callers or id(call) in comprehension_shadowed
+                or id(call) in class_body_shadowed):
             continue
         callee = _resolve_callee(chain, None, by_name, class_methods)
         if callee is not None:
@@ -2798,7 +2913,7 @@ def build_python_module_callgraph(
     # fans out across variants, same as above.
     all_calls = _collect_calls(tree)
     for call, chain in all_calls:
-        if id(call) in comprehension_shadowed:
+        if id(call) in comprehension_shadowed or id(call) in class_body_shadowed:
             continue
         caller_record = _enclosing_function_chain(call, fn_records, lambda_callers)
         if caller_record is None:
