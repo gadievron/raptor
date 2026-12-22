@@ -138,13 +138,21 @@ def test_workflows_do_not_substitute_prior_runs_for_current_validation() -> None
 
 
 def test_image_access_output_stays_with_scope_and_keeps_fork_fallback() -> None:
-    workflow = _read(".github/workflows/tests.yml")
-    scope = workflow.split("\n  changes:", 1)[1].split("\n  deps:", 1)[0]
-    outputs = scope.split("    outputs:\n", 1)[1].split("    steps:\n", 1)[0]
-    assert ("pkg_access: ${{ github.event_name != 'pull_request' || "
-            "github.event.pull_request.head.repo.full_name == github.repository }}") in outputs
-    assert "needs.changes.outputs.pkg_access == 'true'" in workflow
-    assert "needs.changes.outputs.pkg_access != 'true'" in workflow
+    jobs = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/tests.yml'))['jobs']
+    assert jobs['changes'].get('outputs', {}).get('pkg_access') == (
+        "${{ github.event_name != 'pull_request' || "
+        "github.event.pull_request.head.repo.full_name == github.repository }}"
+    )
+    conditions = []
+    for job in jobs.values():
+        assert isinstance(job, dict), 'literal job required'
+        conditions.append(job.get('if', ''))
+        items = job.get('steps', [])
+        assert isinstance(items, list) and all(isinstance(item, dict) for item in items)
+        conditions.extend(item.get('if', '') for item in items)
+    assert all(isinstance(condition, str) for condition in conditions), 'literal conditions required'
+    assert any("needs.changes.outputs.pkg_access == 'true'" in condition for condition in conditions)
+    assert any("needs.changes.outputs.pkg_access != 'true'" in condition for condition in conditions)
 
 
 
@@ -1412,6 +1420,47 @@ def test_workflow_coverage_uses_link_targets_not_source_spelling(tmp_path, monke
 
 
 
+@pytest.mark.parametrize('variant,accepted', [
+    ('flow-jobs', True), ('output-env-decoy', False), ('image-condition-env-decoy', False),
+    ('fallback-condition-env-decoy', False), ('wrong-output', False), ('block', True),
+])
+def test_owned_image_access_reads_actual_output_and_consumer_conditions(tmp_path, monkeypatch, variant, accepted):
+    import json
+    expression = "${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}"
+    text = """name: owned image access
+jobs:
+  changes:
+    outputs:
+      pkg_access: EXPRESSION
+    steps: []
+  deps:
+    steps: []
+  image:
+    if: needs.changes.outputs.pkg_access == 'true'
+    steps: []
+  fallback:
+    if: needs.changes.outputs.pkg_access != 'true'
+    steps: []
+""".replace('EXPRESSION', expression)
+    if variant == 'flow-jobs':
+        text = json.dumps(_WORKFLOW_SOURCE.load_mapping(text))
+    elif variant == 'output-env-decoy':
+        text = text.replace('    outputs:\n      pkg_access:', '    outputs:\n      unrelated: owned\n    env:\n      pkg_access:')
+    elif variant in {'image-condition-env-decoy', 'fallback-condition-env-decoy'}:
+        operator = '==' if variant == 'image-condition-env-decoy' else '!='
+        original = "    if: needs.changes.outputs.pkg_access " + operator + " 'true'"
+        text = text.replace(original, '    if: false\n    env:\n      EXAMPLE: needs.changes.outputs.pkg_access ' + operator + " 'true'")
+    elif variant == 'wrong-output':
+        text = text.replace(expression, "${{ true }}")
+    path = tmp_path / '.github/workflows/tests.yml'
+    path.parent.mkdir(parents=True)
+    path.write_text(text)
+    monkeypatch.setitem(globals(), 'REPO', tmp_path)
+    if accepted:
+        test_image_access_output_stays_with_scope_and_keeps_fork_fallback()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            test_image_access_output_stays_with_scope_and_keeps_fork_fallback()
 
 
 @pytest.mark.parametrize('variant,accepted', [
@@ -1463,6 +1512,43 @@ def test_owned_pytest_pin_census_ignores_noncommands(tmp_path, monkeypatch, kind
             test_workflow_pytest_installs_use_the_single_source_pin()
 
 
+def test_manual_sweep_covers_every_repo_invariant_detector() -> None:
+    """The on-demand sweep must cover the same detectors as the change gate."""
+    import re
+
+    def _live_detector_scripts(jobs) -> set[str]:
+        scripts = set()
+        for body in _job_run_scripts(jobs).values():
+            scripts.update(re.findall(r'python3 (\.github/scripts/check_\w+\.py)', body))
+        return scripts
+
+    lint_jobs = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/lint.yml'))['jobs']
+    lint_scripts = _live_detector_scripts({'repo-invariants': lint_jobs['repo-invariants']})
+    sweep_jobs = _WORKFLOW_SOURCE.load_mapping(_read('.github/workflows/miswiring-scan.yml'))['jobs']
+    sweep_scripts = _live_detector_scripts(sweep_jobs)
+    # Per-run artifact checks cannot be replayed against the repository
+    # in an on-demand source sweep. Their report wiring has its own tests.
+    artifact_checks = {".github/scripts/check_skip_budget.py"}
+    lint_scripts -= artifact_checks
+    sweep_scripts -= artifact_checks
+    # The identifier-list heuristic is useful for manual review but cannot
+    # distinguish a schema from a target API vocabulary. It is not a gate.
+    advisory = ".github/scripts/check_vocab_lists.py"
+    assert advisory not in lint_scripts
+    assert advisory in sweep_scripts
+    sweep_scripts.remove(advisory)
+    assert lint_scripts, "repo-invariants step extraction went vacuous"
+    missing = sorted(lint_scripts - sweep_scripts)
+    extra = sorted(sweep_scripts - lint_scripts)
+    assert not missing, (
+        f"repo-invariant detector(s) with no manual-sweep step: "
+        f"{missing} — their stale-baseline warn lanes only appear in "
+        "change logs; add the step(s) to miswiring-scan.yml"
+    )
+    assert not extra, (
+        f"manual-sweep step(s) running detectors lint's repo-invariants "
+        f"job dropped: {extra} — remove or re-gate them"
+    )
 
 
 
