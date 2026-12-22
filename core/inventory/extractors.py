@@ -1714,6 +1714,43 @@ class JavaExtractor:
             parts.append("".join(current))
         return parts
 
+    @classmethod
+    def _same_row_direct_member_matches(cls, masked: str):
+        """Prove owners for additional plain headers in simple named classes.
+
+        Only lexical brace ownership is claimed. Anonymous bodies, initialiser
+        blocks, complex class headers and excessive nesting add no new facts.
+        Existing first-match and dollar-name contracts remain independent.
+        """
+        depth = 0
+        owners: dict[int, str] = {}
+        additional = {}
+        for row, line in enumerate(masked.split("\n"), 1):
+            openings = {
+                match.end() - 1: match.group(1)
+                for match in re.finditer(
+                    r"\bclass[ \t]{1,64}([A-Za-z_$][A-Za-z0-9_$]{0,127})[ \t]{0,64}\{",
+                    line,
+                )
+            }
+            candidates = {}
+            if len(line) <= cls._MAX_JAVA_LINE:
+                for match in list(re.finditer(cls.PATTERN, line))[1:]:
+                    if (match.group(2) != "record"
+                            and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", match.group(3))):
+                        candidates[match.start(3)] = match
+            for column, char in enumerate(line):
+                if column in candidates and depth in owners:
+                    additional.setdefault(row, []).append((candidates[column], owners[depth]))
+                if char == "{":
+                    depth += 1
+                    if depth <= 128 and column in openings:
+                        owners[depth] = openings[column]
+                elif char == "}" and depth:
+                    owners.pop(depth, None)
+                    depth -= 1
+        return additional
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions = []
         current_class = None
@@ -1721,6 +1758,7 @@ class JavaExtractor:
         class_depth = -1
 
         masked = _java_regex_code_mask(content)
+        additional_members = self._same_row_direct_member_matches(masked) if masked is not None else {}
         masked_lines = (content if masked is None else masked).split('\n')
         for i, (raw_line, line) in enumerate(zip(content.split('\n'), masked_lines), 1):  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
             stripped = line.lstrip()
@@ -1748,9 +1786,13 @@ class JavaExtractor:
                 continue
 
             matches = []
+            additional_owners = {}
             match = re.search(self.PATTERN, line)
             if match is not None:
                 matches.append(match)
+            for candidate, owner in additional_members.get(i, ()):
+                matches.append(candidate)
+                additional_owners[candidate.start(3)] = owner
             if masked is not None:
                 # New names need the existing exact-offset code mask. The
                 # legacy fallback on unverified raw Unicode input stays as-is.
@@ -1828,7 +1870,7 @@ class JavaExtractor:
                     functions.append(FunctionInfo(
                         name=name, line_start=i,
                         metadata=FunctionMetadata(
-                            class_name=current_class,
+                            class_name=additional_owners.get(match.start(3), current_class),
                             visibility=visibility,
                             return_type=return_type,
                             parameters=parameters,  # type: ignore[arg-type]
