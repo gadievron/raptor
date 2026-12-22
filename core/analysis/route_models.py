@@ -652,7 +652,7 @@ class _FwObject:
     framework: str
     # Constructor-declared route prefix ("" when none) — composed
     # into every pattern registered on the object, matching the
-    # framework's own semantics (straight concatenation).
+    # framework's own prefix composition semantics.
     prefix: str
 
 
@@ -1045,10 +1045,17 @@ def _http_methods_for(
     return ("GET",)
 
 
-def _compose_pattern(prefix: str, pattern: str) -> str:
-    """Constructor-declared prefix + local pattern — straight
-    concatenation, matching Flask blueprint and FastAPI router
-    semantics."""
+def _compose_pattern(
+    prefix: str, pattern: str, *, framework: str | None = None,
+) -> str:
+    """Compose constructor prefix and local rule, without mount inference.
+
+    Flask joins a nonempty prefix/rule at one slash boundary. FastAPI
+    and legacy callers retain concatenation, including internal slashes.
+    An empty rule keeps the original prefix, including its trailing slash.
+    """
+    if framework == FRAMEWORK_FLASK and prefix and pattern:
+        return "/".join((prefix.rstrip("/"), pattern.lstrip("/")))
     return f"{prefix}{pattern}" if prefix else pattern
 
 
@@ -1138,7 +1145,7 @@ def _decorator_routes(
                     facts.path, df.line, REASON_DYNAMIC_PATTERN,
                     obj.framework, detail=df.name)
                 continue
-            pattern = _compose_pattern(obj.prefix, args.string_args[0][1])
+            pattern = _compose_pattern(obj.prefix, args.string_args[0][1], framework=obj.framework)
             _emit_route(
                 asm, framework=obj.framework, pattern=pattern,
                 syntax=model.pattern_syntax,
@@ -1276,7 +1283,7 @@ def _call_routes(
                     handler_id, verbs = cls
                     _emit_route(
                         asm, framework=obj.framework,
-                        pattern=_compose_pattern(obj.prefix, pattern_lit),
+                        pattern=_compose_pattern(obj.prefix, pattern_lit, framework=obj.framework),
                         syntax=model.pattern_syntax,
                         http_methods=verbs or ("GET",),
                         handler=handler_id, middleware=(),
@@ -1294,7 +1301,7 @@ def _call_routes(
             asm, idx, hfile, bare, hline)
         _emit_route(
             asm, framework=obj.framework,
-            pattern=_compose_pattern(obj.prefix, pattern_lit),
+            pattern=_compose_pattern(obj.prefix, pattern_lit, framework=obj.framework),
             syntax=model.pattern_syntax,
             http_methods=_http_methods_for(model, "", args),
             handler=handler_id, middleware=middleware,
