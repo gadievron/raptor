@@ -84,22 +84,34 @@ def _python_census_files() -> list[Path]:
     return files
 
 
+def _literal_glob_sites(text: str) -> list[tuple[int, str]]:
+    """Literal call arguments, never comments or quoted examples."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        # Unknown syntax must not hide a site the original census found.
+        return [(text.count("\n", 0, match.start()) + 1, match[1])
+                for match in _GLOB_CALL_RE.finditer(text)]
+    sites = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr in {"glob", "rglob"}):
+            continue
+        argument = node.args[0] if node.args else next(
+            (keyword.value for keyword in node.keywords if keyword.arg == "pattern"), None)
+        if isinstance(argument, ast.Constant) and isinstance(argument.value, (str, bytes)):
+            pattern = argument.value
+            if isinstance(pattern, bytes):
+                pattern = pattern.decode("utf-8", errors="replace")
+            sites.append((node.func.lineno, pattern))
+    return sorted(sites)
 
 
 def _python_glob_offenders(text: str, rel: str) -> tuple[list[str], int]:
-    """(offender rows, compliant count) for one file's text.
-
-    Matched over the WHOLE text, not per line: ruff/format wraps a
-    long call as ``.glob(`` + newline + ``"*.yml")`` and a per-line
-    scan never saw the pattern — a formatting-shaped escape from the
-    census (the call regex's whitespace class already crosses
-    newlines). Line
-    numbers are recovered from match offsets.
-    """
+    """(offender rows, compliant count) for literal glob calls in one file."""
     offenders: list[str] = []
     compliant = 0
-    for m in _GLOB_CALL_RE.finditer(text):
-        pattern = m.group(1)
+    for line, pattern in _literal_glob_sites(text):
         if not _YML_FAMILY_RE.search(pattern):
             continue
         if _IDIOM_RE.search(pattern):
@@ -108,29 +120,22 @@ def _python_glob_offenders(text: str, rel: str) -> tuple[list[str], int]:
         key = f"{rel}::{pattern}"
         if key in _ALLOWLISTED_SITES:
             continue
-        line = text.count("\n", 0, m.start()) + 1
         offenders.append(f"{rel}:{line}: glob({pattern!r})")
     return offenders, compliant
 
 
 def test_python_workflow_globs_use_both_extension_idiom() -> None:
     offenders: list[str] = []
-    compliant = 0
-    for path in _python_census_files():
+    paths = _python_census_files()
+    assert paths, "Python source discovery found no files to inspect"
+    for path in paths:
         rel = path.relative_to(REPO).as_posix()
-        file_offenders, file_compliant = _python_glob_offenders(
+        file_offenders, _ = _python_glob_offenders(
             path.read_text(encoding="utf-8"), rel,
         )
         offenders.extend(file_offenders)
-        compliant += file_compliant
-    # Vacuousness guard: the compliant sites this census was derived
-    # from (test_ci_controls_docs.py x3, test_test_scope.py) must be
-    # visible to it — zero means the extraction regressed, not that
-    # the tree went clean.
-    assert compliant >= 4, (
-        f"census extraction found only {compliant} compliant yml-glob "
-        "sites — the site derivation itself regressed"
-    )
+    # Extraction behavior is tested directly, not inferred from how many
+    # compliant sites happen to remain after code consolidation.
     assert not offenders, (
         "yml-family glob(s) narrower than the GHA workflow grammar "
         "(.yaml files escape these universes) — spell the suffix "
@@ -217,12 +222,22 @@ def test_allowlist_rows_are_live() -> None:
         rel, pattern = key.split("::", 1)
         path = REPO / rel
         assert path.is_file(), f"allowlist row for missing file: {key}"
-        assert pattern in path.read_text(encoding="utf-8"), (
+        assert pattern in {value for _, value in _literal_glob_sites(path.read_text(encoding="utf-8"))}, (
             f"allowlist row for a pattern no longer present: {key}"
         )
 
 
 
+def _census_tree(tmp_path, monkeypatch, *, python=None, workflow=None):
+    monkeypatch.setitem(globals(), "REPO", tmp_path)
+    if python is not None:
+        source = tmp_path / ".github/scripts/example.py"
+        source.parent.mkdir(parents=True)
+        source.write_text(python)
+    if workflow is not None:
+        source = tmp_path / ".github/workflows/example.yml"
+        source.parent.mkdir(parents=True)
+        source.write_text(workflow)
 
 
 def _glob_site(pattern):
@@ -230,8 +245,16 @@ def _glob_site(pattern):
     return "paths = root.glob(" + repr(pattern) + ")\n"
 
 
+@pytest.mark.parametrize("count", [0, 1])
+def test_python_census_allows_fewer_legitimate_sites(tmp_path, monkeypatch, count):
+    _census_tree(tmp_path, monkeypatch, python="VALUE = 1\n" + _glob_site("*.y*ml") * count)
+    test_python_workflow_globs_use_both_extension_idiom()
 
 
+def test_python_census_still_rejects_narrow_glob(tmp_path, monkeypatch):
+    _census_tree(tmp_path, monkeypatch, python=_glob_site("*.y*ml") * 4 + _glob_site("*.yml"))
+    with pytest.raises(AssertionError, match="narrower than the GHA workflow grammar"):
+        test_python_workflow_globs_use_both_extension_idiom()
 
 
 def test_python_census_still_rejects_empty_discovery(tmp_path, monkeypatch):
@@ -261,12 +284,38 @@ def test_trigger_census_still_rejects_empty_discovery(tmp_path, monkeypatch):
         test_workflow_trigger_globs_use_both_extension_idiom()
 
 
+@pytest.mark.parametrize('kind', ['comment', 'docstring', 'assigned-example'])
+def test_python_glob_census_ignores_non_call_examples(kind):
+    call = 'root.glob("*.yml")'
+    text = {'comment': '# ' + call, 'docstring': repr(call),
+            'assigned-example': 'example = ' + repr(call)}[kind] + '\n'
+    offenders, compliant = _python_glob_offenders(text, 'owned.py')
+    assert offenders == []
+    assert compliant == 0
 
 
+@pytest.mark.parametrize('style', ['concatenated', 'keyword'])
+def test_python_glob_census_sees_literal_call_arguments(style):
+    text = ('root.glob("*.y" "ml")\n' if style == 'concatenated'
+            else 'root.glob(pattern="*.yml")\n')
+    offenders, compliant = _python_glob_offenders(text, 'owned.py')
+    assert offenders == ["owned.py:1: glob('*.yml')"]
+    assert compliant == 0
 
 
+def test_python_glob_census_preserves_unknown_syntax_detection():
+    text = 'root.glob("*.yml")\nbroken = (\n'
+    offenders, _ = _python_glob_offenders(text, 'owned.py')
+    assert offenders == ["owned.py:1: glob('*.yml')"]
 
 
+def test_glob_allowlist_requires_a_live_call_not_prose(tmp_path, monkeypatch):
+    path = tmp_path / 'owned.py'
+    path.write_text('# reviewed pattern *.yml remains only as documentation\n')
+    monkeypatch.setitem(globals(), 'REPO', tmp_path)
+    monkeypatch.setitem(globals(), '_ALLOWLISTED_SITES', {'owned.py::*.yml': 'owned finite exception'})
+    with pytest.raises(AssertionError, match='no longer present'):
+        test_allowlist_rows_are_live()
 
 
 @pytest.mark.parametrize('placement', ['description', 'input-help', 'printed-example'])
