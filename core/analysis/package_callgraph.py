@@ -628,6 +628,9 @@ class _FileFacts:
     receiver_parameters: dict[int, str] = field(default_factory=dict)
     scoped_import_calls: dict[int, dict] = field(default_factory=dict)
     scoped_import_loss: bool = False
+    # New nearest-lexical narrowing needs an explicit class-free producer
+    # observation; missing/malformed or nonempty class facts do not prove it.
+    class_scopes_absent: bool = False
     # (def line, decorator chains) per decorated def.
     decorators: list[tuple[int, list[list[str]]]] = field(
         default_factory=list)
@@ -889,6 +892,7 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
     # Classes: method table + raw bases, from the call-graph facts
     # (nested classes stay resolvable same-file but are not exported).
     classes_raw = cg.get("classes")
+    facts.class_scopes_absent = isinstance(classes_raw, list) and not classes_raw
     for cdef in classes_raw if isinstance(classes_raw, list) else []:
         if not isinstance(cdef, dict):
             continue
@@ -1320,6 +1324,28 @@ def _resolve_chain(
                 if r.enclosing_span is not None
                 and r.enclosing_span[0] <= line <= r.enclosing_span[1]
             ]
+            # A nearer lexical function scope hides an outer namesake. Only
+            # narrow direct body sites with complete strict ranges: physical
+            # header/deferred/nested sites and malformed artifact spans keep
+            # the existing conservative fan-out rather than gaining exactness.
+            if (in_scope_nested and facts.class_scopes_absent
+                    and all(r.strict_span for r in facts.defs)):
+                spans = {r.enclosing_span for r in in_scope_nested}
+                nearest = min(spans, key=lambda span: (span[1] - span[0], span))
+                owners = [r for r in facts.defs
+                          if (r.line, r.end_line) == nearest]
+                containing = [r for r in facts.defs
+                              if r.line <= line <= r.end_line]
+                width = min(r.end_line - r.line for r in containing)
+                direct = [r for r in containing
+                          if r.end_line - r.line == width]
+                nearest_defs = [r for r in in_scope_nested
+                                if r.enclosing_span == nearest]
+                if (len(owners) == 1 and direct == owners
+                        and all(start <= nearest[0] and nearest[1] <= end
+                                for start, end in spans)
+                        and all(r.end_line < line for r in nearest_defs)):
+                    in_scope_nested = nearest_defs
             visible = in_scope_nested or [
                 r for r in candidates if not r.nested_in_function
             ]
