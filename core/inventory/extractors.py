@@ -3359,7 +3359,7 @@ class GenericExtractor:
             if len(line) > self._MAX_LINE:
                 continue
             matched = False
-            for pattern in self.PATTERNS:
+            for pattern in patterns:
                 match = re.search(pattern, line)
                 if match:
                     name = match.group(1)
