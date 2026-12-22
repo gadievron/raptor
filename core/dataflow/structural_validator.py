@@ -25,7 +25,7 @@ import logging
 import re
 import unicodedata
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any
@@ -392,6 +392,31 @@ def _find_enclosing_function(
     """Enclosing-function name only (see
     :func:`_enclosing_function_state` for the agreement flag)."""
     return _enclosing_function_state(line, graph, content, language)[0]
+
+
+def _same_python_function_span(content: str, left: int, right: int) -> bool:
+    """Require one innermost definition behind equal Python caller names.
+
+    Methods, nested definitions and redefinitions share bare graph names.
+    Missing physical spans cannot establish that two steps share a body.
+    """
+    try:
+        functions = _extract_functions_cached("python", content)
+    except Exception:
+        logger.debug("same-function span extraction failed", exc_info=True)
+        return False
+    if functions is None:
+        return False
+
+    def enclosing_span(line: int) -> tuple[int, int] | None:
+        spans = [
+            (f.line_start, f.line_end) for f in functions
+            if f.line_end is not None and f.line_start <= line <= f.line_end
+        ]
+        return min(spans, key=lambda span: span[1] - span[0]) if spans else None
+
+    left_span = enclosing_span(left)
+    return left_span is not None and left_span == enclosing_span(right)
 
 
 def _check_call_link(
@@ -782,12 +807,41 @@ def validate_structurally(
                         next_line, next_graph, next_content, next_lang,
                     )
 
-            if graph:
+            # Equal Python caller names do not prove one physical body.
+            # Both same-function and forward/reverse name joins would borrow
+            # another method or nested definition's identity in this case.
+            same_name_scope_unknown = (
+                not cross_file and lang == "python"
+                and func_name is not None and func_name == next_func
+                and not _same_python_function_span(content, line, next_line)
+            )
+            if graph and not same_name_scope_unknown:
+                link_graph = graph
+                link_attribution_resolved = func_resolved and next_func_resolved
+                if not cross_file and lang == "python":
+                    # Bare caller names can belong to distinct physical bodies.
+                    # Keep forward and return-hop observations only when they
+                    # belong to their actual endpoint's innermost definition.
+                    endpoint_lines = {
+                        name: at for name, at in (
+                            (func_name, line),
+                            (next_func, next_step.get("line", 0) or 0)
+                        ) if name is not None
+                    }
+                    endpoint_calls = [
+                        call for call in graph.calls
+                        if call.caller not in endpoint_lines
+                        or _same_python_function_span(
+                            content, endpoint_lines[call.caller], call.line,
+                        )
+                    ]
+                    if len(endpoint_calls) != len(graph.calls):
+                        link_graph = replace(graph, calls=endpoint_calls)
+                        # Rejected/unknown ownership is not absence evidence.
+                        link_attribution_resolved = False
                 call_link, has_indirection = _check_call_link(
-                    func_name, next_func, graph, cross_file=cross_file,
-                    attribution_resolved=(
-                        func_resolved and next_func_resolved
-                    ),
+                    func_name, next_func, link_graph, cross_file=cross_file,
+                    attribution_resolved=link_attribution_resolved,
                 )
             # Tier gate on a would-be refutation: when either endpoint
             # of the broken link carries producer-declared sub-static
