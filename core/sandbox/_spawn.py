@@ -889,6 +889,13 @@ def _set_rlimits(limits: dict, status_fd: "int | None" = None) -> None:
             warn_post_fork(b"sandbox: _set_rlimits RLIMIT_AS setrlimit failed -- memory cap not applied\n")
     if file_mb > 0:
         try:
+            # An inherited protective cap may be stricter than our default.
+            # Never raise either inherited limit, even if this process has
+            # enough privilege to do so. Finite zero is a real cap.
+            inherited_soft, inherited_hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+            for inherited in (inherited_soft, inherited_hard):
+                if inherited != resource.RLIM_INFINITY:
+                    file_bytes = min(file_bytes, inherited)
             resource.setrlimit(resource.RLIMIT_FSIZE, (file_bytes, file_bytes))
         except (ValueError, OSError):
             warn_post_fork(b"sandbox: _set_rlimits RLIMIT_FSIZE setrlimit failed -- file-size cap not applied\n")
