@@ -1428,6 +1428,8 @@ class TestPytestLaneClosure:
     @staticmethod
     def _tracked_test_files(repo: Path | None = None) -> list[str]:
         import subprocess
+        import os
+        explicit_repo = repo is not None
         if repo is None:
             repo = Path(__file__).resolve().parents[2]
         try:
@@ -1435,6 +1437,9 @@ class TestPytestLaneClosure:
                 ["git", "-C", str(repo),
                  "ls-files", "-z", "--", "*.py"],
                 capture_output=True, check=True,
+                env={k: v for k, v in os.environ.items() if k not in {
+                    "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+                    "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"}} if explicit_repo else None,
             )
         except (subprocess.CalledProcessError, FileNotFoundError):
             pytest.skip("not a git checkout (or git unavailable)")
@@ -1514,12 +1519,16 @@ class TestEntryScriptDispatch:
 
 def test_workflow_rebalance_preserves_selected_cases(tmp_path, monkeypatch):
     """Execute the workflow's optional timing step: selected files stay exact."""
-    import textwrap
+    with patch.object(sys, "path", sys.path.copy()):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+        import ci_test_timings
+        import ci_workflow_yaml
 
     repo = Path(__file__).resolve().parents[2]
-    workflow = (repo / ".github/workflows/tests.yml").read_text()
-    block = workflow.split("      - id: balance\n", 1)[1].split("\n  deps:", 1)[0]
-    code = textwrap.dedent(block.split("<<'PYTHON'\n", 1)[1].split("          PYTHON", 1)[0])
+    workflow = ci_workflow_yaml.load_mapping((repo / ".github/workflows/tests.yml").read_text())
+    owners = [step for step in workflow["jobs"]["changes"]["steps"] if step.get("id") == "durations"]
+    assert len(owners) == 1
+    assert owners[0]["run"] == "timeout --signal=TERM --kill-after=5 60 python3 .github/scripts/ci_test_timings.py"
     durations = tmp_path / "durations.json"
     durations.write_text(json.dumps({"a.py": 100, "b.py": 1, "c.py": 2}))
     output = tmp_path / "outputs"
@@ -1532,7 +1541,10 @@ def test_workflow_rebalance_preserves_selected_cases(tmp_path, monkeypatch):
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
     monkeypatch.chdir(repo)
     monkeypatch.setattr(sys, "path", list(sys.path))
-    exec(compile(code, "workflow-balance", "exec"), {})
+    monkeypatch.setenv("REPO", "owned/fixture")
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+    monkeypatch.setattr(ci_test_timings, "download_timings", lambda *args: json.loads(durations.read_text()))
+    assert ci_test_timings.main() == 0
     matrix = json.loads(output.read_text().split("=", 1)[1])
     assert sorted(path for batch in matrix for path in batch["files"].split()) == [
         "a.py", "b.py", "c.py",
@@ -1883,6 +1895,43 @@ class TestOwnedResourceDispatchWork:
             assert "literal_references" in calls[0]
 
 
+class TestBatchMatrixExplicitDurations:
+    def test_explicit_map_matches_file_input_without_touching_it(self, tmp_path, monkeypatch):
+        import os
+
+        files = TestBatchMatrixDurationAware._FILES
+        durations = dict(TestBatchMatrixDurationAware._DURS)
+        path = tmp_path / "durations.json"
+        path.write_text(json.dumps(durations))
+        monkeypatch.setenv("RAPTOR_TEST_DURATIONS", str(path))
+        expected = batch_matrix(files, max_batches=2, target_per_batch=4)
+        monkeypatch.setenv("RAPTOR_TEST_DURATIONS", "owned unreadable legacy path")
+        assert batch_matrix(files, max_batches=2, target_per_batch=4, durations=durations) == expected
+        assert durations == TestBatchMatrixDurationAware._DURS
+        assert os.environ["RAPTOR_TEST_DURATIONS"] == "owned unreadable legacy path"
+
+    @pytest.mark.parametrize("durations", [
+        [], {"a.py": "fast"}, {"a.py": True}, {"a.py": -1},
+        {"a.py": float("nan")}, {"a.py": float("inf")},
+        {"a.py": 10 ** 400}, {"a.py": 1e308, "b.py": 1e308}, {1: 2.0},
+    ])
+    def test_invalid_explicit_map_keeps_count_fallback_even_with_legacy_input(self, tmp_path, monkeypatch, durations):
+        files = TestBatchMatrixDurationAware._FILES
+        monkeypatch.delenv("RAPTOR_TEST_DURATIONS", raising=False)
+        expected = batch_matrix(files, max_batches=2, target_per_batch=4)
+        path = tmp_path / "durations.json"
+        path.write_text(json.dumps(TestBatchMatrixDurationAware._DURS))
+        monkeypatch.setenv("RAPTOR_TEST_DURATIONS", str(path))
+        assert batch_matrix(files, max_batches=2, target_per_batch=4, durations=durations) == expected
+
+    @pytest.mark.parametrize("zero", [False, True])
+    def test_empty_or_zero_explicit_map_keeps_all_files_and_nonempty_batches(self, monkeypatch, zero):
+        files = TestBatchMatrixDurationAware._FILES
+        durations = {str(p): 0.0 for p in files} if zero else {}
+        monkeypatch.setenv("RAPTOR_TEST_DURATIONS", "owned unreadable legacy path")
+        placed = batch_matrix(files, max_batches=4, target_per_batch=2, durations=durations)
+        assert all(row["files"] for row in placed)
+        assert sorted(name for row in placed for name in row["files"].split()) == sorted(map(str, files))
 
 
 class TestDerivedFastTierOwnership:
@@ -2107,30 +2156,28 @@ def test_large_matrix_rebalance_starts_without_large_environment_value(tmp_path)
     import os
     import subprocess
     import textwrap
-
     repo = Path(__file__).resolve().parents[2]
     workflow = (repo / '.github/workflows/tests.yml').read_text()
-    block = workflow.split('      - id: balance\n', 1)[1].split('\n  deps:', 1)[0]
+    block = workflow.split('      - id: durations\n', 1)[1].split('\n  deps:', 1)[0]
     assert 'SELECTED_MATRIX:' not in block
     assert 'continue-on-error: true' in block
-    assert 'python_matrix: ${{ steps.balance.outputs.python_matrix || steps.scope.outputs.python_matrix }}' in workflow
+    assert "python_matrix: ${{ steps.durations.outcome == 'success' && steps.durations.outputs.python_matrix || steps.scope.outputs.python_matrix }}" in workflow
     assert 'SELECTED_MATRIX_FILE: ${{ steps.scope.outputs.python_matrix_file }}' in block
-    assert "steps.scope.outputs.python_matrix_file != ''" in block
+    assert "if: steps.scope.outputs.python == 'true'" in block
+    assert "run: timeout --signal=TERM --kill-after=5 60 python3 .github/scripts/ci_test_timings.py" in block
     assert '--python-matrix-out "$RUNNER_TEMP/python-matrix.json"' in workflow
-    code = textwrap.dedent(block.split("<<'PYTHON'\n", 1)[1].split('          PYTHON', 1)[0])
+    code = textwrap.dedent("\nimport json, os, runpy, sys\nfrom pathlib import Path\nsys.path.insert(0, str(Path('.github/scripts').resolve()))\nmodule = runpy.run_path('.github/scripts/ci_test_timings.py')\ndef fixture_timings(repo, directory, files):\n    assert repo == 'owned/fixture'\n    assert len(files) == 5000\n    return json.loads(Path(os.environ['RAPTOR_TEST_DURATIONS']).read_text())\nmodule['main'].__globals__['download_timings'] = fixture_timings\nraise SystemExit(module['main']())\n")
     files = [f'core/example/tests/test_case_{i:05d}.py' for i in range(5000)]
     selected = tmp_path / 'selected.json'
-    selected.write_text(json.dumps([{'batch': 1, 'files': ' '.join(files)}]))
+    selected.write_text(json.dumps([{'batch': 1, 'files': ' '.join(files[:2500])}, {'batch': 2, 'files': ' '.join(files[2500:])}]))
     assert selected.stat().st_size > 131072
     durations = tmp_path / 'durations.json'
     durations.write_text(json.dumps({files[0]: 1.0}))
     output = tmp_path / 'outputs'
-    env = dict(os.environ, SELECTED_MATRIX_FILE=str(selected),
-               RAPTOR_TEST_DURATIONS=str(durations), GITHUB_OUTPUT=str(output))
+    env = dict(os.environ, SELECTED_MATRIX_FILE=str(selected), RAPTOR_TEST_DURATIONS=str(durations), GITHUB_OUTPUT=str(output), REPO='owned/fixture', RUNNER_TEMP=str(tmp_path))
     env.pop('SELECTED_MATRIX', None)
-    result = subprocess.run([sys.executable, '-c', code], cwd=repo, env=env,
-                            capture_output=True, text=True, timeout=30, check=True)
+    result = subprocess.run([sys.executable, '-c', code], cwd=repo, env=env, capture_output=True, text=True, timeout=30, check=True)
     assert 'duration-aware LPT' in result.stdout
     matrix = json.loads(output.read_text().split('=', 1)[1])
-    assert sorted(path for batch in matrix for path in batch['files'].split()) == files
-    assert all(batch['files'] for batch in matrix)
+    assert sorted((path for batch in matrix for path in batch['files'].split())) == files
+    assert all((batch['files'] for batch in matrix))

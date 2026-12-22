@@ -101,7 +101,7 @@ jobs:
       source_intel: ${{ steps.scope.outputs.source_intel }}
       engine: ${{ steps.scope.outputs.engine }}
       # Dynamic batch matrix for the fast tier (JSON for fromJSON()).
-      python_matrix: ${{ steps.balance.outputs.python_matrix || steps.scope.outputs.python_matrix }}
+      python_matrix: ${{ steps.durations.outcome == 'success' && steps.durations.outputs.python_matrix || steps.scope.outputs.python_matrix }}
       # Per-tier affected file lists (space-separated paths).
       sandbox_files: ${{ steps.scope.outputs.sandbox_files }}
       exploit_feasibility_files: ${{ steps.scope.outputs.exploit_feasibility_files }}
@@ -177,17 +177,9 @@ jobs:
         env:
           SCA_FILES: ${{ steps.scope.outputs.sca_files }}
 
-      # Scope first: docs and non-fast tiers do not need nightly artifacts.
-      # Best-effort per-test durations for the batch partitioner: pull
-      # the latest successful shuffled-nightly junit artifacts and
-      # convert them to a durations file so test_scope.py can balance
-      # batches by measured runtime instead of file count. Everything
-      # here is optional-quality-signal, never a gate: the step
-      # no-ops when the converter script is absent, when no successful
-      # nightly run exists yet, or when the artifacts have expired —
-      # and continue-on-error keeps any surprise failure from blocking
-      # dispatch (scope falls back to its no-durations behaviour on an
-      # empty path).
+      # Optional timings may rebalance selected files, never widen or drop them.
+      # Prefer recent successful main shards; retain nightly/count-based fallbacks.
+      # Stop optional lookups after 60s; use their output only on actual success.
       - id: durations
         if: steps.scope.outputs.python == 'true'
         continue-on-error: true
@@ -195,66 +187,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SELECTED_MATRIX_FILE: ${{ steps.scope.outputs.python_matrix_file }}
-        run: |
-          set -euo pipefail
-          [ -f .github/scripts/junit_durations.py ] || exit 0
-          # Timing data cannot improve a single batch. Keep the matrix in its
-          # file transport so broad selections cannot exceed environment limits.
-          python3 - <<'PYTHON' || exit 0
-          import json
-          import os
-          from pathlib import Path
-          import sys
-
-          try:
-              selected = json.loads(Path(os.environ["SELECTED_MATRIX_FILE"]).read_text(encoding="utf-8"))
-          except (OSError, ValueError):
-              sys.exit(1)
-          if not isinstance(selected, list) or len(selected) < 2:
-              sys.exit(1)
-          PYTHON
-          run_id=$(gh api \
-            "repos/${REPO}/actions/workflows/nightly_shuffled.yml/runs?status=success&per_page=1" \
-            --jq '(.workflow_runs // [])[0].id // empty')
-          [ -n "$run_id" ] || exit 0
-          dl_dir="${RUNNER_TEMP}/shuffled-junit"
-          mkdir -p "$dl_dir"
-          gh run download "$run_id" --repo "$REPO" \
-            --pattern 'nightly-shuffled-fast-iter-*' --dir "$dl_dir" || exit 0
-          xmls=$(find "$dl_dir" -name '*.xml' -type f)
-          [ -n "$xmls" ] || exit 0
-          durations_path="${RUNNER_TEMP}/test_durations.json"
-          # shellcheck disable=SC2086 — the xml paths are runner-local
-          # artifact files, one per matrix iteration; word-splitting is
-          # the intended argv shape.
-          python3 .github/scripts/junit_durations.py \
-            "$durations_path" $xmls
-          echo "path=$durations_path" >> "$GITHUB_OUTPUT"
-
-      # Carry the selected matrix in a runner-local file: a full selection is
-      # already close to Linux's per-environment-string size limit.
-      - id: balance
-        if: steps.scope.outputs.python == 'true' && steps.durations.outputs.path != '' && steps.scope.outputs.python_matrix_file != ''
-        continue-on-error: true
-        env:
-          SELECTED_MATRIX_FILE: ${{ steps.scope.outputs.python_matrix_file }}
-          RAPTOR_TEST_DURATIONS: ${{ steps.durations.outputs.path }}
-        run: |
-          python3 - <<'PYTHON'
-          import json
-          import os
-          from pathlib import Path
-          import sys
-
-          sys.path.insert(0, ".github/scripts")
-          from test_scope import batch_matrix
-
-          selected = json.loads(Path(os.environ["SELECTED_MATRIX_FILE"]).read_text(encoding="utf-8"))
-          files = [Path(path) for batch in selected for path in batch["files"].split()]
-          matrix = batch_matrix(files)
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write("python_matrix=" + json.dumps(matrix) + "\n")
-          PYTHON
+        run: timeout --signal=TERM --kill-after=5 60 python3 .github/scripts/ci_test_timings.py
 
       - name: Record verified push scope v1
         if: github.event_name == 'push'

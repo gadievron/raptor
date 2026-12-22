@@ -689,6 +689,36 @@ def _owning_package_seeds(path: Path, all_py: list[Path]) -> set[Path]:
 DURATIONS_ENV = "RAPTOR_TEST_DURATIONS"
 
 
+def _validate_duration_map(raw, source: str) -> dict[str, float] | None:
+    """Normalize optional hints; every defect preserves count-based batching."""
+    if not isinstance(raw, dict):
+        print(
+            f"::warning::{source} is not a JSON object "
+            "— falling back to count-based round-robin batching"
+        )
+        return None
+    out: dict[str, float] = {}
+    for key, val in raw.items():
+        if (
+            not isinstance(key, str)
+            or isinstance(val, bool)
+            or not isinstance(val, (int, float))
+            or val < 0
+            or val > sys.float_info.max
+            or not math.isfinite(val)
+        ):
+            print(
+                f"::warning::{source} has a malformed "
+                f"entry ({key!r}: {val!r}) — falling back to count-based "
+                "round-robin batching"
+            )
+            return None
+        out[key] = float(val)
+    if not math.isfinite(sum(out.values())):
+        print(f"::warning::{source} has an overflowing total "
+              "— falling back to count-based round-robin batching")
+        return None
+    return out
 
 
 
@@ -715,34 +745,7 @@ def _load_duration_map() -> dict[str, float] | None:
             "falling back to count-based round-robin batching"
         )
         return None
-    if not isinstance(raw, dict):
-        print(
-            f"::warning::{DURATIONS_ENV}={env_val} is not a JSON object "
-            "— falling back to count-based round-robin batching"
-        )
-        return None
-    out: dict[str, float] = {}
-    for key, val in raw.items():
-        if (
-            not isinstance(key, str)
-            or isinstance(val, bool)
-            or not isinstance(val, (int, float))
-            or val < 0
-            or val > sys.float_info.max
-            or not math.isfinite(val)
-        ):
-            print(
-                f"::warning::{DURATIONS_ENV}={env_val} has a malformed "
-                f"entry ({key!r}: {val!r}) — falling back to count-based "
-                "round-robin batching"
-            )
-            return None
-        out[key] = float(val)
-    if not math.isfinite(sum(out.values())):
-        print(f"::warning::{DURATIONS_ENV}={env_val} has an overflowing total "
-              "— falling back to count-based round-robin batching")
-        return None
-    return out
+    return _validate_duration_map(raw, f"{DURATIONS_ENV}={env_val}")
 
 
 
@@ -812,16 +815,20 @@ def batch_matrix(
     *,
     max_batches: int = 8,
     target_per_batch: int = 25,
+    durations: dict[str, float] | None = None,
 ) -> list[dict]:
     """Partition test files into balanced batches for GHA matrix.
 
     Returns a list of ``{"batch": N, "files": "a.py b.py ..."}`` dicts
     suitable for ``strategy.matrix.include: ${{ fromJSON(...) }}``.
 
-    Balance strategy: when ``RAPTOR_TEST_DURATIONS`` names a usable
-    per-file duration map (see ``_load_duration_map``), batches are
-    bin-packed by measured seconds (greedy LPT); otherwise — including
-    on ANY defect in the env var or file — distribution is count-based
+    An explicit ``durations`` map takes precedence over the environment
+    and uses the same validation/fallback rules. Otherwise the existing
+    ``RAPTOR_TEST_DURATIONS`` file interface remains available.
+
+    Balance strategy: when timing input supplies a usable
+    per-file duration map, batches are bin-packed by measured seconds (greedy LPT); otherwise — including
+    on ANY defect in either timing input — distribution is count-based
     round-robin, byte-identical to the historical behavior.
     """
     if not files:
@@ -830,7 +837,8 @@ def batch_matrix(
     sorted_files = sorted(str(f) for f in files)
     n = len(sorted_files)
     n_batches = min(max_batches, max(1, math.ceil(n / target_per_batch)))
-    durations = _load_duration_map()
+    durations = (_load_duration_map() if durations is None
+                 else _validate_duration_map(durations, "explicit duration map"))
     if durations is None:
         batches = _round_robin(sorted_files, n_batches)
     else:
