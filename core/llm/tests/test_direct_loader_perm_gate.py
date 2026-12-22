@@ -34,6 +34,93 @@ _perm_bits = pytest.mark.skipif(
 )
 
 
+@pytest.fixture
+def _owned_config_metadata(
+    _private_fixture_files, _isolated_cache_mac_key, _isolate_scorecard, _scrub_dispatcher_route, _reset_operator_primary_override, _reset_llm_egress_state_pkg, monkeypatch, tmp_path, request,
+):
+    """Retire only these original config tests' clean models-file metadata."""
+    import os
+    import sys
+    if sys.platform != "linux":
+        yield
+        return
+    # These dependencies keep inherited egress and XDG/patch setup outside
+    # this interval, so retirement precedes their existing undo operations.
+    from core.security import mac_key
+    mac_key._normal_denial_process()  # Before any inherited NORMAL mutex.
+    from core.security import _journal_child_descriptors as descriptors
+    from core.security import _private_key_store as store
+    from core.security import _journal_native_route as native_route
+    from core.startup import _journal_initial_origin as origin
+
+    name = request.node.originalname
+    eligible = ('test_direct_loader_private_file_loads_silently',)
+    assert type(name) is str and name in eligible
+    expected_key_path = tmp_path / "models.json"
+
+    def require_clean_phase():
+        mac_key._normal_denial_process()
+        assert store._STORE is None and store._FAILURE is False
+        assert origin._CURRENT.get() is None
+        assert native_route._PREPARATION.get() is None
+        assert native_route._ROUTE.get() is None
+        assert mac_key._NORMAL_DENIAL_ACTIVE is None
+        assert mac_key._NORMAL_DENIAL_FAILURE is False
+        assert mac_key._NORMAL_DENIAL_SEALED is False
+        assert mac_key._NORMAL_DENIAL_IMPORT_PENDING is False
+        assert mac_key._NORMAL_DENIAL_PREPARING is False
+        assert mac_key._NORMAL_DENIAL_CALLBACK is None
+        assert mac_key._NORMAL_MATERIAL_CUSTODY.get() is None
+        assert mac_key._NORMAL_PARENT_DATA.get() is None
+        assert not mac_key._RETAINED_KEYS
+        assert descriptors.active_scope() is None
+        assert descriptors._UNCERTAIN is False
+
+    with mac_key._NORMAL_DENIAL_LOCK:
+        require_clean_phase()
+        assert mac_key._NORMAL_METADATA_SCOPE is None
+        registry = mac_key._NORMAL_DENIAL_RECORDS
+        assert type(registry) is dict and not registry
+        assert not descriptors._ACTIVE
+        scope = mac_key._original_process_metadata_scope()
+        try:
+            yield
+        finally:
+            # Never close or discard a launch, uncertain effect or foreign scope.
+            require_clean_phase()
+            assert mac_key._NORMAL_METADATA_SCOPE is scope
+            assert mac_key._NORMAL_DENIAL_RECORDS is registry
+            assert descriptors._ACTIVE == {scope}
+            owned = tuple(registry.items())
+            assert len(owned) <= 1
+            if owned:
+                expected = mac_key._retained_fd_identity(
+                    os.stat(expected_key_path, follow_symlinks=False))
+                assert owned[0][0] == expected
+            tokens = []
+            for identity, owner in owned:
+                assert owner.identity == identity
+                owner.require_current()
+                for record in owner.records:
+                    token = record["child_token"]
+                    assert token.scope is scope
+                    tokens.append(token)
+            assert len(tokens) == len(scope.records)
+            assert {id(token) for token in tokens} == {id(token) for token in scope.records}
+            faults = []
+            for _, owner in owned:
+                faults.extend(mac_key._retire_key_fd_records(owner.records))
+            faults.extend(scope.retire())
+            assert not faults, "owned metadata retirement failed; worker must exit"
+            assert scope.closed and scope not in descriptors._ACTIVE
+            assert all(token.state == "closed" for token in tokens)
+            for identity, owner in owned:
+                assert registry[identity] is owner
+                del registry[identity]
+            mac_key._NORMAL_METADATA_SCOPE = None
+            # Generation, flags and permanent atfork registration remain intact.
+
+
 def _keyed_config(tmp_path, mode: int):
     config = tmp_path / "models.json"
     config.write_text(json.dumps(_KEYED))
@@ -131,6 +218,7 @@ def test_direct_loader_keyless_loose_only_warns(tmp_path, monkeypatch,
 
 
 @_perm_bits
+@pytest.mark.usefixtures("_owned_config_metadata")
 def test_direct_loader_private_file_loads_silently(tmp_path,
                                                    monkeypatch,
                                                    caplog):
