@@ -47,7 +47,6 @@ def test_var_preserves_original_second_parameter_index():
 
 
 @pytest.mark.parametrize("body", [
-    'var (command = user); exec.Command(command)',
     'var command string; command = user; exec.Command(command)',
     'var command Alias = user; exec.Command(command)',
     'var command *string = &user; exec.Command(*command)',
@@ -55,7 +54,7 @@ def test_var_preserves_original_second_parameter_index():
     'var command = user; rewrite(&command); exec.Command(command)',
     'var command = user; exec.Command(reset(&command), command)',
     'var command = user; if true { command := "fixed"; exec.Command(command) }',
-], ids=["grouped", "uninitialized", "named-type", "pointer", "call-result", "call-effect", "nested-call", "scope"])
+], ids=["uninitialized", "named-type", "pointer", "call-result", "call-effect", "nested-call", "scope"])
 def test_unsupported_var_effects_or_types_stop_added_inference(body):
     assert _rules(body) == set()
 
@@ -63,3 +62,20 @@ def test_unsupported_var_effects_or_types_stop_added_inference(body):
 def test_var_local_method_receiver_is_not_a_sink_package():
     assert _rules("var command = user; var exec = runner; exec.Command(command)",
                   "user string, runner interface{ Command(string) }") == set()
+
+
+def test_grouped_initialized_var_retains_exact_heuristic_parameter_origin():
+    body = 'var (command = user); exec.Command(command)'
+    source = f"func run(user string) {{\n{body}\n}}"
+    summaries = extract_go_summaries(source, "var.go")
+    assert set(summaries) == {"run"}
+    summary = summaries["run"]
+    assert (summary.function, summary.file, summary.source, summary.confidence) == (
+        "run", "var.go", "mechanical", "medium",
+    )
+    assert summary.evidence_tier is EvidenceTier.HEURISTIC
+    assert len(summary.taint_rules) == 1
+    rule = summary.taint_rules[0]
+    assert (rule.source_param, rule.source_index, rule.sink_call,
+            rule.sink_arg_index, rule.hop_count) == ("user", 0, "exec.Command", 0, 0)
+    assert rule.evidence_tier is EvidenceTier.HEURISTIC
