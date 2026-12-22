@@ -1070,10 +1070,10 @@ def _fold_xfile_call(node: Node, ext) -> Any:
 
 # String pure functions computed on folded-constant receivers. Each is
 # total on its checked domain, side-effect free, and locale-independent
-# as restricted below. Finite allowlist of sixteen modelled method names.
+# as restricted below. Finite allowlist of seventeen modelled method names.
 _PURE_STRING_METHODS = frozenset({
     "charAt", "length", "substring", "toLowerCase", "toUpperCase",
-    "trim", "concat", "isEmpty", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf",
+    "trim", "concat", "isEmpty", "equalsIgnoreCase", "equals", "hashCode", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf", "replace",
 })
 
 
@@ -1082,11 +1082,11 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
           config_resolver=None, conduit_resolver=None, ext=None) -> Any:
     """Fold the pure-function allowlist on a receiver that itself
     folds: ``charAt``/``length`` (the original pair), plus
-    ``substring``/``toLowerCase``/``toUpperCase``/``trim``/``concat``/``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``
+    ``substring``/``toLowerCase``/``toUpperCase``/``trim``/``concat``/``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``
     (zero-arg case variants only — the Locale-taking overloads refuse)
     and static ``String.valueOf`` on an already-folded value. A
     TAINT_FREE receiver stays TAINT_FREE through the value-erasing
-    string ops except ``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``, which require concrete Strings; every
+    string ops except ``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``/``indexOf``/``lastIndexOf``/``equalsIgnoreCase``/``replace``, which require concrete Strings; every
     argument must still fold to a constant. Every other call refuses
     as before."""
     name_node = node.child_by_field_name("name")
@@ -1120,6 +1120,12 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                 a.type not in {"line_comment", "block_comment"} for a in args):
             return _REFUSE
         args = []  # Only trivia may remain in this zero-argument call.
+    if method == "replace":
+        if node.has_error or args_node is None or args_node.has_error:
+            return _REFUSE
+        args = [a for a in args if a.type not in {"line_comment", "block_comment"}]
+        if len(args) != 2:
+            return _REFUSE
     if method in ("equalsIgnoreCase", "equals", "startsWith", "endsWith", "compareTo", "indexOf", "lastIndexOf"):
         if node.has_error or args_node is None or args_node.has_error:
             return _REFUSE
@@ -1143,6 +1149,22 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Keep String.valueOf(char) and String + char on their separate paths.
     if method == "concat" and any(isinstance(a, _JavaChar) for a in folded_args):
         return _REFUSE
+    if method == "replace":
+        # Only the concrete String/CharSequence literal overload is modelled.
+        # Refuse abstract values before generic TAINT_FREE propagation.
+        values = [receiver, *folded_args]
+        if any(type(value) is not str or len(value) > 4096 for value in values):
+            return _REFUSE
+        units, target, replacement = [_utf16_units(value) for value in values]
+        if any(len(value) > 4096 for value in (units, target, replacement)):
+            return _REFUSE
+        # Java inserts an empty target between UTF-16 units. Nonempty
+        # targets match without overlap. Bound output before allocating it.
+        matches = units.count(target) if target else len(units) + 1
+        size = len(units) + matches * (len(replacement) - len(target))
+        if size > 4096:
+            return _REFUSE
+        return _string_from_utf16_units(units.replace(target, replacement))
     if method == "equalsIgnoreCase":
         argument = folded_args[0]
         # Closed ASCII String domain only: Java's Unicode case mappings are
