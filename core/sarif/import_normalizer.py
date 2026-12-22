@@ -350,7 +350,12 @@ def _resolve_uri(
             resolved_memo[uri] = resolved
         return resolved
 
-    clean = unquote(_strip_file_scheme(uri))
+    try:
+        clean = unquote(_strip_file_scheme(uri), errors="strict")
+    except UnicodeDecodeError:
+        # Never replace malformed URI bytes with U+FFFD: that can select a
+        # different local filename and attach unrelated source evidence.
+        return _fail()  # type: ignore[func-returns-value]
     if clean.startswith("/"):
         clean = clean.lstrip("/")
 
