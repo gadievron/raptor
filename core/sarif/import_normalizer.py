@@ -266,6 +266,21 @@ def _remember_depth(depth_cache: list, depth: int) -> None:
     del depth_cache[_MAX_DEPTH_CACHE:]
 
 
+def _uri_origin_is_local(uri: str) -> bool:
+    """Admit local origins without decoding or rebasing the path itself."""
+    if uri.startswith("//"):
+        return len(uri) == 2 or uri[2] in "/?#"
+    scheme = re.match(r"([A-Za-z][A-Za-z0-9+.-]*):", uri)
+    if scheme is None or re.match(r"^[A-Za-z]:/(?!/)", uri):
+        return True  # Preserve the existing Windows drive-prefix spelling.
+    if scheme.group(1).lower() != "file":
+        return False
+    remainder = uri[scheme.end():]
+    return not remainder.startswith("//") or re.match(
+        r"//(?:localhost)?(?:[/?#]|$)", remainder, re.IGNORECASE | re.ASCII,
+    ) is not None
+
+
 def _resolve_uri(
     uri: str,
     source_root: Path,
@@ -322,6 +337,12 @@ def _resolve_uri(
                 and len(failed_memo) < _MAX_FAILED_URI_MEMO):
             failed_memo.add(uri)
         return None
+
+    # Per-import memos above contain only earlier admitted successes/failures.
+    # Preserve their O(1) fast paths; never erase a new URI's foreign origin
+    # through scanner-prefix rebasing. Path decoding and budgets are unchanged.
+    if not _uri_origin_is_local(uri):
+        return _fail()  # type: ignore[func-returns-value]
 
     def _ok(resolved: str) -> str:
         if (resolved_memo is not None
