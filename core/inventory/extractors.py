@@ -911,6 +911,98 @@ class CExtractor:
         except Exception:  # noqa: BLE001 — metadata is best-effort
             return None
 
+    _C_LINKAGE_IDENT = r'[A-Za-z_][A-Za-z0-9_]{0,127}'
+    _C_LINKAGE_TYPE = r'(?:void|bool|char|short|int|long|float|double)'
+    _C_LINKAGE_PARAM = _C_LINKAGE_TYPE + r'[ \t]+' + _C_LINKAGE_IDENT
+    _C_LINKAGE_HEAD = re.compile(
+        r'^[ \t]*extern[ \t]+(?P<linkage>"C")[ \t]+'
+        r'(?P<type>' + _C_LINKAGE_TYPE + r')[ \t]+'
+        r'(?P<name>' + _C_LINKAGE_IDENT + r')[ \t]*\('
+        r'[ \t]*(?:void|' + _C_LINKAGE_PARAM
+        + r'(?:[ \t]*,[ \t]*' + _C_LINKAGE_PARAM + r'){0,7})?'
+        r'[ \t]*\)[ \t]*\{'
+    )
+
+    @classmethod
+    def _c_linkage_functions(cls, filepath: str, content: str) -> list[FunctionInfo]:
+        """Closed C++ extern-C declaration prefix, not a C++ lexer/binder.
+
+        Only a proven linkage quote token is admitted. Unknown source
+        contexts decline this optional route, retaining all legacy rows.
+        Existing brace events still own any returned function end.
+        """
+        path = str(filepath)
+        if not (path.endswith('.C') or path.lower().endswith(('.cpp', '.cc', '.cxx', '.hpp', '.hh', '.hxx'))):
+            return []
+        if (len(content) > 65536
+                or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
+            return []
+        lines = content.split('\n')
+        candidates = {}
+        quotes = set()
+        offset = 0
+        for i, raw in enumerate(lines):
+            line = raw.removesuffix('\r')
+            if len(line) > cls._MAX_C_LINE or '\r' in line:
+                return []
+            match = cls._C_LINKAGE_HEAD.match(line)
+            if match is not None and match.end() <= 4096 and match.group('name') not in cls.RESERVED_WORDS:
+                candidates[i] = (match, offset)
+                quotes.add(offset + match.start('linkage'))
+            offset += len(raw) + 1
+        if not candidates:
+            return []
+        masked = list(content)
+        pos = 0
+        while pos < len(content):
+            if content.startswith('//', pos):
+                stop = content.find('\n', pos + 2)
+                end = len(content) if stop < 0 else stop
+            elif content.startswith('/*', pos):
+                stop = content.find('*/', pos + 2)
+                if stop < 0:
+                    return []
+                end = stop + 2
+            elif pos in quotes and content.startswith('"C"', pos):
+                end = pos + 3
+            elif (content[pos] in "\"'`\\/#"
+                    or any(content.startswith(token, pos) for token in ('??', '%:', '<%', '%>', '<:', ':>'))):
+                return []
+            else:
+                pos += 1
+                continue
+            for at in range(pos, end):
+                if masked[at] not in '\r\n':
+                    masked[at] = ' '
+            pos = end
+        clean = ''.join(masked).split('\n')
+        braces = parens = brackets = 0
+        found = []
+        for i, line in enumerate(clean):
+            candidate = candidates.get(i)
+            if candidate is not None and braces == parens == brackets == 0:
+                match, _offset = candidate
+                name = match.group('name')
+                if line[match.start('name'):match.end('name')] == name:
+                    found.append(FunctionInfo(name=name, line_start=i + 1,
+                        metadata=FunctionMetadata(visibility='extern', return_type=match.group('type'))))
+            for char in line:
+                if char == '{':
+                    braces += 1
+                elif char == '}':
+                    braces -= 1
+                elif char == '(':
+                    parens += 1
+                elif char == ')':
+                    parens -= 1
+                elif char == '[':
+                    brackets += 1
+                elif char == ']':
+                    brackets -= 1
+                if min(braces, parens, brackets) < 0:
+                    return []
+        return found if braces == parens == brackets == 0 else []
+
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions = []
         seen = set()
@@ -1025,6 +1117,11 @@ class CExtractor:
 
             i += 1
 
+        for function in self._c_linkage_functions(_filepath, content):
+            if function.name not in seen:
+                functions.append(function)
+                seen.add(function.name)
+        functions.sort(key=lambda function: function.line_start)
         self._fill_line_ends(lines, functions)
         return functions
 
