@@ -879,25 +879,36 @@ def declared_signedness(var_name: str, source: str) -> bool | None:
     visible, complete = mask_non_code(source)
     if not complete:
         return None
+    # Consume the complete builtin token run independently of the variable
+    # suffix. A malformed run cannot backtrack into a misleading final int.
+    builtin = r"(?:signed|unsigned|int|long|short|char|float|double|void|_Bool|bool)\b"
     type_re = re.compile(
-        r"\b(signed\s+char|(?:unsigned\s+)?(?:int|long(?:\s+long)?|short|char)"
+        rf"\b({builtin}(?:\s+{builtin})*"
         r"|[su]?int(?:8|16|32|64)_t"
         r"|__[su](?:8|16|32|64)"
         r"|[su](?:8|16|32|64)"
-        r"|size_t|ssize_t|off_t|loff_t|uintptr_t|ptrdiff_t)"
-        # The star run gates its own trailing whitespace: the naive
-        # ``\s+\**\s*`` put two whitespace spans around it —
-        # quadratic on a type token followed by a whitespace run.
-        r"\s+(?:\*+\s*)?" + re.escape(var_name) + r"\b",
+        r"|size_t|ssize_t|off_t|loff_t|uintptr_t|ptrdiff_t)\b",
     )
+    declaration = re.compile(r"\s+(?:\*+\s*)?" + re.escape(var_name) + r"\b")
     signs: set[bool] = set()
     for match in type_re.finditer(visible):
-        type_str = match.group(1).strip()
-        if type_str == "char":
-            return None
-        if re.fullmatch(r"signed\s+char", type_str):
-            signs.add(False)
-        elif type_str.startswith("unsigned") or type_str in _UNSIGNED_TYPE_NAMES:
+        if declaration.match(visible, match.end()) is None:
+            continue
+        tokens = match.group(1).split()
+        type_str = " ".join(tokens)
+        if all(token in {"signed", "unsigned", "int", "long", "short", "char"}
+               for token in tokens):
+            signed_count, unsigned_count = tokens.count("signed"), tokens.count("unsigned")
+            ints, longs = tokens.count("int"), tokens.count("long")
+            shorts, chars = tokens.count("short"), tokens.count("char")
+            if (signed_count + unsigned_count > 1 or ints > 1 or longs > 2
+                    or shorts > 1 or chars > 1
+                    or (chars and (ints or longs or shorts)) or (shorts and longs)):
+                return None
+            if chars and not (signed_count or unsigned_count):
+                return None
+            signs.add(bool(unsigned_count))
+        elif type_str in _UNSIGNED_TYPE_NAMES:
             signs.add(True)
         elif type_str in _SIGNED_TYPE_NAMES:
             signs.add(False)
