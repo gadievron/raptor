@@ -1036,10 +1036,10 @@ def _fold_xfile_call(node: Node, ext) -> Any:
 
 # String pure functions computed on folded-constant receivers. Each is
 # total on its checked domain, side-effect free, and locale-independent
-# as restricted below. Finite allowlist of twelve modelled method names.
+# as restricted below. Finite allowlist of thirteen modelled method names.
 _PURE_STRING_METHODS = frozenset({
     "charAt", "length", "substring", "toLowerCase", "toUpperCase",
-    "trim", "concat", "isEmpty", "equals", "hashCode", "startsWith", "endsWith",
+    "trim", "concat", "isEmpty", "equals", "hashCode", "startsWith", "endsWith", "compareTo",
 })
 
 
@@ -1048,11 +1048,11 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
           config_resolver=None, conduit_resolver=None, ext=None) -> Any:
     """Fold the pure-function allowlist on a receiver that itself
     folds: ``charAt``/``length`` (the original pair), plus
-    ``substring``/``toLowerCase``/``toUpperCase``/``trim``/``concat``/``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``
+    ``substring``/``toLowerCase``/``toUpperCase``/``trim``/``concat``/``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``
     (zero-arg case variants only — the Locale-taking overloads refuse)
     and static ``String.valueOf`` on an already-folded value. A
     TAINT_FREE receiver stays TAINT_FREE through the value-erasing
-    string ops except ``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``, which require concrete Strings; every
+    string ops except ``isEmpty``/``equals``/``hashCode``/``startsWith``/``endsWith``/``compareTo``, which require concrete Strings; every
     argument must still fold to a constant. Every other call refuses
     as before."""
     name_node = node.child_by_field_name("name")
@@ -1086,7 +1086,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                 a.type not in {"line_comment", "block_comment"} for a in args):
             return _REFUSE
         args = []  # Only trivia may remain in this zero-argument call.
-    if method in ("equals", "startsWith", "endsWith"):
+    if method in ("equals", "startsWith", "endsWith", "compareTo"):
         if node.has_error or args_node is None or args_node.has_error:
             return _REFUSE
         args = [a for a in args if a.type not in {"line_comment", "block_comment"}]
@@ -1096,7 +1096,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                      config_resolver, conduit_resolver, ext)
     if method == "isEmpty" and receiver is TAINT_FREE:
         return _REFUSE
-    if method in ("equals", "hashCode", "startsWith", "endsWith") and type(receiver) is not str:
+    if method in ("equals", "hashCode", "startsWith", "endsWith", "compareTo") and type(receiver) is not str:
         return _REFUSE
     folded_args: list[Any] = []
     for a in args:
@@ -1139,6 +1139,21 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         # Java String value equality compares UTF-16 code units, not
         # Python's possibly different scalar/surrogate representation.
         return _utf16_units(receiver) == _utf16_units(argument)
+    if method == "compareTo":
+        argument = folded_args[0]
+        if type(argument) is not str or len(receiver) > 4096 or len(argument) > 4096:
+            return _REFUSE
+        # Java lexical ordering and its exact difference use unsigned
+        # UTF-16 units, not Python scalar ordering. Never compare prefixes
+        # truncated to a work budget.
+        units = _utf16_units(receiver)
+        argument_units = _utf16_units(argument)
+        if len(units) > 4096 or len(argument_units) > 4096:
+            return _REFUSE
+        for left, right in zip(units, argument_units):
+            if left != right:
+                return ord(left) - ord(right)
+        return len(units) - len(argument_units)
     if method in ("startsWith", "endsWith"):
         argument = folded_args[0]
         if type(argument) is not str or len(receiver) > 4096 or len(argument) > 4096:
