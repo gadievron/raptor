@@ -1538,6 +1538,25 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if len(actual_args) != 1:
             return _REFUSE
         return _decimal_long_to_int(actual_args[0])
+    if (method in {"toUpperCase", "toLowerCase"}
+            and _indexed_static_receiver_clear(node, obj, args_node, ext, "Character")):
+        # Shared names also belong to String. Failed Character target proof
+        # MUST fall through to the unchanged String receiver path below.
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if (len(actual_args) != 1 or actual_args[0].has_error
+                or actual_args[0].type != "character_literal"):
+            return _REFUSE
+        value = _fold(actual_args[0], resolve_name, depth + 1, array_resolver,
+                      config_resolver, conduit_resolver, ext)
+        if type(value) is not _JavaChar or len(value) != 1 or ord(value) > 127:
+            return _REFUSE
+        code = ord(value)
+        if method == "toUpperCase" and 97 <= code <= 122:
+            code -= 32
+        elif method == "toLowerCase" and 65 <= code <= 90:
+            code += 32
+        return _JavaChar(chr(code))
     if method == "requireNonNull":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
             return _REFUSE
