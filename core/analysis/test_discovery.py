@@ -7,9 +7,11 @@ the assertions encode postconditions.
 
 from __future__ import annotations
 
+import ast
 import logging
 import os
 import re
+import warnings
 from dataclasses import dataclass, field
 from io import BytesIO, TextIOWrapper
 from pathlib import Path
@@ -276,6 +278,9 @@ def _test_tree_fingerprint(target: Path) -> str:
     test_files, _skipped = _find_test_files(target)
 
     def _items():
+        # Owned model identity: file bytes alone cannot invalidate mappings
+        # produced by the former next-test-header Python body heuristic.
+        yield "<test-discovery-model>", b"python-function-spans-v1"
         for f in test_files:
             try:
                 yield str(f.relative_to(target)), read_bytes_gated(
@@ -471,12 +476,80 @@ def _find_test_files(target: Path) -> tuple[List[Path], int]:
     return (in_tree_files + loose_files)[:_TEST_FILE_COUNT_LIMIT], skipped_unsupported
 
 
+def _python_test_function_spans(source: str) -> List[tuple] | None:
+    """Closed Python declaration spans, or None for the legacy heuristic.
+
+    Public discovery has already decoded and normalised physical newlines.
+    Raw private callers outside that view or the file budget keep the old
+    regex route. Calls inside a retained body remain heuristic; this does
+    not prove nested/deferred execution, imports, or pytest collection.
+    """
+    if len(source) >= _TEST_FILE_BYTE_LIMIT or "\r" in source:
+        return None
+    try:
+        if len(source.encode("utf-8")) >= _TEST_FILE_BYTE_LIMIT:
+            return None
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(source)
+    except (SyntaxError, ValueError, UnicodeError, RecursionError):
+        return None
+    lines = source.split("\n")
+    starts = []
+    position = 0
+    for line in lines:
+        starts.append(position)
+        position += len(line) + 1
+    pending = [tree]
+    visited = 0
+    functions = []
+    async_prefix = re.compile(r"async\s+")
+    while pending:
+        node = pending.pop()
+        visited += 1
+        if visited > 50000:
+            return None  # incomplete enumeration cannot establish new spans
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            start_line, end_line = node.lineno, node.end_lineno
+            if (type(end_line) is not int or not 1 <= start_line <= end_line <= len(lines)
+                    or type(node.col_offset) is not int or node.col_offset < 0):
+                return None
+            try:
+                # AST columns count UTF-8 bytes, not Python string characters.
+                prefix = lines[start_line - 1].encode("utf-8")[:node.col_offset]
+                start = starts[start_line - 1] + len(prefix.decode("utf-8"))
+            except UnicodeError:
+                return None
+            if isinstance(node, ast.AsyncFunctionDef):
+                prefix_match = async_prefix.match(source, start)
+                if prefix_match is None:
+                    return None
+                start = prefix_match.end()
+            match = _TEST_FUNC_PATTERN.match(source, start)
+            if match is not None:
+                # Preserve raw header spelling, legacy recognition and order;
+                # include the final physical row's comment as before.
+                end = starts[end_line] if end_line < len(starts) else len(source)
+                functions.append((match.start(), match.group(1) or match.group(2),
+                                  source[match.start():min(end, match.start() + 5000)]))
+        for child in ast.iter_child_nodes(node):
+            if visited + len(pending) >= 50000:
+                return None
+            pending.append(child)
+    return [(name, body) for _start, name, body in sorted(functions)]
+
+
 def _extract_test_functions(source: str, suffix: str = "") -> List[tuple]:
     """Extract test function names and their bodies from source.
 
     ``suffix`` selects per-language openers: .php gains the PHPUnit
     camelCase convention; every other language keeps the base set.
     """
+    if suffix == ".py":
+        functions = _python_test_function_spans(source)
+        if functions is not None:
+            return functions
+
     results = []
 
     pattern = (
