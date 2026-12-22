@@ -876,6 +876,12 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
     if t == "unary_expression":
         operand = node.child_by_field_name("operand")
         op = node.child_by_field_name("operator")
+        # Java admits this decimal magnitude only as the immediate
+        # operand of unary minus. It cannot fold as a positive int first.
+        if (op is not None and op.type == "-" and operand is not None
+                and operand.type == "decimal_integer_literal"
+                and not node.has_error and operand.text == b"2147483648"):
+            return _INT_MIN
         val = _fold(operand, resolve_name, depth + 1, array_resolver, config_resolver, conduit_resolver, ext)  # type: ignore[arg-type]
         if val is _REFUSE or val is TAINT_FREE or op is None:
             return _REFUSE
