@@ -1813,7 +1813,6 @@ def _get_or_build_index(
     for file_record in inventory.get("files", []):
         if not isinstance(file_record, dict):
             continue
-        path = file_record.get("path") or ""
         cg = file_record.get("call_graph")
         if cg and _unresolved_call_loss(cg):
             idx.unresolved_files.add(path)
