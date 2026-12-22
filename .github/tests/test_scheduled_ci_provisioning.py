@@ -1,5 +1,6 @@
 """Scheduled runners reuse exact project envs and fingerprint standalone tools."""
 from pathlib import Path
+import importlib.util
 import json
 import os
 import re
@@ -13,11 +14,36 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN = '.github/scripts/semgrep-cli.txt'
+# Finite mocked CLI witnesses; the source guard discovers installers independently.
 CONSUMERS = [
     ('nightly-self-test.yml', 'self-test'),
     ('nightly.yml', 'slow-integration'),
     ('nightly.yml', 'semgrep-regressions'),
 ]
+
+
+_workflow_spec = importlib.util.spec_from_file_location('scheduled_provisioning_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
+_workflow_source = importlib.util.module_from_spec(_workflow_spec)
+_workflow_spec.loader.exec_module(_workflow_source)
+
+
+
+
+
+
+def _run_bodies(items):
+    for index,item in enumerate(items):
+        if 'run' not in item:
+            continue
+        body = item['run']
+        assert isinstance(body, str), 'literal run field required'
+        yield index, item, '\n'.join(line for line in body.splitlines() if not line.lstrip().startswith('#'))
+
+
+def _run_owner(items, marker):
+    matches = [(index,item,body) for index,item,body in _run_bodies(items) if marker in body]
+    assert len(matches) == 1, 'one source command owner required: ' + marker
+    return matches[0]
 
 
 def job(file, name):
@@ -36,6 +62,8 @@ def named_step(source, name):
     matches = [body for body in steps(source) if body.splitlines()[0] == f'name: {name}']
     assert len(matches) == 1, f'expected one {name} step'
     return matches[0]
+
+
 
 
 def script(body):
@@ -97,23 +125,28 @@ def test_scheduled_jobs_use_shared_exact_venv_and_save_successful_rebuilds(file,
 
 
 def test_canary_still_probes_and_asserts_the_real_host_before_cache_restore():
-    source = job('ubuntu26-canary.yml', 'sandbox-canary')
-    assert '    runs-on: ubuntu-26.04\n' in source
-    names = [body.splitlines()[0] for body in steps(source)]
-    restore = names.index('name: Restore or rebuild venv')
-    for name in ['Probe kernel features (stock image)', 'Enable unprivileged user namespaces',
-                 'Probe kernel features (userns enabled)', 'Assert the ubuntu-24.04 capability baseline holds']:
-        assert names.index('name: ' + name) < restore
-    assert 'python -m pytest core/sandbox' in script(named_step(source, 'Run sandbox fast tier'))
+    source, items = job_fields('ubuntu26-canary.yml', 'sandbox-canary')
+    assert source.get('runs-on') == 'ubuntu-26.04'
+    restores = [index for index,item in enumerate(items) if item.get('uses') == './.github/actions/setup-venv']
+    assert len(restores) == 1
+    restore = restores[0]
+    stock = _run_owner(items, 'SXV_LANE=u26-stock')[0]
+    enabled = _run_owner(items, 'SXV_LANE=u26-canary')[0]
+    assertion = _run_owner(items, 'ubuntu-26.04 capability drift vs the u24')[0]
+    userns = [index for index,item in enumerate(items) if item.get('uses') == './.github/actions/enable-userns']
+    assert len(userns) == 1
+    assert all(index < restore for index in (stock, userns[0], enabled, assertion))
+    _run_owner(items, 'python -m pytest core/sandbox')
 
 
 def test_selftest_still_runs_the_full_tier_zero_and_refuses_missing_toolchains():
-    source = job('nightly-self-test.yml', 'self-test')
-    run = script(named_step(source, 'Run self-test (tier 0)'))
-    assert 'python libexec/raptor-self-test' in run and '--timeout 600' in run
-    refuse = named_step(source, 'Refuse a toolchain-less self-test nightly')
-    assert 'if: ${{ !cancelled() }}' in refuse
-    assert 'command -v r2' in script(refuse) and 'command -v gcc' in script(refuse)
+    _, items = job_fields('nightly-self-test.yml', 'self-test')
+    run_index, _, run = _run_owner(items, 'python libexec/raptor-self-test')
+    assert '--timeout 600' in run
+    refuse_index, refuse, refusal = _run_owner(items, 'command -v r2')
+    assert refuse.get('if') == '${{ !cancelled() }}'
+    assert 'command -v gcc' in refusal
+    assert run_index < refuse_index  # Collect tool-independent signal before refusing absent tools.
 
 
 @pytest.mark.parametrize('file,name', CONSUMERS)
@@ -176,16 +209,11 @@ def test_shuffled_nightly_reuses_grammar_profile_and_keeps_order_coverage():
 
 
 def test_corpus_job_keeps_real_drivers_and_toolchain_skip_refusal():
-    source = job('weekly_corpus.yml', 'corpus-drivers')
-    run = script(named_step(source, 'Run corpus-scale drivers'))
-    assert 'python -m pytest -m corpus core packages engine' in run
+    _, items = job_fields('weekly_corpus.yml', 'corpus-drivers')
+    _, _, run = _run_owner(items, 'python -m pytest -m corpus core packages engine')
     assert '--junitxml="$RUNNER_TEMP/corpus-results.xml"' in run
-    assert 'rustup component add llvm-tools' in script(named_step(source, 'Install Rust llvm-tools (profraw format match)'))
-    refuse = script(named_step(source, 'Refuse an all-skipped measurement run'))
-    assert 'executed = tests - skipped' in refuse
-    # Errored drivers are not measurements, and the executed floor is a
-    # majority (3 of 5 drivers), not merely >0 — a single surviving
-    # driver must not read as a green measurement week.
+    _run_owner(items, 'rustup component add llvm-tools')
+    _, _, refuse = _run_owner(items, 'executed = tests - skipped')
     assert 'if errors:' in refuse
     assert 'if executed < 3:' in refuse and 'sys.exit(1)' in refuse
 
@@ -196,11 +224,13 @@ def test_corpus_job_keeps_real_drivers_and_toolchain_skip_refusal():
     ('nightly.yml', 'intentional-crashes'), ('mypy-nightly.yml', 'mypy'),
 ])
 def test_warm_venv_callers_do_not_restore_an_unused_uv_download_cache(file, name):
-    source = job(file, name)
-    assert 'astral-sh/setup-uv@' not in source
-    assert 'uv sync' not in source
-    assert 'uv run' not in source
-    assert 'uses: ./.github/actions/setup-venv' in source
+    _, items = job_fields(file, name)
+    actions = [item['uses'] for item in items if isinstance(item.get('uses'), str)]
+    assert all(action.split('@', 1)[0] != 'astral-sh/setup-uv' for action in actions)
+    commands = '\n'.join(body for _,_,body in _run_bodies(items))
+    assert 'uv sync' not in commands
+    assert 'uv run' not in commands
+    assert './.github/actions/setup-venv' in actions
 
 
 def test_preflight_activates_cached_environment_before_all_hazard_checks():
@@ -312,18 +342,11 @@ def test_floor_install_binds_setup_python_and_propagates_failures(tmp_path, fail
 
 
 def test_mypy_remains_a_full_tree_type_check_after_restore():
-    # The step drives mypy through the universe checker (full runtime
-    # universe + adoption-debt baseline); the provisioning invariant
-    # here is that it still runs INSIDE the restored project venv —
-    # a standalone-tool install would type-check against different
-    # dependency versions than the code ships with.
-    source = job('mypy-nightly.yml', 'mypy')
-    step = named_step(source, 'Run mypy over the runtime universe')
-    run = script(step)
-    assert 'source $VENV_PATH/bin/activate' in run
-    assert 'python .github/scripts/check_mypy_universe.py' in run
-    assert (source.index('uses: ./.github/actions/setup-venv')
-            < source.index('name: Run mypy over the runtime universe'))
+    _, items = job_fields('mypy-nightly.yml', 'mypy')
+    run, _, command = _run_owner(items, 'python .github/scripts/check_mypy_universe.py')
+    assert 'source $VENV_PATH/bin/activate' in command
+    restores = [index for index,item in enumerate(items) if item.get('uses') == './.github/actions/setup-venv']
+    assert len(restores) == 1 and restores[0] < run
 
 
 RUNTIME_CONSUMERS = [
@@ -571,3 +594,80 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
         '${{ runner.temp }}/llm-hosts/server.log',
     }
     assert sum('uses: actions/upload-artifact@' in step for step in steps(source)) == 1
+
+
+
+
+
+
+
+
+
+
+@pytest.mark.parametrize('variant,accepted', [
+    ('original-block', True), ('flow-jobs', True), ('renamed-labels', True),
+    ('canary-run-env-decoy', False), ('canary-action-env-decoy', False),
+    ('selftest-condition-env-decoy', False), ('selftest-order', False),
+    ('mypy-cache-action-env-decoy', False), ('corpus-refusal-comment', False),
+    ('warm-env-example', True),
+])
+def test_owned_scheduled_job_policies_use_action_and_command_fields(tmp_path, monkeypatch, variant, accepted):
+    files = ['ubuntu26-canary.yml', 'nightly-self-test.yml', 'weekly_corpus.yml', 'mypy-nightly.yml']
+    originals = {name: (ROOT / '.github/workflows' / name).read_text() for name in files}
+    sources = {name: _workflow_source.load_mapping(text) for name,text in originals.items()}
+    def run_item(file, name, marker):
+        matches = [item for item in sources[file]['jobs'][name]['steps']
+                   if isinstance(item.get('run'), str) and marker in item['run']]
+        assert len(matches) == 1
+        return matches[0]
+    def action_item(file, name, action):
+        matches = [item for item in sources[file]['jobs'][name]['steps'] if item.get('uses') == action]
+        assert len(matches) == 1
+        return matches[0]
+    if variant == 'renamed-labels':
+        for source in sources.values():
+            for owner in source['jobs'].values():
+                for item in owner.get('steps', []):
+                    if 'name' in item:
+                        item['name'] = 'Display only'
+    elif variant == 'canary-run-env-decoy':
+        item = run_item('ubuntu26-canary.yml', 'sandbox-canary', 'SXV_LANE=u26-stock')
+        item['env'] = {'EXAMPLE': item.pop('run')}
+    elif variant == 'canary-action-env-decoy':
+        item = action_item('ubuntu26-canary.yml', 'sandbox-canary', './.github/actions/enable-userns')
+        item['env'] = {'EXAMPLE': item.pop('uses')}
+    elif variant == 'selftest-condition-env-decoy':
+        item = run_item('nightly-self-test.yml', 'self-test', 'command -v r2')
+        item.setdefault('env', {})['EXAMPLE'] = item['if']
+        item['if'] = 'false'
+    elif variant == 'selftest-order':
+        items = sources['nightly-self-test.yml']['jobs']['self-test']['steps']
+        first = items.index(run_item('nightly-self-test.yml', 'self-test', 'python libexec/raptor-self-test'))
+        second = items.index(run_item('nightly-self-test.yml', 'self-test', 'command -v r2'))
+        items[first],items[second] = items[second],items[first]
+    elif variant == 'mypy-cache-action-env-decoy':
+        item = action_item('mypy-nightly.yml', 'mypy', './.github/actions/setup-venv')
+        item['env'] = {'EXAMPLE': item.pop('uses')}
+    elif variant == 'corpus-refusal-comment':
+        item = run_item('weekly_corpus.yml', 'corpus-drivers', 'executed = tests - skipped')
+        item['run'] = '\n'.join('# ' + line for line in item['run'].splitlines())
+    elif variant == 'warm-env-example':
+        sources['mypy-nightly.yml']['jobs']['mypy'].setdefault('env', {})['EXAMPLE'] = 'uv sync; uv run; astral-sh/setup-uv@review-only'
+    directory = tmp_path / '.github/workflows'
+    directory.mkdir(parents=True)
+    for name in files:
+        (directory / name).write_text(originals[name] if variant == 'original-block' else json.dumps(sources[name]))
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    def verify_fields():
+        test_canary_still_probes_and_asserts_the_real_host_before_cache_restore()
+        test_selftest_still_runs_the_full_tier_zero_and_refuses_missing_toolchains()
+        test_corpus_job_keeps_real_drivers_and_toolchain_skip_refusal()
+        test_mypy_remains_a_full_tree_type_check_after_restore()
+        test_warm_venv_callers_do_not_restore_an_unused_uv_download_cache('mypy-nightly.yml', 'mypy')
+    if accepted:
+        verify_fields()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError, IndexError)):
+            verify_fields()
+
+
