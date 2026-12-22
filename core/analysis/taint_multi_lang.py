@@ -1258,8 +1258,8 @@ def _extract_go_alias_flows(
                 unsupported_call = True
                 break
             prefix = statement[:call.start()].strip()
-            # go/defer evaluate direct arguments at this statement. Keep
-            # the existing stop after a call; infer no later call effects.
+            # go/defer evaluate direct arguments at this statement. Only an
+            # inert defer may preserve bindings for the following statement.
             supported_context = prefix in ("", "return", "go", "defer")
             if not supported_context:
                 prefix_operator = ":=" if ":=" in prefix else "="
@@ -1305,6 +1305,13 @@ def _extract_go_alias_flows(
                         flows.append((params[index], index, sink, arg_index))
         if unsupported_call:
             break
+        if (calls and prefix == "defer"
+                and calls[0].group(1) in ("exec.Command", "exec.CommandContext")):
+            # Callee/arguments above are names or literals with no nested
+            # evaluation calls. The deferred function has not executed yet.
+            # Keep this capability limited to the supported exec builders.
+            # Ordinary/go calls and other deferred sinks retain their barriers.
+            continue
         operator = ":=" if ":=" in statement else "="
         left, separator, right = statement.partition(operator)
         names = [name.strip() for name in left.split(",")]

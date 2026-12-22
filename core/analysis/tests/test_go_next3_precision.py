@@ -145,11 +145,46 @@ def test_no_trailing_comma_neighbor_is_unchanged():
     assert ("raw", 0, "exec.Command", 0) in _rules("alias := raw; exec.Command(alias)")
 
 
+@pytest.mark.parametrize("later", [
+    "second := other; exec.CommandContext(ctx, second)",
+    "second := other; defer exec.CommandContext(ctx, second)",
+    "var second string = other; exec.CommandContext(ctx, second)",
+])
+def test_inert_deferred_call_does_not_execute_before_later_origin(later):
+    rules = _rules("first := raw; defer exec.Command(first); " + later)
+    assert ("raw", 0, "exec.Command", 0) in rules
+    assert ("other", 1, "exec.CommandContext", 1) in rules
 
 
+def test_inert_defer_preserves_later_named_return_origin():
+    rules = _rules("alias := raw; defer exec.Command(alias); out = alias; return",
+                   result="(out string)")
+    assert ("raw", 0, "exec.Command", 0) in rules
+    assert ("raw", 0, "return", 0) in rules
 
 
+@pytest.mark.parametrize("first_call", [
+    "exec.Command(first)",
+    "go exec.Command(first)",
+    "defer unknown(first)",
+    "defer exec.Command(mutator(first))",
+    "defer exec.Command(holder.value)",
+])
+def test_executed_concurrent_unknown_or_effectful_calls_still_stop_later_inference(first_call):
+    rules = _rules("first := raw; " + first_call
+                   + "; second := other; exec.CommandContext(ctx, second)")
+    assert ("other", 1, "exec.CommandContext", 1) not in rules
 
 
+def test_deferred_slice_expansion_does_not_gain_continuation():
+    rules = _rules('alias := raw; defer exec.Command("safe", alias...); '
+                   'second := other; exec.CommandContext(ctx, second)',
+                   parameters="raw []string, other string, ctx context.Context")
+    assert ("other", 1, "exec.CommandContext", 1) not in rules
 
 
+def test_bound_receiver_remains_a_package_attribution_barrier():
+    rules = _rules("first := raw; defer exec.Command(first); "
+                   "second := other; exec.Command(second)",
+                   parameters="raw string, other string, exec Runner")
+    assert ("other", 1, "exec.Command", 0) not in rules
