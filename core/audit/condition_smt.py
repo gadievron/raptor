@@ -4426,6 +4426,102 @@ class IntegerNarrowingResult:
         return d
 
 
+def _first_scalar_parameter_result(guards, variable, source_type, line, column):
+    """Admit only a direct first initializer and a builtin by-value parameter.
+
+    This deliberately excludes earlier control flow, aliases/references,
+    volatile reads, missing syntax and unrelated source declarations.
+    """
+    from .narrowing_guards import _nodes
+
+    target = guards._initializer_at(line, column)
+    if target is None:
+        return False
+    declaration = target.parent
+    body = declaration.parent if declaration is not None else None
+    function = body.parent if body is not None else None
+    if (body is None or body.type != "compound_statement" or function is None
+            or function.type != "function_definition"):
+        return False
+    statements = [n for n in body.named_children if n.type != "comment"]
+    if not statements or statements[0] != declaration:
+        return False
+    if [n for n in declaration.named_children if n.type == "init_declarator"] != [target]:
+        return False
+    destination = declaration.child_by_field_name("type")
+    if destination is None or destination.type not in {"primitive_type", "sized_type_specifier"}:
+        return False
+    bindings = [n for n in _nodes(function) if guards._declares(n, variable)]
+    if len(bindings) != 1 or bindings[0].type != "parameter_declaration":
+        return False
+    binding = bindings[0]
+    # Attributes can alter builtin widths or scalar shape. No interpretation
+    # of mode/vector/declarator extensions is admitted by these rules.
+    declarator = function.child_by_field_name("declarator")
+    for subtree in (declaration, binding, declarator):
+        if subtree is None or any(n.type.startswith(("attribute", "ms_", "declspec"))
+                                  for n in _nodes(subtree)):
+            return False
+    kind = binding.child_by_field_name("type")
+    if (kind is None or kind.type not in {"primitive_type", "sized_type_specifier"}
+            or " ".join(guards._node_source(kind).split()) != " ".join(source_type.split())):
+        return False
+    return not any(n.type == "type_qualifier" and guards._node_source(n) != "const"
+                   for n in binding.named_children)
+
+
+def _narrowing_result_override(guards, variable, source_type, source_range,
+                               destination_type, destination_width, destination_range,
+                               line, column, rhs):
+    """Two finite builtin result rules; unknown expressions retain old behavior."""
+    if source_range is None or destination_range is None:
+        return False, None
+    name = re.escape(variable)
+    literal = r"(0|[1-9][0-9]{0,4})(?:[uU](?:[lL]|ll|LL)?|(?:[lL]|ll|LL)[uU]?)?"
+    selected = re.fullmatch(
+        rf"{name}\s*(<=|<)\s*{literal}\s*\?\s*{name}\s*:\s*{literal}", rhs.strip(),
+    )
+    scaled = re.fullmatch(
+        rf"\(\s*{name}\s*(!=|==|>=|<=|>|<)\s*0\s*\)\s*\*\s*(0|[1-9][0-9]{{0,4}})",
+        rhs.strip(),
+    )
+    if (selected is None and scaled is None
+            or not _first_scalar_parameter_result(guards, variable, source_type, line, column)):
+        return False, None
+    low, high = destination_range
+    if selected is not None:
+        operator, bound, alternative = selected.groups()
+        bound, alternative = int(bound), int(alternative)
+        maximum = bound if operator == "<=" else bound - 1
+        if (source_range[0] >= 0 and 0 <= bound <= 32767
+                and 0 <= alternative <= 32767
+                and low <= 0 <= maximum <= high and low <= alternative <= high):
+            return True, None
+        return False, None
+    operator, factor = scaled.groups()
+    factor = int(factor)
+    if not 0 <= factor <= 32767 or low <= factor <= high:
+        return False, None
+    # Unsuffixed factor and builtin comparison promote to int; <=32767
+    # fits every supported C int. Choose an actual parameter value making
+    # the comparison true, rather than querying the unscaled wide operand.
+    for value in (0, 1, -1):
+        if not source_range[0] <= value <= source_range[1]:
+            continue
+        truth = {"!=": value != 0, "==": value == 0, ">=": value >= 0,
+                 "<=": value <= 0, ">": value > 0, "<": value < 0}[operator]
+        if truth:
+            return True, IntegerNarrowingResult(
+                narrowing_found=True, source_type="int", dest_type=destination_type,
+                source_width=_type_to_width("int"), dest_width=destination_width,
+                assign_line=line + 1, witness={variable: value},
+                reasoning=(f"builtin Boolean result 1 multiplied by {factor} gives {factor}, "
+                           f"outside {destination_type} range at line {line + 1}; "
+                           "finite expression model, not an unrestricted-operand SMT witness"),
+            )
+    return False, None
+
+
 def check_integer_narrowing(
     source: str, *, function_name: str | None = None, language: str | None = None,
 ) -> IntegerNarrowingResult:
@@ -4513,9 +4609,17 @@ def check_integer_narrowing(
                 continue
             if src_var == dest_var:
                 continue
-            if src_width <= dest_width:
-                continue
             if re.search(rf"\b{re.escape(src_var)}\b", rhs):
+                handled, expression_result = _narrowing_result_override(
+                    guards, src_var, src_type, integer_range(src_type, src_width),
+                    dest_type, dest_width, integer_range(dest_type, dest_width), i, column, rhs,
+                )
+                if handled:
+                    if expression_result is not None:
+                        return expression_result
+                    continue
+                if src_width <= dest_width:
+                    continue
                 if guards.protects(
                     src_var, i, column, integer_range(src_type, src_width),
                     integer_range(dest_type, dest_width), src_type,
