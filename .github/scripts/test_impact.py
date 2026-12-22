@@ -48,6 +48,7 @@ try:
     sys.path = [str(Path(__file__).resolve().parent), *_caller_path]
     from codeql_scope import (
         build_graph,
+        SCAN_ROOTS,
         discover_py_files,
         init_imports,
         transitive_dependents,
@@ -61,6 +62,7 @@ try:
         file_matches_tier,
         is_test_file,
         helper_reference_inputs,
+        _owning_package_seeds,
         with_helper_references,
         resolve_test_drivers,
         with_private_test_drivers,
@@ -479,13 +481,24 @@ def main() -> int:
     # Data-file dependencies: if a fixture file changed, pull in
     # the test files that reference its directory.
     data_triggered: set[Path] = set()
-    if any(Path(name).suffix not in FIXTURE_SOURCE_SUFFIXES for name in changed):
+    resource_fallbacks: dict[str, str] = {}
+    data_changes = {Path(name) for name in changed
+                    if Path(name).suffix not in FIXTURE_SOURCE_SUFFIXES}
+    if data_changes:
         all_test_py = [f for f in all_py if is_test_file(f)]
         data_map = build_data_file_map(all_test_py, repo)
-        changed_all = set(changed)
-        for data_file, test_files in data_map.items():
-            if str(data_file) in changed_all:
-                data_triggered |= test_files
+        for path in data_changes:
+            if path in data_map:
+                data_triggered.update(data_map[path])
+            elif any(path.is_relative_to(root) for root in SCAN_ROOTS):
+                # Deleted resources are absent from live fixture discovery.
+                owners = _owning_package_seeds(path, all_py)
+                if owners:
+                    data_triggered.update(transitive_dependents(owners, reverse_graph))
+                    resource_fallbacks[str(path)] = "owning-package"
+                else:
+                    data_triggered.update(all_test_py)
+                    resource_fallbacks[str(path)] = "all-tests"
 
     # Collect candidate tests.
     all_affected = closure | outside_tests | data_triggered
@@ -523,6 +536,7 @@ def main() -> int:
             "closure_size": len(closure),
             "slow_excluded": len(slow_files),
             "affected_tests": [str(t) for t in affected_tests],
+            "resource_fallbacks": dict(sorted(resource_fallbacks.items())),
             "affected_source": [str(s) for s in affected_source],
             "by_environment": {
                 env: [str(t) for t in tests]
@@ -585,6 +599,10 @@ def main() -> int:
              if slow_files else ""))
     print()
 
+    if resource_fallbacks:
+        print("Resource fallback: " + ", ".join(
+            f"{name} ({kind})" for name, kind in sorted(resource_fallbacks.items())
+        ))
 
     if args.closure:
         print("=== Affected source files ===")

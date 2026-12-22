@@ -417,9 +417,65 @@ def test_fixture_impact_keeps_data_and_mixed_changes(tmp_path, monkeypatch, caps
 
 
 
+@pytest.mark.parametrize('case', ['deleted-fixture', 'deleted-fixture-directory',
+                                  'bundled-data', 'deleted-bundled-data', 'unknown-owner',
+                                  'existing-fixture', 'unrelated-doc', 'mixed-deletion'])
+def test_impact_resources_keep_coverage_without_live_inventory(tmp_path, monkeypatch, capsys, case):
+    import shutil
+
+    _impact_fixture_repo(tmp_path, monkeypatch)
+    model = tmp_path / 'core/example/model.py'
+    model.write_text("from pathlib import Path\nCONFIG = Path(__file__).parent / 'data' / 'rules.json'\ndef load():\n    return CONFIG.read_text()\n")
+    extra = tmp_path / 'core/consumer/tests/test_consumer.py'
+    extra.parent.mkdir(parents=True)
+    extra.write_text('from core.example import model\n')
+    bundled = tmp_path / 'core/example/data/rules.json'
+    bundled.parent.mkdir()
+    bundled.write_text('{}')
+    fixture = 'core/example/tests/fixtures/input.json'
+    package_tests = ['core/consumer/tests/test_consumer.py', 'core/example/tests/test_code.py',
+                     'core/example/tests/test_data.py']
+    if case in {'deleted-fixture', 'mixed-deletion'}:
+        (tmp_path / fixture).unlink()
+        changed = [fixture]
+        expected = package_tests[1:]
+        if case == 'mixed-deletion':
+            changed.append('core/example/model.py')
+            expected = package_tests
+    elif case == 'deleted-fixture-directory':
+        shutil.rmtree((tmp_path / fixture).parent)
+        changed, expected = [fixture], package_tests[1:]
+    elif case in {'bundled-data', 'deleted-bundled-data'}:
+        if case == 'deleted-bundled-data':
+            bundled.unlink()
+            bundled.parent.rmdir()
+        changed, expected = ['core/example/data/rules.json'], package_tests
+    elif case == 'unknown-owner':
+        changed = ['core/orphan/missing.json']
+        expected = [*package_tests, 'core/other/tests/test_unrelated.py']
+    elif case == 'existing-fixture':
+        changed, expected = [fixture], ['core/example/tests/test_data.py']
+    else:
+        doc = tmp_path / 'docs/readme.md'
+        doc.parent.mkdir()
+        doc.write_text('inert documentation')
+        changed, expected = ['docs/readme.md'], []
+    result = _impact_json(tmp_path, monkeypatch, capsys, changed)
+    assert result['affected_tests'] == expected
 
 
 
+@pytest.mark.parametrize('changed,kind,expected', [
+    ('core/example/tests/fixtures/missing.json', 'owning-package',
+     ['core/example/tests/test_code.py', 'core/example/tests/test_data.py']),
+    ('core/orphan/missing.json', 'all-tests',
+     ['core/example/tests/test_code.py', 'core/example/tests/test_data.py', 'core/other/tests/test_unrelated.py']),
+])
+def test_resource_fallback_is_reported_as_conservative(tmp_path, monkeypatch, capsys, changed, kind, expected):
+    _impact_fixture_repo(tmp_path, monkeypatch)
+    result = _impact_json(tmp_path, monkeypatch, capsys, [changed])
+    assert result['resource_fallbacks'] == {changed: kind}
+    assert result['affected_tests'] == expected
 
 
 
