@@ -4679,6 +4679,43 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
     if unsigned_arithmetic is not None:
         operator, divisor = unsigned_arithmetic.groups()
         divisor = int(divisor)
+        byte_unsigned_remainder = re.fullmatch(
+            rf"{name}\s*%\s*(0|[1-9][0-9]{{0,4}})[uU]", rhs.strip(),
+        )
+        if byte_unsigned_remainder is not None and 0 < divisor <= 32767:
+            from core.smt_solver.integer_types import integer_type
+            from .integer_comparison_types import comparison_frame
+            from .function_execution_frame import builtin_type_context_known
+
+            source_kind = integer_type(source_type, "lp64")
+            destination_kind = integer_type(destination_type, "lp64")
+            literal_kind = integer_type("unsigned int", "lp64")
+            target = guards._initializer_at(line, column)
+            declarator = target.child_by_field_name("declarator") if target is not None else None
+            if (source_kind is not None and source_kind.signed and source_kind.width == 8
+                    and source_kind.promoted_signed and source_kind.promoted_width == 32
+                    and source_range == (-128, 127)
+                    and destination_kind is not None and destination_kind.width == 8
+                    and declarator is not None and declarator.type == "identifier"
+                    and builtin_type_context_known(target.parent, guards.data, guards.language)
+                    and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
+                common = comparison_frame(source_kind, literal_kind)
+                if common.width == 32 and not common.signed:
+                    for value in range(-128, 128):
+                        converted = value % (1 << common.width)
+                        remainder = converted % divisor
+                        if not low <= remainder <= high:
+                            return True, IntegerNarrowingResult(
+                                narrowing_found=True, source_type="unsigned int",
+                                dest_type=destination_type, source_width=32,
+                                dest_width=destination_width, assign_line=line + 1,
+                                witness={variable: value},
+                                reasoning=(f"finite LP64 expression model: {variable}={value} "
+                                           f"promotes then converts to unsigned int {converted}; "
+                                           f"remainder {remainder} modulo {divisor} is outside "
+                                           f"{destination_type} range; not a solver SAT or source proof"),
+                            )
+                    return True, None
         if operator == "%" and source_range[0] < 0 and 0 < divisor <= 32767:
             from .function_execution_frame import builtin_type_context_known
 
