@@ -1288,7 +1288,7 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
                "StandardCharsets": "java.nio.charset.StandardCharsets",
                "Duration": "java.time.Duration", "Arrays": "java.util.Arrays",
                "LocalDate": "java.time.LocalDate",
-               "ByteBuffer": "java.nio.ByteBuffer"}
+               "ByteBuffer": "java.nio.ByteBuffer", "Collections": "java.util.Collections"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1749,6 +1749,45 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    if method in {"size", "isEmpty"} and obj.type == "method_invocation":
+        factory_name = obj.child_by_field_name("name")
+        factory_owner = obj.child_by_field_name("object")
+        factory_args = obj.child_by_field_name("arguments")
+        # A failed standard-factory proof falls through: a source-defined
+        # nCopies returning String may already feed the old isEmpty model.
+        if (factory_name is not None and factory_name.text == b"nCopies"
+                and factory_owner is not None
+                and _indexed_static_receiver_clear(
+                    obj, factory_owner, factory_args, ext, "Collections")):
+            if (node.has_error or args_node is None or args_node.has_error
+                    or any(arg.type not in {"line_comment", "block_comment"}
+                           for arg in args)):
+                return _REFUSE
+            inputs = [arg for arg in factory_args.named_children
+                      if arg.type not in {"line_comment", "block_comment"}]
+            if len(inputs) != 2 or inputs[0].type != "decimal_integer_literal":
+                return _REFUSE
+            raw_count = inputs[0].text
+            if (not isinstance(raw_count, bytes) or not 1 <= len(raw_count) <= 2
+                    or any(not 48 <= byte <= 57 for byte in raw_count)
+                    or (len(raw_count) > 1 and raw_count[0] == 48)):
+                return _REFUSE
+            count = int(raw_count)
+            if count > 64:
+                return _REFUSE
+            # Even zero copies evaluates its second argument. Accept only
+            # direct pure String/null source literals, never an unknown call.
+            element = inputs[1]
+            if element.type == "string_literal":
+                value = _fold(element, resolve_name, depth + 1, array_resolver,
+                              config_resolver, conduit_resolver, ext)
+                if (type(value) is not str or len(value) > 4096
+                        or len(_utf16_units(value)) > 4096):
+                    return _REFUSE
+            elif element.type != "null_literal":
+                return _REFUSE
+            # Export only cardinality, without constructing a List/value/null.
+            return count if method == "size" else count == 0
     if method == "getInt" and obj.type == "method_invocation":
         factory_name = obj.child_by_field_name("name")
         factory_owner = obj.child_by_field_name("object")
