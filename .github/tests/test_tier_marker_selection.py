@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 import ast
+import importlib.util
 import os
 from pathlib import Path
-import re
 import shlex
 import subprocess
 import sys
-import textwrap
 import xml.etree.ElementTree as ET
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+
+_YAML_SPEC = importlib.util.spec_from_file_location('tier_marker_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
+_YAML = importlib.util.module_from_spec(_YAML_SPEC)
+_YAML_SPEC.loader.exec_module(_YAML)
+
+
+
 
 
 def _native_tier_settings(tier):
@@ -223,3 +229,32 @@ def test_semgrep_native_fixture_checks_keep_their_nightly_owner():
     step = step.split("      - name:", 1)[0]
     assert "python -m pytest engine/semgrep/tests" in step
     assert "-m 'slow or integration'" in step
+
+
+
+
+
+
+
+
+
+def test_nightly_fixture_donor_survives_upstream_semgrep_title_change(tmp_path, monkeypatch):
+    import json
+    original_root = ROOT
+    source = _YAML.load_mapping((ROOT / '.github/workflows/nightly.yml').read_text())
+    owners = [item for item in source['jobs']['semgrep-regressions']['steps']
+              if isinstance(item.get('run'), str) and 'python -m pytest engine/semgrep/tests' in item['run']]
+    assert len(owners) == 1
+    owners[0]['name'] = 'Upstream presentation change'
+    donor_root = tmp_path / 'donor-root'
+    path = donor_root / '.github/workflows/nightly.yml'
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(source))
+    for name in ['.github/workflows/tests.yml', 'engine/coccinelle/tests/test_resource_leak_err_rule.py', 'engine/semgrep/tests/test_rule_fixtures.py']:
+        target = donor_root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((original_root / name).read_bytes())
+    monkeypatch.setitem(globals(), 'ROOT', donor_root)
+    case = tmp_path / 'case'
+    case.mkdir()
+    test_owned_nightly_native_source_owners_ignore_layout(case, monkeypatch, 'flow-jobs', True)

@@ -4,8 +4,7 @@ import json
 import os
 import subprocess
 import sys
-import re
-import textwrap
+import importlib.util
 
 import pytest
 
@@ -13,6 +12,18 @@ from core.testing.gitrepo import git_run, init_scratch_repo
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / '.github/workflows/sca-pr-gate.yml'
+
+
+_YAML_SPEC = importlib.util.spec_from_file_location('sca_pr_baseline_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
+_YAML = importlib.util.module_from_spec(_YAML_SPEC)
+_YAML_SPEC.loader.exec_module(_YAML)
+
+
+def named_step(name):
+    matches = [step for step in workflow_steps()
+               if step.splitlines()[0] == f'name: {name}']
+    assert len(matches) == 1
+    return matches[0]
 
 
 def workflow_steps():
@@ -24,11 +35,6 @@ def workflow_steps():
     return re.split(r'^      - ', job[1], flags=re.M)[1:]
 
 
-def named_step(name):
-    matches = [step for step in workflow_steps()
-               if step.splitlines()[0] == f'name: {name}']
-    assert len(matches) == 1
-    return matches[0]
 
 
 def run_script(step):
@@ -240,3 +246,22 @@ else:
             assert invocations[1][3] == '/repos/fixture/owned/issues/comments/123'
         else:
             assert invocations[1][:3] == ['pr', 'comment', '42']
+
+
+
+
+@pytest.mark.parametrize('variant', ['flow-jobs', 'renamed-label'])
+def test_sca_fixture_donor_survives_upstream_label_change(tmp_path, monkeypatch, variant):
+    source = _YAML.load_mapping(WORKFLOW.read_text())
+    owners = [item for item in source['jobs']['diff']['steps'] if item.get('id') == 'base_scan']
+    assert len(owners) == 1
+    owners[0]['name'] = 'Upstream presentation change'
+    donor = tmp_path / 'donor.yml'
+    donor.write_text(json.dumps(source))
+    monkeypatch.setitem(globals(), 'WORKFLOW', donor)
+    case = tmp_path / 'case'
+    case.mkdir()
+    test_owned_sca_baseline_fields_preserve_checkout_and_cleanup_contract(case, monkeypatch, variant, True)
+    actual = _YAML.load_mapping((case / 'workflow.yml').read_text())
+    name = next(item['name'] for item in actual['jobs']['diff']['steps'] if item.get('id') == 'base_scan')
+    assert name == ('Original base analysis' if variant == 'renamed-label' else 'Upstream presentation change')
