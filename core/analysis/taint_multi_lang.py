@@ -1061,6 +1061,29 @@ def _go_alias_statements(body: str) -> list[str] | None:
         position = group[0]
     pieces.append(code[position:])
     code = "".join(pieces)
+    # Newlines after '(' or ',' inside a complete bounded group do not end a
+    # Go statement. Other line endings keep the old split/refusal behavior;
+    # in particular an identifier followed by newline inserts a semicolon.
+    logical_parts = []
+    position = 0
+    while (opening := code.find("(", position)) >= 0:
+        group = _go_signature_group(code, opening, opening + 402)
+        if group is None:
+            break  # Preserve earlier evidence before an unsupported suffix.
+        segment = code[opening:group[0]]
+        previous = ""
+        continuation = True
+        for ch in segment:
+            if ch == "\n" and previous not in ("(", ","):
+                continuation = False
+                break
+            if not ch.isspace():
+                previous = ch
+        logical_parts.append(code[position:opening])
+        logical_parts.append(segment.replace("\n", " ") if continuation else segment)
+        position = group[0]
+    logical_parts.append(code[position:])
+    code = "".join(logical_parts)
     statements = [part.strip() for part in re.split(r"[;\n]", code) if part.strip()]
     return statements if len(statements) <= 128 else None
 

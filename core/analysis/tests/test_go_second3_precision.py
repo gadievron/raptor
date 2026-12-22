@@ -79,19 +79,64 @@ def test_simple_identifier_result_neighbor_is_preserved():
 
 
 
+@pytest.mark.parametrize("call", [
+    "exec.Command(\n alias,\n)",
+    "exec.Command(\r\n alias,\r\n)",
+    "exec.Command( // note\n alias,\n)",
+    "exec.Command(\n\n alias,\n\n)",
+    "defer exec.Command(\n alias,\n)",
+    "go exec.Command(\n alias,\n)",
+])
+def test_valid_multiline_call_is_one_logical_statement(call):
+    assert ("raw", 0, "exec.Command", 0) in _rules("alias := raw; " + call)
 
 
+def test_multiline_call_keeps_literal_and_context_argument_positions():
+    rules = _rules('alias := raw; exec.CommandContext(\n ctx,\n "safe",\n alias,\n)')
+    assert ("raw", 0, "exec.CommandContext", 2) in rules
 
 
+def test_multiline_final_variadic_slice_keeps_original_argument_slot():
+    assert ("raw", 0, "exec.Command", 1) in _rules(
+        'alias := raw; exec.Command(\n "safe",\n alias...,\n)', parameters="raw []string"
+    )
 
 
+def test_newline_after_group_open_does_not_split_copy_assignment():
+    assert ("raw", 0, "exec.Command", 0) in _rules(
+        "alias := (\n raw); exec.Command(alias)"
+    )
 
 
+def test_multiline_group_at_copy_list_depth_limit_keeps_origin():
+    # The copy parser's synthetic expression-list group uses one depth slot.
+    body = "alias := " + "(" * 15 + "\n raw" + ")" * 15 + "; exec.Command(alias)"
+    assert ("raw", 0, "exec.Command", 0) in _rules(body)
 
 
+def test_multiline_group_beyond_copy_list_depth_limit_stays_refused():
+    body = "alias := " + "(" * 16 + "\n raw" + ")" * 16 + "; exec.Command(alias)"
+    assert ("raw", 0, "exec.Command", 0) not in _rules(body)
 
 
+@pytest.mark.parametrize("call", [
+    "exec.Command(\n alias\n)",
+    "exec.Command(\n alias;\n)",
+    "exec.Command(\n unknown(alias),\n)",
+    "unknown(\n alias,\n); exec.Command(alias)",
+    "exec.Command(\n" + " " * 401 + "alias,\n)",
+])
+def test_multiline_semicolon_effect_and_budget_barriers_remain(call):
+    assert ("raw", 0, "exec.Command", 0) not in _rules("alias := raw; " + call)
 
 
+def test_unsupported_later_group_does_not_erase_earlier_observed_hint():
+    assert ("raw", 0, "exec.Command", 0) in _rules(
+        "alias := raw; exec.Command(alias); unknown(\n"
+    )
 
 
+def test_multiline_normalization_does_not_remove_statement_budget():
+    body = "alias := raw; " + ";".join("_ = alias" for _ in range(127))
+    body += "; exec.Command(\n alias,\n)"
+    assert ("raw", 0, "exec.Command", 0) not in _rules(body)
