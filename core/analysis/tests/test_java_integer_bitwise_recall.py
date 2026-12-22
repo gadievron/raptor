@@ -55,6 +55,8 @@ def _fold(expression, names=None):
 # Operator variants exercise ONE missing integer-bitwise model, not three credits.
 @pytest.mark.parametrize('expression,expected', [
     ('255 & 15', 15),
+    ('0xff & 15', 15),
+    ('255 & 0x0f', 15),
     ('8 | 3', 11),
     ('15 ^ 10', 5),
     ('0 & 2147483647', 0),
@@ -105,7 +107,6 @@ def test_original_resolver_callback_supplies_known_bounded_ints(operator, expect
     'unknown & 0', '0 & unknown', '-1 | unknown',
     '1 << 2', '8 >> 1', '-1 >>> 1', '~0',
     '2147483648 & 1', '1 | 2147483648', '2147483648L ^ 1',
-    '0xff & 15', '255 & 0x0f',
     '1L & 1', '1.0 | 1', '1 ^ 1.0',
     '(2147483647 + 1) & 0',
 ])

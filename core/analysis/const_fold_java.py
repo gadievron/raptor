@@ -797,6 +797,36 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
         except ValueError:
             return _REFUSE
         return v if _INT_MIN <= v <= _INT_MAX else _REFUSE
+    if t in ("hex_integer_literal", "octal_integer_literal", "binary_integer_literal"):
+        # Non-decimal int literals denote a signed 32-bit bit pattern.
+        # Keep a closed lexical subset and cap source work; long suffixes,
+        # invalid underscore positions and wider values remain unresolved.
+        raw_bytes = node.text
+        if node.has_error or not isinstance(raw_bytes, bytes) or len(raw_bytes) > 128:
+            return _REFUSE
+        try:
+            raw = raw_bytes.decode("ascii")
+        except UnicodeDecodeError:
+            return _REFUSE
+        if t == "hex_integer_literal":
+            if not raw.startswith(("0x", "0X")):
+                return _REFUSE
+            base, allowed, digits = 16, "0123456789abcdefABCDEF", raw[2:]
+        elif t == "binary_integer_literal":
+            if not raw.startswith(("0b", "0B")):
+                return _REFUSE
+            base, allowed, digits = 2, "01", raw[2:]
+        else:
+            if not raw.startswith("0") or len(raw) < 2:
+                return _REFUSE
+            base, allowed, digits = 8, "01234567", raw
+        if (not digits or digits[0] not in allowed or digits[-1] not in allowed
+                or any(c not in allowed + "_" for c in digits)):
+            return _REFUSE
+        value = int(digits.replace("_", ""), base)
+        if value > 0xFFFFFFFF:
+            return _REFUSE
+        return value if value <= _INT_MAX else value - 0x100000000
     if t == "string_literal":
         # DECODED value, not raw text: the raw quote-inclusive form
         # made "a" + "b" fold to a value that compared unequal to the
