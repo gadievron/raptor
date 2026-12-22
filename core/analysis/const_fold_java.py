@@ -1241,7 +1241,8 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
                "Objects": "java.util.Objects", "String": "java.lang.String",
                "Double": "java.lang.Double", "Character": "java.lang.Character",
                "URLEncoder": "java.net.URLEncoder", "Base64": "java.util.Base64",
-               "Pattern": "java.util.regex.Pattern", "Matcher": "java.util.regex.Matcher", "UUID": "java.util.UUID", "URI": "java.net.URI"}
+               "Pattern": "java.util.regex.Pattern", "Matcher": "java.util.regex.Matcher", "UUID": "java.util.UUID", "URI": "java.net.URI",
+               "StandardCharsets": "java.nio.charset.StandardCharsets"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1665,6 +1666,22 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     # Folding consumers use unedited source-backed trees, whose text is bytes.
     # Textless/edited trees are already unsupported at the name read above;
     # this identity cast adds no fallback or change to that input contract.
+    # Content projection only: the authentic field owner is proved using
+    # its actual AST nodes. No Charset object or synthetic call is folded.
+    if method == "name" and obj.type == "field_access":
+        charset_owner = obj.child_by_field_name("object")
+        charset_field = obj.child_by_field_name("field")
+        if (charset_owner is not None and charset_field is not None
+                and charset_field.type == "identifier"
+                and _indexed_static_receiver_clear(
+                    node, charset_owner, charset_field, ext, "StandardCharsets")):
+            names = {b"US_ASCII": "US-ASCII", b"ISO_8859_1": "ISO-8859-1",
+                     b"UTF_8": "UTF-8", b"UTF_16BE": "UTF-16BE",
+                     b"UTF_16LE": "UTF-16LE", b"UTF_16": "UTF-16"}
+            if (obj.has_error or args_node is None or args_node.has_error
+                    or args or charset_field.text not in names):
+                return _REFUSE
+            return names[charset_field.text]
     if method == "toString" and obj.type == "method_invocation":
         power_name = obj.child_by_field_name("name")
         creation = obj.child_by_field_name("object")
