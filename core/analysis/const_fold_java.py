@@ -771,6 +771,41 @@ def _fold_tf_system_read(node: Node, resolve_name, depth, array_resolver,
     return TAINT_FREE
 
 
+def _identity_string_cast_type(node: Node) -> bool:
+    """Closed String/java.lang.String syntax, preserving ordinary trivia.
+
+    This is no import/type binder. Reject extra prefixes, type arguments,
+    annotations and unknown syntax rather than compare a dotted suffix.
+    """
+    pending = [node]
+    names = []
+    visited = 0
+    while pending:
+        current = pending.pop()
+        visited += 1
+        if visited > 8 or current.has_error or current.is_missing:
+            return False
+        if current.type == "type_identifier":
+            if current.end_byte - current.start_byte not in (4, 6):
+                return False
+            name = current.text
+            if name not in {b"String", b"java", b"lang"}:
+                return False
+            names.append(name)
+            continue
+        if current.type != "scoped_type_identifier" or current.child_count > 32:
+            return False
+        children = [current.child(i) for i in range(current.child_count)]
+        children = [child for child in children
+                    if child is not None and child.type not in {"line_comment", "block_comment"}]
+        if (len(children) != 3 or children[1].type != "."
+                or children[0].type not in {"type_identifier", "scoped_type_identifier"}
+                or children[2].type != "type_identifier"):
+            return False
+        pending.extend((children[2], children[0]))
+    return names in ([b"String"], [b"java", b"lang", b"String"])
+
+
 def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
           config_resolver=None, conduit_resolver=None, ext=None) -> Any:
     if node is None or depth > _MAX_DEPTH:
@@ -791,10 +826,12 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
         # wrong-value direction here selects wrong branches downstream.
         ty = node.child_by_field_name("type")
         val = node.child_by_field_name("value")
-        if ty is None or val is None:
+        if node.has_error or ty is None or val is None:
             return _REFUSE
-        ty_text = ty.text.decode().split("<", 1)[0].strip()  # type: ignore[union-attr]
-        if ty_text.split(".")[-1] != "String":
+        if (not _identity_string_cast_type(ty)
+                or any(child not in (ty, val)
+                       and child.type not in {"line_comment", "block_comment"}
+                       for child in node.named_children)):
             return _REFUSE
         v = _fold(val, resolve_name, depth + 1, array_resolver,
                   config_resolver, conduit_resolver, ext)
