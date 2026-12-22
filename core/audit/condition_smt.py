@@ -4527,6 +4527,21 @@ def check_integer_narrowing(
                 if not guards.may_use_value(src_var, i, column):
                     continue
 
+                # A complete scalar mask initializer supplies the masked value,
+                # not the unrestricted source variable queried below. Admit only
+                # small decimal integer literals with standard suffixes; other
+                # expressions retain the existing diagnostic behavior.
+                mask = re.fullmatch(
+                    rf"{re.escape(src_var)}\s*&\s*(0|[1-9][0-9]{{0,19}})"
+                    r"(?:[uU](?:[lL]|ll|LL)?|(?:[lL]|ll|LL)[uU]?)?",
+                    rhs.strip(),
+                )
+                destination_range = integer_range(dest_type, dest_width)
+                if (mask is not None and destination_range is not None
+                        and destination_range[0] <= 0
+                        and int(mask.group(1)) <= min(destination_range[1], 32767)):
+                    continue
+
                 z3_result = _try_z3_integer_narrowing(
                     src_var, src_type, dest_type,
                     src_width, dest_width, i + 1,

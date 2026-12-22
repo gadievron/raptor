@@ -73,8 +73,8 @@ establish referential transparency or unchanged memory. When conditions
 refer to the same evaluation, the caller must name its result explicitly
 (e.g. ``Result > 100`` and ``Result < 50``).
 A conservative set of libc/POSIX calls additionally gets a *summary
-axiom* asserted on its placeholder (``strlen(...) >= 0`` at signed
-profiles, ``sizeof(...) != 0``, ``abs``-family with the INT_MIN corner,
+axiom* asserted on its placeholder (``sizeof(...) != 0``,
+``abs``-family with the INT_MIN corner,
 ``min``/``max`` as ITE definitions, and literal ``strnlen`` bounds) — see ``_CALL_SUMMARIES``; applied
 axioms are reported in ``PathSMTResult.summary_axioms``. Consumers that
 cannot bind these callee models may set ``use_call_summaries=False``;
@@ -153,7 +153,7 @@ from core.smt_solver import (
 )
 from core.smt_solver.bitvec import ge, gt, le, lt
 from core.smt_solver.assertion_frames import track_frames
-from core.smt_solver.call_arguments import find_call_end, mask_non_code, split_call_arguments
+from core.smt_solver.call_arguments import find_call_end, mask_non_code, non_code_spans, split_call_arguments
 from core.smt_solver.csem import ashr as _ashr, lshr as _lshr
 from core.smt_solver._validation import require_bool, require_symbol_name
 from core.smt_solver.witness import format_witness as _format_witness
@@ -353,11 +353,14 @@ def _parse_expr(text: str, vars_: dict[str, Any], *, profile: BVProfile) -> Any 
 
 def _parse_typed_expr(
     text: str, vars_: dict[str, Any], *, profile: BVProfile,
+    unsigned_names: set[str] | None = None,
 ) -> _TypedExpression | Rejection:
     """Publish scalar bindings only after the complete expression parses."""
     _validate_var_registry(vars_, profile)
     pending_vars = dict(vars_)
-    result = _parse_typed_expr_in_frame(text, pending_vars, profile=profile)
+    result = _parse_typed_expr_in_frame(
+        text, pending_vars, profile=profile, unsigned_names=unsigned_names,
+    )
     if not isinstance(result, Rejection):
         vars_.update(pending_vars)
     return result
@@ -365,6 +368,7 @@ def _parse_typed_expr(
 
 def _parse_typed_expr_in_frame(
     text: str, vars_: dict[str, Any], *, profile: BVProfile,
+    unsigned_names: set[str] | None = None,
 ) -> _TypedExpression | Rejection:
     """Parse an arithmetic expression into a Z3 bitvector at the given profile.
 
@@ -491,7 +495,10 @@ def _parse_typed_expr_in_frame(
                                     profile.signed and not _hex_literal_forces_unsigned(tok, profile))
         if _IDENT_RE.match(tok):
             pos[0] += 1
-            return _TypedExpression(make_var(tok, vars_, profile=profile), profile.signed)
+            return _TypedExpression(
+                make_var(tok, vars_, profile=profile),
+                profile.signed and tok not in (unsigned_names or ()),
+            )
         return Rejection(
             text, RejectionKind.UNRECOGNIZED_OPERAND,
             f"token {tok!r} is not an identifier, NULL, or numeric literal",
@@ -826,10 +833,11 @@ def _call_may_expose_state(masked: str) -> bool:
 # Call summaries — axioms for recognised libc/POSIX calls
 # ---------------------------------------------------------------------------
 #
-# When _substitute_calls recovers ``strlen(input)`` as a free ``_anon_N``
-# variable, the fact that strlen can never be negative is lost, and paths
-# like ``strlen(x) < 0`` read as feasible.  For a small, conservative set
-# of libc/POSIX functions we assert a summary axiom on the placeholder.
+# When _substitute_calls recovers a call as a free ``_anon_N`` variable,
+# the callee's return type/range is lost. For admitted strlen/wcslen models,
+# unsigned result typing refutes ``strlen(x) < 0`` without excluding raw
+# high-bit values. A complete empty literal also fixes its result to zero.
+# Other recognised libc/POSIX calls receive the bounded axioms below.
 #
 # Doctrine note: libc/POSIX names are fine to hardcode here.  Summaries
 # for PROJECT APIs must come from learned vocabulary (study/IRIS), never
@@ -837,8 +845,10 @@ def _call_may_expose_state(masked: str) -> bool:
 #
 # Signedness honesty: each builder decides per-profile whether its axiom
 # is meaningful.
-#   * ``result >= 0`` is vacuous at an unsigned profile — skipped, never
-#     asserted as junk.
+#   * Unsigned size-return calls retain all raw bits and unsigned type
+#     within the selected uniform-width model. Their nonnegativity axiom
+#     uses a zero-extended view, never a signed-frame restriction. This
+#     models the genuine callee, not an independently established ABI.
 #   * ``abs``-family axioms model the two's-complement INT_MIN corner
 #     (``abs(INT_MIN) == INT_MIN`` at the same width) as a disjunct
 #     instead of pretending ``abs`` is always non-negative.
@@ -851,12 +861,21 @@ def _call_may_expose_state(masked: str) -> bool:
 _MAX_SUMMARY_ARGS_CHARS = 200
 
 
-def _nonneg_summary(var: Any, _args_text: str, _vars: dict[str, Any],
-                    profile: BVProfile) -> Any | None:
-    """``result >= 0`` — meaningful only at signed profiles."""
+def _size_result_summary(var: Any, _args_text: str, _vars: dict[str, Any],
+                         profile: BVProfile) -> Any | None:
+    """Unsigned size values are nonnegative in a widened mathematical view.
+
+    Zero extension preserves every raw result bit, including the sign bit
+    of the selected frame. The associated call occurrence also carries
+    unsigned expression type into comparisons/arithmetic. The range axiom
+    is tautological; its receipt preserves the explicit callee-model
+    assumption rather than imposing a false signed-frame restriction.
+    """
     if not profile.signed:
         return None
-    return ge(var, _mk_val(0, profile.width), signed=True)
+    from core.smt_solver.availability import z3
+
+    return ge(z3.ZeroExt(1, var), _mk_val(0, profile.width + 1), signed=True)
 
 
 def _abs_summary(var: Any, args_text: str, vars_: dict[str, Any],
@@ -931,8 +950,8 @@ def _minmax_summary(pick_smaller: bool):
 #: ``sizeof`` 0, so a refutation whose native unsat core NEEDS this
 #: axiom proves only that the assumption conflicts with the path. It is
 #: demoted to inconclusive. The other summaries state semantics that
-#: hold for the genuine callee (strlen/wcslen nonnegativity, the
-#: strnlen bound, the abs-family INT_MIN corner, the min/max ordering
+#: hold for the genuine callee (the strnlen bound, the abs-family
+#: INT_MIN corner, the min/max ordering
 #: ITE) and remain refutation-grade.
 _ASSUMPTION_TIER_CALLEES = frozenset({"sizeof"})
 
@@ -964,9 +983,9 @@ def _assumption_tier_core_axioms(
 # returns a Z3 expression or None (axiom not meaningful for this
 # profile / arguments) — None keeps today's free-variable behaviour.
 _CALL_SUMMARIES: dict[str, tuple[int, Any]] = {
-    "strlen": (1, _nonneg_summary),
+    "strlen": (1, _size_result_summary),
     "strnlen": (2, _strnlen_summary),
-    "wcslen": (1, _nonneg_summary),
+    "wcslen": (1, _size_result_summary),
     "abs": (1, _abs_summary),
     "labs": (1, _abs_summary),
     "llabs": (1, _abs_summary),
@@ -992,6 +1011,17 @@ def _summarise_call(
         return None
     pending_vars = dict(vars_)
     expr = builder(var, args_text, pending_vars, profile)
+    if builder is _size_result_summary:
+        # One complete empty literal has a known result independently of
+        # target width. Reuse admitted lexical spans to remove only comments;
+        # do not interpret escapes, concatenation, grouping or pointer values.
+        argument = list(arguments[0])
+        for span in non_code_spans(arguments[0]):
+            if span.comment:
+                argument[span.start:span.end] = " " * (span.end - span.start)
+        empty_literal = '""' if callee == "strlen" else 'L""'
+        if "".join(argument).strip() == empty_literal:
+            expr = var == _mk_val(0, profile.width)
     if expr is None:
         return None
     vars_.update(pending_vars)
@@ -1003,6 +1033,7 @@ def _substitute_calls(
     anon_map: dict[str, str] | None = None,
     axiom_sink: list[tuple[str, Any]] | None = None,
     reserved_native_names: set[str] | None = None,
+    unsigned_sink: set[str] | None = None,
 ) -> str:
     """Replace balanced ``<ident>(...)`` subterms with free Z3 variables.
 
@@ -1059,6 +1090,12 @@ def _substitute_calls(
                     )
                     if summary is not None:
                         axiom_sink.append(summary)
+                        # This type fact belongs only to the same admitted
+                        # callee/arity/model and fresh result occurrence.
+                        if (unsigned_sink is not None
+                                and _CALL_SUMMARIES.get(text[i:m.end()], (None, None))[1]
+                                is _size_result_summary):
+                            unsigned_sink.add(placeholder)
                 out.append(placeholder)
                 i = j
                 continue
@@ -1189,11 +1226,13 @@ def _parse_condition_in_frame(
             "opaque call arguments may expose mutable state; scalar value flow is unmodeled",
             hint="use explicit post-call SSA values or a source-bound call-effect model",
         )
+    unsigned_results: set[str] = set()
     t = _substitute_calls(
         canonicalised, vars_, profile=profile,
         anon_map=anon_map,
         axiom_sink=axiom_sink,
         reserved_native_names=reserved_native_names,
+        unsigned_sink=unsigned_results,
     )
 
     # Early paren-balance scan.  ``_parse_expr`` would catch most imbalances
@@ -1249,10 +1288,16 @@ def _parse_condition_in_frame(
         t,
     )
     if m:
-        lhs = _parse_typed_expr(m.group(1).strip(), vars_, profile=profile)
+        lhs = _parse_typed_expr(
+            m.group(1).strip(), vars_, profile=profile,
+            unsigned_names=unsigned_results,
+        )
         if isinstance(lhs, Rejection):
             return _propagate(text, lhs)
-        rhs = _parse_typed_expr(m.group(3).strip(), vars_, profile=profile)
+        rhs = _parse_typed_expr(
+            m.group(3).strip(), vars_, profile=profile,
+            unsigned_names=unsigned_results,
+        )
         if isinstance(rhs, Rejection):
             return _propagate(text, rhs)
         op = m.group(2)
