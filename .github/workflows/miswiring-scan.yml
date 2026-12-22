@@ -149,6 +149,12 @@ jobs:
 
       - name: Run workflow pipefail lint against baseline
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        run: |
+          requirement=$(python3 .github/scripts/ci_tool_requirement.py pyyaml)
+          pip install "$requirement"
+
+      - name: Run workflow pipeline protection check
+        if: ${{ !cancelled() && steps.python.outcome == 'success' && steps.pipeline_yaml.outcome == 'success' }}
         timeout-minutes: 10
         run: |
           python3 .github/scripts/check_workflow_pipefail.py

@@ -66,11 +66,11 @@ jobs:
       - name: Install ruff
         run: |
           # Install only ruff (not the full dev set) to keep this job
-          # fast. The pin lives in pyproject.toml — grep keeps a single
-          # source of truth.
+          # fast. Resolve the exact TOML requirement from its dependency
+          # group; comments and examples cannot supply a second pin.
           uv venv $VENV_PATH
           source $VENV_PATH/bin/activate
-          uv pip install "$(grep -oE 'ruff==[0-9.]+' pyproject.toml)"
+          uv pip install "$(python3 .github/scripts/ci_tool_requirement.py ruff)"
 
       - name: Select Ruff inputs
         env:
@@ -83,12 +83,10 @@ jobs:
           source $VENV_PATH/bin/activate
           xargs -0 -r ruff check --output-format=github -- < "$RUNNER_TEMP/ruff-files.nul"
 
-  # Full-tree audit (informational). Runs on ``push: main``,
-  # ``schedule`` (weekly), and ``workflow_dispatch``. Catches drift the
-  # PR-diff gate cannot see — cross-file impact (PR-A removes a symbol,
-  # PR-B uses it in a file PR-A didn't touch), ruff-version pin bumps
-  # surfacing new categories, hand-merged cherry-picks bypassing the
-  # PR gate, etc.
+  # Full-tree audit (informational). Runs on ``push: main`` and
+  # ``workflow_dispatch``. This is a backstop for changes that bypass
+  # the PR-diff gate or expose mistakes in its scope. It checks the whole
+  # tree when the metadata job selects Ruff inputs.
   #
   # NOT a required status check — failure here means "drift, fix when
   # convenient" rather than "this PR is broken." Branch protection
@@ -128,7 +126,7 @@ jobs:
         run: |
           uv venv $VENV_PATH
           source $VENV_PATH/bin/activate
-          uv pip install "$(grep -oE 'ruff==[0-9.]+' pyproject.toml)"
+          uv pip install "$(python3 .github/scripts/ci_tool_requirement.py ruff)"
 
       - name: Run ruff (full tree)
         run: |
@@ -137,12 +135,9 @@ jobs:
           ruff check --output-format=github \
             .
 
-  # Slash-command metadata: enforces every .claude/commands/*.md has a
-  # parseable ``dispatch:`` frontmatter (target exists on disk) and that
-  # commands.md's hardcoded exclusion list matches the frontmatter
-  # ``exclude_from_listing: true`` flags. Catches renamed libexec paths,
-  # missing dispatch fields on new commands, and alias-list drift at PR
-  # time — see CLAUDE.md SLASH-COMMAND DISPATCH for the design.
+  # Slash-command metadata: validate dispatch fields, target paths and
+  # boolean listing flags. Frontmatter owns exclusions; documentation
+  # wording and a second exclusion list are not CI inputs.
   #
   # Pure stdlib Python; no setup beyond checkout.
   command-metadata:
@@ -258,7 +253,15 @@ jobs:
         if: ${{ !cancelled() && steps.invariant_python.outcome == 'success' }}
         run: python3 .github/scripts/check_console_chokepoint.py
 
-      - name: Run workflow pipefail lint against baseline
+      - name: Install workflow YAML reader
+        id: pipeline_yaml
+        if: ${{ !cancelled() && steps.invariant_python.outcome == 'success' && steps.invariant_scope.outputs.pipeline_run != 'false' }}
+        run: |
+          requirement=$(python3 .github/scripts/ci_tool_requirement.py pyyaml)
+          pip install "$requirement"
+
+      - name: Run workflow pipeline protection check
+        if: ${{ !cancelled() && steps.invariant_python.outcome == 'success' && steps.invariant_scope.outputs.pipeline_run != 'false' && steps.pipeline_yaml.outcome == 'success' }}
         run: python3 .github/scripts/check_workflow_pipefail.py
 
       - name: Run tracked-file census over the rule-pack subsystems
@@ -292,16 +295,17 @@ jobs:
       # this job's no-paths-filter trigger is a superset of the old
       # import-graph gate — every runtime-source PR still runs it.
       # It is a pytest suite, not a check_*.py detector, so it sits
-      # outside the daily-sweep parity set above.
+      # outside the manual-sweep parity set above.
       - name: Install pytest
-        if: ${{ steps.invariant_scope.outputs.redos_run != 'false' }}
-        # grep + pip install keeps pyproject.toml the single source
-        # of truth for the pytest pin (the ruff idiom above).
-        run: pip install "$(grep -oE 'pytest==[0-9.]+' pyproject.toml)"
+        id: invariant_pytest
+        if: ${{ !cancelled() && steps.invariant_python.outcome == 'success' && steps.invariant_scope.outputs.redos_run != 'false' }}
+        # Resolve the exact test-group requirement from pyproject.toml;
+        # install only pytest for this lightweight lane.
+        run: pip install "$(python3 .github/scripts/ci_tool_requirement.py pytest)"
 
       - name: Run ReDoS idiom census
         id: redos_census
-        if: ${{ steps.invariant_scope.outputs.redos_run != 'false' }}
+        if: ${{ !cancelled() && steps.invariant_pytest.outcome == 'success' }}
         env:
           RAPTOR_MAX_SESSION_SECONDS: '120'
         run: |

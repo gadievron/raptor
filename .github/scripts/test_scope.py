@@ -121,7 +121,7 @@ TIERS: dict[str, dict] = {
     "sca": {
         "test_dirs": ["packages/sca"],
         # The offline preparation tool calls SCA validators. Its tests live
-        # in the dependency-equipped SCA tier, not the pytest-only CI tier.
+        # in the dependency-equipped SCA tier, not the minimal CI tooling tier.
         "extra_triggers": [
             ".github/scripts/sca_test_matrix.py",
             ".github/scripts/prepare_sbom.py",

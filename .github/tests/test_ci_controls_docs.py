@@ -188,22 +188,20 @@ def test_auto_pr_publishers_rebase_onto_main() -> None:
 
 
 def test_workflow_pytest_installs_use_the_single_source_pin() -> None:
-    """Workflows installing pytest standalone must take the pin from
-    pyproject.toml (the grep idiom lint.yml uses for ruff) —
-    hand-typed copies drifted a minor version behind the dev pin, so
-    the same suite ran under different pytest versions per lane.
-    Same mechanism as the semgrep pin-drift class; this ends the
-    pytest member."""
+    """Standalone pytest installs use the project pin, not a workflow copy.
+
+    ci_tool_requirement.py reads its actual TOML dependency group so
+    comments, examples and prereleases do not change the selected pin.
+    """
     import re
 
-    for wf in sorted((REPO / ".github" / "workflows").glob("*.y*ml")):
-        hand_pins = re.findall(
-            r"(?:uv +pip|(?:python3? +-m +)?pip3?) +install[^\n]*pytest==\d\S*",
-            wf.read_text(encoding="utf-8"),
-        )
+    for wf in _workflow_files(REPO / ".github" / "workflows"):
+        hand_pins = [pin for body in _workflow_job_scripts(wf).values() for pin in re.findall(
+            r"(?:uv +pip|(?:python3? +-m +)?pip3?) +install[^\n]*pytest==\d\S*", body,
+        )]
         assert not hand_pins, (
             f"{wf.name} hand-pins pytest ({hand_pins}) — install via "
-            "the lockfile so pyproject.toml stays the single source"
+            "ci_tool_requirement.py so pyproject.toml stays the single source"
         )
 
 
@@ -1681,8 +1679,9 @@ def test_ci_lint_job_installs_its_test_subject_tools() -> None:
         encoding="utf-8"
     )
     job = text.split("\n  ci-lint-tests:\n", 1)[1].split("\n  python-unit", 1)[0]
-    install = job.split("- name: Install pytest", 1)[1].split("- name: ", 1)[0]
-    for pin in ("pytest==", "pytest-xdist==", "ruff=="):
+    install = job.split("- name: Install CI test dependencies", 1)[1].split("- name: ", 1)[0]
+    assert "ci_tool_requirement.py pytest" in install
+    for pin in ("pytest-xdist==", "ruff=="):
         assert f"$(grep -oE '{pin}[0-9.]+' pyproject.toml)" in install, (
             f"ci-lint-tests must install {pin.rstrip('=')} via the "
             "pyproject grep idiom"

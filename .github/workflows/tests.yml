@@ -1236,11 +1236,14 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install pytest
-        # grep + pip install keeps pyproject.toml the single source
-        # of truth for the pytest pin (lint.yml's ruff idiom).
-        run: pip install "$(grep -oE 'pytest==[0-9.]+' pyproject.toml)"
+        # Resolve the exact test-group requirement from pyproject.toml;
+        # install only pytest for this lightweight lane.
+        run: pip install "$(python3 .github/scripts/ci_tool_requirement.py pytest)"
 
       - name: Run prompt-envelope audit
+        env:
+          RAPTOR_PYTEST_GUARD_REPORT: ${{ runner.temp }}/guards-prompt-audit.json
+          RAPTOR_PYTEST_GUARD_ATTEMPT: ${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-prompt-audit
         run: |
           # `python -m pytest` so `from core.security...` resolves
           # without needing the repo on PYTHONPATH.
