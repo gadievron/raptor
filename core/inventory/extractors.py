@@ -2175,6 +2175,12 @@ class PerlExtractor:
             # retain the existing fallback behavior.
             if re.fullmatch(r'\([ \t$@%&*;+]*\)[ \t]*;[ \t]*(?:#[^\r\n]*)?\r?', rest):
                 continue
+            # A closed ordinary prototype followed by ';' is still a
+            # bodyless forward declaration. Do not let it claim seen/name
+            # or borrow a later definition's brace span. Unknown suffixes
+            # retain the existing fallback behavior.
+            if re.fullmatch(r'\([ \t$@%&*;+]*\)[ \t]*;[ \t]*(?:#[^\r\n]*)?\r?', rest):
+                continue
             functions.append(FunctionInfo(
                 name=name,
                 line_start=i + 1,
