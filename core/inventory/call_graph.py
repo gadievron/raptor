@@ -1302,6 +1302,7 @@ def extract_call_graph_python(content: str) -> FileCallGraph:
 
     walker = _PythonCallGraph(content)
     walker.visit(tree)
+    walker.graph.python_definitions = _python_definition_facts(tree, content, walker.graph.calls)
     return _stamp_call_extraction(walker.graph, content, python_parsed=True)
 
 
