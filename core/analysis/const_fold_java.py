@@ -1037,7 +1037,7 @@ def _fold_xfile_call(node: Node, ext) -> Any:
 # as restricted below. Seed set <= 9 names.
 _PURE_STRING_METHODS = frozenset({
     "charAt", "length", "substring", "toLowerCase", "toUpperCase",
-    "trim", "concat",
+    "trim", "concat", "isEmpty",
 })
 
 
@@ -1046,11 +1046,11 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
           config_resolver=None, conduit_resolver=None, ext=None) -> Any:
     """Fold the pure-function allowlist on a receiver that itself
     folds: ``charAt``/``length`` (the original pair), plus
-    ``substring``/``toLowerCase``/``toUpperCase``/``trim``/``concat``
+    ``substring``/``toLowerCase``/``toUpperCase``/``trim``/``concat``/``isEmpty``
     (zero-arg case variants only — the Locale-taking overloads refuse)
     and static ``String.valueOf`` on an already-folded value. A
     TAINT_FREE receiver stays TAINT_FREE through the value-erasing
-    string ops (the attacker controls no part of the result); every
+    string ops except ``isEmpty``, which requires a concrete String; every
     argument must still fold to a constant. Every other call refuses
     as before."""
     name_node = node.child_by_field_name("name")
@@ -1079,8 +1079,15 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         return _REFUSE
     if method not in _PURE_STRING_METHODS:
         return _REFUSE
+    if method == "isEmpty":
+        if node.has_error or args_node is None or args_node.has_error or any(
+                a.type not in {"line_comment", "block_comment"} for a in args):
+            return _REFUSE
+        args = []  # Only trivia may remain in this zero-argument call.
     receiver = _fold(obj, resolve_name, depth + 1, array_resolver,
                      config_resolver, conduit_resolver, ext)
+    if method == "isEmpty" and receiver is TAINT_FREE:
+        return _REFUSE
     folded_args: list[Any] = []
     for a in args:
         av = _fold(a, resolve_name, depth + 1, array_resolver,
@@ -1113,6 +1120,8 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                 ext, [receiver, *folded_args]):
             return _REFUSE
         return TAINT_FREE if method == "concat" else _REFUSE
+    if method == "isEmpty":
+        return not receiver
     if method == "length":
         if folded_args:
             return _REFUSE
