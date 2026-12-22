@@ -90,28 +90,33 @@ def test_semgrep_pin_has_one_exact_version():
 def test_all_semgrep_installers_use_the_pin_and_include_it_in_download_cache_inputs():
     owners = set()
     for path in (ROOT / '.github/workflows').glob('*.y*ml'):
-        source = path.read_text().split('\njobs:\n', 1)[1]
-        for match in re.finditer(r'^  ([\w-]+):\n(.*?)(?=^  [\w-]+:|\Z)', source, re.M | re.S):
-            body = match[2]
-            installers = [step for step in steps(body) if 'uv tool install' in step and 'semgrep' in step]
+        if not path.is_file() or path.suffix not in {'.yml', '.yaml'}:
+            continue
+        jobs = _workflow_source.load_mapping(path.read_text()).get('jobs')
+        assert isinstance(jobs, dict), f'literal jobs required in {path.name}'
+        for name, body in jobs.items():
+            assert isinstance(body, dict), f'literal job required: {path.name}/{name}'
+            items = steps(body)
+            scripts = [item['run'] for item in items if 'run' in item]
+            assert all(isinstance(script, str) for script in scripts), 'literal run field required'
+            installers = [script for script in scripts if 'uv tool install' in script and 'semgrep' in script]
             if not installers:
                 continue
-            owners.add((path.name, match[1]))
+            owners.add((path.name, name))
             assert len(installers) == 1
-            assert f'"$(cat {PIN})"' in script(installers[0])
-            assert not re.search(r'semgrep==[0-9]', script(installers[0]))
-            if (path.name, match[1]) == ('_tier.yml', 'image'):
-                # The image already supplies uv. Its per-job tool env is
-                # uncached and isolated from project dependency reconciliation.
-                install = script(installers[0])
+            assert f'"$(cat {PIN})"' in installers[0]
+            assert not re.search(r'semgrep==[0-9]', installers[0])
+            if (path.name, name) == ('_tier.yml', 'image'):
+                install = installers[0]
                 assert 'export UV_TOOL_DIR="$RUNNER_TEMP/semgrep-tools"' in install
                 assert 'export UV_TOOL_BIN_DIR="$RUNNER_TEMP/semgrep-bin"' in install
                 assert 'echo "$UV_TOOL_BIN_DIR" >> "$GITHUB_PATH"' in install
                 continue
-            uv = named_step(body, 'Install uv')
-            assert {'uv.lock', 'pyproject.toml', 'uv.toml', PIN} <= set(
-                re.findall(r'^            (\S+)$', uv, re.M))
-    assert owners == set(CONSUMERS) | {('_tier.yml', 'image')}
+            setup = pinned_action_step(body, 'astral-sh/setup-uv')
+            inputs = setup.get('with', {}).get('cache-dependency-glob')
+            assert isinstance(inputs, str), 'literal cache dependency globs required'
+            assert {'uv.lock', 'pyproject.toml', 'uv.toml', PIN} <= set(inputs.splitlines())
+    assert owners, "no Semgrep installer jobs discovered"
 
 
 @pytest.mark.parametrize('file,name', [
@@ -624,6 +629,43 @@ def test_shuffled_nightly_retains_guard_evidence_with_existing_report():
     assert sum(str(item.get('uses', '')).startswith('actions/upload-artifact@') for item in steps(source)) == 1
 
 
+@pytest.mark.parametrize("variant", [
+    "one-installer", "four-installers", "wrong-pin", "missing-cache-input",
+    "no-installers", "lookalike-file", "lookalike-directory",
+])
+def test_semgrep_installer_contract_has_no_population_quota(tmp_path, monkeypatch, variant):
+    workflows = tmp_path / ".github/workflows"
+    workflows.mkdir(parents=True)
+    donor = job("nightly-self-test.yml", "self-test")
+    if variant in ("four-installers", "wrong-pin", "missing-cache-input"):
+        for name in {name for name, _ in CONSUMERS}:
+            (workflows / name).write_bytes((ROOT / ".github/workflows" / name).read_bytes())
+        if variant == "wrong-pin":
+            for item in steps(donor):
+                if 'run' in item:
+                    item['run'] = item['run'].replace('"$(cat ' + PIN + ')"', '"semgrep==9.9.9"')
+        elif variant == "missing-cache-input":
+            setup = pinned_action_step(donor, 'astral-sh/setup-uv')
+            setup['with']['cache-dependency-glob'] = '\n'.join(line for line in setup['with']['cache-dependency-glob'].splitlines() if line != PIN)
+        path = workflows / "nightly-self-test.yml"
+        source = _workflow_source.load_mapping(path.read_text())
+        source['jobs']['extra-semgrep'] = donor
+        path.write_text(json.dumps(source))
+    else:
+        source = {'jobs': {'owned-semgrep': donor}}
+        if variant == "no-installers":
+            source = {'jobs': {'unrelated': {'steps': [{'run': 'echo owned'}]}}}
+        (workflows / "owned.yml").write_text(json.dumps(source))
+        if variant == "lookalike-file":
+            (workflows / "ignored.yoml").write_text("not a workflow")
+        elif variant == "lookalike-directory":
+            (workflows / "ignored.yaml").mkdir()
+    monkeypatch.setitem(globals(), "ROOT", tmp_path)
+    if variant in ("wrong-pin", "missing-cache-input", "no-installers"):
+        with pytest.raises(AssertionError):
+            test_all_semgrep_installers_use_the_pin_and_include_it_in_download_cache_inputs()
+    else:
+        test_all_semgrep_installers_use_the_pin_and_include_it_in_download_cache_inputs()
 
 
 @pytest.mark.parametrize('variant,accepted', [
