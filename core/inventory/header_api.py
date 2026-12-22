@@ -64,6 +64,8 @@ _HEADER_EXTENSIONS = frozenset({".h", ".hpp", ".hxx", ".hh", ".h++"})
 # static-inline bodies and typedef'd function types (`typedef int
 # f(int);` collects `f`) also match. Extra names only WIDEN the
 # public-API set — over-analysis, never suppression.
+# The qualified typedef veto below narrows that legacy typedef over-collect;
+# the upstream statement-position-call limitation is otherwise retained.
 _DECL_RE = re.compile(
     r"(?a)"
     r"(?:^|;|\})[^\S\n]*"
