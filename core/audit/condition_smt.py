@@ -4505,10 +4505,25 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
     unsigned_arithmetic = re.fullmatch(
         rf"{name}\s*([/%])\s*{literal}", rhs.strip(),
     )
+    boolean_cast = (
+        re.fullmatch(rf"\(\s*_Bool\s*\)\s*{name}", rhs.strip())
+        if guards.language == "c" else None
+    )
     if (selected is None and scaled is None and unsigned_arithmetic is None
+            and boolean_cast is None
             or not _first_scalar_parameter_result(guards, variable, source_type, line, column)):
         return False, None
     low, high = destination_range
+    if boolean_cast is not None:
+        from .function_execution_frame import builtin_type_context_known
+
+        target = guards._initializer_at(line, column)
+        # Inspect the actual declaration so preceding local definitions of
+        # _Bool are included. Unknown macro context retains diagnostic leads.
+        if (target is not None and low <= 0 and high >= 1
+                and builtin_type_context_known(target.parent, guards.data, "c")):
+            return True, None
+        return False, None
     if unsigned_arithmetic is not None:
         operator, divisor = unsigned_arithmetic.groups()
         divisor = int(divisor)
