@@ -1055,6 +1055,13 @@ def iter_verification_receipts(ev: str):
         # original coordinator and final admission checks for every survivor.
         if part.startswith("coccinelle:") and not is_tool_evidence(part):
             continue
+        if part.startswith("smt:"):
+            from .smt_evidence import is_diagnostic_smt_rule
+
+            # These receipts already fail both tool-evidence admission and
+            # the SMT verb-role policy; no orchestrator lookup is needed.
+            if is_diagnostic_smt_rule(part):
+                continue
         # Import guard only: evidence_grade↔orchestrator is a
         # potential import cycle; _is_detection_only itself is a pure
         # string check (stock-rule role tables). Unknown namespaces
