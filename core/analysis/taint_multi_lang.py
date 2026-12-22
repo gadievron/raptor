@@ -291,6 +291,14 @@ def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from Go source."""
     result_shapes: dict[int, tuple[list[str], int] | None] = {}
     active_results = None
+    # A visible package/local/receiver binding adds another same-name token.
+    # This veto is deliberately conservative, not package-wide binding proof.
+    literal_conditions = set()
+    for token in ("true", "false"):
+        occurrences = re.finditer(rf"\b{token}\b", content)
+        if next(occurrences, None) is not None and next(occurrences, None) is None:
+            literal_conditions.add(token)
+    literal_conditions = frozenset(literal_conditions)
 
     def functions(source):
         nonlocal active_results
@@ -299,7 +307,7 @@ def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
             yield record
 
     def flows(params, body):
-        return _extract_go_alias_flows(params, body, active_results)
+        return _extract_go_alias_flows(params, body, active_results, literal_conditions)
 
     return _extract_summaries_generic(
         content, file_path, functions, _GO_SINKS,
@@ -822,11 +830,11 @@ def _go_result_shape(text: str) -> tuple[list[str], int] | None:
     return names, len(names)
 
 
-def _go_alias_statements(body: str) -> list[str] | None:
-    """Mask literals/comments before a bounded, straight-line copy scan.
+def _go_mask_copy_body(body: str) -> str | None:
+    """Mask literals/comments before bounded Go copy scans.
 
-    This is additional heuristic evidence only. Block scopes and incomplete
-    bodies are outside this small inference, never evidence of taint freedom.
+    Incomplete literals or bodies remain unsupported. Callers admit only
+    their specific scope shapes, never evidence of taint freedom.
     """
     body = body.rstrip()
     if not body.endswith("}") or len(body) > _MAX_BODY_CHARS:
@@ -861,9 +869,14 @@ def _go_alias_statements(body: str) -> list[str] | None:
         else:
             masked.append(ch)
             pos += 1
-    code = "".join(masked)
-    if "{" in code or "}" in code:
-        return None  # Do not carry outer bindings into shadows or closures.
+    return "".join(masked)
+
+
+def _go_alias_statements(body: str) -> list[str] | None:
+    """Keep the original straight-line scope and statement budget."""
+    code = _go_mask_copy_body(body)
+    if code is None or "{" in code or "}" in code:
+        return None
     statements = [part.strip() for part in re.split(r"[;\n]", code) if part.strip()]
     return statements if len(statements) <= 128 else None
 
@@ -899,19 +912,104 @@ def _go_value_origins(right: str, bindings: dict[str, set[int]]) -> list[set[int
     return pending
 
 
+def _extract_go_branch_return_flows(
+    params: list[str], body: str, result_shape: tuple[list[str], int] | None,
+    literal_conditions: frozenset[str] | None = None,
+) -> list[tuple[str, int, str, int]]:
+    """Union at most two inert alternatives through the existing copy rules.
+
+    This is a bounded may-origin hint, not a CFG or a clean-return proof.
+    Nested branches, branch-local declarations and calls stay unsupported.
+    """
+    if result_shape is None or result_shape[1] == 0:
+        return []
+    code = _go_mask_copy_body(body)
+    if code is None or len([p for p in re.split(r"[;\n]", code) if p.strip()]) > 128:
+        return []
+    conditions = list(re.finditer(r"\bif\b", code))
+    if len(conditions) != 1:
+        return []
+    prefix = code[:conditions[0].start()]
+    boundary = prefix.rstrip(" \t\r")
+    if boundary and boundary[-1] not in ";\n":
+        return []
+    rest = code[conditions[0].end():].lstrip()
+    opening = rest.find("{")
+    closing = rest.find("}", opening + 1)
+    if opening < 0 or closing < 0:
+        return []
+    condition = rest[:opening].strip()
+    if not re.fullmatch(r"!?\s*[A-Za-z_]\w*", condition):
+        return []
+    negate = condition.startswith("!")
+    name = condition.lstrip("!").strip()
+    if name == "_" or name not in {*params, "true", "false"}:
+        return []
+    # Parameters/result names can shadow predeclared boolean identifiers.
+    if name in ("true", "false") and (
+        name not in (literal_conditions or ()) or name in [*params, *result_shape[0]]
+    ):
+        return []
+    before = _go_alias_statements(prefix + "}")
+    if before is None:
+        return []
+    for statement in before:
+        operator = ":=" if ":=" in statement else "="
+        left, separator, _ = statement.partition(operator)
+        if separator and name in re.findall(r"[A-Za-z_]\w*", left):
+            return []  # Do not assume a reassigned condition is still unknown.
+    first = rest[opening + 1:closing]
+    suffix = rest[closing + 1:].lstrip()
+    second = ""
+    if re.match(r"else\b", suffix):
+        suffix = suffix[len("else"):].lstrip()
+        if not suffix.startswith("{"):
+            return []
+        end = suffix.find("}", 1)
+        if end < 0:
+            return []
+        second, suffix = suffix[1:end], suffix[end + 1:]
+    if any("{" in part or "}" in part for part in (prefix, first, second, suffix)):
+        return []
+    # Branch scopes never introduce names or execute calls in this inference.
+    if any(":=" in part or re.search(r"\bvar\b", part)
+           or _GO_CALLEE_RE.search(part) for part in (first, second)):
+        return []
+    branches = [first, second]
+    if name in ("true", "false"):
+        branches = [first if ((name == "true") != negate) else second]
+    seen = set(_find_flows_to_sinks(params, body, _GO_SINKS))
+    flows = []
+    for branch in branches:
+        straight = ";".join((prefix, branch, suffix)) + "}"
+        for source, index, sink, position in _extract_go_alias_flows(
+            params, straight, result_shape, literal_conditions,
+        ):
+            key = (index, sink, position)
+            if key not in seen and len(seen) < 30:
+                seen.add(key)
+                flows.append((source, index, sink, position))
+    return flows
+
+
 def _extract_go_alias_flows(
     params: list[str], body: str,
     result_shape: tuple[list[str], int] | None = None,
+    literal_conditions: frozenset[str] | None = None,
 ) -> list[tuple[str, int, str, int]]:
     """Add parameter→copy→sink hints, preserving Go parallel assignment.
 
     Only identifier copies, literal-anchored string joins and literal
     overwrites are modelled. Stop at unsupported statements rather than
     guessing call returns, pointer writes,
-    control flow or callback effects. Existing direct hints remain unchanged.
+    unmodelled control flow or callback effects. Existing direct hints remain unchanged.
     """
     statements = _go_alias_statements(body)
-    if statements is None or (
+    if statements is None:
+        return _extract_go_branch_return_flows(
+            params, body, result_shape, literal_conditions,
+        )
+    if (
         (result_shape is None or result_shape[1] == 0)
         and not any("=" in statement for statement in statements)
     ):
