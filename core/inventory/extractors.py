@@ -3408,7 +3408,17 @@ class GenericExtractor:
                 if function.name not in seen:
                     functions.append(function)
                     seen.add(function.name)
-            for function in self._expression_csharp_methods(content):
+            # Preserve every existing row and its relative order; raw escaped
+            # display names are distinct observations, not canonical aliases.
+            functions.sort(key=lambda function: function.line_start)
+        if str(_filepath).lower().endswith(".php"):
+            for function in self._reference_return_php_functions(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            functions.sort(key=lambda function: function.line_start)
+        if str(_filepath).lower().endswith((".kt", ".kts")):
+            for function in self._backtick_kotlin_functions(content):
                 if function.name not in seen:
                     functions.append(function)
                     seen.add(function.name)
@@ -3420,7 +3430,9 @@ class GenericExtractor:
                 if function.name not in seen:
                     functions.append(function)
                     seen.add(function.name)
-            for function in self._generic_kotlin_functions(content):
+            functions.sort(key=lambda function: function.line_start)
+        if str(_filepath).lower().endswith(".rs"):
+            for function in self._raw_rust_functions(content):
                 if function.name not in seen:
                     functions.append(function)
                     seen.add(function.name)
@@ -4186,6 +4198,12 @@ class TreeSitterExtractor:
                             stack.append((body_member, member_owner, (), member.type, None))
                     else:
                         stack.append((member, class_name, class_attributes, child.type, None))
+            elif (self.language in ("javascript", "typescript", "tsx")
+                  and child.type == "object"):
+                # Object-literal members are not members of an enclosing named
+                # class. Keep their existing units, but not that class's owner
+                # or stereotypes; a nested named class establishes its own.
+                _descend(child, None, ())
             elif (self.language == "java" and child.type == "class_body"
                   and parent_type in ("object_creation_expression", "enum_constant")):
                 # Anonymous bodies have an actual class owner, but no named
