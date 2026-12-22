@@ -18,6 +18,13 @@ _JOINED = [
 def _index_expression(expression):
     source = "class C { void m(String unknown) {\nObject result = " + expression + ";\n} }\n"
     index = folder.JavaConstIndex(source, (1, source.count("\n") + 1))
+    if not index.ok:
+        from core.source.java_unicode import java_unicode_unverified
+
+        assert java_unicode_unverified(source, language='java'), 'unexpected source admission failure'
+        assert folder._parser() is not None, 'original retained Java grammar required'
+        assert index.rhs_at(2, 'result') is None
+        return index, None
     _transport_condition = (index.ok)
     assert _transport_condition, "original retained Java grammar required; unavailable not a pass; Assertion predicate failed: 'index.ok'"
     rhs = index.rhs_at(2, "result")

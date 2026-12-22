@@ -340,6 +340,13 @@ class JavaConstIndex:
             except Exception:  # noqa: BLE001 — optional layer
                 self.xfile = None
         self.ok = False
+        # A raw CST cannot prove Java token/value identity after Unicode
+        # preprocessing. Reuse the CFG/XFile admission profile; do not guess
+        # escape eligibility or rewrite source coordinates.
+        from core.source.java_unicode import java_unicode_unverified
+
+        if java_unicode_unverified(source_text, language="java"):
+            return
         parser = _parser()
         if parser is None:
             return

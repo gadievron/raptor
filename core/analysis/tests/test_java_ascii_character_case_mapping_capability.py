@@ -9,10 +9,17 @@ def _index(expression, *, imports='import java.lang.Character;', parameters='Str
     source = (imports + '\n' + owner + ' { ' + members + ' void m(' + parameters
               + ') {\nObject result = ' + expression + ';\n} }\n')
     index = folder.JavaConstIndex(source, (1, source.count('\n') + 1))
-    assert index.ok, 'original retained Java grammar required'
     # Preserve the exact fixture bytes; members may contain physical LF rows.
     prefix = imports + '\n' + owner + ' { ' + members + ' void m(' + parameters + ') {\n'
     result_line = prefix.count('\n') + 1
+    if not index.ok:
+        from core.source.java_unicode import java_unicode_unverified
+
+        assert java_unicode_unverified(source, language='java'), 'unexpected source admission failure'
+        assert folder._parser() is not None, 'original retained Java grammar required'
+        assert index.rhs_at(result_line, 'result') is None
+        return index, None
+    assert index.ok, 'original retained Java grammar required'
     rhs = index.rhs_at(result_line, 'result')
     assert rhs is not None and rhs.text == expression.encode('utf-8')
     assert rhs.start_point[0] == result_line - 1

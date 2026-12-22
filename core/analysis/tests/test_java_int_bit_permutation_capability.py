@@ -7,6 +7,13 @@ def _case(expression, *, imports="import java.lang.Integer;", parameters="", mem
     source = (imports + "\n" + owner + " { " + members + " void m(" + parameters + ") {\n"
               + prefix + "\nObject result = " + expression + ";\n} }\n" + extra)
     index = folder.JavaConstIndex(source, (1, source.count("\n") + 1))
+    if not index.ok:
+        from core.source.java_unicode import java_unicode_unverified
+
+        assert java_unicode_unverified(source, language='java'), 'unexpected source admission failure'
+        assert folder._parser() is not None, 'original retained Java grammar required'
+        assert index.rhs_at(source[:source.index('Object result')].count('\n') + 1, 'result') is None
+        return index, None
     assert index.ok, "original retained Java grammar required; unavailable not a pass"
     line = source[:source.index("Object result")].count("\n") + 1
     rhs = index.rhs_at(line, "result")
