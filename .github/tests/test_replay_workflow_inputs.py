@@ -1,19 +1,18 @@
 """Replay jobs keep their coverage while absent private cases stay lightweight."""
 from pathlib import Path
+import importlib.util
 import os
 import re
 import subprocess
 import sys
-import textwrap
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
-@pytest.fixture(scope='module')
-def workflow():
-    return (ROOT / '.github/workflows/replay-determinism.yml').read_text()
+spec = importlib.util.spec_from_file_location('replay_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
+source = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(source)
 
 
 def job(workflow, name):
@@ -22,6 +21,21 @@ def job(workflow, name):
                       jobs, re.M | re.S)
     assert match is not None, f'missing literal job: {name}'
     return match[1]
+
+
+def event(workflow, name):
+    events = workflow.split('\non:\n', 1)[1].split('\nconcurrency:', 1)[0]
+    match = re.search(r'^  ' + re.escape(name) + r':\n(.*?)(?=^  [\w-]+:|\Z)',
+                      events, re.M | re.S)
+    assert match is not None, f'missing literal event: {name}'
+    return match[1]
+
+
+
+
+@pytest.fixture(scope='module')
+def workflow():
+    return (ROOT / '.github/workflows/replay-determinism.yml').read_text()
 
 
 def workflow_steps(workflow, name):
@@ -56,12 +70,6 @@ def step(workflow, name):
     return matches[0]
 
 
-def event(workflow, name):
-    events = workflow.split('\non:\n', 1)[1].split('\nconcurrency:', 1)[0]
-    match = re.search(r'^  ' + re.escape(name) + r':\n(.*?)(?=^  [\w-]+:|\Z)',
-                      events, re.M | re.S)
-    assert match is not None, f'missing literal event: {name}'
-    return match[1]
 
 
 def test_pr_and_push_include_execution_and_gate_inputs(workflow):
@@ -165,3 +173,49 @@ def test_discovery_failure_cannot_publish_an_absent_corpus(workflow, tmp_path):
     assert result.returncode != 0
     assert 'owned discovery failure' in result.stderr
     assert not output.exists()
+
+
+
+def _with_replay_path_layout(workflow, alias):
+    pr = _event_source(workflow, 'pull_request')
+    push = _event_source(workflow, 'push')
+    first = re.search(r'^    paths:[^\n]*\n((?:      [^\n]*\n)+)', pr, re.M)
+    second = re.search(r'^    paths:[^\n]*\n(?:      [^\n]*\n)*', push, re.M)
+    assert first and second
+    body = first[1]
+    first_header = '    paths:' + (' &' + alias if alias else '') + '\n'
+    second_value = ('    paths: *' + alias + '\n') if alias else ('    paths:\n' + body)
+    new_pr = pr[:first.start()] + first_header + body + pr[first.end():]
+    new_push = push[:second.start()] + second_value + push[second.end():]
+    return workflow.replace('  pull_request:\n' + pr, '  pull_request:\n' + new_pr, 1).replace(
+        '  push:\n' + push, '  push:\n' + new_push, 1)
+
+
+@pytest.mark.parametrize('alias', [None, 'replay_inputs', 'renamed_inputs'])
+def test_path_guard_accepts_literal_or_shared_list(workflow, alias):
+    candidate = _with_replay_path_layout(workflow, alias)
+    assert candidate.split('\njobs:\n', 1)[1] == workflow.split('\njobs:\n', 1)[1]
+    test_pr_and_push_include_execution_and_gate_inputs(candidate)
+
+
+@pytest.mark.parametrize('fault', ['wrong-alias', 'missing-alias', 'redefined-anchor',
+                                   'missing-required-input', 'duplicate-path'])
+def test_shared_path_guard_preserves_binding_and_coverage(workflow, fault):
+    candidate = _with_replay_path_layout(workflow, 'replay_inputs')
+    if fault == 'wrong-alias':
+        candidate = candidate.replace('paths: *replay_inputs', 'paths: *other_inputs', 1)
+    elif fault == 'missing-alias':
+        candidate = candidate.replace('paths: *replay_inputs', 'paths:', 1)
+    elif fault == 'redefined-anchor':
+        push = _event_source(candidate, 'push')
+        changed = push.replace('branches: [ main ]', 'branches: &replay_inputs [ main ]', 1)
+        assert changed != push
+        candidate = candidate.replace('  push:\n' + push, '  push:\n' + changed, 1)
+    elif fault == 'missing-required-input':
+        candidate = candidate.replace("      - 'pytest.ini'\n", '', 1)
+    else:
+        candidate = candidate.replace("      - 'pytest.ini'\n", "      - 'pytest.ini'\n" * 2, 1)
+    with pytest.raises(AssertionError):
+        test_pr_and_push_include_execution_and_gate_inputs(candidate)
+
+
