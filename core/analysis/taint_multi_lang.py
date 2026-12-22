@@ -297,6 +297,10 @@ def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
     """Extract taint summaries from Go source."""
     result_shapes: dict[int, tuple[list[str], int] | None] = {}
     active_results = None
+    active_receiver_name = None
+    receiver_bindings: dict[tuple[str, int, int], str] = {}
+    receiver_info: dict[tuple[str, int, int], tuple[str, str]] = {}
+    records = []
     content = _go_code_only(content)
     # A visible package/local/receiver binding adds another same-name token.
     # Comments and literal payloads cannot declare a boolean identifier.
@@ -309,19 +313,45 @@ def extract_go_summaries(content: str, file_path: str) -> dict[str, Any]:
     literal_conditions = frozenset(literal_conditions)
 
     def functions(source):
-        nonlocal active_results
-        for record in _extract_go_functions(source, result_shapes):
+        nonlocal active_results, active_receiver_name
+        for record in _extract_go_functions(
+            source, result_shapes, receiver_info=receiver_info, receiver_bindings=receiver_bindings,
+        ):
             active_results = result_shapes[record[2]]
+            active_receiver_name = receiver_bindings.get((record[0], record[2], record[3]))
+            records.append(record)
             yield record
 
     def flows(params, body):
-        return _extract_go_alias_flows(params, body, active_results, literal_conditions)
+        return _extract_go_alias_flows(
+            params, body, active_results, literal_conditions,
+            local_names=(active_receiver_name,) if active_receiver_name is not None else (),
+        )
 
-    return _extract_summaries_generic(
+    results = _extract_summaries_generic(
         content, file_path, functions, _GO_SINKS,
         _extract_go_preconditions, _extract_callees_go,
         extract_extra_flows=flows,
     )
+    counts: dict[str, int] = {}
+    for name, _params, _start, _end in records:
+        counts[name] = counts.get(name, 0) + 1
+    for name, _params, start, end in records:
+        receiver = receiver_info.get((name, start, end))
+        if (counts[name] != 1 or receiver is None or receiver[0] != "exec"
+                or receiver[1] == "exec" or name not in results):
+            continue
+        body = content[start:end].rstrip()
+        if not body.endswith("}") or any(ch in "{}" for ch in body[:-1]):
+            continue  # Nested scopes/closures can shadow the formal receiver.
+        for rule in results[name].taint_rules:
+            if _go_exec_receiver_owns_flow(
+                body, rule.source_param, rule.sink_call, rule.sink_arg_index,
+            ):
+                # Preserve the data path as a declared-member hint, not a
+                # claim to the external package or a resolved runtime target.
+                rule.sink_call = receiver[1] + "." + rule.sink_call.rsplit(".", 1)[-1]
+    return results
 
 
 def extract_rust_summaries(content: str, file_path: str) -> dict[str, Any]:
@@ -649,6 +679,42 @@ def _go_code_only(content: str) -> str:
     return "".join(pieces)
 
 
+def _go_exec_receiver_owns_flow(body: str, param: str, sink: str, arg_index: int) -> bool:
+    """Require every contributing call to use this bare bound receiver.
+
+    Mixed/bare/indirect calls keep the original hint. The caller has already
+    established one uniquely named, simple void method with receiver exec.
+    """
+    if sink not in ("exec.Command", "exec.CommandContext"):
+        return False
+    short = sink.rsplit(".", 1)[-1]
+    pattern = re.compile(rf"\b{re.escape(short)}\s*\(([^){{}}]{{0,400}})\)")
+    found = False
+    for match in pattern.finditer(body):
+        args = match.group(1).split(",")
+        if arg_index >= len(args) or not re.search(rf"\b{re.escape(param)}\b", args[arg_index]):
+            continue
+        pos = match.start() - 1
+        while pos >= 0 and body[pos].isspace():
+            pos -= 1
+        if pos < 0 or body[pos] != ".":
+            return False
+        pos -= 1
+        while pos >= 0 and body[pos].isspace():
+            pos -= 1
+        end = pos + 1
+        while pos >= 0 and (body[pos].isalnum() or body[pos] == "_"):
+            pos -= 1
+        if body[pos + 1:end] != "exec":
+            return False
+        while pos >= 0 and body[pos].isspace():
+            pos -= 1
+        if pos >= 0 and body[pos] == ".":
+            return False
+        found = True
+    return found
+
+
 _MAX_GO_PARAM_CHARS = 400
 _MAX_GO_SIGNATURE_DEPTH = 16
 _GO_GROUP_CLOSE = {"(": ")", "[": "]", "{": "}"}
@@ -769,6 +835,8 @@ def _go_signature_body(content: str, start: int, limit: int) -> int | None:
 def _extract_go_functions(
     content: str,
     result_shapes: dict[int, tuple[list[str], int] | None] | None = None,
+    *, receiver_info: dict[tuple[str, int, int], tuple[str, str]] | None = None,
+    receiver_bindings: dict[tuple[str, int, int], str] | None = None,
 ) -> list[tuple[str, list[str], int, int]]:
     """Extract Go function definitions."""
     results = []
@@ -808,6 +876,18 @@ def _extract_go_functions(
                 ):
                     shape = None
                 result_shapes[body_start] = shape
+            if receiver_info is not None or receiver_bindings is not None:
+                header = content[match.start():match.start(1)]
+                receiver = re.match(r"func\s+\(\s*(\w+)\s+\*?(\w+)", header)
+                if receiver is not None:
+                    key = (name, body_start, body_end)
+                    if receiver_bindings is not None:
+                        # Every admitted receiver is a local value binding,
+                        # including methods with results/callback parameters.
+                        receiver_bindings[key] = receiver.group(1)
+                    if receiver_info is not None and not content[match.end():open_pos].strip():
+                        # Retagging keeps its narrower simple-void contract.
+                        receiver_info[key] = receiver.group(1, 2)
             results.append((name, params, body_start, body_end))
     return results
 
@@ -963,6 +1043,7 @@ def _go_value_origins(right: str, bindings: dict[str, set[int]]) -> list[set[int
 def _extract_go_branch_return_flows(
     params: list[str], body: str, result_shape: tuple[list[str], int] | None,
     literal_conditions: frozenset[str] | None = None,
+    *, local_names: tuple[str, ...] = (),
 ) -> list[tuple[str, int, str, int]]:
     """Union at most two inert alternatives through the existing copy rules.
 
@@ -1031,7 +1112,7 @@ def _extract_go_branch_return_flows(
     for branch in branches:
         straight = ";".join((prefix, branch, suffix)) + "}"
         for source, index, sink, position in _extract_go_alias_flows(
-            params, straight, result_shape, literal_conditions,
+            params, straight, result_shape, literal_conditions, local_names=local_names,
         ):
             key = (index, sink, position)
             if key not in seen and len(seen) < 30:
@@ -1044,6 +1125,7 @@ def _extract_go_alias_flows(
     params: list[str], body: str,
     result_shape: tuple[list[str], int] | None = None,
     literal_conditions: frozenset[str] | None = None,
+    *, local_names: tuple[str, ...] = (),
 ) -> list[tuple[str, int, str, int]]:
     """Add parameter→copy→sink hints, preserving Go parallel assignment.
 
@@ -1055,7 +1137,7 @@ def _extract_go_alias_flows(
     statements = _go_alias_statements(body)
     if statements is None:
         return _extract_go_branch_return_flows(
-            params, body, result_shape, literal_conditions,
+            params, body, result_shape, literal_conditions, local_names=local_names,
         )
     if (
         (result_shape is None or result_shape[1] == 0)
@@ -1065,6 +1147,7 @@ def _extract_go_alias_flows(
     bindings = {name: {index} for index, name in enumerate(params) if name != "_"}
     result_names, result_count = result_shape if result_shape is not None else ([], 0)
     bindings.update((name, set()) for name in result_names if name != "_")
+    bindings.update((name, set()) for name in local_names if name != "_" and name not in bindings)
     direct = set(_find_flows_to_sinks(params, body, _GO_SINKS))
     seen = set(direct)
     flows = []
