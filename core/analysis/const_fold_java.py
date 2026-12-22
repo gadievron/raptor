@@ -955,6 +955,13 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
         right = _fold(node.child_by_field_name("right"), resolve_name, depth + 1, array_resolver, config_resolver, conduit_resolver, ext)  # type: ignore[arg-type]
         if right is _REFUSE:
             return _REFUSE
+        if op in ("&", "|", "^") and (type(left) is bool or type(right) is bool):
+            # Java's eager Boolean overload needs BOTH concrete operands.
+            # Keep mixed numeric/Boolean values and errored source unresolved.
+            if node.has_error or type(left) is not bool or type(right) is not bool:
+                return _REFUSE
+            return ((left and right) if op == "&" else
+                    (left or right) if op == "|" else left != right)
         if op in ("<<", ">>", ">>>"):
             # Values alone erase int-vs-long width. Only a source-proven
             # int left operand permits Java's five-bit distance mask.
