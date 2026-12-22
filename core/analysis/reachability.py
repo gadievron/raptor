@@ -859,6 +859,8 @@ def function_called(
                     not in _HEADER_IMPORT_LANGS
                 )
                 for call in calls:
+                    if _import_root_unproved(file_record, call):
+                        continue
                     chain = call.get("chain") or []
                     if len(chain) != 1 or chain[0] != target_func:
                         continue
