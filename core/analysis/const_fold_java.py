@@ -2592,6 +2592,28 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                         config_resolver, conduit_resolver, ext)
                   for argument in value_nodes]
         return _ascii_string_template(template, values)
+    if method == "join":
+        # One bounded String-content domain: a known ASCII delimiter and
+        # zero through eight known ASCII String elements. Never model the
+        # array/Iterable overloads, null conversion or object identity.
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "String"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if not 1 <= len(actual_args) <= 9:
+            return _REFUSE
+        values = [_fold(argument, resolve_name, depth + 1, array_resolver,
+                        config_resolver, conduit_resolver, ext)
+                  for argument in actual_args]
+        if any(type(value) is not str or len(value) > 4096
+               or not value.isascii() for value in values):
+            return _REFUSE
+        delimiter, *elements = values
+        size = sum(len(element) for element in elements)
+        size += len(delimiter) * max(0, len(elements) - 1)
+        if size > 4096:
+            return _REFUSE  # Bound output before allocating joined content.
+        return delimiter.join(elements)
     if method in {"toString", "toUnsignedString"} and obj.type == "identifier" and obj.text == b"Integer":
         # One explicit-radix int32 representation domain. The existing
         # String.toString arm remains unchanged for genuine String receivers.
