@@ -1326,7 +1326,7 @@ class _PythonCallGraph(ast.NodeVisitor):
     def __init__(self, content: str = "") -> None:
         self.graph = FileCallGraph()
         self._byte_offsets = [0]
-        for line in content.split("\n")[:-1]:
+        for line in content.split("\n")[:-1]:  # line-model: UTF-8 offsets into original source include CR bytes before each LF; never normalize this index
             self._byte_offsets.append(self._byte_offsets[-1] + len(line.encode("utf-8")) + 1)
         # Stack of enclosing function names, top is innermost.
         self._enclosing: list[str] = []

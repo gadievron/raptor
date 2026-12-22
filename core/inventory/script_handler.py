@@ -546,7 +546,7 @@ def _heuristic_script_body(source: str | None) -> bool:
     to silently dropping the program body in a regex-only language.
     """
     return source is not None and bool(source) and any(line.strip() and not line.lstrip().startswith("#")
-                                for line in source.split("\n"))
+                                for line in source.split("\n"))  # line-model: LF residual scan strips whitespace for blankness and uses a comment-prefix check, not EOL equality
 
 
 # Per-language content classifiers. A language belongs in

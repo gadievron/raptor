@@ -42,7 +42,7 @@ def literal_shell_view(content: str) -> ShellLiteralView:
         return ShellLiteralView("".join(out[:start]) + content[start:], (reason,))
 
     offset = 0
-    source_lines = content.split("\n")
+    source_lines = content.split("\n")  # line-model: preserve original CR bytes for mask offsets; delimiter checks remove one terminal CR below
     for index, source_line in enumerate(source_lines):
         line = source_line + ("\n" if index + 1 < len(source_lines) else "")
         if not line:
@@ -238,7 +238,7 @@ def shell_body_ends(
 
 def _shell_brace_ends(view: str, starts: list[int]) -> dict[int, int | None]:
     """Compatibility entry point for physical brace or subshell body spans."""
-    lines = view.split("\n")
+    lines = view.split("\n")  # line-model: raw character offsets into the shell view retain CR bytes; header matching is prefix-only
     offsets = []
     offset = 0
     for line in lines:

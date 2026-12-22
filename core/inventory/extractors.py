@@ -1962,7 +1962,7 @@ class PerlExtractor:
         from .perl_literal import lexical_perl_view
 
         functions: list[FunctionInfo] = []
-        lines = lexical_perl_view(content).text.split('\n')
+        lines = lexical_perl_view(content).text.split('\n')  # line-model: LF physical Perl lines; prefix headers and whitespace/brace scanning tolerate trailing CR
         for i, line in enumerate(lines):
             stripped = line.strip()
             if stripped.startswith('#'):
@@ -2003,7 +2003,7 @@ class ShellExtractor:
         view = literal_shell_view(content)
         headers: list[tuple[int, str, int]] = []
         offset = 0
-        for i, line in enumerate(view.text.split('\n')):
+        for i, line in enumerate(view.text.split('\n')):  # line-model: preserve CR bytes in character offsets into the same shell view; header matching is prefix-only
             match = self._BASH_RE.match(line) or self._POSIX_RE.match(line)
             if match:
                 headers.append((i, match.group(1), offset + match.end()))
@@ -2045,7 +2045,7 @@ class ObjCExtractor:
         if content.count("\n") + 1 > limits.physical_lines:
             return [], ("objc-header-line-limit",)
         code = blank_c_noncode(content)
-        lines = code.split("\n")
+        lines = code.split("\n")  # line-model: raw blanked-source character offsets must retain CR bytes for ObjC header/brace joins
         line_offsets = []
         offset = 0
         for line in lines:
