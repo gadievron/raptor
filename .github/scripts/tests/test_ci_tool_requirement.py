@@ -96,3 +96,18 @@ def test_current_repository_requirements():
         assert actual in (data["dependency-groups"][group] if group else data["project"]["dependencies"])
 
 
+@pytest.mark.parametrize('entries,accepted', [
+    (['PyYAML==6.0.3', 'pyyaml-stubs==1.0'], True),
+    ([], False), (['pyyaml>=6'], False), (['pyyaml==6.*'], False),
+    (['pyyaml==6.0.3', 'pyyaml==6.0.2'], False),
+    (["pyyaml==6.0.3; python_version >= '3.14'"], False),
+])
+def test_yaml_requirement_uses_only_exact_project_dependency(tmp_path, entries, accepted):
+    import json
+    manifest(tmp_path, '[project]\ndependencies = ' + json.dumps(entries) +
+             '\n[dependency-groups]\ntest = ["pyyaml==0.0.1"]\n')
+    if accepted:
+        assert tool.requirement(tmp_path, 'pyyaml') == 'PyYAML==6.0.3'
+    else:
+        with pytest.raises(ValueError, match='expected one exact pyyaml pin'):
+            tool.requirement(tmp_path, 'pyyaml')

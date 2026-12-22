@@ -180,21 +180,34 @@ def test_cli_outputs_are_small_and_the_week_does_not_affect_venv_identity(repo, 
     assert len(output.read_bytes()) < 512
 
 
+def _source_step_scopes(text):
+    try:
+        return workflow_source.step_scopes(text)
+    except workflow_source.SourceError as exc:
+        raise AssertionError('unsupported workflow source') from exc
 
 
 def test_all_assembled_venv_producers_and_consumers_use_the_same_helper():
     files = [ROOT / '.github/workflows/tests.yml', ROOT / '.github/actions/setup-venv/action.yml']
-    count = 0
     for path in files:
-        lines = path.read_text().splitlines()
-        for index, line in enumerate(lines):
-            if line.strip() == 'path: ${{ env.VENV_PATH }}':
-                assert lines[index + 1].strip() == 'key: ${{ steps.venv-key.outputs.key }}'
-                count += 1
-    assert count == 7
-    assert files[0].read_text().count('id: venv-key') == 2
-    assert 'VENV_CACHE_EXPORT_ARGS: ${{ inputs.uv-export-extra-args }}' in files[1].read_text()
-    assert 'restore-keys:' not in files[1].read_text()
+        consumers = 0
+        for steps in _source_step_scopes(path.read_text()):
+            scoped_consumers = 0
+            for step in steps:
+                inputs = step.get('with', {})
+                if inputs.get('path') == '${{ env.VENV_PATH }}':
+                    assert inputs.get('key') == '${{ steps.venv-key.outputs.key }}', f'missing or wrong cache key in {path}'
+                    scoped_consumers += 1
+            if scoped_consumers:
+                assert any(step.get('id') == 'venv-key' and
+                           step.get('run', '').strip() == 'python3 .github/scripts/ci_cache_key.py'
+                           for step in steps), path
+                consumers += scoped_consumers
+        assert consumers, f'no venv cache consumers discovered in {path}'
+    composite = _source_step_scopes(files[1].read_text())
+    assert any(step.get('env', {}).get('VENV_CACHE_EXPORT_ARGS') == '${{ inputs.uv-export-extra-args }}'
+               for steps in composite for step in steps)
+    assert all('restore-keys' not in step.get('with', {}) for steps in composite for step in steps)
 
 
 def test_native_tool_cache_is_platform_scoped_refreshes_weekly_and_can_miss():
@@ -205,17 +218,30 @@ def test_native_tool_cache_is_platform_scoped_refreshes_weekly_and_can_miss():
     assert 'steps.native_venv.outputs.week' in block
     assert 'APT_CACHE_USABLE:' in workflow
     assert '[[ "$APT_CACHE_USABLE" == true ]] && ls' in workflow
-    assert workflow.count('key: ${{ steps.codeql_identity.outputs.key }}') == 4
-    assert workflow.count('CODEQL_SHA256: ${{ steps.codeql_identity.outputs.sha256 }}') == 2
+    scopes = [steps for steps in _source_step_scopes(workflow)
+              if any(step.get('with', {}).get('path') == '${{ runner.temp }}/java-log-codeql'
+                     for step in steps)]
+    assert scopes, 'no CodeQL cache consumers discovered'
+    for steps in scopes:
+        input_maps = [step.get('with', {}) for step in steps]
+        for inputs in input_maps:
+            if inputs.get('path') == '${{ runner.temp }}/java-log-codeql':
+                assert inputs.get('key') == '${{ steps.codeql_identity.outputs.key }}', 'missing or wrong CodeQL cache key'
+        assert any(step.get('id') == 'codeql_identity' and
+                   step.get('run', '').strip() == 'python3 .github/scripts/ci_cache_key.py --kind codeql'
+                   for step in steps)
+        assert any(step.get('env', {}).get('CODEQL_VERSION') == '${{ steps.codeql_identity.outputs.version }}' and
+                   step.get('env', {}).get('CODEQL_SHA256') == '${{ steps.codeql_identity.outputs.sha256 }}'
+                   for step in steps)
+        assert any(inputs.get('repository') == 'github/codeql' for inputs in input_maps), 'missing library checkout inputs in this job'
     pin = json.loads((SCRIPTS / 'codeql-cli.json').read_text())['libraries_ref']
     assert re.fullmatch(r'[0-9a-f]{40}', pin)
-    checkout_blocks = re.findall(
-        r'repository: github/codeql\n(.*?)(?=\n      - |\Z)', workflow, re.S)
-    assert len(checkout_blocks) == 2
-    for checkout in checkout_blocks:
-        assert re.search(r'^          ref: ' + pin + r'$', checkout, re.M)
-        assert 'persist-credentials: false' in checkout
-    assert 'ref: ${{ steps.codeql_identity.outputs.libraries_ref }}' not in workflow
+    checkout_inputs = [step.get('with', {}) for steps in _source_step_scopes(workflow)
+                       for step in steps if step.get('with', {}).get('repository') == 'github/codeql']
+    assert checkout_inputs, 'no matching CodeQL libraries discovered'
+    for checkout in checkout_inputs:
+        assert checkout.get('ref') == pin, 'library checkout must use the exact immutable pin'
+        assert checkout.get('persist-credentials') == 'false', 'library checkout must disable credential persistence'
 
 
 

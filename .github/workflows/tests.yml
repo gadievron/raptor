@@ -1209,7 +1209,7 @@ jobs:
 
   # CI lint / filter-coverage tests. Validates that compute_filters.py's
   # globs cover the actual import dependencies of subsystem-scoped jobs.
-  # No project deps required — only pytest.
+  # Minimal pytest + YAML reader dependencies; no application installation.
   ci-lint-tests:
     needs: [changes]
     if: |
@@ -1227,32 +1227,29 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Install pytest
-        # grep + pip install keeps pyproject.toml the single source
-        # of truth for each pin (lint.yml's ruff idiom). xdist and ruff
-        # are not used BY this job's pytest invocation — they are test
-        # SUBJECTS: the wall-budget worker gates importorskip xdist and
-        # the contact-gate tier tests shell out to ruff, and this lane
-        # is their only owner, so without the installs those suites
-        # skipped in every lane forever.
+      - name: Install CI test dependencies
+        id: ci_test_deps
+        # Reuse project pins; do not mirror YAML/tool versions in CI.
         run: |
-          pip install "$(grep -oE 'pytest==[0-9.]+' pyproject.toml)" \
-            "$(grep -oE 'pytest-xdist==[0-9.]+' pyproject.toml)" \
-            "$(grep -oE 'ruff==[0-9.]+' pyproject.toml)"
+          set -e
+          pytest_requirement=$(python3 .github/scripts/ci_tool_requirement.py pytest)
+          yaml_requirement=$(python3 .github/scripts/ci_tool_requirement.py pyyaml)
+          pip install "$pytest_requirement" "$yaml_requirement"
+          pip install "$(grep -oE 'pytest-xdist==[0-9.]+' pyproject.toml)" "$(grep -oE 'ruff==[0-9.]+' pyproject.toml)"
 
       - name: Run CI filter-coverage tests
         id: ci_tests
         # Both dirs: filter-coverage tests AND the checker-script
         # detector tests (check_vocab_lists, check_env_docs,
         # check_miswiring_detector, check_optional_dep_imports) —
-        # stdlib+pytest only. The ReDoS suite has a separate owner in
+        # Minimal pytest/PyYAML tooling only. The ReDoS suite has a separate owner in
         # lint.yml on PR/push/merge events, so do not execute it twice.
         #
         # NOTE: these are the detectors' UNIT TESTS (does the detector
         # logic work), not the detectors themselves (is the repo clean).
         # The detectors run against the tree in lint.yml's
-        # ``repo-invariants`` job on every PR and in the daily
-        # miswiring-scan.yml sweep.
+        # ``repo-invariants`` job on every PR, main push and merge queue;
+        # miswiring-scan.yml offers the same checks on demand.
         run: |
           python -m pytest .github/tests .github/scripts/tests \
             --durations=20 \

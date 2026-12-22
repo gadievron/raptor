@@ -49,7 +49,7 @@ _SHAPES = REPO / "packages" / "sca" / "file_shapes.py"
 def _load_file_shapes():
     # Loaded by file path: the module is stdlib-pure, and going through
     # the package import would drag packages.sca dependencies into a
-    # pytest-only CI job.
+    # minimal CI tooling job.
     spec = importlib.util.spec_from_file_location("_sca_file_shapes",
                                                   _SHAPES)
     mod = importlib.util.module_from_spec(spec)
