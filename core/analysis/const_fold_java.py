@@ -1558,6 +1558,24 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             if magnitude == 0:
                 return ("-" if negative else "") + "".join(reversed(result))
         return _REFUSE
+    if method in {"compare", "compareUnsigned"}:
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 2 or not all(
+                _shift_left_is_int(arg) for arg in actual_args):
+            return _REFUSE
+        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+                        config_resolver, conduit_resolver, ext)
+                  for arg in actual_args]
+        if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX
+               for value in values):
+            return _REFUSE
+        left, right = values
+        if method == "compareUnsigned":
+            left, right = left & 0xFFFFFFFF, right & 0xFFFFFFFF
+        return (left > right) - (left < right)
     if method in {"divideUnsigned", "remainderUnsigned"}:
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
             return _REFUSE
