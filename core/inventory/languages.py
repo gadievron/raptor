@@ -137,7 +137,8 @@ def _parse_shebang(head: bytes) -> str | None:
     """Map a ``#!`` head to an inventory language, or None."""
     if not head.startswith(b'#!'):
         return None
-    line = head[2:].split(b'\n', 1)[0].decode('latin-1').strip()
+    raw_line = head[2:].split(b'\n', 1)[0].decode('latin-1')
+    line = raw_line.strip()
     tokens = line.split()
     if not tokens:
         return None
@@ -145,10 +146,35 @@ def _parse_shebang(head: bytes) -> str | None:
     # `#!/usr/bin/env python3` — the interpreter is env's first
     # non-flag argument (`env -S python3` included).
     if interp == 'env':
-        interp = next(
-            (Path(t).name for t in tokens[1:] if not t.startswith('-')),
-            '',
-        )
+        if (len(tokens) > 2 and tokens[1] == '-S'
+                and '=' in tokens[2]):
+            # GNU env -S can put literal assignments before its command.
+            # This closed subset does not implement env quoting/expansion or
+            # option parsing, and assignment values are never command names.
+            # A bounded file probe may end in the middle of a command token.
+            # Without an LF this new branch has no authentic EOF proof.
+            if b'\n' not in head:
+                return None
+            if (len(tokens) > 32
+                    or any(ch in raw_line for ch in "\"'\\$#")
+                    or any(ord(ch) not in (9, 13) and not 32 <= ord(ch) <= 126
+                           for ch in raw_line)):
+                return None
+            remaining = tokens[2:]
+            while remaining and '=' in remaining[0]:
+                if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_./:@%+,-]*',
+                                remaining[0]) is None:
+                    return None
+                remaining = remaining[1:]
+            if not remaining or remaining[0].startswith('-'):
+                return None
+            interp = Path(remaining[0]).name
+        else:
+            # Preserve the legacy non-assignment interpreter-name hint.
+            interp = next(
+                (Path(t).name for t in tokens[1:] if not t.startswith('-')),
+                '',
+            )
     base = _SHEBANG_INTERPRETERS.get(interp.rstrip('0123456789.'))
     if base is not None and base not in LANGUAGE_MAP.values():
         return None
