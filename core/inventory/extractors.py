@@ -1707,6 +1707,14 @@ class JavaExtractor:
         r"(?=[ \t\r\f])|[ \t\r\f]){1,64})",
         1,
     )
+    _EXTENDED_LITERAL_NAME_PATTERN = PATTERN.replace(
+        r"(\w+)", r"([^\s(){};]{1,128})", 1,
+    ).replace(
+        r"((?:public|private|protected|static|\s){1,64})",
+        r"((?:(?<![^ \t\r\f{};)])(?:public|private|protected|static|final|synchronized|strictfp|abstract|native|default)"
+        r"(?=[ \t\r\f])|[ \t\r\f]){1,64})",
+        1,
+    )
     _QUALIFIED_RETURN_KEYWORDS = frozenset({
         "abstract", "assert", "boolean", "break", "byte", "case", "catch",
         "char", "class", "const", "continue", "default", "do", "double",
@@ -1738,6 +1746,25 @@ class JavaExtractor:
         if current:
             parts.append("".join(current))
         return parts
+
+    @staticmethod
+    def _extended_literal_java_name(name: str) -> bool:
+        """Admit bounded literal currency/mark names without broadening dollar names.
+
+        Only letter/number-letter/currency/connector starts and ordinary
+        letter/digit/mark continuations are proved. Ignorable format/control
+        characters and raw escape preprocessing are outside this domain.
+        """
+        if not name or len(name) > 128 or "$" in name:
+            return False
+        categories = [unicodedata.category(char) for char in name]
+        if not any(category in {"Sc", "Mn", "Mc"} for category in categories):
+            return False
+        for index, category in enumerate(categories):
+            start = category.startswith("L") or category in {"Nl", "Sc", "Pc"}
+            if not start and (index == 0 or category not in {"Mn", "Mc", "Nd"}):
+                return False
+        return True
 
     @classmethod
     def _multiline_parameter_matches(cls, masked: str, raw_content: str):
@@ -1830,6 +1857,13 @@ class JavaExtractor:
                 for match in [*plain, *qualified, *multiline.get(row, ())]:
                     if (match.group(2) != "record" and len(match.group(2)) <= 256
                             and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", match.group(3))):
+                        candidates[match.start(3)] = match
+                for match in re.finditer(cls._EXTENDED_LITERAL_NAME_PATTERN, line):
+                    # No shorter return-type alias after a qualified/spaced dot.
+                    if line[:match.start()].rstrip(" \t\r\f").endswith("."):
+                        continue
+                    if (match.group(2) != "record"
+                            and cls._extended_literal_java_name(match.group(3))):
                         candidates[match.start(3)] = match
             for column, char in enumerate(line):
                 if column in candidates and depth in owners:
