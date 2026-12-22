@@ -2617,6 +2617,42 @@ class GenericExtractor:
     # never a tuple expression/type binder or a replacement for the grammar.
 
 
+    # Optional C# expression-body declarations, restricted to primitive typed
+    # parameters and a short literal/name arithmetic expression. These remain
+    # header-only observations, without inferred body end or member identity.
+    _CS_EXPR_TYPE = r"(?:bool|byte|sbyte|short|ushort|int|uint|long|ulong|char|float|double|decimal|string|object)"
+    _CS_EXPR_IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
+    _CS_EXPR_PARAM = _CS_EXPR_TYPE + r"[ \t]+" + _CS_EXPR_IDENT
+    _CS_EXPR_ATOM = r"(?:[+-]?[0-9]{1,32}|[A-Za-z_][A-Za-z0-9_]{0,127})"
+    _CS_EXPR_HEAD = re.compile(
+        r"^[ \t]*(?:(?:public|private|protected|internal|static|virtual|override|sealed|new|unsafe)[ \t]+){0,8}"
+        + _CS_EXPR_TYPE + r"[ \t]+(?P<name>" + _CS_EXPR_IDENT + r")[ \t]*\("
+        r"[ \t]*(?:" + _CS_EXPR_PARAM + r"(?:[ \t]*,[ \t]*" + _CS_EXPR_PARAM + r"){0,7})?"
+        r"[ \t]*\)[ \t]*=>[ \t]*" + _CS_EXPR_ATOM
+        + r"(?:[ \t]*[+*/%\-][ \t]*" + _CS_EXPR_ATOM + r"){0,7}[ \t]*;[ \t]*$"
+    )
+
+    @classmethod
+    def _expression_csharp_methods(cls, content: str) -> list[FunctionInfo]:
+        if (len(content) > cls._CS_ESCAPED_SOURCE_CAP
+                or any(marker in content for marker in ('@"', '$"', '"""', "\\u", "\\U"))):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None:
+            return []
+        lines = masked.split("\n")
+        if any(line.lstrip().startswith("#") for line in lines):
+            return []
+        found = []
+        for i, line in enumerate(lines, 1):
+            if len(line) > 4096:
+                continue
+            match = cls._CS_EXPR_HEAD.match(line)
+            if match is None or match.group("name") in cls._CONTROL_FLOW_NAMES:
+                continue
+            found.append(FunctionInfo(name=match.group("name"), line_start=i))
+        return found
+
     # Optional C# tuple-return headers: a closed primitive type-list only,
     # never a tuple expression/type binder or a replacement for the grammar.
     _CS_TUPLE_ELEMENT = (
@@ -2940,6 +2976,10 @@ class GenericExtractor:
                     functions.append(function)
                     seen.add(function.name)
             for function in self._escaped_csharp_methods(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            for function in self._expression_csharp_methods(content):
                 if function.name not in seen:
                     functions.append(function)
                     seen.add(function.name)
