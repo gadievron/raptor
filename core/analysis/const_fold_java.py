@@ -955,6 +955,15 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
         right = _fold(node.child_by_field_name("right"), resolve_name, depth + 1, array_resolver, config_resolver, conduit_resolver, ext)  # type: ignore[arg-type]
         if right is _REFUSE:
             return _REFUSE
+        if (op == "/" and type(left) is int and left == _INT_MIN
+                and type(right) is int and right == -1):
+            # Java's sole signed-int division overflow yields MIN_VALUE.
+            # Scalar callbacks erase int/long width; require source proof
+            # on both operands and leave the untyped binop unchanged.
+            if (node.has_error or not _shift_left_is_int(left_node)
+                    or not _shift_left_is_int(right_node)):
+                return _REFUSE
+            return _INT_MIN
         if op in ("&", "|", "^") and (type(left) is bool or type(right) is bool):
             # Java's eager Boolean overload needs BOTH concrete operands.
             # Keep mixed numeric/Boolean values and errored source unresolved.

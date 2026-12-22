@@ -81,7 +81,7 @@ def test_original_parser_retains_immediate_decimal_operand_identity():
     '-2147483648L', '-9223372036854775808L',
     '-0x80000000', '-020000000000', '-0b10000000000000000000000000000000',
     '-2147483648.0', '-true', '-null',
-    '-2147483648 - 1', '-2147483648 / -1', '-(-2147483648)',
+    '-2147483648 - 1', '-(-2147483648)',
     '2147483647 + 1',
 ])
 def test_positive_oversize_other_widths_and_existing_overflow_refuse(expression):
