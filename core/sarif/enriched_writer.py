@@ -276,9 +276,9 @@ def build_enriched_sarif(
             tool_version = "unknown"
 
     conflicting_rules, conflicting_cwes = _finding_catalog_conflicts(findings, tool_name)
-    runs_by_tool: dict[tuple[str, str | None], list[dict[str, Any]]] = {}
-    rules_by_tool: dict[tuple[str, str | None], dict[str, dict[str, Any]]] = {}
-    skipped_by_tool: dict[tuple[str, str | None], list[dict[str, Any]]] = {}
+    runs_by_tool: dict[tuple[str, str | None, str | None], list[dict[str, Any]]] = {}
+    rules_by_tool: dict[tuple[str, str | None, str | None], dict[str, dict[str, Any]]] = {}
+    skipped_by_tool: dict[tuple[str, str | None, str | None], list[dict[str, Any]]] = {}
 
     for idx, f in enumerate(findings):
         # The tool key must be a usable string BEFORE any dict use —
@@ -291,7 +291,14 @@ def build_enriched_sarif(
         rid = f.get("rule_id") if isinstance(f, dict) else None
         rid = rid if isinstance(rid, str) and rid else "unknown"
         scope = _scope_fingerprint(f.get("rule_scope")) if isinstance(f, dict) else None
-        group = (tool, scope if (tool, rid) in conflicting_rules else None)
+        # A run declares one column unit for all of its results. Preserve
+        # the parser's recognized non-default frame without converting columns
+        # or lending that frame to findings from the legacy/default frame.
+        column_kind = f.get("columnKind") if isinstance(f, dict) else None
+        frame = ("unicodeCodePoints"
+                 if type(column_kind) is str and column_kind == "unicodeCodePoints"
+                 and not f.get("has_dataflow") else None)
+        group = (tool, scope if (tool, rid) in conflicting_rules else None, frame)
         runs_by_tool.setdefault(group, [])
         rules_by_tool.setdefault(group, {})
 
@@ -369,6 +376,7 @@ def build_enriched_sarif(
             },
             "results": results,
             "invocations": [invocation],
+            **({"columnKind": tool_key[2]} if tool_key[2] is not None else {}),
         })
 
     return {

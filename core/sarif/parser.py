@@ -368,7 +368,12 @@ def deduplicate_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]
         start = _coerce_line(finding.get("startColumn")) or 0
         end = _coerce_line(finding.get("endColumn")) or 0
         start, end = max(start, 0), max(end, 0)
-        return ("columns", start, end) if start or end else ()
+        if not (start or end):
+            return ()
+        identity = ("columns", start, end)
+        if finding.get("columnKind") == "unicodeCodePoints":
+            identity += ("columnKind", "unicodeCodePoints")
+        return identity
 
     owners: dict[str, tuple] = {}
     collisions: set[str] = set()
@@ -1863,6 +1868,10 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
         logger.debug("SARIF parser: run %d: %d result(s)", run_idx + 1, len(results))
 
         tool_name = get_tool_name(run)
+        # Preserve only this recognized non-default frame; unknown declarations
+        # retain legacy behavior and are not normalized or proved equivalent.
+        column_kind = run.get("columnKind")
+        codepoint_columns = type(column_kind) is str and column_kind == "unicodeCodePoints"
 
         rule_resolver = ResultRuleResolver(run)
 
@@ -1902,6 +1911,14 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
             first_loc = _as_dict(locs[0]) if isinstance(locs, list) and locs else {}
             loc = _as_dict(first_loc.get("physicalLocation"))
             artifact = _as_dict(loc.get("artifactLocation"))
+            region = _as_dict(loc.get("region"))
+            columns = {}
+            for field in ("startColumn", "endColumn"):
+                column = _coerce_line(region.get(field))
+                if column is not None and column > 0:
+                    columns[field] = column
+
+            codepoint_primary = codepoint_columns and bool(columns)
             file_uri = uri_resolver.resolve(artifact)
 
             # finding_id resolution:
@@ -1943,12 +1960,18 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                 # rule-only key would re-introduce the collision,
                 # so fall through to the content sha instead.
                 if any(key[1:]):
-                    identity = "\x1f".join(str(part) for part in key)
-                    if any(isinstance(part, str) and "\x1f" in part for part in key):
-                        # Fields may contain the legacy separator. JSON framing
-                        # cannot collide with separator-delimited ordinary keys:
-                        # control characters are escaped, never literal there.
-                        identity = json.dumps(key, ensure_ascii=True, separators=(",", ":"))
+                    if codepoint_primary:
+                        # A versioned three-item frame is disjoint from legacy
+                        # six-plus-item key arrays, US joins and object fallbacks.
+                        identity = json.dumps(["raptor.columnKind.v1", "unicodeCodePoints", key],
+                                              ensure_ascii=True, separators=(",", ":"))
+                    else:
+                        identity = "\x1f".join(str(part) for part in key)
+                        if any(isinstance(part, str) and "\x1f" in part for part in key):
+                            # Fields may contain the legacy separator. JSON framing
+                            # cannot collide with separator-delimited ordinary keys:
+                            # control characters are escaped, never literal there.
+                            identity = json.dumps(key, ensure_ascii=True, separators=(",", ":"))
                     finding_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()
                 else:
                     # Full result serialization is needed only for the
@@ -1992,6 +2015,15 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                     thread_flow_locations=run.get("threadFlowLocations"),
                 ) if code_flows else None
 
+            if codepoint_columns and dataflow_path is not None:
+                # Optional per-path frame facts survive alternative-path merging
+                # even when the primary finding has no column coordinates.
+                paths = chain((dataflow_path,), dataflow_path.get("alternative_paths", ()))
+                for path in paths:
+                    hops = chain((path["source"],), path["steps"], (path["sink"],))
+                    if any(type(hop.get("column")) is int and hop["column"] > 0 for hop in hops):
+                        path["columnKind"] = "unicodeCodePoints"
+
             rule_cwe, default_level, rule_scope = rule_resolver.metadata(rule)
 
             # Containment gate at the parse boundary (opt-in via
@@ -2030,15 +2062,10 @@ def parse_sarif_document(data: dict[str, Any], source_root: Path | None = None, 
                 # emits result.level).
                 level = default_level or "warning"
 
-            columns = {}
-            for field in ("startColumn", "endColumn"):
-                column = _coerce_line(region.get(field))
-                if column is not None and column > 0:
-                    columns[field] = column
-
             findings.append(
                 {
                     "finding_id": finding_id,
+                    **({"columnKind": "unicodeCodePoints"} if codepoint_primary else {}),
                     **({"sarif_run_index": run_idx, "sarif_result_index": result_idx} if include_occurrences else {}),
                     **({"rule_scope": rule_scope} if rule_scope else {}),
                     "rule_id": rule_id,
