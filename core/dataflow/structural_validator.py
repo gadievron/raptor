@@ -465,6 +465,33 @@ def _same_python_function_span(content: str, left: int, right: int) -> bool:
     return left_span is not None and left_span == enclosing_span(right)
 
 
+@lru_cache(maxsize=8)
+def _python_unimported_module_functions(content: str) -> frozenset[str]:
+    """Local declarations whose bare names have no syntactic import binding.
+
+    This is collision evidence, not a reaching-definition proof. Any import
+    of the name, including in another scope, declines this narrow check.
+    """
+    try:
+        module = ast.parse(content)
+    except (SyntaxError, ValueError, RecursionError):
+        return frozenset()
+    names = {node.name for node in module.body
+             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    imported = set()
+    for count, node in enumerate(ast.walk(module)):
+        if count >= 2000:
+            return frozenset()
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                if alias.name == "*":
+                    return frozenset()
+                imported.add(alias.asname or (
+                    alias.name.split(".")[0] if isinstance(node, ast.Import)
+                    else alias.name))
+    return frozenset(names - imported)
+
+
 def _check_call_link(
     from_func: str | None,
     to_func: str | None,
@@ -861,7 +888,19 @@ def validate_structurally(
                 and func_name is not None and func_name == next_func
                 and not _same_python_function_span(content, line, next_line)
             )
-            if graph and not same_name_scope_unknown:
+            cross_file_scope_unknown = False
+            if cross_file and lang == "python" and graph and next_func:
+                to_name = next_func.split(".")[-1]
+                if to_name in _python_unimported_module_functions(content):
+                    matches = [call for call in graph.calls
+                               if call.caller == func_name and call.chain
+                               and call.chain[-1] == to_name]
+                    # A bare observation with a colliding local declaration
+                    # cannot establish the other file's function identity.
+                    # Qualified alternatives retain the existing heuristic.
+                    cross_file_scope_unknown = bool(matches) and all(
+                        call.chain == [to_name] for call in matches)
+            if graph and not (same_name_scope_unknown or cross_file_scope_unknown):
                 link_graph = graph
                 link_attribution_resolved = func_resolved and next_func_resolved
                 default_endpoint_unknown = False
