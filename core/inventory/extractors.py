@@ -232,11 +232,19 @@ class PythonExtractor:
             stack = [node]
             while stack:
                 current = stack.pop()
-                if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue
                 if isinstance(current, ast.Call):
                     return True
-                stack.extend(ast.iter_child_nodes(current))
+                if isinstance(current, ast.Lambda):
+                    stack.extend(current.args.defaults)
+                    stack.extend(default for default in current.args.kw_defaults
+                                 if default is not None)
+                elif isinstance(current, ast.GeneratorExp):
+                    if current.generators:
+                        stack.append(current.generators[0].iter)
+                else:
+                    stack.extend(ast.iter_child_nodes(current))
             return False
 
         statements = (ast.Expr, ast.If, ast.For, ast.AsyncFor, ast.While,
