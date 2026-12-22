@@ -620,6 +620,7 @@ class _FileFacts:
     calls: list[tuple[int, list[str], str | None, str | None]] = field(
         default_factory=list)
     call_indices: list[int] = field(default_factory=list)
+    receiver_unbound_calls: set[int] = field(default_factory=set)
     scoped_import_calls: dict[int, dict] = field(default_factory=dict)
     scoped_import_loss: bool = False
     # (def line, decorator chains) per decorated def.
@@ -992,6 +993,8 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
         chain = asm.str_list(call.get("chain"))
         if not chain:
             continue
+        if call.get("receiver_unbound", False) is not False:
+            facts.receiver_unbound_calls.add(call_index)
         facts.call_indices.append(call_index)
         facts.calls.append((
             asm.as_int(call.get("line")), chain,
@@ -1462,7 +1465,9 @@ def _emit_file_edges(asm: _Assembler, facts: _FileFacts,
         caller, caller_class = _caller_node(facts, caller_name, line)
         asm.bump("calls_total")
         scoped = facts.scoped_import_calls.get(facts.call_indices[position])
-        if facts.scoped_import_loss:
+        if facts.call_indices[position] in facts.receiver_unbound_calls:
+            res = _Resolution(outcome="unresolved", reason=REASON_DYNAMIC_ATTRIBUTE)
+        elif facts.scoped_import_loss:
             res = _Resolution(outcome="unresolved", reason=REASON_UNKNOWN_NAME)
         elif scoped is not None:
             target = scoped["import_target"]
