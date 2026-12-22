@@ -1855,6 +1855,8 @@ def _get_or_build_index(
         }
         has_wildcard = INDIRECTION_WILDCARD_IMPORT in flags
         go_unbound_tails = _go_unbound_receiver_tails(file_record)
+        caller_facts = python_caller_facts.get(path)
+        caller_scope_tails: set[str] = set()
 
         for call in cg.get("calls") or []:
             if _go_package_value_call(file_record, call, go_package_values):
