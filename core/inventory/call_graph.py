@@ -5024,6 +5024,7 @@ class _RustCallGraph:
         for c in node.children:
             if c.type == self._SCOPED_IDENT:
                 original_parts = self._scoped_parts(c)
+                original_node = c
             elif c.type == self._IDENT:
                 if not original_parts and idents_seen == 0:
                     original_parts = [c.text.decode()]
