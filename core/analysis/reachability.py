@@ -2023,7 +2023,11 @@ def _get_or_build_index(
                 caller_node = next((fn for fn in candidates
                                     if fn.definition_id and fn.definition_id == call.get("caller_definition_id")), None)
             else:
-                caller_node = _resolve_caller(idx, path, caller_name, line)
+                caller_node = _resolve_caller(
+                    idx, path, caller_name, line,
+                    caller_span_facts=caller_facts,
+                    body_proved=caller_facts is not None and call_index in caller_facts[1],
+                )
             if caller_node is None:
                 if caller_name and path.endswith((".py", ".pyi")):
                     possible_callers = idx.definitions.get((path, caller_name), ())
