@@ -110,10 +110,6 @@ def test_invalid_relative_context_cannot_borrow_root_worker(path, module, scoped
 ])
 def test_valid_relative_context_keeps_exact_owner(path, module, target, scoped):
     graph = _build(path, _source(module, scoped), target)
-    # The original producer deliberately refuses function-local relative imports.
-    if scoped:
-        _assert_unknown(graph, path)
-        return
     _assert_exact_edge(graph, path, target)
 
 
@@ -123,7 +119,7 @@ def test_relative_module_object_obeys_same_package_boundary(scoped, valid):
     path = "pkg/caller.py" if valid else "caller.py"
     target = "pkg/worker.py" if valid else "worker.py"
     graph = _build(path, _source(".", scoped, name="worker", call="worker.run()"), target)
-    if valid and not scoped:
+    if valid:
         _assert_exact_edge(graph, path, target)
     else:
         _assert_unknown(graph, path, ("worker", "run"))
@@ -156,7 +152,7 @@ def test_relative_alias_keeps_original_name_and_boundary(scoped, valid):
     target = "pkg/worker.py" if valid else "worker.py"
     graph = _build(path, _source(".worker", scoped, name="run as invoke", call="invoke()"),
                    target)
-    if valid and not scoped:
+    if valid:
         _assert_exact_edge(graph, path, target)
     else:
         _assert_unknown(graph, path, ("invoke",))
