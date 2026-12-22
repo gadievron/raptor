@@ -30,6 +30,7 @@ import json
 import os
 import re
 import tomllib
+import tokenize
 from pathlib import Path
 from typing import Any
 
@@ -209,6 +210,37 @@ def _check_npm(manifests, root):
     return (None, "")
 
 
+def _setup_python_code(text: str) -> str:
+    """Exclude complete Python comments/literals from package-keyword hints.
+
+    This is lexical evidence only, not a setup-call binder or execution proof.
+    Incomplete or over-budget tokenization retains the legacy hint behavior.
+    """
+    # Token rows follow readline physical LF boundaries, not Unicode layout.
+    lines = text.split("\n")
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line) + 1)
+    spans = []
+    try:
+        for count, token in enumerate(tokenize.generate_tokens(io.StringIO(text).readline)):
+            if count >= 100_000 or token.type == tokenize.ERRORTOKEN:
+                return text
+            if tokenize.tok_name[token.type] in (
+                    "STRING", "COMMENT", "FSTRING_MIDDLE", "TSTRING_MIDDLE"):
+                start = offsets[token.start[0] - 1] + token.start[1]
+                end = offsets[token.end[0] - 1] + token.end[1]
+                spans.append((start, end))
+    except (tokenize.TokenError, IndentationError, SyntaxError, IndexError):
+        return text
+    chars = list(text)
+    for start, end in spans:
+        for index in range(start, end):
+            if chars[index] not in "\r\n":
+                chars[index] = " "
+    return "".join(chars)
+
+
 def _check_python(manifests, root):
     """Distributable package = library surface; console_scripts /
     [project.scripts] / __main__.py = app entry. Both → hybrid (a packaged CLI
@@ -239,8 +271,9 @@ def _check_python(manifests, root):
             app = app or f"{_rel(p, root)} ([project.scripts])"
     for p in manifests["setup"]:
         text = _read_text(p) or ""
-        if (_RE_SETUP_PACKAGES.search(text)
-                or _RE_SETUP_PACKAGES_TOML.search(text)):
+        package_text = _setup_python_code(text) if p.name == "setup.py" else text
+        if (_RE_SETUP_PACKAGES.search(package_text)
+                or _RE_SETUP_PACKAGES_TOML.search(package_text)):
             package = package or f"{_rel(p, root)} (packages=)"
         if "console_scripts" in text or "gui_scripts" in text:
             app = app or f"{_rel(p, root)} (console_scripts)"
