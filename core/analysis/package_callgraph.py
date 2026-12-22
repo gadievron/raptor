@@ -891,19 +891,39 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
         if rec.class_name is None:
             facts.fn_defs.setdefault(rec.bare_name, []).append(rec)
 
-    # Classes: method table + raw bases, from the call-graph facts
-    # (nested classes stay resolvable same-file but are not exported).
+    # Only explicit module-level class observations bind module names.
+    # Raw nested class names omit their owner; never export those names or
+    # borrow their methods into a same-bare top-level class. Missing legacy
+    # scope facts cannot prove module visibility either.
     classes_raw = cg.get("classes")
     facts.class_scopes_absent = isinstance(classes_raw, list) and not classes_raw
+    module_class_names: set[str] = set()
     for cdef in classes_raw if isinstance(classes_raw, list) else []:
         if not isinstance(cdef, dict):
             continue
-        cname = str(cdef.get("name") or "")
-        if not cname:
+        cname = cdef.get("name")
+        if not isinstance(cname, str) or not cname:
             continue
+        if cdef.get("nested") is True:
+            continue
+        # A later empty or incomplete class can replace an earlier class.
+        # Unknown scope is not proof that a same-bare row was safely nested.
+        if cname in module_class_names:
+            facts.classes.pop(cname, None)
+            continue
+        module_class_names.add(cname)
+        rows = cdef.get("methods")
+        if cdef.get("nested") is not False or not isinstance(rows, list):
+            continue
+        if any(not (isinstance(row, (list, tuple)) and len(row) == 2
+                    and isinstance(row[0], str) and row[0]
+                    and type(row[1]) is int and row[1] > 0) for row in rows):
+            continue
+        method_sites = {(row[0], row[1]) for row in rows}
         methods: dict[str, list[_DefRecord]] = {}
         for rec in facts.defs:
-            if rec.class_name == cname:
+            if (rec.class_name == cname
+                    and (rec.bare_name, rec.line) in method_sites):
                 methods.setdefault(rec.bare_name, []).append(rec)
         facts.classes[cname] = (
             methods, tuple(asm.str_list(cdef.get("bases"))),
@@ -1097,6 +1117,11 @@ def _register_exports(asm: _Assembler) -> None:
             for rec in facts.defs:
                 if rec.nested_in_function:
                     continue
+                if rec.class_name is not None:
+                    owner = facts.classes.get(rec.class_name)
+                    if (owner is None
+                            or rec not in owner[0].get(rec.bare_name, ())):
+                        continue
                 q = _qual(alias, rec.node.name)
                 existing = asm.functions_q.get(q, ())
                 if rec.node not in existing:
