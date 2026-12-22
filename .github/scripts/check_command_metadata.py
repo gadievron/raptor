@@ -45,12 +45,6 @@ COMMANDS_INDEX = COMMANDS_DIR / "commands.md"
 # Dispatch tokens we accept. ``skill`` means "no single libexec — see
 # the body of the .md for multi-step workflow." Everything else must
 # resolve to a file on disk that the operator's machine can run.
-_ACCEPTED_DISPATCH_PREFIXES = (
-    "libexec/",
-    "bin/",
-    "python3 raptor.py",
-    "bash ",
-)
 
 # The commands.md sentence that owns the documented exclusion list.
 _EXCL_SENTENCE_RE = re.compile(
@@ -100,13 +94,6 @@ def _check_dispatch(name: str, dispatch: str) -> list[str]:
     errs: list[str] = []
     if dispatch == "skill":
         return errs
-    if not any(dispatch.startswith(p) for p in _ACCEPTED_DISPATCH_PREFIXES):
-        errs.append(
-            f"/{name}: dispatch starts with an unrecognised prefix "
-            f"({dispatch!r}); allowlist new shapes in "
-            f"check_command_metadata.py if intentional"
-        )
-        return errs
     # First token of the dispatch is the binary / script — must exist.
     # ``python3 raptor.py <mode>`` is special: raptor.py must exist.
     # ``bash <path>`` similarly.
@@ -114,19 +101,25 @@ def _check_dispatch(name: str, dispatch: str) -> list[str]:
     if not tokens:
         errs.append(f"/{name}: empty dispatch after split")
         return errs
-    if tokens[0] in ("python3", "bash"):
-        if len(tokens) < 2:
-            errs.append(f"/{name}: dispatch {dispatch!r} missing script path")
-            return errs
+    if tokens[0].startswith(("libexec/", "bin/")):
+        rel = tokens[0]
+    elif len(tokens) >= 2 and (tokens[0] == "bash" or tokens[:2] == ["python3", "raptor.py"]):
         rel = tokens[1]
     else:
-        rel = tokens[0]
+        errs.append(
+            f"/{name}: dispatch starts with an unrecognised prefix "
+            f"({dispatch!r}); allowlist new shapes in "
+            f"check_command_metadata.py if intentional"
+        )
+        return errs
     # The target must stay inside the repository. Fail closed on all
-    # escape shapes: an absolute path (``REPO / "/abs"`` would discard
-    # the base entirely), ``..`` traversal, and symlinks resolving
-    # outside the checkout.
+    # escape shapes: an absolute path outside REPO, ``..`` traversal,
+    # and symlinks resolving outside the checkout. Absolute syntax within
+    # REPO is accepted only after both lexical and resolved containment.
     rel_path = Path(rel)
-    if rel_path.is_absolute() or ".." in rel_path.parts:
+    if ".." in rel_path.parts or (
+        rel_path.is_absolute() and not rel_path.is_relative_to(REPO.resolve())
+    ):
         errs.append(
             f"/{name}: dispatch target {rel!r} is not a plain "
             f"repo-relative path (absolute or parent traversal)"
