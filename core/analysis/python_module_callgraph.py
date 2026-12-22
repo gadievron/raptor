@@ -2336,6 +2336,64 @@ def _attribute_chain(node: ast.AST) -> list[str] | None:
     return None
 
 
+def _comprehension_shadowed_calls(tree: ast.AST) -> set[int]:
+    """Call roots bound by an enclosing comprehension, never outer locals.
+
+    The first iterator evaluates outside that comprehension's local frame.
+    All targets are lexical locals for its remaining iterators, filters and
+    values, including reads before a later target is assigned. Keep counts
+    while walking instead of copying enclosing name sets for every call.
+    """
+    bound: dict[str, int] = {}
+    blocked: set[int] = set()
+    pending = [("visit", tree)]
+    while pending:
+        action, item = pending.pop()
+        if action == "enter":
+            for name in item:
+                bound[name] = bound.get(name, 0) + 1
+            continue
+        if action == "leave":
+            for name in item:
+                if bound[name] == 1:
+                    del bound[name]
+                else:
+                    bound[name] -= 1
+            continue
+        node = item
+        if isinstance(node, ast.Call) and bound:
+            chain = _attribute_chain(node.func)
+            if chain is not None and chain[0] in bound:
+                blocked.add(id(node))
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            names = set()
+            targets = [generator.target for generator in node.generators]
+            while targets:
+                target = targets.pop()
+                if isinstance(target, ast.Name):
+                    names.add(target.id)
+                elif isinstance(target, (ast.Tuple, ast.List)):
+                    targets.extend(target.elts)
+                elif isinstance(target, ast.Starred):
+                    targets.append(target.value)
+                # Attribute and Subscript targets bind no bare names.
+                # Their expressions are still visited through inner below.
+            inner = []
+            for index, generator in enumerate(node.generators):
+                if index:
+                    inner.append(generator.iter)
+                inner.append(generator.target)
+                inner.extend(generator.ifs)
+            inner.extend((node.key, node.value) if isinstance(node, ast.DictComp) else (node.elt,))
+            pending.append(("leave", names))
+            pending.extend(("visit", child) for child in reversed(inner))
+            pending.append(("enter", names))
+            pending.append(("visit", node.generators[0].iter))
+        else:
+            pending.extend(("visit", child) for child in ast.iter_child_nodes(node))
+    return blocked
+
+
 def _lambda_body_callers(tree, function_records):
     """Exact AST-body ownership for lambda calls; no new public nodes.
 
@@ -2725,9 +2783,10 @@ def build_python_module_callgraph(
     # fans out to EVERY variant — which body runs depends on
     # module-import-time state, so the sound graph reaches both.
     lambda_callers = _lambda_body_callers(tree, fn_records)
+    comprehension_shadowed = _comprehension_shadowed_calls(tree)
     nonlambda_records = [fr for fr in fn_records if not isinstance(fr.ast_node, ast.Lambda)]
     for call, chain in _module_level_calls(tree, nonlambda_records):
-        if id(call) in lambda_callers:
+        if id(call) in lambda_callers or id(call) in comprehension_shadowed:
             continue
         callee = _resolve_callee(chain, None, by_name, class_methods)
         if callee is not None:
@@ -2739,6 +2798,8 @@ def build_python_module_callgraph(
     # fans out across variants, same as above.
     all_calls = _collect_calls(tree)
     for call, chain in all_calls:
+        if id(call) in comprehension_shadowed:
+            continue
         caller_record = _enclosing_function_chain(call, fn_records, lambda_callers)
         if caller_record is None:
             continue            # module-level — handled above
