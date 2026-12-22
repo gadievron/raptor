@@ -2250,7 +2250,8 @@ class LuaExtractor:
 
 
 def _hash_brace_end(lines: list[str], start_idx: int,
-                    max_scan: int = 4000) -> int | None:
+                    max_scan: int = 4000, *,
+                    shell_escaped_braces: bool = False) -> int | None:
     """Find the closing ``}`` for a brace-delimited body starting at
     ``start_idx`` (0-based) in a ``#``-commented language (Perl, shell).
 
@@ -2273,6 +2274,13 @@ def _hash_brace_end(lines: list[str], start_idx: int,
                 if ch == in_str:
                     in_str = None
                 j += 1
+                continue
+            if (shell_escaped_braces and ch == '\\' and j + 1 < len(line)
+                    and line[j + 1] in ('\\', '{', '}')):
+                # Shell unquoted escapes make the next brace literal.
+                # Consume backslash pairs so only an odd slash escapes it.
+                # Other quote/word/expansion handling retains legacy policy.
+                j += 2
                 continue
             if ch in ('"', "'"):
                 in_str = ch
