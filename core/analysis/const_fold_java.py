@@ -931,8 +931,11 @@ def _fold_xfile_call(node: Node, ext) -> Any:
     if obj is None or name_node is None:
         return _REFUSE
     args_node = node.child_by_field_name("arguments")
-    argc = len([c for c in (args_node.children if args_node else ())
-                if c.is_named])
+    if args_node is None or args_node.has_error:
+        return _REFUSE
+    # Comments are named grammar nodes, but do not supply arguments.
+    argc = len([c for c in args_node.named_children
+                if c.type not in {"line_comment", "block_comment"}])
     method = name_node.text.decode("utf-8", "replace")  # type: ignore[union-attr]
     cls: str | None = None
     if obj.type == "object_creation_expression":
