@@ -5347,38 +5347,43 @@ def all_paths(
         aliased = idx.qualified_to_internal.get(target.qualified_name)
         if aliased is not None:
             target = aliased
+    if max_paths <= 0:
+        return ()
     if source == target:
         return ((source,),)
 
     found: list[tuple[FunctionId, ...]] = []
+    if max_depth < 1 or not isinstance(source, InternalFunction):
+        return ()
 
-    def _dfs(node: FunctionId, path: tuple[FunctionId, ...],
-              visited: set[FunctionId]) -> None:
-        if len(found) >= max_paths:
-            return
-        if len(path) > max_depth:
-            return
-        if not isinstance(node, InternalFunction):
-            return
-        for callee in idx.forward.get(node, set()):
-            if callee in visited:
-                continue
-            if exclude_test_files and isinstance(callee, InternalFunction) \
-                    and callee.file_path in idx.test_paths:
-                continue
-            new_path = path + (callee,)
-            if callee == target:
-                found.append(new_path)
-                if len(found) >= max_paths:
-                    return
-                continue
-            visited.add(callee)
-            _dfs(callee, new_path, visited)
-            visited.discard(callee)
-            if len(found) >= max_paths:
-                return
+    # Iterator frames preserve the recursive DFS's discovery order without
+    # consuming one Python frame per hop. The visited set is per path.
+    path: list[FunctionId] = [source]
+    visited: set[FunctionId] = {source}
+    stack = [iter(idx.forward.get(source, set()))]
+    while stack and len(found) < max_paths:
+        try:
+            callee = next(stack[-1])
+        except StopIteration:
+            stack.pop()
+            visited.remove(path.pop())
+            continue
+        if callee in visited:
+            continue
+        if exclude_test_files and isinstance(callee, InternalFunction) \
+                and callee.file_path in idx.test_paths:
+            continue
+        if callee == target:
+            found.append(tuple(path) + (callee,))
+            continue
+        # A child frame at len(path)+1 would immediately hit the old
+        # len(path)>max_depth gate. External nodes remain terminal.
+        if len(path) >= max_depth or not isinstance(callee, InternalFunction):
+            continue
+        path.append(callee)
+        visited.add(callee)
+        stack.append(iter(idx.forward.get(callee, set())))
 
-    _dfs(source, (source,), {source})
     found.sort(key=len)
     return tuple(found[:max_paths])
 
