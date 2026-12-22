@@ -93,17 +93,22 @@ SCRIPT_HANDLER_FIELD = "script_handler"
 #     list beyond the cap stops matching and the span classifies
 #     handler code — toward inclusion, a review slot spent, never a
 #     span written off.
+# In decoded PHP source, every non-ASCII character contributes identifier
+# bytes (PHP's lexical identifier range is 0x80..0xff), including NBSP.
+# Python Unicode word boundaries/whitespace cannot establish keyword ends.
+_PHP_KEYWORD_END = r"(?![A-Za-z0-9_\x80-\U0010ffff])"
+_PHP_LAYOUT = " \t\r\n\v\f"
 _PHP_WIRING_STMT_RE = re.compile(
-    r"^use\b"
-    r"|^global\s+"
+    r"^use" + _PHP_KEYWORD_END
+    + r"|^global" + _PHP_KEYWORD_END + r"\s+"
     r"\$[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*"
     r"(?:(?![\x85\xa0])\s\s*)?"
     r"(?:,\s*\$[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*"
     r"(?:(?![\x85\xa0])\s\s*)?){0,1000}$"
-    r"|^declare\s*\([^()]*\)\s*$",
+    + r"|^declare" + _PHP_KEYWORD_END + r"\s*\([^()]*\)\s*$",
 )
 _PHP_INCLUDE_KEYWORD_RE = re.compile(
-    r"^(?:include|include_once|require|require_once)\b",
+    r"^(?:include|include_once|require|require_once)" + _PHP_KEYWORD_END,
 )
 # ---------------------------------------------------------------------------
 # Include-argument shape classification — the ONE include-literal
@@ -226,7 +231,7 @@ def _php_star_line_is_prose(line: str) -> bool:
 
 def _strip_outer_parens(text: str) -> str:
     """Strip matched outer parentheses (repeatedly, whitespace-aware)."""
-    s = text.strip()
+    s = text.strip(_PHP_LAYOUT)
     while s.startswith("(") and s.endswith(")"):
         depth = 0
         balanced = True
@@ -240,7 +245,7 @@ def _strip_outer_parens(text: str) -> str:
                     break
         if not balanced or depth != 0:
             break
-        s = s[1:-1].strip()
+        s = s[1:-1].strip(_PHP_LAYOUT)
     return s
 
 
@@ -314,7 +319,7 @@ def _atomize(part: str) -> list[tuple[str, str]]:
     ``dyn`` (text = ""). A double-quoted string with interpolation
     holes expands into an alternating lit/dyn sequence.
     """
-    s = part.strip()
+    s = part.strip(_PHP_LAYOUT)
     if not s:
         return [("dyn", "")]
     if s.startswith("'") and s.endswith("'") and len(s) >= 2:
@@ -366,7 +371,7 @@ def classify_include_argument(arg: str) -> IncludeClassification:
     material. Unscannable input classifies ``dynamic`` (the safe
     census direction: nothing is silently treated as static).
     """
-    s = _strip_outer_parens(arg.strip().rstrip(";").strip())
+    s = _strip_outer_parens(arg.strip(_PHP_LAYOUT).rstrip(";").strip(_PHP_LAYOUT))
     if not s:
         return IncludeClassification("dynamic")
     parts = _split_concat_parts(s)
@@ -440,7 +445,7 @@ def _php_namespace_body(stmt: str) -> str | None:
     if pos is None or pos == size:
         return None
     if stmt[pos] == "{":
-        return stmt[pos + 1:].strip()
+        return stmt[pos + 1:].strip(_PHP_LAYOUT)
     # A leading backslash is the namespace-relative expression operator,
     # not a declaration name (namespace\dispatch(), namespace\VALUE).
     while True:
@@ -459,13 +464,13 @@ def _php_namespace_body(stmt: str) -> str | None:
     if pos == size or stmt.startswith(("//", "#"), pos):
         return ""
     if stmt[pos] == "{":
-        return stmt[pos + 1:].strip()
+        return stmt[pos + 1:].strip(_PHP_LAYOUT)
     return None
 
 
 def _php_wiring_statement(stmt: str) -> bool:
     """Whether one ``;``-delimited file-scope statement is wiring."""
-    if re.match(r"^namespace\b", stmt):
+    if re.match(r"^namespace" + _PHP_KEYWORD_END, stmt):
         body = _php_namespace_body(stmt)
         if body is None:
             return False
@@ -485,46 +490,11 @@ def _php_wiring_statement(stmt: str) -> bool:
     return bool(_PHP_WIRING_STMT_RE.match(stmt))
 
 
-def php_interstitial_is_handler(source: str | None) -> bool:
-    """True when a PHP file-scope span carries statements beyond
-    include/require-style boilerplate.
-
-    Comment-aware, statement-wise (``;``-split, so a boilerplate
-    keyword opening the line cannot swallow a second statement —
-    ``global $x; $x = $_GET['q'];`` is handler code) classifier,
-    deliberately biased toward inclusion: an unrecognised line
-    (including raw markup — output surface) counts as handler code,
-    as does a ``;`` inside a string literal splitting a wiring
-    statement apart. The cost of a false positive is one review slot;
-    a false negative writes off a request handler.
-
-    Close tags terminate too: PHP ends the current statement AND any
-    ``//`` / ``#`` line comment at ``?>``, resuming markup (and code
-    again after the next open tag). Lines are therefore scanned per
-    ``?>``-delimited segment — a prefix-anchored wiring keyword or a
-    comment opener before a close tag cannot swallow what runs after
-    it (``global $x ?><?php f($_GET['c']);`` and
-    ``include 'a.php'; // x ?><?php f($_GET['c']);`` are handler
-    code). ``/* */`` block comments deliberately keep swallowing
-    ``?>`` — PHP does not close them at a close tag.
-    """
-    if not source:
-        return False
+def _php_lines_are_handler(lines: list[str]) -> bool:
+    """Existing inclusion-biased statement scan over one chosen line view."""
     in_comment = False
-    # splitlines() here is DELIBERATE (contrast the \n-model slicing
-    # in stamp_script_handler_items): this loop is classifier-internal
-    # — no index ever meets an external line number, so the extra
-    # separators (\f, \x85, U+2028, ...) cannot desync a span. They
-    # only add statement boundaries, and that cuts toward inclusion:
-    # ``// x <FF> payload()`` yields ``payload()`` as its own line —
-    # handler code — where a \n-only split would leave it swallowed
-    # by the comment (PHP-correct, but the exclusion direction). The
-    # only shapes the extra boundaries can flip TOWARD wiring are
-    # lines whose every fragment is itself wiring-shaped
-    # (``global $a<FF>global $b``) — fragments with no payload or
-    # output channel by the wiring policy's own definition.
-    for raw in source.splitlines():
-        line = raw.strip()
+    for raw in lines:
+        line = raw.strip(_PHP_LAYOUT)
         if not line:
             continue
         if in_comment:
@@ -532,14 +502,14 @@ def php_interstitial_is_handler(source: str | None) -> bool:
             if end < 0:
                 continue
             in_comment = False
-            line = line[end + 2:].strip()
+            line = line[end + 2:].strip(_PHP_LAYOUT)
             if not line:
                 continue
         # Peel a line-leading tag marker so ``<?php status_handler();``
         # classifies its statement (and ``<?= $x ?>`` its expression).
         for marker in ("<?php", "<?=", "<?"):
             if line.startswith(marker):
-                line = line[len(marker):].strip()
+                line = line[len(marker):].strip(_PHP_LAYOUT)
                 break
         if not line:
             continue
@@ -548,7 +518,7 @@ def php_interstitial_is_handler(source: str | None) -> bool:
             if end < 0:
                 in_comment = True
                 continue
-            line = line[end + 2:].strip()
+            line = line[end + 2:].strip(_PHP_LAYOUT)
             if not line:
                 continue
         if line.startswith("*") and _php_star_line_is_prose(line):
@@ -569,7 +539,7 @@ def php_interstitial_is_handler(source: str | None) -> bool:
             # comments.
             continue
         for seg_index, segment in enumerate(line.split("?>")):
-            segment = segment.strip()
+            segment = segment.strip(_PHP_LAYOUT)
             if not segment:
                 continue
             if seg_index:
@@ -579,7 +549,7 @@ def php_interstitial_is_handler(source: str | None) -> bool:
                 reentered = False
                 for marker in ("<?php", "<?=", "<?"):
                     if segment.startswith(marker):
-                        segment = segment[len(marker):].strip()
+                        segment = segment[len(marker):].strip(_PHP_LAYOUT)
                         reentered = True
                         break
                 if not reentered:
@@ -587,7 +557,7 @@ def php_interstitial_is_handler(source: str | None) -> bool:
                 if not segment:
                     continue
             for stmt in segment.split(";"):
-                stmt = stmt.strip()
+                stmt = stmt.strip(_PHP_LAYOUT)
                 if not stmt:
                     continue
                 if stmt.startswith(("//", "#")):
@@ -597,6 +567,20 @@ def php_interstitial_is_handler(source: str | None) -> bool:
                 if not _php_wiring_statement(stmt):
                     return True
     return False
+
+
+def php_interstitial_is_handler(source: str | None) -> bool:
+    """Classify PHP wiring versus executable/output handler material.
+
+    Physical LF lines preserve complete PHP high-byte identifier tokens.
+    The historical display-line split is an ADDITIONAL inclusion-only pass:
+    exotic separators can add review evidence but cannot erase a physical
+    code token. Quoted literal contents are never Unicode-trimmed.
+    """
+    if not source:
+        return False
+    return (_php_lines_are_handler(split_lines(source))
+            or _php_lines_are_handler(source.splitlines()))
 
 
 def _heuristic_script_body(source: str | None) -> bool:
