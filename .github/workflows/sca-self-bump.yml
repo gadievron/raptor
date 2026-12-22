@@ -176,6 +176,7 @@ jobs:
           fi
 
       - name: Apply harden patch
+        id: apply_harden
         if: steps.harden.outputs.patch_present == 'true'
         run: git apply --verbose /tmp/sca-harden-out/upgrade.patch
 
@@ -208,6 +209,7 @@ jobs:
             > "$RUNNER_TEMP/bump-proposals.md"
 
       - name: Exclude workflow-file changes (GITHUB_TOKEN can't push them)
+        id: exclude_workflows
         run: |
           set -euo pipefail
           # GitHub categorically refuses to let the default GITHUB_TOKEN
@@ -227,6 +229,7 @@ jobs:
           fi
 
       - name: Assemble self-bump PR report
+        id: phase_report
         env:
           HARDEN_PATCH_APPLIED: ${{ steps.harden.outputs.patch_present }}
           HARDEN_REPORT: /tmp/sca-harden-out/report.md
@@ -324,6 +327,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Commit + push branch
+        id: publish
         if: steps.changes.outputs.changes == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

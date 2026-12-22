@@ -1,20 +1,41 @@
 """Generate the maintenance PR body from inert, owned phase artifacts."""
+import importlib.util
 from pathlib import Path
-import re
 import runpy
-from textwrap import dedent
 
 import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / '.github/workflows/sca-self-bump.yml'
+REPORT = ROOT / '.github/scripts/sca_self_bump_report.py'
 
 
-def step(name):
-    matches = [body for body in re.split(r'^      - name: ', WORKFLOW.read_text(), flags=re.M)[1:]
-               if body.splitlines()[0] == name]
-    assert len(matches) == 1, name
+yaml_spec = importlib.util.spec_from_file_location(
+    'self_bump_report_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py',
+)
+workflow_source = importlib.util.module_from_spec(yaml_spec)
+yaml_spec.loader.exec_module(workflow_source)
+
+
+def _steps():
+    job = workflow_source.load_mapping(WORKFLOW.read_text())['jobs']['self-bump']
+    assert isinstance(job, dict), 'literal report job required'
+    steps = job.get('steps')
+    assert isinstance(steps, list) and all(isinstance(item, dict) for item in steps)
+    return steps
+
+
+def step(identity):
+    matches = [item for item in _steps() if item.get('id') == identity]
+    assert len(matches) == 1, 'missing or ambiguous owner: ' + identity
+    return matches[0]
+
+
+def _checkout():
+    matches = [item for item in _steps()
+               if isinstance(item.get('uses'), str) and item['uses'].startswith('actions/checkout@')]
+    assert len(matches) == 1, 'missing or ambiguous checkout'
     return matches[0]
 
 
@@ -107,22 +128,78 @@ def test_missing_phase_artifact_refuses_to_publish_partial_report(tmp_path, monk
 
 
 def test_workflow_owns_report_order_posture_and_token_separation():
-    source = WORKFLOW.read_text()
-    harden = step('Phase 1 — harden Python / Debian / npm manifests')
+    items = _steps()
+    harden = step('harden')['run']
     assert '--self-test \\' in harden and '--no-llm \\' in harden
-    bump = step('Phase 2 — bump non-manifest surfaces')
+    bump = step('bump')['run']
     assert '--apply \\' in bump and '--pr-comment \\' in bump
     assert '> "$RUNNER_TEMP/bump-proposals.md"' in bump
-    assert source.index('name: Apply harden patch') < source.index('name: Phase 2')
-    assert source.index('name: Exclude workflow-file changes') < source.index('name: Assemble self-bump PR report')
-    assert source.index('name: Assemble self-bump PR report') < source.index('name: Detect changes')
-    assembly = step('Assemble self-bump PR report')
+    assert items.index(step('apply_harden')) < items.index(step('bump'))
+    assert items.index(step('exclude_workflows')) < items.index(step('phase_report'))
+    assert items.index(step('phase_report')) < items.index(step('changes'))
+    assembly = step('phase_report')['run']
+    calls = [line.strip() for line in assembly.splitlines() if not line.lstrip().startswith('#')]
+    assert calls.count('python3 .github/scripts/sca_self_bump_report.py') == 1
+    assert calls.index('git diff --no-ext-diff --binary > "$RUNNER_TEMP/sca-applied.patch"') < calls.index('python3 .github/scripts/sca_self_bump_report.py')
     assert 'git diff --no-ext-diff --binary > "$RUNNER_TEMP/sca-applied.patch"' in assembly
-    for body in (harden, bump, assembly):
-        assert 'GH_TOKEN:' not in body and 'GITHUB_TOKEN:' not in body
-    assert 'persist-credentials: false' in step('Checkout')
-    commit = step('Commit + push branch')
+    for identity in ('harden', 'bump', 'phase_report'):
+        env = step(identity).get('env', {})
+        assert isinstance(env, dict)
+        assert 'GH_TOKEN' not in env and 'GITHUB_TOKEN' not in env
+    assert _checkout().get('with', {}).get('persist-credentials') == 'false'
+    commit = step('publish')['run']
     assert 'Every change passed the full' not in commit
     assert 'not functional or native compatibility' in commit
     assert 'gh auth setup-git' in commit and 'git push --force-with-lease' in commit
-    assert 'GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}' in commit
+    assert step('publish').get('env', {}).get('GH_TOKEN') == '${{ secrets.GITHUB_TOKEN }}'
+
+
+@pytest.mark.parametrize('variant,accepted', [
+    ('flow-jobs', True), ('renamed-report-label', True), ('missing-report', False),
+    ('duplicate-report', False), ('report-env-decoy', False),
+    ('inverted-phase-order', False), ('analysis-token', False), ('checkout-credentials', False),
+])
+def test_owned_self_bump_report_fields_keep_phase_and_token_roles(tmp_path, monkeypatch, variant, accepted):
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('owned_self_bump_yaml', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    original = WORKFLOW.read_text()
+    source = reader.load_mapping(original)
+    steps = source['jobs']['self-bump']['steps']
+    names = {'Apply harden patch': 'apply_harden',
+             "Exclude workflow-file changes (GITHUB_TOKEN can't push them)": 'exclude_workflows',
+             'Assemble self-bump PR report': 'phase_report', 'Commit + push branch': 'publish'}
+    for item in steps:
+        if item.get('name') in names:
+            item['id'] = names[item['name']]
+    report = next(item for item in steps if item.get('id') == 'phase_report')
+    if variant == 'missing-report':
+        report.pop('id')
+    elif variant == 'duplicate-report':
+        steps.append(dict(report))
+    elif variant == 'report-env-decoy':
+        report['env']['EXAMPLE'] = report.pop('run')
+    elif variant == 'inverted-phase-order':
+        first = next(i for i, item in enumerate(steps) if item.get('id') == 'apply_harden')
+        second = next(i for i, item in enumerate(steps) if item.get('id') == 'bump')
+        steps[first], steps[second] = steps[second], steps[first]
+    elif variant == 'analysis-token':
+        next(item for item in steps if item.get('id') == 'harden').setdefault('env', {})['GH_TOKEN'] = 'owned-example'
+    elif variant == 'checkout-credentials':
+        next(item for item in steps if str(item.get('uses', '')).startswith('actions/checkout@'))['with']['persist-credentials'] = 'true'
+    path = tmp_path / 'workflow.yml'
+    path.write_text(original.replace('name: Assemble self-bump PR report', 'name: Summarize phase results')
+                    if variant == 'renamed-report-label' else json.dumps(source))
+    monkeypatch.setitem(globals(), 'WORKFLOW', path)
+    def verify():
+        compile(report_python(), '<owned-report-source>', 'exec')
+        test_workflow_owns_report_order_posture_and_token_separation()
+    if accepted:
+        verify()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            verify()
+
+
