@@ -1,7 +1,7 @@
 """Invariant step savings preserve input coverage and fail-open execution gates."""
 
 from pathlib import Path
-import re
+import importlib.util
 import sys
 from unittest.mock import patch
 
@@ -12,6 +12,9 @@ from core.testing.module_registry import module_registry_scope
 from core.testing.gitrepo import git_run, init_scratch_repo
 
 SCRIPTS = Path(__file__).resolve().parents[1]
+yaml_spec = importlib.util.spec_from_file_location('invariant_workflow_source', SCRIPTS / 'ci_workflow_yaml.py')
+workflow_source = importlib.util.module_from_spec(yaml_spec)
+yaml_spec.loader.exec_module(workflow_source)
 with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]), module_registry_scope('repo_invariant_scope') as modules:
     modules.pop('repo_invariant_scope', None)
     import repo_invariant_scope as scope
@@ -56,6 +59,7 @@ def test_input_families(tmp_path, name, env, redos):
     assert result == {'env_docs_run': env, 'redos_run': redos}
 
 
+
 @pytest.mark.parametrize('name', [
     'conftest.py', 'core/tests/conftest.py', 'pytest.ini', 'pyproject.toml',
     'uv.lock', 'uv.toml', 'requirements-dev.txt', '.gitattributes', '.gitmodules',
@@ -88,6 +92,7 @@ def test_roots_are_derived_and_support_nested_prefixes(tmp_path, monkeypatch, wh
         monkeypatch.setattr(scope.runtime, 'RUNTIME_ROOTS', ('new/nested',))
     result = scope.plan(tmp_path, [write(tmp_path, 'new/nested/reader.py')])
     assert result == {'env_docs_run': which == 'env', 'redos_run': which == 'redos'}
+
 
 
 def test_scanner_language_extensions_and_scope_share_detection(tmp_path, monkeypatch):
@@ -123,6 +128,7 @@ def test_event_diff_and_output_append(tmp_path, monkeypatch, event):
     assert output.read_text() == 'previous=value\nenv_docs_run=false\nredos_run=false\n'
 
 
+
 @pytest.mark.parametrize('event', ['schedule', 'workflow_dispatch', '', 'future_event'])
 def test_deliberate_and_unrecognised_runs_keep_full_checks(tmp_path, monkeypatch, event):
     monkeypatch.chdir(tmp_path)
@@ -131,6 +137,7 @@ def test_deliberate_and_unrecognised_runs_keep_full_checks(tmp_path, monkeypatch
     monkeypatch.setattr(scope, 'changed_paths', lambda *args: pytest.fail('must not scope deliberate full runs'))
     assert scope.main() == 0
     assert (tmp_path / 'outputs').read_text() == 'env_docs_run=true\nredos_run=true\n'
+
 
 
 def test_real_git_uses_full_push_range_and_both_rename_paths(tmp_path):
@@ -155,37 +162,124 @@ def test_real_git_uses_full_push_range_and_both_rename_paths(tmp_path):
     assert all(scope.plan(repo, changes).values())
 
 
+
 def test_workflow_gates_only_reviewed_steps_and_preserves_failure_reporting():
-    # This lane installs pytest only. Check the workflow's block-style fields
-    # directly, as the other CI workflow contracts do, without a YAML runtime.
-    workflow = (SCRIPTS.parent / 'workflows/lint.yml').read_text()
-    _, separator, job_source = workflow.partition('\njobs:\n')
-    assert separator, 'workflow jobs block is missing'
-    jobs = dict(re.findall(r'^  ([\w-]+):\n(.*?)(?=^  [\w-]+:|\Z)',
-                           job_source, re.M | re.S))
-    assert len(jobs) == 5
+    try:
+        source = workflow_source.load_mapping((SCRIPTS.parent / 'workflows/lint.yml').read_text())
+    except workflow_source.SourceError as exc:
+        raise AssertionError('unsupported workflow source') from exc
+    jobs = source.get('jobs')
+    assert isinstance(jobs, dict), 'workflow jobs missing'
     job = jobs['repo-invariants']
-    assert not re.search(r'^    needs:', job)  # Independent runner queue.
-    steps = dict(re.findall(r'^      - name: ([^\n]+)\n(.*?)(?=^      - |\Z)',
-                            job, re.M | re.S))
+    assert isinstance(job, dict) and 'needs' not in job  # Independent runner queue.
+    steps = job.get('steps')
+    assert isinstance(steps, list) and all(isinstance(step, dict) for step in steps)
 
-    def field(step, name):
-        match = re.search(r'^        ' + re.escape(name) + r': (.+)$', step, re.M)
-        return match[1].strip() if match else None
+    def by_id(identity):
+        selected = [step for step in steps if step.get('id') == identity]
+        assert len(selected) == 1, 'missing or ambiguous step: ' + identity
+        return selected[0]
 
-    selected = [step for step in steps.values() if field(step, 'id') == 'invariant_scope']
-    assert len(selected) == 1
-    assert 'github.event.merge_group.base_sha' in selected[0]
-    assert field(selected[0], 'run') == 'python3 .github/scripts/repo_invariant_scope.py'
-    for name, output in [('Run env-var documentation drift check', 'env_docs_run'),
-                         ('Install pytest', 'redos_run'), ('Run ReDoS idiom census', 'redos_run')]:
-        assert field(steps[name], 'if') == "${{ steps.invariant_scope.outputs." + output + " != 'false' }}"
-    for name, step in steps.items():
-        if 'python3 .github/scripts/check_' in step:
-            if 'check_env_docs.py' in step:
-                continue
-            if 'check_skip_budget.py' in step:
-                assert "steps.redos_census.outcome == 'failure'" in field(step, 'if')
+    selected = by_id('invariant_scope')
+    assert 'github.event.merge_group.base_sha' in selected.get('env', {}).get('BASE_SHA', '')
+    assert selected.get('run') == 'python3 .github/scripts/repo_invariant_scope.py'
+    env_docs = [step for step in steps if step.get('run') == 'python3 .github/scripts/check_env_docs.py']
+    assert len(env_docs) == 1, 'missing or ambiguous env-docs command'
+    canonical = [step for step in steps if step.get('run') == 'python3 .github/scripts/check_canonical_json.py']
+    assert len(canonical) == 1, 'missing or ambiguous canonical-JSON command'
+    pipeline = [step for step in steps if step.get('run') == 'python3 .github/scripts/check_workflow_pipefail.py']
+    assert len(pipeline) == 1, 'missing or ambiguous pipeline command'
+    pytest_step = by_id('invariant_pytest')
+    for step, output in [(env_docs[0], 'env_docs_run'), (canonical[0], 'canonical_json_run'),
+                         (pytest_step, 'redos_run'), (pipeline[0], 'pipeline_run'),
+                         (by_id('pipeline_yaml'), 'pipeline_run')]:
+        condition = step.get('if', '')
+        assert "!cancelled()" in condition
+        assert "steps.invariant_python.outcome == 'success'" in condition
+        assert "steps.invariant_scope.outputs." + output + " != 'false'" in condition
+    # A failed checkout leaves Python skipped. A failed install must not start
+    # pytest, but failure in an independent detector must not hide its peers.
+    python = by_id('invariant_python')
+    assert python.get('if') is None
+    assert by_id('redos_census').get('if') == (
+        "${{ !cancelled() && steps.invariant_pytest.outcome == 'success' }}")
+    # Keep every step: duplicate display labels and unnamed steps are legal,
+    # and must never erase a detector from the policy check.
+    for step in steps:
+        run = step.get('run', '')
+        assert isinstance(run, str), 'literal run command required'
+        if 'python3 .github/scripts/check_' in run:
+            condition = step.get('if', '')
+            assert "!cancelled()" in condition
+            assert step.get('continue-on-error') is None
+            if 'check_skip_budget.py' in run:
+                assert "steps.redos_census.outcome == 'failure'" in condition
+                assert "steps.redos_census.outcome == 'success'" in condition
+                assert "--lane redos-census --full" in run
             else:
-                assert field(step, 'if') is None, name
-    assert re.search(r'^    needs: .*\brepo-invariants\b', jobs['lint-passed'], re.M)
+                assert "steps.invariant_python.outcome == 'success'" in condition
+                assert 'success()' not in condition
+                if ('check_env_docs.py' not in run and 'check_canonical_json.py' not in run
+                        and 'check_workflow_pipefail.py' not in run):
+                    assert 'invariant_scope' not in condition
+    needs = jobs['lint-passed'].get('needs')
+    assert 'repo-invariants' in (needs if isinstance(needs, list) else [needs])
+
+
+@pytest.mark.parametrize('variant,accepted', [
+    ('renamed-labels', True), ('quoted-jobs', True), ('block-needs', True),
+    ('safe-duplicate-label', True), ('hidden-failing-duplicate', False), ('unnamed-detector', False),
+])
+def test_invariant_policy_tracks_steps_not_display_label_dictionary(monkeypatch, variant, accepted):
+    path = SCRIPTS.parent / 'workflows/lint.yml'
+    original_read = Path.read_text
+    source = original_read(path)
+    detector = ("      - name: Run miswiring detector against baseline\n"
+                "        if: ${{ !cancelled() && steps.invariant_python.outcome == 'success' }}\n"
+                "        run: python3 .github/scripts/check_miswiring.py\n")
+    assert source.count(detector) == 1
+    if variant == 'renamed-labels':
+        for name in ('Set up Python', 'Install pytest', 'Run env-var documentation drift check', 'Run ReDoS idiom census'):
+            source = source.replace('- name: ' + name + '\n', '- name: Owned ' + name + '\n')
+    elif variant == 'quoted-jobs':
+        source = source.replace('  repo-invariants:\n', '  "repo-invariants":\n').replace('  lint-passed:\n', '  "lint-passed":\n')
+    elif variant == 'block-needs':
+        before = '    needs: [ruff-pr, ruff-tree, command-metadata, repo-invariants]'
+        assert source.count(before) == 1
+        source = source.replace(before, '    needs:\n      - ruff-pr\n      - ruff-tree\n      - command-metadata\n      - repo-invariants')
+    elif variant == 'safe-duplicate-label':
+        source = source.replace(detector, detector * 2, 1)
+    elif variant == 'hidden-failing-duplicate':
+        bad = detector.replace('        run:', '        continue-on-error: true\n        run:', 1)
+        source = source.replace(detector, bad + detector, 1)
+    else:
+        bad = ("      - run: python3 .github/scripts/check_owned_source_fixture.py\n"
+               "        if: ${{ !cancelled() && steps.invariant_python.outcome == 'success' }}\n"
+               "        continue-on-error: true\n")
+        source = source.replace(detector, bad + detector, 1)
+    assert source != original_read(path)
+    monkeypatch.setattr(Path, 'read_text', lambda p, *a, **k: source if p == path else original_read(p, *a, **k))
+    if accepted:
+        test_workflow_gates_only_reviewed_steps_and_preserves_failure_reporting()
+    else:
+        with pytest.raises(AssertionError):
+            test_workflow_gates_only_reviewed_steps_and_preserves_failure_reporting()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
