@@ -4788,6 +4788,33 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
                     maximum = source_range[1] // divisor
                     if low <= minimum <= maximum <= high:
                         return True, None
+                    if (destination_kind.width == 16 and not destination_kind.signed
+                            and "short" in destination_type.split() and destination_width == 16
+                            and destination_range == (0, 65535) and minimum < low):
+                        declaration = target.parent
+                        function = declaration.parent.parent
+                        # Positive emission needs a plain known declaration
+                        # and header. Unknown modifiers cannot borrow widths.
+                        if (all(child == target
+                                or child == declaration.child_by_field_name("type")
+                                or child.type == "comment"
+                                or (child.type == "type_qualifier"
+                                    and guards._node_source(child) in {"const", "volatile"})
+                                for child in declaration.named_children)
+                                and all(child in (function.child_by_field_name("type"),
+                                                  function.child_by_field_name("declarator"),
+                                                  function.child_by_field_name("body"))
+                                        or child.type == "comment"
+                                        for child in function.named_children)):
+                            return True, IntegerNarrowingResult(
+                                narrowing_found=True, source_type="int", dest_type=destination_type,
+                                source_width=32, dest_width=16, assign_line=line + 1,
+                                witness={variable: source_range[0]},
+                                reasoning=(f"finite LP64 expression model: {variable}={source_range[0]} "
+                                           f"divided by {divisor} truncates toward zero to int quotient "
+                                           f"{minimum}, outside {destination_type} range; "
+                                           "not a solver SAT or source proof"),
+                            )
         byte_unsigned_remainder = re.fullmatch(
             rf"{name}\s*%\s*(0|[1-9][0-9]{{0,4}})[uU]", rhs.strip(),
         )
