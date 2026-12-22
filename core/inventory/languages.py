@@ -374,6 +374,16 @@ def refine_language(language: str | None, filepath: str,
             code = code_probe_view(head)
             if code is not None:
                 head = code
+            else:
+                # Preserve native-available probe refusals. Only the exact
+                # runtime-unavailable state admits the old bounded lexical
+                # proof; a missing grammar alone never enables this branch.
+                from . import extractors
+                if (extractors._TS_AVAILABLE is False
+                        and len(content) <= 16 * 1024
+                        and _INC_ASM_RE.search(head) and _INC_C_RE.search(head)
+                        and _inc_c_evidence_masks_asm(head)):
+                    return 'c'
         if _INC_ASM_RE.search(head):
             return 'asm'
         if _INC_C_RE.search(head):
