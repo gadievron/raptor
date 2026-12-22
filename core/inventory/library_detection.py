@@ -240,6 +240,118 @@ def _check_python(manifests, root):
     return (None, "")
 
 
+def _csproj_comment_context(text: str) -> str | None:
+    """Mask complete comments in a closed tag/quote context only.
+
+    This is not XML validation or MSBuild evaluation. CDATA, processing
+    instructions, declarations/entities and malformed lexical context keep
+    the old manifest hint view wholesale. Never reinterpret their contents.
+    """
+    if len(text) > _MAX_MANIFEST_BYTES:
+        return None
+    pieces: list[str] = []
+    cursor = 0
+    copied = 0
+    while cursor < len(text):
+        start = text.find("<", cursor)
+        if start < 0:
+            break
+        if text.startswith("<!--", start):
+            end = text.find("-->", start + 4)
+            if (end < 0 or "--" in text[start + 4:end]
+                    or (end > start + 4 and text[end - 1] == "-")):
+                return None
+            end += 3
+            pieces.append(text[copied:start])
+            # Keep source width/layout; only comment contents lose hint power.
+            pieces.append("".join("\n" if char == "\n" else " "
+                                  for char in text[start:end]))
+            copied = cursor = end
+            continue
+        if text.startswith(("<!", "<?"), start):
+            return None
+        position = start + 1
+        if position < len(text) and text[position] == "/":
+            position += 1
+        if position >= len(text) or not (
+                text[position] in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"):
+            return None
+        quote = None
+        while position < len(text):
+            char = text[position]
+            if char == "<":
+                return None  # Not an XML attribute character or nested tag.
+            if quote is not None:
+                if char == quote:
+                    quote = None
+            elif char in ("\"", "'"):
+                quote = char
+            elif char == ">":
+                cursor = position + 1
+                break
+            position += 1
+        else:
+            return None
+    pieces.append(text[copied:])
+    return "".join(pieces)
+
+
+def _csproj_comment_context(text: str) -> str | None:
+    """Mask complete comments in a closed tag/quote context only.
+
+    This is not XML validation or MSBuild evaluation. CDATA, processing
+    instructions, declarations/entities and malformed lexical context keep
+    the old manifest hint view wholesale. Never reinterpret their contents.
+    """
+    if len(text) > _MAX_MANIFEST_BYTES:
+        return None
+    pieces: list[str] = []
+    cursor = 0
+    copied = 0
+    while cursor < len(text):
+        start = text.find("<", cursor)
+        if start < 0:
+            break
+        if text.startswith("<!--", start):
+            end = text.find("-->", start + 4)
+            if (end < 0 or "--" in text[start + 4:end]
+                    or (end > start + 4 and text[end - 1] == "-")):
+                return None
+            end += 3
+            pieces.append(text[copied:start])
+            # Keep source width/layout; only comment contents lose hint power.
+            pieces.append("".join("\n" if char == "\n" else " "
+                                  for char in text[start:end]))
+            copied = cursor = end
+            continue
+        if text.startswith(("<!", "<?"), start):
+            return None
+        position = start + 1
+        if position < len(text) and text[position] == "/":
+            position += 1
+        if position >= len(text) or not (
+                text[position] in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"):
+            return None
+        quote = None
+        while position < len(text):
+            char = text[position]
+            if char == "<":
+                return None  # Not an XML attribute character or nested tag.
+            if quote is not None:
+                if char == quote:
+                    quote = None
+            elif char in ("\"", "'"):
+                quote = char
+            elif char == ">":
+                cursor = position + 1
+                break
+            position += 1
+        else:
+            return None
+    pieces.append(text[copied:])
+    return "".join(pieces)
+
+
 def _check_csharp(manifests, root):
     """Library iff any .csproj is OutputType=Library (or a bare
     Microsoft.NET.Sdk classlib); Exe/WinExe/Web/Worker → application. A solution
@@ -251,6 +363,9 @@ def _check_csharp(manifests, root):
         if text is None:
             continue
         rel = _rel(p, root)
+        contextual = _csproj_comment_context(text)
+        if contextual is not None:
+            text = contextual
         m = _RE_CSPROJ_OUTPUT_TYPE.search(text)
         if m:
             if m.group(1).lower() == "library":
