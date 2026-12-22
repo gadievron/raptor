@@ -2548,6 +2548,43 @@ class GenericExtractor:
                 found.append(FunctionInfo(name=match.group(1), line_start=i))
         return found
 
+    # Simple receiver-bearing Kotlin declarations, not receiver/type binding.
+    _KT_EXTENSION_IDENT = r"[A-Za-z_][A-Za-z0-9_]{0,127}"
+    _KT_EXTENSION_PARAM = (_KT_EXTENSION_IDENT + r"[ \t]*:[ \t]*"
+                           + _KT_EXTENSION_IDENT)
+    _KT_EXTENSION_HEAD = re.compile(
+        r"^[ \t]*(?:(?:public|private|internal|protected|suspend|inline|tailrec|"
+        r"operator|infix|override|open|final)[ \t]+){0,8}fun[ \t]+"
+        + _KT_EXTENSION_IDENT + r"\.(?P<name>" + _KT_EXTENSION_IDENT + r")[ \t]*\("
+        r"[ \t]*(?:" + _KT_EXTENSION_PARAM + r"(?:[ \t]*,[ \t]*"
+        + _KT_EXTENSION_PARAM + r"){0,7})?[ \t]*\)[ \t]*"
+        r"(?::[ \t]*" + _KT_EXTENSION_IDENT + r"[ \t]*)?\{"
+    )
+
+    @classmethod
+    def _extension_kotlin_functions(cls, content: str) -> list[FunctionInfo]:
+        # Same deliberately limited quoted-string/line-comment seam as the
+        # backtick route. No nested comments, interpolation/raw strings or
+        # escaped/generic types are given new declaration authority.
+        if (len(content) > 65536
+                or any(marker in content for marker in ('$', '"""', '/*', '<', '`', "\\u", "\\U"))):
+            return []
+        masked = _java_regex_code_mask(content)
+        if masked is None:
+            return []
+        lines = masked.split("\n")
+        if any(line.lstrip().startswith("#") for line in lines):
+            return []
+        found = []
+        for i, line in enumerate(lines, 1):
+            if len(line) > 4096:
+                continue
+            match = cls._KT_EXTENSION_HEAD.match(line)
+            if match is None or match.group("name") in cls._CONTROL_FLOW_NAMES:
+                continue
+            found.append(FunctionInfo(name=match.group("name"), line_start=i))
+        return found
+
 
 
     _KT_BACKTICK_HEAD = re.compile(
@@ -2677,6 +2714,10 @@ class GenericExtractor:
                     functions.append(function)
                     seen.add(function.name)
             for function in self._expression_csharp_methods(content):
+                if function.name not in seen:
+                    functions.append(function)
+                    seen.add(function.name)
+            for function in self._extension_kotlin_functions(content):
                 if function.name not in seen:
                     functions.append(function)
                     seen.add(function.name)
