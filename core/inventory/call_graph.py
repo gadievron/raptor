@@ -2753,8 +2753,18 @@ class _JsCallGraph:
         idx = named[1]
         if idx.type != self._STRING_NODE:
             return None
-        frag = self._first_child_of_type(idx, (self._STRING_FRAG_NODE,))
-        if frag is None:
+        # A first fragment is not the literal's complete key when escapes
+        # or other named pieces follow it. Keep opaque bracket dispatch,
+        # rather than exporting a partial property name as a known target.
+        pieces = idx.named_children
+        if (idx.has_error or len(pieces) != 1
+                or pieces[0].type != self._STRING_FRAG_NODE):
+            return None
+        raw = idx.text
+        frag = pieces[0]
+        if (not isinstance(raw, bytes) or len(raw) < 2
+                or raw[:1] not in (b"'", b'"') or raw[-1:] != raw[:1]
+                or b"\\" in raw[1:-1] or raw[1:-1] != frag.text):
             return None
         return frag.text.decode()
 
