@@ -2582,7 +2582,11 @@ def _path_derived_module(
             break
     if suffix_match is None:
         return []
-    if base.endswith("/__init__"):
+    if suffix_match in (".py", ".pyi"):
+        # Only __init__ is a Python package entry point. Ordinary
+        # index.py and init.py retain their own module identities.
+        base = base.removesuffix("/__init__")
+    elif base.endswith("/__init__"):
         base = base[: -len("/__init__")]
     elif base.endswith("/index"):
         base = base[: -len("/index")]
