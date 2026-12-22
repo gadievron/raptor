@@ -1254,6 +1254,20 @@ def _extract_go_alias_flows(
                 _go_unwrap_inert_group(statement[start:end].strip())
                 for start, end in zip(starts, ends)
             ]
+            for position, argument in enumerate(arguments):
+                if not argument.endswith("..."):
+                    continue
+                variadic_at = (1 if sink == "exec.Command" else
+                               2 if sink == "exec.CommandContext" else None)
+                if (position != variadic_at or position != len(arguments) - 1
+                        or prefix in ("go", "defer")):
+                    unsupported_call = True
+                    break
+                # The slice is passed unchanged at this direct call. Do not
+                # model deferred/concurrent element reads or slice expressions.
+                arguments[position] = _go_unwrap_inert_group(argument[:-3].strip())
+            if unsupported_call:
+                break
             if any(not _go_identifier(argument) and argument != '""'
                    and not re.fullmatch(r"[0-9]+", argument)
                    for argument in arguments):
