@@ -105,7 +105,7 @@ def test_original_resolver_callback_supplies_known_bounded_ints(operator, expect
     "'a' & 7", "7 | 'a'", "'a' ^ 'b'",
     '"a" & 1', '1 | "a"', 'null ^ 1',
     'unknown & 0', '0 & unknown', '-1 | unknown',
-    '1 << 2', '8 >> 1', '-1 >>> 1', '~0',
+    '1 << 2', '8 >> 1', '-1 >>> 1',
     '2147483648 & 1', '1 | 2147483648', '2147483648L ^ 1',
     '1L & 1', '1.0 | 1', '1 ^ 1.0',
     '(2147483647 + 1) & 0',
@@ -150,3 +150,9 @@ def test_partial_diagnostic_pins_refuse(monkeypatch):
     monkeypatch.setenv(_PIN_NAMES[0], str(Path(__file__).resolve().parents[3]))
     with pytest.raises(AssertionError, match='partial or empty'):
         _assert_original_origins()
+
+
+def test_complement_capability_transition_retains_exact_value():
+    result = _fold('~0')
+    assert result == -1
+    assert type(result) is int

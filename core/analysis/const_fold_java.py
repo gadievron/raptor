@@ -918,6 +918,8 @@ def _fold(node: Node, resolve_name, depth: int, array_resolver=None,
         text = op.type
         if text == "+" and _is_int(val):
             return val if _INT_MIN <= val <= _INT_MAX else _REFUSE
+        if text == "~" and not node.has_error and _is_int(val):
+            return ~val if _INT_MIN <= val <= _INT_MAX else _REFUSE
         if text == "-" and isinstance(val, int) and not isinstance(val, bool):
             v = -val
             return v if _INT_MIN <= v <= _INT_MAX else _REFUSE

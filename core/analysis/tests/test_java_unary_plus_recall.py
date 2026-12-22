@@ -80,7 +80,7 @@ def test_known_int_name_uses_original_name_resolution_contract(value):
     '+true', '+false', "+'A'", '+"text"', '+1.0', '+1L', '+null',
     '+unknown', '+2147483648', '+2147483649', '+(2147483647 + 1)',
     '+(-2147483648 - 1)', '+(true ? 1 : unknown)',
-    '++known', 'known++', '--known', 'known--', '~1',
+    '++known', 'known++', '--known', 'known--',
 ])
 def test_unknown_wrong_type_width_overflow_and_updates_remain_refused(expression):
     assert _fold(expression, {'known': 1}) is folder.REFUSE
@@ -118,3 +118,9 @@ def test_partial_diagnostic_pins_refuse(monkeypatch):
     monkeypatch.setenv(_PIN_NAMES[0], str(Path(__file__).resolve().parents[3]))
     with pytest.raises(AssertionError, match='partial or empty'):
         _assert_original_origins()
+
+
+def test_complement_capability_transition_retains_exact_value():
+    result = _fold('~1')
+    assert result == -2
+    assert type(result) is int
