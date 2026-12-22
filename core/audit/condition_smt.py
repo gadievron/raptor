@@ -4725,11 +4725,12 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
         destination_kind = integer_type(destination_type, "lp64")
         target = guards._initializer_at(line, column)
         declarator = target.child_by_field_name("declarator") if target is not None else None
-        if (source_kind is not None and not source_kind.signed and source_kind.width == 8
+        if (source_kind is not None and source_kind.width == 8
+                and (not source_kind.signed or byte_negation is not None)
                 and source_kind.promoted_signed and source_kind.promoted_width == 32
-                and source_range == (0, 255)
-                and (byte_negation is None or (source_type == "unsigned char"
-                                              and destination_type == "unsigned char"))
+                and source_range == ((-128, 127) if source_kind.signed else (0, 255))
+                and (byte_negation is None or (source_type == destination_type
+                                              and source_type in {"signed char", "unsigned char"}))
                 and destination_kind is not None and destination_kind.width == 8
                 and destination_width == 8
                 and " ".join(token for token in destination_type.split()
@@ -4752,7 +4753,7 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
                                       function.child_by_field_name("declarator"),
                                       function.child_by_field_name("body"))
                             or child.type == "comment" for child in function.named_children)):
-                for value in range(256):
+                for value in range(source_range[0], source_range[1] + 1):
                     complemented = -value if byte_negation is not None else -value - 1
                     if not low <= complemented <= high:
                         return True, IntegerNarrowingResult(
