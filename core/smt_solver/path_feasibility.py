@@ -928,7 +928,8 @@ def _minmax_summary(pick_smaller: bool):
     determine comparison signedness using the parser's uniform-width
     conversions, just as they do in an ordinary relational expression."""
     def _builder(var: Any, args_text: str, vars_: dict[str, Any],
-                 profile: BVProfile) -> Any | None:
+                 profile: BVProfile, *,
+                 result_signedness: list[bool] | None = None) -> Any | None:
         parts = split_call_arguments(args_text)
         if parts is None or len(parts) != 2:
             return None
@@ -938,7 +939,10 @@ def _minmax_summary(pick_smaller: bool):
         b = _parse_typed_expr(parts[1].strip(), vars_, profile=profile)
         if isinstance(b, Rejection):
             return None
-        cond = le(a.value, b.value, signed=a.signed and b.signed)
+        signed = a.signed and b.signed
+        cond = le(a.value, b.value, signed=signed)
+        if result_signedness is not None:
+            result_signedness.append(signed)
         return var == z3.If(cond, a.value, b.value) if pick_smaller \
             else var == z3.If(cond, b.value, a.value)
     return _builder
@@ -997,9 +1001,17 @@ _CALL_SUMMARIES: dict[str, tuple[int, Any]] = {
 }
 
 
+# Only these builders accept the optional converted-result type channel.
+# Direct callers retain the original axiom-only builder API.
+_MINMAX_SUMMARY_BUILDERS = frozenset(
+    _CALL_SUMMARIES[name][1] for name in ("min", "max", "MIN", "MAX")
+)
+
+
 def _summarise_call(
     callee: str, args_text: str, call_text: str, var: Any,
     vars_: dict[str, Any], *, profile: BVProfile,
+    result_signedness: list[bool] | None = None,
 ) -> tuple[str, Any] | None:
     """Return ``(label, axiom_expr)`` for a recognised call, else None."""
     summary = _CALL_SUMMARIES.get(callee)
@@ -1010,7 +1022,12 @@ def _summarise_call(
     if arguments is None or len(arguments) != arity:
         return None
     pending_vars = dict(vars_)
-    expr = builder(var, args_text, pending_vars, profile)
+    pending_signedness: list[bool] = []
+    if builder in _MINMAX_SUMMARY_BUILDERS:
+        expr = builder(var, args_text, pending_vars, profile,
+                       result_signedness=pending_signedness)
+    else:
+        expr = builder(var, args_text, pending_vars, profile)
     if builder is _size_result_summary:
         # One complete empty literal has a known result independently of
         # target width. Reuse admitted lexical spans to remove only comments;
@@ -1025,6 +1042,8 @@ def _summarise_call(
     if expr is None:
         return None
     vars_.update(pending_vars)
+    if result_signedness is not None:
+        result_signedness.extend(pending_signedness)
     return f"summary: {call_text}", expr
 
 
@@ -1080,6 +1099,7 @@ def _substitute_calls(
                     anon_map[placeholder] = call_text
                 # Report the assumption separately for every occurrence.
                 if axiom_sink is not None:
+                    result_signedness: list[bool] = []
                     summary = _summarise_call(
                         text[i:m.end()],
                         text[m.end() + 1:j - 1],
@@ -1087,15 +1107,19 @@ def _substitute_calls(
                         vars_[placeholder],
                         vars_,
                         profile=profile,
+                        result_signedness=result_signedness,
                     )
                     if summary is not None:
                         axiom_sink.append(summary)
                         # This type fact belongs only to the same admitted
                         # callee/arity/model and fresh result occurrence.
-                        if (unsigned_sink is not None
-                                and _CALL_SUMMARIES.get(text[i:m.end()], (None, None))[1]
-                                is _size_result_summary):
-                            unsigned_sink.add(placeholder)
+                        if unsigned_sink is not None:
+                            builder = _CALL_SUMMARIES.get(text[i:m.end()], (None, None))[1]
+                            if (builder is _size_result_summary
+                                    or builder is _strnlen_summary
+                                    or builder is _sizeof_summary
+                                    or result_signedness == [False]):
+                                unsigned_sink.add(placeholder)
                 out.append(placeholder)
                 i = j
                 continue
