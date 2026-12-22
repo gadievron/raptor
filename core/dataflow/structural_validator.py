@@ -488,6 +488,12 @@ def _python_deferred_call_owners(content: str) -> tuple[tuple[int, int, int], ..
                         continue
                     add(children, current, deferred)
                 continue
+            if isinstance(node, ast.TypeAlias):
+                # Alias value and type-parameter bounds/defaults are lazy;
+                # even an inner lambda default/first generator iterable is
+                # not an eager call of the enclosing named function/module.
+                add(ast.iter_child_nodes(node), owner, True)
+                continue
             if isinstance(node, ast.Lambda):
                 add((node.args,), owner, deferred)
                 add((node.body,), owner, True)

@@ -261,6 +261,20 @@ def _collect_writes_and_returns(body, scopes, field_names):
                     writes.setdefault(name, []).append(None)
                 else:
                     writes.setdefault(name, []).append(val)
+        elif t in ("enhanced_for_statement", "instanceof_expression", "resource"):
+            # These locals receive a value without a variable_declarator.
+            # A disjoint literal local with the same spelling cannot
+            # establish taint freedom for an element or pattern input.
+            nm = n.child_by_field_name("name")
+            if nm is not None and nm.type == "identifier":
+                writes.setdefault(nm.text.decode(), []).append(None)
+        elif t in ("catch_formal_parameter", "type_pattern",
+                   "record_pattern_component"):
+            # Match the binding forms vouched by _declared_local_scopes.
+            # Their implicit initial values have no proven taint freedom.
+            for nm in n.children:
+                if nm.type == "identifier":
+                    writes.setdefault(nm.text.decode(), []).append(None)
         elif t == "assignment_expression":
             lhs = n.child_by_field_name("left")
             rhs = n.child_by_field_name("right")
