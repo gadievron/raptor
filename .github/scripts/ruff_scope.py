@@ -10,6 +10,7 @@ import subprocess
 import tomllib
 
 from ci_change_scope import changed_paths
+from ci_tool_requirement import requirement
 
 # A discovery compatibility guard, not an installation pin. Unknown releases
 # keep full linting until their defaults have been reviewed against the scoper.
@@ -17,7 +18,8 @@ REVIEWED_PINS = {'ruff==0.15.12'}
 
 CONFIG_NAMES = {'pyproject.toml', 'ruff.toml', '.ruff.toml', '.gitignore', '.ignore', '.gitmodules', '.gitattributes'}
 HARNESS = {'.github/workflows/lint.yml', '.github/scripts/ruff_scope.py',
-           '.github/scripts/ci_change_scope.py', '.github/scripts/ci_push_base.py', 'uv.lock', 'uv.toml'}
+           '.github/scripts/ci_change_scope.py', '.github/scripts/ci_push_base.py',
+           '.github/scripts/ci_tool_requirement.py', 'uv.lock', 'uv.toml'}
 
 
 def full(reason: str) -> dict:
@@ -46,9 +48,7 @@ def plan(repo: Path, changed: list[str] | None, configs: list[str] | None) -> di
             if name != 'pyproject.toml' and ruff is not None:
                 return full('nested Ruff configuration needs full discovery')
             if name == 'pyproject.toml':
-                pins = [value for value in data.get('dependency-groups', {}).get('lint', [])
-                        if isinstance(value, str) and value.startswith('ruff')]
-                if len(pins) != 1 or pins[0] not in REVIEWED_PINS:
+                if requirement(repo, 'ruff') not in REVIEWED_PINS:
                     return full('unreviewed Ruff release needs full discovery')
                 if (not isinstance(ruff, dict)
                         or {'include', 'extend-include', 'extend', 'extension'} & ruff.keys()
