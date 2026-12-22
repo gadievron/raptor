@@ -2310,6 +2310,8 @@ class _JsCallGraph:
                 # or arrow inside a method).
                 if (node.type == self._METHOD_DEF
                         and self._class_stack
+                        and self._class_stack[-1] is not None
+                        and not direct_expression_method
                         and not self._enclosing):
                     self._class_stack[-1].methods.append(
                         (name, node.start_point[0] + 1),
