@@ -4890,6 +4890,52 @@ def _narrowing_result_override(guards, variable, source_type, source_range,
                     and builtin_type_context_known(target.parent, guards.data, guards.language)
                     and builtin_type_context_known(target.parent.parent.parent, guards.data, guards.language)):
                 return True, None
+            signed_short_remainder = re.fullmatch(
+                rf"{name}\s*%\s*(0|[1-9][0-9]{{0,4}})", rhs.strip(),
+            )
+            if signed_short_remainder is not None and 2 <= divisor <= 32767:
+                from core.smt_solver.integer_types import integer_type
+                from .integer_comparison_types import comparison_frame
+                from .function_execution_frame import builtin_type_context_known
+
+                remainder_source = integer_type(source_type, "lp64")
+                remainder_destination = integer_type(destination_type, "lp64")
+                remainder_literal = integer_type("int", "lp64")
+                remainder_target = guards._initializer_at(line, column)
+                remainder_declarator = remainder_target.child_by_field_name("declarator") if remainder_target is not None else None
+                if (remainder_source is not None and remainder_source.signed
+                        and remainder_source.width == 16 and "short" in source_type.split()
+                        and remainder_source.promoted_signed and remainder_source.promoted_width == 32
+                        and source_range == (-32768, 32767)
+                        and remainder_destination is not None and remainder_destination.width == 16
+                        and not remainder_destination.signed and "short" in destination_type.split()
+                        and destination_width == 16 and destination_range == (0, 65535)
+                        and remainder_declarator is not None and remainder_declarator.type == "identifier"
+                        and builtin_type_context_known(remainder_target.parent, guards.data, guards.language)
+                        and builtin_type_context_known(remainder_target.parent.parent.parent, guards.data, guards.language)):
+                    declaration = remainder_target.parent
+                    function = declaration.parent.parent
+                    remainder_common = comparison_frame(remainder_source, remainder_literal)
+                    if (remainder_common.width == 32 and remainder_common.signed
+                            and all(child == remainder_target
+                                    or child == declaration.child_by_field_name("type")
+                                    or child.type == "comment"
+                                    or (child.type == "type_qualifier"
+                                        and guards._node_source(child) in {"const", "volatile"})
+                                    for child in declaration.named_children)
+                            and all(child in (function.child_by_field_name("type"),
+                                              function.child_by_field_name("declarator"),
+                                              function.child_by_field_name("body"))
+                                    or child.type == "comment"
+                                    for child in function.named_children)):
+                        return True, IntegerNarrowingResult(
+                            narrowing_found=True, source_type="int", dest_type=destination_type,
+                            source_width=32, dest_width=16, assign_line=line + 1,
+                            witness={variable: -1},
+                            reasoning=(f"finite LP64 expression model: {variable}=-1 "
+                                       f"has int remainder -1 modulo {divisor}, outside "
+                                       f"{destination_type} range; not a solver SAT or source proof"),
+                        )
             return False, None
         # For unsigned values and a positive representable literal, C's
         # integer promotions preserve these nonnegative operand values.
