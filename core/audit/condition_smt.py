@@ -867,7 +867,10 @@ def declared_signedness(var_name: str, source: str) -> bool | None:
     declaration is found or plain char lacks target signedness context.
     Only lexically admitted visible code supplies declarations. Incomplete
     literals/comments or unnormalised translation spellings return None.
-    The caller must treat None as unknown, not guess.
+    Recognized declarations must all resolve to the same sign. This API
+    has no use location: it does not resolve scopes or unknown type aliases.
+    The caller must treat None as unknown, not guess; existing consumer
+    policy may then allow operator votes previously suppressed by type.
     """
     if not source or not var_name:
         return None
@@ -887,19 +890,22 @@ def declared_signedness(var_name: str, source: str) -> bool | None:
         # quadratic on a type token followed by a whitespace run.
         r"\s+(?:\*+\s*)?" + re.escape(var_name) + r"\b",
     )
-    m = type_re.search(visible)
-    if not m:
-        return None
-    type_str = m.group(1).strip()
-    if type_str == "char":
-        return None
-    if re.fullmatch(r"signed\s+char", type_str):
-        return False
-    if type_str.startswith("unsigned") or type_str in _UNSIGNED_TYPE_NAMES:
-        return True
-    if type_str in _SIGNED_TYPE_NAMES:
-        return False
-    return None
+    signs: set[bool] = set()
+    for match in type_re.finditer(visible):
+        type_str = match.group(1).strip()
+        if type_str == "char":
+            return None
+        if re.fullmatch(r"signed\s+char", type_str):
+            signs.add(False)
+        elif type_str.startswith("unsigned") or type_str in _UNSIGNED_TYPE_NAMES:
+            signs.add(True)
+        elif type_str in _SIGNED_TYPE_NAMES:
+            signs.add(False)
+        else:
+            return None
+        if len(signs) > 1:
+            return None
+    return signs.pop() if signs else None
 
 
 def check_signed_mismatch(
