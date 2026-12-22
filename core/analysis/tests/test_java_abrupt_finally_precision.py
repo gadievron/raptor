@@ -44,6 +44,16 @@ def _audit_nodes(cfg):
     return [node for node in cfg.nodes() if node.label.startswith('audit(')]
 
 
+def _reachable_from(cfg, start):
+    seen, pending = {start}, [start]
+    while pending:
+        for node in cfg.successors(pending.pop()):
+            if node not in seen:
+                seen.add(node)
+                pending.append(node)
+    return seen
+
+
 @pytest.mark.parametrize('body', [
     'try { return; } finally { audit(); }',
     'try { throw new RuntimeException(); } finally { audit(); }',
@@ -56,13 +66,47 @@ def _audit_nodes(cfg):
     'try { work(); } finally { try { return; } finally { audit(); } }',
 ])
 def test_original_cfg_refuses_missing_explicit_unwind_paths(body):
+    # The upstream FinallyFrame contract models these abrupt paths positively.
+    # Pin the physical abrupt/audit sites and cleanup edges, not graph presence.
     cfg = _cfg(body)
-    diagnostics = None
-    if cfg is not None:
-        reachable = _reachable(cfg)
-        audits = _audit_nodes(cfg)
-        diagnostics = {'audit_nodes': len(audits), 'reachable_audits': sum(n in reachable for n in audits)}
-    assert cfg is None, f'unmodelled explicit finally completion admitted: {diagnostics}'
+    assert cfg is not None
+    abrupts = [node for node in cfg.nodes()
+               if node.label.rstrip(';') in {'return', 'break', 'continue'}
+               or node.label.startswith('throw ')]
+    audits = _audit_nodes(cfg)
+    assert len(abrupts) == 1 and len(audits) == 1
+    abrupt, audit = abrupts[0], audits[0]
+    # Every unchanged one-line body is inserted on physical source row two.
+    assert abrupt.lineno == audit.lineno == 2
+    assert abrupt in _reachable(cfg)
+    frames = [node for node in cfg.successors(abrupt)
+              if node.lineno == -1 and node.label == 'finally-entry']
+    assert frames, 'abrupt completion lacks a direct cleanup-entry edge'
+    assert any(audit in _reachable_from(cfg, frame) for frame in frames), (
+        'abrupt completion cannot reach the actual audit statement through cleanup')
+    assert cfg.exit_node in cfg.successors(audit), (
+        'cleanup tail lacks its abrupt exit continuation')
+    if abrupt.label.rstrip(';') in {'break', 'continue'}:
+        headers = [node for node in cfg.nodes() if node.label.startswith('while ')]
+        assert len(headers) == 1 and headers[0].lineno == 2
+        # Select the actual direct jump continuation, independently of
+        # the cleanup-entry edges already checked above.
+        targets = [node for node in cfg.successors(abrupt)
+                   if node not in frames and node is not cfg.exit_node]
+        assert len(targets) == 1
+        target = targets[0]
+        assert target in cfg.successors(audit), (
+            'cleanup tail lost the actual abrupt jump continuation')
+        if abrupt.label.rstrip(';') == 'break':
+            # The reviewed candidate exits while through its own join;
+            # break does not re-evaluate the physical condition node.
+            assert target is not headers[0]
+            assert target.lineno == -1 and target.label == 'while-join'
+            assert target in cfg.successors(headers[0])
+            assert headers[0] not in cfg.successors(abrupt)
+        else:
+            # Continue resumes the same physical while condition.
+            assert target is headers[0]
 
 
 @pytest.mark.parametrize('body', [
@@ -106,11 +150,33 @@ def test_existing_nested_callable_refusals_do_not_become_clean_graphs(body):
 
 
 def test_no_finally_large_ordinary_method_retains_existing_api():
-    assert _cfg(';' * 8300) is not None
+    cfg = _cfg(';' * 8300)
+    assert cfg is not None
+    assert cfg.exit_node in _reachable(cfg)
+    assert _audit_nodes(cfg) == []
 
 
-def test_refusal_scan_cap_with_finally_is_unknown_not_empty_graph():
-    assert _cfg('try {' + 'work();' * 8300 + '} finally { audit(); }') is None
+def test_large_normal_finally_retains_all_work_and_cleanup_edges():
+    # The candidate has no method-size refusal scan. Normal completion and
+    # the existing liberal exceptional edges must survive beyond 8192 nodes.
+    cfg = _cfg('try {' + 'work();' * 8300 + '} finally { audit(); }')
+    assert cfg is not None
+    reachable = _reachable(cfg)
+    work = [node for node in cfg.nodes() if node.label.startswith('work(')]
+    audits = _audit_nodes(cfg)
+    frames = [node for node in cfg.nodes() if node.label == 'finally-entry']
+    assert len(work) == 8300
+    assert len(audits) == 1 and len(frames) == 1
+    audit, frame = audits[0], frames[0]
+    assert all(node in reachable for node in work)
+    assert work[0] in cfg.successors(cfg.entry_node)
+    assert all(right in cfg.successors(left)
+               for left, right in zip(work, work[1:]))
+    assert all(frame in cfg.successors(node) for node in work)
+    assert audit in cfg.successors(work[-1])
+    assert audit in cfg.successors(frame)
+    assert cfg.exit_node in cfg.successors(audit)
+    assert cfg.exit_node in reachable
 
 
 def test_optional_diagnostics(monkeypatch):
