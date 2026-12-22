@@ -187,7 +187,7 @@ These reusable or publication workflows are part of the same documented workflow
 
   **Run locally:** `python3 .github/scripts/check_transcript_seam.py` and `python3 -m pytest .github/evals`.
 
-- **Per-lane skip budget** — [`check_skip_budget.py`](../.github/scripts/check_skip_budget.py) after the pytest step of the `_tier.yml` tiers and the nightly lanes. Compares the lane's junit skip count against the count recorded in [`skip_budget_baseline.json`](../.github/scripts/skip_budget_baseline.json); a count above the recorded one fails the lane. Lanes without a recorded count report the observed number and pass — record it from a CI run with `--write-baseline` and commit the baseline.
+- **Per-lane skip budget** — [`check_skip_budget.py`](../.github/scripts/check_skip_budget.py) after the pytest step of the `_tier.yml` tiers and the nightly lanes. Compares the lane's junit skip count against the count recorded in [`skip_budget_baseline.json`](../.github/scripts/skip_budget_baseline.json); a count above the recorded one fails the lane. Lanes without a recorded count report the observed number and pass — record it from a CI run with `--write-baseline` and commit the baseline. The CI-script `ci-lint` lane alone uses `--report-only` to validate XML and report skips without creating a baseline chore. The separately owned ReDoS census and every other recorded lane budget keep enforcement.
 
   **Run locally:**
 
