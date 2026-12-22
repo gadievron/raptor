@@ -944,6 +944,17 @@ def _parse_go_params(params_str: str) -> list[str] | None:
     return params
 
 
+def _go_simple_result_type(text: str) -> bool:
+    """Recognize one identifier type or a bounded slice of identifier types."""
+    levels = 0
+    while text.startswith("[]"):
+        levels += 1
+        if levels > 8:
+            return False
+        text = text[2:]
+    return _go_identifier(text)
+
+
 def _go_result_shape(text: str) -> tuple[list[str], int] | None:
     """Recover simple result names/arity, without guessing complex types."""
     text = text.strip()
@@ -951,7 +962,7 @@ def _go_result_shape(text: str) -> tuple[list[str], int] | None:
         return None
     if not text:
         return [], 0
-    if _go_identifier(text):
+    if _go_simple_result_type(text):
         return [], 1
     group = _go_signature_group(text, 0, len(text))
     if not text.startswith("(") or group is None or group[0] != len(text):
@@ -963,16 +974,15 @@ def _go_result_shape(text: str) -> tuple[list[str], int] | None:
         parts.pop()  # A trailing comma is legal in a result list.
     if any(not part for part in parts) or len(parts) > 128:
         return None
-    if all(_go_identifier(part) for part in parts):
+    if all(_go_simple_result_type(part) for part in parts):
         return [], len(parts)  # Unnamed simple result types.
     names, pending = [], []
     for part in parts:
         tokens = part.split()
-        if not all(_go_identifier(token) for token in tokens):
-            return None
-        if len(tokens) == 1:
+        if len(tokens) == 1 and _go_identifier(tokens[0]):
             pending.append(tokens[0])
-        elif len(tokens) == 2:
+        elif (len(tokens) == 2 and _go_identifier(tokens[0])
+              and _go_simple_result_type(tokens[1])):
             names.extend([*pending, tokens[0]])
             pending = []
         else:
