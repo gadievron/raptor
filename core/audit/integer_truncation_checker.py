@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from collections.abc import Sequence
 from typing import Any
 
+from core.smt_solver.call_arguments import mask_non_code
+
 _APPLICABLE_CWES = frozenset({"CWE-190", "CWE-195", "CWE-680"})
 
 
@@ -167,6 +169,24 @@ def _is_network_tainted(source: str, var_name: str) -> bool:
     return False
 
 
+def _code_visible_search_source(source: str, xref_source: str | None = None) -> str | None:
+    """Keep code-visible matches aligned to each original source component."""
+    parts = [source]
+    if xref_source:
+        parts.append(xref_source)
+    visible_parts = []
+    for part in parts:
+        visible, complete = mask_non_code(part)
+        if not complete:
+            return None
+        characters = list(visible)
+        for offset, character in enumerate(part):
+            if character in "\r\n":
+                characters[offset] = character
+        visible_parts.append("".join(characters))
+    return "\n".join(visible_parts)
+
+
 def narrowing_sites_present(
     source: str, xref_source: str | None = None,
 ) -> bool:
@@ -174,10 +194,12 @@ def narrowing_sites_present(
     declaration) appears in the checker's search space — the
     structural precondition ``check_integer_truncation`` requires
     before it can test anything. Consulted by the sweep wrapper so a
-    model miss maps to inconclusive, never refuted."""
-    search_source = source
-    if xref_source:
-        search_source = source + "\n" + xref_source
+    model miss maps to inconclusive, never refuted. Incomplete or declined
+    lexical input remains eligible: only a complete visible view can establish
+    the absence of a narrowing site."""
+    search_source = _code_visible_search_source(source, xref_source)
+    if search_source is None:
+        return True
     return bool(
         _EXPLICIT_CAST_RE.search(search_source)
         or _IMPLICIT_NARROW_DECL_RE.search(search_source)
@@ -199,14 +221,9 @@ def check_integer_truncation(
     findings: list[TruncationFinding] = []
     primary_len = len(source)
 
-    search_source = source
-    if xref_source:
-        # Newline sentinel: without it the primary's last line glues
-        # to the xref blob's first and identifiers merge across the
-        # seam — a truncated decompile ending mid-token minted a
-        # cast/alloc/copy chain that exists in neither function
-        # (same seam fixed in proto_length_checker).
-        search_source = source + "\n" + xref_source
+    search_source = _code_visible_search_source(source, xref_source)
+    if search_source is None:
+        return findings
 
     narrows: dict[str, dict[str, str]] = {}
 
