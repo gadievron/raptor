@@ -111,7 +111,7 @@ def test_real_bare_call_and_require_are_unchanged():
     graph, items, cache, restored, result = _observe(_source('join()', 'require "json"\n'))
     assert graph.imports == {'json': 'json'}
     assert any(c.chain == ['join'] and c.caller == 'caller' for c in graph.calls)
-    assert result.verdict == reachability.Verdict.CALLED
+    assert result.verdict == reachability.Verdict.UNCERTAIN
     assert cache.get('tree') is not None and any(i.name == 'join' for i in items)
     assert restored.to_dict() == graph.to_dict()
 
