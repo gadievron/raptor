@@ -3346,6 +3346,9 @@ class GenericExtractor:
     def extract(self, _filepath: str, content: str) -> list[FunctionInfo]:
         functions = []
         seen = set()
+        patterns = self.PATTERNS
+        if str(_filepath).lower().endswith(".cs"):
+            patterns = (self.PATTERNS[0], self._CS_BRACE_PATTERN)
 
         lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
         if str(_filepath).lower().endswith(".cs"):
