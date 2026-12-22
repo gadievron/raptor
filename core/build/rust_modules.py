@@ -277,7 +277,7 @@ _MAX_RS_BYTES = 2 * 1024 * 1024
 _MAX_REACHABLE_FILES = 20_000
 
 
-def _file_mods(file: Path) -> list[tuple[str | None, str]]:
+def _file_mods(file: Path) -> list[tuple[str | None, str]] | None:
     from core.source import read_text_capped
 
     # Resolve first: the caller already confined the RESOLVED path,
@@ -298,7 +298,19 @@ def _file_mods(file: Path) -> list[tuple[str | None, str]]:
         # span-recovery below sound.
         view = _strip_noncode(text)
     mods: list = []
+    depth = position = 0
     for m in _MOD_DECL.finditer(view):
+        # A file declaration inside an inline module has a different lexical
+        # base from this physical file. Do not invent a root-level child from
+        # it: the flat module walker cannot establish that owner's directory.
+        for char in view[position:m.start()]:
+            if char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+        if depth != 0:
+            return None
+        position = m.end()
         # The VIEW decides which declarations are code (strings and
         # comments blanked); the ORIGINAL text supplies the values —
         # a ``#[path = "…"]`` attribute value is itself a string
@@ -338,7 +350,10 @@ def extract_rust_crate_modules(target: Path) -> frozenset | None:
         reachable.add(key)
         if len(reachable) > _MAX_REACHABLE_FILES:
             return None
-        for path_attr, mod_name in _file_mods(f):
+        mods = _file_mods(f)
+        if mods is None:
+            return None  # An unrepresented lexical owner invalidates membership.
+        for path_attr, mod_name in mods:
             child = _resolve_child(f, mod_name, path_attr, root)
             if child is not None:
                 queue.append(child)
