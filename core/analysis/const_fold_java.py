@@ -1237,7 +1237,8 @@ def _indexed_static_receiver_clear(node, obj, args_node, ext, type_name):
     targets = {"Boolean": "java.lang.Boolean", "Math": "java.lang.Math",
                "Locale": "java.util.Locale", "Integer": "java.lang.Integer",
                "Objects": "java.util.Objects", "String": "java.lang.String",
-               "Double": "java.lang.Double", "Character": "java.lang.Character"}
+               "Double": "java.lang.Double", "Character": "java.lang.Character",
+               "URLEncoder": "java.net.URLEncoder"}
     if type_name not in targets:
         return False
     if (node.has_error or args_node is None or args_node.has_error
@@ -1589,6 +1590,35 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         # Java signed-int start+size overflow or a guessed wraparound result.
         return start if (start >= 0 and bound >= 0 and length >= 0
                          and start <= length - bound) else _REFUSE
+    if method == "encode":
+        if not _indexed_static_receiver_clear(node, obj, args_node, ext, "URLEncoder"):
+            return _REFUSE
+        actual_args = [arg for arg in args
+                       if arg.type not in {"line_comment", "block_comment"}]
+        if len(actual_args) != 2:
+            return _REFUSE
+        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+                        config_resolver, conduit_resolver, ext)
+                  for arg in actual_args]
+        text, charset = values
+        if (type(text) is not str or len(text) > 4096 or not text.isascii()
+                or type(charset) is not str or charset != "UTF-8"):
+            return _REFUSE
+        safe = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-*_"
+        output_size = sum(1 if char in safe or char == " " else 3 for char in text)
+        if output_size > 4096:
+            return _REFUSE
+        digits = "0123456789ABCDEF"
+        pieces = []
+        for char in text:
+            if char in safe:
+                pieces.append(char)
+            elif char == " ":
+                pieces.append("+")
+            else:
+                code = ord(char)
+                pieces.append("%" + digits[code >> 4] + digits[code & 15])
+        return "".join(pieces)
     if method == "requireNonNull":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
             return _REFUSE
