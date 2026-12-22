@@ -47,6 +47,7 @@ try:
     from ci_change_scope import changed_paths
     from test_scope import (
         is_test_file,
+        pytest_file_argument,
         resolve_test_drivers,
         validate_pytest_file_list,
     )
@@ -137,7 +138,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         files = changed_test_files(changed, repo)
-        validate_pytest_file_list(files, whitespace_separated=args.base is None)
+        file_args = [pytest_file_argument(p) for p in files]
+        validate_pytest_file_list(file_args, whitespace_separated=args.base is None)
     except ValueError as error:
         print(f"Preflight scope: selection refused: {error}", file=sys.stderr)
         return 2
@@ -151,7 +153,7 @@ def main(argv: list[str] | None = None) -> int:
 
     set_output("run", "true" if files else "false")
     if args.base is None:
-        set_output("test_files", " ".join(files))
+        set_output("test_files", " ".join(file_args))
 
     if files:
         print(f"Preflight scope: {len(files)} changed test file(s):")
@@ -160,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("Preflight scope: no changed test files — preflight skips")
     if args.run and files:
-        return run_tests(files, repo)
+        return run_tests(file_args, repo)
     return 0
 
 

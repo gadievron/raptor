@@ -844,7 +844,7 @@ def batch_matrix(
     else:
         batches = _lpt_partition(sorted_files, durations, n_batches)
     return [
-        {"batch": i + 1, "files": " ".join(b)}
+        {"batch": i + 1, "files": " ".join(pytest_file_argument(f) for f in b)}
         for i, b in enumerate(batches)
     ]
 
@@ -1297,7 +1297,7 @@ def _emit_outputs(
         set_output(tier_name, gate)
         files = info["files"]
         if files:
-            file_list = " ".join(str(f) for f in sorted(files))
+            file_list = " ".join(pytest_file_argument(f) for f in sorted(files))
             set_output(f"{tier_name}_files", file_list)
             summary_parts.append(f"  {tier_name}: {len(files)} test files")
         else:
@@ -1418,6 +1418,11 @@ def validate_pytest_file_list(files, *, whitespace_separated: bool = True) -> No
             )
 
 
+def pytest_file_argument(path) -> str:
+    """Format a literal file argument without changing inventory identity."""
+    validate_pytest_file_list([path], whitespace_separated=False)
+    value = str(path)
+    return "./" + value if value.startswith(("-", "@")) else value
 
 
 

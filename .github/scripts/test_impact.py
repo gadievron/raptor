@@ -67,6 +67,7 @@ try:
         with_helper_references,
         resolve_test_drivers,
         validate_pytest_file_list,
+        pytest_file_argument,
         with_private_test_drivers,
         script_reference_seeds,
     )
@@ -644,7 +645,7 @@ def main() -> int:
         tests = by_env[env]
         if not tests:
             continue
-        file_args = shlex.join(str(t) if t.is_absolute() else "./" + str(t) for t in tests)
+        file_args = shlex.join(pytest_file_argument(t) for t in tests)
         if env == "standard":
             print(f"\n  # Standard environment ({len(tests)} files)")
         else:

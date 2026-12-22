@@ -195,18 +195,108 @@ def test_preflight_direct_api_preserves_intentional_node_selectors(filename_pref
 
 
 
+@pytest.mark.parametrize('name', ['@owned_test.py', '--owned_test.py'])
+def test_matrix_formats_literal_option_and_argfile_names(monkeypatch, name):
+    monkeypatch.delenv('RAPTOR_TEST_DURATIONS', raising=False)
+    files = [Path(name)]
+    assert scope.batch_matrix(files)[0]['files'] == './' + name
+    assert files == [Path(name)]
 
 
+@pytest.mark.parametrize('name', ['@owned_test.py', '--owned_test.py'])
+def test_tier_outputs_format_arguments_without_mutating_inventory(name):
+    files = [Path(name)]
+    output = {}
+    scope._emit_outputs({'sandbox': {'run': True, 'files': files}},
+                        lambda key, value: output.__setitem__(key, value))
+    assert output['sandbox_files'] == './' + name
+    assert files == [Path(name)]
 
 
+@pytest.mark.parametrize('mode', ['base', 'line-list'])
+@pytest.mark.parametrize('name', ['@owned_test.py', '--owned_test.py'])
+def test_preflight_formats_only_generated_file_arguments(filename_preflight, tmp_path, monkeypatch, mode, name):
+    (tmp_path / name).write_text('# Inert source; never imported.\n')
+    assert filename_preflight.changed_test_files([name], tmp_path) == [name]
+    output = tmp_path / 'output'
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    calls = []
+    monkeypatch.setattr(filename_preflight, 'run_tests', lambda args, repo: calls.append(args) or 0)
+    args = ['--repo', str(tmp_path), '--run']
+    if mode == 'base':
+        monkeypatch.setattr(filename_preflight, 'changed_paths', lambda *_: [name])
+        args += ['--base', 'a' * 40]
+    else:
+        changed = tmp_path / 'changed'
+        changed.write_text(name + '\n')
+        args += ['--changed-files', str(changed)]
+    assert filename_preflight.main(args) == 0
+    assert calls == [['./' + name]]
+    fields = dict(line.split('=', 1) for line in output.read_text().splitlines())
+    assert fields['run'] == 'true'
+    if mode == 'line-list':
+        assert fields['test_files'] == './' + name
+    else:
+        assert 'test_files' not in fields
 
 
+def test_legacy_space_list_refuses_whitespace_before_publish_or_run(filename_preflight, tmp_path, monkeypatch):
+    name = 'core/tests/test_with spaces.py'
+    target = tmp_path / name
+    target.parent.mkdir(parents=True)
+    target.write_text('# Inert source.\n')
+    changed = tmp_path / 'changed'
+    changed.write_text(name + '\n')
+    output = tmp_path / 'output'
+    output.write_text('previous=value\n')
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    calls = []
+    monkeypatch.setattr(filename_preflight, 'run_tests', lambda *args: calls.append(args) or 0)
+    assert filename_preflight.main(['--repo', str(tmp_path), '--changed-files', str(changed), '--run']) == 2
+    assert calls == []
+    assert output.read_text() == 'previous=value\n'
 
 
+def test_modern_direct_preflight_keeps_whitespace_arguments(filename_preflight, tmp_path, monkeypatch):
+    name = 'core/tests/test_with spaces.py'
+    target = tmp_path / name
+    target.parent.mkdir(parents=True)
+    target.write_text('# Inert source.\n')
+    output = tmp_path / 'output'
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    monkeypatch.setattr(filename_preflight, 'changed_paths', lambda *_: [name])
+    calls = []
+    monkeypatch.setattr(filename_preflight, 'run_tests', lambda args, repo: calls.append(args) or 0)
+    assert filename_preflight.main(['--repo', str(tmp_path), '--base', 'a' * 40, '--run']) == 0
+    assert calls == [[name]]
+    assert output.read_text() == 'run=true\n'
 
 
+def test_argument_formatting_keeps_original_duration_keys(tmp_path, monkeypatch):
+    files = [Path('@heavy_test.py'), Path('one.py'), Path('two.py'), Path('three.py')]
+    durations = tmp_path / 'durations.json'
+    import json
+    durations.write_text(json.dumps({str(path): 100 if path.name.startswith('@') else 1 for path in files}))
+    monkeypatch.setenv('RAPTOR_TEST_DURATIONS', str(durations))
+    matrix = scope.batch_matrix(files, max_batches=2, target_per_batch=2)
+    heavy = next(row for row in matrix if Path('@heavy_test.py') in map(Path, row['files'].split()))
+    assert heavy['files'] == './@heavy_test.py'
+    assert Counter(Path(name) for row in matrix for name in row['files'].split()) == Counter(files)
 
 
+def test_pinned_pytest_parser_distinguishes_files_options_and_argfiles(tmp_path, monkeypatch):
+    # Argument parsing only: no config/plugins, collection or target imports.
+    from _pytest.config.argparsing import Parser
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'owned_test.py').write_text('different_test.py\n')
+    (tmp_path / '@owned_test.py').write_text('# Inert selected source.\n')
+    parser = Parser(_ispytest=True)
+    assert parser.parse(['@owned_test.py']).file_or_dir == ['different_test.py']
+    assert parser.parse(['./@owned_test.py']).file_or_dir == ['./@owned_test.py']
+    with pytest.raises(pytest.UsageError):
+        parser.parse(['--owned_test.py'])
+    assert parser.parse(['./--owned_test.py']).file_or_dir == ['./--owned_test.py']
 
 
 @pytest.mark.parametrize("script", ["test_scope", "test_impact"])
