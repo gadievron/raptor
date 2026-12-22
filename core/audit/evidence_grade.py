@@ -15,7 +15,6 @@ Grading happens at two levels:
 
 from __future__ import annotations
 
-import contextlib
 import enum
 import functools
 import importlib
@@ -1067,14 +1066,26 @@ def iter_verification_receipts(ev: str):
             # the SMT verb-role policy; no orchestrator lookup is needed.
             if is_diagnostic_smt_rule(part):
                 continue
-        # Import guard only: evidence_grade↔orchestrator is a
-        # potential import cycle; _is_detection_only itself is a pure
-        # string check (stock-rule role tables). Unknown namespaces
-        # come back False and must still pass receipt admission below.
+        # Consult the same canonical channel metadata without importing the
+        # publication coordinator. Unknown receipts still need admission below.
         detection = False
-        with contextlib.suppress(ImportError):
-            from core.audit.orchestrator import _is_detection_only
-            detection = _is_detection_only(part)
+        try:
+            if part.startswith("smt:"):
+                from core.audit.sweep import get_smt_verb_role
+
+                detection = get_smt_verb_role(part.split("smt:", 1)[1]) == "detection"
+            elif part.startswith((
+                "coccinelle:", "joern:", "fail_open:", "consistency:",
+                "ptr_lifecycle:", "lock_region:", "resource_bounds:",
+                "release_order:", "protocol_state:",
+            )):
+                classify = _channel_detection_classifier(part.split(":", 1)[0])
+                if classify is not None:
+                    detection = bool(classify(part))
+        except (LLMBudgetExceededError, JournalProtectionRefused):
+            raise
+        except ImportError:
+            pass
         if detection:
             continue
         if is_tool_evidence(part):
