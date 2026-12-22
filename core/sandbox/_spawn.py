@@ -3573,19 +3573,9 @@ def run_sandboxed(
                         # here; the fd number may have been reused by
                         # the death pipe allocated above.
                         #
-                        # Detach into a PRIVATE COPY of the current
-                        # (pre-pivot) mount tree. Fork order alone does
-                        # not protect the forwarder's filesystem view:
-                        # it shares the mount NAMESPACE entered at Step
-                        # 3, so the target child's pivot_root at Step 9
-                        # would swap the tree under it — the unix
-                        # socket path then reads through the per-
-                        # sandbox tmpfs and the relay dies with ENOENT
-                        # (observed with output=/tmp). unshare(NEWNS)
-                        # here snapshots the host view; capabilities
-                        # are still intact (no exec has happened).
-                        with contextlib.suppress(OSError):
-                            os.unshare(CLONE_NEWNS)
+                        # Keep this relay in the pre-pivot mount namespace.
+                        # The setup parent detaches synchronously below before
+                        # it can change that tree; child scheduling is irrelevant.
                         # Broad by design: forked forwarder child must
                         # reach os._exit(0) on ANY failure — letting an
                         # exception propagate would run the parent's
@@ -3597,6 +3587,14 @@ def run_sandboxed(
                             )
                         os._exit(0)
                     os.close(_fwd_death_r)
+                    # Fork does not order the relay's Python execution before
+                    # our pivot. Detach THIS setup path synchronously instead:
+                    # the relay keeps the original host view even if it runs
+                    # only after setup_mount_ns has completed here. Failure
+                    # must take the existing typed setup-error path, not pivot
+                    # in the namespace still shared with the relay.
+                    if (target or output or rootfs) and not skip_mount_ns:
+                        os.unshare(CLONE_NEWNS)
 
             # Step 9: mount-ns pivot_root if target/output supplied.
             # readable_paths from the caller also get bind-mounted at
