@@ -197,3 +197,131 @@ def test_partial_origin_pins_refuse(monkeypatch, missing):
         _check_origin()
 
 
+def _scoped_rows(record):
+    graph = record["call_graph"]
+    sites, receipt, loss = call_graph._normalise_scoped_import_channel(graph)
+    assert receipt is not None and loss is False
+    assert call_graph._scoped_import_rows_match(sites, graph["calls"])
+    return sites
+
+
+def test_original_producer_formal_shadow_row_is_an_explicit_negative():
+    record = _python_file(
+        "caller.py", "import pkg.worker as target\ndef entry(target):\n    target.run()\n",
+    )
+    sites = _scoped_rows(record)
+    assert len(sites) == 1
+    assert (sites[0]["line"], sites[0]["chain"], sites[0]["caller"], sites[0]["import_target"]) == (
+        3, ["target", "run"], "entry", "",
+    )
+    assert record["call_graph"]["imports"]["target"] == "pkg.worker"
+    assert record["call_graph"]["calls"][0]["chain"] == ["target", "run"]
+
+
+def test_negative_site_does_not_veto_other_ordinary_body_imports():
+    record = _python_file(
+        "caller.py", "import pkg.worker as target\ndef entry(target):\n    target.run()\ndef other():\n    target.run()\n",
+    )
+    sites = _scoped_rows(record)
+    assert [(site["line"], site["import_target"]) for site in sites] == [(3, ""), (5, "pkg.worker.run")]
+    inventory = {"files": [_python_file("pkg/worker.py", "def run():\n    pass\n"), record]}
+    target = reach.InternalFunction("pkg/worker.py", "run", 1)
+    assert target not in reach.callees_of(inventory, reach.InternalFunction("caller.py", "entry", 2)).definitive
+    assert reach.callees_of(inventory, reach.InternalFunction("caller.py", "other", 4)).definitive == (target,)
+
+
+@pytest.mark.parametrize("header", ["value=annotation.run()", "value: annotation.run() = None"])
+def test_header_uncertainty_does_not_borrow_the_named_body_caller(header):
+    text = ("from __future__ import annotations\nimport header as annotation\nimport body as actual\n"
+            + "def entry(" + header + "):\n    actual.run()\n")
+    record = _python_file("caller.py", text)
+    sites = _scoped_rows(record)
+    assert [(site["line"], site["import_target"]) for site in sites] == [(4, ""), (5, "body.run")]
+    inventory = {"files": [
+        _python_file("header.py", "def run():\n    pass\n"),
+        _python_file("body.py", "def run():\n    pass\n"), record,
+    ]}
+    source = reach.InternalFunction("caller.py", "entry", 4)
+    assert reach.callees_of(inventory, source).definitive == (reach.InternalFunction("body.py", "run", 1),)
+    if header.startswith("value="):
+        # Whole-project observation is intentionally unchanged: the eager
+        # default really calls header.run at module evaluation, even though
+        # it is not an edge from entry's executing BODY.
+        assert reach.function_called(inventory, "header.run").verdict is reach.Verdict.CALLED
+
+
+@pytest.mark.parametrize("damage", ["partial", "wrong-row", "cap", "loss", "duplicate"])
+def test_incomplete_scoped_channel_withholds_import_binding_but_keeps_local_call(damage):
+    record = _python_file(
+        "caller.py", "import pkg.worker as target\ndef local():\n    pass\ndef entry():\n    target.run()\n    local()\n",
+    )
+    graph = record["call_graph"]
+    assert _scoped_rows(record)[0]["import_target"] == "pkg.worker.run"
+    if damage == "partial":
+        graph.pop("scoped_import_receipt")
+    elif damage == "wrong-row":
+        graph["scoped_import_calls"][0]["line"] += 1
+    elif damage == "cap":
+        graph["scoped_import_receipt"]["count"] = 2001
+    elif damage == "loss":
+        graph["scoped_import_loss"] = True
+    else:
+        graph["scoped_import_calls"].append(dict(graph["scoped_import_calls"][0]))
+        graph["scoped_import_receipt"]["count"] = 2
+    inventory = {"files": [_python_file("pkg/worker.py", "def run():\n    pass\n"), record]}
+    observed = reach.callees_of(inventory, reach.InternalFunction("caller.py", "entry", 4)).definitive
+    assert reach.InternalFunction("pkg/worker.py", "run", 1) not in observed
+    assert reach.ExternalFunction("pkg.worker.run") not in observed
+    assert reach.InternalFunction("caller.py", "local", 2) in observed
+    assert graph["calls"][0]["chain"] == ["target", "run"]
+
+
+def test_legacy_channel_omission_keeps_genuine_ordinary_import_positive():
+    record = _python_file("caller.py", "import pkg.worker as target\ndef entry():\n    target.run()\n")
+    for key in ("scoped_import_calls", "scoped_import_receipt", "scoped_import_loss"):
+        record["call_graph"].pop(key, None)
+    inventory = {"files": [_python_file("pkg/worker.py", "def run():\n    pass\n"), record]}
+    source = reach.InternalFunction("caller.py", "entry", 2)
+    assert reach.callees_of(inventory, source).definitive == (reach.InternalFunction("pkg/worker.py", "run", 1),)
+
+
+def test_sibling_local_import_cannot_borrow_the_flat_maps_other_target():
+    record = _python_file(
+        "caller.py", "def entry():\n    import left as target\n    target.run()\ndef other():\n    import right as target\n    target.run()\n",
+    )
+    sites = _scoped_rows(record)
+    assert [(site["line"], site["import_target"]) for site in sites] == [(3, "left.run"), (6, "right.run")]
+    inventory = {"files": [
+        _python_file("left.py", "def run():\n    pass\n"),
+        _python_file("right.py", "def run():\n    pass\n"), record,
+    ]}
+    observed = reach.callees_of(inventory, reach.InternalFunction("caller.py", "entry", 1)).definitive
+    assert reach.InternalFunction("right.py", "run", 1) not in observed
+    # No new positive resolution of scoped local imports is introduced.
+    assert reach.InternalFunction("left.py", "run", 1) not in observed
+    assert reach.callees_of(inventory, reach.InternalFunction("caller.py", "other", 4)).definitive == (
+        reach.InternalFunction("right.py", "run", 1),
+    )
+
+
+def test_python_negative_channel_bypasses_unchanged_source_persistent_index():
+    record = _python_file("caller.py", "import pkg.worker as target\ndef entry(target):\n    target.run()\n")
+    inventory = {"files": [_python_file("pkg/worker.py", "def run():\n    pass\n"), record]}
+    source = reach.InternalFunction("caller.py", "entry", 2)
+    target = reach.InternalFunction("pkg/worker.py", "run", 1)
+    old = reach._get_or_build_index(inventory, exclude_test_files=False)
+    # A production index/codec fixture retains the former flat-import edge.
+    # This proves bypass of the old source-only key, not cache deletion or
+    # arbitrary cache-tampering security.
+    old.forward[source] = {target}
+    old.reverse[target] = {source}
+    old.call_lines[(source, target)] = (3,)
+    fingerprint = cache.compute_fingerprint(inventory)
+    assert fingerprint is not None
+    cache.save_index(fingerprint, old)
+    saved = cache.load_index(fingerprint)
+    assert saved is not None and target in saved.forward[source]
+    with isolated_reachability_caches():
+        assert target not in reach.callees_of(inventory, source).definitive
+    untouched = cache.load_index(fingerprint)
+    assert untouched is not None and target in untouched.forward[source]

@@ -112,6 +112,7 @@ from pathlib import Path
 from typing import Any
 
 from core.json import load_json, save_json
+from core.inventory.call_graph import _normalise_scoped_import_channel, _scoped_import_rows_match
 
 SCHEMA_VERSION = 1
 
@@ -618,6 +619,9 @@ class _FileFacts:
     # (line, chain, caller, receiver_class) per static-name call site.
     calls: list[tuple[int, list[str], str | None, str | None]] = field(
         default_factory=list)
+    call_indices: list[int] = field(default_factory=list)
+    scoped_import_calls: dict[int, dict] = field(default_factory=dict)
+    scoped_import_loss: bool = False
     # (def line, decorator chains) per decorated def.
     decorators: list[tuple[int, list[list[str]]]] = field(
         default_factory=list)
@@ -982,17 +986,26 @@ def _collect_file(asm: _Assembler, record: dict[str, Any]) -> None:
             facts.dispatch_tables[str(tname)] = clean
 
     calls_raw = cg.get("calls")
-    for call in calls_raw if isinstance(calls_raw, list) else []:
+    for call_index, call in enumerate(calls_raw if isinstance(calls_raw, list) else []):
         if not isinstance(call, dict):
             continue
         chain = asm.str_list(call.get("chain"))
         if not chain:
             continue
+        facts.call_indices.append(call_index)
         facts.calls.append((
             asm.as_int(call.get("line")), chain,
             asm.opt_str(call.get("caller")),
             asm.opt_str(call.get("receiver_class")),
         ))
+
+    scoped, _receipt, loss = _normalise_scoped_import_channel(cg)
+    facts.scoped_import_loss = loss
+    facts.scoped_import_loss |= not _scoped_import_rows_match(scoped, calls_raw)
+    facts.scoped_import_calls = {site["call_index"]: site for site in scoped}
+    if facts.scoped_import_loss:
+        asm.bump("malformed_facts")
+        asm.mark_cap("scoped_import_facts")
 
     deco_raw = cg.get("decorated_functions")
     for deco_fn in deco_raw if isinstance(deco_raw, list) else []:
@@ -1445,15 +1458,28 @@ def _emit_file_edges(asm: _Assembler, facts: _FileFacts,
     sink.new_file()
 
     # Static-name call sites.
-    for line, chain, caller_name, receiver_class in facts.calls:
+    for position, (line, chain, caller_name, receiver_class) in enumerate(facts.calls):
         caller, caller_class = _caller_node(facts, caller_name, line)
         asm.bump("calls_total")
-        res = _resolve_chain(
-            asm, facts, chain,
-            receiver_class=receiver_class,
-            caller_class=caller_class,
-            line=line,
-        )
+        scoped = facts.scoped_import_calls.get(facts.call_indices[position])
+        if facts.scoped_import_loss:
+            res = _Resolution(outcome="unresolved", reason=REASON_UNKNOWN_NAME)
+        elif scoped is not None:
+            target = scoped["import_target"]
+            if target.startswith("."):
+                level = len(target) - len(target.lstrip("."))
+                relative_module, _sep, name = target[level:].rpartition(".")
+                package_parts = facts.module.split(".") if facts.module else []
+                if not facts.is_init and package_parts:
+                    package_parts = package_parts[:-1]
+                target = _resolve_relative_target(package_parts, level, relative_module, name) or ""
+            res = (_resolve_dotted(asm, target) if target else
+                   _Resolution(outcome="unresolved", reason=REASON_UNKNOWN_NAME))
+        else:
+            res = _resolve_chain(
+                asm, facts, chain, receiver_class=receiver_class,
+                caller_class=caller_class, line=line,
+            )
         sink.emit(facts, line, caller, tuple(chain), res)
         # A plain alias call remains its original unresolved/static site above.
         # Add only an independent candidate observation; these facts
