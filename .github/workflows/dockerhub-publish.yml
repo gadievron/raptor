@@ -167,6 +167,7 @@ jobs:
       - uses: ./.github/actions/enable-userns
 
       - name: Build and verify cleaned image
+        id: build_checked
         env:
           IMAGE_INPUTS: ${{ needs.scope.outputs.fingerprint }}
         run: |
@@ -238,6 +239,7 @@ jobs:
               -o "spdx-json=${RUNNER_TEMP}/container-sbom/raw.spdx.json"
 
       - name: Prepare audit output permissions
+        id: audit_permissions
         if: always() && steps.export_image.outcome == 'success'
         run: |
           set -euo pipefail
@@ -362,6 +364,7 @@ jobs:
           fi
 
       - name: Summarize container license coverage
+        id: coverage_summary
         env:
           REPORT_OUTCOME: ${{ steps.license_report.outcome }}
         if: always() && steps.export_image.outcome == 'success'

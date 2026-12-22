@@ -1,6 +1,6 @@
 """Publication cannot bypass verification or switch images after the audit."""
 from pathlib import Path
-import re
+import importlib.util
 import subprocess
 import sys
 
@@ -34,58 +34,86 @@ UNGATED_AUTH_OR_RETENTION_STEP_IDS = {
 }
 
 
+
+_spec = importlib.util.spec_from_file_location('container_publication_workflow_source', ROOT / '.github/scripts/ci_workflow_yaml.py')
+_source = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_source)
+
+
+def workflow():
+    return _source.load_mapping((ROOT / '.github/workflows/dockerhub-publish.yml').read_text())
+
+
+def steps(job):
+    items = job.get('steps')
+    assert isinstance(items, list) and all(isinstance(item, dict) for item in items)
+    return items
+
+
+def owner(items, identity):
+    matches = [(index, item) for index,item in enumerate(items) if item.get('id') == identity]
+    assert len(matches) == 1, 'missing or ambiguous owner: ' + identity
+    return matches[0]
+
+
+def command(item):
+    body = item.get('run')
+    assert isinstance(body, str), 'literal run field required'
+    return body
+
+
 def test_publication_reports_gaps_without_gating_the_exact_image():
-    workflow = (ROOT / ".github/workflows/dockerhub-publish.yml").read_text()
-    builder = workflow.split("  build-push:\n", 1)[1].split("  authenticate-evidence:\n", 1)[0]
-    steps = re.findall(r"^      - name: ([^\n]+)\n(.*?)(?=^      - name: |\Z)", builder, re.MULTILINE | re.DOTALL)
-    by_name = {name: (i, body) for i, (name, body) in enumerate(steps)}
-    build = by_name["Build and verify cleaned image"][0]
-    export, exported = by_name["Export immutable image"]
-    inventory, scanned = by_name["Generate container inventories"]
-    ownership, owned = by_name["Prepare audit output permissions"]
-    audit, audited = by_name["Collect and prepare container notice evidence"]
-    report, reported = by_name["Report container license and notice coverage"]
-    publish, published = by_name["Publish verified image"]
+    source = workflow()
+    items = steps(source['jobs']['build-push'])
+    build = owner(items, 'build_checked')[0]
+    export, exported_step = owner(items, 'export_image')
+    inventory, inventory_step = owner(items, 'inventory')
+    ownership, ownership_step = owner(items, 'audit_permissions')
+    audit, audit_step = owner(items, 'notice_evidence')
+    report, report_step = owner(items, 'license_report')
+    publish, publish_step = owner(items, 'publish')
+    exported, scanned, owned, audited, reported, published = map(
+        command, (exported_step, inventory_step, ownership_step, audit_step, report_step, publish_step))
     assert build < export < inventory < ownership < audit < report < publish
     assert "chown -R 0:0" in owned
     assert "chmod -R a+rX" in exported
     assert "--format v2s2 --compression-format gzip" in exported
-    assert "continue-on-error" not in exported
+    assert exported_step.get('continue-on-error', 'false') == 'false'
     assert "--scope squashed" in scanned
-    for step in (scanned, audited, reported):
-        assert "continue-on-error: true" in step
-    assert "--require-license-declarations" not in workflow
-    assert "license_declaration_gate" not in published
+    for item in (inventory_step, audit_step, report_step):
+        assert item.get('continue-on-error') == 'true'
+    assert '--require-license-declarations' not in str(source)
+    assert 'license_declaration_gate' not in published
     assert "--owner-oci-layout /image" in audited and "--network none" in audited
     assert "--emit-annotations" in reported
     assert "--preserve-digests" in published
     assert 'source="oci:${RUNNER_TEMP}/container-oci:verified"' in published
     assert published.count(HASH_FILE_CODE) == 2
     assert published.index(HASH_FILE_CODE) < published.index("skopeo copy")
-    assert "sha256sum" not in workflow
-    assert "if: always()" not in published
-    artifact = by_name["Retain container SBOM and notice evidence"][1]
-    assert "if: always()" in artifact and "name: container-sbom" in artifact
-    assert "${{ runner.temp }}/container-sbom/" in artifact
-    assert "coverage is unknown" in by_name["Summarize container license coverage"][1]
-    assert "SYFT_PARALLELISM: \"4\"" in workflow
+    assert "sha256sum" not in str(source)
+    assert 'always()' not in publish_step.get('if', '')
+    artifacts = [item for item in items
+                 if str(item.get('uses', '')).startswith('actions/upload-artifact@')
+                 and item.get('with', {}).get('name') == 'container-sbom']
+    assert len(artifacts) == 1
+    artifact = artifacts[0]
+    assert artifact.get('if') == 'always()'
+    assert artifact.get('with', {}).get('path') == '${{ runner.temp }}/container-sbom/'
+    assert 'coverage is unknown' in command(owner(items, 'coverage_summary')[1])
+    assert inventory_step.get('env', {}).get('SYFT_PARALLELISM') == '4'
 
 
 def test_workflow_shell_blocks_parse_without_executing_them():
-    workflow = (ROOT / ".github/workflows/dockerhub-publish.yml").read_text()
-    blocks = re.findall(r"^        run: \|\n((?:          .*\n|\n)+)", workflow, re.MULTILINE)
-    assert len(blocks) >= 8
-    for block in blocks:
-        body = "\n".join(line[10:] if line.startswith("          ") else line for line in block.splitlines())
-        subprocess.run(["bash", "-n"], input=body, text=True, check=True)
-
+    jobs = workflow().get('jobs')
+    assert isinstance(jobs, dict), 'literal jobs required'
+    blocks = [command(item) for job in jobs.values() for item in steps(job) if 'run' in item]
+    assert blocks, 'no shell blocks discovered in the publication workflow'
+    for body in blocks:
+        subprocess.run(['bash', '-n'], input=body, text=True, check=True)
 
 
 def publication_script():
-    workflow = (ROOT / ".github/workflows/dockerhub-publish.yml").read_text()
-    body = workflow.split("      - name: Publish verified image\n", 1)[1]
-    block = re.search(r"^        run: \|\n((?:          .*\n|\n)+)", body, re.MULTILINE).group(1)
-    return "\n".join(line[10:] if line.startswith("          ") else line for line in block.splitlines())
+    return command(owner(steps(workflow()['jobs']['build-push']), 'publish')[1])
 
 
 @pytest.mark.parametrize("input_tag,scope_status", [("", 0), ("v1.2.3", 2), ("", 1), ("", 2)])
@@ -156,6 +184,122 @@ def test_publication_allows_gap_reports_but_rejects_changed_image_bytes(tmp_path
             assert all("--preserve-digests" in call and "container-oci:verified" in call for call in calls)
 
 
+def test_documentation_updates_only_follow_verified_latest_publication():
+    source = workflow()
+    jobs = source['jobs']
+    builder, docs = jobs['build-push'], jobs['update-image-docs']
+    assert docs.get('needs') == ['scope', 'build-push']
+    assert "needs.build-push.outputs.published == 'true'" in docs.get('if', '')
+    assert "github.event.inputs.tag == ''" in docs.get('if', '')
+    assert docs.get('permissions', {}).get('contents') == 'write'
+    assert all(job.get('permissions', {}).get('contents') != 'write'
+               for name,job in jobs.items() if name != 'update-image-docs')
+    checkout = [item for item in steps(docs) if str(item.get('uses', '')).startswith('actions/checkout@')]
+    assert len(checkout) == 1 and checkout[0].get('with', {}).get('persist-credentials') == 'false'
+    commands = '\n'.join(command(item) for item in steps(docs) if 'run' in item)
+    assert '--sync-main' in commands
+    assert 'GIT_CONFIG_VALUE_0' in commands
+    assert builder.get('outputs', {}).get('published_at') == '${{ steps.publish.outputs.published_at }}'
+    push = source.get('on', {}).get('push', {})
+    trigger_paths = push.get('paths', [])
+    assert isinstance(trigger_paths, list)
+    assert not {'README.md', 'docs/**', '.github/published-image.json'} & set(trigger_paths)
+
+
+@pytest.mark.parametrize('kind', ['valid-single', 'invalid-single', 'empty'])
+def test_shell_syntax_contract_does_not_depend_on_step_population(tmp_path, monkeypatch, kind):
+    workflow = tmp_path / '.github/workflows/dockerhub-publish.yml'
+    workflow.parent.mkdir(parents=True)
+    sentinel = tmp_path / 'must-not-be-created'
+    if kind == 'empty':
+        workflow.write_text('name: no shell fixture\njobs: {}\n')
+    else:
+        body = f'touch "{sentinel}"; exit 99' if kind == 'valid-single' else 'if then'
+        workflow.write_text('jobs:\n  owned:\n    steps:\n      - name: Single owned shell\n        run: |\n          ' + body + '\n')
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    if kind == 'empty':
+        with pytest.raises(AssertionError, match='no shell blocks'):
+            test_workflow_shell_blocks_parse_without_executing_them()
+    elif kind == 'invalid-single':
+        with pytest.raises(subprocess.CalledProcessError):
+            test_workflow_shell_blocks_parse_without_executing_them()
+    else:
+        test_workflow_shell_blocks_parse_without_executing_them()
+    assert not sentinel.exists(), 'syntax validation executed shell commands'
+
+
+@pytest.mark.parametrize('variant,accepted', [
+    ('flow-jobs', True), ('renamed-labels', True),
+    ('missing-report', False), ('duplicate-report', False),
+    ('continue-env-decoy', False), ('artifact-env-decoy', False),
+    ('inverted-phase-order', False), ('inventory-parallelism-decoy', False),
+])
+def test_owned_publication_fields_preserve_image_and_evidence_roles(tmp_path, monkeypatch, variant, accepted):
+    import importlib.util
+    import json
+    spec = importlib.util.spec_from_file_location('owned_container_workflow', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
+    reader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reader)
+    source = reader.load_mapping((ROOT / '.github/workflows/dockerhub-publish.yml').read_text())
+    steps = source['jobs']['build-push']['steps']
+    ids = {'Build and verify cleaned image': 'build_checked',
+           'Prepare audit output permissions': 'audit_permissions',
+           'Summarize container license coverage': 'coverage_summary'}
+    for item in steps:
+        if item.get('name') in ids:
+            item['id'] = ids[item['name']]
+    report = next(item for item in steps if item.get('id') == 'license_report')
+    if variant == 'renamed-labels':
+        for item in steps:
+            if 'name' in item:
+                item['name'] = 'Display only'
+    elif variant == 'missing-report':
+        report.pop('id')
+    elif variant == 'duplicate-report':
+        steps.append(dict(report))
+    elif variant == 'continue-env-decoy':
+        report.pop('continue-on-error')
+        report.setdefault('env', {})['EXAMPLE'] = 'continue-on-error: true'
+    elif variant == 'artifact-env-decoy':
+        artifact = next(item for item in steps if str(item.get('uses', '')).startswith('actions/upload-artifact@'))
+        artifact['with']['path'] = 'wrong-owned-path'
+        artifact.setdefault('env', {})['EXAMPLE'] = '${{ runner.temp }}/container-sbom/'
+    elif variant == 'inverted-phase-order':
+        left = next(i for i,item in enumerate(steps) if item.get('id') == 'export_image')
+        right = next(i for i,item in enumerate(steps) if item.get('id') == 'publish')
+        steps[left],steps[right] = steps[right],steps[left]
+    elif variant == 'inventory-parallelism-decoy':
+        inventory = next(item for item in steps if item.get('id') == 'inventory')
+        inventory['env']['SYFT_PARALLELISM'] = '99'
+        inventory['env']['EXAMPLE'] = 'SYFT_PARALLELISM: "4"'
+    path = tmp_path / '.github/workflows/dockerhub-publish.yml'
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(source))
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    if accepted:
+        test_publication_reports_gaps_without_gating_the_exact_image()
+    else:
+        with pytest.raises((AssertionError, KeyError, ValueError)):
+            test_publication_reports_gaps_without_gating_the_exact_image()
+
+
+@pytest.mark.parametrize('valid', [True, False])
+def test_flow_inline_shell_syntax_is_checked_without_execution(tmp_path, monkeypatch, valid):
+    import json
+    path = tmp_path / '.github/workflows/dockerhub-publish.yml'
+    path.parent.mkdir(parents=True)
+    sentinel = tmp_path / 'must-not-execute'
+    script = f'touch "{sentinel}"; exit 99' if valid else 'if then'
+    path.write_text(json.dumps({'jobs': {'owned': {'steps': [{'run': script}]}}}))
+    monkeypatch.setitem(globals(), 'ROOT', tmp_path)
+    if valid:
+        test_workflow_shell_blocks_parse_without_executing_them()
+    else:
+        with pytest.raises(subprocess.CalledProcessError):
+            test_workflow_shell_blocks_parse_without_executing_them()
+    assert not sentinel.exists()
+
+
 @pytest.mark.parametrize("broken", list(CHAIN_OUTCOME_VARS))
 @pytest.mark.parametrize("bad_outcome", ["failure", "skipped"])
 def test_publication_refuses_when_any_verification_chain_step_broke(tmp_path, broken, bad_outcome):
@@ -192,72 +336,15 @@ def test_publication_refuses_when_any_verification_chain_step_broke(tmp_path, br
     assert not outputs.exists()
 
 
-def test_publication_gate_covers_every_evidence_producing_step():
-    """Closure: a new continue-on-error evidence step must join the publish gate.
-
-    Every step in the build-push job that carries both an `id:` and
-    `continue-on-error: true` must either be gated by the publish step
-    (its outcome exported into the publish env) or sit on the explicit
-    retention-only allowlist. Steps without an id cannot be referenced
-    at all, so the only tolerated id-less continue-on-error step is the
-    artifact upload.
-    """
-    workflow = (ROOT / ".github/workflows/dockerhub-publish.yml").read_text()
-    builder = workflow.split("  build-push:\n", 1)[1].split("  authenticate-evidence:\n", 1)[0]
-    steps = re.findall(r"^      - name: ([^\n]+)\n(.*?)(?=^      - name: |\Z)", builder, re.MULTILINE | re.DOTALL)
-    assert steps, "no steps parsed from the build-push job"
-    swallowing_ids = set()
-    for name, body in steps:
-        if "continue-on-error: true" not in body:
-            continue
-        id_match = re.search(r"^        id: (\S+)$", body, re.MULTILINE)
-        if id_match is None:
-            assert "uses: actions/upload-artifact" in body, (
-                f"continue-on-error step {name!r} has no id and is not an artifact "
-                "upload; give it an id and gate it in the publish step"
-            )
-            continue
-        swallowing_ids.add(id_match.group(1))
-    gated_ids = set(CHAIN_STEP_IDS.values())
-    assert swallowing_ids == gated_ids | UNGATED_AUTH_OR_RETENTION_STEP_IDS
-    publish_body = dict(steps)["Publish verified image"]
-    for env_var, step_id in CHAIN_STEP_IDS.items():
-        assert f"{env_var}: ${{{{ steps.{step_id}.outcome }}}}" in publish_body, (
-            f"publish step does not import {step_id}'s outcome"
-        )
-        assert f'"${env_var}" == success' in publish_body, (
-            f"publish step does not check {env_var}"
-        )
-
-
-def test_documentation_updates_only_follow_verified_latest_publication():
-    workflow = (ROOT / ".github/workflows/dockerhub-publish.yml").read_text()
-    builder, docs = workflow.split("  update-image-docs:\n", 1)
-    assert "needs: [scope, build-push]" in docs
-    assert "needs.build-push.outputs.published == 'true'" in docs
-    assert "github.event.inputs.tag == ''" in docs
-    assert "contents: write" in docs and "contents: write" not in builder
-    assert "persist-credentials: false" in docs
-    assert "--sync-main" in docs
-    assert "GIT_CONFIG_VALUE_0" in docs
-    assert "published_at: ${{ steps.publish.outputs.published_at }}" in builder
-    trigger = workflow.split("  schedule:", 1)[0]
-    assert "'README.md'" not in trigger and "'docs/**'" not in trigger
-    assert "'.github/published-image.json'" not in trigger
-
-
 @pytest.mark.parametrize('failure', ['', 'fetch', 'finalize'])
 def test_uv_binding_authenticates_only_on_host_and_keeps_failures(tmp_path, failure):
     import json
     import os
     import sys
-    import textwrap
 
-    workflow = (ROOT / '.github/workflows/dockerhub-publish.yml').read_text()
-    body = workflow.split('      - name: Bind installed uv to its publisher image\n', 1)[1].split('      - name:', 1)[0]
-    assert 'GH_TOKEN: ${{ github.token }}' in body
-    block = re.search(r'^        run: \|\n((?:          .*\n|\n)+)', body, re.M).group(1)
-    script = textwrap.dedent(block)
+    binding = owner(steps(workflow()['jobs']['build-push']), 'uv_binding')[1]
+    assert binding.get('env', {}).get('GH_TOKEN') == '${{ github.token }}'
+    script = command(binding)
     tools = tmp_path / 'tools'
     tools.mkdir()
     (tools / 'python3').symlink_to(sys.executable)
@@ -316,3 +403,20 @@ else: assert args==['rm','owned-container']
     image_runs = [row for row in rows if row['name'] == 'buildah' and row['args'][0] == 'run']
     assert len(image_runs) == (1 if failure == 'fetch' else 2)
     assert (runtime / 'container-sbom/uv-provenance/uv-publisher-attestation.jsonl').exists() == (not failure)
+
+
+def test_publication_gate_covers_every_evidence_producing_step():
+    items = steps(workflow()['jobs']['build-push'])
+    swallowing_ids = set()
+    for item in items:
+        if item.get('continue-on-error') != 'true':
+            continue
+        if 'id' not in item:
+            assert str(item.get('uses', '')).startswith('actions/upload-artifact@')
+            continue
+        swallowing_ids.add(item['id'])
+    assert swallowing_ids == set(CHAIN_STEP_IDS.values()) | UNGATED_AUTH_OR_RETENTION_STEP_IDS
+    publish = owner(items, 'publish')[1]
+    for env_var, step_id in CHAIN_STEP_IDS.items():
+        assert publish.get('env', {}).get(env_var) == '${{ steps.' + step_id + '.outcome }}'
+        assert f'"${env_var}" == success' in command(publish)
