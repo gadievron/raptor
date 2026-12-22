@@ -1,5 +1,6 @@
 """Browser provisioning and failure artifacts follow the tested runner contract."""
 import ast
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -7,13 +8,36 @@ import re
 import pytest
 
 
+spec = importlib.util.spec_from_file_location('wrapper_workflow_source', Path(__file__).resolve().parents[2] / '.github/scripts/ci_workflow_yaml.py')
+workflow_source = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(workflow_source)
+
+
 def test_browser_job_uses_supported_linux_runner():
-    # The lint tier installs pytest only; keep this source contract stdlib-only.
+    # Keep this scoped source contract stdlib-only.
     workflow = (Path(__file__).resolve().parents[2] / '.github/workflows/sandbox-wrappers.yml').read_text()
     lines = {line.strip() for line in workflow.splitlines()}
     assert 'matrix: ${{ fromJSON(needs.scope.outputs.matrix) }}' in lines
     scope = (Path(__file__).resolve().parents[2] / '.github/scripts/sandbox_wrapper_scope.py').read_text()
-    assert "'linux': 'ubuntu-24.04', 'darwin': 'macos-latest'" in scope
+    declarations = [node for node in ast.parse(scope).body
+                    if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign))
+                    and any(isinstance(target, ast.Name) and target.id == 'PLATFORMS'
+                            for target in (node.targets if isinstance(node, ast.Assign)
+                                           else [node.target]))]
+    assert len(declarations) == 1, 'runner policy missing or ambiguous'
+    declaration = declarations[0]
+    assert (isinstance(declaration, ast.Assign) and len(declaration.targets) == 1
+            and isinstance(declaration.value, ast.Dict)), (
+        'runner policy must remain a literal dictionary'
+    )
+    keys = [key.value for key in declaration.value.keys
+            if isinstance(key, ast.Constant) and isinstance(key.value, str)]
+    assert len(keys) == len(declaration.value.keys) == len(set(keys)), 'ambiguous runner keys'
+    assert all(isinstance(value, ast.Constant) and isinstance(value.value, str)
+               and value.value for value in declaration.value.values), 'runner names must be literal strings'
+    runners = dict(zip(keys, (value.value for value in declaration.value.values)))
+    assert runners.get('linux') == 'ubuntu-24.04'
+    assert runners.get('darwin') == 'macos-latest'
     assert 'id: contracts' in lines
     assert 'id: native' in lines
     _, separator, upload = workflow.partition('      - name: Retain coverage and native exclusions\n')
@@ -51,6 +75,8 @@ def test_trigger_guard_requires_review_of_new_pattern_forms(pattern):
         _trigger_matcher(pattern)
 
 
+
+
 def test_registered_automated_cases_and_fixtures_are_covered_by_workflow_triggers():
     root = Path(__file__).resolve().parents[2]
     registry = json.loads((root / '.github/sandbox-wrapper-tests.json').read_text())
@@ -74,3 +100,90 @@ def test_registered_automated_cases_and_fixtures_are_covered_by_workflow_trigger
         matches = [_trigger_matcher(pattern) for pattern in patterns]
         missing = sorted(path for path in required if not any(match(path) for match in matches))
         assert missing == [], 'registered wrapper inputs cannot trigger acceptance: ' + ', '.join(missing)
+
+
+@pytest.mark.parametrize("change,accepted", [
+    ("format-and-order", True), ("additional-platform", True),
+    ("wrong-linux", False), ("wrong-darwin", False),
+    ("duplicate-declaration", False), ("computed-declaration", False),
+    ("missing-declaration", False),
+])
+def test_runner_policy_guard_uses_literal_values_not_source_spelling(monkeypatch, change, accepted):
+    source = Path(__file__).resolve().parents[2] / '.github/scripts/sandbox_wrapper_scope.py'
+    text = source.read_text()
+    declaration = next(n for n in ast.parse(text).body if isinstance(n, ast.Assign)
+                       and any(isinstance(t, ast.Name) and t.id == 'PLATFORMS' for t in n.targets))
+    original = ast.get_source_segment(text, declaration)
+    replacements = {
+        'format-and-order': 'PLATFORMS = {\n    "darwin": "macos-latest",\n    "linux": "ubuntu-24.04",\n}',
+        'additional-platform': "PLATFORMS = {'linux': 'ubuntu-24.04', 'darwin': 'macos-latest', 'owned': 'owned-runner'}",
+        'wrong-linux': "PLATFORMS = {'linux': 'ubuntu-latest', 'darwin': 'macos-latest'}",
+        'wrong-darwin': "PLATFORMS = {'linux': 'ubuntu-24.04', 'darwin': 'macos-15'}",
+        'computed-declaration': "PLATFORMS = dict(linux='ubuntu-24.04', darwin='macos-latest')",
+        'missing-declaration': '',
+    }
+    candidate = (text + '\n' + original + '\n' if change == 'duplicate-declaration'
+                 else text.replace(original, replacements[change], 1))
+    assert candidate != text
+    original_read = Path.read_text
+
+    def read(path, *args, **kwargs):
+        return candidate if path == source else original_read(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', read)
+    if accepted:
+        test_browser_job_uses_supported_linux_runner()
+    else:
+        with pytest.raises(AssertionError):
+            test_browser_job_uses_supported_linux_runner()
+
+
+@pytest.mark.parametrize('replacement', [
+    "PLATFORMS = {'linux': 'ubuntu-24.04', 'darwin': 'macos-latest', 'linux': 'ubuntu-24.04'}",
+    "PLATFORMS = {'linux': forbidden(), 'darwin': 'macos-latest'}",
+])
+def test_runner_policy_guard_refuses_duplicate_keys_and_computed_values(monkeypatch, replacement):
+    source = Path(__file__).resolve().parents[2] / '.github/scripts/sandbox_wrapper_scope.py'
+    text = source.read_text()
+    declaration = next(n for n in ast.parse(text).body if isinstance(n, ast.Assign)
+                       and any(isinstance(t, ast.Name) and t.id == 'PLATFORMS' for t in n.targets))
+    candidate = text.replace(ast.get_source_segment(text, declaration), replacement, 1)
+    original_read = Path.read_text
+
+    def read(path, *args, **kwargs):
+        return candidate if path == source else original_read(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', read)
+    with pytest.raises(AssertionError):
+        test_browser_job_uses_supported_linux_runner()
+
+
+@pytest.mark.parametrize('kind,accepted', [
+    ('annotated', False), ('augmented', False), ('plain', False), ('local', True),
+])
+def test_runner_policy_guard_accounts_for_direct_top_level_rebinding(monkeypatch, kind, accepted):
+    source = Path(__file__).resolve().parents[2] / '.github/scripts/sandbox_wrapper_scope.py'
+    text = source.read_text()
+    suffix = {
+        'annotated': "\nPLATFORMS: dict = {'linux': 'ubuntu-latest', 'darwin': 'macos-latest'}\n",
+        'augmented': "\nPLATFORMS |= {'linux': 'ubuntu-latest'}\n",
+        'plain': "\nPLATFORMS = {'linux': 'ubuntu-latest', 'darwin': 'macos-latest'}\n",
+        'local': "\ndef owned_local_policy():\n    PLATFORMS = {'linux': 'unused-owned-runner'}\n    return PLATFORMS\n",
+    }[kind]
+    original_read = Path.read_text
+
+    def read(path, *args, **kwargs):
+        return text + suffix if path == source else original_read(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', read)
+    if accepted:
+        test_browser_job_uses_supported_linux_runner()
+    else:
+        with pytest.raises(AssertionError):
+            test_browser_job_uses_supported_linux_runner()
+
+
+
+
+
+
