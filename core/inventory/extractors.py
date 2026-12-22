@@ -2689,6 +2689,46 @@ class GenericExtractor:
 
 
 
+    @classmethod
+    def _csharp_comment_header_lines(cls, content: str) -> list[str] | None:
+        """Optional legacy-header comment filter, never a general C# lexer.
+
+        Only complete ASCII code/comment source is admitted. Literal,
+        escaped-name, preprocessor and incomplete lexical contexts keep the
+        entire old legacy input. Physical LF rows/offsets remain identical.
+        """
+        if (len(content) > 65536
+                or any(marker in content for marker in ('"', "'", '`', '@', '$', '\\', '#'))
+                or any(ch not in '\t\r\n' and not ' ' <= ch <= '~' for ch in content)):
+            return None
+        raw_lines = content.split('\n')
+        if any(len(line) > cls._MAX_LINE or '\r' in line.removesuffix('\r')
+               for line in raw_lines):
+            return None
+        # The shared offset mask deliberately tolerates an unfinished block.
+        # Prove closure first in this already quote-free ASCII subset. Each
+        # comment interval is visited once; EOF line comments are complete.
+        pos = 0
+        while pos < len(content):
+            if content.startswith('//', pos):
+                end = content.find('\n', pos + 2)
+                if end < 0:
+                    break
+                pos = end + 1
+            elif content.startswith('/*', pos):
+                end = content.find('*/', pos + 2)
+                if end < 0:
+                    return None
+                pos = end + 2
+            elif content[pos] == '/':
+                return None
+            else:
+                pos += 1
+        masked = _java_regex_code_mask(content)
+        if masked is None or '/' in masked:
+            return None
+        return masked.split('\n')
+
     _KT_BACKTICK_HEAD = re.compile(
         r'^[ \t]*(?:(?:public|private|internal|protected|suspend|inline|tailrec|'
         r'operator|infix|override|open|final|external)[ \t]+){0,8}fun[ \t]+'
@@ -2774,6 +2814,10 @@ class GenericExtractor:
         seen = set()
 
         lines = content.split('\n')  # line-model: byte-decoded inventory content; per-line matchers are prefix-anchored or strip()-normalised
+        if str(_filepath).lower().endswith(".cs"):
+            comment_lines = self._csharp_comment_header_lines(content)
+            if comment_lines is not None:
+                lines = [line.removesuffix("\r") for line in comment_lines]
         for i, line in enumerate(lines, 1):
             if len(line) > self._MAX_LINE:
                 continue
