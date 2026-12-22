@@ -377,14 +377,31 @@ class CallSite:
     use this today, but it's cheap to capture and useful for future
     "transitively reachable from entry-point X" queries.
 
-    ``receiver_class`` is the name of the enclosing class when this
-    call site is a ``self.X()`` or ``cls.X()`` call and the chain is
-    length-2 (e.g. ``["self", "foo"]``). The reachability resolver
-    uses this to narrow ``method_match`` candidates by class
-    hierarchy: a ``self.foo()`` inside ``class B`` can't be calling
-    ``class C.foo`` if B and C are unrelated. ``None`` everywhere
-    else — module-level call, non-self chain, longer chain than the
-    safe-narrow case.
+    ``receiver_class`` is a lexical class-owner hint on a length-2
+    conventional receiver call, not an attestation of runtime receiver
+    identity. Python also sets it for a fresh, stable named parameter;
+    package resolution then requires ``receiver_parameter`` and its matched
+    source row. A legacy hint alone does not establish that new binding.
+    Module-level, unknown receiver and longer attribute chains omit it.
+
+    ``receiver_parameter`` is optional positive Python source evidence for a
+    stable first positional parameter of a direct undecorated regular method.
+    It is default-omitted and requires the matched empty scoped-name row and
+    receipt; neither a legacy class hint nor an empty row alone is evidence.
+
+    ``receiver_unbound`` is negative Python source evidence: the conventional
+    receiver or selected method slot has a visible write, its lexical
+    ownership is unproved, or declared parameter facts are malformed.
+    True prevents a package consumer
+    from borrowing the enclosing class as the callee; it never infers a new
+    receiver type. Go also uses this negative fact for a selector whose
+    root has a visible lexical non-package binding, or whose bounded binding
+    scan is incomplete. Raw chains remain observations, not import identity.
+    JavaScript/TypeScript also use this negative fact for a bare or selector
+    call rooted in a formal value binding, or an incomplete bounded formal
+    scan. It prevents proving a global/imported identity, not a call itself.
+    False/absent preserves legacy observation semantics; absence on old cached
+    graphs does not prove that these lexical binding scans ran.
 
     ``argument_identifiers`` is the list of bare-identifier
     arguments at this call site. For ``http.HandleFunc("/x",
