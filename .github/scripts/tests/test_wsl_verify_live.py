@@ -529,14 +529,15 @@ def test_binfmt_probe_checks_write_open_without_registering_handler(mod, monkeyp
         if denied:
             raise PermissionError(13, "denied")
         return 98765
-    monkeypatch.setattr(os, "open", open_write)
-    monkeypatch.setattr(os, "close", lambda fd: closed.append(fd))
-    monkeypatch.setattr(os, "write", lambda *a: pytest.fail("must not register a handler"))
-    exec(compile(mod._BINFMT_WRITE_CHILD, "<binfmt-write-open>", "exec"), {})
-    stdout = capsys.readouterr().out
-    assert ("BINFMT_WRITE denied 13" in stdout) is denied
-    assert ("BINFMT_WRITE ok" in stdout) is not denied
-    assert closed == ([] if denied else [98765])
+    with monkeypatch.context() as scoped:
+        scoped.setattr(os, "open", open_write)
+        scoped.setattr(os, "close", lambda fd: closed.append(fd))
+        scoped.setattr(os, "write", lambda *a: pytest.fail("must not register a handler"))
+        exec(compile(mod._BINFMT_WRITE_CHILD, "<binfmt-write-open>", "exec"), {})
+        stdout = capsys.readouterr().out
+        assert ("BINFMT_WRITE denied 13" in stdout) is denied
+        assert ("BINFMT_WRITE ok" in stdout) is not denied
+        assert closed == ([] if denied else [98765])
 
 
 
