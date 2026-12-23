@@ -119,7 +119,7 @@ def test_ci_bootstrap_resolves_both_existing_pins_before_install(tmp_path, missi
                    'calls=json.loads(p.read_text()) if p.exists() else []\n'
                    'p.write_text(json.dumps(calls + [sys.argv[1:]]))\n')
     pip.chmod(0o700)
-    result = subprocess.run(['/usr/bin/bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', command],
+    result = subprocess.run(['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', command],
                             cwd=tmp_path, env=dict(os.environ, PATH=str(tools) + os.pathsep + os.defpath),
                             capture_output=True, text=True, timeout=10)
     if missing:

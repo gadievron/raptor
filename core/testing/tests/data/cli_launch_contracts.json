@@ -44,7 +44,7 @@
     ".github/scripts/tests/test_check_optional_dep_imports.py": "cd22813065840222b5aecec9c1d62f54b07d5cbb697108684d7e5231b46d248d",
     ".github/scripts/tests/test_check_reporting_commands.py": "d42629f9ab3d85937bf1f2379446eec1e1639c03a4b856ccefbbe36c84d0396d",
     ".github/scripts/tests/test_check_scripts_isolation.py": "28aa8d52526a8f42b200de25f9a46b0fd71b0e2ca2261ff6f1bbeeb7f4679f17",
-    ".github/scripts/tests/test_check_skip_budget.py": "17a8288ac5ce5b94b1abdbbfa3339d99da6a106ea6e64c47fa153b638783f5bd",
+    ".github/scripts/tests/test_check_skip_budget.py": "23fd46b061d24386e9e12ac9b243ab6544cbb8196a8069d65a0de3ea32a478e7",
     ".github/scripts/tests/test_check_transcript_seam.py": "97a681a1bc1373209bc7645afc0539b0856af143e05d665d053c65a0cd50bf1a",
     ".github/scripts/tests/test_check_vocab_lists.py": "2f6a36c8668049f357218205d1314d577dd9afe7724a1ba315e59475ccd2f3dc",
     ".github/scripts/tests/test_check_workflow_pipefail.py": "086d7ec71f0438790dcb0bbfc0f0b8e5d473e59839f3ffa5d18124470269e9aa",
@@ -74,7 +74,7 @@
     ".github/tests/test_apt_history_window.py": "60649d0021ff8e21ba4a41b29ca572cd17eb8cc06609b74645dfcf6bb3d44b8c",
     ".github/tests/test_capture_container_evidence.py": "a8ede020682ca6d1a99b4442b37e4deeb7211a3ae1900b64b26a74764596fa25",
     ".github/tests/test_cargo_notice_inventory.py": "b21367088b2f25019cd222b1269e548450c714d9b5d1ac869df2d886165dbc15",
-    ".github/tests/test_changed_files_step.py": "f99a5178e3bdcd0cd21d110f62f58aeb055814fffe029a9ff05d2291294259f7",
+    ".github/tests/test_changed_files_step.py": "9609103062459e975c398d1efe80a8458a40dfb7088b040e5699e2faaf683666",
     ".github/tests/test_check_report_writer_closure.py": "6b88716c2bd64713fb520c844cd5bbc550fb5fb955734214e75cae9182b9d808",
     ".github/tests/test_check_tracked_file_census.py": "2c058403bc622ff78219b6f2ebedd676a3da507634c37a70c9c67a45d35b42c4",
     ".github/tests/test_codeql_cli_version_anchor.py": "e04b9189e91e69e85f5e217ba13d3916803d0d22b23e6e141d9f6634d9f19701",
@@ -1379,7 +1379,7 @@
     ".github/scripts/ci_test_timings.py": "0cbf3a6b2c4ee4cc0de7869c0cc8f7ab5b75b06e88c59255efe8c5226cbd020b",
     ".github/scripts/tests/test_ci_changed_files.py": "0b4710dbb4d2b7496b9604d42d80cdb5e6f9f9e748f09de0c0542496f5ee17ad",
     ".github/scripts/tests/test_ci_tool_requirement.py": "e45d44476161801412aa416ad8baee813f9ca41c11a8f9b4647169670ae72d23",
-    ".github/scripts/tests/test_ci_workflow_yaml.py": "fb030a37322eb7186041002c32ea8561cd0a38b6ad3dcc0c92dcf289c05c3d6a",
+    ".github/scripts/tests/test_ci_workflow_yaml.py": "fb50be6c335c77d59fb7c2a57383e8428bf04104ad6778fffe6bd49b255cfed5",
     ".github/tests/test_ci_controls_docs.py": "7321684c4c6f066bcfbc446caad756c1c081c2a942e6dfb1a8855738dfded233",
     ".github/tests/test_codeql_pack_resolution_pins.py": "4a23a684bea47a738389ea4b5ec362fd0dbe2431ddc085f4917f6c4423c1c265",
     ".github/tests/test_directfast_junit_retention.py": "3e7a0f17f61db955ea5c82f00fa1202043705d0f229971b25df650e297ad6ffa",
@@ -53206,7 +53206,7 @@
     {
       "path": ".github/scripts/tests/test_check_skip_budget.py",
       "scope": "test_actual_ci_skip_report_command_uses_real_cli",
-      "signature": "b91884494a590eb8efd5786572d3e4a54ef89c2be40c2f7831e138c13e1f0126",
+      "signature": "717dcaec15a196f0e9df59b3996f34bed7cc4e3c9ae1a9a778555fa5fa1654db",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/scripts/tests/test_check_skip_budget.py:test_actual_ci_skip_report_command_uses_real_cli: Execute the shipped CI report Bash against a copied actual check_skip_budget.py in an owned temporary repository, preserving/reporting parent environment and exact no-baseline-write assertions. This is a real first-party detector CLI, not a non-CLI or shared-standalone claim."
@@ -53262,7 +53262,7 @@
     {
       "path": ".github/scripts/tests/test_ci_workflow_yaml.py",
       "scope": "test_ci_bootstrap_resolves_both_existing_pins_before_install",
-      "signature": "13bd0e805d67857e8f91b40fbf3b3476f02b22fbaf9ace04503c6661b10b2d1d",
+      "signature": "5f3465d601d0c9e05c69c3a53a8d3aae2e3b034719e1f1ad8650f48b0faf9cff",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/scripts/tests/test_ci_workflow_yaml.py:test_ci_bootstrap_resolves_both_existing_pins_before_install: Execute actual dependency-bootstrap shell against copied requirement-selector source and owned pip argv recorder; verify both project pins resolved before synthetic installs. No network/package install occurs through the stub."
@@ -53414,7 +53414,7 @@
     {
       "path": ".github/tests/test_changed_files_step.py",
       "scope": "test_pull_request_cap_never_publishes_a_truncated_list",
-      "signature": "481d7a7247bcc5f1a1af35b4aeea7cc7cd943e8fcf5f7b00bcef0df1ac7b61fe",
+      "signature": "92a75d9ba070aed88d3c18f7d50ad99347c597a59f0d7006a8503c70afb954be",
       "count": 1,
       "contract": "owned-custom-launch",
       "purpose": ".github/tests/test_changed_files_step.py:test_pull_request_cap_never_publishes_a_truncated_list: Execute actual changed-files helper against owned GH pagination/cap fixture, requiring no truncated-list publication; custom source-bound CI script launch, no real provider traffic claim."

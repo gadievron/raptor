@@ -470,7 +470,7 @@ def test_actual_ci_skip_report_command_uses_real_cli(tmp_path, state):
         (reports / 'ci-lint.xml').write_text('<broken')
     else:
         _junit(reports, 'ci-lint.xml', skipped=0 if state == 'zero' else 2)
-    result = subprocess.run(['/usr/bin/bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', script],
+    result = subprocess.run(['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', script],
                             cwd=repo, env=dict(os.environ, RUNNER_TEMP=str(reports)),
                             capture_output=True, text=True, timeout=10)
     assert baseline.read_bytes() == before

@@ -224,7 +224,7 @@ def test_pull_request_cap_never_publishes_a_truncated_list(tmp_path, workflow_na
                OWNED_PR_RESPONSE=str(response), EVENT="pull_request", REPO="owner/repo",
                PR_NUMBER="42", BEFORE="", AFTER="", VERIFIED_COMPARE="",
                GITHUB_OUTPUT=str(output), RUNNER_TEMP=str(scratch))
-    result = subprocess.run(["/usr/bin/bash", "-e", "-c", script], cwd=REPO_ROOT, env=env,
+    result = subprocess.run(["bash", "-e", "-c", script], cwd=REPO_ROOT, env=env,
                             capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stdout + result.stderr
     target = scratch / "changed_files.txt"
