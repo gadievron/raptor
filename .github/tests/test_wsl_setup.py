@@ -1,5 +1,6 @@
 """Exercise the WSL provisioning shell without creating users or installing packages."""
 
+import inspect
 import json
 from pathlib import Path
 import subprocess
@@ -7,6 +8,26 @@ import sys
 import textwrap
 
 import pytest
+
+
+_APT_UPDATE_COMMAND = [
+    "apt-get", "-o", "Acquire::http::No-Cache=true",
+    "-o", "APT::Update::Error-Mode=any", "update", "--quiet",
+]
+
+
+def _apt_phase(command):
+    if not command or command[0] != "apt-get":
+        raise ValueError("expected an apt-get command")
+    options = {"Acquire::http::No-Cache=true", "APT::Update::Error-Mode=any"}
+    position = 1
+    while position < len(command) and command[position] == "-o":
+        if position + 1 >= len(command) or command[position + 1] not in options:
+            raise ValueError("unsupported apt-get configuration option")
+        position += 2
+    if position >= len(command) or command[position] not in {"update", "install"}:
+        raise ValueError("unsupported apt-get option or verb")
+    return "apt-get:" + command[position]
 
 
 def _provision(tmp_path, *, user="raptor", packages="python3 git", exists=False, failure=""):
@@ -17,7 +38,7 @@ def _provision(tmp_path, *, user="raptor", packages="python3 git", exists=False,
     toolbin.mkdir()
     calls = tmp_path / "calls.jsonl"
     stub = toolbin / "wsl.exe"
-    stub.write_text(f"#!{sys.executable}\n" + textwrap.dedent('''\
+    stub.write_text(f"#!{sys.executable}\n" + inspect.getsource(_apt_phase) + "\n" + textwrap.dedent('''\
         import json, os, sys
         assert os.environ.get('MSYS_NO_PATHCONV') == '1'
         args = sys.argv[1:]
@@ -31,7 +52,7 @@ def _provision(tmp_path, *, user="raptor", packages="python3 git", exists=False,
             stream.write(json.dumps(command) + '\\n')
         if command[0] == 'id':
             sys.exit(0 if os.environ['USER_EXISTS'] == '1' else 1)
-        phase = ':'.join(command[:2]) if command[0] == 'apt-get' else command[0]
+        phase = _apt_phase(command) if command[0] == 'apt-get' else command[0]
         sys.exit(19 if phase == os.environ['FAIL_PHASE'] else 0)
         '''))
     stub.chmod(0o700)
@@ -53,7 +74,7 @@ def test_new_user_and_packages_have_linux_administration_path(tmp_path):
     assert calls == [
         ["id", "-u", "raptor"],
         ["useradd", "--create-home", "--shell", "/bin/bash", "raptor"],
-        ["apt-get", "update", "--quiet"],
+        _APT_UPDATE_COMMAND,
         ["apt-get", "install", "--quiet", "--yes", "python3", "git"],
     ]
 
@@ -82,3 +103,28 @@ def test_provisioning_failure_stops_subsequent_commands(tmp_path, failure, last_
     assert result.returncode == 19, result.stderr
     assert calls[-1][0] == last_command
     assert not any(call[:2] == ["apt-get", "install"] for call in calls)
+    if failure == "apt-get:update":
+        assert [call for call in calls if call[0] == "apt-get"] == [_APT_UPDATE_COMMAND] * 2
+
+
+@pytest.mark.parametrize("command,expected", [
+    (["apt-get", "update", "--quiet"], "apt-get:update"),
+    (_APT_UPDATE_COMMAND, "apt-get:update"),
+    (["apt-get", "install", "--quiet", "--yes", "python3"], "apt-get:install"),
+])
+def test_stub_apt_phase_recognizes_supported_options(command, expected):
+    assert _apt_phase(command) == expected
+
+
+@pytest.mark.parametrize("command", [
+    ["apt-get", "-o"],
+    ["apt-get", "-o", "Acquire::http::No-Cache=false", "update"],
+    ["apt-get", "-o", "APT::Update::Error-Mode=none", "update"],
+    ["apt-get", "-o", "Unknown=true", "update"],
+    ["apt-get", "--unknown", "update"],
+    ["apt-get", "-o", "Acquire::http::No-Cache=true"],
+    ["apt-get", "upgrade"],
+])
+def test_stub_apt_phase_refuses_unknown_options_and_missing_verbs(command):
+    with pytest.raises(ValueError):
+        _apt_phase(command)
