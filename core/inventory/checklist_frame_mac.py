@@ -166,6 +166,11 @@ def _read_existing_key(path: Path) -> bytes | mac_key.Refused | None:
         path, key_len=_KEY_LEN, warn=_warn_once_suspect_key)
 
 
+# Dispatch only: choosing None invokes the shared original reader, never this
+# callable. A replaced reader is still passed to the shared custom-reader guard.
+_DEFAULT_READ_EXISTING_KEY = _read_existing_key
+
+
 def _legacy_load_verify_key() -> bytes | mac_key.Refused | None:
     """Read-only key access for the VERIFY side — never creates.
 
@@ -213,7 +218,8 @@ def _legacy_load_or_create_key() -> bytes | None:
     used, never replaced."""
     return mac_key.load_or_create_key(
         _key_path(), key_len=_KEY_LEN, warn=_warn_once_suspect_key,
-        read_existing=_read_existing_key,
+        read_existing=(None if _read_existing_key is _DEFAULT_READ_EXISTING_KEY
+                       else _read_existing_key),
         recreate_hint="a fresh key is created on the next checklist write")
 
 def _load_or_create_key() -> bytes | None:
