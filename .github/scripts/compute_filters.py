@@ -184,6 +184,9 @@ def evaluate(changed_files: list[str] | None) -> dict[str, bool]:
 def _read_changed_files() -> list[str] | None:
     """Return the list of changed files, or ``None`` if unavailable.
 
+    Text-file iteration uses universal newlines, preserving other Unicode separators
+    inside filenames.
+
     A real PR always changes at least one file, so an *empty* list file
     means the upstream diff fetch silently produced zero entries (e.g.
     a fork-PR ``gh api .../pulls/N/files`` call that returned an empty
@@ -196,9 +199,8 @@ def _read_changed_files() -> list[str] | None:
     p = Path(list_path)
     if not p.is_file():
         return None
-    files = [
-        line.strip() for line in p.read_text(encoding="utf-8").splitlines() if line.strip()
-    ]
+    with p.open(encoding="utf-8") as source:
+        files = [line.strip() for line in source if line.strip()]
     if not files:
         return None
     return files

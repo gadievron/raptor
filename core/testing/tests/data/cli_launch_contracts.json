@@ -79,7 +79,7 @@
     ".github/tests/test_check_tracked_file_census.py": "2c058403bc622ff78219b6f2ebedd676a3da507634c37a70c9c67a45d35b42c4",
     ".github/tests/test_codeql_cli_version_anchor.py": "e04b9189e91e69e85f5e217ba13d3916803d0d22b23e6e141d9f6634d9f19701",
     ".github/tests/test_codeql_job_scope.py": "7a89085e9d57de4834a456ae58f88fa827a1873da8f597a8234ca8905a1ef254",
-    ".github/tests/test_codeql_source_scope.py": "1470699b70e6eec445c90717793a9cd11b97d6393a71e2e3af30c643525fd7c9",
+    ".github/tests/test_codeql_source_scope.py": "d70e741a512e3fba7ff7ef71681dd0a3270698bb7f31542656553ba6e9a48fa0",
     ".github/tests/test_collect_native_notices.py": "897b9da3b2d9b9ae597c11578f01e0f7f0db47fde66f5d597e871dd3c46b308f",
     ".github/tests/test_collect_npm_native_notices.py": "9f4e02bf08cc38441bb71abc83a6973ce5271a1453246cd63a7db37ab2fcb746",
     ".github/tests/test_conftest_backend_env_scrub.py": "dc4020e787b7bf3d91efd17f323ede046311c1c93337df52c951d1c80b01ee0c",

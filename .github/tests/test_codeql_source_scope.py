@@ -164,3 +164,33 @@ def test_rename_into_ignored_tree_keeps_source_scan(tmp_path, event):
     paths = listed.read_text().splitlines()
     assert paths == [row["filename"], row["previous_filename"]]
     assert filters.evaluate(paths)["codeql_python"]
+
+
+@pytest.mark.parametrize("separator", [
+    "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029",
+], ids=["VT", "FF", "FS", "GS", "RS", "NEL", "LS", "PS"])
+def test_changed_file_list_preserves_non_lf_filename_separators(
+        tmp_path, monkeypatch, separator):
+    production = "core/production" + separator + "tests/changed.py"
+    excluded = "core/tests/changed.py"
+    listed = tmp_path / "changed.txt"
+    listed.write_text(production + "\n" + excluded + "\n", encoding="utf-8")
+    monkeypatch.setenv("CHANGED_FILES_LIST", str(listed))
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+
+    assert filters._read_changed_files() == [production, excluded]
+    assert filters.main() == 0
+    assert "codeql_python=true" in output.read_text(encoding="utf-8").splitlines()
+
+
+def test_changed_file_list_keeps_real_test_directory_exclusion(tmp_path, monkeypatch):
+    listed = tmp_path / "changed.txt"
+    listed.write_text("core/tests/changed.py\n", encoding="utf-8")
+    monkeypatch.setenv("CHANGED_FILES_LIST", str(listed))
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+
+    assert filters._read_changed_files() == ["core/tests/changed.py"]
+    assert filters.main() == 0
+    assert "codeql_python=false" in output.read_text(encoding="utf-8").splitlines()
