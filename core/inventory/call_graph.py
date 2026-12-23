@@ -69,6 +69,7 @@ if TYPE_CHECKING:
 
 from core.inventory import _ts_cache
 from core.source import read_bytes_capped
+from core.source.lines import split_lines
 
 logger = logging.getLogger(__name__)
 
@@ -1511,7 +1512,7 @@ def _python_private_method_facts(tree, content):
                 return None
             names.add(name)
     rows = []
-    lines = content.splitlines()
+    lines = split_lines(content)
     for owner in owners:
         if (not owner.name.isascii() or not owner.name.lstrip("_") or len(owner.name) > 128
                 or owner.bases or owner.keywords or owner.decorator_list
@@ -1628,7 +1629,7 @@ def _python_definition_facts(tree, content, calls):
         pending.extend(ast.iter_child_nodes(node))
     rows = []
     imports = set()
-    lines = content.splitlines()
+    lines = split_lines(content)
     functions = []
     for node in tree.body:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
