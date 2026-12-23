@@ -318,7 +318,7 @@ def _flagged_calls(text: str) -> list[tuple[ast.Call, str]]:
 # opener supplies core.atomic_fs nofollow/nonblock/regular-file admission.
 _TELEMETRY_APPEND_MODULE_AST = "e2cc943a68f8322ca70036f8501bc335bacdda2f521ae2eb163b55f743c1dcea"
 _TELEMETRY_APPEND_AST = "b92265c762a9e73fe57289b1fef587567d627fd6c02ae028392fae6cb0b70861"
-_TELEMETRY_APPEND_DEPENDENCY = "78d2b9049b4e73f926eaca3c536af8d1d1abc5304c8ed5fad44b5dc3da204b23"
+_TELEMETRY_APPEND_DEPENDENCY = "9c6741c79bba0c53e4aaa9c691516509e10a39c224482283bfe4e9eeeb169bc9"
 
 
 def _reviewed_hardened_append(rel, source, node, root):
