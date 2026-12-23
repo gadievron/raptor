@@ -179,7 +179,7 @@ def read_original_record_text(path, *, out_dir):
     Reads are byte-bounded, not a deadline on blocking filesystem syscalls.
     """
     owner, descriptor_scope = _original_input_owner(out_dir)
-    child = descriptor_scope.open(
+    child = descriptor_scope.open(  # raw-open: Owned FD is key-excluded and byte-bounded before reading.
         os.fspath(path), os.O_RDONLY | os.O_NONBLOCK, opener=os.open)
     descriptor_scope._record(child)  # invalid ACK refuses; no raw fallback
     with _owned_key_fd(child.fd, terminal_type=owner._budget_type, child_token=child):
@@ -215,7 +215,7 @@ def _original_record_data_fd(path, *, out_dir, nofollow=True):
     flags = os.O_RDONLY | os.O_NONBLOCK
     if nofollow:
         flags |= os.O_NOFOLLOW
-    child = descriptor_scope.open(os.fspath(path), flags, opener=os.open)
+    child = descriptor_scope.open(os.fspath(path), flags, opener=os.open)  # raw-open: Owned FD passes key exclusion and regular-file validation before use.
     descriptor_scope._record(child)
     with _owned_key_fd(child.fd, terminal_type=owner._budget_type, child_token=child):
         actual = _admit_managed_input(owner, out_dir, child.fd)
@@ -280,7 +280,7 @@ def read_original_record_beneath_text(root, relative, *, out_dir, max_bytes):
 
     def consume(name, remaining, parent_fd=None):
         flags = directory_flags if remaining else file_flags
-        token = scope.open(name, flags, dir_fd=parent_fd, opener=os.open)
+        token = scope.open(name, flags, dir_fd=parent_fd, opener=os.open)  # raw-open: Component-wise nofollow openat; final FD is key-excluded before bounded read.
         scope._record(token)
         # Consumer owns the original positive token immediately; first-fstat
         # faults still traverse the reviewed one-shot provisional retirement.
