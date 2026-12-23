@@ -11,7 +11,7 @@ from core.reporting.writer import load_committed_report, load_context, load_docu
 
 @pytest.mark.parametrize("reader", ["context", "document"])
 def test_saved_report_keeps_exact_large_integer_with_orjson(tmp_path, reader):
-    orjson = pytest.importorskip("orjson")
+    orjson = pytest.importorskip("meteorjson")
     from core.json import utils
 
     assert utils._orjson is orjson

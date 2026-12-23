@@ -3,6 +3,9 @@
 Centralises the json.loads(path.read_text()) and json.dump(f, indent=2)
 patterns used across 60+ files, with consistent error handling and
 serialization of Path/datetime objects.
+
+The optional accelerated backend is MeteorJSON. The private ``_orjson`` name
+is retained for existing backend controls; it never falls back to upstream orjson.
 """
 
 from collections.abc import Iterator
@@ -23,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 _orjson: types.ModuleType | None
 try:
-    import orjson as _orjson  # type: ignore[no-redef]
+    import meteorjson as _orjson  # type: ignore[no-redef]
 except ImportError:
     _orjson = None
 
@@ -43,9 +46,11 @@ def _loads(
     parse_constant=None,
     allow_non_finite: bool = False,
 ) -> Any:
-    """Parse JSON text, using orjson when available for speed.
+    """Parse JSON text, using MeteorJSON when available for speed.
 
-    KNOWN DIVERGENCE — big integers become floats on the orjson path.
+    Historical orjson 3.11 observation: big integers became floats on that
+    backend path. Exact arbitrary-precision integer identity remains a
+    stdlib-only contract; accelerated parsing retains this conservative limit.
     orjson parses integer literals outside ``[-2**63, 2**64 - 1]`` as
     lossy IEEE-754 floats where stdlib ``json`` returns exact
     arbitrary-precision ints (probed on orjson 3.11:
@@ -435,7 +440,7 @@ def loads(
 
     The string-level counterpart of :func:`load_json` for non-file
     sources — subprocess stdout, HTTP bodies, artifact lines — with
-    the same backend (orjson when installed; see :func:`_loads` for
+    the same backend (MeteorJSON when installed; see :func:`_loads` for
     the big-int divergence) and the same non-finite hardening.
 
     An optional ``object_pairs_hook`` validates or transforms object fields.
