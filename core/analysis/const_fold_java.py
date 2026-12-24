@@ -1015,8 +1015,8 @@ def _identity_string_cast_type(node: Node) -> bool:
             continue
         if current.type != "scoped_type_identifier" or current.child_count > 32:
             return False
-        children = [current.child(i) for i in range(current.child_count)]
-        children = [child for child in children
+        raw_type_children = [current.child(i) for i in range(current.child_count)]
+        children = [child for child in raw_type_children
                     if child is not None and child.type not in {"line_comment", "block_comment"}]
         if (len(children) != 3 or children[1].type != "."
                 or children[0].type not in {"type_identifier", "scoped_type_identifier"}
@@ -1983,17 +1983,17 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if len(inputs) != 4:
             return _REFUSE
         literals = (obj, inputs[1])
-        values = []
-        for literal in literals:
-            if (literal.type != "string_literal" or literal.has_error
-                    or literal.has_changes
-                    or not 2 <= literal.end_byte - literal.start_byte <= 16386):
+        region_values: list[str] = []
+        for region_literal in literals:
+            if (region_literal.type != "string_literal" or region_literal.has_error
+                    or region_literal.has_changes
+                    or not 2 <= region_literal.end_byte - region_literal.start_byte <= 16386):
                 return _REFUSE
-            value = _fold_basic_escaped_literal(literal, '"')
+            value = _fold_basic_escaped_literal(region_literal, '"')
             if (type(value) is not str or len(value) > 4096
                     or any(ord(char) > 127 for char in value)):
                 return _REFUSE
-            values.append(value)
+            region_values.append(value)
         coordinates = []
         for argument in (inputs[0], inputs[2], inputs[3]):
             if (argument.type != "decimal_integer_literal"
@@ -2008,7 +2008,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             if coordinate > 4096:
                 return _REFUSE
             coordinates.append(coordinate)
-        left, right = values
+        left, right = region_values
         left_start, right_start, length = coordinates
         if (left_start > len(left) or right_start > len(right)
                 or length > len(left) - left_start
@@ -2025,7 +2025,8 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if (factory_name is not None and factory_name.text == b"nCopies"
                 and factory_owner is not None
                 and _indexed_static_receiver_clear(
-                    obj, factory_owner, factory_args, ext, "Collections")):
+                    obj, factory_owner, factory_args, ext, "Collections")
+                and factory_args is not None):
             if (node.has_error or args_node is None or args_node.has_error
                     or any(arg.type not in {"line_comment", "block_comment"}
                            for arg in args)):
@@ -2085,7 +2086,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             bits = 0
             for element in elements:
                 negative = False
-                literal = element
+                literal: Node | None = element
                 if element.type == "unary_expression":
                     operator = element.child_by_field_name("operator")
                     literal = element.child_by_field_name("operand")
@@ -2135,7 +2136,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                       if arg.type not in {"line_comment", "block_comment"}]
             if len(inputs) != 3:
                 return _REFUSE
-            values = []
+            date_values: list[int] = []
             for position, argument in enumerate(inputs):
                 if argument.has_error or argument.type != "decimal_integer_literal":
                     return _REFUSE
@@ -2145,8 +2146,8 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                         or any(byte not in b"0123456789" for byte in raw)
                         or (len(raw) > 1 and raw[0] == 48)):
                     return _REFUSE
-                values.append(int(raw))
-            year, month, day = values
+                date_values.append(int(raw))
+            year, month, day = date_values
             if not 1 <= year <= 9999 or not 1 <= month <= 12:
                 return _REFUSE
             leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
@@ -2164,10 +2165,10 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                   if arg.type not in {"line_comment", "block_comment"}]
         if len(inputs) != 2:
             return _REFUSE
-        values = []
+        object_equality_values: list[str | None] = []
         for argument in inputs:
             if argument.type == "null_literal":
-                values.append(None)  # Local proof bit; no global folded null.
+                object_equality_values.append(None)  # Local proof bit; no global folded null.
                 continue
             if (argument.type != "string_literal" or argument.has_error
                     or argument.has_changes
@@ -2177,10 +2178,10 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             if (type(value) is not str or len(value) > 4096
                     or any(ord(char) > 127 for char in value)):
                 return _REFUSE
-            values.append(value)
+            object_equality_values.append(value)
         # Both eagerly evaluated arguments are closed before null shortcuts.
         # This is nullable String content equality, never reference identity.
-        return values[0] == values[1]
+        return object_equality_values[0] == object_equality_values[1]
     if (method in {"indexOfSubList", "lastIndexOfSubList"}
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Collections")):
         inputs = [arg for arg in args
@@ -2199,11 +2200,14 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if factories_clear:
             lists = []
             for factory in inputs:
-                elements = [arg for arg in factory.child_by_field_name("arguments").named_children
+                factory_arguments = factory.child_by_field_name("arguments")
+                if factory_arguments is None:
+                    return _REFUSE
+                elements = [arg for arg in factory_arguments.named_children
                             if arg.type not in {"line_comment", "block_comment"}]
                 if len(elements) > 8:
                     return _REFUSE
-                values = []
+                sublist_values: list[str] = []
                 for literal in elements:
                     if (literal.type != "string_literal" or literal.has_error
                             or literal.has_changes
@@ -2213,15 +2217,15 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                     if (type(value) is not str or len(value) > 1024
                             or any(ord(char) > 127 for char in value)):
                         return _REFUSE
-                    values.append(value)
-                lists.append(values)
+                    sublist_values.append(value)
+                lists.append(sublist_values)
             # Both complete inputs are known before empty-target results.
             # At most nine starts and eight String comparisons per start.
-            source, target = lists
+            source, sublist_target = lists
             result = -1
-            for start in range(len(source) - len(target) + 1):
+            for start in range(len(source) - len(sublist_target) + 1):
                 if all(source[start + offset] == value
-                       for offset, value in enumerate(target)):
+                       for offset, value in enumerate(sublist_target)):
                     result = start
                     if method == "indexOfSubList":
                         break
@@ -2239,12 +2243,13 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             if (factory.type == "method_invocation" and factory_name is not None
                     and factory_name.text == b"asList" and factory_owner is not None
                     and _indexed_static_receiver_clear(
-                        factory, factory_owner, factory_args, ext, "Arrays")):
+                        factory, factory_owner, factory_args, ext, "Arrays")
+                    and factory_args is not None):
                 elements = [arg for arg in factory_args.named_children
                             if arg.type not in {"line_comment", "block_comment"}]
                 if not 1 <= len(elements) <= 8:
                     return _REFUSE  # Empty natural-order selection throws.
-                values = []
+                collection_extrema_values: list[str] = []
                 for literal in elements:
                     if (literal.type != "string_literal" or literal.has_error
                             or literal.has_changes
@@ -2254,10 +2259,10 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                     if (type(value) is not str or len(value) > 1024
                             or any(ord(char) > 127 for char in value)):
                         return _REFUSE
-                    values.append(value)
+                    collection_extrema_values.append(value)
                 # In the closed ASCII domain lexicographic order is Java's
                 # unsigned UTF-16 natural String order. No list value escapes.
-                return min(values) if method == "min" else max(values)
+                return min(collection_extrema_values) if method == "min" else max(collection_extrema_values)
         # Unproved target/factory roles retain the legacy dispatch fallthrough.
     if (method == "frequency"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Collections")):
@@ -2271,12 +2276,13 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             if (factory.type == "method_invocation" and factory_name is not None
                     and factory_name.text == b"asList" and factory_owner is not None
                     and _indexed_static_receiver_clear(
-                        factory, factory_owner, factory_args, ext, "Arrays")):
+                        factory, factory_owner, factory_args, ext, "Arrays")
+                    and factory_args is not None):
                 elements = [arg for arg in factory_args.named_children
                             if arg.type not in {"line_comment", "block_comment"}]
                 if len(elements) > 8:
                     return _REFUSE
-                values = []
+                frequency_values: list[str] = []
                 # Validate the sought element even when the list is empty.
                 for literal in [*elements, sought]:
                     if (literal.type != "string_literal" or literal.has_error
@@ -2287,9 +2293,9 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                     if (type(value) is not str or len(value) > 1024
                             or any(ord(char) > 127 for char in value)):
                         return _REFUSE
-                    values.append(value)
-                sought_value = values.pop()
-                return sum(1 for value in values if value == sought_value)
+                    frequency_values.append(value)
+                sought_value = frequency_values.pop()
+                return sum(1 for value in frequency_values if value == sought_value)
         # Unproved target/factory roles retain the legacy dispatch fallthrough.
     if (method == "disjoint"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Collections")):
@@ -2310,11 +2316,14 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if factories_clear:
             lists = []
             for factory in inputs:
-                elements = [arg for arg in factory.child_by_field_name("arguments").named_children
+                factory_arguments = factory.child_by_field_name("arguments")
+                if factory_arguments is None:
+                    return _REFUSE
+                elements = [arg for arg in factory_arguments.named_children
                             if arg.type not in {"line_comment", "block_comment"}]
                 if len(elements) > 8:
                     return _REFUSE
-                values = []
+                disjoint_values: list[str] = []
                 for literal in elements:
                     if (literal.type != "string_literal" or literal.has_error
                             or literal.has_changes
@@ -2324,8 +2333,8 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                     if (type(value) is not str or len(value) > 1024
                             or any(ord(char) > 127 for char in value)):
                         return _REFUSE
-                    values.append(value)
-                lists.append(values)
+                    disjoint_values.append(value)
+                lists.append(disjoint_values)
             # Both complete inputs are known before empty/intersection shortcuts.
             # No list object or identity fact escapes this terminal relation.
             return not any(value in lists[1] for value in lists[0])
@@ -2349,7 +2358,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                         if child.type not in {"line_comment", "block_comment"}]
             if len(elements) > 64:
                 return _REFUSE
-            values = []
+            array_compare_values: list[int] = []
             for element in elements:
                 literal = element
                 if element.type == "unary_expression":
@@ -2370,16 +2379,16 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                               config_resolver, conduit_resolver, ext)
                 if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
                     return _REFUSE
-                values.append(value)
-            arrays.append(values)
+                array_compare_values.append(value)
+            arrays.append(array_compare_values)
         # Validate BOTH complete inputs before first-difference/prefix results.
-        left, right = arrays
-        for first, second in zip(left, right):
+        array_compare_left, array_compare_right = arrays
+        for first, second in zip(array_compare_left, array_compare_right):
             if method == "compareUnsigned":
                 first, second = first & 0xFFFFFFFF, second & 0xFFFFFFFF
             if first != second:
                 return (first > second) - (first < second)
-        return len(left) - len(right)
+        return len(array_compare_left) - len(array_compare_right)
     if (method == "mismatch"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Arrays")):
         inputs = [arg for arg in args
@@ -2400,7 +2409,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                         if child.type not in {"line_comment", "block_comment"}]
             if len(elements) > 64:
                 return _REFUSE
-            values = []
+            array_mismatch_values: list[int] = []
             for element in elements:
                 literal = element
                 if element.type == "unary_expression":
@@ -2421,14 +2430,14 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                               config_resolver, conduit_resolver, ext)
                 if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
                     return _REFUSE
-                values.append(value)
-            arrays.append(values)
+                array_mismatch_values.append(value)
+            arrays.append(array_mismatch_values)
         # Validate BOTH complete inputs before any early-difference result.
-        left, right = arrays
-        for position, (first, second) in enumerate(zip(left, right)):
+        array_mismatch_left, array_mismatch_right = arrays
+        for position, (first, second) in enumerate(zip(array_mismatch_left, array_mismatch_right)):
             if first != second:
                 return position
-        return -1 if len(left) == len(right) else min(len(left), len(right))
+        return -1 if len(array_mismatch_left) == len(array_mismatch_right) else min(len(array_mismatch_left), len(array_mismatch_right))
     if (method == "hashCode"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Arrays")):
         inputs = [arg for arg in args
@@ -2449,7 +2458,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                         if child.type not in {"line_comment", "block_comment"}]
             if len(elements) > 64:
                 return _REFUSE
-            values = []
+            array_hash_values: list[int] = []
             for element in elements:
                 literal = element
                 if element.type == "unary_expression":
@@ -2470,12 +2479,12 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                               config_resolver, conduit_resolver, ext)
                 if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
                     return _REFUSE
-                values.append(value)
-            arrays.append(values)
+                array_hash_values.append(value)
+            arrays.append(array_hash_values)
         # Complete contents known; this is array content, never identity hash.
         value = 1
-        for element in arrays[0]:
-            value = (31 * value + element) & 0xFFFFFFFF
+        for hash_element in arrays[0]:
+            value = (31 * value + hash_element) & 0xFFFFFFFF
         return value if value <= _INT_MAX else value - 0x100000000
     if (method == "equals"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Arrays")):
@@ -2497,7 +2506,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                         if child.type not in {"line_comment", "block_comment"}]
             if len(elements) > 64:
                 return _REFUSE
-            values = []
+            array_equality_values: list[int] = []
             for element in elements:
                 literal = element
                 if element.type == "unary_expression":
@@ -2518,8 +2527,8 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                               config_resolver, conduit_resolver, ext)
                 if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
                     return _REFUSE
-                values.append(value)
-            arrays.append(values)
+                array_equality_values.append(value)
+            arrays.append(array_equality_values)
         # Validate BOTH complete inputs before any length/mismatch shortcut.
         # Only the terminal boolean escapes; these are not array scalar values.
         return arrays[0] == arrays[1]
@@ -2541,7 +2550,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if len(elements) > 32:
             return _REFUSE
         # All elements and the key have the same direct signed-int syntax.
-        values = []
+        array_search_values: list[int] = []
         for element in elements + [actual_args[1]]:
             literal = element
             if element.type == "unary_expression":
@@ -2562,17 +2571,17 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                           config_resolver, conduit_resolver, ext)
             if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
                 return _REFUSE
-            values.append(value)
-        key = values.pop()
-        if any(values[i - 1] >= values[i] for i in range(1, len(values))):
+            array_search_values.append(value)
+        key = array_search_values.pop()
+        if any(array_search_values[i - 1] >= array_search_values[i] for i in range(1, len(array_search_values))):
             return _REFUSE
         # Strict order makes the matching index unique. No array value escapes.
-        for position, value in enumerate(values):
+        for position, value in enumerate(array_search_values):
             if key == value:
                 return position
             if key < value:
                 return -(position + 1)
-        return -(len(values) + 1)
+        return -(len(array_search_values) + 1)
     if (method == "hash"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects")):
         inputs = [arg for arg in args
@@ -2621,7 +2630,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         # Preflight the worst-case signed-int32 width before any folding.
         if len(elements) > 32 or 2 + 11 * len(elements) + 2 * max(0, len(elements) - 1) > 512:
             return _REFUSE
-        values = []
+        array_string_values: list[str] = []
         for element in elements:
             literal = element
             if element.type == "unary_expression":
@@ -2642,15 +2651,15 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                           config_resolver, conduit_resolver, ext)
             if type(value) is not int or not _INT_MIN <= value <= _INT_MAX:
                 return _REFUSE
-            values.append(str(value))
+            array_string_values.append(str(value))
         # Internal bounded pieces only; no public array/aggregate scalar.
-        return "[" + ", ".join(values) + "]"
+        return "[" + ", ".join(array_string_values) + "]"
     if method == "toString" and obj.type == "method_invocation":
         factory_name = obj.child_by_field_name("name")
         factory_owner = obj.child_by_field_name("object")
         factory_args = obj.child_by_field_name("arguments")
-        units = {b"ofSeconds": "S", b"ofMinutes": "M", b"ofHours": "H"}
-        if (factory_name is not None and factory_name.text in units
+        duration_units = {b"ofSeconds": "S", b"ofMinutes": "M", b"ofHours": "H"}
+        if (factory_name is not None and factory_name.text in duration_units
                 and factory_owner is not None and factory_args is not None
                 and _indexed_static_receiver_clear(
                     obj, factory_owner, factory_args, ext, "Duration")):
@@ -2674,7 +2683,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             # Only ISO text for this closed unit/range, never a Duration value.
             if amount == 0:
                 return "PT0S"
-            return "PT" + str(amount) + units[factory_name.text]
+            return "PT" + str(amount) + duration_units[factory_name.text]
     # Content projection only: the authentic field owner is proved using
     # its actual AST nodes. No Charset object or synthetic call is folded.
     if method == "name" and obj.type == "field_access":
@@ -2704,6 +2713,8 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                     or power_args is None or power_args.has_error):
                 return _REFUSE
             constructor_args = creation.child_by_field_name("arguments")
+            if constructor_args is None:
+                return _REFUSE
             inputs = [arg for arg in constructor_args.named_children
                       if arg.type not in {"line_comment", "block_comment"}]
             exponents = [arg for arg in power_args.named_children
@@ -2722,11 +2733,11 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                     or not isinstance(exponent, bytes) or len(exponent) != 1
                     or exponent not in b"012345678"):
                 return _REFUSE
-            digits = raw[1:-1]
-            if (any(byte not in b"0123456789" for byte in digits)
-                    or (len(digits) > 1 and digits[0] == 48)):
+            power_digits = raw[1:-1]
+            if (any(byte not in b"0123456789" for byte in power_digits)
+                    or (len(power_digits) > 1 and power_digits[0] == 48)):
                 return _REFUSE
-            base = int(digits)
+            base = int(power_digits)
             result = 1
             for _ in range(exponent[0] - 48):
                 result *= base
@@ -2754,8 +2765,8 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             if (not isinstance(raw, bytes) or not 2 <= len(raw) <= 4098
                     or raw[:1] != b'"' or raw[-1:] != b'"'):
                 return _REFUSE
-            text = raw[1:-1]
-            scheme, separator, remainder = text.partition(b"://")
+            uri_text = raw[1:-1]
+            scheme, separator, remainder = uri_text.partition(b"://")
             if separator != b"://" or scheme not in {b"http", b"https"}:
                 return _REFUSE
             host, slash, tail = remainder.partition(b"/")
@@ -2802,15 +2813,15 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             if (not isinstance(raw, bytes) or len(raw) != 38
                     or raw[:1] != b'"' or raw[-1:] != b'"'):
                 return _REFUSE
-            text = raw[1:-1]
+            uuid_text = raw[1:-1]
             separators = {8, 13, 18, 23}
             if any((byte != 45 if index in separators else
                     byte not in b"0123456789abcdefABCDEF")
-                   for index, byte in enumerate(text)):
+                   for index, byte in enumerate(uuid_text)):
                 return _REFUSE
             # Only canonical 8-4-4-4-12 syntax, no UUID object scalar.
             # Output is always exactly 36 ASCII characters.
-            return text.decode("ascii").lower()
+            return uuid_text.decode("ascii").lower()
     if method in {"isNaN", "isInfinite", "isFinite"}:
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Double"):
             return _REFUSE
@@ -2844,31 +2855,31 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             return _REFUSE
         # These are eager method arguments, not Java &&/|| operators. Both
         # source-proven literal operands must independently fold to bool.
-        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+        logical_values = [_fold(arg, resolve_name, depth + 1, array_resolver,
                         config_resolver, conduit_resolver, ext)
                   for arg in actual_args]
-        if any(type(value) is not bool for value in values):
+        if any(type(value) is not bool for value in logical_values):
             return _REFUSE
-        left, right = values
+        logical_left, logical_right = logical_values
         if method == "logicalAnd":
-            return left and right
+            return logical_left and logical_right
         if method == "logicalOr":
-            return left or right
-        return left != right
+            return logical_left or logical_right
+        return logical_left != logical_right
     if (method == "digit"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "Character")):
         actual_args = [arg for arg in args
                        if arg.type not in {"line_comment", "block_comment"}]
         if len(actual_args) != 2:
             return _REFUSE
-        values = []
+        digit_values: list[int] = []
         for position, argument in enumerate(actual_args):
             if position == 0 and argument.type == "character_literal":
                 value = _fold(argument, resolve_name, depth + 1, array_resolver,
                               config_resolver, conduit_resolver, ext)
                 if type(value) is not _JavaChar or len(value) != 1 or ord(value) > 127:
                     return _REFUSE
-                values.append(ord(value))
+                digit_values.append(ord(value))
                 continue
             literal = argument
             if argument.type == "unary_expression":
@@ -2891,9 +2902,9 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                 return _REFUSE
             if position == 0 and not 0 <= value <= 127:
                 return _REFUSE
-            values.append(value)
+            digit_values.append(value)
         # Validate BOTH known operands even when the radix is invalid.
-        code, radix = values
+        code, radix = digit_values
         if not 2 <= radix <= 36:
             return -1
         if 48 <= code <= 57:
@@ -2988,16 +2999,16 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if len(actual_args) != arity or not all(
                 _shift_left_is_int(arg) for arg in actual_args):
             return _REFUSE
-        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+        index_check_values = [_fold(arg, resolve_name, depth + 1, array_resolver,
                         config_resolver, conduit_resolver, ext)
                   for arg in actual_args]
         if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX
-               for value in values):
+               for value in index_check_values):
             return _REFUSE
         if method == "checkIndex":
-            index, length = values
+            index, length = index_check_values
             return index if 0 <= index < length else _REFUSE
-        start, bound, length = values
+        start, bound, length = index_check_values
         if method == "checkFromToIndex":
             return start if 0 <= start <= bound <= length else _REFUSE
         # Subtraction retains the mathematical range condition without a
@@ -3011,10 +3022,10 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                        if arg.type not in {"line_comment", "block_comment"}]
         if len(actual_args) != 2:
             return _REFUSE
-        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+        url_encode_values = [_fold(arg, resolve_name, depth + 1, array_resolver,
                         config_resolver, conduit_resolver, ext)
                   for arg in actual_args]
-        text, charset = values
+        text, charset = url_encode_values
         if (type(text) is not str or len(text) > 4096 or not text.isascii()
                 or type(charset) is not str or charset != "UTF-8"):
             return _REFUSE
@@ -3146,6 +3157,8 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         decimals = []
         for creation in (obj, actual_args[0]):
             constructor_args = creation.child_by_field_name("arguments")
+            if constructor_args is None:
+                return _REFUSE
             arguments = [arg for arg in constructor_args.named_children
                          if arg.type not in {"line_comment", "block_comment"}]
             if len(arguments) != 1:
@@ -3156,9 +3169,9 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             if parts is None:
                 return _REFUSE
             decimals.append(parts)
-        (left, left_scale), (right, right_scale) = decimals
-        aligned_left = left * (10 ** right_scale)
-        aligned_right = right * (10 ** left_scale)
+        (decimal_left, left_scale), (decimal_right, right_scale) = decimals
+        aligned_left = decimal_left * (10 ** right_scale)
+        aligned_right = decimal_right * (10 ** left_scale)
         return (aligned_left > aligned_right) - (aligned_left < aligned_right)
     if (method == "valueOf"
             and _indexed_static_receiver_clear(node, obj, args_node, ext, "String")):
@@ -3212,12 +3225,13 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if len(actual_args) != 1:
             return _REFUSE
         syntax = actual_args[0]
+        signed_syntax: Node | None = syntax
         if syntax.type == "unary_expression":
             operator = syntax.child_by_field_name("operator")
             if operator is None or operator.type not in {"+", "-"}:
                 return _REFUSE
-            syntax = syntax.child_by_field_name("operand")
-        if (syntax is None or syntax.type not in {"decimal_integer_literal", "hex_integer_literal",
+            signed_syntax = syntax.child_by_field_name("operand")
+        if (signed_syntax is None or signed_syntax.type not in {"decimal_integer_literal", "hex_integer_literal",
                 "octal_integer_literal", "binary_integer_literal"}
                 or not _shift_left_is_int(actual_args[0])):
             return _REFUSE
@@ -3298,20 +3312,20 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                        if arg.type not in {"line_comment", "block_comment"}]
         if len(actual_args) != 2:
             return _REFUSE
-        values = []
+        nonnull_else_values: list[str | None] = []
         for argument in actual_args:
             if argument.type == "null_literal":
-                values.append(None)  # Local proof bit, never a folded null value.
+                nonnull_else_values.append(None)  # Local proof bit, never a folded null value.
                 continue
             value = _fold(argument, resolve_name, depth + 1, array_resolver,
                           config_resolver, conduit_resolver, ext)
             if (type(value) is not str or len(value) > 4096
                     or len(_utf16_units(value)) > 4096):
                 return _REFUSE
-            values.append(value)
-        first, default = values
-        if first is not None:
-            return first
+            nonnull_else_values.append(value)
+        nonnull_first, default = nonnull_else_values
+        if nonnull_first is not None:
+            return nonnull_first
         return default if default is not None else _REFUSE
     if method == "requireNonNull":
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Objects"):
@@ -3320,16 +3334,16 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                        if arg.type not in {"line_comment", "block_comment"}]
         if len(actual_args) not in (1, 2):
             return _REFUSE
-        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+        nonnull_values = [_fold(arg, resolve_name, depth + 1, array_resolver,
                         config_resolver, conduit_resolver, ext)
                   for arg in actual_args]
         # Only known non-null Strings, optionally with a known String message.
         # Do not infer the Supplier overload, boxed values, null or TF content.
-        if any(type(value) is not str or len(value) > 4096 for value in values):
+        if any(type(value) is not str or len(value) > 4096 for value in nonnull_values):
             return _REFUSE
-        if any(len(_utf16_units(value)) > 4096 for value in values):
+        if any(len(_utf16_units(value)) > 4096 for value in nonnull_values):
             return _REFUSE
-        return values[0]
+        return nonnull_values[0]
     if method in {"addExact", "subtractExact", "multiplyExact",
                   "incrementExact", "decrementExact", "negateExact"}:
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Math"):
@@ -3340,24 +3354,24 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if len(actual_args) != arity or not all(
                 _shift_left_is_int(arg) for arg in actual_args):
             return _REFUSE
-        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+        exact_math_values = [_fold(arg, resolve_name, depth + 1, array_resolver,
                         config_resolver, conduit_resolver, ext)
                   for arg in actual_args]
         if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX
-               for value in values):
+               for value in exact_math_values):
             return _REFUSE
         if method == "addExact":
-            result = values[0] + values[1]
+            result = exact_math_values[0] + exact_math_values[1]
         elif method == "subtractExact":
-            result = values[0] - values[1]
+            result = exact_math_values[0] - exact_math_values[1]
         elif method == "multiplyExact":
-            result = values[0] * values[1]
+            result = exact_math_values[0] * exact_math_values[1]
         elif method == "incrementExact":
-            result = values[0] + 1
+            result = exact_math_values[0] + 1
         elif method == "decrementExact":
-            result = values[0] - 1
+            result = exact_math_values[0] - 1
         else:
-            result = -values[0]
+            result = -exact_math_values[0]
         # Checked JDK arithmetic throws on overflow; never wrap or return a
         # known value for that exceptional case. Operands bound work to int32.
         return result if _INT_MIN <= result <= _INT_MAX else _REFUSE
@@ -3392,10 +3406,10 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             template_node, value_nodes = obj, actual_args
         template = _fold(template_node, resolve_name, depth + 1, array_resolver,
                          config_resolver, conduit_resolver, ext)
-        values = [_fold(argument, resolve_name, depth + 1, array_resolver,
+        format_values = [_fold(argument, resolve_name, depth + 1, array_resolver,
                         config_resolver, conduit_resolver, ext)
                   for argument in value_nodes]
-        return _ascii_string_template(template, values)
+        return _ascii_string_template(template, format_values)
     if method == "join":
         # One bounded String-content domain: a known ASCII delimiter and
         # zero through eight known ASCII String elements. Never model the
@@ -3406,18 +3420,18 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                        if arg.type not in {"line_comment", "block_comment"}]
         if not 1 <= len(actual_args) <= 9:
             return _REFUSE
-        values = [_fold(argument, resolve_name, depth + 1, array_resolver,
+        join_values = [_fold(argument, resolve_name, depth + 1, array_resolver,
                         config_resolver, conduit_resolver, ext)
                   for argument in actual_args]
         if any(type(value) is not str or len(value) > 4096
-               or not value.isascii() for value in values):
+               or not value.isascii() for value in join_values):
             return _REFUSE
-        delimiter, *elements = values
-        size = sum(len(element) for element in elements)
-        size += len(delimiter) * max(0, len(elements) - 1)
+        delimiter, *join_elements = join_values
+        size = sum(len(join_element) for join_element in join_elements)
+        size += len(delimiter) * max(0, len(join_elements) - 1)
         if size > 4096:
             return _REFUSE  # Bound output before allocating joined content.
-        return delimiter.join(elements)
+        return delimiter.join(join_elements)
     if method in {"toString", "toUnsignedString"} and obj.type == "identifier" and obj.text == b"Integer":
         # One explicit-radix int32 representation domain. The existing
         # String.toString arm remains unchanged for genuine String receivers.
@@ -3427,13 +3441,13 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                        if arg.type not in {"line_comment", "block_comment"}]
         if len(actual_args) != 2 or not all(_shift_left_is_int(arg) for arg in actual_args):
             return _REFUSE
-        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+        radix_values = [_fold(arg, resolve_name, depth + 1, array_resolver,
                         config_resolver, conduit_resolver, ext)
                   for arg in actual_args]
         if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX
-               for value in values):
+               for value in radix_values):
             return _REFUSE
-        value, radix = values
+        value, radix = radix_values
         if not 2 <= radix <= 36:
             return _REFUSE  # JDK defaults outside range are not this subset.
         negative = method == "toString" and value < 0
@@ -3443,12 +3457,12 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if magnitude == 0:
             return "0"
         digits = "0123456789abcdefghijklmnopqrstuvwxyz"
-        result: list[str] = []
+        radix_result: list[str] = []
         for _ in range(32):
             magnitude, digit = divmod(magnitude, radix)
-            result.append(digits[digit])
+            radix_result.append(digits[digit])
             if magnitude == 0:
-                return ("-" if negative else "") + "".join(reversed(result))
+                return ("-" if negative else "") + "".join(reversed(radix_result))
         return _REFUSE
     if method == "signum":
         # Unary signed-int sign extraction is a separate closed library call.
@@ -3472,16 +3486,16 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if len(actual_args) != 2 or not all(
                 _shift_left_is_int(arg) for arg in actual_args):
             return _REFUSE
-        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+        integer_compare_values = [_fold(arg, resolve_name, depth + 1, array_resolver,
                         config_resolver, conduit_resolver, ext)
                   for arg in actual_args]
         if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX
-               for value in values):
+               for value in integer_compare_values):
             return _REFUSE
-        left, right = values
+        integer_compare_left, integer_compare_right = integer_compare_values
         if method == "compareUnsigned":
-            left, right = left & 0xFFFFFFFF, right & 0xFFFFFFFF
-        return (left > right) - (left < right)
+            integer_compare_left, integer_compare_right = integer_compare_left & 0xFFFFFFFF, integer_compare_right & 0xFFFFFFFF
+        return (integer_compare_left > integer_compare_right) - (integer_compare_left < integer_compare_right)
     if method in {"divideUnsigned", "remainderUnsigned"}:
         if not _indexed_static_receiver_clear(node, obj, args_node, ext, "Integer"):
             return _REFUSE
@@ -3490,13 +3504,13 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if len(actual_args) != 2 or not all(
                 _shift_left_is_int(arg) for arg in actual_args):
             return _REFUSE
-        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+        unsigned_division_values = [_fold(arg, resolve_name, depth + 1, array_resolver,
                         config_resolver, conduit_resolver, ext)
                   for arg in actual_args]
         if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX
-               for value in values):
+               for value in unsigned_division_values):
             return _REFUSE
-        dividend, divisor = (value & 0xFFFFFFFF for value in values)
+        dividend, divisor = (value & 0xFFFFFFFF for value in unsigned_division_values)
         if divisor == 0:
             return _REFUSE
         result = (dividend // divisor if method == "divideUnsigned"
@@ -3558,12 +3572,12 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                        if arg.type not in {"line_comment", "block_comment"}]
         if len(actual_args) != 2 or not all(_shift_left_is_int(arg) for arg in actual_args):
             return _REFUSE
-        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+        bit_projection_values = [_fold(arg, resolve_name, depth + 1, array_resolver,
                         config_resolver, conduit_resolver, ext) for arg in actual_args]
-        if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX for value in values):
+        if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX for value in bit_projection_values):
             return _REFUSE
         # All inputs are proven before even a zero mask can produce a value.
-        bits, mask = (value & 0xFFFFFFFF for value in values)
+        bits, mask = (value & 0xFFFFFFFF for value in bit_projection_values)
         result = packed = 0
         for position in range(32):
             if mask & (1 << position):
@@ -3582,13 +3596,13 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if len(actual_args) != arity or not all(
                 _shift_left_is_int(arg) for arg in actual_args):
             return _REFUSE
-        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+        bit_transform_values = [_fold(arg, resolve_name, depth + 1, array_resolver,
                         config_resolver, conduit_resolver, ext)
                   for arg in actual_args]
         if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX
-               for value in values):
+               for value in bit_transform_values):
             return _REFUSE
-        bits = values[0] & 0xFFFFFFFF
+        bits = bit_transform_values[0] & 0xFFFFFFFF
         if method == "reverse":
             result = 0
             for _ in range(32):
@@ -3598,7 +3612,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             result = ((bits & 0xFF) << 24) | ((bits & 0xFF00) << 8) | (
                 (bits >> 8) & 0xFF00) | ((bits >> 24) & 0xFF)
         else:
-            distance = values[1] & 31
+            distance = bit_transform_values[1] & 31
             if method == "rotateLeft":
                 result = ((bits << distance) | (bits >> (32 - distance))) & 0xFFFFFFFF
             else:
@@ -3652,11 +3666,11 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                        if arg.type not in {"line_comment", "block_comment"}]
         if len(actual_args) != 2 or not all(_shift_left_is_int(arg) for arg in actual_args):
             return _REFUSE
-        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+        math_extrema_values = [_fold(arg, resolve_name, depth + 1, array_resolver,
                         config_resolver, conduit_resolver, ext) for arg in actual_args]
-        if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX for value in values):
+        if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX for value in math_extrema_values):
             return _REFUSE
-        return min(values) if method == "min" else max(values)
+        return min(math_extrema_values) if method == "min" else max(math_extrema_values)
     if method == "abs":
         # Java int abs keeps MIN_VALUE on its sole overflow case; Python's
         # unbounded abs would incorrectly produce positive 2147483648.
@@ -3681,11 +3695,11 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
                        if arg.type not in {"line_comment", "block_comment"}]
         if len(actual_args) != 2 or not all(_shift_left_is_int(arg) for arg in actual_args):
             return _REFUSE
-        values = [_fold(arg, resolve_name, depth + 1, array_resolver,
+        floor_math_values = [_fold(arg, resolve_name, depth + 1, array_resolver,
                         config_resolver, conduit_resolver, ext) for arg in actual_args]
-        if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX for value in values):
+        if any(type(value) is not int or not _INT_MIN <= value <= _INT_MAX for value in floor_math_values):
             return _REFUSE
-        dividend, divisor = values
+        dividend, divisor = floor_math_values
         if divisor == 0:
             return _REFUSE  # Runtime ArithmeticException is not a value proof.
         if dividend == _INT_MIN and divisor == -1:
@@ -3757,7 +3771,10 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             return _REFUSE
         literal = _paren_unwrap(obj)
         if (literal is None or literal.type != "string_literal" or literal.has_error
-                or literal.has_changes or literal.text.startswith(b'"""')):
+                or literal.has_changes):
+            return _REFUSE
+        literal_text = literal.text
+        if literal_text is None or literal_text.startswith(b'"""'):
             return _REFUSE
     if method == "stripIndent":
         if (array_resolver is not None or config_resolver is not None
@@ -3771,7 +3788,10 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             return _REFUSE
         literal = _paren_unwrap(obj)
         if (literal is None or literal.type != "string_literal" or literal.has_error
-                or literal.has_changes or literal.text.startswith(b'"""')):
+                or literal.has_changes):
+            return _REFUSE
+        literal_text = literal.text
+        if literal_text is None or literal_text.startswith(b'"""'):
             return _REFUSE
         args = []
     receiver = _fold(obj, resolve_name, depth + 1, array_resolver,
@@ -3957,9 +3977,9 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         if (ext is None or ext.receiver_is_value is None
                 or not _string_valueof_pattern_clear(node)):
             return _REFUSE
-        values = [receiver, *folded_args]
+        regex_values = [receiver, *folded_args]
         if any(type(value) is not str or len(value) > 4096
-               or not value.isascii() for value in values):
+               or not value.isascii() for value in regex_values):
             return _REFUSE
         pattern = folded_args[0]
         if pattern != "[0-9]+":
@@ -3970,7 +3990,7 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
         replacement = folded_args[1]
         if "$" in replacement or "\\" in replacement:
             return _REFUSE
-        pieces: list[str] = []
+        regex_pieces: list[str] = []
         size = 0
         position = 0
         replaced = False
@@ -3988,8 +4008,8 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
             size += len(piece)
             if size > 4096:
                 return _REFUSE
-            pieces.append(piece)
-        return "".join(pieces)
+            regex_pieces.append(piece)
+        return "".join(regex_pieces)
     if method == "repeat":
         # Concrete String/int only; refuse abstract values before generic
         # TAINT_FREE propagation. A negative count throws, even on "".
@@ -4005,10 +4025,10 @@ def _fold_pure_call(node: Node, resolve_name, depth: int,
     if method == "replace":
         # Only the concrete String/CharSequence literal overload is modelled.
         # Refuse abstract values before generic TAINT_FREE propagation.
-        values = [receiver, *folded_args]
-        if any(type(value) is not str or len(value) > 4096 for value in values):
+        replace_values = [receiver, *folded_args]
+        if any(type(value) is not str or len(value) > 4096 for value in replace_values):
             return _REFUSE
-        units, target, replacement = [_utf16_units(value) for value in values]
+        units, target, replacement = [_utf16_units(value) for value in replace_values]
         if any(len(value) > 4096 for value in (units, target, replacement)):
             return _REFUSE
         # Java inserts an empty target between UTF-16 units. Nonempty
