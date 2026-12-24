@@ -3754,7 +3754,9 @@ def merge_into_index(project_dir: Path, run_dir: Path, *,
         # _row_provenance_ok) observe the same live key state — a key
         # that becomes usable between this sample and the row loop
         # never refuses an honest stamped row.
-        key_ok = journal_mac.key_usable()
+        # Tokenless merges do not strip tokens or need signing material.
+        # Sample only when the first exact admitted row carries a token.
+        key_ok = None
 
         stripped = 0
         upgraded = 0
@@ -3785,6 +3787,8 @@ def merge_into_index(project_dir: Path, run_dir: Path, *,
             # stripped token and a never-minted row both read False.
             incoming_verified = False
             if token:
+                if key_ok is None:
+                    key_ok = journal_mac.key_usable()
                 if not journal_mac.verify_row(row, token):
                     # A token is persisted ONLY with content it
                     # verifies over. The dataclass round-trip above is
