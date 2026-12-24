@@ -15,7 +15,7 @@ from core.audit.evidence_grade import (
     VALID_EVIDENCE_TOOLS,
     Confidence,
     EvidenceSource,
-    default_confidence,
+    _default_confidence,
     finding_confidence,
     format_evidence_chain,
     grade_evidence,
@@ -39,27 +39,27 @@ class TestEvidenceSource:
             EvidenceSource.CODEQL,
         ]
         for src in mechanical:
-            assert default_confidence(src) == Confidence.HIGH
+            assert _default_confidence(src) == Confidence.HIGH
 
     def test_llm_sources_are_low(self):
-        assert default_confidence(EvidenceSource.LLM_INFERRED) == Confidence.LOW
-        assert default_confidence(EvidenceSource.LLM_SPEC) == Confidence.LOW
+        assert _default_confidence(EvidenceSource.LLM_INFERRED) == Confidence.LOW
+        assert _default_confidence(EvidenceSource.LLM_SPEC) == Confidence.LOW
 
     def test_dynamic_sources_are_high(self):
-        assert default_confidence(EvidenceSource.DYNAMIC_SANITIZER) == Confidence.HIGH
-        assert default_confidence(EvidenceSource.DYNAMIC_FRIDA) == Confidence.HIGH
+        assert _default_confidence(EvidenceSource.DYNAMIC_SANITIZER) == Confidence.HIGH
+        assert _default_confidence(EvidenceSource.DYNAMIC_FRIDA) == Confidence.HIGH
 
     def test_dynamic_crash_is_medium(self):
-        assert default_confidence(EvidenceSource.DYNAMIC_CRASH) == Confidence.MEDIUM
+        assert _default_confidence(EvidenceSource.DYNAMIC_CRASH) == Confidence.MEDIUM
 
     def test_dark_verify_is_high(self):
-        assert default_confidence(EvidenceSource.DARK_VERIFY) == Confidence.HIGH
+        assert _default_confidence(EvidenceSource.DARK_VERIFY) == Confidence.HIGH
 
     def test_compilation_is_medium(self):
-        assert default_confidence(EvidenceSource.COMPILATION) == Confidence.MEDIUM
+        assert _default_confidence(EvidenceSource.COMPILATION) == Confidence.MEDIUM
 
     def test_corroborated_llm_is_medium(self):
-        assert default_confidence(EvidenceSource.LLM_CORROBORATED) == Confidence.MEDIUM
+        assert _default_confidence(EvidenceSource.LLM_CORROBORATED) == Confidence.MEDIUM
 
 
 class TestGradeEvidence:

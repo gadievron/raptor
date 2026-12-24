@@ -1458,7 +1458,7 @@ class GradedEvidence:
         return _CONFIDENCE_PRIORITY.get(self.confidence, 2)
 
 
-def default_confidence(source: EvidenceSource) -> Confidence:
+def _default_confidence(source: EvidenceSource) -> Confidence:
     """Return the default confidence for an evidence source."""
     return _SOURCE_CONFIDENCE.get(source, Confidence.LOW)
 
@@ -1471,7 +1471,7 @@ def grade_evidence(
     confidence_override: Confidence | None = None,
 ) -> GradedEvidence:
     """Create a graded evidence item."""
-    conf = confidence_override or default_confidence(source)
+    conf = confidence_override or _default_confidence(source)
     return GradedEvidence(
         source=source,
         confidence=conf,
