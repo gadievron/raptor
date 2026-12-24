@@ -33,7 +33,7 @@
     ".github/scripts/ruff_scope.py": "1600e56689b6d0ec5b1e0bb7891324a7f31f09d57828b880506ddfbc4e8dbbae",
     ".github/scripts/run_sandbox_wrapper_tests.py": "34297c3521d2e73e27de6fc1d7926b8e972fcdacfdf26cabd0ca6a991c19b9a8",
     ".github/scripts/sandbox_wrapper_scope.py": "32710a69b86a9b3497a3c2e822a70c7e961b788c4e0f5c23b122f4fb121025f2",
-    ".github/scripts/test_impact.py": "3f845abe7cf7196b99907d9ce45bebab4f48a4a522e141c48b7511f2b1843018",
+    ".github/scripts/test_impact.py": "6a00ce0bb772295603de201c9dbcc636e6f9f8832c1b6f5b771d77ed879ad3f5",
     ".github/scripts/tests/test_ast_census.py": "ad139b3ff37e7c8bc692d05b2ca4b2134232383743eaa28f67dbea87b8e25207",
     ".github/scripts/tests/test_check_canonical_json.py": "32063bf1594c28340697542e2cb12db9e6c925ee07354439c5a834f459d43961",
     ".github/scripts/tests/test_check_command_metadata.py": "42c1729a52932ba245306c10a02f53bbdd969b40d950f7a2dbeb385af2a9463d",
@@ -71,7 +71,7 @@
     ".github/tests/conftest.py": "247388ed6d899c74bffdfabc3e222611f559ba17d7d56ceeb69207813abcd85b",
     ".github/tests/test_aggregate_gate_diagnostics.py": "7005c94558895348f8d35d664fe64d269cd7d9ebd750e6f2d44334329205f142",
     ".github/tests/test_approval_surface_registry.py": "12a4b92ef434f4c11dd6741cbdd9f6bf4d53138bd789f79adedb218ad903b960",
-    ".github/tests/test_apt_history_window.py": "60649d0021ff8e21ba4a41b29ca572cd17eb8cc06609b74645dfcf6bb3d44b8c",
+    ".github/tests/test_apt_history_window.py": "fbbbc76c8e8459d393bb75382938172f3a0263eed4817c856f2e0980719a9f5f",
     ".github/tests/test_capture_container_evidence.py": "a8ede020682ca6d1a99b4442b37e4deeb7211a3ae1900b64b26a74764596fa25",
     ".github/tests/test_cargo_notice_inventory.py": "b21367088b2f25019cd222b1269e548450c714d9b5d1ac869df2d886165dbc15",
     ".github/tests/test_changed_files_step.py": "9609103062459e975c398d1efe80a8458a40dfb7088b040e5699e2faaf683666",
@@ -92,7 +92,7 @@
     ".github/tests/test_dead_public_exports.py": "ee71b07c0ea92300bfe49f66311d3d91b0098cb1299d7a3df6722c3d82d49812",
     ".github/tests/test_debian_cargo_notices.py": "5dab3738439adfa71a2ea89834408ebcd8bd164c273ecf80160f2c7f933c44b3",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
-    ".github/tests/test_duration_artifact_scope.py": "c483ce3ca4bb4619527980bdbb87b2d405b93d3f156029a96d9adfcd84e864e5",
+    ".github/tests/test_duration_artifact_scope.py": "ffb90019c4a64c8f3ff436627d32aade80a6cdec6737562f79d439a51b96d34a",
     ".github/tests/test_empty_selection_floors.py": "d19d453030fd1647b3c04470645704ea60b4f4f47deaa491c79b22ba0094d644",
     ".github/tests/test_fast_empty_selection.py": "13979fc7e99d3b308892fb71b60de1bb9f6603b039fc941700a390dbf96975a2",
     ".github/tests/test_image_retention.py": "4961e10a42dd2d34c9621a59a3b4b874382e08cbe94b43f6344c7ecf7cd1c286",
@@ -130,7 +130,7 @@
     ".github/tests/test_refresh_source_streaks.py": "3eba7bb09b6bf41f1d6348c688fbb5e9bde8c81ab38116d9b11775dfb131da23",
     ".github/tests/test_replay_workflow_inputs.py": "dc59bc7220c7aa66766ae7de163b76a272f6ead4b7f864cbecf6e506c2ee36f8",
     ".github/tests/test_report_sbom_licenses.py": "1115e11f4b2167094763e109dd3db9ba916ab3f76fcc69860825e28fde9c9240",
-    ".github/tests/test_reporting_command_census.py": "ea33e05f20703740c735bea7b978ea550e8f310c71ab0a87984dcf8ee5e9e749",
+    ".github/tests/test_reporting_command_census.py": "0bb0f06e84009ac4a875ce68d867bd9d1d03c886461df585294d161382ff65fc",
     ".github/tests/test_retry_macos_allocation.py": "4b086935a75cd15557a0ea29ba449255a361d40d467090c307837859c9d011c3",
     ".github/tests/test_review_carry_recon.py": "947aa3dc80f2db6c1cdc1182c43c11c7125a3090bd867f2bca6b2d5257603174",
     ".github/tests/test_review_partition_closure.py": "3ac5ee3d3fc8068482c11b341704eedbd520a53583640d49f60634b2aba446ae",
@@ -146,7 +146,7 @@
     ".github/tests/test_setup_venv_cache.py": "1e6f04fd0014e2a26112d01ba66cb8445dcaf2091c5a0552f8924d739fee31e2",
     ".github/tests/test_static_boundary_contracts.py": "c85fa61c51f66c2bd85e8d85b43f5c73eb7096b4577cc877ee8a579023d3882c",
     ".github/tests/test_symlink_hop_bound.py": "f031725cd5dfeb073b6885a1d53e079022c069571aeab4f4006f5df1fd6a99ff",
-    ".github/tests/test_test_impact.py": "9f4c348ab183f18789bb07a9ee607e44f576c0ad8c15be9d537941f5e9631591",
+    ".github/tests/test_test_impact.py": "d6b8b91b70e75b2e39ab69cbd24aa107469c1efcf462c0bc3855dea5157902f4",
     ".github/tests/test_test_scope.py": "bc8c0205cf1fc1f1e600a6dfac8926b29e2e27e900fa14db03332ccdf19f6db8",
     ".github/tests/test_tier_marker_selection.py": "ef0637331b8a1a377e3673b728ce8b502b9b1037ad255fdcd9c9dd3405d9d519",
     ".github/tests/test_tier_native_tooling.py": "f24fcd3af3ca09c24c50a2cea4445d65d25e78d7b5e3263e4c1a950facf893df",
@@ -158,7 +158,7 @@
     ".github/tests/test_wrapper_runner_environment.py": "0cb9551c097208d5e2bf9ff0a20b8a93d79985586607207c032ebd95b6499dc9",
     ".github/tests/test_wrapper_runner_parallelism.py": "58dad669bb326014914297cde0ad95765ec3ab5a3c16d8a0a14ed2bf511368d6",
     ".github/tests/test_wrapper_workflow_setup.py": "49e7bffa14ad0cfd9ef69077ca6a9acda59cf13ec00bb8f953c0e0f960a24e79",
-    ".github/tests/test_wsl_setup.py": "6e718180f93f3b5d607ad3c16694b7374b54c512335ae07858d100e9c20664d3",
+    ".github/tests/test_wsl_setup.py": "7139d5e5296e822e5f706e1d75b8f738183f0d79c619695bb1cb733ee19577c1",
     ".github/tests/test_wsl_staleness.py": "6c5a53494d0b1d3b63e089190dd444a763e45a5929c73e12a21f3860bd0d7095",
     "conftest.py": "97ae5650a43352585e17baed4ae30fa5dd6c34412af8ac5b5a5a282ed23457cd",
     "core/analysis/tests/test_binary_oracle.py": "7fd4f3b4776e8e24ba50423460b87b050df83855ca3ee1740628c402ce8ee1bc",
@@ -267,7 +267,7 @@
     "core/audit/tests/test_preprocessor_view.py": "7fb192e0b00b32be7eceab1d6c3aa9485805a149724f171af4cd6b795741509d",
     "core/audit/tests/test_probed_language_semgrep.py": "3c5e0dddb3c3f0c266289e3f38decdab44099e6b343913322df2098f3dcaa960",
     "core/audit/tests/test_processing_finalization_integration.py": "d001994e40b334b92cfb9adbc895b062d462d0c896141ce797f3d4f3c7769730",
-    "core/audit/tests/test_processing_finalization_negative_controls.py": "f3c61695e43287b9349ce2d8efe410bd0df80b170c4bac98fe29804386376728",
+    "core/audit/tests/test_processing_finalization_negative_controls.py": "2ffe03347e774a54e641217d0c2237a8fc1a1e6298664e9bb19a2554faa866d0",
     "core/audit/tests/test_processing_history_persistence.py": "ef760f7169480d1765a749b6982412c4311b93fe5f17489424c9be27e22ff59a",
     "core/audit/tests/test_processing_limitations.py": "0bcd63630200b6f12ef84acd1594d03dad47fe369117f8330fe8d697cf5695c7",
     "core/audit/tests/test_prose_never_clean.py": "e467a8514678182fe54ebe81a63148f53c9d4dda4f1791180c750739e6744314",
@@ -426,7 +426,7 @@
     "core/llm/dispatcher/tests/test_usage_scan_jail.py": "26db8592c57e9d80cd72fe1f9f0e290740e13a1992b7f717bfa36e62d8274164",
     "core/llm/model_brokers/tests/broker_fixtures.py": "a8526d67f5586faea2146c1290ed05a0b5344603338b1cec324f93b286352f05",
     "core/llm/model_brokers/tests/test_registry.py": "022b716ee16317c17ca41a7989d789cd28ab2234c25bc379a167617c587f61fa",
-    "core/llm/scorecard/tests/conftest.py": "d570edd0128440c26dd92f32b602a015ec6f5a5ce48691b50b07bf15cfc695b0",
+    "core/llm/scorecard/tests/conftest.py": "ba27f11ac5e5debd40dde46ab32f35719863122a71580a2d86bf5a68dbbb8145",
     "core/llm/scorecard/tests/test_cli.py": "cce74f183697c136e936689047e0d57b0252c0fb145f5a5413f68708d284a368",
     "core/llm/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/llm/tests/conftest.py": "e4cc140039f5e772c20e97e30d7330bc2c9e05e27de83a352f0ea7dc304f127e",
@@ -1402,7 +1402,9 @@
     "core/security/tests/test_record_platform_dispatch.py": "3f7a94a0ce5a486d230033823860df8f366b380795404d3853bc1d5a5e6267a5",
     "core/llm/tests/test_gemini_demand_import.py": "d028c140c84d37425afa5c828adeaa6e91d768c3edb603ed4be2ec8f9ad8722c",
     "core/llm/tests/test_scorecard_import_isolation.py": "d98c083c878aba6590a5a6b9e0e95180444961b73382a30ee0f4e9026483fb81",
-    ".github/tests/test_required_executed_collection_skip.py": "c7e732982158d041451a82e3a295050f18a96418f304de6151eae537403874bb"
+    ".github/tests/test_required_executed_collection_skip.py": "c7e732982158d041451a82e3a295050f18a96418f304de6151eae537403874bb",
+    ".github/scripts/check_console_chokepoint.py": "29d7216fec980b5ff1aa76510288c3054cb86474153f583a9b352e74e5f11a75",
+    ".github/scripts/tests/test_console_gate_source.py": "6846408ee643a90bd767815c9a4340fa2632a636132d5c213ba5bc4afe6c84d0"
   },
   "sites": [
     {
@@ -54172,6 +54174,62 @@
       "count": 1,
       "contract": "owned-in-process",
       "purpose": "Owned source-loaded stdlib CI gate definitions; synthetic JUnit and empty temporary public test files only. No declared witness/compiler/ASAN/native modules or bodies imported or executed; no process launch."
+    },
+    {
+      "path": ".github/scripts/check_console_chokepoint.py",
+      "scope": "main",
+      "signature": "95443c9e920e620209a540514a82d7cb7c698d2826d4b3cb81006b61a4971705",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load only the installed core/logging/console_audit.py via runpy using the checker root, independently of the audited --root. The genuine detector performs read-only Git/source inspection; no application package bootstrap or sys.path mutation."
+    },
+    {
+      "path": ".github/scripts/check_console_chokepoint.py",
+      "scope": "",
+      "signature": "612de6187c097f49a7c6002bfa6b205845dac081e9c3dc6b160fd9a6f584c826",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "Guarded __main__ calls the exact local console closure main. It loads the fixed installed detector and reports tracked-source offences; no provider/backend, privilege or standalone isolation authority."
+    },
+    {
+      "path": ".github/scripts/tests/test_console_gate_source.py",
+      "scope": "test_console_gate_preserves_import_state_and_uses_installed_helper.genuine_namespace",
+      "signature": "f86075370b01319566cfe894db802334f87bcc15255238597246d9b40b3872c4",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Execute the fixed installed console_audit.py in a fresh runpy namespace, retaining actual detector functions and source origins. Only its local subprocess transport is replaced by the owned Git-response seam; no audited target package executes and no kernel/native authority is claimed."
+    },
+    {
+      "path": ".github/scripts/tests/test_console_gate_source.py",
+      "scope": "test_console_gate_preserves_import_state_and_uses_installed_helper",
+      "signature": "17738dab3d6dc14d88776054512de0307b04a94d1b91fc896c1e645cde8bf97b",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Execute only the fixed installed console checker in an unpublished private module object with an import facade. Preserve exact original exception identities and caller sys.path/argv; audited fixture source remains inert."
+    },
+    {
+      "path": ".github/scripts/tests/test_console_gate_source.py",
+      "scope": "test_console_gate_preserves_import_state_and_uses_installed_helper",
+      "signature": "96223f60e33bcb60cff0a94840334a0e10b42c56c8e7cf713149ec42df553b1c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Obtain the genuine installed detector namespace through the reviewed local helper before invoking the checker. The test owns only Git-response and import-observation seams; no process/native grant or fake eligibility."
+    },
+    {
+      "path": ".github/scripts/tests/test_console_gate_source.py",
+      "scope": "test_console_gate_preserves_import_state_and_uses_installed_helper.installed_source",
+      "signature": "96223f60e33bcb60cff0a94840334a0e10b42c56c8e7cf713149ec42df553b1c",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "The private runpy facade checks its path equals the installed detector, propagates original load failures, and calls the reviewed genuine_namespace helper. No global runpy, import-state or process eligibility replacement."
+    },
+    {
+      "path": ".github/tests/test_duration_artifact_scope.py",
+      "scope": "",
+      "signature": "5e284d4cc91989eaeddd288fdbd4d125db8c7464c1d42334d27f0bf2158ab789",
+      "count": 1,
+      "contract": "owned-in-process",
+      "purpose": "Load the fixed installed .github/scripts/ci_workflow_yaml.py into a private module object to inspect the original workflow mapping. No application import, subprocess or runtime authority is supplied by this source loader."
     }
   ],
   "shell_routers": {
