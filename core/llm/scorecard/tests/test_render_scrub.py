@@ -262,20 +262,20 @@ class TestJsonLanesAsciiEncoded:
         assert json.loads(out)["cells_total"] >= 1
 
     def test_recommend_json(self, hostile_sidecar):
-        from core.llm.scorecard.cli import cmd_recommend
-        out = self._run(cmd_recommend, self._args(
+        from core.llm.scorecard.cli import _cmd_recommend
+        out = self._run(_cmd_recommend, self._args(
             hostile_sidecar, decision_class=self.C1_DC))
         assert json.loads(out)["decision_class"] == self.C1_DC
 
     def test_chain_closure_json(self, hostile_sidecar):
-        from core.llm.scorecard.cli import cmd_chain_closure
-        out = self._run(cmd_chain_closure, self._args(hostile_sidecar))
+        from core.llm.scorecard.cli import _cmd_chain_closure
+        out = self._run(_cmd_chain_closure, self._args(hostile_sidecar))
         parsed = json.loads(out)
         assert parsed["candidates"]
 
     def test_chain_closure_no_data_json(self, hostile_sidecar):
-        from core.llm.scorecard.cli import cmd_chain_closure
-        out = self._run(cmd_chain_closure, self._args(
+        from core.llm.scorecard.cli import _cmd_chain_closure
+        out = self._run(_cmd_chain_closure, self._args(
             hostile_sidecar, cwe="cwe-\x9b6n121"))
         parsed = json.loads(out)
         assert parsed["candidates"] == []
@@ -353,13 +353,13 @@ class TestHumanLanesModelNamesScrubbed:
         self._run(cmd_summary, self._args(self._sidecar(tmp_path, "dc")))
 
     def test_recommend_human(self, tmp_path):
-        from core.llm.scorecard.cli import cmd_recommend
-        self._run(cmd_recommend, self._args(
+        from core.llm.scorecard.cli import _cmd_recommend
+        self._run(_cmd_recommend, self._args(
             self._sidecar(tmp_path, "dc"), decision_class="dc"))
 
     def test_chain_closure_human(self, tmp_path):
-        from core.llm.scorecard.cli import cmd_chain_closure
-        self._run(cmd_chain_closure, self._args(
+        from core.llm.scorecard.cli import _cmd_chain_closure
+        self._run(_cmd_chain_closure, self._args(
             self._sidecar(tmp_path, "exploit_chain_closure")))
 
 

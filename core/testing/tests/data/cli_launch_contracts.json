@@ -427,7 +427,7 @@
     "core/llm/model_brokers/tests/broker_fixtures.py": "a8526d67f5586faea2146c1290ed05a0b5344603338b1cec324f93b286352f05",
     "core/llm/model_brokers/tests/test_registry.py": "022b716ee16317c17ca41a7989d789cd28ab2234c25bc379a167617c587f61fa",
     "core/llm/scorecard/tests/conftest.py": "ba27f11ac5e5debd40dde46ab32f35719863122a71580a2d86bf5a68dbbb8145",
-    "core/llm/scorecard/tests/test_cli.py": "cce74f183697c136e936689047e0d57b0252c0fb145f5a5413f68708d284a368",
+    "core/llm/scorecard/tests/test_cli.py": "3ff5db02f14c4b72783ab28dbf79f4e6688556c8e388c926f6d45b1cef17be43",
     "core/llm/tests/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "core/llm/tests/conftest.py": "e4cc140039f5e772c20e97e30d7330bc2c9e05e27de83a352f0ea7dc304f127e",
     "core/llm/tests/test_ask_isolation.py": "4c211dd19db2cf952d60b858e35e968c41b028233a38af1787a22990ab5c747a",
