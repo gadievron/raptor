@@ -66,6 +66,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from collections import deque
 from collections.abc import Iterable
+from typing import Literal as _Literal
 
 
 # Sentinel name for the synthetic module entry. Chosen to be
@@ -2358,21 +2359,25 @@ def _comprehension_shadowed_calls(tree: ast.AST) -> set[int]:
     """
     bound: dict[str, int] = {}
     blocked: set[int] = set()
-    pending = [("visit", tree)]
+    pending: list[
+        tuple[_Literal["visit"], ast.AST]
+        | tuple[_Literal["enter"], set[str]]
+        | tuple[_Literal["leave"], set[str]]
+    ] = [("visit", tree)]
     while pending:
-        action, item = pending.pop()
-        if action == "enter":
-            for name in item:
+        entry = pending.pop()
+        if entry[0] == "enter":
+            for name in entry[1]:
                 bound[name] = bound.get(name, 0) + 1
             continue
-        if action == "leave":
-            for name in item:
+        if entry[0] == "leave":
+            for name in entry[1]:
                 if bound[name] == 1:
                     del bound[name]
                 else:
                     bound[name] -= 1
             continue
-        node = item
+        node = entry[1]
         if isinstance(node, ast.Call) and bound:
             chain = _attribute_chain(node.func)
             if chain is not None and chain[0] in bound:
