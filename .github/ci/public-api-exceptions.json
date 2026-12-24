@@ -1,0 +1,366 @@
+{
+  "authority": [
+    {
+      "kind": "exact_user_approval",
+      "question": "core.reporting.renderers.register_renderer is documented as the public renderer-extension API. Do you explicitly approve retaining this exact API as an exception to the zero-unapproved target?",
+      "answer": "Approve this exact API exception",
+      "question_item": "[\"request_user_input_async\",\"call_bb5ed1d840934af5b6bc3f4c9201e953\",0]"
+    },
+    {
+      "kind": "standing_user_approval",
+      "exact_text": "annything that is explicitly documented as a public API is hereby approved as an exception"
+    }
+  ],
+  "approved": [
+    {
+      "qualified_name": "core/reporting/renderers.py:register_renderer",
+      "import_name": "core.reporting.renderers.register_renderer",
+      "documentation_path": "docs/reporting.md",
+      "documentation_line": 56,
+      "scope": "Documented renderer extension registration API, preserved unchanged",
+      "documentation_sha256": "289ae8a47823258808314548a7214dfd16ac55f5f7245d9dfefc923dd2e0f316",
+      "current_module_sha256": "85b4053b6e50cc29ee9e55483b508b88a06795697c31787a31c51e68579a6b1a",
+      "evidence_quote": "register_renderer(Renderer(...))",
+      "approval_basis": "Exact user approval plus standing explicitly-documented-public-API approval"
+    },
+    {
+      "qualified_name": "core/audit/block_sibling_analysis.py:format_block_sibling_findings_for_prompt",
+      "import_name": "core.audit.block_sibling_analysis.format_block_sibling_findings_for_prompt",
+      "current_module_sha256": "6fbb5a5e138c79cd7b60a8d2b9369902273e77f79176c84fc48979ec7192914c",
+      "documentation_path": "core/audit/block_sibling_analysis.py",
+      "documentation_line": 522,
+      "documentation_sha256": "6fbb5a5e138c79cd7b60a8d2b9369902273e77f79176c84fc48979ec7192914c",
+      "evidence_quote": "# Public API",
+      "exact_symbol_declaration_line": 553,
+      "symbol_declaration_quote": "def format_block_sibling_findings_for_prompt(",
+      "why_explicitly_public": "The current module explicitly labels this source section Public API; this exact public function is declared inside that section, with no intervening API-section boundary. This evidence uses the explicit section label, not the descriptive function docstring, __all__, or KNOWN_DEAD.",
+      "approval_basis": "Standing user approval: annything that is explicitly documented as a public API is hereby approved as an exception",
+      "candidate_provenance": {
+        "existing_map": "/tmp/ci9-dead-api-zero-undocumented-20261224-v1/INVENTORY.json",
+        "existing_qualified_name": "core/audit/block_sibling_analysis.py:format_block_sibling_findings_for_prompt"
+      },
+      "preservation": "Keep this documented public function unchanged. No source or authority-register edit performed."
+    },
+    {
+      "qualified_name": "core/audit/callsite_consistency.py:format_callsite_deviations_for_prompt",
+      "import_name": "core.audit.callsite_consistency.format_callsite_deviations_for_prompt",
+      "current_module_sha256": "73ad3b12602aa66e6605f55683cf1184742eca35a299405aaf263f4a042e2799",
+      "documentation_path": "core/audit/callsite_consistency.py",
+      "documentation_line": 1443,
+      "documentation_sha256": "73ad3b12602aa66e6605f55683cf1184742eca35a299405aaf263f4a042e2799",
+      "evidence_quote": "# Public API",
+      "exact_symbol_declaration_line": 1590,
+      "symbol_declaration_quote": "def format_callsite_deviations_for_prompt(",
+      "why_explicitly_public": "The current module explicitly labels this source section Public API; this exact public function is declared inside that section, with no intervening API-section boundary. This evidence uses the explicit section label, not the descriptive function docstring, __all__, or KNOWN_DEAD.",
+      "approval_basis": "Standing user approval: annything that is explicitly documented as a public API is hereby approved as an exception",
+      "candidate_provenance": {
+        "existing_map": "/tmp/ci9-dead-api-zero-undocumented-20261224-v1/INVENTORY.json",
+        "existing_qualified_name": "core/audit/callsite_consistency.py:format_callsite_deviations_for_prompt"
+      },
+      "preservation": "Keep this documented public function unchanged. No source or authority-register edit performed."
+    },
+    {
+      "qualified_name": "core/audit/framework_model.py:format_framework_context",
+      "import_name": "core.audit.framework_model.format_framework_context",
+      "current_module_sha256": "af00eb89421d5123d650aaadd8340db2a03a2b2e3f80ca4828f905dd182666ef",
+      "documentation_path": "core/audit/framework_model.py",
+      "documentation_line": 398,
+      "documentation_sha256": "af00eb89421d5123d650aaadd8340db2a03a2b2e3f80ca4828f905dd182666ef",
+      "evidence_quote": "# Public API",
+      "exact_symbol_declaration_line": 436,
+      "symbol_declaration_quote": "def format_framework_context(guarantees: Sequence[FrameworkGuarantee]) -> str:",
+      "why_explicitly_public": "The current module explicitly labels this source section Public API; this exact public function is declared inside that section, with no intervening API-section boundary. This evidence uses the explicit section label, not the descriptive function docstring, __all__, or KNOWN_DEAD.",
+      "approval_basis": "Standing user approval: annything that is explicitly documented as a public API is hereby approved as an exception",
+      "candidate_provenance": {
+        "existing_map": "/tmp/ci9-dead-api-zero-undocumented-20261224-v1/INVENTORY.json",
+        "existing_qualified_name": "core/audit/framework_model.py:format_framework_context"
+      },
+      "preservation": "Keep this documented public function unchanged. No source or authority-register edit performed."
+    },
+    {
+      "qualified_name": "core/audit/git_oracle.py:corroborate_finding",
+      "import_name": "core.audit.git_oracle.corroborate_finding",
+      "current_module_sha256": "80cf970f6f604d5c8b0ed9516a986da030e11db8edba51a636698e807dfd938f",
+      "documentation_path": "core/audit/git_oracle.py",
+      "documentation_line": 335,
+      "documentation_sha256": "80cf970f6f604d5c8b0ed9516a986da030e11db8edba51a636698e807dfd938f",
+      "evidence_quote": "# Public API",
+      "exact_symbol_declaration_line": 348,
+      "symbol_declaration_quote": "def corroborate_finding(",
+      "why_explicitly_public": "The current module explicitly labels this source section Public API; this exact public function is declared inside that section, with no intervening API-section boundary. This evidence uses the explicit section label, not the descriptive function docstring, __all__, or KNOWN_DEAD.",
+      "approval_basis": "Standing user approval: annything that is explicitly documented as a public API is hereby approved as an exception",
+      "candidate_provenance": {
+        "existing_map": "/tmp/ci9-dead-api-zero-undocumented-20261224-v1/INVENTORY.json",
+        "existing_qualified_name": "core/audit/git_oracle.py:corroborate_finding"
+      },
+      "preservation": "Keep this documented public function unchanged. No source or authority-register edit performed."
+    },
+    {
+      "qualified_name": "core/audit/preprocessor_view.py:expand_function",
+      "import_name": "core.audit.preprocessor_view.expand_function",
+      "current_module_sha256": "8e4b54eae7836a8b545208a35e4ee429c986e47bab6d259defd2b66737296a4f",
+      "documentation_path": "core/audit/preprocessor_view.py",
+      "documentation_line": 633,
+      "documentation_sha256": "8e4b54eae7836a8b545208a35e4ee429c986e47bab6d259defd2b66737296a4f",
+      "evidence_quote": "# Public API (b): one function's expanded range",
+      "exact_symbol_declaration_line": 637,
+      "symbol_declaration_quote": "def expand_function(",
+      "why_explicitly_public": "The current module explicitly labels this source section Public API; this exact public function is declared inside that section, with no intervening API-section boundary. This evidence uses the explicit section label, not the descriptive function docstring, __all__, or KNOWN_DEAD.",
+      "approval_basis": "Standing user approval: annything that is explicitly documented as a public API is hereby approved as an exception",
+      "candidate_provenance": {
+        "existing_map": "/tmp/ci9-dead-api-zero-undocumented-20261224-v1/INVENTORY.json",
+        "existing_qualified_name": "core/audit/preprocessor_view.py:expand_function"
+      },
+      "preservation": "Keep this documented public function unchanged. No source or authority-register edit performed."
+    },
+    {
+      "qualified_name": "core/audit/preprocessor_view.py:recover_macro_defined_functions",
+      "import_name": "core.audit.preprocessor_view.recover_macro_defined_functions",
+      "current_module_sha256": "8e4b54eae7836a8b545208a35e4ee429c986e47bab6d259defd2b66737296a4f",
+      "documentation_path": "core/audit/preprocessor_view.py",
+      "documentation_line": 692,
+      "documentation_sha256": "8e4b54eae7836a8b545208a35e4ee429c986e47bab6d259defd2b66737296a4f",
+      "evidence_quote": "# Public API (c): macro-defined function recovery",
+      "exact_symbol_declaration_line": 714,
+      "symbol_declaration_quote": "def recover_macro_defined_functions(",
+      "why_explicitly_public": "The current module explicitly labels this source section Public API; this exact public function is declared inside that section, with no intervening API-section boundary. This evidence uses the explicit section label, not the descriptive function docstring, __all__, or KNOWN_DEAD.",
+      "approval_basis": "Standing user approval: annything that is explicitly documented as a public API is hereby approved as an exception",
+      "candidate_provenance": {
+        "existing_map": "/tmp/ci9-dead-api-zero-undocumented-20261224-v1/INVENTORY.json",
+        "existing_qualified_name": "core/audit/preprocessor_view.py:recover_macro_defined_functions"
+      },
+      "preservation": "Keep this documented public function unchanged. No source or authority-register edit performed."
+    },
+    {
+      "qualified_name": "core/audit/transform_sequence.py:extract_transform_sequences",
+      "import_name": "core.audit.transform_sequence.extract_transform_sequences",
+      "current_module_sha256": "be191c75d4b328ff25fc4dd62ba3cdba08b4b03472244e2e2424e5f33011bbcf",
+      "documentation_path": "core/audit/transform_sequence.py",
+      "documentation_line": 801,
+      "documentation_sha256": "be191c75d4b328ff25fc4dd62ba3cdba08b4b03472244e2e2424e5f33011bbcf",
+      "evidence_quote": "# Public API",
+      "exact_symbol_declaration_line": 804,
+      "symbol_declaration_quote": "def extract_transform_sequences(",
+      "why_explicitly_public": "The current module explicitly labels this source section Public API; this exact public function is declared inside that section, with no intervening API-section boundary. This evidence uses the explicit section label, not the descriptive function docstring, __all__, or KNOWN_DEAD.",
+      "approval_basis": "Standing user approval: annything that is explicitly documented as a public API is hereby approved as an exception",
+      "candidate_provenance": {
+        "existing_map": "/tmp/ci9-dead-api-zero-undocumented-20261224-v1/INVENTORY.json",
+        "existing_qualified_name": "core/audit/transform_sequence.py:extract_transform_sequences"
+      },
+      "preservation": "Keep this documented public function unchanged. No source or authority-register edit performed."
+    },
+    {
+      "qualified_name": "core/audit/transform_sequence.py:format_transform_sequences_for_prompt",
+      "import_name": "core.audit.transform_sequence.format_transform_sequences_for_prompt",
+      "current_module_sha256": "be191c75d4b328ff25fc4dd62ba3cdba08b4b03472244e2e2424e5f33011bbcf",
+      "documentation_path": "core/audit/transform_sequence.py",
+      "documentation_line": 801,
+      "documentation_sha256": "be191c75d4b328ff25fc4dd62ba3cdba08b4b03472244e2e2424e5f33011bbcf",
+      "evidence_quote": "# Public API",
+      "exact_symbol_declaration_line": 1000,
+      "symbol_declaration_quote": "def format_transform_sequences_for_prompt(",
+      "why_explicitly_public": "The current module explicitly labels this source section Public API; this exact public function is declared inside that section, with no intervening API-section boundary. This evidence uses the explicit section label, not the descriptive function docstring, __all__, or KNOWN_DEAD.",
+      "approval_basis": "Standing user approval: annything that is explicitly documented as a public API is hereby approved as an exception",
+      "candidate_provenance": {
+        "existing_map": "/tmp/ci9-dead-api-zero-undocumented-20261224-v1/INVENTORY.json",
+        "existing_qualified_name": "core/audit/transform_sequence.py:format_transform_sequences_for_prompt"
+      },
+      "preservation": "Keep this documented public function unchanged. No source or authority-register edit performed."
+    },
+    {
+      "qualified_name": "core/analysis/cfg_builder.py:build_cpp_callgraph",
+      "import_name": "core.analysis.cfg_builder.build_cpp_callgraph",
+      "documentation_path": "core/analysis/cfg_builder.py",
+      "documentation_line": 1482,
+      "exact_symbol_membership_line": 1494,
+      "evidence_quote": "# Public surface",
+      "symbol_membership_quote": "\"build_cpp_callgraph\",",
+      "documentation_sha256": "32ab13b702115c269db69511b8c4aea2465e65f7ba4b95ac8a68911e472f7766",
+      "current_module_sha256": "32ab13b702115c269db69511b8c4aea2465e65f7ba4b95ac8a68911e472f7766",
+      "approval_basis": "Standing user explicitly-documented-public-API approval; precise public-surface label and exact named member, not __all__ alone.",
+      "evidence_artifact": "out/fleet-parallel-delivery-20261224/api_zero/http_json-DOCUMENTED-PUBLIC-EVIDENCE.json"
+    },
+    {
+      "qualified_name": "core/evidence/__init__.py:strongest_evidence_tier",
+      "import_name": "core.evidence.strongest_evidence_tier",
+      "documentation_path": "core/evidence/__init__.py",
+      "documentation_line": 1078,
+      "exact_symbol_membership_line": 1095,
+      "evidence_quote": "# Public API",
+      "symbol_membership_quote": "\"strongest_evidence_tier\",",
+      "documentation_sha256": "2b922be50b2da59f89a9ca2cd873851146248e7232b44e5d9ca1dcedd3dfb545",
+      "current_module_sha256": "2b922be50b2da59f89a9ca2cd873851146248e7232b44e5d9ca1dcedd3dfb545",
+      "approval_basis": "Standing user explicitly-documented-public-API approval; precise public-surface label and exact named member, not __all__ alone.",
+      "evidence_artifact": "out/fleet-parallel-delivery-20261224/api_zero/http_json-DOCUMENTED-PUBLIC-EVIDENCE.json"
+    },
+    {
+      "qualified_name": "core/inventory/__init__.py:get_items",
+      "import_name": "core.inventory.get_items",
+      "documentation_path": "core/inventory/__init__.py",
+      "documentation_line": 75,
+      "exact_symbol_membership_line": 74,
+      "evidence_quote": "# below \u2014 included here because they're part of the public surface too.",
+      "symbol_membership_quote": "# `update_checklist` / `get_items` are module-level functions defined",
+      "documentation_sha256": "b2b0f10a5ee0b0b0f4ffd9a18ec789d351a7d68b4ce7426060b596a9028e1123",
+      "current_module_sha256": "b2b0f10a5ee0b0b0f4ffd9a18ec789d351a7d68b4ce7426060b596a9028e1123",
+      "approval_basis": "Standing user explicitly-documented-public-API approval; precise public-surface label and exact named member, not __all__ alone.",
+      "evidence_artifact": "out/fleet-parallel-delivery-20261224/api_zero/http_json-DOCUMENTED-PUBLIC-EVIDENCE.json"
+    },
+    {
+      "qualified_name": "core/audit/corpus/channels.py:load_channel_labels",
+      "import_name": "core.audit.corpus.channels.load_channel_labels",
+      "module_sha256": "78f7d4d2ec3f417f1f145f866b7660928279f0303e33464d0334aab220111196",
+      "definition_line": 87,
+      "documentation_path": "core/audit/corpus/README.md",
+      "documentation_line": 501,
+      "documentation_end_line": 503,
+      "documentation_sha256": "300488c59bd65a89015a4c2be3b53b3979d0466b5d745da26d4bebc4e7ef7ac7",
+      "evidence_quote": "- `core.audit.corpus.channels.load_channel_labels(\"<channel>\")` \u2014\n  programmatic load (fails closed on a missing channel dir, listing\n  the available ones);",
+      "basis": "Current corpus README Consumption section documents supported programmatic API usage for this exact channel-loader/grouping function. Parent task explicitly accepts supported external API usage as documentation proof. Descriptive function docstrings or mere __all__ membership are not the approval basis.",
+      "preservation": "Exact function name/signature and externally documented call stay unchanged; internal listing/path helper calls only migrate.",
+      "approval_basis": "Direct user approval for explicitly documented public APIs; README supported programmatic consumer API usage."
+    },
+    {
+      "qualified_name": "core/audit/corpus/channels.py:group_labels_by_channel",
+      "import_name": "core.audit.corpus.channels.group_labels_by_channel",
+      "module_sha256": "78f7d4d2ec3f417f1f145f866b7660928279f0303e33464d0334aab220111196",
+      "definition_line": 126,
+      "documentation_path": "core/audit/corpus/README.md",
+      "documentation_line": 507,
+      "documentation_end_line": 509,
+      "documentation_sha256": "300488c59bd65a89015a4c2be3b53b3979d0466b5d745da26d4bebc4e7ef7ac7",
+      "evidence_quote": "- `group_labels_by_channel(...)` \u2014 field-based grouping of an\n  already-loaded mixed set (`\"\"` is the unchanneled bucket, never\n  defaulted into a named channel).",
+      "basis": "Current corpus README Consumption section documents supported programmatic API usage for this exact channel-loader/grouping function. Parent task explicitly accepts supported external API usage as documentation proof. Descriptive function docstrings or mere __all__ membership are not the approval basis.",
+      "preservation": "Exact function name/signature and externally documented call stay unchanged; internal listing/path helper calls only migrate.",
+      "approval_basis": "Direct user approval for explicitly documented public APIs; README supported programmatic consumer API usage."
+    },
+    {
+      "qualified_name": "core/llm/prompt_budget.py:fit_to_budget",
+      "import_name": "core.llm.prompt_budget.fit_to_budget",
+      "documentation_path": "core/llm/prompt_budget.py",
+      "documentation_line": 12,
+      "usage_call_line": 20,
+      "evidence_quote": "from core.llm.prompt_budget import PromptSection, fit_to_budget; kept, shed = fit_to_budget(sections, budget_tokens=60_000)",
+      "documentation_sha256": "306aa977d395f2d19123f3c8c9c4685b7470d94d7b1790da9484a356e79c05ba",
+      "current_module_sha256": "306aa977d395f2d19123f3c8c9c4685b7470d94d7b1790da9484a356e79c05ba",
+      "approval_basis": "Direct user documented-public-API approval applied to explicit supported module import+usage interface. Source says reusable across any prompt-assembly site, no internal-only restriction. Supersedes earlier pending interpretation; no source change."
+    },
+    {
+      "qualified_name": "core/analysis/reach_audit.py:audit_corpus",
+      "import_name": "core.analysis.reach_audit.audit_corpus",
+      "current_module_sha256": "a59177fe0acd3e171f40e00d0059e5ff2574bcf49ac19385b728b91f73a30aa4",
+      "exact_symbol_declaration_line": 495,
+      "documentation_path": "core/inventory/REACH_CORPUS.md",
+      "documentation_sha256": "619326d4dbbf8c273f4e5e4bda06c5c87c1b373467e08717d7812d2e968b9bc8",
+      "documentation_line": 3,
+      "usage_line": 33,
+      "evidence_quote": "The reachability audit harness (`core/analysis/reach_audit.py`, `audit_corpus`) measures classification accuracy against a labelled tree.",
+      "usage_quote": "assert `audit_corpus(...).false_suppress == 0`.",
+      "additional_documentation_path": "core/analysis/reach_audit.py",
+      "additional_documentation_line": 16,
+      "additional_evidence_quote": "synthetic corpus) and, off-repo, by whatever labelled trees the operator\npoints it at.",
+      "why_qualifies": "Documentation names this exact programmatic entrypoint and instructs operator-supplied/off-repository corpus use. Coordinator explicitly confirmed that this supported external API usage is covered by the standing user documented-public-API approval.",
+      "preservation": "Exact producer/helper bytes unchanged; no caller changes.",
+      "candidate_provenance": "Existing701legacy/810expanded candidate index only.",
+      "approval_basis": "Direct user documented-public-API approval; exact fixed-main shipped supported API usage evidence.",
+      "evidence_artifact": "/tmp/bc-api-cohort4-logging_reporting-current-v1/PUBLIC-DOCUMENTATION-EVIDENCE.json"
+    },
+    {
+      "qualified_name": "core/orchestration/joern_hunt.py:find_sink_callsites",
+      "module_sha256": "fb2b64c00e6389a5c02cd87d76bc2ee4432f572e88ad233cd7fd4b6d51143731",
+      "definition_line": 97,
+      "documentation_path": ".claude/skills/code-understanding/hunt.md",
+      "documentation_line": 53,
+      "documentation_sha256": "f52f0d0393fd8d82a73bbb270a920f841f648f2bbe8bdc7d3c5fa88e30d0edae",
+      "evidence_quote": "  cache), also call `core.orchestration.joern_hunt.find_sink_callsites()`",
+      "basis": "Current shipped documentation explicitly prescribes supported usage of this exact importable entry point. The module Usage import/call example is explicit supported API documentation, rather than an ordinary descriptive function docstring.",
+      "preservation": "Exact existing definition and documentation unchanged; no goal-selection implementation work.",
+      "approval_basis": "Direct user documented-public-API approval; exact fixed-main shipped supported API usage evidence.",
+      "evidence_artifact": "/tmp/bc-api-cohort4-artifacts_env-current-v1/DOCUMENTED-PUBLIC-EVIDENCE.json"
+    },
+    {
+      "qualified_name": "core/orchestration/joern_hunt.py:classify_taint_batch",
+      "module_sha256": "fb2b64c00e6389a5c02cd87d76bc2ee4432f572e88ad233cd7fd4b6d51143731",
+      "definition_line": 221,
+      "documentation_path": ".claude/skills/code-understanding/hunt.md",
+      "documentation_line": 69,
+      "documentation_sha256": "f52f0d0393fd8d82a73bbb270a920f841f648f2bbe8bdc7d3c5fa88e30d0edae",
+      "evidence_quote": "  `core.orchestration.joern_hunt.classify_taint_batch()` to mechanically",
+      "basis": "Current shipped documentation explicitly prescribes supported usage of this exact importable entry point. The module Usage import/call example is explicit supported API documentation, rather than an ordinary descriptive function docstring.",
+      "preservation": "Exact existing definition and documentation unchanged; no goal-selection implementation work.",
+      "approval_basis": "Direct user documented-public-API approval; exact fixed-main shipped supported API usage evidence.",
+      "evidence_artifact": "/tmp/bc-api-cohort4-artifacts_env-current-v1/DOCUMENTED-PUBLIC-EVIDENCE.json"
+    },
+    {
+      "qualified_name": "core/orchestration/joern_trace.py:enrich_trace_with_joern",
+      "module_sha256": "5c2da7cd0d004a9feea22d5ef96ee923296bbf447b8a50632f297c891059ee82",
+      "definition_line": 109,
+      "documentation_path": ".claude/skills/code-understanding/trace.md",
+      "documentation_line": 86,
+      "documentation_sha256": "c7541f7fafd4b2409475b8ce8c922898b82c467405707f0ba93b82b695811544",
+      "evidence_quote": "analysis. Uses `core.orchestration.joern_trace.enrich_trace_with_joern`.",
+      "basis": "Current shipped documentation explicitly prescribes supported usage of this exact importable entry point. The module Usage import/call example is explicit supported API documentation, rather than an ordinary descriptive function docstring.",
+      "preservation": "Exact existing definition and documentation unchanged; no goal-selection implementation work.",
+      "approval_basis": "Direct user documented-public-API approval; exact fixed-main shipped supported API usage evidence.",
+      "evidence_artifact": "/tmp/bc-api-cohort4-artifacts_env-current-v1/DOCUMENTED-PUBLIC-EVIDENCE.json"
+    },
+    {
+      "qualified_name": "core/orchestration/validate_joern.py:enrich_attack_surface_with_taint",
+      "module_sha256": "1a53d08fe8c3230b7c33bffb122d3f09290020bd8b1c003dd5331dc8203d089d",
+      "definition_line": 283,
+      "documentation_path": ".claude/skills/exploitability-validation/stage-b-process.md",
+      "documentation_line": 64,
+      "documentation_sha256": "92afdda448ce71906466914e688862d308bcfd202e0f14e9328b055fa7bc6cc2",
+      "evidence_quote": "**Joern taint enrichment (optional):** If a CPG is available (from MAP-5h or built into `$OUTPUT_DIR/joern-cpg/`), use `core.orchestration.validate_joern.enrich_attack_surface_with_taint()` to mechanically confirm source-to-sink flows before LLM reasoning begins. Pass `iris_dir=Path(\"$OUTPUT_DIR\")` so promoted IRIS taint specs (project-specific sources/sinks from the persistent per-project store) join the surface, provenance-marked `iris`. For individual findings during [B-3.1], `confirm_finding_flow()` provides full CPG-derived path traces that satisfy GATE-6 (PROOF). When `confirmed: true`, the proximity floor is 2 (flow confirmed, mitigations unknown).",
+      "basis": "Current shipped documentation explicitly prescribes supported usage of this exact importable entry point. The module Usage import/call example is explicit supported API documentation, rather than an ordinary descriptive function docstring.",
+      "preservation": "Exact existing definition and documentation unchanged; no goal-selection implementation work.",
+      "approval_basis": "Direct user documented-public-API approval; exact fixed-main shipped supported API usage evidence.",
+      "evidence_artifact": "/tmp/bc-api-cohort4-artifacts_env-current-v1/DOCUMENTED-PUBLIC-EVIDENCE.json"
+    },
+    {
+      "qualified_name": "core/orchestration/validate_joern.py:confirm_finding_flow",
+      "module_sha256": "1a53d08fe8c3230b7c33bffb122d3f09290020bd8b1c003dd5331dc8203d089d",
+      "definition_line": 433,
+      "documentation_path": ".claude/skills/exploitability-validation/stage-b-process.md",
+      "documentation_line": 64,
+      "documentation_sha256": "92afdda448ce71906466914e688862d308bcfd202e0f14e9328b055fa7bc6cc2",
+      "evidence_quote": "**Joern taint enrichment (optional):** If a CPG is available (from MAP-5h or built into `$OUTPUT_DIR/joern-cpg/`), use `core.orchestration.validate_joern.enrich_attack_surface_with_taint()` to mechanically confirm source-to-sink flows before LLM reasoning begins. Pass `iris_dir=Path(\"$OUTPUT_DIR\")` so promoted IRIS taint specs (project-specific sources/sinks from the persistent per-project store) join the surface, provenance-marked `iris`. For individual findings during [B-3.1], `confirm_finding_flow()` provides full CPG-derived path traces that satisfy GATE-6 (PROOF). When `confirmed: true`, the proximity floor is 2 (flow confirmed, mitigations unknown).",
+      "basis": "Current shipped documentation explicitly prescribes supported usage of this exact importable entry point. The module Usage import/call example is explicit supported API documentation, rather than an ordinary descriptive function docstring.",
+      "preservation": "Exact existing definition and documentation unchanged; no goal-selection implementation work.",
+      "approval_basis": "Direct user documented-public-API approval; exact fixed-main shipped supported API usage evidence.",
+      "evidence_artifact": "/tmp/bc-api-cohort4-artifacts_env-current-v1/DOCUMENTED-PUBLIC-EVIDENCE.json"
+    },
+    {
+      "qualified_name": "core/orchestration/exploit_bridge.py:find_audit_chains",
+      "module_sha256": "b946d39902cb6ee3fb5fd32fcf2bbcabb2d339b776e0d4c4ddae681a02472d19",
+      "definition_line": 39,
+      "documentation_path": "core/orchestration/exploit_bridge.py",
+      "documentation_line": 9,
+      "documentation_sha256": "b946d39902cb6ee3fb5fd32fcf2bbcabb2d339b776e0d4c4ddae681a02472d19",
+      "evidence_quote": "Usage (from /exploit goal selection):\n\n    from core.orchestration.exploit_bridge import (\n        find_audit_chains, translate_chains_to_goals,\n    )\n\n    chains = find_audit_chains(target_path, project_dir)\n    goals = translate_chains_to_goals(chains)",
+      "basis": "Current shipped documentation explicitly prescribes supported usage of this exact importable entry point. The module Usage import/call example is explicit supported API documentation, rather than an ordinary descriptive function docstring.",
+      "preservation": "Exact existing definition and documentation unchanged; no goal-selection implementation work.",
+      "approval_basis": "Direct user documented-public-API approval; exact fixed-main shipped supported API usage evidence.",
+      "evidence_artifact": "/tmp/bc-api-cohort4-artifacts_env-current-v1/DOCUMENTED-PUBLIC-EVIDENCE.json"
+    },
+    {
+      "qualified_name": "core/orchestration/exploit_bridge.py:translate_chains_to_goals",
+      "module_sha256": "b946d39902cb6ee3fb5fd32fcf2bbcabb2d339b776e0d4c4ddae681a02472d19",
+      "definition_line": 78,
+      "documentation_path": "core/orchestration/exploit_bridge.py",
+      "documentation_line": 9,
+      "documentation_sha256": "b946d39902cb6ee3fb5fd32fcf2bbcabb2d339b776e0d4c4ddae681a02472d19",
+      "evidence_quote": "Usage (from /exploit goal selection):\n\n    from core.orchestration.exploit_bridge import (\n        find_audit_chains, translate_chains_to_goals,\n    )\n\n    chains = find_audit_chains(target_path, project_dir)\n    goals = translate_chains_to_goals(chains)",
+      "basis": "Current shipped documentation explicitly prescribes supported usage of this exact importable entry point. The module Usage import/call example is explicit supported API documentation, rather than an ordinary descriptive function docstring.",
+      "preservation": "Exact existing definition and documentation unchanged; no goal-selection implementation work.",
+      "approval_basis": "Direct user documented-public-API approval; exact fixed-main shipped supported API usage evidence.",
+      "evidence_artifact": "/tmp/bc-api-cohort4-artifacts_env-current-v1/DOCUMENTED-PUBLIC-EVIDENCE.json"
+    }
+  ],
+  "evidence_required": "Each additional symbol requires exact current public-API documentation evidence; no blanket __all__, KNOWN_DEAD, name-only allowlist, or ordinary descriptive docstrings.",
+  "zero_target": "ZERO unapproved candidates after exact documented exceptions; no count/PASS claim.",
+  "source_ref": "2c354c1baf7800c1e3436fb305e0635a0a9e8559",
+  "verified_documented_approved_entries": 23,
+  "source_conversion_contract_review": "CONVERTED-DOCUMENTATION-BOUNDARY-CHECK.json has no explicit publicAPI/interface/entrypoint/surface text in selected converted modules.",
+  "documentation_rule": "Explicit public-interface sections or documented supported imports/callable usage count as evidence. Ordinary descriptive function docstrings, __all__ alone and KNOWN_DEAD are insufficient."
+}

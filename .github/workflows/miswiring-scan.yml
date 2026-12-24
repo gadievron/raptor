@@ -87,7 +87,7 @@ jobs:
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
         timeout-minutes: 10
         run: |
-          python3 .github/scripts/check_dead_public_exports.py
+          python3 .github/scripts/check_dead_public_exports.py --public-api-exceptions .github/ci/public-api-exceptions.json
 
   repository-contracts:
     runs-on: ubuntu-latest
