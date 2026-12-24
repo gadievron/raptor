@@ -1767,7 +1767,7 @@ def grade_review_result(
     return items
 
 
-def format_evidence_chain(chain: list[GradedEvidence]) -> str:
+def _format_evidence_chain(chain: list[GradedEvidence]) -> str:
     """Render an evidence chain as human-readable text."""
     if not chain:
         return ""

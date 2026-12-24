@@ -17,7 +17,7 @@ from core.audit.evidence_grade import (
     EvidenceSource,
     _default_confidence,
     finding_confidence,
-    format_evidence_chain,
+    _format_evidence_chain,
     grade_evidence,
     grade_evidence_record,
     grade_review_result,
@@ -364,21 +364,21 @@ class TestGradeReviewResult:
 
 class TestFormatEvidenceChain:
     def test_empty_chain(self):
-        assert format_evidence_chain([]) == ""
+        assert _format_evidence_chain([]) == ""
 
     def test_renders_sorted_by_priority(self):
         chain = [
             grade_evidence(EvidenceSource.LLM_INFERRED, "guess"),
             grade_evidence(EvidenceSource.JOERN, "flow"),
         ]
-        text = format_evidence_chain(chain)
+        text = _format_evidence_chain(chain)
         joern_pos = text.index("joern")
         llm_pos = text.index("inferred")
         assert joern_pos < llm_pos
 
     def test_includes_confidence_tag(self):
         chain = [grade_evidence(EvidenceSource.SEMGREP, "match")]
-        text = format_evidence_chain(chain)
+        text = _format_evidence_chain(chain)
         assert "[HIGH]" in text
         assert "semgrep" in text
 
