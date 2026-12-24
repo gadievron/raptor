@@ -5776,6 +5776,8 @@ def check_parsed_int_contract(
             + r")\s*\(",
         )
     c_visibility = None
+    go_err_markers_ok = None
+    go_result_visibility = None
     for i, line in enumerate(lines):
         stripped = line.lstrip()
         if stripped.startswith(("//", "/*", "#", "*")):
@@ -5783,6 +5785,25 @@ def check_parsed_int_contract(
         for rex in _PARSED_INT_ASSIGN_RES:
             if rex is not _PARSED_INT_ASSIGN_RES[1]:
                 m = rex.search(line)
+                if rex is _PARSED_INT_ASSIGN_RES[0] and m and m.group(1) == "err":
+                    if go_err_markers_ok is None:
+                        go_err_markers_ok = "`" not in source and 'R"' not in source
+                    if not go_err_markers_ok:
+                        continue
+                    if go_result_visibility is None:
+                        from core.smt_solver.call_arguments import mask_non_code
+
+                        go_visible, go_complete = mask_non_code(source)
+                        go_offsets = [0] + [match.end() for match in re.finditer("\n", source)]
+                        go_result_visibility = go_visible, go_complete, go_offsets
+                    go_visible, go_complete, go_offsets = go_result_visibility
+                    go_start = go_offsets[i] + m.start()
+                    go_end = go_offsets[i] + m.end()
+                    if not go_complete or go_visible[go_start:go_end] != source[go_start:go_end]:
+                        continue
+                    parsed_vars.setdefault(m.group(1), i)
+                    parse_events.setdefault(m.group(1), set()).add(i)
+                    continue
                 if m and m.group(1) not in ("_", "err"):
                     parsed_vars.setdefault(m.group(1), i)
                     parse_events.setdefault(m.group(1), set()).add(i)
