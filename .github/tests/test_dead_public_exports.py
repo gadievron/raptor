@@ -184,6 +184,18 @@ class TestCensusClassification:
         # The module-level wrapper itself IS a dead candidate.
         assert "outer_wrapper_function" in dead
 
+    def test_reference_inventory_is_fresh_across_add_and_remove(self, tmp_path):
+        name = "public_reference_function"
+        tree = _plant(tmp_path, {
+            "core/owned/target.py": f"def {name}():\n    return None\n",
+        })
+        assert dead_public_exports(tree) == ({name}, 1)
+        caller = "packages/owned/new_reference.py"
+        _plant(tree, {caller: f"from core.owned.target import {name}\n"})
+        assert dead_public_exports(tree) == (set(), 1)
+        (tree / caller).unlink()
+        assert dead_public_exports(tree) == ({name}, 1)
+
 
 class TestGateDirections:
     def test_within_budget_passes_and_over_budget_fails(

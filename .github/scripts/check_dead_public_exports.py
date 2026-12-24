@@ -798,6 +798,17 @@ def _is_test_named(name: str) -> bool:
     return name.startswith("test_") or name == "conftest.py"
 
 
+def _core_exports(core: Path, runtime_files: Iterable[Path]) -> list[Path]:
+    """Filter an invocation's runtime inventory to the original export set."""
+    return [
+        path
+        for path in runtime_files
+        if path.suffix == ".py"
+        and not _is_test_named(path.name)
+        and path.is_relative_to(core)
+    ]
+
+
 def export_census_files(root: Path) -> list[Path]:
     """The export-census universe: non-test ``core/`` python modules.
 
@@ -807,26 +818,14 @@ def export_census_files(root: Path) -> list[Path]:
     real ``.py`` modules.
     """
     core = (root / "core").resolve()
-    return [
-        path
-        for path in runtime_universe.runtime_file_universe(root)
-        if path.suffix == ".py"
-        and not _is_test_named(path.name)
-        and path.is_relative_to(core)
-    ]
+    return _core_exports(core, runtime_universe.runtime_file_universe(root))
 
 
-def reference_universe(root: Path) -> list[Path]:
-    """Every runtime file whose text can keep an export alive.
-
-    The shared runtime universe (all five runtime roots plus the
-    repo-root entry modules), plus the ``libexec/`` launchers the
-    universe's python-shebang probe skips — a shell shim that spells
-    a function name in a ``python3 -c`` block is still a caller.
-    """
+def _reference_files(root: Path, runtime_files: Iterable[Path]) -> list[Path]:
+    """Extend an invocation's reference view with the original libexec fallback."""
     files = [
         path
-        for path in runtime_universe.runtime_file_universe(root)
+        for path in runtime_files
         if not _is_test_named(path.name)
     ]
     libexec = (root / "libexec").resolve()
@@ -840,6 +839,17 @@ def reference_universe(root: Path) -> list[Path]:
             and not _is_test_named(path.name)
         )
     return files
+
+
+def reference_universe(root: Path) -> list[Path]:
+    """Every runtime file whose text can keep an export alive.
+
+    The shared runtime universe (all five runtime roots plus the
+    repo-root entry modules), plus the ``libexec/`` launchers the
+    universe's python-shebang probe skips — a shell shim that spells
+    a function name in a ``python3 -c`` block is still a caller.
+    """
+    return _reference_files(root, runtime_universe.runtime_file_universe(root))
 
 
 def census_candidates(files: Iterable[Path]) -> dict[str, Path]:
@@ -908,8 +918,10 @@ def referenced_names(
 
 def dead_public_exports(root: Path) -> tuple[set[str], int]:
     """(dead candidate names, total candidate count) under ``root``."""
-    candidates = census_candidates(export_census_files(root))
-    referenced = referenced_names(candidates, reference_universe(root))
+    core = (root / "core").resolve()
+    runtime_files = runtime_universe.runtime_file_universe(root)
+    candidates = census_candidates(_core_exports(core, runtime_files))
+    referenced = referenced_names(candidates, _reference_files(root, runtime_files))
     return set(candidates) - referenced, len(candidates)
 
 
@@ -934,7 +946,9 @@ def main(argv: list[str] | None = None) -> int:
     budget = DEAD_EXPORT_BUDGET if args.budget is None else args.budget
 
     try:
-        files = export_census_files(root)
+        core = (root / "core").resolve()
+        runtime_files = runtime_universe.runtime_file_universe(root)
+        files = _core_exports(core, runtime_files)
         if not files:
             print(f"[dead-exports] error: no censusable core/ modules "
                   f"under {root} — wrong tree?")
@@ -948,7 +962,7 @@ def main(argv: list[str] | None = None) -> int:
                   f"candidates across {len(files)} core/ modules under "
                   f"{root} — census went vacuous")
             return 1
-        referenced = referenced_names(candidates, reference_universe(root))
+        referenced = referenced_names(candidates, _reference_files(root, runtime_files))
     except SyntaxError as err:
         print(f"[dead-exports] error: unparseable module: {err}")
         return 1

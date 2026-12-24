@@ -89,7 +89,7 @@
     ".github/tests/test_container_python_notices.py": "7e5434c4f8faa18a3b45e3544afcb6ca1b90f47c911f41f427a68b08dd990da4",
     ".github/tests/test_container_sbom_reporting_workflow.py": "ce1d5b80ed1a88bf90704b6577c39154d88f11ad6c67f332fbd910e84cd20f21",
     ".github/tests/test_cumulative_push_scope.py": "950c39be1a681a2adcdf5e0e534a4065c8629195bd757a609cbefc76a1842f66",
-    ".github/tests/test_dead_public_exports.py": "17e03b72307741c594e30c1157f53654b42d266c9404d55517f8356e63ee91b3",
+    ".github/tests/test_dead_public_exports.py": "9c210b086d40fb5c615bcd617d530ee66fb75b35114d5b4c08a53a11d7d5583a",
     ".github/tests/test_debian_cargo_notices.py": "5dab3738439adfa71a2ea89834408ebcd8bd164c273ecf80160f2c7f933c44b3",
     ".github/tests/test_dispatcher_h2_hermeticity.py": "8ab34bc941ade4a3c98436165661885523a6819999dea16b25d99050b419ef07",
     ".github/tests/test_duration_artifact_scope.py": "ffb90019c4a64c8f3ff436627d32aade80a6cdec6737562f79d439a51b96d34a",
