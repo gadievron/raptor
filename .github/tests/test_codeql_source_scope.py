@@ -74,6 +74,7 @@ def test_mixed_diff_keeps_production_scan():
 @pytest.mark.parametrize("path", [
     ".github/codeql/codeql-config.yml", ".github/codeql/tests/control.py",
     ".github/workflows/codeql.yml", ".github/scripts/ci_push_base.py",
+    ".github/scripts/ci_changed_files.py", ".github/scripts/compute_filters.py",
 ])
 def test_metadata_triggers_override_source_exclusions(path):
     assert filters.evaluate([path]) == dict.fromkeys(filters.FILTERS, True)

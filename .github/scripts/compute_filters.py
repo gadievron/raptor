@@ -25,6 +25,16 @@ import sys
 from pathlib import Path
 
 
+# Every language gate consumes the same configuration, checkpoint and
+# changed-file decisions. Keep those shared input declarations together.
+_CODEQL_SHARED_INPUTS = (
+    ".github/codeql/**",
+    ".github/scripts/ci_push_base.py",
+    ".github/scripts/ci_changed_files.py",
+    ".github/scripts/compute_filters.py",
+)
+
+
 FILTERS: dict[str, list[str]] = {
     "codeql_python": [
         "**/*.py",
@@ -32,8 +42,7 @@ FILTERS: dict[str, list[str]] = {
         "pyproject.toml",
         "uv.lock",
         ".github/workflows/codeql.yml",
-        ".github/codeql/**",
-        ".github/scripts/ci_push_base.py",
+        *_CODEQL_SHARED_INPUTS,
     ],
     "codeql_cpp": [
         "**/*.c",
@@ -43,16 +52,14 @@ FILTERS: dict[str, list[str]] = {
         "**/*.cc",
         "**/*.hh",
         ".github/workflows/codeql.yml",
-        ".github/codeql/**",
-        ".github/scripts/ci_push_base.py",
+        *_CODEQL_SHARED_INPUTS,
     ],
     "codeql_actions": [
         ".github/workflows/**",
         ".github/actions/**",
         "action.yml",
         "action.yaml",
-        ".github/codeql/**",
-        ".github/scripts/ci_push_base.py",
+        *_CODEQL_SHARED_INPUTS,
     ],
 }
 
