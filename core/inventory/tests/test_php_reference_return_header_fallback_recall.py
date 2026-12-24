@@ -116,3 +116,28 @@ def test_halt_reference_refuses_whole_new_route_but_comments_and_longer_tokens_d
     assert [(row['name'],row['line_start']) for row in _rows(source,mode,tmp_path)]==[('run',4)]
     source='<?php\nfunction &my__halt_compiler_name() {static $value=1;return $value;}\n'
     assert [(row['name'],row['line_start']) for row in _rows(source,mode,tmp_path)]==[('my__halt_compiler_name',2)]
+
+
+@pytest.mark.parametrize('parameters', ['', ' ', '\t', ' \t \t', '$value',
+    ' $value \t', '$value, \t$other \t', ', ', '$value, ', '$value $other'])
+@pytest.mark.parametrize('tail', [') {', ') ;', '!'])
+def test_reference_header_whitespace_preserves_original_match_spans(parameters, tail):
+    import re
+
+    original = re.compile('^[ \\t]*function[ \\t]+&[ \\t]*([A-Za-z_][A-Za-z0-9_]{0,127})[ \\t]*\\([ \\t]*(?:\\$[A-Za-z_][A-Za-z0-9_]{0,127}(?:[ \\t]*,[ \\t]*\\$[A-Za-z_][A-Za-z0-9_]{0,127}){0,7})?[ \\t]*\\)[ \\t]*\\{')
+    source = ' \tfunction &run(' + parameters + tail
+    before = original.match(source)
+    after = extractors.GenericExtractor._PHP_REF_HEAD.match(source)
+    assert (after is None) is (before is None)
+    if before is not None:
+        assert after.span() == before.span()
+        assert after.groups() == before.groups()
+
+
+@pytest.mark.parametrize('mode', ['direct', 'factory', 'builder'])
+@pytest.mark.parametrize('parameters', [' \t \t', ' $value \t', '$value, \t$other \t'])
+def test_reference_header_horizontal_layout_preserves_physical_name(parameters, mode, tmp_path):
+    source = '<?php\nfunction &run(' + parameters + ') {\n return $value;\n}\n'
+    rows = _rows(source, mode, tmp_path)
+    assert [(row['name'], row['line_start']) for row in rows] == [('run', 2)]
+    assert rows[0]['line_end'] is None and rows[0]['signature'] is None

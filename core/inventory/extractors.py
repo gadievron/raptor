@@ -3513,8 +3513,8 @@ class GenericExtractor:
     _PHP_REF_HEAD = re.compile(
         r'^[ \t]*function[ \t]+&[ \t]*([A-Za-z_][A-Za-z0-9_]{0,127})[ \t]*\('
         r'[ \t]*(?:\$[A-Za-z_][A-Za-z0-9_]{0,127}'
-        r'(?:[ \t]*,[ \t]*\$[A-Za-z_][A-Za-z0-9_]{0,127}){0,7})?'
-        r'[ \t]*\)[ \t]*\{'
+        r'(?:[ \t]*,[ \t]*\$[A-Za-z_][A-Za-z0-9_]{0,127}){0,7}[ \t]*)?'
+        r'\)[ \t]*\{'
     )
     _PHP_REF_HALT = re.compile(r'(?a)\b__halt_compiler\b', re.IGNORECASE)
     _PHP_REF_RESERVED = frozenset({
