@@ -16,7 +16,7 @@ from core.domains.public_suffix import (
     domain_boundary,
     host_matches_anchor,
     load_suffix_rules,
-    parse_suffix_list,
+    _parse_suffix_list,
     registrable_domain,
     same_registrable_domain,
 )
@@ -130,7 +130,7 @@ class TestPublicSuffix(unittest.TestCase):
         for invalid in ('', snapshot.split('// ===BEGIN PRIVATE DOMAINS===')[0],
                         snapshot + '\n railway.app\n', snapshot + '\nbad*rule\n'):
             with self.subTest(), self.assertRaises(ValueError):
-                parse_suffix_list(invalid)
+                _parse_suffix_list(invalid)
 
     def test_missing_snapshot_raises_without_fallback(self):
         load_suffix_rules.cache_clear()

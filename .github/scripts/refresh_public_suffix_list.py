@@ -11,7 +11,7 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from core.domains.public_suffix import PSL_PATH, parse_suffix_list
+from core.domains.public_suffix import PSL_PATH, _parse_suffix_list
 
 DEST = PSL_PATH
 URL = 'https://publicsuffix.org/list/public_suffix_list.dat'
@@ -65,7 +65,7 @@ def main(summary_file: Path | None = None):
         data = response.read(4_000_001)
     if len(data) > 4_000_000:
         raise ValueError('public suffix list exceeds size limit')
-    parse_suffix_list(data.decode('utf-8'))
+    _parse_suffix_list(data.decode('utf-8'))
     summary = refresh_summary(DEST.read_bytes(), data) if summary_file is not None else ''
     # Validate before replacing; a failed refresh preserves the last good list.
     with tempfile.NamedTemporaryFile(dir=DEST.parent, delete=False) as output:

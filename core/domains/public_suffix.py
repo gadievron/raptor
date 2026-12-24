@@ -58,7 +58,7 @@ def _normalize_host(host: str, *, allow_underscores: bool = False) -> str:
     return normalized
 
 
-def parse_suffix_list(text: str) -> SuffixRules:
+def _parse_suffix_list(text: str) -> SuffixRules:
     """Validate a complete upstream snapshot and return immutable rules."""
     for section in ("ICANN", "PRIVATE"):
         for edge in ("BEGIN", "END"):
@@ -91,7 +91,7 @@ def parse_suffix_list(text: str) -> SuffixRules:
 @lru_cache(maxsize=1)
 def load_suffix_rules() -> SuffixRules:
     """Load and cache the bundled immutable exact/wildcard/exception rules."""
-    return parse_suffix_list(PSL_PATH.read_text(encoding="utf-8"))
+    return _parse_suffix_list(PSL_PATH.read_text(encoding="utf-8"))
 
 
 
