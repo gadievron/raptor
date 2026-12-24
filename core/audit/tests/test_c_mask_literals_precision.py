@@ -81,11 +81,14 @@ def test_genuine_outside_range_neighbors_remain_candidates(rhs, destination, val
     pytest.param("n & 0177", "signed char", id="C-octal-127-unmodeled"),
 ])
 def test_explicit_cap_and_octal_noncoverage_not_value_loss(rhs, destination):
-    # C octal0377/0177 mathematically equal255/127, but only hexadecimal
-    # literals are modeled. Value/token caps do not assert source unsafety.
+    # Historical case IDs stay fixed; the two octal rows now require fit.
+    # Value/token caps remain noncoverage, not a source-unsafety claim.
     assert 0o377 == 255 and 0o177 == 127 and 0x8000 == 32768
     found, _ = query(code(rhs, destination))
-    assert found is True
+    if rhs in {"0377 & n", "n & 0177"}:
+        assert found is False
+    else:
+        assert found is True
 
 
 @pytest.mark.parametrize("rhs", [

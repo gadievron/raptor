@@ -5238,7 +5238,7 @@ def check_integer_narrowing(
                 # A complete scalar mask initializer supplies the masked value,
                 # not the unrestricted source variable queried below. Admit only
                 # small decimal literals with standard suffixes, followed by bounded
-                # unsuffixed hex; other expressions retain diagnostic behavior.
+                # unsuffixed hex/octal; other expressions retain diagnostic behavior.
                 mask_operator = r"(?:&|\bbitand\b)" if language == "cpp" else "&"
                 mask = re.fullmatch(
                     rf"{re.escape(src_var)}\s*{mask_operator}\s*(0|[1-9][0-9]{{0,19}})"
@@ -5254,7 +5254,7 @@ def check_integer_narrowing(
                 mask_value = int(mask.group(1)) if mask is not None else None
                 if mask is None:
                     # Only bounded unsuffixed ASCII hex tokens supplement the
-                    # existing decimal/suffix path; octal remains unmodeled.
+                    # existing decimal/suffix path.
                     hex_mask = re.fullmatch(
                         rf"{re.escape(src_var)}\s*{mask_operator}\s*(0[xX][0-9a-fA-F]{{1,20}})",
                         rhs.strip(),
@@ -5268,6 +5268,20 @@ def check_integer_narrowing(
                         from .integer_literals import integer_literal_value
 
                         mask_value = integer_literal_value(hex_mask.group(1))
+                    if mask_value is None:
+                        # Complete unsuffixed octal tokens use the same small
+                        # result bound; invalid digits and suffixes stay unmodeled.
+                        octal_mask = re.fullmatch(
+                            rf"{re.escape(src_var)}\s*{mask_operator}\s*(0[0-7]{{1,20}})",
+                            rhs.strip(),
+                        )
+                        if octal_mask is None:
+                            octal_mask = re.fullmatch(
+                                rf"(0[0-7]{{1,20}})\s*{mask_operator}\s*{re.escape(src_var)}",
+                                rhs.strip(),
+                            )
+                        if octal_mask is not None:
+                            mask_value = int(octal_mask.group(1), 8)
                 destination_range = integer_range(dest_type, dest_width)
                 if (mask_value is not None and destination_range is not None
                         and destination_range[0] <= 0
