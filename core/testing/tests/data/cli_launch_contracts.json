@@ -437,10 +437,11 @@
     "core/llm/tests/test_dispatcher_child_cleanup.py": "785ca2e0ee6283964a4af5efe10c098dac133ecd6543d01d9a4d1515397fb313",
     "core/llm/tests/test_dispatcher_integration.py": "751174d2735479122e1d4d89c166a1e088592a2472f8331444bf46fd991d03b1",
     "core/llm/tests/test_http_pool.py": "80090f9a5ca398a6398b692b0c648d99a9df08c2ece336c25a16a2ea7bb8a42a",
-    "core/llm/tests/test_lazy_sdk_availability.py": "d8247545fede8f48b2c95e2b2a756edfb8dff8a8456c954154af4cd5d69f4603",
+    "core/llm/tests/test_lazy_sdk_availability.py": "f378f3ff11c5fad838944294966aa6619c43b245d2405754a008ac31621ecdd4",
     "core/llm/tests/test_llm_ask_json_lane_scrub.py": "c0680f40c33d606140d3e5917162a1199824ac5259a08f773fee336d08285e56",
     "core/llm/tests/test_llm_ask_show_primary.py": "d69cd95a44e41d5030472ae7d725e7374da2582e9ea227781e45ec8a2c016cca",
     "core/llm/tests/test_prepared_attempt_reservation.py": "839e504d20e63d3b13608049936c0017873fc2e92856211ac56e6e265e02be34",
+    "core/llm/tests/test_sdk_demand_compatibility.py": "32f258ddbacc0c6009b7dbef9060c53ac91b66a830dc2c1e42c8ae387ceff092",
     "core/llm/tests/test_system_prompt_cache_lifecycle.py": "cfe84c7b21b813c99e1be7e36400eecb0ebf3e0f6fda3f6570e57bfe1a2cb815",
     "core/llm/tests/test_understand_cli_shim.py": "0ba1b5a3ba6d2eb1059cd419e396498e2dca77e82fbd328fe13340e9f316e429",
     "core/llm/tests/test_warm_cache_sdk_code_witness.py": "fb9e4acdfefd914b922892365d0583c35523f3c231b45e0a5f1f126a752ddb06",
@@ -19332,6 +19333,14 @@
       "purpose": "core/llm/tests/test_lazy_sdk_availability.py:test_offline_resolution_does_not_import_unselected_sdks: external tool or library/OS probe; exact command/environment source is pinned, and this category is not a claim of standalone launch isolation."
     },
     {
+      "path": "core/llm/tests/test_lazy_sdk_availability.py",
+      "scope": "test_lazy_instructor_feature_and_export_contract",
+      "signature": "8587e1418a20e021093a6f8e639e29fd6668d7103fcd5dbc66c02c2613165ac5",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/llm/tests/test_lazy_sdk_availability.py:test_lazy_instructor_feature_and_export_contract: isolated optional Instructor feature/export regression; explicit actual parent cache prefix under -I, owned tmp fallback only for unprofiled parent; no provider/network invocation."
+    },
+    {
       "path": "core/llm/tests/test_llm_ask_json_lane_scrub.py",
       "scope": "_load_module",
       "signature": "5daf1b8c6029c1a7aacaeda02cc5b28f5f00618e574d36f9fce04410f80e3247",
@@ -19402,6 +19411,14 @@
       "count": 1,
       "contract": "standalone",
       "purpose": "core/llm/tests/test_llm_ask_show_primary.py:test_show_primary_surfaces_config_warnings_on_stderr: delegates through reviewed helper(s) _run; producer source and this exact caller are pinned."
+    },
+    {
+      "path": "core/llm/tests/test_sdk_demand_compatibility.py",
+      "scope": "test_real_sdk_demand_module_contract",
+      "signature": "8587e1418a20e021093a6f8e639e29fd6668d7103fcd5dbc66c02c2613165ac5",
+      "count": 1,
+      "contract": "non-cli-probe",
+      "purpose": "core/llm/tests/test_sdk_demand_compatibility.py:test_real_sdk_demand_module_contract: real ROOT providers/client module initialization with scoped optional dependency stubs/faults only, one isolated cold child per case after original8 terminal POST; no provider factory/network."
     },
     {
       "path": "core/llm/tests/test_system_prompt_cache_lifecycle.py",
