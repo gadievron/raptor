@@ -1235,7 +1235,8 @@ def _check_site(
         return check
 
     if contract.kind == "negative":
-        if _API_UNSIGNED_DECIMAL_RE.fullmatch(stripped):
+        if (_API_UNSIGNED_DECIMAL_RE.fullmatch(stripped)
+                or re.fullmatch(r"-\s*0+[uUlL]*", stripped)):
             check.verdict = "guarded"
             check.evidence = "non-negative integer literal"
             return check
