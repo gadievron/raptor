@@ -117,9 +117,10 @@ Extending:
 from __future__ import annotations
 
 import ast
+import hashlib
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 # Repository root (this file lives at core/security/report_writer_audit.py).
@@ -836,6 +837,8 @@ class Violation:
     kind: str        # "unsanitised_llm_value" | "unsanitised_mermaid_embed"
     detail: str      # key name or expression text
     func_name: str   # enclosing function (best-effort, dotted)
+    source_contracts: tuple[tuple[str, str], ...] = field(
+        default=(), compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -848,13 +851,28 @@ class AllowlistEntry:
     anywhere in the same function, still matches the old entry and
     stays silenced — only a key or function rename re-fires. Keep
     entries narrow and re-review them whenever the owning function
-    changes.
+    changes. Entries with ``source_bound=True`` additionally require
+    the exact producer/normalizer AST contracts attached by audit_source;
+    their source mismatch is itself a finding rather than an exemption.
     """
     file: str
     func_name: str
     kind: str
     detail: str
     audit_note: str
+    source_contracts: tuple[tuple[str, str], ...] = ()
+    source_bound: bool = False
+
+
+# Exact source-body contracts for the mechanical Python identity fact channel.
+# Comments/line movement do not change these; changing any function requires
+# a new audited disposition. They are not a dictionary/report-shape exemption.
+_PYTHON_IDENTITY_FACT_CONTRACTS = (
+    ('_normalise_python_definitions', '6da477af77fdb9e7cbcc053d75436e28c1d9c3f4f8dea975dc17b9a438d3280c'),
+    ('_normalise_python_private_methods', 'a2839d8643fb7ad40a66c9f2377d2940c26925ab6b8f8b7998c3d9687e6fa90d'),
+    ('_python_definition_facts', '7d9c2aa9012a62836f8c91a94f5ca0b0f6b4667e2224758cd8192bd7e2f199e8'),
+    ('_python_private_method_facts', '20a3a6a32935113efdb96775c704f60eaf22431c3a2c72d430cef3f1f038735d'),
+)
 
 
 # Pre-approved sink interpolations. Each entry carries an audit_note —
@@ -862,6 +880,27 @@ class AllowlistEntry:
 # the heuristic. New entries require the same discipline (enforced by
 # the test suite: empty / TODO notes are rejected).
 _ALLOWLIST: tuple[AllowlistEntry, ...] = (
+    AllowlistEntry(
+        file="core/inventory/call_graph.py", func_name="_python_private_method_facts",
+        kind="unsanitised_llm_value", detail="candidates",
+        audit_note="Bounded AST declaration identities are returned through the exact audited normalizers, not emitted here. Raw spelling, normalized identifiers, line spans and call chains remain semantic facts. This disposition requires the producer and both normalizers' exact source contracts; changed or missing contracts fail closed.",
+        source_contracts=_PYTHON_IDENTITY_FACT_CONTRACTS,
+        source_bound=True,
+    ),
+    AllowlistEntry(
+        file="core/inventory/call_graph.py", func_name="_python_definition_facts",
+        kind="unsanitised_llm_value", detail="node",
+        audit_note="Bounded AST declaration identities are returned through the exact audited normalizers, not emitted here. Raw spelling, normalized identifiers, line spans and call chains remain semantic facts. This disposition requires the producer and both normalizers' exact source contracts; changed or missing contracts fail closed.",
+        source_contracts=_PYTHON_IDENTITY_FACT_CONTRACTS,
+        source_bound=True,
+    ),
+    AllowlistEntry(
+        file="core/inventory/call_graph.py", func_name="_python_definition_facts",
+        kind="unsanitised_llm_value", detail="raw",
+        audit_note="Bounded AST declaration identities are returned through the exact audited normalizers, not emitted here. Raw spelling, normalized identifiers, line spans and call chains remain semantic facts. This disposition requires the producer and both normalizers' exact source contracts; changed or missing contracts fail closed.",
+        source_contracts=_PYTHON_IDENTITY_FACT_CONTRACTS,
+        source_bound=True,
+    ),
     AllowlistEntry(
         file='core/audit/assessment_basis_reporting.py', func_name='recorded_reasoned_advisory_blocks',
         kind="unsanitised_llm_value", detail='file',
@@ -3027,12 +3066,52 @@ def _wrong_slot_scan(tree: ast.AST, rel: str,
     ]
 
 
+def _valid_source_contracts(contracts: object) -> bool:
+    if type(contracts) is not tuple or not contracts:
+        return False
+    if not all(type(item) is tuple and len(item) == 2
+               and type(item[0]) is str and item[0].isidentifier()
+               and type(item[1]) is str
+               and re.fullmatch(r"[0-9a-f]{64}", item[1]) is not None
+               for item in contracts):
+        return False
+    return (len({name for name, _ in contracts}) == len(contracts)
+            and contracts == tuple(sorted(contracts)))
+
+
+def _bound_source_contract(
+    tree: ast.Module | None, rel: str,
+) -> tuple[tuple[tuple[str, str], ...], bool]:
+    entries = [entry for entry in _ALLOWLIST if entry.file == rel
+               and (entry.source_bound is not False
+                    or not (type(entry.source_contracts) is tuple
+                            and not entry.source_contracts))]
+    if not entries:
+        return (), False
+    expected = entries[0].source_contracts
+    if (not _valid_source_contracts(expected)
+            or any(entry.source_bound is not True
+                   or entry.source_contracts != expected for entry in entries)):
+        return (), True
+    names = {name for name, _ in expected}
+    actual = tuple(sorted(
+        (node.name, hashlib.sha256(ast.dump(
+            node, include_attributes=False).encode("utf-8")).hexdigest())
+        for node in (tree.body if tree is not None else ())
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name in names))
+    return actual, actual != expected
+
+
 def audit_source(source: str, rel: str = "<snippet>") -> list[Violation]:
     """Audit a source string. Used by the self-tests and by
     :func:`audit_file`."""
     try:
         tree = ast.parse(source)
-    except SyntaxError:
+    except SyntaxError as exc:
+        if _bound_source_contract(None, rel)[1]:
+            return [Violation(rel, exc.lineno or 0, "audited_source_contract",
+                              "unparseable_source", "<module>")]
         return []
     # Pass 1 collects module-local helpers whose return value is
     # tainted (render_json-style); pass 2 reports with calls to them
@@ -3058,6 +3137,12 @@ def audit_source(source: str, rel: str = "<snippet>") -> list[Violation]:
     violations.extend(_wrong_slot_scan(tree, rel, nodes))
     _parents: dict = {}
     violations.extend(_exception_relay_scan(tree, rel, _parents, nodes))
+    contracts, mismatch = _bound_source_contract(tree, rel)
+    if contracts:
+        violations = [replace(v, source_contracts=contracts) for v in violations]
+    if mismatch:
+        violations.append(Violation(rel, 0, "audited_source_contract",
+                                    "missing_or_changed_source", "<module>"))
     return violations
 
 
@@ -3092,10 +3177,17 @@ def filter_allowlisted(
     allowlist: tuple[AllowlistEntry, ...] = _ALLOWLIST,
 ) -> list[Violation]:
     """Drop violations matching an allowlist entry (content-keyed)."""
-    keys = {(e.file, e.func_name, e.kind, e.detail) for e in allowlist}
+    keys = {(e.file, e.func_name, e.kind, e.detail) for e in allowlist
+            if e.source_bound is False
+            and type(e.source_contracts) is tuple and not e.source_contracts}
+    bound = [e for e in allowlist
+             if e.source_bound is True and _valid_source_contracts(e.source_contracts)]
     return [
         v for v in violations
         if (v.file, v.func_name, v.kind, v.detail) not in keys
+        and not any((v.file, v.func_name, v.kind, v.detail)
+                    == (e.file, e.func_name, e.kind, e.detail)
+                    and v.source_contracts == e.source_contracts for e in bound)
     ]
 
 
