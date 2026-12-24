@@ -2761,7 +2761,7 @@ class AsmExtractor:
 
     _EXPORTED_NAME_RE = re.compile(r'[A-Za-z_][\w.$]*')
 
-    _EXPORT_LIST_RE = re.compile(r'^[ \t]*(\.globa?l|global)[ \t]+(.*)$')
+    _EXPORT_LIST_RE = re.compile(r'^[ \t]*(\.globa?l|global)[ \t]++(.*)$')
     _EXPORT_SYMBOL_RE = re.compile(r'[A-Za-z_][\w.$]*')
     _MAX_EXPORT_LIST_LINE = 16 * 1024
     _MAX_EXPORT_LIST_NAMES = 256

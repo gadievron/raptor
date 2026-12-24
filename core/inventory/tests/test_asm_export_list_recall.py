@@ -120,3 +120,31 @@ def test_partial_diagnostic_pins_refuse(monkeypatch, pins):
             monkeypatch.setenv(key, value)
     with pytest.raises(AssertionError, match="partial or empty"):
         _origin()
+
+
+@pytest.mark.parametrize("directive", [".globl", ".global", "global"])
+def test_export_list_separator_preserves_original_match_spans_and_captures(directive):
+    import re
+
+    original = re.compile(r'^[ \t]*(\.globa?l|global)[ \t]+(.*)$')
+    for indent in ('', ' ', '\t '):
+        for separator in (' ', '\t', ' \t  '):
+            for tail in ('', 'first, second', ' first, second ', 'first, second\r',
+                         'first, second\n', 'first, second\npoison', '\npoison'):
+                source = indent + directive + separator + tail
+                before = original.match(source)
+                after = extractors.AsmExtractor._EXPORT_LIST_RE.match(source)
+                assert (after is None) is (before is None)
+                if before is not None:
+                    assert after.span() == before.span()
+                    assert after.groups() == before.groups()
+
+
+@pytest.mark.parametrize("api", ["direct", "public-regex-fallback"])
+@pytest.mark.parametrize("directive", [".globl", ".global", "global"])
+def test_export_list_horizontal_separator_preserves_visibility_and_physical_rows(api, directive):
+    source = '\t' + directive + ' \t first, second \r\nfirst:\n ret\nsecond:\n ret\nhelper:\n ret\n'
+    items = _extract(source, api)
+    assert [(item.name, item.line_start, item.line_end) for item in items] == [
+        ('first', 2, 3), ('second', 4, 5), ('helper', 6, 8)]
+    assert [item.metadata.visibility for item in items] == ['exported', 'exported', None]
