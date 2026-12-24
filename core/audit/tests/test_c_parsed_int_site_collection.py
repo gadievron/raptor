@@ -116,11 +116,37 @@ def test_unattested_lexical_translation_refuses_only_extra_sites(rows):
 
 
 @pytest.mark.parametrize('rows', [
-    pytest.param(['int untouched=0; // small=atoi(text)', 'consume(small);'], id='first-raw-comment-retained'),
-    pytest.param(['const char *note="small=atoi(text)";', 'consume(small);'], id='first-raw-string-retained'),
+    pytest.param(['int untouched=0; // small=atoi(text)', 'consume(small);'], id='first-comment-no-origin'),
+    pytest.param(['const char *note="small=atoi(text)";', 'consume(small);'], id='first-string-no-origin'),
 ])
-def test_existing_first_raw_match_limitation_remains_unchanged(rows):
-    # Preserve the old first-match policy, not a broad lexical cleanup.
-    # This retained diagnostic is not proof that the parameter was parsed.
-    assert_consumer_diagnostic(lexical_query(rows), 3)
+def test_hidden_first_spelling_does_not_create_origin(rows):
+    # No admitted direct-C origin is a diagnostic admission result, not safety.
+    assert lexical_query(rows).narrowing_found is False
 
+
+
+@pytest.mark.parametrize('rows,consumer_line', [
+    pytest.param(['small=atoi(text);', 'consume(small);'], 3, id='visible-first-no-comment'),
+    pytest.param(['const char *note="small=atoi(text)"; small=atoi(text);', 'consume(small);'], 3, id='hidden-string-then-real-same-line'),
+    pytest.param(['int untouched=0; /* small=atoi(text); */ small=atoi(text);', 'consume(small);'], 3, id='hidden-block-then-real-same-line'),
+    pytest.param(['int untouched=0; // small=atoi(text)', 'small=atoi(text);', 'consume(small);'], 4, id='hidden-line-comment-then-real-next-line'),
+    pytest.param(['int untouched=0; /*', 'small=atoi(text);', 'closed */ small=atoi(text);', 'consume(small);'], 5, id='hidden-multiline-then-real-line-custody'),
+    pytest.param(['int untouched=0; /* é small=atoi(text); */', 'small=atoi(text);', 'consume(small);'], 4, id='unicode-comment-then-real-line-custody'),
+])
+def test_visible_origin_after_hidden_spelling_reaches_later_consumer(rows, consumer_line):
+    # Consumer line is counted independently from the authored source rows.
+    assert_consumer_diagnostic(lexical_query(rows), consumer_line)
+
+
+@pytest.mark.parametrize('rows', [
+    pytest.param(['small=atoi(text); /* unclosed', 'consume(small);'], id='first-real-incomplete-block'),
+    pytest.param(['small=atoi(text); const char *note="unclosed', 'consume(small);'], id='first-real-incomplete-string'),
+    pytest.param(['small=atoi(text); int arr<:1:>;', 'consume(small);'], id='first-real-translation-digraph'),
+    pytest.param(['small=atoi(text); int arr??(1??);', 'consume(small);'], id='first-real-translation-trigraph'),
+    pytest.param(['small=atoi(text); \\', 'consume(small);'], id='first-real-translation-line-splice'),
+    pytest.param(['/* small=atoi(text); */ small=atoi(text);', 'consume(small);'], id='whole-line-comment-prefix-remains-refused'),
+])
+def test_first_site_requires_existing_complete_lexical_admission(rows):
+    # Malformed/translation-sensitive inputs are deliberate refusal controls.
+    # The whole-line-prefix legacy refusal also remains; False is not safety.
+    assert lexical_query(rows).narrowing_found is False

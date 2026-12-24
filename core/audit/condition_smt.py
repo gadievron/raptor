@@ -5785,27 +5785,28 @@ def check_parsed_int_contract(
         if stripped.startswith(("//", "/*", "#", "*")):
             continue
         for rex in _PARSED_INT_ASSIGN_RES:
-            m = rex.search(line)
-            if m and m.group(1) not in ("_", "err"):
+            if rex is not _PARSED_INT_ASSIGN_RES[1]:
+                m = rex.search(line)
+                if m and m.group(1) not in ("_", "err"):
+                    parsed_vars.setdefault(m.group(1), i)
+                    parse_events.setdefault(m.group(1), set()).add(i)
+                continue
+            for m in rex.finditer(line):
+                if m.group(1) in ("_", "err"):
+                    continue
+                if c_visibility is None:
+                    from core.smt_solver.call_arguments import mask_non_code
+
+                    visible, complete = mask_non_code(source)
+                    offsets = [0] + [match.end() for match in re.finditer("\n", source)]
+                    c_visibility = visible, complete, offsets
+                visible, complete, offsets = c_visibility
+                start = offsets[i] + m.start()
+                end = offsets[i] + m.end()
+                if not complete or visible[start:end] != source[start:end]:
+                    continue
                 parsed_vars.setdefault(m.group(1), i)
                 parse_events.setdefault(m.group(1), set()).add(i)
-            if rex is _PARSED_INT_ASSIGN_RES[1] and m:
-                for extra in rex.finditer(line, m.end()):
-                    if extra.group(1) in ("_", "err"):
-                        continue
-                    if c_visibility is None:
-                        from core.smt_solver.call_arguments import mask_non_code
-
-                        visible, complete = mask_non_code(source)
-                        offsets = [0] + [match.end() for match in re.finditer("\n", source)]
-                        c_visibility = visible, complete, offsets
-                    visible, complete, offsets = c_visibility
-                    start = offsets[i] + extra.start()
-                    end = offsets[i] + extra.end()
-                    if not complete or visible[start:end] != source[start:end]:
-                        continue
-                    parsed_vars.setdefault(extra.group(1), i)
-                    parse_events.setdefault(extra.group(1), set()).add(i)
         if wrapper_re:
             m = wrapper_re.search(line)
             if m:
