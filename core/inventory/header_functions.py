@@ -194,12 +194,12 @@ def build_header_function_index(
             # Comments separate declaration tokens; preserve offsets and rows.
             code_text = (blank_c_noncode(text, allow_digit_separators=True)
                          if native_text else None)
-            code_lines = code_text.split("\n") if native_text else None
-            for m in _FUNC_DEF_RE.finditer(code_text if native_text else text):
+            code_lines = code_text.split("\n") if code_text is not None else None
+            for m in _FUNC_DEF_RE.finditer(code_text if code_text is not None else text):
                 name = m.group(1)
                 if name in _SKIP_NAMES or name in index:
                     continue
-                if native_text:
+                if code_text is not None:
                     if code_text[m.end() - 1] != "{":
                         continue
                     # Regex matches advance: count disjoint ranges rather
@@ -213,7 +213,7 @@ def build_header_function_index(
                     # Match offsets count LF, so body slices must too. A
                     # display separator inside a comment is not a source row.
                     lines = split_lines(text)
-                if native_text:
+                if code_lines is not None:
                     body = _extract_function_body(code_lines, line_no)
                     if body:
                         # Only the brace view is masked; enrichment receives
