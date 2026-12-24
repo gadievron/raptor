@@ -52,6 +52,8 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
+import json
 import re
 import sys
 import tokenize
@@ -932,6 +934,128 @@ def dead_public_exports(root: Path) -> tuple[set[str], int]:
     return set(candidates) - referenced, len(candidates)
 
 
+def _exception_evidence_path(root: Path, value: object) -> Path:
+    """Resolve a manifest's repository-relative evidence path without escape."""
+    if not isinstance(value, str) or not value or Path(value).is_absolute():
+        raise ValueError("exception evidence paths must be repository-relative")
+    path = (root / value).resolve()
+    if ".." in Path(value).parts or not path.is_relative_to(root.resolve()):
+        raise ValueError("exception evidence path escapes the repository")
+    return path
+
+
+def _read_exception_evidence(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError as err:
+        raise ValueError(f"cannot read public API evidence: {path}: {err}") from err
+
+
+def _documented_public_api_exceptions(
+    root: Path, manifest: Path,
+) -> dict[str, Path]:
+    """Validate explicitly supplied approvals; never infer them from exports.
+
+    The manifest records reviewed user approval and exact documentation
+    evidence. Hashes bind that evidence to this tree; quotes are explanatory
+    excerpts and may join separate documented usage lines. This validates
+    the recorded approval, rather than automatically approving new APIs.
+    """
+    data = json.loads(_read_exception_evidence(manifest).decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("public API exceptions must be an approval object")
+    authority = data.get("authority")
+    if not isinstance(authority, list) or not any(
+        isinstance(item, dict)
+        and item.get("kind") in {"exact_user_approval", "standing_user_approval"}
+        and any(isinstance(item.get(key), str) and item[key].strip()
+                for key in ("answer", "exact_text"))
+        for item in authority
+    ):
+        raise ValueError("public API exceptions require recorded user approval")
+    entries = data.get("approved")
+    if not isinstance(entries, list):
+        raise ValueError("public API exceptions require an approved entry list")
+    approved: dict[str, Path] = {}
+    parsed: dict[Path, ast.Module] = {}
+    documents: dict[Path, bytes] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("each public API exception needs exact evidence")
+        qualified = entry.get("qualified_name")
+        if not isinstance(qualified, str) or qualified.count(":") != 1:
+            raise ValueError("public API exception requires module.py:symbol")
+        relative, name = qualified.split(":")
+        if (not relative.startswith("core/") or not relative.endswith(".py")
+                or not name.isidentifier() or name.startswith("_")):
+            raise ValueError(f"invalid public API identity: {qualified}")
+        if qualified in approved:
+            raise ValueError(f"duplicate public API exception: {qualified}")
+        module = _exception_evidence_path(root, relative)
+        tree = parsed.get(module)
+        if tree is None:
+            tree = ast.parse(_read_exception_evidence(module), filename=str(module))
+            parsed[module] = tree
+        if not any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                   and node.name == name for node in tree.body):
+            raise ValueError(f"public API definition is absent: {qualified}")
+        basis = entry.get("approval_basis")
+        quote = entry.get("evidence_quote")
+        if (not isinstance(basis, str) or "user" not in basis.lower()
+                or not isinstance(quote, str) or not quote.strip()):
+            raise ValueError(f"public API approval evidence is absent: {qualified}")
+        usage = entry.get("usage_quote", "")
+        evidence = quote + ("\n" + usage if isinstance(usage, str) else "")
+        public_section = re.search(r"public\s+(?:api|interface|surface)", evidence, re.I)
+        module_name = relative[:-3].replace("/", ".")
+        if module_name.endswith(".__init__"):
+            module_name = module_name[:-9]
+        import_name = module_name + "." + name
+        supported_usage = (re.search(rf"\b{re.escape(name)}\s*\(", evidence)
+                           or import_name in evidence)
+        if (("__all__" in evidence and not public_section)
+                or not (public_section or supported_usage)):
+            raise ValueError(f"documentation is not a public API declaration: {qualified}")
+        document = _exception_evidence_path(root, entry.get("documentation_path"))
+        raw = documents.get(document)
+        if raw is None:
+            raw = _read_exception_evidence(document)
+            documents[document] = raw
+        digest = entry.get("documentation_sha256")
+        if (not isinstance(digest, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                or hashlib.sha256(raw).hexdigest() != digest):
+            raise ValueError(f"public API documentation hash is stale: {qualified}")
+        text = raw.decode("utf-8")
+        # A reviewed quote may join documented usage lines with semicolons;
+        # every excerpt must still occur in the pinned document. Formatting
+        # line wraps do not change the evidence.
+        normalized = " ".join(text.split())
+        normalized_quote = " ".join(quote.split())
+        excerpts = [" ".join(part.split()) for part in quote.split(";")]
+        if (normalized_quote not in normalized
+                and not all(part and part in normalized for part in excerpts)):
+            raise ValueError(f"public API evidence quote is absent: {qualified}")
+        if not re.search(rf"\b{re.escape(name)}\b", text):
+            raise ValueError(f"documentation does not name the exact API: {qualified}")
+        actual_public_section = public_section and re.search(
+            r"public\s+(?:api|interface|surface)", text, re.I,
+        )
+        # A Python function definition is not a documented usage example.
+        # Only the module documentation can establish supported usage;
+        # separately reviewed public-section comments remain valid above.
+        usage_text = (ast.get_docstring(ast.parse(raw)) or ""
+                      if document.suffix == ".py" else text)
+        actual_usage = supported_usage and (
+            re.search(rf"\b{re.escape(name)}\s*\(", usage_text)
+            or import_name in usage_text
+        )
+        if not (actual_public_section or actual_usage):
+            raise ValueError(f"public API declaration is absent from documentation: {qualified}")
+        approved[qualified] = module
+    return approved
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=_DEFAULT_ROOT)
@@ -944,6 +1068,11 @@ def main(argv: list[str] | None = None) -> int:
         "--list", action="store_true",
         help="print every dead export (sorted) — the opportunistic "
              "cleanup worklist, and the KNOWN_DEAD refresh source",
+    )
+    parser.add_argument(
+        "--public-api-exceptions", type=Path, default=None,
+        help="explicit reviewed approval register with exact symbol and "
+             "current documentation evidence; no exceptions by default",
     )
     args = parser.parse_args(argv)
     root = args.root.resolve()
@@ -978,6 +1107,29 @@ def main(argv: list[str] | None = None) -> int:
     if args.list:
         for name in dead:
             print(name)
+
+    if args.public_api_exceptions is not None:
+        try:
+            approved = _documented_public_api_exceptions(
+                root, args.public_api_exceptions,
+            )
+        except (ValueError, OSError, SyntaxError) as err:
+            print(f"[dead-exports] error: invalid public API exceptions: {err}")
+            return 1
+        exempted = {
+            qualified.split(":")[1]
+            for qualified, module in approved.items()
+            if qualified.split(":")[1] in dead
+            and candidates[qualified.split(":")[1]].resolve() == module
+        }
+        print(f"[dead-exports] {len(dead)} raw dead public export(s); "
+              f"{len(exempted)} documented approval(s); "
+              f"{len(dead) - len(exempted)} unapproved export(s).")
+        for qualified, module in sorted(approved.items()):
+            if (qualified.split(":")[1] in exempted
+                    and candidates[qualified.split(":")[1]].resolve() == module):
+                print(f"[dead-exports] approved documented API: {qualified}")
+        dead = sorted(set(dead) - exempted)
 
     if len(dead) > budget:
         newly = sorted(set(dead) - KNOWN_DEAD)
